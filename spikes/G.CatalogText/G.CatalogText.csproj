@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        Spike G (#255, for #30): can the server say what a declared index or exclusion constraint
+        is, in its own text, inside the database a verifier reads, without touching what is there?
+
+        Throwaway code. ShadowKit.cs is what the PostgreSQL package's probe would do, in
+        miniature, on Npgsql alone; Questions.cs is one test per question of the issue, on
+        PostgreSQL 16 and 18.
+    -->
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>SchemaKit.Spikes.G</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Npgsql EF at the floor of the packages, for the driver it brings. -->
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+        <PackageReference Include="MSTest" Version="4.5.2" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    </ItemGroup>
+
+</Project>
