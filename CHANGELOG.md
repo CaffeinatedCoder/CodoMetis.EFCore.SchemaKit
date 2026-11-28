@@ -14,6 +14,10 @@ One section per version, newest first, in the form
 - Columns that `CodoMetis.ValueRanges` `11.0.0-preview.1` maps are tested as elements of an exclusion constraint, through `WithUncheckedOperator(x => x.Period, "&&")`, and as keys of a GiST index, on PostgreSQL 16 and 18: a `DateRange`, a `RangeSet<DateRange, DateOnly>`, a `TimeRange` and the `LocalDateRange` of its NodaTime package. Neither library references the other. A `TimeRange` column needs `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()` for its model snapshot to be diffed, with or without SchemaKit. The [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#ranges-of-codometisvalueranges) has the details ([#4](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/4)).
 - In the contract, `LegacyOperationRewriter` and `AddLegacyOperationRewriter`: a package replays an operation of a migration an earlier package scaffolded. One annotation has one rewriter, and an answer that is empty or still carries the annotation is refused, as is a rewriter that takes the annotation off the operation it was asked for.
 
+### Changed
+
+- The refusal of a path through a member of a value object, `x.Email.Value`, says what to write instead when the property's value converter is not written as that member, as a converter a library generates is not: the property itself where the member stands alone or is compared with a value, and `Sql.Raw<T>("… {Email} …")` for an expression over it. `EFCore.ComplexIndexes` 5.x took such a member by its type, and the guide has [the entry](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/moving-from-complexindexes-5x.md#a-member-of-a-value-object) for a project that comes from it ([#248](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/248)).
+
 ## [11.0.0-preview.2] — 2026-11-27
 
 ### Breaking

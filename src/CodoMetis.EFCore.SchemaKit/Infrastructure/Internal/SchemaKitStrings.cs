@@ -220,6 +220,15 @@ internal static class SchemaKitStrings
            $"HasConversion(x => x.{member}, …) does: otherwise the object would be built on the whole column while the " +
            "declaration names a part of it.";
 
+    public static string PathPastConverterWithoutMember(string entity, string path, string property, string member, string propertyPath)
+        => $"The path '{path}' on {entity} goes past the property '{property}' to '{member}'. That resolves to the property's " +
+           $"column only when the value converter of '{property}' is written as that member, as HasConversion(x => x.{member}, …) " +
+           "is. This converter is written otherwise, as one a library generates may be, and nothing in it says which member the " +
+           "column holds: the object would be built on the whole column while the declaration names a part of it. Where the " +
+           $"column holds exactly '{member}', name the property and not its member: x.{propertyPath} where the member stands by " +
+           $"itself, x.{propertyPath} compared with a value of the property's own type where it is compared, and for an expression " +
+           $"over it SQL with the property's path, Sql.Raw<T>(\"… {{{propertyPath}}} …\").";
+
     public static string NoJsonMembers(string container, string member)
         => $"'{member}' is a member of the JSON document in the column '{container}'. What a member is in SQL is the provider's to " +
            "say, as its queries write it, and no SchemaKit package for this provider says it.";
