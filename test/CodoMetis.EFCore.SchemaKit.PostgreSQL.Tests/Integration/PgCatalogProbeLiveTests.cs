@@ -46,6 +46,13 @@ public static class VerifiedModels
             });
     }
 
+    /// <summary>A key that is SQL written by hand and nothing but a column.</summary>
+    public sealed class AColumnByHand : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.BTree(x => Sql.Raw<int>("\"GranteeId\""), name: "ix_by_hand")]);
+    }
+
     /// <summary><see cref="Plain" />'s unique index on a table in a schema of its own.</summary>
     public sealed class InASchema : ITestModel
     {
@@ -63,10 +70,10 @@ public static class VerifiedModels
 [DoNotParallelize]
 public sealed class PgCatalogProbeLiveTests
 {
-    private static SchemaVerificationReport Verify<TModel>(LiveDatabase database) where TModel : ITestModel
+    private static SchemaVerificationReport Verify<TModel>(LiveDatabase database, bool readOnly = false) where TModel : ITestModel
     {
         using var context = Contexts.Of<TModel>(database.ConnectionString);
-        return context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+        return context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = readOnly }).GetAwaiter().GetResult();
     }
 
     private static LiveDatabase Created<TModel>() where TModel : ITestModel
@@ -305,7 +312,11 @@ public sealed class PgCatalogProbeLiveTests
         Assert.AreEqual("keys is Note COLLATE C, declared Note", different.Facets.Single().ToString());
     }
 
-    /// <summary>Where the model declares an expression and the database has a column, nothing is left to compare as text: it is a difference.</summary>
+    /// <summary>
+    /// Where the model declares an expression and the database has a column, the server says
+    /// which it is: an expression of the model's is no column, and that is a difference. With
+    /// the write forbidden nobody can say.
+    /// </summary>
     [TestMethod]
     public void A_column_where_an_expression_is_declared_is_different()
     {
@@ -313,7 +324,25 @@ public sealed class PgCatalogProbeLiveTests
         database.Execute("""DROP INDEX ix_role_grant_note; CREATE INDEX ix_role_grant_note ON role_grants ("Note", "RevokedOn" DESC NULLS LAST)""");
 
         var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<IndexModels.WithByNote>(database).Objects.Single().Finding);
-        Assert.AreEqual("""keys is Note, RevokedOn DESC NULLS LAST, declared (lower("Note")), RevokedOn DESC NULLS LAST""", different.Facets.Single().ToString());
+        Assert.AreEqual("""keys is Note, RevokedOn DESC NULLS LAST, declared (lower("Note")) text_ops, RevokedOn DESC NULLS LAST""", different.Facets.Single().ToString());
+
+        Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<IndexModels.WithByNote>(database, readOnly: true).Objects.Single().Finding);
+    }
+
+    /// <summary>
+    /// SQL written by hand that is one column in parentheses is a column in the catalog, which is
+    /// how 5.x's indexes on such SQL are held. The declaration cannot know; the server does.
+    /// </summary>
+    [TestMethod]
+    public void SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has()
+    {
+        using var database = Created<VerifiedModels.AColumnByHand>();
+        Assert.IsTrue(Verify<VerifiedModels.AColumnByHand>(database).IsClean);
+
+        database.Execute("""DROP INDEX ix_by_hand; CREATE INDEX ix_by_hand ON role_grants ("RoleId")""");
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.AColumnByHand>(database).Objects.Single().Finding);
+        Assert.AreEqual("keys is RoleId, declared GranteeId", different.Facets.Single().ToString());
     }
 
     /// <summary>
@@ -385,31 +414,42 @@ public sealed class PgCatalogProbeLiveTests
     // ── What is text in the catalog ──
 
     /// <summary>
-    /// An expression and a condition are not compared (#255). Everything else of these objects
+    /// An expression and a condition are compared through a shadow, which is a write
+    /// (<c>PgShadowLiveTests</c>). Where the options forbid it, everything else of these objects
     /// agrees, and they are not reported as present: a condition altered by hand would pass.
     /// </summary>
     [TestMethod]
-    public void An_object_with_an_expression_or_a_condition_is_unverifiable_and_never_present()
+    public void Where_the_write_is_forbidden_an_object_with_an_expression_or_a_condition_is_unverifiable_and_never_present()
     {
         using var database = Created<IndexModels.WithBoth>();
 
-        var report = Verify<IndexModels.WithBoth>(database);
+        var report = Verify<IndexModels.WithBoth>(database, readOnly: true);
 
         var active = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ActiveName).Finding);
         StringAssert.Contains(active.Reason, "its condition was not compared");
+        StringAssert.Contains(active.Reason, "the options forbid (ReadOnly)");
         var byNote = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ByNoteName).Finding);
         StringAssert.Contains(byNote.Reason, "the expression of its key 1 was not compared");
         Assert.IsFalse(report.IsClean);
     }
 
     [TestMethod]
-    public void A_constraint_with_a_condition_is_unverifiable_and_never_present()
+    public void Where_the_write_is_forbidden_a_constraint_with_a_condition_is_unverifiable_and_never_present()
     {
         using var database = Created<Models.Scheduling>();
 
-        var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<Models.Scheduling>(database).Objects.Single().Finding);
+        var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<Models.Scheduling>(database, readOnly: true).Objects.Single().Finding);
 
         StringAssert.Contains(finding.Reason, "its condition was not compared");
+    }
+
+    /// <summary>What has no expression and no condition is read from the catalog's columns alone, and is as clean with the write forbidden as without.</summary>
+    [TestMethod]
+    public void Where_the_write_is_forbidden_an_object_without_text_is_present()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database, readOnly: true).IsClean);
     }
 
     /// <summary>Whether there is a condition at all is a column of the catalog: one that is gone is a difference, with the declared one named.</summary>

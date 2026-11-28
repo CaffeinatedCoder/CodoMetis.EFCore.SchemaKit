@@ -16,27 +16,113 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// </para>
 /// <para>
 /// An expression and a condition are text in the catalog, written by the server in its own
-/// form, and that text is not compared here (issue 255). An object that has one and agrees in
-/// everything else is <see cref="CatalogFinding.Unverifiable" /> with the part named: reported
-/// as present, a condition altered by hand would pass.
+/// form. An object that has one and agrees in everything else is compared through a shadow
+/// (<see cref="PgShadow" />): the server writes the declared object too, and the two texts are
+/// compared. Where no shadow can be made the object is <see cref="CatalogFinding.Unverifiable" />
+/// with the reason: reported as present, a condition altered by hand would pass.
 /// </para>
 /// </remarks>
 internal static class PgCatalogProbe
 {
-    public static async Task<IReadOnlyList<CatalogFinding>> IndexesAsync(IReadOnlyList<PgIndexDescriptor> indexes, CatalogProbeContext context, CancellationToken cancellationToken)
+    /// <param name="indexes">The declared indexes.</param>
+    /// <param name="context">The connection.</param>
+    /// <param name="onTheShadow">The statements that create an index on the shadow of its table.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    public static Task<IReadOnlyList<CatalogFinding>> IndexesAsync(
+        IReadOnlyList<PgIndexDescriptor> indexes, CatalogProbeContext context, Func<PgIndexDescriptor, IReadOnlyList<string>> onTheShadow, CancellationToken cancellationToken)
+        => ProbeAsync(indexes, index => (index.Table.Schema?.Name, index.Table.Name.Name, index.Name.Name.Name), constraints: false, Compare, onTheShadow, context, cancellationToken);
+
+    /// <inheritdoc cref="IndexesAsync" />
+    public static Task<IReadOnlyList<CatalogFinding>> ExclusionsAsync(
+        IReadOnlyList<PgExclusionDescriptor> constraints, CatalogProbeContext context, Func<PgExclusionDescriptor, IReadOnlyList<string>> onTheShadow, CancellationToken cancellationToken)
+        => ProbeAsync(constraints, constraint => (constraint.Table.Schema?.Name, constraint.Table.Name.Name, constraint.Name.Name.Name), constraints: true, Compare, onTheShadow, context, cancellationToken);
+
+    /// <summary>What comparing an object with the catalog's columns came to.</summary>
+    /// <param name="Decided">The finding, where the columns decide it: missing, different, or present with nothing left to compare.</param>
+    /// <param name="Found">The object as the catalog states it, where its text is still to compare.</param>
+    /// <param name="Text">What is still to compare, in words: <c>its condition</c>.</param>
+    private sealed record Compared(CatalogFinding? Decided, PgCatalogIndex? Found, IReadOnlyList<string> Text);
+
+    private static async Task<IReadOnlyList<CatalogFinding>> ProbeAsync<TDescriptor>(
+        IReadOnlyList<TDescriptor> declared,
+        Func<TDescriptor, (string? Schema, string Table, string Name)> named,
+        bool constraints,
+        Func<TDescriptor, PgCatalogAnswer, Compared> compare,
+        Func<TDescriptor, IReadOnlyList<string>> onTheShadow,
+        CatalogProbeContext context,
+        CancellationToken cancellationToken)
     {
-        var answers = await ReadAsync(context, [.. indexes.Select(index => (index.Table.Schema?.Name, index.Table.Name.Name, index.Name.Name.Name))], constraints: false, cancellationToken).ConfigureAwait(false);
-        return answers.Denied is { } reason
-            ? [.. indexes.Select(CatalogFinding (_) => new CatalogFinding.Unverifiable(reason))]
-            : [.. indexes.Select((index, at) => Compare(index, answers.Read[at]))];
+        var answers = await ReadAsync(context, [.. declared.Select(named)], constraints, cancellationToken).ConfigureAwait(false);
+        if (answers.Denied is { } reason) return [.. declared.Select(CatalogFinding (_) => new CatalogFinding.Unverifiable(reason))];
+
+        List<Compared> compared = [.. declared.Select((item, at) => compare(item, answers.Read[at]))];
+        var findings = compared.Select(item => item.Decided).ToArray();
+
+        // What is left is text: an expression or a condition of an object that agrees in
+        // everything else. The server is asked what the declared one is, unless the caller
+        // forbade the write that takes.
+        List<int> open = [.. Enumerable.Range(0, declared.Count).Where(at => findings[at] is null)];
+        if (open.Count == 0) return findings!;
+
+        if (!context.MayWrite)
+        {
+            foreach (var at in open) findings[at] = new CatalogFinding.Unverifiable(PgStrings.ShadowForbidden(Parts(compared[at].Text)));
+            return findings!;
+        }
+
+        var shadows = await PgShadow.ReadAsync(
+            context,
+            [.. open.Select(at => { var (schema, table, name) = named(declared[at]); return (schema, table, name, onTheShadow(declared[at])); })],
+            constraints,
+            cancellationToken).ConfigureAwait(false);
+
+        for (var index = 0; index < open.Count; index++)
+        {
+            var (at, shadow) = (open[index], shadows[index]);
+            findings[at] = shadow.Index is { } written
+                ? Text(written, compared[at].Found!)
+                : new CatalogFinding.Unverifiable(PgStrings.ShadowRefused(Parts(compared[at].Text), shadow.SqlState ?? "", shadow.Refusal ?? ""));
+        }
+
+        return findings!;
+
+        static string Parts(IReadOnlyList<string> text) => string.Join(" and ", text.Distinct());
     }
 
-    public static async Task<IReadOnlyList<CatalogFinding>> ExclusionsAsync(IReadOnlyList<PgExclusionDescriptor> constraints, CatalogProbeContext context, CancellationToken cancellationToken)
+    /// <summary>
+    /// The declared object as the server wrote it on the shadow, against the real one: each key,
+    /// as a column or as the server's text, with its operator class and its collation, and the
+    /// condition. Both are the server's own, read in one session, so equal objects are equal.
+    /// </summary>
+    private static CatalogFinding Text(PgCatalogIndex declared, PgCatalogIndex found)
     {
-        var answers = await ReadAsync(context, [.. constraints.Select(constraint => (constraint.Table.Schema?.Name, constraint.Table.Name.Name, constraint.Name.Name.Name))], constraints: true, cancellationToken).ConfigureAwait(false);
-        return answers.Denied is { } reason
-            ? [.. constraints.Select(CatalogFinding (_) => new CatalogFinding.Unverifiable(reason))]
-            : [.. constraints.Select((constraint, at) => Compare(constraint, answers.Read[at]))];
+        List<CatalogDifference> differences = [];
+
+        var same = declared.Keys.Count == found.Keys.Count;
+        for (var at = 0; same && at < found.Keys.Count; at++)
+        {
+            var (written, held) = (declared.Keys[at], found.Keys[at]);
+
+            same = string.Equals(written.Column, held.Column, StringComparison.Ordinal)
+                   && string.Equals(written.Text, held.Text, StringComparison.Ordinal)
+                   && string.Equals(written.OpClass, held.OpClass, StringComparison.Ordinal)
+                   && string.Equals(written.Collation, held.Collation, StringComparison.Ordinal);
+        }
+
+        if (!same)
+            differences.Add(new CatalogDifference("keys", List(declared.Keys.Select(InFull)), List(found.Keys.Select(InFull))));
+
+        if (!string.Equals(declared.Condition, found.Condition, StringComparison.Ordinal))
+            differences.Add(new CatalogDifference("condition", declared.Condition ?? "none", found.Condition ?? "none"));
+
+        return differences.Count > 0 ? new CatalogFinding.Different([.. differences]) : new CatalogFinding.Present();
+
+        // An expression with everything the catalog says of it: for one, nothing says which
+        // class and which collation it has unasked, so both sides state theirs.
+        static string InFull(PgCatalogKey key)
+            => key.Column is not null
+                ? Written(key)
+                : $"({key.Text})" + (key.Collation is { } collation and not "default" ? $" COLLATE {collation}" : "") + $" {key.OpClass}" + Order(key.Descending, key.NullsFirst);
     }
 
     /// <summary>
@@ -67,9 +153,9 @@ internal static class PgCatalogProbe
     // What both kinds have in common, so that a key is compared one way.
     private readonly record struct DeclaredKey(SqlFragment Target, string? Collation, string? OpClass, bool Descending, bool NullsFirst, string? Operator);
 
-    private static CatalogFinding Compare(PgIndexDescriptor declared, PgCatalogAnswer answer)
+    private static Compared Compare(PgIndexDescriptor declared, PgCatalogAnswer answer)
     {
-        if (answer.Index is not { } found) return new CatalogFinding.Missing();
+        if (answer.Index is not { } found) return new Compared(new CatalogFinding.Missing(), null, []);
 
         List<CatalogDifference> differences = [];
         List<string> notCompared = [];
@@ -104,17 +190,17 @@ internal static class PgCatalogProbe
         if (parameters.Count != options.Count || parameters.Any(parameter => !options.TryGetValue(parameter.Key, out var value) || value != parameter.Value))
             differences.Add(new CatalogDifference("storage parameters", Parameters(parameters), Parameters(options)));
 
-        return Finding(differences, notCompared);
+        return Finding(differences, notCompared, found);
 
         static string Unique(bool unique) => unique ? "unique" : "not unique";
         static string Nulls(bool notDistinct) => notDistinct ? "not distinct" : "distinct";
     }
 
-    private static CatalogFinding Compare(PgExclusionDescriptor declared, PgCatalogAnswer answer)
+    private static Compared Compare(PgExclusionDescriptor declared, PgCatalogAnswer answer)
     {
         if (answer.ConstraintWithoutIndex is { } other)
-            return new CatalogFinding.Different([new CatalogDifference("kind", "an exclusion constraint", ConstraintWord(other))]);
-        if (answer.Index is not { } found) return new CatalogFinding.Missing();
+            return new Compared(new CatalogFinding.Different([new CatalogDifference("kind", "an exclusion constraint", ConstraintWord(other))]), null, []);
+        if (answer.Index is not { } found) return new Compared(new CatalogFinding.Missing(), null, []);
 
         List<CatalogDifference> differences = [];
         List<string> notCompared = [];
@@ -141,7 +227,7 @@ internal static class PgCatalogProbe
         if (deferrable != found.IsDeferrable || deferred != found.IsDeferred)
             differences.Add(new CatalogDifference("deferral", Deferral(deferrable, deferred), Deferral(found.IsDeferrable, found.IsDeferred)));
 
-        return Finding(differences, notCompared);
+        return Finding(differences, notCompared, found);
 
         static string Deferral(bool deferrable, bool deferred) => (deferrable, deferred) switch
         {
@@ -159,13 +245,15 @@ internal static class PgCatalogProbe
 
         // A key is the same when it reads the same column in the same order, under the operator
         // class and the collation it states, or, stating none, under the ones PostgreSQL takes
-        // unasked. Two expressions are told to be expressions and no more.
+        // unasked. A declared column is a column to the server too. What a declared expression
+        // is, only the server says: SQL written by hand that is one column in parentheses is a
+        // column in the catalog, as 5.x's indexes on such SQL are. So an expression is left to
+        // the comparison of text, whatever the catalog has in its place.
         var same = keys.Count == found.Keys.Count;
         for (var at = 0; same && at < keys.Count; at++)
         {
             var (key, held) = (keys[at], found.Keys[at]);
-            if (key.Target.IsColumn != held.Column is not null) same = false;
-            else if (key.Target.IsColumn && !string.Equals(ColumnOf(key.Target), held.Column, StringComparison.Ordinal)) same = false;
+            if (key.Target.IsColumn && !string.Equals(ColumnOf(key.Target), held.Column, StringComparison.Ordinal)) same = false;
             else if (key.Descending != held.Descending || key.NullsFirst != held.NullsFirst) same = false;
             else if (key.Operator is not null && !string.Equals(key.Operator, held.Operator, StringComparison.Ordinal)) same = false;
             else if (key.Target.IsColumn)
@@ -193,10 +281,12 @@ internal static class PgCatalogProbe
             differences.Add(new CatalogDifference("validity", "valid", "invalid"));
     }
 
-    private static CatalogFinding Finding(List<CatalogDifference> differences, List<string> notCompared)
-        => differences.Count > 0 ? new CatalogFinding.Different([.. differences])
-            : notCompared.Count > 0 ? new CatalogFinding.Unverifiable(PgStrings.TextNotCompared(string.Join(" and ", notCompared.Distinct())))
-            : new CatalogFinding.Present();
+    // A difference in a column of the catalog decides, whatever the text says: no shadow is
+    // made for an object that is known to be another one.
+    private static Compared Finding(List<CatalogDifference> differences, List<string> notCompared, PgCatalogIndex found)
+        => differences.Count > 0 ? new Compared(new CatalogFinding.Different([.. differences]), null, [])
+            : notCompared.Count > 0 ? new Compared(null, found, notCompared)
+            : new Compared(new CatalogFinding.Present(), null, []);
 
     /// <summary>The name of the column a fragment is, as the catalog has it: without delimiters.</summary>
     private static string ColumnOf(SqlFragment column)

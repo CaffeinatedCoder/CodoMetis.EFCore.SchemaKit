@@ -86,6 +86,18 @@ public sealed record VerifiedObject(string EntityType, string Owner, string Kind
         => Table is null ? $"{Owner} '{Name}' of {EntityType}: {Finding}" : $"{Owner} '{Name}' on {Table} of {EntityType}: {Finding}";
 }
 
+/// <summary>How a database is verified.</summary>
+public sealed record SchemaVerificationOptions
+{
+    /// <summary>
+    /// True to read only. By default a provider may write what it rolls back again, to have the
+    /// database say what a declared expression or condition is; that needs a database that takes
+    /// writes and leaves nothing. With this set nothing is written, and an object that could be
+    /// compared only that way is <see cref="CatalogFinding.Unverifiable" />.
+    /// </summary>
+    public bool ReadOnly { get; init; }
+}
+
 /// <summary>
 /// What the database holds of every object a context's model declares with SchemaKit, read from
 /// the database's catalog and not from its migrations history: it says what is there, whatever

@@ -53,9 +53,27 @@ internal static class PgStrings
     public static string CatalogNotReadable(string refusal)
         => $"The role may not read the catalog ({refusal}), so nothing could say whether the object is there.";
 
-    public static string TextNotCompared(string parts)
+    public static string TableGoneWhileVerifying(string table)
+        => $"The table '{table}' was there when its objects were read and is gone now: it was dropped while the database was verified.";
+
+    public static string ShadowMadeNothing(string name)
+        => $"the statements for '{name}' ran and left no object of that name";
+
+    public static string ShadowForbidden(string parts)
         => $"Everything the catalog states in columns of its own agrees, and {parts} was not compared: the catalog holds it " +
-           "as text in the server's own form, which this version does not compare.";
+           "as text in the server's own form, and to compare it the declared object is created on a temporary table and " +
+           "rolled back, which the options forbid (ReadOnly).";
+
+    public static string ShadowRefused(string parts, string sqlState, string refusal)
+        => $"Everything the catalog states in columns of its own agrees, and {parts} was not compared: the catalog holds it " +
+           "as text in the server's own form, and to compare it the declared object is created on a temporary table and " +
+           $"rolled back, which the server refused ({sqlState}: {refusal}). " + sqlState switch
+           {
+               "25006" => "The server takes no writes here, as a standby does not: verify on the primary.",
+               "42501" => "The role needs TEMP on the database, and USAGE on the schema of each column's type.",
+               "42P01" => "SQL written by hand that names its table with its schema finds no such table there: name the table without the schema.",
+               _       => "The statement is the one a migration would run for the object, on a table with the same columns.",
+           };
 
     public static string TheIndex(string name) => $"The index '{name}'";
 

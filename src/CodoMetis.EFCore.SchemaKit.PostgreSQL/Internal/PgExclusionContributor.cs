@@ -47,7 +47,11 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
     : SchemaContributor<PgExclusion, PgExclusionDescriptor>(dependencies), ICatalogProbe
 {
     public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
-        => PgCatalogProbe.ExclusionsAsync([.. objects.Cast<PgExclusionDescriptor>()], context, cancellationToken);
+        => PgCatalogProbe.ExclusionsAsync(
+            [.. objects.Cast<PgExclusionDescriptor>()],
+            context,
+            constraint => context.Statements(sql => Create(constraint with { Table = PgShadow.Of(constraint.Table, sql.Dialect) }, sql)),
+            cancellationToken);
 
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
 

@@ -5,7 +5,7 @@ namespace CodoMetis.EFCore.SchemaKit;
 
 /// <summary>
 /// What reads a database's catalog for the objects of one contributor, for
-/// <see cref="SchemaKitDatabaseFacadeExtensions.VerifySchemaKitAsync" />. A contributor serves
+/// <c>VerifySchemaKitAsync</c>. A contributor serves
 /// the verifier by implementing it on its own class.
 /// </summary>
 /// <remarks>
@@ -17,8 +17,10 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// <para>
 /// A probe answers <see cref="CatalogFinding.Present" /> only for what it compared in full. A
 /// part of an object it does not compare is <see cref="CatalogFinding.Unverifiable" /> with the
-/// part named, and so is everything when the role may not read the catalog. It reads and changes
-/// nothing a rollback does not undo.
+/// part named, and so is everything when the role may not read the catalog. It changes nothing a
+/// rollback does not undo, and writes nothing at all where
+/// <see cref="CatalogProbeContext.MayWrite" /> is false: what it could have said only by writing
+/// is <see cref="CatalogFinding.Unverifiable" /> then.
 /// </para>
 /// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
@@ -42,10 +44,14 @@ public interface ICatalogProbe
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public sealed class CatalogProbeContext
 {
-    internal CatalogProbeContext(DbConnection connection, DbTransaction? transaction)
+    private readonly Func<ISchemaDialect> _dialect;
+
+    internal CatalogProbeContext(DbConnection connection, DbTransaction? transaction, bool mayWrite, Func<ISchemaDialect> dialect)
     {
         Connection = connection;
         Transaction = transaction;
+        MayWrite = mayWrite;
+        _dialect = dialect;
     }
 
     /// <summary>The context's connection, open. The kernel opened it and closes it.</summary>
@@ -56,4 +62,28 @@ public sealed class CatalogProbeContext
     /// providers refuse a command without the connection's transaction.
     /// </summary>
     public DbTransaction? Transaction { get; }
+
+    /// <summary>
+    /// Whether the probe may write what it then rolls back, such as a temporary object the
+    /// database is asked to describe. False when the caller forbade it: the probe then reads
+    /// only, and answers <see cref="CatalogFinding.Unverifiable" /> for what reading alone
+    /// cannot say.
+    /// </summary>
+    public bool MayWrite { get; }
+
+    /// <summary>
+    /// The statements a contributor writes, as text: each as a migration would hold it, with the
+    /// provider's terminator. For a probe that has the database say what a declared object is,
+    /// by running the contributor's own create for a descriptor of that object in another
+    /// place. Nothing is run here.
+    /// </summary>
+    /// <param name="write">Writes the statements, as a contributor's <c>Create</c> does.</param>
+    public IReadOnlyList<string> Statements(Action<SchemaSql> write)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+
+        var sql = new SchemaSql(_dialect());
+        write(sql);
+        return [.. sql.Operations.Select(operation => operation.Sql)];
+    }
 }

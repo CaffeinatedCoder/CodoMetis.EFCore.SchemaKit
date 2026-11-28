@@ -43,6 +43,12 @@ public sealed class ProbedIndexContributor(SchemaContributorDependencies depende
     /// <summary>The transaction each probe was handed.</summary>
     public List<System.Data.Common.DbTransaction?> Transactions { get; } = [];
 
+    /// <summary>Whether each probe was told it may write.</summary>
+    public List<bool> MayWrite { get; } = [];
+
+    /// <summary>What the context hands out as the statements this contributor's create writes, for each object of the last probe.</summary>
+    public List<string> Statements { get; } = [];
+
     protected override TestGuardDescriptor Resolve(ProbedIndex declaration, SchemaResolver resolver) => new(
         resolver.Table,
         resolver.Table.Qualify(resolver.Name(declaration.Name, "px", [resolver.Column(declaration.Column)])),
@@ -65,6 +71,10 @@ public sealed class ProbedIndexContributor(SchemaContributorDependencies depende
     public async Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
     {
         Transactions.Add(context.Transaction);
+        MayWrite.Add(context.MayWrite);
+        Statements.Clear();
+        foreach (var index in objects.Cast<TestGuardDescriptor>())
+            Statements.AddRange(context.Statements(sql => Create(index, sql)));
         if (AnswerOverride is not null) return AnswerOverride(objects);
 
         List<CatalogFinding> findings = [];
@@ -424,6 +434,42 @@ public sealed class SchemaVerifierTests
         await Assert.ThrowsExactlyAsync<NotSupportedException>(() => context.Database.VerifySchemaKitAsync());
 
         Assert.AreEqual(ConnectionState.Closed, context.Database.GetDbConnection().State);
+    }
+
+    // ── What a probe is handed besides ──
+
+    /// <summary>A probe may write what it rolls back, unless the caller says otherwise; then it is told so, and the answer is its own.</summary>
+    [TestMethod]
+    public async Task The_option_that_forbids_a_write_reaches_the_probe()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+
+        await context.Database.VerifySchemaKitAsync();
+        await context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions());
+        await context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true });
+
+        CollectionAssert.AreEqual(new[] { true, true, false }, Probe(context).MayWrite);
+    }
+
+    /// <summary>
+    /// A contributor can make no <c>SchemaSql</c> and read none. A probe that has the database
+    /// describe a declared object gets the statements from the context: the ones the
+    /// contributor's own create writes, as a migration holds them.
+    /// </summary>
+    [TestMethod]
+    public async Task A_probe_gets_the_statements_its_contributors_create_writes()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+
+        await context.Database.VerifySchemaKitAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { """CREATE INDEX "px_thing_name" ON "Thing" ("Name");""", """CREATE INDEX "px_Thing_Id" ON "Thing" ("Id");""" },
+            Probe(context).Statements);
     }
 
     // ── What it makes of an answer ──

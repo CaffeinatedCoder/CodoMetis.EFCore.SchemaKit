@@ -17,8 +17,8 @@ every path, on PostgreSQL 16 and 18. An index is the second object: all five sli
 scaffolded by 5.x with exclusion constraints and indexes moves to the same model declared here
 with no operations, and a migration 5.x scaffolded with an index on an expression is replayed
 as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
-slice (#256 of #30): `VerifySchemaKitAsync` reports each declared object from the catalog, and
-an expression and a condition are not compared yet. `preview.2` is published and
+two slices (#256 and #259 of #30): `VerifySchemaKitAsync` reports each declared object from the
+catalog, an expression and a condition through a shadow the server writes. `preview.2` is published and
 `preview.3` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -543,7 +543,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 ## The verifier
 
 `src/CodoMetis.EFCore.SchemaKit/Verification` (`design/schemakit-core-plan.md`, section 3.11; #30
-has the slices and what was decided for them, #255 the decision that is open).
+has the slices and what was decided for them, on 2026-11-28 from spike G).
 
 - **`context.Database.VerifySchemaKitAsync()` reads the database and not the pipeline.** It is
   the one guard that does not depend on which differ scaffolded a migration, so nothing in it
@@ -570,6 +570,14 @@ has the slices and what was decided for them, #255 the decision that is open).
   answer that is not one finding for each: with any other an object would take its neighbour's.
 - **A probe answers `Present` only for what it compared in full.** A part it does not compare is
   `Unverifiable` with the part named. That is the rule a new probe is reviewed by.
+- **A probe may write what it rolls back, unless the caller forbids it** (#259).
+  `SchemaVerificationOptions.ReadOnly` reaches the probe as `CatalogProbeContext.MayWrite`; what
+  the probe could have said only by writing is then `Unverifiable`. The kernel writes nothing
+  itself and does not know what a provider writes.
+- **`CatalogProbeContext.Statements` hands a probe the text of what a contributor's `Create`
+  writes,** for a descriptor the probe moved to another place. A contributor can make no
+  `SchemaSql` and read none; this is the one way from a descriptor to a statement's text
+  outside a migration, and it runs nothing.
 - **What a consumer reads carries no mark and holds text alone:** `CatalogFinding`,
   `CatalogDifference`, `VerifiedObject`, the report. `PublicSurfaceTests` holds that none of
   their members shows a type of the marked contract. `CatalogFinding` is a closed union of four
@@ -915,10 +923,33 @@ what is still missing).
   whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
   of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
   with its row.
-- **An expression and a condition are not compared, and an object that has one is never
-  `Present`.** The catalog holds them as the server's own text (`pg_get_expr`), which is not the
-  declaration's: `Unverifiable`, with the part named, where everything else agrees. How they
-  are compared is #255's decision, measured in spike G.
+- **An expression and a condition are compared through a shadow** (`PgShadow`, #259; decided on
+  2026-11-28 from spike G). The catalog holds them as the server's own text (`pg_get_expr`),
+  which is not the declaration's: a cast is added, `IN` becomes `= ANY`. So the contributor's
+  own `Create` runs for the descriptor on a temporary table that has the real table's name and
+  columns, the server writes that object too, and the two are compared key by key and by their
+  condition. Only an object that has an expression or a condition and agrees in every column
+  of the catalog gets one: a model without either never writes.
+- **Where no shadow can be made the object is `Unverifiable` with the server's word, never
+  `Present`:** the options forbid the write, the server takes none (25006, a standby), the role
+  has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
+  by hand that names its table with the schema (42P01). Each has its test in
+  `PgShadowLiveTests`.
+- **The shadow table is written out from `pg_attribute`, not made with `LIKE`:** no lock on the
+  real table and no right on it. It has each column's own collation, which the server's text
+  depends on, and the table's name, so SQL that names its table finds one. Every step is a
+  savepoint, in the caller's transaction or in one of the reading's own: a statement the server
+  refuses must take neither the next object nor the caller's work with it, and nothing is left,
+  no relation and no savepoint.
+- **What a declared expression is, only the server says.** SQL written by hand that is one
+  column in parentheses is a column in the catalog, which is how 5.x's indexes on such SQL are
+  held (`SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has`). So a declared
+  expression is never judged against the catalog's columns: a declared column where the
+  catalog has an expression is a difference, the other way round is the shadow's to say.
+- **The oracle for the shadow is 5.x's own SQL:** the databases the fixtures' scripts build, 32
+  indexes, five constraints and the objects with a convention's condition, verify clean against
+  the models declared here, and without the convention's loop nine of them differ in their
+  condition (`The_indexes_5x_built_are_the_ones_the_model_declares` and the two beside it).
 - **A descriptor holds its keys as values, not as SQL:** `PgIndexKey` (the column or expression,
   the collation and operator class where stated, the order), `PgExclusionElement`,
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order

@@ -28,18 +28,37 @@ public static class SchemaKitDatabaseFacadeExtensions
     /// The model is the one migrations are made of: a model no migration could be scaffolded
     /// from is refused here with the same error.
     /// </para>
+    /// <para>
+    /// Where the catalog holds a part of an object as text of the database's own, such as an
+    /// expression or a condition, a provider may have the database write the declared one too, in
+    /// a temporary place it rolls back, to compare the two. Nothing of that is left, and
+    /// <see cref="SchemaVerificationOptions.ReadOnly" /> forbids it.
+    /// </para>
     /// </remarks>
     /// <param name="database">The context's database.</param>
     /// <param name="cancellationToken">Cancels the reading.</param>
     /// <returns>One finding for each declared object.</returns>
     /// <exception cref="InvalidOperationException">The context's options have no <c>UseSchemaKit()</c>.</exception>
     public static Task<SchemaVerificationReport> VerifySchemaKitAsync(this DatabaseFacade database, CancellationToken cancellationToken = default)
+        => database.VerifySchemaKitAsync(new SchemaVerificationOptions(), cancellationToken);
+
+    /// <summary>
+    /// Reads the database's catalog for every object the context's model declares with SchemaKit,
+    /// as <see cref="VerifySchemaKitAsync(DatabaseFacade, CancellationToken)" /> does, with options.
+    /// </summary>
+    /// <param name="database">The context's database.</param>
+    /// <param name="options">How to verify.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>One finding for each declared object.</returns>
+    /// <exception cref="InvalidOperationException">The context's options have no <c>UseSchemaKit()</c>.</exception>
+    public static Task<SchemaVerificationReport> VerifySchemaKitAsync(this DatabaseFacade database, SchemaVerificationOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(options);
 
         var verifier = ((IInfrastructure<IServiceProvider>)database).Instance.GetService<SchemaVerifier>()
                        ?? throw new InvalidOperationException(SchemaKitStrings.VerifyWithoutSchemaKit);
 
-        return verifier.VerifyAsync(cancellationToken);
+        return verifier.VerifyAsync(options, cancellationToken);
     }
 }
