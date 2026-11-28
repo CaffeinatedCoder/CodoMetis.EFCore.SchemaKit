@@ -20,6 +20,13 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// part named, and so is everything when the role may not read the catalog. It reads and changes
 /// nothing a rollback does not undo.
 /// </para>
+/// <para>
+/// Whether the role can read the catalog is the probe's to find out. A database may refuse the
+/// read, and the refusal is the answer; another leaves the rows a role may not see out of its
+/// catalog without a word, and an object the role cannot see is then not
+/// <see cref="CatalogFinding.Missing" />: the probe asks what the role may see before it says
+/// that something is not there.
+/// </para>
 /// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public interface ICatalogProbe

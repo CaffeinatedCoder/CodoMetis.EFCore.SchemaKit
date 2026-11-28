@@ -41,8 +41,10 @@ internal static class PgCatalogProbe
 
     /// <summary>
     /// The catalog's answers, or why the role got none. Inside a transaction of the caller's the
-    /// reading is a savepoint: a refusal ends a PostgreSQL transaction, and the caller's work
-    /// must not go with it.
+    /// reading is a savepoint: a statement that fails ends a PostgreSQL transaction, and the
+    /// caller's work must not go with it. That holds for every failure and not for the refusal
+    /// alone: a timeout or a cancelled command the caller catches would leave the transaction
+    /// answering 25P02 to whatever the caller does next.
     /// </summary>
     private static async Task<(IReadOnlyList<PgCatalogAnswer> Read, string? Denied)> ReadAsync(
         CatalogProbeContext context, IReadOnlyList<(string? Schema, string Table, string Name)> asked, bool constraints, CancellationToken cancellationToken)
@@ -57,10 +59,20 @@ internal static class PgCatalogProbe
             if (transaction is not null) await transaction.ReleaseAsync(savepoint, cancellationToken).ConfigureAwait(false);
             return (read, null);
         }
-        catch (PostgresException refused) when (refused.SqlState == PgCatalog.InsufficientPrivilege)
+        catch (Exception failure)
         {
-            if (transaction is not null) await transaction.RollbackAsync(savepoint, cancellationToken).ConfigureAwait(false);
-            return ([], PgStrings.CatalogNotReadable(refused.MessageText));
+            // Not with the caller's token: it may be what failed the read, and the transaction
+            // is to be left usable all the same.
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+                await transaction.ReleaseAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            if (failure is PostgresException { SqlState: PgCatalog.InsufficientPrivilege } refused)
+                return ([], PgStrings.CatalogNotReadable(refused.MessageText));
+
+            throw;
         }
     }
 
@@ -159,13 +171,15 @@ internal static class PgCatalogProbe
 
         // A key is the same when it reads the same column in the same order, under the operator
         // class and the collation it states, or, stating none, under the ones PostgreSQL takes
-        // unasked. Two expressions are told to be expressions and no more.
+        // unasked. A declared column is a column to the server too. What a declared expression
+        // is, only the server says: SQL written by hand that is one column in parentheses is a
+        // column in the catalog, as 5.x's indexes on such SQL are. So an expression is left
+        // uncompared, whatever the catalog has in its place, and never taken for a difference.
         var same = keys.Count == found.Keys.Count;
         for (var at = 0; same && at < keys.Count; at++)
         {
             var (key, held) = (keys[at], found.Keys[at]);
-            if (key.Target.IsColumn != held.Column is not null) same = false;
-            else if (key.Target.IsColumn && !string.Equals(ColumnOf(key.Target), held.Column, StringComparison.Ordinal)) same = false;
+            if (key.Target.IsColumn && !string.Equals(ColumnOf(key.Target), held.Column, StringComparison.Ordinal)) same = false;
             else if (key.Descending != held.Descending || key.NullsFirst != held.NullsFirst) same = false;
             else if (key.Operator is not null && !string.Equals(key.Operator, held.Operator, StringComparison.Ordinal)) same = false;
             else if (key.Target.IsColumn)

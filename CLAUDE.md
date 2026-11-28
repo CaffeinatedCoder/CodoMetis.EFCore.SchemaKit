@@ -558,6 +558,13 @@ has the slices and what was decided for them, #255 the decision that is open).
   context's own design-time model. Read by a second implementation, a model would be one set of
   objects to a migration and another to what checks the database. So a TPC copy is a row of its
   own, and a model no migration could be made of is refused with the planner's words.
+- **The planner's refusals for the consumer's own model are the verifier's too**
+  (`DeclaredObjects.RequireSound`): a name taken twice (`SK1001`) and an object that needs one
+  the model does not declare. The first cut read the model and skipped both, which the review
+  of #265 found: a declared index under the name of one of EF Core's own was found in that
+  index, on a database EF Core had built alone, and the report was clean
+  (`A_declaration_under_the_name_of_an_index_of_EF_Cores_own_is_refused_and_not_found_in_it`).
+  A refusal the planner gains for that model belongs in that method, or the verifier lacks it.
 - **The design-time model, also beside a compiled model:** EF Core builds it from
   `OnModelCreating` there (`Beside_a_runtime_model_the_design_time_model_is_read`, a record:
   it passes on the runtime model too). The runtime model holds the declarations, but the
@@ -928,6 +935,17 @@ what is still missing).
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
   PostgreSQL has anyway is still not kept apart: `NullsFirst` is what was stated or what the
   direction brings.
+- **That moved what makes two keys one** (#256). A key is held without the parentheses a
+  statement puts around an expression, so a column and SQL written by hand that is that one
+  column, `Sql.Raw<int>("\"GranteeId\"")`, are one object under one name: the diff between them
+  is empty, where it was a drop and a create. It is what the catalog says, which keeps
+  `("GranteeId")` as the column. What they read still differs, and with it what a rename of the
+  column does: the column follows, the SQL is rebuilt around it
+  (`ColumnByHandIdentityTests`).
+- **What a declared expression is, only the server says,** for the same reason: the probe never
+  judges one against the catalog's columns. A declared column where the catalog has an
+  expression is a difference; an expression where the catalog has a column is not compared
+  (`No_index_of_the_5x_fixture_is_different_or_missing`, whose fixture has such an index).
 - **Whether an operator class is the default is the server's rule, repeated in the reader's
   query,** since no function of the server answers it: the class marked default for the
   column's type, a domain taken for its base type, and failing that the one whose type the
@@ -944,8 +962,11 @@ what is still missing).
   the verifier has one, and the statements SchemaKit writes for such a table resolve the same
   way (`A_table_without_a_schema_is_the_one_the_session_finds`).
 - **A role the catalog's tables were taken from gets `Unverifiable` for every object** (42501).
-  Inside a transaction of the caller's the reading is a savepoint, so the refusal does not end
-  the caller's work. A role with no right on the table reads the catalog like any other.
+  A role with no right on the table reads the catalog like any other.
+- **Inside a transaction of the caller's the reading is a savepoint, and every failure is undone
+  to it,** not the refusal alone: a lock timeout or a cancelled command the caller catches
+  would leave its transaction answering 25P02
+  (`A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable`).
 - **`Legacy/Internal/ComplexIndexes5xExclusionReader` reads 5.x's `CustomExclusion:Constraints`**
   into `PgExclusion`, which is then resolved by the rules of a declaration, not by 5.x's. The two
   agree on the object (a path's column, a filter's placeholders, `EX_{table}_{columns}`) and
