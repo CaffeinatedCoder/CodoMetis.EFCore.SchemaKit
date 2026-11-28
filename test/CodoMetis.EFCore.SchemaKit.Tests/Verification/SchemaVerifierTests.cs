@@ -148,6 +148,26 @@ public static class VerifiedModels
         }
     }
 
+    /// <summary>Two declarations under one name, each on a table of its own: <c>SK1001</c> to the planner.</summary>
+    public sealed class TwiceNamed : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new ProbedIndex("Name") { Name = "px_dup" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new ProbedIndex("Label") { Name = "px_dup" }]);
+        }
+    }
+
+    /// <summary>The two tables, with nothing declared.</summary>
+    public sealed class TwoTables : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Entity<Gadget>();
+        }
+    }
+
     /// <summary>A model no migration can be made of: the object is declared on a derived type of a shared table.</summary>
     public sealed class Refused : IPlanModel
     {
@@ -360,6 +380,43 @@ public sealed class SchemaVerifierTests
 
         StringAssert.Contains(error.Message, "Dog");
         StringAssert.Contains(error.Message, "Animal");
+    }
+
+    /// <summary>
+    /// A name the model takes twice (<c>SK1001</c>) is the planner's refusal for the consumer's
+    /// own model, and <c>EnsureCreated()</c> throws it. The verifier reads that model and has to
+    /// throw the same: here the database holds one index of the name, which the first
+    /// declaration would be found in, and the report would say so of a model nothing can build.
+    /// </summary>
+    [TestMethod]
+    public async Task A_model_that_takes_a_name_twice_is_refused_as_the_planner_refuses_it()
+    {
+        using var database = new Database();
+        using (var refused = database.Context<VerifiedModels.TwiceNamed>())
+            StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(() => refused.Database.EnsureCreated()).Message, "SK1001");
+
+        using (var bare = database.Context<VerifiedModels.TwoTables>())
+            bare.Database.EnsureCreated();
+        database.Execute("""CREATE INDEX px_dup ON "Thing" ("Name")""");
+
+        using var context = database.Context<VerifiedModels.TwiceNamed>();
+        var error = await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync());
+
+        Assert.AreEqual("SK1001", error.Diagnostics.Single().Id);
+        StringAssert.Contains(error.Message, "px_dup");
+    }
+
+    /// <summary>The planner's other refusal for the consumer's own model: an object that needs one the model does not declare.</summary>
+    [TestMethod]
+    public async Task A_model_that_needs_what_it_does_not_declare_is_refused_as_the_planner_refuses_it()
+    {
+        using var context = SchemaOperationPlannerTests.Context<NeedyModels.NeedsWhatIsNotDeclared>(
+            more: services => services.AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>(),
+            connection: "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1");
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+
+        StringAssert.Contains(error.Message, "needs the object 'bench' of Test.Routine, and the model declares no such object");
     }
 
     /// <summary>

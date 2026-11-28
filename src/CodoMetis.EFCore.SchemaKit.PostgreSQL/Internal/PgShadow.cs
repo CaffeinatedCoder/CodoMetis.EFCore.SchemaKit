@@ -60,17 +60,33 @@ internal static class PgShadow
         var connection = (NpgsqlConnection)context.Connection;
         var answers = new PgShadowAnswer?[objects.Count];
 
-        // The statement for each shadow table, read while the real tables are what the session
-        // sees: once a shadow is there, its name finds the shadow.
-        var tables = objects.Select(o => (o.Schema, o.Table)).Distinct().ToList();
-        var made = await PgCatalog.ShadowTablesAsync(connection, context.Transaction, tables, cancellationToken).ConfigureAwait(false);
-
         // In the caller's transaction, or in one of this reading's own. Either way everything
         // below is undone: to a savepoint in the first case, with the transaction in the second.
         var own = context.Transaction is null ? await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
         var transaction = own ?? (NpgsqlTransaction)context.Transaction!;
         try
         {
+            // The statement for each shadow table, read while the real tables are what the
+            // session sees: once a shadow is there, its name finds the shadow. In a savepoint
+            // like everything else here: a read that fails inside the caller's transaction,
+            // by a timeout or a cancelled command, must leave that transaction usable.
+            var tables = objects.Select(o => (o.Schema, o.Table)).Distinct().ToList();
+            IReadOnlyList<string?> made;
+            await transaction.SaveAsync(TableSavepoint, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                made = await PgCatalog.ShadowTablesAsync(connection, transaction, tables, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await transaction.RollbackAsync(TableSavepoint, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                await transaction.ReleaseAsync(TableSavepoint, CancellationToken.None).ConfigureAwait(false);
+            }
+
             for (var at = 0; at < tables.Count; at++)
             {
                 var table = tables[at];

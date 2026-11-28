@@ -32,7 +32,7 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
 | `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.1`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `RangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
-| `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114. B is the consumer smoke test until the real one replaces it |
+| `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113) |
@@ -92,6 +92,10 @@ dotnet test spikes/E.ImpactTable/E.ImpactTable.csproj
 
 # Spike F, binding at model finalization; no server
 dotnet test spikes/F.Binder/F.Binder.csproj
+
+# Spike G, the server's own text for a declared object; SPIKE_G_PG16 and SPIKE_G_PG18 are connection strings,
+# and spike E's are read where one is not set (its README)
+dotnet test spikes/G.CatalogText/G.CatalogText.csproj
 ```
 
 `global.json` pins SDK `11.0.100` with `rollForward: latestPatch`. A machine with only a prerelease
@@ -554,6 +558,13 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   context's own design-time model. Read by a second implementation, a model would be one set of
   objects to a migration and another to what checks the database. So a TPC copy is a row of its
   own, and a model no migration could be made of is refused with the planner's words.
+- **The planner's refusals for the consumer's own model are the verifier's too**
+  (`DeclaredObjects.RequireSound`): a name taken twice (`SK1001`) and an object that needs one
+  the model does not declare. The first cut read the model and skipped both, which the review
+  of #265 found: a declared index under the name of one of EF Core's own was found in that
+  index, on a database EF Core had built alone, and the report was clean
+  (`A_declaration_under_the_name_of_an_index_of_EF_Cores_own_is_refused_and_not_found_in_it`).
+  A refusal the planner gains for that model belongs in that method, or the verifier lacks it.
 - **The design-time model, also beside a compiled model:** EF Core builds it from
   `OnModelCreating` there (`Beside_a_runtime_model_the_design_time_model_is_read`, a record:
   it passes on the runtime model too). The runtime model holds the declarations, but the
@@ -940,12 +951,14 @@ what is still missing).
   depends on, and the table's name, so SQL that names its table finds one. Every step is a
   savepoint, in the caller's transaction or in one of the reading's own: a statement the server
   refuses must take neither the next object nor the caller's work with it, and nothing is left,
-  no relation and no savepoint.
+  no relation and no savepoint. Its first read, of the tables' columns, is in a savepoint too.
 - **What a declared expression is, only the server says.** SQL written by hand that is one
   column in parentheses is a column in the catalog, which is how 5.x's indexes on such SQL are
-  held (`SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has`). So a declared
-  expression is never judged against the catalog's columns: a declared column where the
-  catalog has an expression is a difference, the other way round is the shadow's to say.
+  held (`SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has`,
+  `No_index_of_the_5x_fixture_is_different_or_missing`, whose fixture has such an index). So a
+  declared expression is never judged against the catalog's columns: a declared column where
+  the catalog has an expression is a difference, the other way round is the shadow's to say,
+  and with the write forbidden it is not verified.
 - **The oracle for the shadow is 5.x's own SQL:** the databases the fixtures' scripts build, 32
   indexes, five constraints and the objects with a convention's condition, verify clean against
   the models declared here, and without the convention's loop nine of them differ in their
@@ -955,6 +968,13 @@ what is still missing).
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
   PostgreSQL has anyway is still not kept apart: `NullsFirst` is what was stated or what the
   direction brings.
+- **That moved what makes two keys one** (#256). A key is held without the parentheses a
+  statement puts around an expression, so a column and SQL written by hand that is that one
+  column, `Sql.Raw<int>("\"GranteeId\"")`, are one object under one name: the diff between them
+  is empty, where it was a drop and a create. It is what the catalog says, which keeps
+  `("GranteeId")` as the column. What they read still differs, and with it what a rename of the
+  column does: the column follows, the SQL is rebuilt around it
+  (`ColumnByHandIdentityTests`).
 - **Whether an operator class is the default is the server's rule, repeated in the reader's
   query,** since no function of the server answers it: the class marked default for the
   column's type, a domain taken for its base type, and failing that the one whose type the
@@ -971,8 +991,11 @@ what is still missing).
   the verifier has one, and the statements SchemaKit writes for such a table resolve the same
   way (`A_table_without_a_schema_is_the_one_the_session_finds`).
 - **A role the catalog's tables were taken from gets `Unverifiable` for every object** (42501).
-  Inside a transaction of the caller's the reading is a savepoint, so the refusal does not end
-  the caller's work. A role with no right on the table reads the catalog like any other.
+  A role with no right on the table reads the catalog like any other.
+- **Inside a transaction of the caller's the reading is a savepoint, and every failure is undone
+  to it,** not the refusal alone: a lock timeout or a cancelled command the caller catches
+  would leave its transaction answering 25P02
+  (`A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable`).
 - **`Legacy/Internal/ComplexIndexes5xExclusionReader` reads 5.x's `CustomExclusion:Constraints`**
   into `PgExclusion`, which is then resolved by the rules of a declaration, not by 5.x's. The two
   agree on the object (a path's column, a filter's placeholders, `EX_{table}_{columns}`) and

@@ -127,8 +127,10 @@ internal static class PgCatalogProbe
 
     /// <summary>
     /// The catalog's answers, or why the role got none. Inside a transaction of the caller's the
-    /// reading is a savepoint: a refusal ends a PostgreSQL transaction, and the caller's work
-    /// must not go with it.
+    /// reading is a savepoint: a statement that fails ends a PostgreSQL transaction, and the
+    /// caller's work must not go with it. That holds for every failure and not for the refusal
+    /// alone: a timeout or a cancelled command the caller catches would leave the transaction
+    /// answering 25P02 to whatever the caller does next.
     /// </summary>
     private static async Task<(IReadOnlyList<PgCatalogAnswer> Read, string? Denied)> ReadAsync(
         CatalogProbeContext context, IReadOnlyList<(string? Schema, string Table, string Name)> asked, bool constraints, CancellationToken cancellationToken)
@@ -143,10 +145,20 @@ internal static class PgCatalogProbe
             if (transaction is not null) await transaction.ReleaseAsync(savepoint, cancellationToken).ConfigureAwait(false);
             return (read, null);
         }
-        catch (PostgresException refused) when (refused.SqlState == PgCatalog.InsufficientPrivilege)
+        catch (Exception failure)
         {
-            if (transaction is not null) await transaction.RollbackAsync(savepoint, cancellationToken).ConfigureAwait(false);
-            return ([], PgStrings.CatalogNotReadable(refused.MessageText));
+            // Not with the caller's token: it may be what failed the read, and the transaction
+            // is to be left usable all the same.
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+                await transaction.ReleaseAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            if (failure is PostgresException { SqlState: PgCatalog.InsufficientPrivilege } refused)
+                return ([], PgStrings.CatalogNotReadable(refused.MessageText));
+
+            throw;
         }
     }
 

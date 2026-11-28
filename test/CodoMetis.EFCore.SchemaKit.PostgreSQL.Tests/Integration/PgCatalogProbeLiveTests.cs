@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -51,6 +52,46 @@ public static class VerifiedModels
     {
         public static void Build(ModelBuilder modelBuilder)
             => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.BTree(x => Sql.Raw<int>("\"GranteeId\""), name: "ix_by_hand")]);
+    }
+
+    /// <summary>An index of EF Core's own on the role, under the name EF Core gives it.</summary>
+    public sealed class ANativeIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").HasIndex(x => x.RoleId);
+    }
+
+    /// <summary>The same, and beside it a declared index on the role without a name: both are <c>IX_role_grants_RoleId</c>.</summary>
+    public sealed class BesideANativeIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            ANativeIndex.Build(modelBuilder);
+            modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg => [pg.BTree(x => x.RoleId)]);
+        }
+    }
+
+    /// <summary>A GiST index with its buffering stated.</summary>
+    public sealed class Buffered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.Gist(x => x.Period, buffering: GistBuffering.Auto, name: "gx_verify")]);
+    }
+
+    /// <summary><see cref="Plain" /> in a model whose default schema is <c>app</c>.</summary>
+    public sealed class InADefaultSchema : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("app");
+            Plain.Build(modelBuilder);
+        }
+    }
+
+    /// <summary>The exclusion constraint on a table in the schema of one tenant.</summary>
+    public sealed class ForATenant : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "tenant_a").DeclarePostgres(_ => [Constraint]);
     }
 
     /// <summary><see cref="Plain" />'s unique index on a table in a schema of its own.</summary>
@@ -274,6 +315,9 @@ public sealed class PgCatalogProbeLiveTests
     [DataRow(VerifiedModels.Hashed, """CREATE INDEX hx_verify ON role_grants USING hash ("GranteeId" int4_ops)""")]
     // The order a descending key has anyway.
     [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId" ASC NULLS LAST, "RoleId" DESC NULLS FIRST) INCLUDE ("Note") NULLS NOT DISTINCT WITH (FILLFACTOR = 70)""")]
+    // A flag in capitals, and a number in quotes with a zero in front: the catalog keeps each as written.
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items='OFF')""")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '070')""")]
     public void The_same_index_written_otherwise_is_present(string name, string replacement)
     {
         using var database = Created<VerifiedModels.Plain>();
@@ -283,6 +327,23 @@ public sealed class PgCatalogProbeLiveTests
         var report = Verify<VerifiedModels.Plain>(database);
 
         Assert.IsInstanceOfType<CatalogFinding.Present>(Named(report, name).Finding, Named(report, name).ToString());
+    }
+
+    /// <summary>A storage parameter that is a word: compared by what it says, in whatever case the catalog keeps it.</summary>
+    [TestMethod]
+    public void A_storage_parameter_that_is_a_word_is_compared_by_what_it_says()
+    {
+        using var database = Created<VerifiedModels.Buffered>();
+        Assert.IsTrue(Verify<VerifiedModels.Buffered>(database).IsClean);
+
+        database.Execute("""DROP INDEX gx_verify; CREATE INDEX gx_verify ON role_grants USING gist ("Period") WITH (BUFFERING = 'AUTO')""");
+        using (var connection = database.Open())
+            CollectionAssert.AreEqual(new[] { "buffering=AUTO" }, connection.Column("SELECT unnest(reloptions) FROM pg_class WHERE relname = 'gx_verify'"));
+        Assert.IsTrue(Verify<VerifiedModels.Buffered>(database).IsClean);
+
+        database.Execute("""DROP INDEX gx_verify; CREATE INDEX gx_verify ON role_grants USING gist ("Period") WITH (buffering = on)""");
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.Buffered>(database).Objects.Single().Finding);
+        Assert.AreEqual("storage parameters is buffering=on, declared buffering=auto", different.Facets.Single().ToString());
     }
 
     /// <summary>
@@ -313,20 +374,28 @@ public sealed class PgCatalogProbeLiveTests
     }
 
     /// <summary>
-    /// Where the model declares an expression and the database has a column, the server says
-    /// which it is: an expression of the model's is no column, and that is a difference. With
-    /// the write forbidden nobody can say.
+    /// What a declared expression is, only the server says. SQL written by hand that is one
+    /// column in parentheses is a column in the catalog, so a column where an expression is
+    /// declared is no difference by itself: the shadow decides. With the write forbidden
+    /// nobody can say, and the object is not verified: never present, and never different for
+    /// that alone.
     /// </summary>
     [TestMethod]
-    public void A_column_where_an_expression_is_declared_is_different()
+    public void A_column_where_an_expression_is_declared_is_the_servers_to_judge()
     {
+        using var byHand = Created<VerifiedModels.AColumnByHand>();
+        Assert.IsTrue(Verify<VerifiedModels.AColumnByHand>(byHand).IsClean);
+        var same = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<VerifiedModels.AColumnByHand>(byHand, readOnly: true).Objects.Single().Finding);
+        StringAssert.Contains(same.Reason, "its expression was not compared");
+
         using var database = Created<IndexModels.WithByNote>();
         database.Execute("""DROP INDEX ix_role_grant_note; CREATE INDEX ix_role_grant_note ON role_grants ("Note", "RevokedOn" DESC NULLS LAST)""");
 
         var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<IndexModels.WithByNote>(database).Objects.Single().Finding);
         Assert.AreEqual("""keys is Note, RevokedOn DESC NULLS LAST, declared (lower("Note")) text_ops, RevokedOn DESC NULLS LAST""", different.Facets.Single().ToString());
 
-        Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<IndexModels.WithByNote>(database, readOnly: true).Objects.Single().Finding);
+        var other = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<IndexModels.WithByNote>(database, readOnly: true).Objects.Single().Finding);
+        StringAssert.Contains(other.Reason, "the expression of its key 1 was not compared");
     }
 
     /// <summary>
@@ -343,6 +412,42 @@ public sealed class PgCatalogProbeLiveTests
 
         var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.AColumnByHand>(database).Objects.Single().Finding);
         Assert.AreEqual("keys is RoleId, declared GranteeId", different.Facets.Single().ToString());
+    }
+
+    /// <summary>
+    /// The oracle for that rule is a database 5.x built: its script holds an index on SQL that is
+    /// one column in parentheses (<c>ux_account_kind_title</c>), which the catalog has as a
+    /// column. Of the 32 indexes the model declared here says, none is different and none is
+    /// missing, in the database 5.x's script builds and in the one EnsureCreated() builds,
+    /// with the write forbidden too: each is present, or then not verified for an expression
+    /// or a condition.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    public void No_index_of_the_5x_fixture_is_different_or_missing(bool builtBy5x, bool readOnly)
+    {
+        using var database = new LiveDatabase();
+        using var context = LegacyFixture.Context<MovedIndexes.Declared>(database.ConnectionString);
+        if (builtBy5x)
+        {
+            using var connection = database.Open();
+            foreach (var statement in LegacyFixture.IndexesScript) connection.Execute(statement);
+        }
+        else
+        {
+            context.Database.EnsureCreated();
+        }
+
+        var report = context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = readOnly }).GetAwaiter().GetResult();
+
+        Assert.AreEqual(32, report.Objects.Count);
+        var wrong = report.Objects.Where(o => o.Finding is CatalogFinding.Different or CatalogFinding.Missing).ToList();
+        Assert.AreEqual(0, wrong.Count, string.Join("\n", wrong));
+        Assert.IsTrue(report.Objects.Any(o => o.Finding is CatalogFinding.Present), "None is present: nothing was compared.");
+        Assert.AreEqual(readOnly, report.Objects.Any(o => o.Finding is CatalogFinding.Unverifiable), "Without the write some are not verified, and with it none.");
+        Assert.IsTrue(report.Objects.Where(o => o.Finding is CatalogFinding.Unverifiable).All(o => ((CatalogFinding.Unverifiable)o.Finding).Reason.Contains("was not compared")));
     }
 
     /// <summary>
@@ -536,6 +641,121 @@ public sealed class PgCatalogProbeLiveTests
         using var connection = database.Open();
         CollectionAssert.AreEqual(new[] { "tenant" }, connection.Column("SELECT DISTINCT schemaname::text FROM pg_indexes WHERE indexname = 'ux_verify'"));
         Assert.IsTrue(Verify<VerifiedModels.Plain>(database).Objects.All(o => o.Finding is CatalogFinding.Missing), "On the default path nothing of it is found.");
+    }
+
+    /// <summary>A model's default schema is the table's schema like one stated for the table: the objects are looked for there.</summary>
+    [TestMethod]
+    public void A_models_default_schema_is_where_its_tables_are_looked_for()
+    {
+        using var database = Created<VerifiedModels.InADefaultSchema>();
+
+        var report = Verify<VerifiedModels.InADefaultSchema>(database);
+
+        Assert.IsTrue(report.IsClean, report.ToString());
+        Assert.AreEqual("Pg.Index 'app.ux_verify' on app.role_grants of RoleGrant: present", Named(report, "app.ux_verify").ToString());
+
+        database.Execute("ALTER TABLE app.role_grants SET SCHEMA public");
+        Assert.IsTrue(Verify<VerifiedModels.InADefaultSchema>(database).Objects.All(o => o.Finding is CatalogFinding.Missing));
+    }
+
+    /// <summary>
+    /// A constraint is its table's: one of the declared name on the table of that name in another
+    /// schema, as a database with a schema for each tenant has it, is not the declared one.
+    /// </summary>
+    [TestMethod]
+    public void A_constraint_of_the_name_on_another_schemas_table_is_not_the_declared_one()
+    {
+        using var database = Created<VerifiedModels.ForATenant>();
+        Assert.IsTrue(Verify<VerifiedModels.ForATenant>(database).IsClean);
+
+        database.Execute(
+            """
+            CREATE SCHEMA tenant_b;
+            CREATE TABLE tenant_b.role_grants (LIKE tenant_a.role_grants);
+            ALTER TABLE tenant_b.role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&) DEFERRABLE INITIALLY DEFERRED;
+            ALTER TABLE tenant_a.role_grants DROP CONSTRAINT ex_verify;
+            """);
+
+        Assert.IsInstanceOfType<CatalogFinding.Missing>(Verify<VerifiedModels.ForATenant>(database).Objects.Single().Finding);
+    }
+
+    /// <summary>
+    /// A partitioned table is a table, and the index on it an index: it is found and compared
+    /// like any other. EF Core makes no partitioned table; a database is given one by hand.
+    /// </summary>
+    [TestMethod]
+    public void An_index_on_a_partitioned_table_is_found()
+    {
+        using var database = Created<VerifiedModels.OnAVarchar>();
+        database.Execute(
+            """
+            ALTER TABLE role_grants RENAME TO role_grants_before;
+            CREATE TABLE role_grants (LIKE role_grants_before) PARTITION BY HASH ("Id");
+            CREATE TABLE role_grants_0 PARTITION OF role_grants FOR VALUES WITH (MODULUS 1, REMAINDER 0);
+            DROP TABLE role_grants_before;
+            CREATE INDEX ix_verify_note ON role_grants ("Note");
+            """);
+
+        var report = Verify<VerifiedModels.OnAVarchar>(database);
+
+        Assert.AreEqual("Pg.Index 'ix_verify_note' on role_grants of RoleGrant: present", report.Objects.Single().ToString());
+    }
+
+    // ── A model no migration can be made of ──
+
+    /// <summary>
+    /// A declared index without a name and an index of EF Core's own on the same column take
+    /// one name, <c>IX_role_grants_RoleId</c>: <c>SK1001</c> to the planner. In a database EF
+    /// Core built alone that name is EF Core's index, on the same table and column, which the
+    /// declared one would be found in. The verifier refuses the model, as a migration would.
+    /// </summary>
+    [TestMethod]
+    public void A_declaration_under_the_name_of_an_index_of_EF_Cores_own_is_refused_and_not_found_in_it()
+    {
+        using var database = Created<VerifiedModels.ANativeIndex>();
+        using var connection = database.Open();
+        CollectionAssert.AreEqual(new[] { "IX_role_grants_RoleId" }, connection.Column("SELECT indexname::text FROM pg_indexes WHERE tablename = 'role_grants' AND indexname LIKE 'IX%'"));
+
+        using var context = Contexts.Of<VerifiedModels.BesideANativeIndex>(database.ConnectionString);
+        var error = Assert.ThrowsExactly<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult());
+
+        Assert.AreEqual("SK1001", error.Diagnostics.Single().Id);
+        StringAssert.Contains(error.Message, "IX_role_grants_RoleId");
+    }
+
+    // ── A failure inside a transaction of the caller's ──
+
+    /// <summary>
+    /// Whatever fails the reading inside a transaction of the caller's is undone to a savepoint,
+    /// and not the refusal of the catalog alone. Here the read waits behind a migration that
+    /// holds the table and gives up (55P03); the caller catches that, and its transaction goes
+    /// on: the row it wrote is there. Without the rollback every statement after it is 25P02.
+    /// </summary>
+    [TestMethod]
+    public void A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        database.Execute("CREATE TABLE callers_work (id integer)");
+        using var context = Contexts.Of<IndexModels.WithActive>(database.ConnectionString);
+        using var transaction = context.Database.BeginTransaction();
+        context.Database.ExecuteSqlRaw("INSERT INTO callers_work VALUES (7)");
+        context.Database.ExecuteSqlRaw("SET LOCAL lock_timeout = 300");
+
+        // The index's condition is read through its table, so a lock on the table is what the
+        // reading waits for.
+        using var migration = database.Open();
+        using var held = migration.BeginTransaction();
+        using (var take = new NpgsqlCommand("LOCK TABLE role_grants IN ACCESS EXCLUSIVE MODE", migration, held)) take.ExecuteNonQuery();
+
+        var failure = Assert.ThrowsExactly<PostgresException>(() => context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult());
+        held.Rollback();
+
+        Assert.AreEqual("55P03", failure.SqlState);
+        Assert.AreEqual(1, context.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM callers_work""").AsEnumerable().Single());
+
+        // And no savepoint of the verifier's is left in the caller's transaction.
+        var gone = Assert.ThrowsExactly<PostgresException>(() => context.Database.ExecuteSqlRaw("ROLLBACK TO SAVEPOINT schemakit_verify"));
+        Assert.AreEqual("3B001", gone.SqlState);
     }
 
     // ── A role that may not read the catalog ──

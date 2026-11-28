@@ -104,6 +104,57 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
     private IModel Own => field ??= services.GetRequiredService<IDesignTimeModel>().Model;
 
+    private ISchemaDialect Dialect => field ??= services.GetRequiredService<ISchemaDialect>();
+
+    /// <summary>
+    /// What the consumer's own model is held to before anything is made of it or said about it:
+    /// no name taken twice, and nothing needed that the model does not declare. For a reader of
+    /// that model that plans nothing, which is the verifier.
+    /// </summary>
+    /// <remarks>
+    /// The planner asks the two parts at the two moments of a diff. Asked by one reader and not
+    /// by the other, a model no migration can be made of would be verified: under a name its
+    /// declaration shares with an index of EF Core's own, that index would be taken for the
+    /// declared one, and the report would be clean for a database that holds none of it.
+    /// </remarks>
+    public void RequireSound(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+    {
+        RequireNames(objects, model);
+        RequireDependencies(objects);
+    }
+
+    /// <summary>
+    /// No name of the model is taken twice where the database keeps a name once: every collision
+    /// between two declared objects, and between one and an object of EF Core's own, at once
+    /// (<see cref="SchemaValidationException" />, <c>SK1001</c>).
+    /// </summary>
+    public void RequireNames(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+        => NameClaims.Require([.. objects.Select(o => (o.Contributor, o.Descriptor, o.EntityType, o.Declaration))], model, Dialect);
+
+    /// <summary>Every object of the consumer's model that another one says it needs is declared in it.</summary>
+    public static void RequireDependencies(IReadOnlyList<DeclaredObject> objects)
+    {
+        foreach (var target in objects)
+        {
+            foreach (var needed in Needs(target.Descriptor))
+            {
+                if (!objects.Any(candidate => Is(candidate, candidate.Descriptor, needed)))
+                    throw new InvalidOperationException(SchemaKitStrings.DependsOnAnUndeclaredObject(Named(target), needed.Owner, needed.Name));
+            }
+        }
+    }
+
+    /// <summary>Whether an object, under a descriptor of its own, is the one another object says it needs: by its owner, its scope and its name.</summary>
+    public static bool Is(DeclaredObject candidate, ISchemaDescriptor descriptor, Dependency.SchemaObject needed)
+        => string.Equals(candidate.Declaration.Owner, needed.Owner, StringComparison.Ordinal)
+           && descriptor.Scope.Equals(needed.Scope)
+           && descriptor.Name.Equals(needed.Name);
+
+    public static IEnumerable<Dependency.SchemaObject> Needs(ISchemaDescriptor descriptor) => descriptor.Dependencies.OfType<Dependency.SchemaObject>();
+
+    /// <summary>What a message calls an object: its declaration, and the entity type it is on.</summary>
+    public static string Named(DeclaredObject resolved) => $"{DeclarationCodec.Describe(resolved.Declaration)} on {resolved.EntityType.ShortName()}";
+
     /// <summary>
     /// The base type whose table the entity type shares, the topmost one, or null when its table is
     /// its own. An object is attached to a table, not to the rows of one type in it: declared on a

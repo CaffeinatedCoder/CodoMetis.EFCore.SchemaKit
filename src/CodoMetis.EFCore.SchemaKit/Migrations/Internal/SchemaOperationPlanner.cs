@@ -59,9 +59,9 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         // wherever it stands. A snapshot that holds a collision describes a database that exists,
         // or one that never did, and either way the way off it is a diff, Down included.
         if (to.Count > 0 && Declared.IsOwn(target!))
-            NameClaims.Require([.. to.Select(t => (t.Contributor, t.Descriptor, t.EntityType, t.Declaration))], target!, Dialect);
+            Declared.RequireNames(to, target!);
         else if (from.Count > 0 && Declared.IsOwn(source!))
-            NameClaims.Require([.. from.Select(s => (s.Contributor, s.Descriptor, s.EntityType, s.Declaration))], source!, Dialect);
+            Declared.RequireNames(from, source!);
 
         // What an operation of a type nobody has looked at does to these objects is not known.
         var changes = BaseChanges.Of(inner, Dialect, IsSqlite);
@@ -200,7 +200,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         // on an object nothing declares would be a create that fails at apply, or one on a
         // leftover of the database nobody tracks.
         if (to.Count > 0 && Declared.IsOwn(target!))
-            RequireDependencies(targetOrder);
+            DeclaredObjects.RequireDependencies(targetOrder);
 
         // Before EF Core's operations: what is attached to tables goes first, the latest placement
         // first, then what tables are made of is created. Within each, an object that needs
@@ -220,12 +220,9 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         return new SchemaOperationPlan(before.Operations, [.. inPlace.Operations, .. after.Operations]);
     }
 
-    private static bool Is(DeclaredObject candidate, ISchemaDescriptor descriptor, Dependency.SchemaObject needed)
-        => string.Equals(candidate.Declaration.Owner, needed.Owner, StringComparison.Ordinal)
-           && descriptor.Scope.Equals(needed.Scope)
-           && descriptor.Name.Equals(needed.Name);
+    private static bool Is(DeclaredObject candidate, ISchemaDescriptor descriptor, Dependency.SchemaObject needed) => DeclaredObjects.Is(candidate, descriptor, needed);
 
-    private static IEnumerable<Dependency.SchemaObject> Needs(ISchemaDescriptor descriptor) => descriptor.Dependencies.OfType<Dependency.SchemaObject>();
+    private static IEnumerable<Dependency.SchemaObject> Needs(ISchemaDescriptor descriptor) => DeclaredObjects.Needs(descriptor);
 
     // What a statement is for, as the migration says it of one that runs outside a transaction:
     // the object by the name the database has for it, which a declaration without a name lacks.
@@ -238,20 +235,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         return sql;
     }
 
-    private static string Named(DeclaredObject resolved) => $"{DeclarationCodec.Describe(resolved.Declaration)} on {resolved.EntityType.ShortName()}";
-
-    /// <summary>Every object of the consumer's model that another one says it needs is declared in it.</summary>
-    private static void RequireDependencies(List<DeclaredObject> targets)
-    {
-        foreach (var target in targets)
-        {
-            foreach (var needed in Needs(target.Descriptor))
-            {
-                if (!targets.Any(candidate => Is(candidate, candidate.Descriptor, needed)))
-                    throw new InvalidOperationException(SchemaKitStrings.DependsOnAnUndeclaredObject(Named(target), needed.Owner, needed.Name));
-            }
-        }
-    }
+    private static string Named(DeclaredObject resolved) => DeclaredObjects.Named(resolved);
 
     /// <summary>
     /// The creates of one phase, each after the creates of what it needs; otherwise in the order
