@@ -50,6 +50,13 @@ internal static class PgStrings
            "reads as NULL: an index on it would hold nothing and a unique one would enforce nothing. Give the member " +
            "another name with HasJsonPropertyName, or write the expression as SQL by hand.";
 
+    public static string CatalogNotReadable(string refusal)
+        => $"The role may not read the catalog ({refusal}), so nothing could say whether the object is there.";
+
+    public static string TextNotCompared(string parts)
+        => $"Everything the catalog states in columns of its own agrees, and {parts} was not compared: the catalog holds it " +
+           "as text in the server's own form, which this version does not compare.";
+
     public static string TheIndex(string name) => $"The index '{name}'";
 
     public static string TheConstraint(string name) => $"The exclusion constraint '{name}'";

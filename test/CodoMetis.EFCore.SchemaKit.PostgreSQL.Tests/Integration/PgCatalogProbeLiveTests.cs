@@ -1,0 +1,562 @@
+using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Integration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
+
+/// <summary>The models the verifier is asked about: the grants of <see cref="Models" />, with objects that hold no SQL text.</summary>
+public static class VerifiedModels
+{
+    public const string Unique = "ux_verify";
+    public const string ByNote = "ix_verify_note";
+    public const string Hashed = "hx_verify";
+    public const string Excluded = "ex_verify";
+
+    private static readonly PgSchema<RoleGrant> Pg = PgSchema.For<RoleGrant>();
+
+    private static readonly PgIndex[] Indexes =
+    [
+        Pg.Unique([Pg.Key(x => x.GranteeId), Pg.Key(x => x.RoleId).Desc()], include: [x => x.Note], nullsDistinct: false, fillFactor: 70, name: Unique),
+        Pg.BTree([Pg.Key(x => x.Note!).Collate("C").Ops(BTreeOpClass.TextPatternOps)], deduplicateItems: false, name: ByNote),
+        Pg.Hash(Pg.Key(x => x.GranteeId), name: Hashed),
+    ];
+
+    private static readonly PgExclusion Constraint =
+        Pg.Exclusion(Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), deferral: Deferral.InitiallyDeferred, name: Excluded);
+
+    /// <summary>Three indexes and an exclusion constraint, none with an expression or a condition.</summary>
+    public sealed class Plain : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(_ => Indexes).DeclarePostgres(_ => [Constraint]);
+    }
+
+    /// <summary>The note as a <c>varchar</c>, whose default operator class is <c>text</c>'s, and an index on it that states none.</summary>
+    public sealed class OnAVarchar : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>(grant =>
+            {
+                grant.ToTable("role_grants").Property(x => x.Note).HasMaxLength(40);
+                grant.DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!)], name: ByNote)]);
+            });
+    }
+
+    /// <summary><see cref="Plain" />'s unique index on a table in a schema of its own.</summary>
+    public sealed class InASchema : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants").DeclarePostgres(_ => [Indexes[0]]);
+    }
+}
+
+/// <summary>
+/// The verifier's probes of this package on a live server (#256): what the catalog says of an
+/// index and of an exclusion constraint, compared with what the model declares.
+/// </summary>
+[TestClass]
+[TestCategory("Integration")]
+[DoNotParallelize]
+public sealed class PgCatalogProbeLiveTests
+{
+    private static SchemaVerificationReport Verify<TModel>(LiveDatabase database) where TModel : ITestModel
+    {
+        using var context = Contexts.Of<TModel>(database.ConnectionString);
+        return context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+    }
+
+    private static LiveDatabase Created<TModel>() where TModel : ITestModel
+    {
+        var database = new LiveDatabase();
+        using var context = Contexts.Of<TModel>(database.ConnectionString);
+        context.Database.EnsureCreated();
+        return database;
+    }
+
+    private static VerifiedObject Named(SchemaVerificationReport report, string name) => report.Objects.Single(o => o.Name == name);
+
+    private static List<string> Lines(SchemaVerificationReport report) => [.. report.Objects.Select(o => o.ToString())];
+
+    // ── There, or not ──
+
+    [TestMethod]
+    public void What_EnsureCreated_built_is_present()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Pg.Index 'ux_verify' on role_grants of RoleGrant: present",
+                "Pg.Index 'ix_verify_note' on role_grants of RoleGrant: present",
+                "Pg.Index 'hx_verify' on role_grants of RoleGrant: present",
+                "Pg.Exclusion 'ex_verify' on role_grants of RoleGrant: present",
+            },
+            Lines(report));
+        Assert.IsTrue(report.IsClean);
+    }
+
+    [TestMethod]
+    public void What_a_migration_built_is_present()
+    {
+        using var database = Created<Models.Bare>();
+        database.Migrate<Models.Bare, VerifiedModels.Plain>();
+
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean);
+    }
+
+    /// <summary>
+    /// What #30 is for: the tables are there, as a differ that knows nothing of SchemaKit builds
+    /// them, and each declared object is reported by its name.
+    /// </summary>
+    [TestMethod]
+    public void A_database_built_without_the_declarations_reports_each_object_as_missing()
+    {
+        using var database = Created<Models.Bare>();
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        Assert.AreEqual(4, report.Objects.Count);
+        Assert.IsTrue(report.Objects.All(o => o.Finding is CatalogFinding.Missing), string.Join("\n", Lines(report)));
+        Assert.IsFalse(report.IsClean);
+    }
+
+    [TestMethod]
+    public void A_database_without_the_table_reports_the_object_as_missing()
+    {
+        using var database = new LiveDatabase();
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        Assert.IsTrue(report.Objects.All(o => o.Finding is CatalogFinding.Missing), string.Join("\n", Lines(report)));
+    }
+
+    // ── Altered by hand: each facet the catalog states in a column of its own ──
+
+    private const string UniqueKeys = """("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""";
+
+    [TestMethod]
+    // The index, as the server holds it, with one thing changed; the facets, each with what the model declares and what was found.
+    [DataRow(VerifiedModels.Unique, """CREATE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") WITH (fillfactor = 70)""",
+        "uniqueness: unique / not unique | nulls: not distinct / distinct")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") WITH (fillfactor = 70)""",
+        "nulls: not distinct / distinct")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "Id" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "keys: GranteeId, RoleId DESC / GranteeId, Id DESC")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "keys: GranteeId, RoleId DESC / GranteeId, RoleId")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC NULLS LAST) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "keys: GranteeId, RoleId DESC / GranteeId, RoleId DESC NULLS LAST")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("RoleId" DESC, "GranteeId") INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "keys: GranteeId, RoleId DESC / RoleId DESC, GranteeId")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId") INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "keys: GranteeId, RoleId DESC / GranteeId")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC, "Id") INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "keys: GranteeId, RoleId DESC / GranteeId, RoleId DESC, Id")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", abs("RoleId") DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        """keys: GranteeId, RoleId DESC / GranteeId, (abs("RoleId")) DESC""")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "included columns: Note / none")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note", "Id") NULLS NOT DISTINCT WITH (fillfactor = 70)""",
+        "included columns: Note / Note, Id")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 50)""",
+        "storage parameters: fillfactor=70 / fillfactor=50")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT""",
+        "storage parameters: fillfactor=70 / none")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70, deduplicate_items = off)""",
+        "storage parameters: fillfactor=70 / deduplicate_items=off, fillfactor=70")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70) WHERE "RevokedOn" IS NULL""",
+        """condition: none / ("RevokedOn" IS NULL)""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C") WITH (deduplicate_items = off)""",
+        """keys: Note COLLATE C text_pattern_ops / Note COLLATE C""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" varchar_pattern_ops) WITH (deduplicate_items = off)""",
+        """keys: Note COLLATE C text_pattern_ops / Note COLLATE C varchar_pattern_ops""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" text_pattern_ops) WITH (deduplicate_items = off)""",
+        """keys: Note COLLATE C text_pattern_ops / Note text_pattern_ops""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "POSIX" text_pattern_ops) WITH (deduplicate_items = off)""",
+        """keys: Note COLLATE C text_pattern_ops / Note COLLATE POSIX text_pattern_ops""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items = on)""",
+        "storage parameters: deduplicate_items=off / deduplicate_items=on")]
+    [DataRow(VerifiedModels.Hashed, """CREATE INDEX hx_verify ON role_grants ("GranteeId")""",
+        "access method: hash / btree")]
+    [DataRow(VerifiedModels.Hashed, """CREATE TABLE other ("GranteeId" integer); CREATE INDEX hx_verify ON other USING hash ("GranteeId")""",
+        "table: role_grants / public.other")]
+    [DataRow(VerifiedModels.Hashed, """ALTER TABLE role_grants ADD CONSTRAINT hx_verify UNIQUE ("GranteeId")""",
+        "kind: an index / the index of a unique constraint | access method: hash / btree | uniqueness: not unique / unique")]
+    public void An_index_altered_by_hand_is_different_with_the_facet_named(string name, string replacement, string expected)
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        database.Execute($"DROP INDEX {name}");
+        database.Execute(replacement);
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, name).Finding, Named(report, name).ToString());
+        Assert.AreEqual(expected, string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
+        Assert.IsTrue(report.Objects.Where(o => o.Name != name).All(o => o.Finding is CatalogFinding.Present), "The other objects are as they were.");
+        Assert.IsFalse(report.IsClean);
+    }
+
+    private const string Elements = """("GranteeId" WITH =, "Period" WITH &&)""";
+
+    [TestMethod]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH <>, "Period" WITH &&) DEFERRABLE INITIALLY DEFERRED""",
+        "keys: GranteeId WITH =, Period WITH && / GranteeId WITH <>, Period WITH &&")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("RoleId" WITH =, "Period" WITH &&) DEFERRABLE INITIALLY DEFERRED""",
+        "keys: GranteeId WITH =, Period WITH && / RoleId WITH =, Period WITH &&")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("Period" WITH &&) DEFERRABLE INITIALLY DEFERRED""",
+        "keys: GranteeId WITH =, Period WITH && / Period WITH &&")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&)""",
+        "deferral: deferrable, initially deferred / not deferrable")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&) DEFERRABLE""",
+        "deferral: deferrable, initially deferred / deferrable")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&) WHERE ("RevokedOn" IS NULL) DEFERRABLE INITIALLY DEFERRED""",
+        """condition: none / ("RevokedOn" IS NULL)""")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&) INCLUDE ("RoleId") DEFERRABLE INITIALLY DEFERRED""",
+        "included columns: none / RoleId")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&) WITH (fillfactor = 70) DEFERRABLE INITIALLY DEFERRED""",
+        "storage parameters: none / fillfactor=70")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify CHECK ("GranteeId" > 0)""",
+        "kind: an exclusion constraint / a check constraint")]
+    [DataRow("""ALTER TABLE role_grants ADD CONSTRAINT ex_verify UNIQUE ("GranteeId", "Period") DEFERRABLE INITIALLY DEFERRED""",
+        "kind: an exclusion constraint / a unique constraint | access method: gist / btree | keys: GranteeId WITH =, Period WITH && / GranteeId, Period")]
+    public void A_constraint_altered_by_hand_is_different_with_the_facet_named(string replacement, string expected)
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        database.Execute("ALTER TABLE role_grants DROP CONSTRAINT ex_verify");
+        database.Execute(replacement);
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, VerifiedModels.Excluded).Finding, Named(report, VerifiedModels.Excluded).ToString());
+        Assert.AreEqual(expected, string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
+    }
+
+    /// <summary>
+    /// A concurrent build that fails leaves its index in the catalog, invalid: no query uses it
+    /// and a unique one checks nothing. It has every column of the declared index, and it is
+    /// not the declared index.
+    /// </summary>
+    [TestMethod]
+    public void An_index_a_failed_concurrent_build_left_is_not_present()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        database.Execute("DROP INDEX ux_verify");
+        database.Execute("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (1, 1, '[2026-01-01,2026-01-02)'), (1, 1, '[2026-02-01,2026-02-02)')""");
+        var refused = Assert.ThrowsExactly<PostgresException>(() => database.Execute($"CREATE UNIQUE INDEX CONCURRENTLY ux_verify ON role_grants {UniqueKeys}"));
+        Assert.AreEqual("23505", refused.SqlState);
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, VerifiedModels.Unique).Finding);
+        CollectionAssert.AreEqual(new[] { new CatalogDifference("validity", "valid", "invalid") }, different.Facets.ToList());
+    }
+
+    // ── The same object, said otherwise ──
+
+    [TestMethod]
+    // 5.x wrote false where this package writes off, and the catalog keeps each as written.
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items=false)""")]
+    // An operator class that is the default of the key's type, stated.
+    [DataRow(VerifiedModels.Hashed, """CREATE INDEX hx_verify ON role_grants USING hash ("GranteeId" int4_ops)""")]
+    // The order a descending key has anyway.
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId" ASC NULLS LAST, "RoleId" DESC NULLS FIRST) INCLUDE ("Note") NULLS NOT DISTINCT WITH (FILLFACTOR = 70)""")]
+    public void The_same_index_written_otherwise_is_present(string name, string replacement)
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        database.Execute($"DROP INDEX {name}");
+        database.Execute(replacement);
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        Assert.IsInstanceOfType<CatalogFinding.Present>(Named(report, name).Finding, Named(report, name).ToString());
+    }
+
+    /// <summary>
+    /// A <c>varchar</c> has no operator class of its own and takes <c>text</c>'s: the index that
+    /// states none is the declared one, and one that states another class is not.
+    /// </summary>
+    [TestMethod]
+    public void The_default_operator_class_of_a_varchar_is_texts()
+    {
+        using var database = Created<VerifiedModels.OnAVarchar>();
+        Assert.IsTrue(Verify<VerifiedModels.OnAVarchar>(database).IsClean);
+
+        database.Execute("""DROP INDEX ix_verify_note; CREATE INDEX ix_verify_note ON role_grants ("Note" varchar_pattern_ops)""");
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.OnAVarchar>(database).Objects.Single().Finding);
+        Assert.AreEqual("keys is Note varchar_pattern_ops, declared Note", different.Facets.Single().ToString());
+    }
+
+    /// <summary>A key that states no collation has its column's: an index under another one is another index.</summary>
+    [TestMethod]
+    public void The_collation_of_a_key_that_states_none_is_its_columns()
+    {
+        using var database = Created<VerifiedModels.OnAVarchar>();
+        database.Execute("""DROP INDEX ix_verify_note; CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C")""");
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.OnAVarchar>(database).Objects.Single().Finding);
+        Assert.AreEqual("keys is Note COLLATE C, declared Note", different.Facets.Single().ToString());
+    }
+
+    /// <summary>Where the model declares an expression and the database has a column, nothing is left to compare as text: it is a difference.</summary>
+    [TestMethod]
+    public void A_column_where_an_expression_is_declared_is_different()
+    {
+        using var database = Created<IndexModels.WithByNote>();
+        database.Execute("""DROP INDEX ix_role_grant_note; CREATE INDEX ix_role_grant_note ON role_grants ("Note", "RevokedOn" DESC NULLS LAST)""");
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<IndexModels.WithByNote>(database).Objects.Single().Finding);
+        Assert.AreEqual("""keys is Note, RevokedOn DESC NULLS LAST, declared (lower("Note")), RevokedOn DESC NULLS LAST""", different.Facets.Single().ToString());
+    }
+
+    /// <summary>
+    /// Whether a class is the one PostgreSQL takes unasked is the server's rule, repeated in the
+    /// reader's query, and held here against the server: for every type the package knows, a
+    /// domain, an enum and a type of an extension, under every access method and every operator
+    /// class the server takes for it, the reader says "default" exactly where
+    /// <c>pg_get_indexdef</c> writes no class.
+    /// </summary>
+    /// <remarks>
+    /// One clause of the rule is held by nothing here: that a type counts as read without a
+    /// conversion only where the cast is implicit. No type PostgreSQL brings shows it, since an
+    /// index under a class reached by another cast is one the server refuses to make. It is in
+    /// the query because it is in the server's rule, and a cast of a consumer's own could show it.
+    /// </remarks>
+    [TestMethod]
+    public void Whether_an_operator_class_is_the_default_is_the_servers_word()
+    {
+        using var database = new LiveDatabase();
+        var types = PgOperatorClasses.KnownTypes.Where(type => type is not ("varchar" or "bpchar"))
+            .Concat(["integer[]", "text[]", "daterange[]", "character varying(40)", "character(3)", "citext", "probe_domain", "probe_domain_of_domain", "probe_enum", "name", "oid", "money", "regclass", "regtype"])
+            .ToList();
+        database.Execute(
+            $"""
+            CREATE EXTENSION btree_gist; CREATE EXTENSION btree_gin; CREATE EXTENSION citext;
+            CREATE DOMAIN probe_domain AS character varying(10); CREATE DOMAIN probe_domain_of_domain AS probe_domain; CREATE TYPE probe_enum AS ENUM ('a');
+            CREATE TABLE probe ({string.Join(", ", types.Select((type, index) => $"c{index} {type}"))});
+            DO $$
+            DECLARE method record; class record; made int := 0;
+            BEGIN
+                FOR method IN SELECT oid, amname FROM pg_am WHERE amname IN ('btree', 'hash', 'gist', 'spgist', 'gin', 'brin') LOOP
+                    FOR class IN SELECT DISTINCT opcname FROM pg_opclass WHERE opcmethod = method.oid UNION ALL SELECT NULL LOOP
+                        FOR col IN 0..{types.Count - 1} LOOP
+                            BEGIN
+                                EXECUTE format('CREATE INDEX p_%s ON probe USING %I (c%s %s)', made, method.amname, col, coalesce(quote_ident(class.opcname), ''));
+                                made := made + 1;
+                            EXCEPTION WHEN OTHERS THEN NULL;
+                            END;
+                        END LOOP;
+                    END LOOP;
+                END LOOP;
+            END $$;
+            """);
+
+        using var connection = database.Open();
+        var names = connection.Column("SELECT c.relname::text FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid WHERE i.indrelid = 'probe'::regclass ORDER BY 1");
+        var definitions = connection.Column("SELECT pg_get_indexdef(i.indexrelid) FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid WHERE i.indrelid = 'probe'::regclass ORDER BY c.relname::text");
+        var read = PgCatalog.ReadAsync(connection, null, [.. names.Select(name => ((string?)null, "probe", name))], constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+
+        Assert.IsTrue(names.Count > 300, $"Only {names.Count} indexes were made.");
+
+        List<string> disagreements = [];
+        var stated = 0;
+        for (var index = 0; index < names.Count; index++)
+        {
+            // "… USING btree (c3)" where the class is the default, "… (c3 text_pattern_ops)" where it is not.
+            var writesAClass = Regex.IsMatch(definitions[index], @"\(c\d+ [^)]+\)$");
+            if (writesAClass) stated++;
+
+            var key = read[index].Index!.Keys.Single();
+            if (key.OpClassIsDefault != !writesAClass)
+                disagreements.Add($"{definitions[index]}: the reader says the class {key.OpClass} is {(key.OpClassIsDefault == true ? "the default" : "not the default")}");
+        }
+
+        Assert.AreEqual(0, disagreements.Count, string.Join("\n", disagreements));
+        Assert.IsTrue(stated > 50, $"Only {stated} indexes have a class that is not the default: the rule was asked little.");
+    }
+
+    // ── What is text in the catalog ──
+
+    /// <summary>
+    /// An expression and a condition are not compared (#255). Everything else of these objects
+    /// agrees, and they are not reported as present: a condition altered by hand would pass.
+    /// </summary>
+    [TestMethod]
+    public void An_object_with_an_expression_or_a_condition_is_unverifiable_and_never_present()
+    {
+        using var database = Created<IndexModels.WithBoth>();
+
+        var report = Verify<IndexModels.WithBoth>(database);
+
+        var active = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ActiveName).Finding);
+        StringAssert.Contains(active.Reason, "its condition was not compared");
+        var byNote = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ByNoteName).Finding);
+        StringAssert.Contains(byNote.Reason, "the expression of its key 1 was not compared");
+        Assert.IsFalse(report.IsClean);
+    }
+
+    [TestMethod]
+    public void A_constraint_with_a_condition_is_unverifiable_and_never_present()
+    {
+        using var database = Created<Models.Scheduling>();
+
+        var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<Models.Scheduling>(database).Objects.Single().Finding);
+
+        StringAssert.Contains(finding.Reason, "its condition was not compared");
+    }
+
+    /// <summary>Whether there is a condition at all is a column of the catalog: one that is gone is a difference, with the declared one named.</summary>
+    [TestMethod]
+    public void A_condition_that_is_gone_is_different()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        database.Execute("""DROP INDEX ux_role_grant_active; CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT""");
+        var index = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<IndexModels.WithActive>(database).Objects.Single().Finding);
+        Assert.AreEqual("""condition is none, declared "RevokedOn" IS NULL""", index.Facets.Single().ToString());
+
+        using var scheduled = Created<Models.Scheduling>();
+        scheduled.Execute("""ALTER TABLE role_grants DROP CONSTRAINT ex_role_grant_active_period; ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING gist ("GranteeId" WITH =, "RoleId" WITH =, "Period" WITH &&) DEFERRABLE INITIALLY DEFERRED""");
+        var constraint = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<Models.Scheduling>(scheduled).Objects.Single().Finding);
+        Assert.AreEqual("""condition is none, declared "RevokedOn" IS NULL""", constraint.Facets.Single().ToString());
+    }
+
+    /// <summary>What the catalog does state is compared for such an object too, and a difference there is one.</summary>
+    [TestMethod]
+    public void An_object_with_a_condition_that_differs_in_a_column_of_the_catalog_is_different()
+    {
+        using var database = Created<IndexModels.WithBoth>();
+        database.Execute("""DROP INDEX ux_role_grant_active; CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") WHERE "RevokedOn" IS NULL""");
+        database.Execute("""DROP INDEX ix_role_grant_note; CREATE INDEX ix_role_grant_note ON role_grants (lower("Note"), "RevokedOn")""");
+
+        var report = Verify<IndexModels.WithBoth>(database);
+
+        var active = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, IndexModels.ActiveName).Finding);
+        Assert.AreEqual("nulls", active.Facets.Single().Facet);
+        var byNote = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, IndexModels.ByNoteName).Finding);
+        Assert.AreEqual("""keys is (lower("Note")), RevokedOn, declared (lower("Note")), RevokedOn DESC NULLS LAST""", byNote.Facets.Single().ToString());
+    }
+
+    // ── Where it looks ──
+
+    [TestMethod]
+    public void A_copy_in_each_table_of_a_TPC_hierarchy_is_a_row_of_its_own()
+    {
+        using var database = Created<Models.ReservationsInThreeTablesDeclaredOnTheRoot>();
+        database.Execute("ALTER TABLE stays DROP CONSTRAINT ex_reservation_stays");
+
+        var report = Verify<Models.ReservationsInThreeTablesDeclaredOnTheRoot>(database);
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Pg.Exclusion 'ex_reservation' on reservations of Reservation: present",
+                "Pg.Exclusion 'ex_reservation_holds' on holds of Reservation: present",
+                "Pg.Exclusion 'ex_reservation_stays' on stays of Reservation: missing",
+            },
+            Lines(report));
+    }
+
+    /// <summary>An index is looked for in its table's schema: one of its name in another schema is another index.</summary>
+    [TestMethod]
+    public void An_index_is_looked_for_in_the_schema_of_its_table()
+    {
+        using var database = Created<VerifiedModels.InASchema>();
+        Assert.AreEqual("Pg.Index 'grants.ux_verify' on grants.role_grants of RoleGrant: present", Verify<VerifiedModels.InASchema>(database).Objects.Single().ToString());
+
+        database.Execute($"""DROP INDEX grants.ux_verify; CREATE TABLE public.role_grants ("GranteeId" integer, "RoleId" integer, "Note" text); CREATE UNIQUE INDEX ux_verify ON public.role_grants {UniqueKeys}""");
+
+        Assert.IsInstanceOfType<CatalogFinding.Missing>(Verify<VerifiedModels.InASchema>(database).Objects.Single().Finding);
+    }
+
+    /// <summary>
+    /// A table the model gives no schema is where the session's search path finds it, which is
+    /// where the statements SchemaKit writes for it put it and look for it.
+    /// </summary>
+    [TestMethod]
+    public void A_table_without_a_schema_is_the_one_the_session_finds()
+    {
+        using var database = new LiveDatabase();
+        database.Execute("CREATE SCHEMA tenant");
+        var elsewhere = new NpgsqlConnectionStringBuilder(database.ConnectionString) { SearchPath = "tenant" }.ToString();
+
+        using (var context = Contexts.Of<VerifiedModels.Plain>(elsewhere))
+        {
+            context.Database.EnsureCreated();
+            var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+            Assert.IsTrue(report.IsClean, report.ToString());
+        }
+
+        using var connection = database.Open();
+        CollectionAssert.AreEqual(new[] { "tenant" }, connection.Column("SELECT DISTINCT schemaname::text FROM pg_indexes WHERE indexname = 'ux_verify'"));
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database).Objects.All(o => o.Finding is CatalogFinding.Missing), "On the default path nothing of it is found.");
+    }
+
+    // ── A role that may not read the catalog ──
+
+    /// <summary>
+    /// With the catalog's tables taken from the role, nothing is read, and nothing is reported as
+    /// there. Inside a transaction of the caller's the refusal is undone to a savepoint: the
+    /// caller's work goes on.
+    /// </summary>
+    [TestMethod]
+    public void A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        var role = $"sk_verify_{Guid.NewGuid():N}";
+        database.Execute($"CREATE ROLE {role}; GRANT ALL ON role_grants TO {role}; REVOKE SELECT ON pg_catalog.pg_index FROM PUBLIC");
+        try
+        {
+            using var context = Contexts.Of<VerifiedModels.Plain>(database.ConnectionString);
+            context.Database.OpenConnection();
+            ((NpgsqlConnection)context.Database.GetDbConnection()).Execute($"SET ROLE {role}");
+            using var transaction = context.Database.BeginTransaction();
+            context.Database.ExecuteSqlRaw("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (7, 7, '[2026-01-01,2026-01-02)')""");
+
+            var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+
+            Assert.AreEqual(4, report.Objects.Count);
+            foreach (var verified in report.Objects)
+            {
+                var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(verified.Finding, verified.ToString());
+                StringAssert.Contains(finding.Reason, "may not read the catalog");
+                StringAssert.Contains(finding.Reason, "pg_index");
+            }
+
+            Assert.IsFalse(report.IsClean);
+            Assert.AreEqual(1, context.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM role_grants WHERE "GranteeId" = 7""").AsEnumerable().Single());
+            transaction.Rollback();
+        }
+        finally
+        {
+            database.Execute($"GRANT SELECT ON pg_catalog.pg_index TO PUBLIC; DROP OWNED BY {role}; DROP ROLE {role}");
+        }
+    }
+
+    /// <summary>The catalog is readable to a role with no right on the table: the application's role needs nothing more to verify.</summary>
+    [TestMethod]
+    public void A_role_with_no_right_on_the_table_reads_the_catalog()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        var role = $"sk_verify_{Guid.NewGuid():N}";
+        database.Execute($"CREATE ROLE {role}");
+        try
+        {
+            using var context = Contexts.Of<VerifiedModels.Plain>(database.ConnectionString);
+            context.Database.OpenConnection();
+            ((NpgsqlConnection)context.Database.GetDbConnection()).Execute($"SET ROLE {role}");
+
+            Assert.IsTrue(context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().IsClean);
+        }
+        finally
+        {
+            database.Execute($"DROP ROLE {role}");
+        }
+    }
+}

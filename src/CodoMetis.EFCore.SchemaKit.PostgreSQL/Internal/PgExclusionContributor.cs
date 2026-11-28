@@ -1,10 +1,15 @@
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
+/// <summary>One element of an exclusion constraint.</summary>
+/// <param name="Target">The column, or the expression without parentheses of its own.</param>
+/// <param name="Operator">The operator no two rows may answer true to.</param>
+internal sealed record PgExclusionElement(SqlFragment Target, SqlOperator Operator);
+
 /// <summary>An exclusion constraint as the database holds it.</summary>
 /// <param name="Table">The table.</param>
 /// <param name="Name">The constraint's name. Without a schema: a constraint is named within its table.</param>
 /// <param name="Method">The access method of the backing index.</param>
-/// <param name="Elements">Each element as it is written: <c>"column" WITH op</c>, <c>(expression) WITH op</c>.</param>
+/// <param name="Elements">Each element: its column or expression, and its operator.</param>
 /// <param name="Where">The condition, or the empty fragment.</param>
 /// <param name="Deferral">When it is checked.</param>
 /// <param name="Extension">
@@ -15,7 +20,7 @@ internal sealed record PgExclusionDescriptor(
     TableRef Table,
     QualifiedName Name,
     SqlName Method,
-    ValueList<SqlFragment> Elements,
+    ValueList<PgExclusionElement> Elements,
     SqlFragment Where,
     Deferral Deferral,
     Operational<SqlName?> Extension) : ISchemaDescriptor
@@ -29,18 +34,21 @@ internal sealed record PgExclusionDescriptor(
     ];
 
     /// <summary>What the elements read, apart from the condition.</summary>
-    public IEnumerable<Dependency> ElementReads => Elements.SelectMany(element => element.Dependencies);
+    public IEnumerable<Dependency> ElementReads => Elements.SelectMany(element => element.Target.Dependencies);
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
 
 /// <summary>
 /// Renders <see cref="PgExclusion" />: a plain <c>ADD CONSTRAINT … EXCLUDE</c>, a drop that names
-/// the constraint, a rename in place.
+/// the constraint, a rename in place. And reads the catalog for one, for the verifier.
 /// </summary>
 internal sealed class PgExclusionContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<PgExclusion, PgExclusionDescriptor>(dependencies)
+    : SchemaContributor<PgExclusion, PgExclusionDescriptor>(dependencies), ICatalogProbe
 {
+    public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
+        => PgCatalogProbe.ExclusionsAsync([.. objects.Cast<PgExclusionDescriptor>()], context, cancellationToken);
+
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
 
     protected override PgExclusionDescriptor Resolve(PgExclusion declaration, SchemaResolver resolver)
@@ -69,13 +77,7 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
             resolver.Table,
             new QualifiedName(null, name),
             resolver.Dialect.Name(declaration.Kind),
-            [.. elements.Select((element, index) =>
-            {
-                var op = resolver.Dialect.Operator(element.Operator.Token);
-                // A column bare, everything else in parentheses: a member of a JSON document is
-                // a path in the declaration and an expression here.
-                return keys[index].IsColumn ? sql.Fragment($"{keys[index]} WITH {op}") : sql.Fragment($"({keys[index]}) WITH {op}");
-            })],
+            [.. elements.Select((element, index) => new PgExclusionElement(keys[index], resolver.Dialect.Operator(element.Operator.Token)))],
             // The resolver says how an element reads its columns, by itself or in an expression. The
             // condition's columns are read as a condition, which PostgreSQL treats as its own case
             // when one of them goes.
@@ -133,8 +135,13 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
         };
 
         sql.Statement(
-            $"ALTER TABLE {descriptor.Table} ADD CONSTRAINT {descriptor.Name.Name} EXCLUDE USING {descriptor.Method} ({sql.List(descriptor.Elements)}){where}{deferral}");
+            $"ALTER TABLE {descriptor.Table} ADD CONSTRAINT {descriptor.Name.Name} EXCLUDE USING {descriptor.Method} ({sql.List(descriptor.Elements.Select(element => Written(element, sql)))}){where}{deferral}");
     }
+
+    // A column bare, everything else in parentheses: a member of a JSON document is a path in
+    // the declaration and an expression here.
+    private static SqlFragment Written(PgExclusionElement element, SchemaSql sql)
+        => element.Target.IsColumn ? sql.Fragment($"{element.Target} WITH {element.Operator}") : sql.Fragment($"({element.Target}) WITH {element.Operator}");
 
     // A constraint is named within its table, so it is the table that carries the schema. The
     // backing index goes with the constraint.

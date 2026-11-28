@@ -107,6 +107,41 @@ public sealed class ConsumerCompileTests
         }
         """;
 
+    /// <summary>A startup check as a consumer writes it: the report read, each finding by its case, with nothing named that is the contract's.</summary>
+    private const string Verifies = """
+        public static class Startup
+        {
+            public static async Task<string> Check(Context context, CancellationToken cancellationToken)
+            {
+                SchemaVerificationReport report = await context.Database.VerifySchemaKitAsync(cancellationToken);
+                if (report.IsClean) return "clean";
+
+                var lines = new List<string>();
+                foreach (VerifiedObject verified in report.NotPresent)
+                {
+                    lines.Add(verified.Finding switch
+                    {
+                        CatalogFinding.Present                   => $"{verified.Name} is there",
+                        CatalogFinding.Missing                   => $"{verified.Owner} {verified.Kind} '{verified.Name}' of {verified.EntityType} is not on {verified.Table}",
+                        CatalogFinding.Different different       => string.Join("; ", different.Facets.Select(facet => $"{facet.Facet}: {facet.Declared} declared, {facet.Found} found")),
+                        CatalogFinding.Unverifiable unverifiable => unverifiable.Reason,
+                    });
+                }
+
+                return string.Join("\n", lines) + report;
+            }
+        }
+        """;
+
+    /// <summary>What only a contributor's package does: reading the catalog for the verifier.</summary>
+    private const string ImplementsAProbe = """
+        public sealed class Probe : ICatalogProbe
+        {
+            public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
+                => throw new NotSupportedException();
+        }
+        """;
+
     /// <summary>What only a contributor's package does: declaring through the kernel's own method.</summary>
     private const string CallsDeclare = """
         public static class Contributor
@@ -167,6 +202,34 @@ public sealed class ConsumerCompileTests
         var diagnostics = Compile(Model, "using System.Linq; using Microsoft.EntityFrameworkCore; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.PostgreSQL;\n" + Consumer);
 
         Assert.AreEqual(0, diagnostics.Count, string.Join("\n", diagnostics));
+    }
+
+    private const string Usings =
+        "using System; using System.Collections.Generic; using System.Linq; using System.Threading; using System.Threading.Tasks; " +
+        "using Microsoft.EntityFrameworkCore; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.PostgreSQL;\n";
+
+    /// <summary>
+    /// The verifier is a consumer's to call and its report a consumer's to read (#30): the call,
+    /// the report, each case of the finding and what a difference holds compile with no opt-in.
+    /// The switch has no default arm, so a case the union does not have, or one it has more,
+    /// is an error here.
+    /// </summary>
+    [TestMethod]
+    public void A_consumers_startup_check_compiles_without_an_opt_in()
+    {
+        var diagnostics = Compile(Model, Usings + Consumer, Usings + Verifies);
+
+        Assert.AreEqual(0, diagnostics.Count, string.Join("\n", diagnostics));
+    }
+
+    /// <summary>The probe behind it is the contract's: a class that implements it is asked for the opt-in, for each type of the contract it names.</summary>
+    [TestMethod]
+    public void A_catalog_probe_asks_for_the_opt_in()
+    {
+        var diagnostics = Compile(Model, Usings + ImplementsAProbe);
+
+        Assert.IsTrue(diagnostics.Count >= 1, "Nothing was reported.");
+        Assert.IsTrue(diagnostics.All(d => d.Id == "SK9001"), string.Join("\n", diagnostics));
     }
 
     /// <summary>

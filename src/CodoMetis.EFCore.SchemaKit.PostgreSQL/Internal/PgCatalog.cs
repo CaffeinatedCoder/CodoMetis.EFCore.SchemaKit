@@ -1,0 +1,221 @@
+using System.Data.Common;
+using Npgsql;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+
+/// <summary>One key of an index as the catalog states it.</summary>
+/// <param name="Column">The column's name, or null for an expression.</param>
+/// <param name="Text">The key as the server writes it: the column, or the expression.</param>
+/// <param name="Descending">Whether it is ordered downwards.</param>
+/// <param name="NullsFirst">Whether nulls come first.</param>
+/// <param name="OpClass">Its operator class.</param>
+/// <param name="OpClassIsDefault">Whether that is the class PostgreSQL takes for the column's type unasked; null for an expression, whose type is not read.</param>
+/// <param name="Collation">Its collation, or null where the key's type has none.</param>
+/// <param name="CollationIsTheColumns">Whether that is the column's own collation; null for an expression.</param>
+/// <param name="Operator">For an element of an exclusion constraint, its operator.</param>
+internal sealed record PgCatalogKey(
+    string? Column,
+    string Text,
+    bool Descending,
+    bool NullsFirst,
+    string OpClass,
+    bool? OpClassIsDefault,
+    string? Collation,
+    bool? CollationIsTheColumns,
+    string? Operator);
+
+/// <summary>An index as the catalog states it, with the constraint it backs where it backs one.</summary>
+/// <param name="Table">The table it is on, with its schema.</param>
+/// <param name="IsOnTheTable">Whether that is the table it was asked for on.</param>
+/// <param name="Method">The access method.</param>
+/// <param name="IsUnique">Whether it is unique.</param>
+/// <param name="NullsNotDistinct">Whether two nulls are one key.</param>
+/// <param name="IsValid">False for an index a concurrent build left unfinished: it is in the catalog, and no query uses it and no row is checked against it.</param>
+/// <param name="Keys">The keys.</param>
+/// <param name="Included">The included columns, by their names.</param>
+/// <param name="Condition">The condition as the server writes it, or null.</param>
+/// <param name="Options">The storage parameters, each as the catalog keeps it: <c>name=value</c>.</param>
+/// <param name="ConstraintType">The type of the constraint it backs (<c>p</c>, <c>u</c>, <c>x</c>), or null.</param>
+/// <param name="IsDeferrable">Of the constraint: whether it can be deferred.</param>
+/// <param name="IsDeferred">Of the constraint: whether it is checked at commit.</param>
+internal sealed record PgCatalogIndex(
+    string Table,
+    bool IsOnTheTable,
+    string Method,
+    bool IsUnique,
+    bool NullsNotDistinct,
+    bool IsValid,
+    IReadOnlyList<PgCatalogKey> Keys,
+    IReadOnlyList<string> Included,
+    string? Condition,
+    IReadOnlyList<string> Options,
+    string? ConstraintType,
+    bool IsDeferrable,
+    bool IsDeferred);
+
+/// <summary>What the catalog answered for one name that was asked for.</summary>
+/// <param name="Index">The index of that name, or the index of the constraint of that name; null when there is none.</param>
+/// <param name="ConstraintWithoutIndex">The type of a constraint of that name that has no index, such as a check constraint; else null.</param>
+internal sealed record PgCatalogAnswer(PgCatalogIndex? Index, string? ConstraintWithoutIndex);
+
+/// <summary>
+/// Reads indexes and the constraints they back out of PostgreSQL's catalog: what the columns of
+/// <c>pg_index</c>, <c>pg_class</c> and <c>pg_constraint</c> state, and the server's own text for
+/// what they hold as a tree.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A table without a schema is the one the session's search path finds, which is the table the
+/// statements SchemaKit writes for it name. A name is compared as it is: SchemaKit delimits
+/// every name that is not lower case, so the database has it as the model does.
+/// </para>
+/// <para>
+/// Whether an operator class is the one PostgreSQL takes unasked is the server's rule
+/// (<c>GetDefaultOpClass</c>), and no function of the server answers it, so the query repeats
+/// it: the class marked as default for the column's type, a domain taken for its base type, and
+/// failing that the one such class whose type the column's can be read as without a
+/// conversion. <c>PgCatalogProbeLiveTests</c> holds it against what <c>pg_get_indexdef</c>
+/// writes for every type the package knows.
+/// </para>
+/// </remarks>
+internal static class PgCatalog
+{
+    /// <summary>The SQLSTATE of a refusal for want of a privilege.</summary>
+    public const string InsufficientPrivilege = "42501";
+
+    private const string Query =
+        """
+        SELECT c.oid IS NOT NULL,
+               (SELECT n2.nspname || '.' || t2.relname FROM pg_class t2 JOIN pg_namespace n2 ON n2.oid = t2.relnamespace WHERE t2.oid = i.indrelid),
+               i.indrelid = t.oid,
+               am.amname::text, i.indisunique, i.indnullsnotdistinct, i.indisvalid, i.indnkeyatts::int,
+               ARRAY(SELECT coalesce(a.attname::text, '')
+                     FROM generate_series(1, i.indnatts) k
+                     LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
+                     ORDER BY k),
+               ARRAY(SELECT pg_get_indexdef(i.indexrelid, k, false) FROM generate_series(1, i.indnatts) k ORDER BY k),
+               ARRAY(SELECT i.indoption[k - 1]::int FROM generate_series(1, i.indnkeyatts) k ORDER BY k),
+               ARRAY(SELECT o.opcname::text FROM generate_series(1, i.indnkeyatts) k JOIN pg_opclass o ON o.oid = i.indclass[k - 1] ORDER BY k),
+               ARRAY(SELECT (SELECT i.indclass[k - 1] = CASE
+                                 WHEN count(*) FILTER (WHERE d.exact) = 1 THEN (array_agg(d.oid) FILTER (WHERE d.exact))[1]
+                                 WHEN count(*) FILTER (WHERE d.exact) = 0 AND count(*) FILTER (WHERE d.preferred) = 1 THEN (array_agg(d.oid) FILTER (WHERE d.preferred))[1]
+                                 WHEN count(*) FILTER (WHERE d.exact) = 0 AND count(*) FILTER (WHERE d.preferred) = 0 AND count(*) FILTER (WHERE d.compatible) = 1 THEN (array_agg(d.oid) FILTER (WHERE d.compatible))[1]
+                             END
+                             FROM (SELECT o.oid, o.opcintype = b.oid AS exact,
+                                          o.opcintype <> b.oid AND w.coercible AND p.typispreferred AND p.typcategory = b.typcategory AS preferred,
+                                          o.opcintype <> b.oid AND w.coercible AND NOT (p.typispreferred AND p.typcategory = b.typcategory) AS compatible
+                                   FROM pg_opclass o
+                                   JOIN pg_type p ON p.oid = o.opcintype
+                                   CROSS JOIN LATERAL (SELECT
+                                       o.opcintype IN ('"any"'::regtype, 'anyelement'::regtype, 'anycompatible'::regtype)
+                                       OR (o.opcintype IN ('anyarray'::regtype, 'anycompatiblearray'::regtype) AND b.typelem <> 0 AND b.typsubscript = 'array_subscript_handler'::regproc)
+                                       OR (o.opcintype IN ('anynonarray'::regtype, 'anycompatiblenonarray'::regtype) AND NOT (b.typelem <> 0 AND b.typsubscript = 'array_subscript_handler'::regproc))
+                                       OR (o.opcintype = 'anyenum'::regtype AND b.typtype = 'e')
+                                       OR (o.opcintype IN ('anyrange'::regtype, 'anycompatiblerange'::regtype) AND b.typtype = 'r')
+                                       OR (o.opcintype IN ('anymultirange'::regtype, 'anycompatiblemultirange'::regtype) AND b.typtype = 'm')
+                                       OR (o.opcintype = 'record'::regtype AND b.typtype = 'c')
+                                       OR EXISTS (SELECT 1 FROM pg_cast s WHERE s.castsource = b.oid AND s.casttarget = o.opcintype AND s.castmethod = 'b' AND s.castcontext = 'i') AS coercible) w
+                                   WHERE o.opcmethod = c.relam AND o.opcdefault) d)
+                     FROM generate_series(1, i.indnkeyatts) k
+                     LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
+                     LEFT JOIN LATERAL (WITH RECURSIVE base(oid, depth) AS (
+                                            SELECT a.atttypid, 0
+                                            UNION ALL
+                                            SELECT y.typbasetype, base.depth + 1 FROM base JOIN pg_type y ON y.oid = base.oid WHERE y.typtype = 'd')
+                                        SELECT y.* FROM base JOIN pg_type y ON y.oid = base.oid ORDER BY base.depth DESC LIMIT 1) b ON a.attnum IS NOT NULL
+                     ORDER BY k),
+               ARRAY(SELECT coalesce(l.collname::text, '') FROM generate_series(1, i.indnkeyatts) k LEFT JOIN pg_collation l ON l.oid = i.indcollation[k - 1] ORDER BY k),
+               ARRAY(SELECT i.indcollation[k - 1] = a.attcollation
+                     FROM generate_series(1, i.indnkeyatts) k
+                     LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
+                     ORDER BY k),
+               pg_get_expr(i.indpred, i.indrelid),
+               coalesce(c.reloptions, '{}'),
+               own.contype::text, coalesce(own.condeferrable, false), coalesce(own.condeferred, false),
+               ARRAY(SELECT o.oprname::text FROM unnest(own.conexclop) WITH ORDINALITY e(op, ord) JOIN pg_operator o ON o.oid = e.op ORDER BY e.ord)
+        FROM unnest(@schemas, @tables, @names) WITH ORDINALITY AS q(schema, tbl, name, ord)
+        LEFT JOIN pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
+             AND CASE WHEN q.schema IS NULL THEN pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_namespace n WHERE n.nspname = q.schema) END
+        LEFT JOIN pg_constraint named ON @constraints AND named.conrelid = t.oid AND named.conname = q.name
+        LEFT JOIN pg_class c ON c.relkind IN ('i', 'I')
+             AND CASE WHEN @constraints THEN c.oid = named.conindid ELSE c.relname = q.name AND c.relnamespace = t.relnamespace END
+        LEFT JOIN pg_index i ON i.indexrelid = c.oid
+        LEFT JOIN pg_am am ON am.oid = c.relam
+        LEFT JOIN pg_constraint own
+             ON CASE WHEN @constraints THEN own.oid = named.oid ELSE own.conindid = c.oid AND own.conrelid = i.indrelid AND own.contype IN ('p', 'u', 'x') END
+        ORDER BY q.ord
+        """;
+
+    /// <summary>
+    /// What the catalog holds under each name: the index of that name in its table's schema, or,
+    /// asked for constraints, the constraint of that name on its table with its index.
+    /// </summary>
+    /// <param name="connection">The connection, open.</param>
+    /// <param name="transaction">The transaction the connection is in, or null.</param>
+    /// <param name="asked">The table and the name of each object, in the order the answers come in.</param>
+    /// <param name="constraints">True to look the names up as constraints of their tables, false as indexes.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    public static async Task<IReadOnlyList<PgCatalogAnswer>> ReadAsync(
+        DbConnection connection,
+        DbTransaction? transaction,
+        IReadOnlyList<(string? Schema, string Table, string Name)> asked,
+        bool constraints,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(Query, (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
+        command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. asked.Select(a => a.Schema)]));
+        command.Parameters.Add(new NpgsqlParameter<string[]>("tables", [.. asked.Select(a => a.Table)]));
+        command.Parameters.Add(new NpgsqlParameter<string[]>("names", [.. asked.Select(a => a.Name)]));
+        command.Parameters.Add(new NpgsqlParameter<bool>("constraints", constraints));
+
+        List<PgCatalogAnswer> answers = [];
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!reader.GetBoolean(0))
+            {
+                answers.Add(new PgCatalogAnswer(null, reader.IsDBNull(17) ? null : reader.GetString(17)));
+                continue;
+            }
+
+            var keyCount = reader.GetInt32(7);
+            var columns = reader.GetFieldValue<string[]>(8);
+            var texts = reader.GetFieldValue<string[]>(9);
+            var options = reader.GetFieldValue<int[]>(10);
+            var classes = reader.GetFieldValue<string[]>(11);
+            var classIsDefault = reader.GetFieldValue<bool?[]>(12);
+            var collations = reader.GetFieldValue<string[]>(13);
+            var collationIsTheColumns = reader.GetFieldValue<bool?[]>(14);
+            var operators = reader.GetFieldValue<string[]>(20);
+
+            answers.Add(new PgCatalogAnswer(
+                new PgCatalogIndex(
+                    reader.GetString(1),
+                    reader.GetBoolean(2),
+                    reader.GetString(3),
+                    reader.GetBoolean(4),
+                    reader.GetBoolean(5),
+                    reader.GetBoolean(6),
+                    [.. Enumerable.Range(0, keyCount).Select(k => new PgCatalogKey(
+                        columns[k].Length == 0 ? null : columns[k],
+                        texts[k],
+                        // pg_index.indoption: the first bit is DESC, the second NULLS FIRST.
+                        Descending: (options[k] & 1) != 0,
+                        NullsFirst: (options[k] & 2) != 0,
+                        classes[k],
+                        classIsDefault[k],
+                        collations[k].Length == 0 ? null : collations[k],
+                        collationIsTheColumns[k],
+                        k < operators.Length ? operators[k] : null))],
+                    [.. columns.Skip(keyCount)],
+                    reader.IsDBNull(15) ? null : reader.GetString(15),
+                    reader.GetFieldValue<string[]>(16),
+                    reader.IsDBNull(17) ? null : reader.GetString(17),
+                    reader.GetBoolean(18),
+                    reader.GetBoolean(19)),
+                null));
+        }
+
+        return answers;
+    }
+}

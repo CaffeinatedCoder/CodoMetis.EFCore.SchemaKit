@@ -1,0 +1,297 @@
+using CodoMetis.EFCore.SchemaKit.Contributors.Internal;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
+using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
+
+/// <summary>A declaration as what the database will hold, with the contributor that renders it.</summary>
+/// <param name="Contributor">The contributor of the declaration's owner.</param>
+/// <param name="Descriptor">What is compared: for the source side, the object as it is after EF Core's operations.</param>
+/// <param name="EntityType">The entity type the declaration is on.</param>
+/// <param name="Declaration">The declaration.</param>
+internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDescriptor Descriptor, IReadOnlyEntityType EntityType, ISchemaObject Declaration)
+{
+    /// <summary>The table of those the declaration lands on that this object is in.</summary>
+    public required StoreObjectIdentifier Table { get; init; }
+
+    /// <summary>Whether a name the declaration states has the table's name behind it: a copy whose name is taken beyond its table.</summary>
+    public bool Suffixed { get; init; }
+
+    /// <summary>The object as the database has it before EF Core's operations, which is what a drop names.</summary>
+    public ISchemaDescriptor Before { get; init; } = Descriptor;
+
+    /// <summary>What EF Core's operations do to the object: of the contributor's answers, the one that asks most.</summary>
+    public Impact Impact { get; init; } = new Impact.Unaffected();
+
+    /// <summary>
+    /// Equal descriptors of one contributor. Two contributors may share a descriptor type, and
+    /// an equal descriptor of another's is another object: it is rendered by other statements.
+    /// </summary>
+    public bool EqualTo(DeclaredObject other) => SameKindAs(other) && Descriptor.Equals(other.Descriptor);
+
+    public bool SameObjectAs(DeclaredObject other)
+        => SameKindAs(other) && Descriptor.Scope.Equals(other.Descriptor.Scope) && Descriptor.Name.Equals(other.Descriptor.Name);
+
+    public bool SameButForTheNameAs(DeclaredObject other)
+        => SameKindAs(other) && Descriptor.WithName(other.Descriptor.Name).Equals(other.Descriptor);
+
+    // A contributor never sees another's descriptors, so two of different owners are never one.
+    private bool SameKindAs(DeclaredObject other)
+        => ReferenceEquals(Contributor, other.Contributor) && Descriptor.GetType() == other.Descriptor.GetType();
+}
+
+/// <summary>
+/// The declarations of a model as the objects the database holds for them: each through its
+/// contributor and the kernel's resolver, one object for each table the declaration lands on.
+/// </summary>
+/// <remarks>
+/// <para>
+/// One reading for everything that asks what a model declares: the planner, for both sides of a
+/// diff, and the verifier, for the context's own model. Read twice by two implementations, a
+/// model would be one set of objects to the migration and another to what checks the database
+/// against it.
+/// </para>
+/// <para>
+/// What it needs is resolved when the first declaration is met. A context that declares nothing
+/// never builds a dialect, which reads the design-time model.
+/// </para>
+/// </remarks>
+internal sealed class DeclaredObjects(IServiceProvider services)
+{
+    private SchemaContributorRegistry Registry => field ??= services.GetRequiredService<SchemaContributorRegistry>();
+
+    private SchemaResolverFactory Resolvers => field ??= services.GetRequiredService<SchemaResolverFactory>();
+
+    // Readers of an earlier package's annotations. They are made without the dialect, so asking
+    // for them builds nothing a context without declarations must not build.
+    private IReadOnlyList<ILegacyDeclarationSource> Legacy => field ??= OneReaderForEachAnnotation([.. services.GetServices<ILegacyDeclarationSource>()]);
+
+    // One annotation has one reader, as one owner has one contributor. Two would each read the
+    // same objects out of a snapshot: one copy pairs with what the model declares, and the other
+    // is left over where the diff starts, so it is dropped while the model still declares it,
+    // and the next diff is empty (#108). A reader says its annotation only once it is made, so
+    // this is asked here and not where the reader is added.
+    private static IReadOnlyList<ILegacyDeclarationSource> OneReaderForEachAnnotation(IReadOnlyList<ILegacyDeclarationSource> readers)
+    {
+        // An annotation of an entity type and one of a property are two annotations, whatever their names.
+        Dictionary<(bool, string), ILegacyDeclarationSource> byAnnotation = [];
+        foreach (var reader in readers)
+        {
+            if (!byAnnotation.TryAdd((reader.OnProperties, reader.Annotation), reader))
+                throw new InvalidOperationException(SchemaKitStrings.TwoReadersForOneAnnotation(
+                    reader.Annotation, byAnnotation[(reader.OnProperties, reader.Annotation)].GetType(), reader.GetType()));
+        }
+
+        return readers;
+    }
+
+    /// <summary>
+    /// Whether the model is the one the consumer writes: the context's own design-time model, told
+    /// by reference. Where a model stands in a diff does not say it. EF Core's scaffolder asks for
+    /// Down as <c>GetDifferences(model, snapshot)</c> whenever Up is not empty, and
+    /// <c>migrations remove</c> asks <c>HasDifferences</c> of two snapshots (#98). So what holds a
+    /// consumer's model is asked of this one model wherever it stands, and every other model, a
+    /// snapshot or a migration's target model, is only read.
+    /// </summary>
+    /// <remarks>
+    /// Asked when a declaration or an earlier package's annotation is met, and not before: a
+    /// context that declares nothing does not have its model resolved here.
+    /// </remarks>
+    public bool IsOwn(IRelationalModel model) => ReferenceEquals(model.Model, Own);
+
+    private IModel Own => field ??= services.GetRequiredService<IDesignTimeModel>().Model;
+
+    /// <summary>
+    /// The base type whose table the entity type shares, the topmost one, or null when its table is
+    /// its own. An object is attached to a table, not to the rows of one type in it: declared on a
+    /// derived type, an exclusion constraint or a unique index would hold among its siblings' rows
+    /// too, and the database would refuse writes the model allows.
+    /// </summary>
+    private static IReadOnlyEntityType? TableOwner(IReadOnlyEntityType entityType)
+    {
+        if (StoreObjectIdentifier.Create(entityType, StoreObjectType.Table) is not { } table) return null;
+
+        IReadOnlyEntityType? owner = null;
+        for (var type = entityType.BaseType; type is not null; type = type.BaseType)
+        {
+            if (StoreObjectIdentifier.Create(type, StoreObjectType.Table) is { } shared && shared.Equals(table)) owner = type;
+        }
+
+        return owner;
+    }
+
+    /// <summary>
+    /// The declaration as an object in each table it lands on (#118): one, unless its type is
+    /// mapped with TPC and types derived from it have tables. The same on both sides of a diff, so
+    /// a derived type that is added gets its copy by the next migration, and one that goes loses it.
+    /// </summary>
+    private IEnumerable<DeclaredObject> Land(ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration)
+    {
+        var landings = Landings.Of(entityType);
+
+        // A declaration nothing lands would produce nothing, without an error.
+        if (landings.Count == 0)
+            throw new InvalidOperationException(SchemaKitStrings.DeclaredOnUnmappedType(entityType.ShortName(), DeclarationCodec.Describe(declaration)));
+
+        // An entity split over tables: the declaration is in the one that has its columns.
+        if (landings is [{ IsCopy: false }] && Landings.Fragments(entityType) is { Count: > 1 } fragments)
+        {
+            var (table, split) = InItsFragment(contributor, entityType, declaration, fragments);
+            yield return new DeclaredObject(contributor, split, entityType, declaration) { Table = table };
+            yield break;
+        }
+
+        foreach (var landing in landings)
+        {
+            var descriptor = ResolveIn(contributor, entityType, landing.Table, declaration);
+
+            // A copy's name is the declaration's, and where a name is taken beyond its table two
+            // objects cannot have it. Whether it is, the contributor's claims say, of the object as
+            // resolved: then the copy is resolved again with its table's name behind the name. A
+            // name the kernel builds has the table in it already.
+            var suffixed = landing.IsCopy && declaration.Name is not null && contributor.Claims(descriptor).Any(claim => claim is NameClaim.Relation);
+            if (suffixed)
+                descriptor = contributor.Resolve(declaration, Resolvers.Create(entityType, landing.Table, declaration, suffixed: true));
+
+            yield return new DeclaredObject(contributor, descriptor, entityType, declaration) { Table = landing.Table, Suffixed = suffixed };
+        }
+    }
+
+    /// <summary>
+    /// The declaration resolved in one table. A path without a column there is refused by the
+    /// resolver; where the property is one the type inherits and the base type's table has it, the
+    /// refusal names that type. An object there would hold among the rows of every type of the
+    /// hierarchy, so it is the base type's to declare, as in a shared table (#82).
+    /// </summary>
+    private ISchemaDescriptor ResolveIn(ISchemaContributor contributor, IReadOnlyEntityType entityType, StoreObjectIdentifier table, ISchemaObject declaration)
+    {
+        try
+        {
+            return contributor.Resolve(declaration, Resolvers.Create(entityType, table, declaration));
+        }
+        catch (InvalidOperationException missing) when (MissingColumn.PathOf(missing) is { } path && InheritedFrom(entityType, path) is { } owner)
+        {
+            throw new InvalidOperationException(
+                SchemaKitStrings.ReadsAnInheritedColumn(entityType.ShortName(), DeclarationCodec.Describe(declaration), path, owner.ShortName()), missing);
+        }
+    }
+
+    /// <summary>The base type that declares the path's property and has a column for it in a table of its own, or null.</summary>
+    private static IReadOnlyEntityType? InheritedFrom(IReadOnlyEntityType entityType, string path)
+    {
+        var root = path.Split('.')[0];
+        var declaring = (IReadOnlyEntityType?)(entityType.FindProperty(root)?.DeclaringType ?? entityType.FindComplexProperty(root)?.DeclaringType);
+
+        return declaring is not null && declaring != entityType && StoreObjectIdentifier.Create(declaring, StoreObjectType.Table) is not null ? declaring : null;
+    }
+
+    /// <summary>
+    /// The one table of a split entity's that has a column for every path the declaration reads
+    /// (#118). None: the declaration reads columns of more than one table, and an object is in
+    /// one. More than one: it reads the key's columns alone, which every table repeats, and is in
+    /// the first; unless it holds SQL written by hand, where nothing says which table is meant.
+    /// </summary>
+    private (StoreObjectIdentifier Table, ISchemaDescriptor Descriptor) InItsFragment(
+        ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, IReadOnlyList<StoreObjectIdentifier> fragments)
+    {
+        List<(StoreObjectIdentifier Table, ISchemaDescriptor Descriptor)> fits = [];
+        InvalidOperationException? first = null;
+
+        foreach (var table in fragments)
+        {
+            try
+            {
+                fits.Add((table, contributor.Resolve(declaration, Resolvers.Create(entityType, table, declaration))));
+            }
+            catch (InvalidOperationException missing) when (MissingColumn.PathOf(missing) is not null)
+            {
+                first ??= missing;
+            }
+        }
+
+        var tables = string.Join(", ", fragments.Select(table => table.Name));
+        if (fits.Count == 0)
+            throw new InvalidOperationException(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), first);
+
+        if (fits.Count > 1 && fits[0].Descriptor.Dependencies.Any(dependency => dependency is Dependency.WholeTable))
+            throw new InvalidOperationException(SchemaKitStrings.HandWrittenSqlOnASplitEntity(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables));
+
+        return fits[0];
+    }
+
+    /// <summary>Every declaration of a model as a descriptor, in the order of its entity types and of their annotation keys.</summary>
+    public List<DeclaredObject> Of(IRelationalModel? model)
+    {
+        List<DeclaredObject> resolved = [];
+        if (model is null) return resolved;
+
+        foreach (var entityType in model.Model.GetEntityTypes())
+        {
+            // What 5.x declared. In the consumer's own model it is nobody's: nothing renders the
+            // old format, with a reader or without one. In any other model it describes objects
+            // the database has, and what nothing here reads is not passed over.
+            if (LegacyFormats.DeclaredIn(entityType) is { } legacy)
+            {
+                if (IsOwn(model))
+                    throw new InvalidOperationException(SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), legacy));
+
+                LegacyFormats.RequireRead(entityType, Legacy);
+            }
+
+            var owners = entityType.GetAnnotations()
+                .Select(annotation => DeclarationCodec.OwnerOf(annotation.Name))
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal);
+
+            foreach (var owner in owners)
+            {
+                // A declaration nothing renders would be left out of every migration, in silence.
+                var contributor = Registry.Find(owner)
+                                  ?? throw new InvalidOperationException(SchemaKitStrings.NoContributorForOwner(entityType.ShortName(), owner));
+
+                foreach (var declaration in ((IDeclarationSource)contributor).Declarations(entityType))
+                {
+                    // Only in the consumer's own model: a snapshot that holds such a declaration, from
+                    // an earlier version or from 5.x, describes an object that exists, and refusing
+                    // it would leave no way to migrate off it, nor back to it.
+                    if (TableOwner(entityType) is { } tableOwner && IsOwn(model))
+                        throw new InvalidOperationException(SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable(
+                            entityType.ShortName(), DeclarationCodec.Describe(declaration), tableOwner.ShortName()));
+
+                    resolved.AddRange(Land(contributor, entityType, declaration));
+                }
+            }
+
+            // What an earlier package wrote, in a model that is not the consumer's own: the
+            // snapshot of a project that moved here still describes its objects in that package's
+            // format, and they are in the database. Read into declarations, they are resolved like
+            // any other, so the model that declares the same objects differs from the snapshot in
+            // nothing, whichever of the two the diff starts from.
+            foreach (var reader in Legacy)
+            {
+                // On the entity type, or on each of its properties that carries it.
+                List<(string? Path, IReadOnlyProperty? Property, object? Value)> found = reader.OnProperties
+                    ? [.. ILegacyDeclarationSource.Marked(entityType, reader.Annotation).Select(marked => ((string?)marked.Path, (IReadOnlyProperty?)marked.Property, marked.Value))]
+                    : entityType.FindAnnotation(reader.Annotation) is { } annotation ? [(null, null, annotation.Value)] : [];
+                if (found.Count == 0) continue;
+
+                // Nothing renders the old format from a model, and nothing writes it any more.
+                if (IsOwn(model))
+                    throw new InvalidOperationException(SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), reader.Annotation));
+
+                var contributor = Registry.Find(reader.Owner)
+                                  ?? throw new InvalidOperationException(SchemaKitStrings.NoContributorForOwner(entityType.ShortName(), reader.Owner));
+
+                foreach (var (path, property, value) in found)
+                foreach (var declaration in reader.Read(entityType, path, property, value))
+                    resolved.AddRange(Land(contributor, entityType, declaration));
+            }
+        }
+
+        return resolved;
+    }
+}
