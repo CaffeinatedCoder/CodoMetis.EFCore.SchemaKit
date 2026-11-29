@@ -508,6 +508,8 @@ Good to know:
   When a library generated the converter, or the column stores the enum's name, your model
   fails to build (`InvalidOperationException`). Compare the property with a value of its own
   type, as in the sample above (`ModelFactsBindingTests`).
+- **A lambda for an expression over the property** is not there yet:
+  [#266](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/266).
 
 ## Migrations 5.x scaffolded
 
