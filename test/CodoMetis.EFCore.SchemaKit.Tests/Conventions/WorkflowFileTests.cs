@@ -44,6 +44,17 @@ public sealed class WorkflowFileTests
                 shell: bash
                 run: |
                   echo three
+              - name: On one line
+                env:
+                  # What the step is given.
+                  PLAIN: a value; with=signs # and a comment
+                  QUOTED: "kept # as it is"
+                  COMPUTED: ${{ github.workspace }}/dist
+                run: echo "$PLAIN|$QUOTED|${COMPUTED:-not given}" # said once
+              - name: Folded
+                run: >
+                  echo four
+                  five
 
           "third":
             name: "Third #3"
@@ -116,6 +127,44 @@ public sealed class WorkflowFileTests
         Assert.AreEqual("echo one | cat\n\necho two\n", workflow.Run("first", "Build"));
         CollectionAssert.AreEqual(new[] { "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803", "Build" }, workflow.Steps("first").ToList());
         CollectionAssert.AreEqual(new[] { "third: issues" }, workflow.WritePermissions().ToList());
+    }
+
+    /// <summary>
+    /// A step that has its command on the line of <c>run:</c> is run too, and a step is given what
+    /// its own <c>env:</c> states as text. A value that is an expression is the test's to give:
+    /// only a runner can say what it is.
+    /// </summary>
+    [TestMethod(DisplayName = "A step on one line is run, with what its env states as text")]
+    public void A_step_on_one_line_is_run_with_what_its_env_states_as_text()
+    {
+        var workflow = Sample();
+
+        Assert.AreEqual("echo \"$PLAIN|$QUOTED|${COMPUTED:-not given}\"\n", workflow.Run("second", "On one line"));
+        CollectionAssert.AreEquivalent(
+            new Dictionary<string, string> { ["PLAIN"] = "a value; with=signs", ["QUOTED"] = "kept # as it is" },
+            workflow.Environment("second", "On one line").ToDictionary());
+        Assert.AreEqual(0, workflow.Environment("second", "Told its shell").Count);
+
+        var folder = Directory.CreateTempSubdirectory("schemakit-env-").FullName;
+
+        try
+        {
+            Assert.AreEqual(
+                "a value; with=signs|kept # as it is|not given\n",
+                workflow.RunStep("second", "On one line", folder, new Dictionary<string, string>()).Output);
+            Assert.AreEqual(
+                "the test's|kept # as it is|a folder\n",
+                workflow.RunStep("second", "On one line", folder, new Dictionary<string, string> { ["PLAIN"] = "the test's", ["COMPUTED"] = "a folder" }).Output,
+                "What the test gives decides, and stands for an expression.");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        var refusal = Assert.ThrowsExactly<AssertFailedException>(() => workflow.Run("second", "Folded"));
+
+        StringAssert.Contains(refusal.Message, "no `run: |` block and no `run:` with its command on the line");
     }
 
     /// <summary>
