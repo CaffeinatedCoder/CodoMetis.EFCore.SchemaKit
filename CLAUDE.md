@@ -1156,10 +1156,19 @@ what is still missing).
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
-  storage parameter the method does not have; an included entry that is neither a property
-  nor a column; from a snapshot before 5.4.0, a member of a JSON document and an expression
-  without a name (decided with #27); from one before 5.5.0, an index on a TPC type with
-  derived types. `ComplexIndexes5xIndexReaderTests` has a row for each.
+  storage parameter the method does not have; an included entry that is neither a property,
+  a column, nor one step past a property of the snapshot; from a snapshot before 5.4.0, a
+  member of a JSON document and an expression without a name (decided with #27); from one
+  before 5.5.0, an index on a TPC type with derived types. `ComplexIndexes5xIndexReaderTests` has a row for each.
+- **An included entry of a 5.x index is a property path first and a column's name otherwise,**
+  as 5.x took it, and one step past a property of the snapshot it is that property's column
+  (#263): 5.x resolved `IncludeProperties("Email.Value")` by the walk it had for a key. The
+  reader only tells a path from a column's name, with a walk of its own, since a reader has no
+  resolver; the entry is handed on as the path and the resolver says which column it is. The
+  member is taken on a type without a CLR type alone, which is what a snapshot holds, by the
+  resolver's rule for one. Both readers build through `ComplexIndexes5xIndexes`, so the index
+  of a property has the same rule
+  (`An_included_member_on_an_index_of_a_property_is_the_property_too`).
 - **SQL that 5.x took as written is `Sql.Raw<T>` in the model** (#220), and the fixture's model
   is declared that way (`MovedIndexes.Declared`): what the reader makes of 5.x's text with
   `SqlTemplate.Raw` and what the binder makes of the marker are one template. A lambda that
