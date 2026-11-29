@@ -516,6 +516,108 @@ public sealed class PgCatalogProbeLiveTests
         Assert.IsTrue(stated > 50, $"Only {stated} indexes have a class that is not the default: the rule was asked little.");
     }
 
+    /// <summary>
+    /// One oracle for the reader and the tests (#268). The live tests judge a database by what
+    /// <c>pg_get_indexdef</c> writes; the verifier judges it by what <see cref="PgCatalog" />
+    /// reads. Here the second is held to the first: for every index whose keys are columns, in
+    /// a database 5.x's script built and in those the models of the other tests build, the
+    /// statement written from the reader's answer is the server's own, character for character.
+    /// A key's order, whether its class and its collation are the ones PostgreSQL takes
+    /// unasked, the included columns, uniqueness, the nulls of a unique index, the storage
+    /// parameters and the condition are each a part of that statement.
+    /// </summary>
+    [TestMethod]
+    public void What_the_reader_says_of_an_index_is_the_statement_the_server_writes_for_it()
+    {
+        List<LiveDatabase> databases = [Created<VerifiedModels.Plain>(), Created<IndexModels.WithBoth>(), Created<JsonModels.Documents>(), Created<VerifiedModels.Buffered>(), new LiveDatabase()];
+        try
+        {
+            using (var connection = databases[^1].Open())
+                foreach (var statement in LegacyFixture.IndexesScript) connection.Execute(statement);
+
+            // What no model here declares, by hand: every order a key can have, a class and a collation that are not the defaults, each method.
+            databases[0].Execute(
+                """
+                CREATE TABLE shapes (a integer, b text, c character varying(20), d integer[], e daterange);
+                CREATE INDEX s1 ON shapes (a NULLS FIRST, b DESC, c DESC NULLS LAST);
+                CREATE INDEX s2 ON shapes (b COLLATE "POSIX" text_pattern_ops, c varchar_pattern_ops);
+                CREATE UNIQUE INDEX s3 ON shapes (a) INCLUDE (b, c) NULLS NOT DISTINCT WITH (fillfactor = 55, deduplicate_items = off) WHERE (a > 0);
+                CREATE INDEX s4 ON shapes USING hash (b);
+                CREATE INDEX s5 ON shapes USING gin (d) WITH (fastupdate = off);
+                CREATE INDEX s6 ON shapes USING brin (a) WITH (pages_per_range = 8, autosummarize = on);
+                CREATE INDEX s7 ON shapes USING spgist (e);
+                """);
+
+            var compared = 0;
+            List<string> disagreements = [];
+            foreach (var database in databases)
+            {
+                using var connection = database.Open();
+                var names = connection.Column(
+                    """
+                    SELECT n.nspname || '|' || t.relname || '|' || c.relname
+                    FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+                    WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') AND NOT i.indisprimary
+                    ORDER BY 1
+                    """);
+                var definitions = connection.Column(
+                    """
+                    SELECT pg_get_indexdef(i.indexrelid)
+                    FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+                    WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') AND NOT i.indisprimary
+                    ORDER BY n.nspname || '|' || t.relname || '|' || c.relname
+                    """);
+                var asked = names.Select(name => name.Split('|')).Select(parts => ((string?)parts[0], parts[1], parts[2])).ToList();
+                var read = PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+
+                for (var index = 0; index < asked.Count; index++)
+                {
+                    var found = read[index].Index!;
+
+                    // An expression's own collation and the default class of its type are not read: only the server knows them.
+                    if (found.Keys.Any(key => key.Column is null)) continue;
+
+                    compared++;
+                    var written = Statement(asked[index].Item3, found);
+                    var servers = WithoutQuotesInItsParameters(definitions[index]);
+                    if (written != servers) disagreements.Add($"the reader: {written}\nthe server: {servers}");
+                }
+            }
+
+            Assert.AreEqual(0, disagreements.Count, string.Join("\n", disagreements));
+            Assert.IsTrue(compared >= 30, $"Only {compared} indexes were compared.");
+        }
+        finally
+        {
+            foreach (var database in databases) database.Dispose();
+        }
+
+        // pg_get_indexdef, written from the reader's answer.
+        static string Statement(string name, PgCatalogIndex index)
+        {
+            var table = index.Table.Split('.');
+            var keys = index.Keys.Select(key =>
+                key.Text
+                + (key.CollationIsTheColumns == false ? $" COLLATE {Quoted(key.Collation!)}" : "")
+                + (key.OpClassIsDefault == false ? $" {key.OpClass}" : "")
+                + (key.Descending ? " DESC" : "")
+                + (key.Descending == key.NullsFirst ? "" : key.NullsFirst ? " NULLS FIRST" : " NULLS LAST"));
+
+            return $"CREATE {(index.IsUnique ? "UNIQUE " : "")}INDEX {Quoted(name)} ON {Quoted(table[0])}.{Quoted(table[1])} USING {index.Method} ({string.Join(", ", keys)})"
+                   + (index.Included.Count > 0 ? $" INCLUDE ({string.Join(", ", index.Included.Select(Quoted))})" : "")
+                   + (index.NullsNotDistinct ? " NULLS NOT DISTINCT" : "")
+                   + (index.Options.Count > 0 ? $" WITH ({string.Join(", ", index.Options)})" : "")
+                   + (index.Condition is null ? "" : $" WHERE {index.Condition}");
+        }
+
+        // The server writes a name bare when it is lower case, and delimited otherwise.
+        static string Quoted(string name) => Regex.IsMatch(name, "^[a-z_][a-z0-9_]*$") ? name : $"\"{name}\"";
+
+        // It writes a parameter's value in quotes where the value is no plain word: fillfactor='55'.
+        static string WithoutQuotesInItsParameters(string definition)
+            => Regex.Replace(definition, @"WITH \(([^)]*)\)", match => match.Value.Replace("'", ""));
+    }
+
     // ── What is text in the catalog ──
 
     /// <summary>

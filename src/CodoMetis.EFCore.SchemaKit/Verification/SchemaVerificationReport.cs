@@ -93,10 +93,9 @@ public sealed record SchemaVerificationOptions
     /// True to read only. By default a provider may write what it rolls back again, to have the
     /// database say what a declared expression or condition is; that needs a database that takes
     /// writes. No object is left of it, but a database may keep that its session or its
-    /// transaction wrote: on PostgreSQL the session takes no other <c>temp_buffers</c> after
-    /// some kinds of index, and the transaction cannot be prepared for a two-phase commit. With
-    /// this set nothing is written, and an object that could be compared only that way is
-    /// <see cref="CatalogFinding.Unverifiable" />.
+    /// transaction wrote, and refuse something for it afterwards; what that is, the provider's
+    /// package says. With this set nothing is written, and an object that could be compared
+    /// only that way is <see cref="CatalogFinding.Unverifiable" />.
     /// </summary>
     public bool ReadOnly { get; init; }
 }

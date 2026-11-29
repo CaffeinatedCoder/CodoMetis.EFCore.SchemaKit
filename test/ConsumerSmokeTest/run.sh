@@ -26,6 +26,10 @@
 # script is applied to an empty database, the idempotent one twice. Scaffolded files are read only
 # to say that a migration is empty, or what it holds before the database is asked.
 #
+# After the judge the consumer asks SchemaKit's own verifier (`App verify`, #30): every path that
+# builds the shop's database has to leave one the verifier calls clean, and in the control, where
+# the consumer's own differ scaffolded the migration, each declared object has to be missing.
+#
 # SCHEMAKIT_TEST_PG names the server as the integration tests take it; the script creates its
 # databases there under one prefix and drops them all on exit. The first path that does not behave
 # stops the run, named, with its log. SMOKE_KEEP=1 keeps the work folder; it is kept on a failure.
@@ -143,7 +147,17 @@ sound() { # path, database
       "INDEX public.bookings ix_bookings_seats: CREATE INDEX ix_bookings_seats ON public.bookings USING btree ((((details ->> 'Seats'::text))::integer))" \
       'INDEX public.bookings ix_bookings_room_abs: CREATE INDEX ix_bookings_room_abs ON public.bookings USING btree (abs("RoomId"))' \
       'EXTENSION: btree_gist' 'FIRST: accepted' 'OVERLAP: 23P01' 'CANCELLED-OVERLAP: accepted'; then
-    ok "$1" "the constraint and the indexes are in the catalog; an overlapping row is refused (23P01), a cancelled one is not"
+    # The same question asked by the consumer itself, of SchemaKit's verifier, from the packed
+    # packages: what the path left is what the model declares, each object present.
+    local judged=$log
+    SMOKE_DB=$(connection "$2") app verify
+    if [[ $code == 0 ]] && has "$log" 'VERIFY: clean' "Pg.Exclusion 'ex_bookings_room_period' on bookings of Booking: present" \
+        "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: present" && lacks "$log" 'VERIFY: clean, 0 objects'; then
+      log=$judged
+      ok "$1" "the constraint and the indexes are in the catalog, and the verifier says so; an overlapping row is refused (23P01), a cancelled one is not"
+    else
+      fail "$1" "the verifier does not report the database as clean"
+    fi
   else
     fail "$1" "the database does not hold the constraint and the indexes, or does not enforce the constraint"
   fi
@@ -572,6 +586,19 @@ if [[ $code == 0 ]] && has "$log" 'CONSTRAINTS: none' 'OVERLAP: accepted'; then
   ok "control: the consumer's own differ" "SILENT, as known: the table without the constraint, the overlap accepted"
 else
   fail "control: the consumer's own differ" "the check did not see the constraint missing"
+fi
+
+# What nothing in the pipeline could say, the verifier says of the database: the migration applied,
+# the history records it, and each object the model declares is missing.
+in_dir "$control" control-verify dotnet bin/Debug/net11.0/App.dll verify
+if [[ $code == 0 ]] && has "$log" 'VERIFY: not clean, 4 of 4 objects' \
+    "Pg.Exclusion 'ex_bookings_room_period' on bookings of Booking: missing" \
+    "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: missing" \
+    "Pg.Index 'ix_bookings_seats' on bookings of Booking: missing" \
+    "Pg.Index 'ix_bookings_room_abs' on bookings of Booking: missing"; then
+  ok "control: the verifier, on what the consumer's own differ left" "each of the four declared objects is reported as missing"
+else
+  fail "control: the verifier, on what the consumer's own differ left" "the verifier did not report the four declared objects as missing"
 fi
 unset SMOKE_USER_DIFFER
 

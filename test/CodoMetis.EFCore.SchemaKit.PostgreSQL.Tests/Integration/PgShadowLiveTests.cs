@@ -238,6 +238,9 @@ public sealed class PgShadowLiveTests
         """condition: ("RevokedOn" IS NULL) / (("RevokedOn" IS NULL) AND ("GranteeId" > 0))""")]
     [DataRow(IndexModels.ActiveName, """CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT WHERE "RevokedOn" < '2026-01-01'""",
         """condition: ("RevokedOn" IS NULL) / ("RevokedOn" < '2026-01-01'::date)""")]
+    // The same rows, said otherwise: the server keeps a condition as it was written.
+    [DataRow(IndexModels.ActiveName, """CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT WHERE NOT ("RevokedOn" IS NOT NULL)""",
+        """condition: ("RevokedOn" IS NULL) / (NOT ("RevokedOn" IS NOT NULL))""")]
     [DataRow(IndexModels.ByNoteName, """CREATE INDEX ix_role_grant_note ON role_grants (upper("Note"), "RevokedOn" DESC NULLS LAST)""",
         """keys: (lower("Note")) text_ops, RevokedOn DESC NULLS LAST / (upper("Note")) text_ops, RevokedOn DESC NULLS LAST""")]
     [DataRow(IndexModels.ByNoteName, """CREATE INDEX ix_role_grant_note ON role_grants (lower("Note") text_pattern_ops, "RevokedOn" DESC NULLS LAST)""",
@@ -658,6 +661,27 @@ public sealed class PgShadowLiveTests
         Assert.AreEqual("3B001", gone.SqlState);
     }
 
+    /// <summary>
+    /// A connection that is busy with a reader refuses a transaction with the type Npgsql
+    /// refuses one inside a transaction with. It is not taken for that: the refusal leaves as
+    /// it is, with the reason, and nothing is done on the connection.
+    /// </summary>
+    [TestMethod]
+    public void A_connection_busy_with_a_reader_is_not_taken_to_be_in_a_transaction()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var connection = database.Open();
+        using var command = new NpgsqlCommand("SELECT generate_series(1, 3)", connection);
+        using var reader = command.ExecuteReader();
+        var worked = false;
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(
+            () => PgSession.InAsync(connection, null, _ => { worked = true; return Task.FromResult(0); }, CancellationToken.None).GetAwaiter().GetResult());
+
+        StringAssert.Contains(refused.Message, "busy");
+        Assert.IsFalse(worked);
+    }
+
     // ── What a shadow leaves in the session after all ──
 
     /// <summary>
@@ -684,6 +708,30 @@ public sealed class PgShadowLiveTests
         var refused = Assert.ThrowsExactly<PostgresException>(() => connection.Execute("SET temp_buffers = '32MB'"));
         Assert.AreEqual("22023", refused.SqlState);
         StringAssert.Contains(refused.MessageText, "temp_buffers");
+    }
+
+    /// <summary>
+    /// A shadow costs a transaction id, which a reading alone does not: the caller's transaction
+    /// has none before the check and none after one that only reads, and has one after a shadow
+    /// was made in it. An id that was taken is taken for good, and what was written under it and
+    /// rolled back is dead rows in the catalog's own tables (counted in spike G). That is why
+    /// the README says to run the check at a start and not every few seconds.
+    /// </summary>
+    [TestMethod]
+    public void A_shadow_takes_a_transaction_id_and_a_reading_alone_takes_none()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var context = Contexts.Of<IndexModels.WithActive>(database.ConnectionString);
+        using var transaction = context.Database.BeginTransaction();
+
+        bool HasAnId() => context.Database.SqlQueryRaw<bool>("""SELECT pg_current_xact_id_if_assigned() IS NOT NULL AS "Value" """).AsEnumerable().Single();
+
+        Assert.IsFalse(HasAnId());
+        context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true }).GetAwaiter().GetResult();
+        Assert.IsFalse(HasAnId());
+
+        Assert.IsTrue(context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().IsClean);
+        Assert.IsTrue(HasAnId());
     }
 
     /// <summary>

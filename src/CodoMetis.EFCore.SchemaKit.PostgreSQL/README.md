@@ -60,6 +60,13 @@ index and names it, since PostgreSQL rejects the statement in that script (25001
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#indexes)
 says what else to know.
 
+`VerifySchemaKitAsync()`, which you call on your context's `Database`, asks the database whether
+it has what you declared. It reads the catalog, so it finds an index someone dropped or changed by
+hand, and a database that was migrated without SchemaKit. Each index and constraint is `Present`, `Missing`,
+`Different` or `Unverifiable`. The
+[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#check-what-the-database-holds)
+says what it compares and what it needs on the server.
+
 The package depends on
 [CodoMetis.EFCore.SchemaKit](https://www.nuget.org/packages/CodoMetis.EFCore.SchemaKit) at exactly
 its own version; update the two together. It is built against EF Core 11 and

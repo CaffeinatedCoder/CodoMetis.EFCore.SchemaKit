@@ -539,6 +539,42 @@ They stay, and SchemaKit's SQL generator applies them to a new database:
   of that statement. Replaying them is
   [#28](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/28).
 
+## Check the database after the move
+
+Your model now declares with SchemaKit what 5.x created. `VerifySchemaKitAsync` tells you whether
+the database 5.x migrated holds exactly that:
+
+```csharp
+using CodoMetis.EFCore.SchemaKit;
+using Microsoft.EntityFrameworkCore;
+
+public static class AfterTheMove
+{
+    public static async Task<bool> HoldsWhatTheModelDeclaresAsync(DbContext context)
+    {
+        var report = await context.Database.VerifySchemaKitAsync();
+        foreach (var verified in report.NotPresent)
+            Console.WriteLine(verified);
+
+        return report.IsClean;
+    }
+}
+```
+
+It reads the database's catalog, so it does not depend on the snapshot or on the migrations
+history. Run it against a copy of each database you keep. The
+[README](../README.md#check-what-the-database-holds) says what each finding means and what the
+check needs on the server.
+
+`PgShadowLiveTests` runs it on databases that 5.x built, on PostgreSQL 16 and 18:
+
+- **The 32 indexes** that the script of the published 5.6.0 creates: every one is `Present` for
+  the model declared here.
+- **The five exclusion constraints** of the migration 5.6.0 scaffolded: every one is `Present`.
+- **A condition a convention added:** with the loop of
+  [A condition a convention adds](#a-condition-a-convention-adds) the database is clean. Without
+  the loop, nine indexes and constraints are `Different`, each in its condition.
+
 ## What cannot move yet
 
 A model snapshot that holds a 5.x annotation nothing in `preview.2` reads is refused at the first
