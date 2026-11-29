@@ -972,13 +972,48 @@ what is still missing).
   has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
   by hand that names its table with the schema (42P01), or refuses the read of the tables'
   columns the shadow is written from, as for a role that may not call `format_type` (42501).
-  Each has its test in `PgShadowLiveTests`.
+  Each has its test in `PgShadowLiveTests`. The advice in the reason asks which step was
+  refused (`PgShadowStep`): 42501 is `TEMP` for the temporary table and something else for the
+  read of the columns.
 - **The shadow table is written out from `pg_attribute`, not made with `LIKE`:** no lock on the
-  real table and no right on it. It has each column's own collation, which the server's text
-  depends on, and the table's name, so SQL that names its table finds one. Every step is a
-  savepoint, in the caller's transaction or in one of the reading's own: a statement the server
-  refuses must take neither the next object nor the caller's work with it, and nothing is left,
-  no relation and no savepoint. Its first read, of the tables' columns, is in a savepoint too.
+  real table and no right on it. With `LIKE` two tests fail: the shadow is made while another
+  session holds the table exclusively
+  (`The_shadow_is_made_while_another_session_holds_the_table_exclusively`, with the catalog's
+  read of the real index as the control, which does wait there), and a role with nothing on
+  the table verifies it
+  (`A_role_with_no_right_on_the_table_verifies_what_has_an_expression_and_a_condition`). A
+  lock is not looked for in `pg_locks` after the call: the rollback to a savepoint has released
+  it by then, whatever was taken.
+- **The shadow table has each column in its own type and with its own collation,** which the
+  server's text depends on, and the table's name, so SQL that names its table finds one. A
+  domain written as its base type is another text and a false `Different`
+  (`The_shadow_has_each_column_in_its_own_type`, which also has an enum, an array of a type
+  off the search path, modifiers, a generated and an identity column).
+- **Every step is a savepoint, in the caller's transaction or in one of the reading's own:** a
+  statement the server refuses must take neither the next object nor the caller's work with
+  it, and no relation and no savepoint is left. Its first read, of the tables' columns, is in
+  a savepoint too.
+- **Whether the connection is in a transaction is asked of Npgsql, not of EF Core**
+  (`PgSession`, from the review of #269). EF Core hands out the transaction it began or was
+  given. Under an ambient `TransactionScope`, after `BeginTransaction()` on the connection or
+  a `BEGIN` the caller sent, it hands out none while the connection is in one: taken for no
+  transaction, the shadow began one of its own, which Npgsql refuses, and the catalog's read
+  took no savepoint. Npgsql keeps the state the server reports and refuses to begin a
+  transaction inside one, the same way in all three (measured); that refusal is the answer,
+  and the savepoints are plain statements, which need no transaction object. Outside a
+  transaction the whole reading is in one of its own, rolled back
+  (`Inside_a_transaction_EF_Core_holds_no_object_for_nothing_is_left_and_the_callers_work_goes_on`,
+  and the second row of `A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object`).
+- **PostgreSQL keeps two things of a shadow, and the pages say so.** The session has used its
+  buffers for temporary tables where the index's method writes through them (hash, GIN,
+  SP-GiST and BRIN on 16 and 18, GiST and an exclusion constraint on 16 alone, B-tree on
+  neither; measured in psql), and takes no other `temp_buffers` from then on, which neither a
+  rollback nor `DISCARD ALL` undoes
+  (`After_a_shadow_of_a_hash_index_the_session_takes_no_other_temp_buffers`). And a
+  transaction a shadow was made in cannot be prepared (0A000), which ends it
+  (`A_transaction_a_shadow_was_made_in_cannot_be_prepared`). Both tests are records: they
+  fail when the server stops refusing, and the sentence goes then. `ReadOnly` is the way
+  round both.
 - **What a declared expression is, only the server says.** SQL written by hand that is one
   column in parentheses is a column in the catalog, which is how 5.x's indexes on such SQL are
   held (`SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has`,
@@ -1035,12 +1070,16 @@ what is still missing).
   to it,** not the refusal alone: a lock timeout or a cancelled command the caller catches
   would leave its transaction answering 25P02
   (`A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable`).
+- **The caller's token is asked before a savepoint is taken and not handed to it.** A
+  cancellation that landed in that statement would fail it inside the caller's transaction
+  with nothing to go back to. Held by no test: nothing can land a cancellation inside one
+  statement.
 - **Every savepoint of the verifier's is `PgSavepoint.UndoneAsync`, and when the way back fails
   too, what failed the work is what the caller catches.** The rollback fails where the
   connection is gone, after a cancelled command or a session that was ended; thrown from
   there, its exception took the place of the reason, and a caller that cancelled caught
   something other than its cancellation. The same holds for the rollback of the transaction a
-  shadow outside one is in. Each has a test that ends the session while it waits for a lock
+  reading outside one is in (`PgSession.InAsync`). Each has a test that ends the session while it waits for a lock
   (57P01): `When_the_way_back_fails_too_what_failed_the_reading_is_what_the_caller_catches`
   and `Outside_a_transaction_too_what_failed_the_reading_is_what_the_caller_catches`.
 - **`Legacy/Internal/ComplexIndexes5xExclusionReader` reads 5.x's `CustomExclusion:Constraints`**

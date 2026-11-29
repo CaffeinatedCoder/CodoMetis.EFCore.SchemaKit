@@ -65,9 +65,18 @@ public sealed class CatalogProbeContext
     public DbConnection Connection { get; }
 
     /// <summary>
-    /// The transaction the context is in, or null. A command a probe makes takes it: some
-    /// providers refuse a command without the connection's transaction.
+    /// The transaction EF Core holds for the context, or null. A command a probe makes takes
+    /// it: some providers refuse a command without the connection's transaction.
     /// </summary>
+    /// <remarks>
+    /// Null says that EF Core holds none, and not that the connection is in none. Inside an
+    /// ambient <c>System.Transactions</c> transaction the connection enlisted in, or one begun
+    /// on the <see cref="DbConnection" /> itself, there is no object to hand out. Nothing every
+    /// provider has says whether a connection is in a transaction, so a probe that begins one,
+    /// or that must leave the caller's usable after a statement the database refused, asks its
+    /// provider or its database: beginning a transaction inside one is refused by some
+    /// providers and ends the caller's work on others.
+    /// </remarks>
     public DbTransaction? Transaction { get; }
 
     /// <summary>

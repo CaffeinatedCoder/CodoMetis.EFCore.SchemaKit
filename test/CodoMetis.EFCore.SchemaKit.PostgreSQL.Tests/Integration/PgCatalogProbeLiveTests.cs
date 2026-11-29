@@ -978,7 +978,9 @@ public sealed class PgCatalogProbeLiveTests
     /// caller's work goes on.
     /// </summary>
     [TestMethod]
-    public void A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object(bool known)
     {
         using var database = Created<VerifiedModels.Plain>();
         var role = $"sk_verify_{Guid.NewGuid():N}";
@@ -988,7 +990,10 @@ public sealed class PgCatalogProbeLiveTests
             using var context = Contexts.Of<VerifiedModels.Plain>(database.ConnectionString);
             context.Database.OpenConnection();
             ((NpgsqlConnection)context.Database.GetDbConnection()).Execute($"SET ROLE {role}");
-            using var transaction = context.Database.BeginTransaction();
+
+            // A transaction EF Core began, or one it holds no object for: the savepoint is taken in both.
+            using var transaction = known ? context.Database.BeginTransaction() : null;
+            if (!known) context.Database.ExecuteSqlRaw("BEGIN");
             context.Database.ExecuteSqlRaw("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (7, 7, '[2026-01-01,2026-01-02)')""");
 
             var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
@@ -1003,7 +1008,8 @@ public sealed class PgCatalogProbeLiveTests
 
             Assert.IsFalse(report.IsClean);
             Assert.AreEqual(1, context.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM role_grants WHERE "GranteeId" = 7""").AsEnumerable().Single());
-            transaction.Rollback();
+            if (known) transaction!.Rollback();
+            else context.Database.ExecuteSqlRaw("ROLLBACK");
         }
         finally
         {

@@ -31,8 +31,11 @@ public static class SchemaKitDatabaseFacadeExtensions
     /// <para>
     /// Where the catalog holds a part of an object as text of the database's own, such as an
     /// expression or a condition, a provider may have the database write the declared one too, in
-    /// a temporary place it rolls back, to compare the two. Nothing of that is left, and
-    /// <see cref="SchemaVerificationOptions.ReadOnly" /> forbids it.
+    /// a temporary place it rolls back, to compare the two. No object of that is left, inside a
+    /// transaction of the caller's either, which goes on. What a database keeps of such a write
+    /// all the same is said on <see cref="SchemaVerificationOptions.ReadOnly" />, which forbids
+    /// it: the call for a transaction that is prepared for a two-phase commit, and for a check
+    /// that runs again and again on pooled connections.
     /// </para>
     /// </remarks>
     /// <param name="database">The context's database.</param>

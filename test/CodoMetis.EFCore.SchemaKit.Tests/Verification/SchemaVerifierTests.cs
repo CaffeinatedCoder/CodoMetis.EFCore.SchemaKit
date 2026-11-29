@@ -480,6 +480,30 @@ public sealed class SchemaVerifierTests
         Assert.AreSame(transaction.GetDbTransaction(), Probe(context).Transactions.Single());
     }
 
+    /// <summary>
+    /// A record of what the context tells a probe: the transaction EF Core holds, and null says
+    /// no more than that EF Core holds none. Here one was begun on the connection itself. The
+    /// probe is handed none, and what follows is the provider's: SQLite refuses a command
+    /// without the connection's transaction, EF Core's own too, where Npgsql runs it inside
+    /// that transaction. So a probe that begins a transaction, or has to leave the caller's
+    /// usable, asks its provider whether the connection is in one.
+    /// </summary>
+    [TestMethod]
+    public async Task A_transaction_EF_Core_holds_no_object_for_is_not_handed_to_the_probe()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+        await context.Database.OpenConnectionAsync();
+        await using var onTheConnection = await context.Database.GetDbConnection().BeginTransactionAsync();
+
+        var refused = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+
+        StringAssert.Contains(refused.Message, "pending local transaction");
+        Assert.IsNull(Probe(context).Transactions.Single());
+        Assert.IsNull(context.Database.CurrentTransaction);
+    }
+
     [TestMethod]
     public async Task The_connection_is_closed_when_a_probe_throws()
     {

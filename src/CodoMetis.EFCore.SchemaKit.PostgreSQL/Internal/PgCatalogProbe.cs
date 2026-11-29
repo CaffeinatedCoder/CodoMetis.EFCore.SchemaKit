@@ -44,7 +44,7 @@ internal static class PgCatalogProbe
     /// <param name="Text">What is still to compare, in words: <c>its condition</c>.</param>
     private sealed record Compared(CatalogFinding? Decided, PgCatalogIndex? Found, IReadOnlyList<string> Text);
 
-    private static async Task<IReadOnlyList<CatalogFinding>> ProbeAsync<TDescriptor>(
+    private static Task<IReadOnlyList<CatalogFinding>> ProbeAsync<TDescriptor>(
         IReadOnlyList<TDescriptor> declared,
         Func<TDescriptor, (string? Schema, string Table, string Name)> named,
         bool constraints,
@@ -52,8 +52,19 @@ internal static class PgCatalogProbe
         Func<TDescriptor, IReadOnlyList<string>> onTheShadow,
         CatalogProbeContext context,
         CancellationToken cancellationToken)
+        => PgSession.InAsync((NpgsqlConnection)context.Connection, (NpgsqlTransaction?)context.Transaction, session => ProbeAsync(declared, named, constraints, compare, onTheShadow, session, context.MayWrite, cancellationToken), cancellationToken);
+
+    private static async Task<IReadOnlyList<CatalogFinding>> ProbeAsync<TDescriptor>(
+        IReadOnlyList<TDescriptor> declared,
+        Func<TDescriptor, (string? Schema, string Table, string Name)> named,
+        bool constraints,
+        Func<TDescriptor, PgCatalogAnswer, Compared> compare,
+        Func<TDescriptor, IReadOnlyList<string>> onTheShadow,
+        PgSession session,
+        bool mayWrite,
+        CancellationToken cancellationToken)
     {
-        var answers = await ReadAsync(context, [.. declared.Select(named)], constraints, cancellationToken).ConfigureAwait(false);
+        var answers = await ReadAsync(session, [.. declared.Select(named)], constraints, cancellationToken).ConfigureAwait(false);
         if (answers.Denied is { } reason) return [.. declared.Select(CatalogFinding (_) => new CatalogFinding.Unverifiable(reason))];
 
         List<Compared> compared = [.. declared.Select((item, at) => compare(item, answers.Read[at]))];
@@ -65,14 +76,14 @@ internal static class PgCatalogProbe
         List<int> open = [.. Enumerable.Range(0, declared.Count).Where(at => findings[at] is null)];
         if (open.Count == 0) return findings!;
 
-        if (!context.MayWrite)
+        if (!mayWrite)
         {
             foreach (var at in open) findings[at] = new CatalogFinding.Unverifiable(PgStrings.ShadowForbidden(Parts(compared[at].Text)));
             return findings!;
         }
 
         var shadows = await PgShadow.ReadAsync(
-            context,
+            session,
             [.. open.Select(at => { var (schema, table, name) = named(declared[at]); return (schema, table, name, onTheShadow(declared[at])); })],
             constraints,
             cancellationToken).ConfigureAwait(false);
@@ -82,7 +93,7 @@ internal static class PgCatalogProbe
             var (at, shadow) = (open[index], shadows[index]);
             findings[at] = shadow.Index is { } written
                 ? Text(written, compared[at].Found!)
-                : new CatalogFinding.Unverifiable(PgStrings.ShadowRefused(Parts(compared[at].Text), shadow.SqlState ?? "", shadow.Refusal ?? ""));
+                : new CatalogFinding.Unverifiable(PgStrings.ShadowRefused(Parts(compared[at].Text), shadow.Step, shadow.SqlState ?? "", shadow.Refusal ?? ""));
         }
 
         return findings!;
@@ -131,19 +142,31 @@ internal static class PgCatalogProbe
     /// reading is a savepoint: a statement that fails ends a PostgreSQL transaction, and the
     /// caller's work must not go with it. That holds for every failure and not for the refusal
     /// alone: a timeout or a cancelled command the caller catches would leave the transaction
-    /// answering 25P02 to whatever the caller does next.
+    /// answering 25P02 to whatever the caller does next. In a transaction of the reading's own
+    /// there is nothing to go back to: it is rolled back as a whole.
     /// </summary>
     private static async Task<(IReadOnlyList<PgCatalogAnswer> Read, string? Denied)> ReadAsync(
-        CatalogProbeContext context, IReadOnlyList<(string? Schema, string Table, string Name)> asked, bool constraints, CancellationToken cancellationToken)
+        PgSession session, IReadOnlyList<(string? Schema, string Table, string Name)> asked, bool constraints, CancellationToken cancellationToken)
     {
-        var transaction = (NpgsqlTransaction?)context.Transaction;
-
         IReadOnlyList<PgCatalogAnswer> read = [];
-        var refused = await PgSavepoint.UndoneAsync(
-            transaction,
-            "schemakit_verify",
-            async () => read = await PgCatalog.ReadAsync(context.Connection, transaction, asked, constraints, cancellationToken).ConfigureAwait(false),
-            cancellationToken).ConfigureAwait(false);
+        async Task Read() => read = await PgCatalog.ReadAsync(session.Connection, session.Transaction, asked, constraints, cancellationToken).ConfigureAwait(false);
+
+        PostgresException? refused = null;
+        if (session.InTheCallers)
+        {
+            refused = await PgSavepoint.UndoneAsync(session, "schemakit_verify", Read, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            try
+            {
+                await Read().ConfigureAwait(false);
+            }
+            catch (PostgresException thrown) when (thrown.SqlState == PgCatalog.InsufficientPrivilege)
+            {
+                refused = thrown;
+            }
+        }
 
         switch (refused)
         {
