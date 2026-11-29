@@ -8,8 +8,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Migrations.Operations;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
 /// <summary>
-/// PostgreSQL's dialect. It differs from the kernel's in one rule: a name's length is counted in
-/// bytes.
+/// PostgreSQL's dialect. It differs from the kernel's first in one rule: a name's length is
+/// counted in bytes. And an operator is named as the server keeps it.
 /// </summary>
 /// <remarks>
 /// PostgreSQL keeps 63 bytes of an identifier and shortens a longer one without an error. A name
@@ -36,6 +36,20 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
 
     protected override int Measure(string name) => Encoding.UTF8.GetByteCount(name);
 
+    // The kernel writes a name the database defines bare when it is lower case, and knows no
+    // database's reserved words. A collation named default, which every database has, was
+    // written COLLATE default, a syntax error; an operator class named desc was the key's order
+    // to the server, and the index was built without a word of it (issue 284). So a word the
+    // server reserves is delimited, and every other name is written as it was: no statement
+    // PostgreSQL took before has another text. The quotes are written here and not by Npgsql's
+    // helper, which knows three of the words as none (PgReservedWords). A word of the list is
+    // lower-case letters and underscores, so there is no quote in it to double.
+    public override string Delimit(SqlName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return PgReservedWords.Contains(name.Name) ? $"\"{name.Name}\"" : base.Delimit(name);
+    }
+
     // A collation or an operator class is shortened like any identifier: 64 bytes become 63 with
     // a notice and no error, and the index takes the collation of the shortened name where
     // there is one (issue 210). Held to the server's own limit and not to the model's: a model
@@ -48,6 +62,15 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
 
         return base.Name(name);
     }
+
+    // PostgreSQL's lexer reads != as <>, and the catalog holds the operator under that name
+    // alone: there is no operator !=. Kept as written, the two spellings were two operators to
+    // the planner, which rebuilt a constraint that stays the same, and to the verifier, which
+    // called the constraint the declaration built different (issue 291). The declaration keeps
+    // the token it was written with; what is made of it here is the operator the server has. It
+    // is the one token the server stores under another name, of every one of up to three
+    // characters, which The_dialect_names_an_operator_as_the_server_stores_it asks the server.
+    public override SqlOperator Operator(string token) => base.Operator(token is "!=" ? "<>" : token);
 
     // A table without a schema, in a model without a default schema, is created where the
     // search_path's first schema is, which on a stock database is public. A search_path that

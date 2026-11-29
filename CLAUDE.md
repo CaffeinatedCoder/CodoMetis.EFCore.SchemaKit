@@ -229,6 +229,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   shortened name where there is one
   (`A_collation_longer_than_PostgreSQL_keeps_would_be_another_one`). The limit is the
   server's and not the model's, which may state a shorter one for its own names. None of the value types has a public constructor taking text.
+- **The kernel's dialect knows no database's reserved words** (#284). `SchemaDialect` writes a
+  `SqlName` bare when it is lower-case letters, digits and underscores, and a reserved word is
+  such a name. A provider's dialect overrides `Delimit(SqlName)` for its own server's words,
+  as PostgreSQL's does. Writing every `SqlName` through the provider's helper was measured and
+  not taken: Npgsql's helper writes three words bare that PostgreSQL reserves, SQL Server's
+  delimits a collation, which that server refuses (Msg 102), and neither SQL Server's nor
+  SQLite's says which words are reserved. On SQL Server no one rule serves a filegroup and a
+  collation, which `A_name_the_database_defines_is_delimited_by_PostgreSQLs_rule` holds on the
+  server; its dialect comes with #29.
 - **A store type becomes SQL through `ISchemaDialect.TypeName`, which checks its form** (#208):
   words, one list of numbers or `max` in parentheses, brackets for an array. It is how a cast
   to a member's type is written, and it is no hole for a string: a type that needs delimiters
@@ -715,6 +724,15 @@ what is still missing: `[SchemaFunction]`).
   conversion of a captured value is C#'s to do, and its result is written. Nothing renders a cast
   yet (#112, #114): a row added to the table is a claim about every provider, and a widening EF
   Core writes as a cast is waived in the sweep until then (#125).
+- **On the enum's side of a comparison with a value, only a conversion that keeps the enum's
+  value is left out** (#287, `KeepsEnum`): to the enum's own number, from there one of
+  `SilentConversions`, and to and from `Nullable<T>`. The pass did not visit that side at all,
+  since the compiler's conversion of an enum to its number is no conversion of a column, and a
+  cast written by hand went unasked with it: `unchecked((byte)x.Status) == 1` was stored as
+  `{Status} = 1`. To another enum and to `object` are refused with the rest.
+  `A_cast_around_an_enum_that_can_change_its_value_is_refused` has the rows, for an enum over
+  `int`, `long` and `byte`, on a property and through the member of a value object, and
+  `A_conversion_that_keeps_an_enums_value_is_left_out_as_before` what stays taken.
 - **The parity sweep is what says a template is right** (`test/…/TranslatorParity`, ported from
   5.x). It reads the tables, crosses every construct with every operand shape, compiles the rows
   with Roslyn and compares the translator and the resolver with EF Core's `ToQueryString()`, both
@@ -881,6 +899,21 @@ what is still missing).
   without an error. A model may state a shorter limit and not a longer one: one above 63 is
   held to 63 (#223). It still delimits through Npgsql's helper, which writes a lower-case name bare:
   `ALTER TABLE role_grants`, not `"role_grants"`.
+- **A name the database defines is delimited when it is a word PostgreSQL reserves, and written
+  as before otherwise** (#284). `COLLATE default` was a syntax error (42601), and an operator
+  class named `asc` or `desc` was the key's order to the server: the migration applied and
+  left an index the model does not declare
+  (`An_operator_class_named_like_an_order_is_refused_and_is_no_order`). `PgReservedWords` is
+  the server's list, the keywords `pg_get_keywords()` gives the category `R` or `T`, 101 on 16
+  and on 18, and `NpgsqlSchemaDialect` writes the quotes itself: Npgsql's helper (11.0.0)
+  writes `collation`, `system_user` and `tablesample` bare. Every other name is the text it
+  was, so no statement a test held moved and no stored declaration did
+  (`A_collation_that_is_a_reserved_word_is_stored_as_it_was_written`).
+  `The_words_the_dialect_delimits_are_the_ones_the_server_reserves` holds the list to the
+  server both ways, and writes every keyword the server has where a collation, an operator
+  class, an access method and an extension stand: none is a syntax error, and none is read as
+  anything but a class behind a key. A word is added with the server's word. An identifier, an
+  index's own name, still goes through Npgsql's helper, with the three words it lacks.
 - **`PgExclusion`'s stored form is a file format:** owner `Pg.Exclusion`, kinds `gist` and
   `spgist`, an element's `column` or `sql` (exactly one, `sql` as segments) with its `op`,
   `where` as segments, `deferral`.
@@ -901,6 +934,18 @@ what is still missing).
   beside the draft that must not compile.
 - **A plain `ADD CONSTRAINT`, a drop without `IF EXISTS`.** A name that is taken fails (42P07, the
   constraint's index) and replaces nothing; 5.x's `DROP CONSTRAINT IF EXISTS` in front is gone.
+- **An operator is held as PostgreSQL names it** (#291). The lexer reads `!=` as `<>`, and the
+  catalog has no operator `!=`, so `NpgsqlSchemaDialect.Operator` makes `<>` of it: the
+  descriptor, the statement and the verifier's comparison have the server's name, and the two
+  spellings are one constraint, which diffs to nothing both ways, with a name and without
+  (`A_model_that_changes_a_bang_for_the_operators_name_changes_nothing`). Kept as written they
+  were a drop and a create of a constraint that stays the same, and the constraint the
+  declaration built verified as `Different`. The declaration is not touched: its stored token
+  is the one that was written (`An_operator_written_with_a_bang_is_stored_as_it_was_written`).
+  Which token the server stores under another name is asked of it, on 16 and 18:
+  `The_dialect_names_an_operator_as_the_server_stores_it` makes every token of one to three
+  operator characters an operator and holds the catalog's name to the dialect's. `!=` is the
+  only one. A change to the rule needs the server's word first.
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
   statements qualify the table. It claims the name as a constraint and as a relation.
 - **The dialect's table of namespaces is held against the server** (`NameClaimLiveTests`): an

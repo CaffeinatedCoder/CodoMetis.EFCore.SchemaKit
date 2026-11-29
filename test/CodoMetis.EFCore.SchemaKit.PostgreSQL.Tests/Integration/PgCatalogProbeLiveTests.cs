@@ -329,6 +329,43 @@ public sealed class PgCatalogProbeLiveTests
         Assert.IsInstanceOfType<CatalogFinding.Present>(Named(report, name).Finding, Named(report, name).ToString());
     }
 
+    /// <summary>
+    /// Issue 291: PostgreSQL reads <c>!=</c> as <c>&lt;&gt;</c> and the catalog holds the
+    /// operator under that name alone, so the constraint the declaration built was reported as
+    /// different from the declaration. It is the constraint either spelling declares: built by
+    /// <c>EnsureCreated()</c> or by a migration, it is present for both models, it refuses the
+    /// row it is there to refuse, and the migration from one spelling to the other leaves it
+    /// where it is.
+    /// </summary>
+    [TestMethod]
+    public void A_constraint_declared_with_a_bang_is_the_one_the_catalog_holds_under_the_operators_name()
+    {
+        const string held = """public.role_grants | ex_ne | index ex_ne | EXCLUDE USING gist ("GranteeId" WITH <>)""";
+
+        using var database = Created<Models.GranteesDifferWrittenWithABang>();
+        CollectionAssert.AreEqual(new[] { held }, database.Exclusions());
+
+        var report = Verify<Models.GranteesDifferWrittenWithABang>(database);
+        Assert.AreEqual("Pg.Exclusion 'ex_ne' on role_grants of RoleGrant: present", string.Join("\n", Lines(report)));
+        Assert.IsTrue(report.IsClean);
+        Assert.IsTrue(Verify<Models.GranteesDiffer>(database).IsClean, "The model that names the operator as the catalog does describes the same database.");
+
+        database.Execute("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (1, 1, '[2026-01-01,2026-01-02)')""");
+        var refused = Assert.ThrowsExactly<PostgresException>(
+            () => database.Execute("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (2, 1, '[2026-01-01,2026-01-02)')"""));
+        Assert.AreEqual("23P01", refused.SqlState);
+
+        var constraint = database.ConstraintOid("ex_ne");
+        database.Migrate<Models.GranteesDifferWrittenWithABang, Models.GranteesDiffer>();
+        database.Migrate<Models.GranteesDiffer, Models.GranteesDifferWrittenWithABang>();
+        Assert.AreEqual(constraint, database.ConstraintOid("ex_ne"), "A rebuilt constraint has another OID.");
+
+        // The migration's statement, which the verifier is asked about where it is applied.
+        using var migrated = Created<Models.Bare>();
+        migrated.Migrate<Models.Bare, Models.GranteesDifferWrittenWithABang>();
+        CollectionAssert.AreEqual(new[] { held }, migrated.Exclusions());
+    }
+
     /// <summary>A storage parameter that is a word: compared by what it says, in whatever case the catalog keeps it.</summary>
     [TestMethod]
     public void A_storage_parameter_that_is_a_word_is_compared_by_what_it_says()

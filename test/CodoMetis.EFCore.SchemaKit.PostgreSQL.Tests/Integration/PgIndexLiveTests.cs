@@ -1,6 +1,7 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
@@ -484,6 +485,104 @@ public sealed class PgIndexLiveTests
         CollectionAssert.AreEqual(
             new[] { kept },
             connection.Column("SELECT c.collname::text FROM pg_index i JOIN pg_collation c ON c.oid = i.indcollation[0] WHERE i.indexrelid = 'ix_long'::regclass"));
+    }
+
+    // ── A name that is a reserved word ──
+
+    /// <summary>
+    /// Issue 284: <c>default</c> is a collation of every database and a word PostgreSQL
+    /// reserves. Written bare the statement was a syntax error (42601), from a migration and
+    /// from <c>EnsureCreated()</c> alike; delimited it is the collation, and the index the
+    /// migration builds is the one a new database gets.
+    /// </summary>
+    [TestMethod]
+    public void An_index_whose_key_states_the_collation_default_is_created()
+        => AssertMigratesTo<Models.Bare, IndexModels.ByNoteInTheDefaultCollation>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(
+                new[] { """public.role_grants | CREATE INDEX ix_n ON public.role_grants USING btree ("Note")""" },
+                migrated.Indexes(),
+                string.Join("\n", migrated.Indexes()));
+
+            using var connection = migrated.Open();
+            Assert.AreEqual(
+                "default",
+                connection.Column("SELECT c.collname::text FROM pg_index i JOIN pg_collation c ON c.oid = i.indcollation[0] WHERE i.indexrelid = 'ix_n'::regclass").Single());
+        });
+
+    /// <summary>
+    /// The other thing a bare reserved word did: behind a key, <c>desc</c> is the key's order,
+    /// so an operator class of that name was no class to the server. The migration applied and
+    /// left a descending index under the type's own class, which the model does not declare.
+    /// Delimited, the name is a class the database does not have, and the server says so.
+    /// </summary>
+    [TestMethod]
+    public void An_operator_class_named_like_an_order_is_refused_and_is_no_order()
+    {
+        using var database = new LiveDatabase();
+        database.Create<Models.Bare>();
+
+        var refusal = Assert.ThrowsExactly<PostgresException>(database.Migrate<Models.Bare, IndexModels.ByNoteUnderAClassNamedLikeAnOrder>);
+
+        Assert.AreEqual(PostgresErrorCodes.UndefinedObject, refusal.SqlState, refusal.Message);
+        Assert.AreEqual(0, database.Indexes().Count, string.Join("\n", database.Indexes()));
+    }
+
+    /// <summary>
+    /// The dialect's list against the server (#284), both ways: a word the server reserves that
+    /// the list lacks is written bare, and a word the list has that the server does not reserve
+    /// moves a statement for nothing. Reserved are the keywords of the categories <c>R</c> and
+    /// <c>T</c>, the same on PostgreSQL 16 and 18. And what the categories are taken to mean is
+    /// asked as well: each keyword the server has is written as the dialect writes a name where
+    /// a collation, an operator class, an access method and an extension stand, and none is a
+    /// syntax error there, nor read as anything but a class behind a key.
+    /// </summary>
+    [TestMethod]
+    public void The_words_the_dialect_delimits_are_the_ones_the_server_reserves()
+    {
+        using var database = new LiveDatabase();
+        using var connection = database.Open();
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+
+        var reserved = connection.Column("SELECT word::text FROM pg_get_keywords() WHERE catcode IN ('R', 'T') ORDER BY word COLLATE \"C\"");
+        Assert.AreEqual(
+            string.Join(" ", reserved),
+            string.Join(" ", Internal.PgReservedWords.All.Order(StringComparer.Ordinal)));
+
+        connection.Execute("CREATE TABLE probe (c text)");
+        var keywords = connection.Column("SELECT word::text FROM pg_get_keywords() ORDER BY word COLLATE \"C\"");
+        Assert.IsTrue(keywords.Count > 400, $"The server has {keywords.Count} keywords: the rule was asked little.");
+
+        var misread = new List<string>();
+        foreach (var keyword in keywords)
+        {
+            var name = dialect.Delimit(dialect.Name(keyword));
+            Ask($"CREATE INDEX ON probe (c COLLATE {name})", mayBeTaken: true);
+            Ask($"CREATE INDEX ON probe (c {name})", mayBeTaken: false);
+            Ask($"CREATE INDEX ON probe USING {name} (c)", mayBeTaken: true);
+            Ask($"CREATE EXTENSION IF NOT EXISTS {name}", mayBeTaken: true);
+
+            // A name the database has is taken, as the collation "default" is; no class has a keyword's name.
+            void Ask(string statement, bool mayBeTaken)
+            {
+                try
+                {
+                    connection.Execute(statement);
+                    if (!mayBeTaken) misread.Add($"{statement}: taken");
+                }
+                catch (PostgresException refusal) when (refusal.SqlState == PostgresErrorCodes.SyntaxError)
+                {
+                    misread.Add($"{statement}: {refusal.MessageText}");
+                }
+                catch (PostgresException)
+                {
+                    // No such collation, class, method or extension: the word was read as a name.
+                }
+            }
+        }
+
+        Assert.AreEqual("", string.Join("\n", misread));
     }
 
     // ── CONCURRENTLY ──

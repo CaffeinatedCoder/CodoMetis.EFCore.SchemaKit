@@ -87,6 +87,39 @@ public sealed class PgExclusionMigrationTests
     }
 
     /// <summary>
+    /// Issue 291: PostgreSQL reads <c>!=</c> as <c>&lt;&gt;</c> and holds the operator under that
+    /// name alone, so the statement names the operator as the catalog does, whichever of the two
+    /// the declaration was written with.
+    /// </summary>
+    [TestMethod]
+    public void An_operator_written_with_a_bang_is_written_as_the_catalog_names_it()
+    {
+        const string add = """ALTER TABLE role_grants ADD CONSTRAINT ex_ne EXCLUDE USING gist ("GranteeId" WITH <>);""";
+
+        var written = Contexts.Diff<Models.Bare, Models.GranteesDifferWrittenWithABang>().Shape();
+        CollectionAssert.AreEqual(new[] { Extension, add }, written, string.Join("\n", written));
+        CollectionAssert.AreEqual(new[] { Extension, add }, Contexts.Diff<Models.Bare, Models.GranteesDiffer>().Shape());
+    }
+
+    /// <summary>
+    /// The two spellings are one constraint, so a model that changes one for the other changes
+    /// nothing: as two operators it was a drop and a create of a constraint that stays the same
+    /// (#291). With a name and without one, where the two declarations have two keys, and in
+    /// both directions, since EF Core asks for Down with the models the other way round.
+    /// </summary>
+    [TestMethod]
+    public void A_model_that_changes_a_bang_for_the_operators_name_changes_nothing()
+    {
+        static string Between<TFrom, TTo>() where TFrom : ITestModel where TTo : ITestModel
+            => string.Join("\n", Contexts.Diff<TFrom, TTo>().Shape());
+
+        Assert.AreEqual("", Between<Models.GranteesDifferWrittenWithABang, Models.GranteesDiffer>());
+        Assert.AreEqual("", Between<Models.GranteesDiffer, Models.GranteesDifferWrittenWithABang>());
+        Assert.AreEqual("", Between<Models.GranteesDifferUnnamedWrittenWithABang, Models.GranteesDifferUnnamed>());
+        Assert.AreEqual("", Between<Models.GranteesDifferUnnamed, Models.GranteesDifferUnnamedWrittenWithABang>());
+    }
+
+    /// <summary>
     /// The default name of 5.x: <c>EX</c>, the table, then a column's name and an expression's
     /// letters and digits. An expression is written in parentheses.
     /// </summary>

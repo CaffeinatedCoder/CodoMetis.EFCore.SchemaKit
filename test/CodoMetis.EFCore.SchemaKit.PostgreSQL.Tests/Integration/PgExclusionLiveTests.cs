@@ -877,4 +877,61 @@ public sealed class PgExclusionLiveTests
         AssertMigratesTo<Models.OneTable<Models.AB>, Models.OneTable<Models.BC>>();
         AssertMigratesTo<Models.OneTable<Models.BC>, Models.OneTable<Models.AB>>();
     }
+
+    // ── An operator's name ──
+
+    /// <summary>
+    /// The dialect's rule for an operator against the server (#291): which token the lexer
+    /// stores under another name is asked, not remembered. Every token of one to three of the
+    /// operator characters is made an operator of a scratch schema, and the name the catalog
+    /// then holds is the token the dialect makes of it. On PostgreSQL 16 and 18 that is another
+    /// name for <c>!=</c> alone, which is <c>&lt;&gt;</c>; 171 of the 5219 are no operator to the
+    /// lexer, a comment's start or a token it splits, and are a syntax error wherever they stand.
+    /// </summary>
+    [TestMethod]
+    public void The_dialect_names_an_operator_as_the_server_stores_it()
+    {
+        using var database = new LiveDatabase();
+        using var connection = database.Open();
+        connection.Execute(
+            """
+            CREATE SCHEMA lexer;
+            CREATE TABLE lexer.read (token text NOT NULL, stored text NOT NULL);
+            DO $do$
+            DECLARE
+                characters text[] := ARRAY['+', '-', '*', '/', '<', '>', '=', '~', '!', '@', '#', '%', '^', '&', '|', '`', '?'];
+                tokens text[] := '{}';
+                a text; b text; c text; token text; stored text;
+            BEGIN
+                FOREACH a IN ARRAY characters LOOP
+                    tokens := tokens || a;
+                    FOREACH b IN ARRAY characters LOOP
+                        tokens := tokens || (a || b);
+                        FOREACH c IN ARRAY characters LOOP tokens := tokens || (a || b || c); END LOOP;
+                    END LOOP;
+                END LOOP;
+
+                FOREACH token IN ARRAY tokens LOOP
+                    BEGIN
+                        EXECUTE 'CREATE OPERATOR lexer.' || token || ' (LEFTARG = int4, RIGHTARG = int4, FUNCTION = int4eq)';
+                    EXCEPTION WHEN syntax_error THEN CONTINUE;
+                    END;
+
+                    SELECT oprname INTO STRICT stored FROM pg_operator WHERE oprnamespace = 'lexer'::regnamespace;
+                    INSERT INTO lexer.read VALUES (token, stored);
+                    EXECUTE 'DROP OPERATOR lexer.' || stored || ' (int4, int4)';
+                END LOOP;
+            END $do$;
+            """);
+        var read = connection.Column("SELECT token || ' ' || stored FROM lexer.read ORDER BY token COLLATE \"C\"").Select(row => row.Split(' ')).ToList();
+
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+
+        Assert.IsTrue(read.Count > 5000, $"The server took {read.Count} of the tokens: the rule was asked little.");
+        Assert.AreEqual(
+            "",
+            string.Join("\n", read.Where(row => dialect.Operator(row[0]).Token != row[1]).Select(row => $"{row[0]} is stored as {row[1]}, and the dialect makes it {dialect.Operator(row[0]).Token}")));
+        Assert.AreEqual("!= <>", string.Join(", ", read.Where(row => row[0] != row[1]).Select(row => $"{row[0]} {row[1]}")));
+    }
 }

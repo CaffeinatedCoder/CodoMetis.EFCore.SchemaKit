@@ -220,6 +220,29 @@ public sealed class PgExclusionDeclarationTests
         Assert.AreEqual("CodoMetis:Pg.Exclusion:0a13ef47017ef78b, CodoMetis:Pg.Exclusion:a689767db5f37c5e", string.Join(", ", stored));
     }
 
+    /// <summary>
+    /// Issue 291: PostgreSQL holds <c>!=</c> as <c>&lt;&gt;</c>, and the database's object is
+    /// made with that operator. The declaration is not touched: the token a consumer wrote is
+    /// what a snapshot holds, under the key it had, and what is read back. With a name the two
+    /// spellings share a key, which is over the kind and the name; without one each has its own.
+    /// </summary>
+    [TestMethod]
+    public void An_operator_written_with_a_bang_is_stored_as_it_was_written()
+    {
+        var named = Stored(Entity<Models.GranteesDifferWrittenWithABang>()).Single();
+        Assert.AreEqual("CodoMetis:Pg.Exclusion:032ac0d5a7e4822c", named.Name);
+        Assert.AreEqual("""{"$kind":"gist","v":3,"r":1,"name":"ex_ne","elements":[{"column":"GranteeId","op":"!="}],"deferral":"notDeferrable"}""", named.Value);
+
+        var unnamed = Stored(Entity<Models.GranteesDifferUnnamedWrittenWithABang>()).Single();
+        Assert.AreEqual("CodoMetis:Pg.Exclusion:4b87bf6714c9318b", unnamed.Name);
+        Assert.AreEqual("""{"$kind":"gist","v":3,"r":1,"elements":[{"column":"GranteeId","op":"!="}],"deferral":"notDeferrable"}""", unnamed.Value);
+
+        Assert.AreEqual("CodoMetis:Pg.Exclusion:032ac0d5a7e4822c", Stored(Entity<Models.GranteesDiffer>()).Single().Name);
+        Assert.AreEqual("CodoMetis:Pg.Exclusion:ea8a031009b0bb7a", Stored(Entity<Models.GranteesDifferUnnamed>()).Single().Name);
+
+        Assert.AreEqual(new ExclusionOperator("!="), Entity<Models.GranteesDifferWrittenWithABang>().FindDeclaration<PgExclusion>("ex_ne")!.ElementList.Single().Operator);
+    }
+
     private const string RangeFirst = "ex_range_first";
 
     /// <summary>The range alone, without a name, and the range first, with one: as records, the property by its name.</summary>

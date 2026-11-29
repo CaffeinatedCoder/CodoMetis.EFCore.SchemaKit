@@ -268,6 +268,14 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Bare when the name is lower-case letters, digits and underscores, and through the
+    /// provider's helper otherwise. No database's reserved words are known here: a word a
+    /// database reserves is such a name and is written bare, which the database refuses or
+    /// reads as something else. A provider's dialect overrides this for the words of its own
+    /// server (issue 284); the helper cannot be asked, since it says of no word that it is
+    /// reserved, and on SQL Server it delimits a collation, which that server refuses.
+    /// </remarks>
     public virtual string Delimit(SqlName name)
     {
         ArgumentNullException.ThrowIfNull(name);

@@ -198,9 +198,11 @@ internal static class LambdaTranslator
             {
                 // An enum compared with a value is written by the property's mapping, which knows
                 // how the enum is stored. The compiler's conversion of the enum to its number is
-                // then no conversion of a column, and is not asked about.
+                // then no conversion of a column, and neither is one to a wider number: both keep
+                // the enum's value, which is what the mapping is handed.
                 if (ValueComparison(node, root) is { Path: var side } && IsEnum(Unconverted(side).Type))
                 {
+                    RequireEnumKept(side);
                     Visit(ReferenceEquals(side, node.Left) ? node.Right : node.Left);
                     return node;
                 }
@@ -221,6 +223,45 @@ internal static class LambdaTranslator
             => Converted(node) is not null && !IsSilentConversion(node.Operand.Type, node.Type)
                    ? throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, node.Operand.Type, node.Type))
                    : base.VisitUnary(node);
+
+        // The enum's side was not looked at, and what is under every conversion was taken for the
+        // column: unchecked((byte)x.Status) == 1 was stored as {Status} = 1, which is false for a
+        // status of 257 where the lambda is true (#287). Every conversion on the way from the
+        // property to the comparison is asked, as PathOf walks them, and none is asked by its node.
+        private static void RequireEnumKept(System.Linq.Expressions.Expression side)
+        {
+            while (true)
+            {
+                if (Converted(side) is { } operand)
+                {
+                    if (!KeepsEnum(operand.Type, side.Type))
+                        throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(side, operand.Type, side.Type));
+
+                    side = operand;
+                }
+                else if (side is MemberExpression { Expression: { } target } value && IsValueOfNullable(value))
+                    side = target;
+                else
+                    return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a conversion on the enum's side of a comparison with a value keeps the enum's value:
+    /// to and from <c>Nullable&lt;T&gt;</c>, to the enum's underlying type, and from there one of
+    /// <see cref="SilentConversions" />. To another enum, to <c>object</c> and to a narrower
+    /// number it does not: what is compared is then another value than the one the column holds.
+    /// </summary>
+    internal static bool KeepsEnum(Type from, Type to)
+    {
+        var source = Nullable.GetUnderlyingType(from) ?? from;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+        if (source == target)
+            return true;
+
+        var number = source.IsEnum ? Enum.GetUnderlyingType(source) : source;
+        return number == target || SilentConversions.Contains((number, target));
     }
 
     // A conversion, and what is under it. In a checked context, a project's
