@@ -242,6 +242,16 @@ is a syntax error. The element list is built in stages: `pg.Equal(…)` starts a
 into `ExclusionElements<TEntity>`, the only type `pg.Exclusion` accepts. Order is kept, so the
 5.x scheduling shape renders the same DDL.
 
+The factory starts the elements in three ways (#257, decided 2026-11-29): `pg.Equal(…)` starts a
+draft, and `pg.Overlaps(…)` and `pg.WithUncheckedOperator(key, operator)` start
+`ExclusionElements<TEntity>` at once, since their element is compared by something other than
+`=`. The unchecked form is how a constraint begins with an operand the typed `Overlaps` does not
+take, such as another library's range, alone or before an equality element. Its operator is a
+string, so that it is not `=` is checked when it is called and not by the compiler
+([below](#what-the-compiler-cannot-see)): with `=` it would make a draft's elements a
+constraint's in one call. No other package can make an `ExclusionElements<TEntity>` or a draft:
+their constructors are internal, and a package that could would pass the stages.
+
 ```csharp
 // 5.x: R34/R35, an ArgumentException in OnModelCreating
 pg.Exclusion(pg.Equal(x => x.GranteeId).Equal(x => x.RoleId));   // CS1503  P2.exclusion-without-overlap
@@ -366,6 +376,7 @@ types an operator takes, which provider a declaration belongs to. These stay che
 | A second clustered index on a SQL Server table, or one next to a clustered primary key | `migrations add` | A property of the whole table, not of one declaration | |
 | Server-version gates (`INCLUDE` on GiST needs 12, on SP-GiST 14; `NULLS NOT DISTINCT` 15) | `migrations add` with a declared minimum version | The server version is configuration | [Q7](#16-open-questions-for-the-maintainer) |
 | `with` or the annotation reader building an equality-only exclusion constraint | Construction (`init` guard) | `with` bypasses the stage types | |
+| `WithUncheckedOperator(…, "=")`, on the factory and after another element | Declaration (`ArgumentException`) | The operator is a string | |
 
 ## 6. Core concepts
 
@@ -1173,7 +1184,9 @@ b.DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.RoomId).Overlaps(x => x.Va
   `ExclusionElements<T>`; optionally `[SchemaFunction]` markers for range functions in index
   expressions (`lower(validity)` as `x.Validity.LowerBound()`), each with its stable name.
 - **Reuses:** every SchemaKit type. `WithUncheckedOperator` is the named escape hatch the typed
-  overloads are built on; ValueRanges' overloads make it typed again for its own types.
+  overloads are built on; ValueRanges' overloads make it typed again for its own types. The
+  factory has it too (#257), so the overload that starts the elements, `pg.Overlaps(x => x.Validity)`,
+  is an extension member on `PgSchema<TEntity>` over `pg.WithUncheckedOperator(range, "&&")`.
 - **Checked twice.** At compile time, the overload set makes `Overlaps(x => x.Name)` fail as P3 shows.
   At `migrations add`, the type-mapping engine confirms the column's mapping implements
   `INpgsqlRangeTypeMapping` ([9.2](#92-type-mapping)), which ValueRanges' mappings do, so a range
@@ -1287,7 +1300,7 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `HasExclusionConstraint(equalityColumns, overlapsColumn, filter, name)` | `pg.Exclusion(pg.Equal(x => x.A).Equal(x => x.B).Overlaps(x => x.Period), where: …, name: …)` |
 | `HasExclusionConstraint(Action<ExclusionConstraintBuilder<T>>)` | The same, built in the order written |
 | `ExclusionConstraintBuilder.WithEquality`, `WithOverlaps` | `.Equal(x => …)`, `.Overlaps(x => …)` (typed operand, P3) |
-| `ExclusionConstraintBuilder.WithColumn(column, op)`, `WithExpression(sql, op)` | `.WithUncheckedOperator(x => …, "-|-")`, `.WithUncheckedOperator(x => Sql.Raw<T>("…"), "=")` |
+| `ExclusionConstraintBuilder.WithColumn(column, op)`, `WithExpression(sql, op)` | `.WithUncheckedOperator(x => …, "-|-")`, also on `pg` as the first element; `.Equal(x => Sql.Raw<T>("…"))` for `=` |
 | `ExclusionConstraintBuilder.UseMethod("gist")` | `pg.Exclusion(…)` is GiST; `PgExclusion.SpGist` for one element; `gin`, `brin`, `hash`, `btree` dropped (PostgreSQL refuses or degenerates) |
 | `ExclusionConstraintBuilder.HasFilter(string)`, `HasFilter(predicate)`, `HasName`, `IsDeferrable(initiallyDeferred)` | `where:`, `name:`, `deferral: Deferral.InitiallyImmediate` / `Deferral.InitiallyDeferred` |
 | `ExclusionConstraintDeclaration`, `ExclusionPartDefinition`, `ExclusionConstraintDefinition` | `PgExclusion`, `ExclusionElement` |

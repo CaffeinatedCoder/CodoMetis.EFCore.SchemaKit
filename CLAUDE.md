@@ -798,6 +798,17 @@ what is still missing).
 - **The stage types are the first guard, the `init` accessors the second.** `pg.Equal(…)` is an
   `ExclusionDraft<T>` that no factory takes; `with` and a snapshot go around the factory, so every
   record checks in `init` what its constructor checks.
+- **The factory starts the elements with `Equal`, a typed `Overlaps`, or
+  `WithUncheckedOperator(key, operator)`** (#257, decided 2026-11-29), which is what a range of
+  another library begins a constraint with. It returns `ExclusionElements<TEntity>` in one
+  call, so its refusal of `=` is all that keeps the stage honest there: it goes through
+  `Exclusions.Unchecked`, as the chained form does, and
+  `Started_with_equality_the_unchecked_operator_is_refused_as_the_chained_form_refuses_it`
+  holds the two to one message. It adds a way to write a declaration and no declaration:
+  `Started_by_the_factory_a_constraint_is_stored_as_the_records_are`. A way for another package
+  to make an `ExclusionElements<TEntity>` was not taken: it would let a package pass the
+  stages. `PgExclusionProbeTests` compiles each starting form against the shipped assembly
+  beside the draft that must not compile.
 - **A plain `ADD CONSTRAINT`, a drop without `IF EXISTS`.** A name that is taken fails (42P07, the
   constraint's index) and replaces nothing; 5.x's `DROP CONSTRAINT IF EXISTS` in front is gone.
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
@@ -1259,12 +1270,19 @@ CaffeinatedCoder/CodoMetis.ValueRanges#333.
   internals: what compiles there compiles for a consumer. This project is the only one that may
   reference ValueRanges.
 - **A range of ValueRanges is an element through `WithUncheckedOperator(x => x.Period, "&&")`,**
-  since the typed `Overlaps` takes Npgsql's `NpgsqlRange<T>` forms alone. The typed form for
-  ValueRanges' types comes with its satellite (CaffeinatedCoder/CodoMetis.ValueRanges#540).
-  `TypedOverlaps` in the harness is what that package can write today with nothing
-  experimental, and `SatelliteSurfaceTests` holds that it makes the same declaration, and that
-  nothing public starts the elements with an operator of one's own (#257): a constraint over
-  the range alone, or with the range first, is written as records until then.
+  since the typed `Overlaps` takes Npgsql's `NpgsqlRange<T>` forms alone. The factory has the
+  method too, which starts the elements (#257, below): the range alone and the range first are
+  written with it, and the models here are. The typed form for ValueRanges' types comes with
+  its satellite (CaffeinatedCoder/CodoMetis.ValueRanges#540). `TypedOverlaps` in the harness is
+  what that package can write today with nothing experimental, where the elements start and
+  after another element, and `SatelliteSurfaceTests` holds that each makes the declaration the
+  records say, and that nothing public makes an `ExclusionElements<TEntity>` or a draft
+  outside SchemaKit.
+- **The models that were records before #257 have a twin that still is,**
+  `Bookings.DuringAloneAsRecords` and one without a name for the range first: a project's
+  snapshot holds that declaration. The model written with the factory has the same key and
+  value and diffs to nothing against the other form's compiled snapshot, both ways
+  (`Written_with_the_factory_a_constraint_is_the_declaration_a_snapshot_holds_from_the_records`).
 - **Each model has a twin over Npgsql's own range,** with the same table, columns and names.
   The first migration, the create script and the catalog `EnsureCreated()` leaves are compared
   between the two, so a difference is the property type's. None was found.
