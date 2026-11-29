@@ -203,6 +203,69 @@ public sealed class ModelFactsBindingTests
         StringAssert.Contains(refused.Message, "UTC");
     }
 
+    // ---- a conversion around an enum ----------------------------------------------------------------
+
+    // A cast that keeps the enum's value, and what the enum itself is bound to: the same condition.
+    private static readonly (string Name, Expression<Func<Ticket, bool>> Condition, string Bound)[] Widened =
+    [
+        ("own_state",  x => (int)x.State == 1,   "{State} = 1"),
+        ("wide_state", x => (long)x.State == 1L, "{State} = 1"),
+        ("wide_stage", x => (long)x.Stage == 1L, "{Stage} = 'Closed'"),
+        ("wide_above", x => (long)x.State > 0L,  "{State} > 0"),
+    ];
+
+    private sealed class AnEnumUnderAConversionThatKeepsIt : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>();
+            ticket.DeclarePostgres(pg => [.. Widened.Select(c => pg.Exclusion(pg.Overlaps(x => x.During), where: c.Condition, name: c.Name))]);
+            Configured(ticket);
+        }
+    }
+
+    private sealed class AnEnumNarrowed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => unchecked((byte)x.State) == 1)]));
+    }
+
+    private sealed class AnEnumMemberNarrowed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Vouchers.Converted(modelBuilder.Entity<Voucher>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => unchecked((byte)x.Rank.Value) == 1)]));
+    }
+
+    /// <summary>
+    /// Through the factory, as a consumer writes it (issue 287). A cast around an enum that
+    /// keeps its value is the comparison of the enum: the mapping writes the value as the
+    /// column stores it. One that does not was left out, and <c>(byte)x.State == 1</c> was
+    /// stored as <c>{State} = 1</c>, which leaves a state of 257 out of the constraint the
+    /// lambda puts it in. It is refused where it is written, on a property and on the member
+    /// of a value object.
+    /// </summary>
+    [TestMethod]
+    public void A_cast_around_an_enum_is_the_enums_comparison_or_is_refused()
+    {
+        using (var context = Contexts.Of<AnEnumUnderAConversionThatKeepsIt>())
+        {
+            var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+
+            foreach (var (name, _, bound) in Widened)
+                Assert.AreEqual(bound, ticket.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString(), name);
+        }
+
+        using (var context = Contexts.Of<AnEnumNarrowed>())
+            StringAssert.Contains(
+                Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message,
+                "'Convert(x.State, Byte)' converts TicketState to Byte.");
+
+        using (var context = Contexts.Of<AnEnumMemberNarrowed>())
+            StringAssert.Contains(
+                Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message,
+                "'Convert(x.Rank.Value, Byte)' converts VoucherState to Byte.");
+    }
+
     // ---- through the member a converter stores ------------------------------------------------------
 
     /// <summary>
