@@ -715,6 +715,19 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `e => e.Value`. The member's type alone was the rule, 5.x's, and a second string member of the value object, its domain,
   named the whole column (#222). On a snapshot the member is taken as it is.
   Refusing it there lets the first `migrations add` pass and fails every diff after it.
+- **A converter that names no member is refused with what to write instead** (#248). A library
+  writes the converter of its value objects as a method call, on the type mapping and with
+  nothing on the property (CodoMetis.TypeKit, measured on EF Core 11), and no metadata of EF
+  Core's says which member such a converter stores. `PropertyPaths.Walk` tells that refusal
+  from the other two, a property without a converter and a converter written as another
+  member, which must not say to name the property: that would be the index on the whole
+  column of #222. What the refusal names is held as the object 5.x stored by
+  `LegacyValueObjectHandoverTests`: the property for the member by itself and where it is
+  compared with a value, `Sql.Raw<T>` with the property's path for an expression over it.
+  A converter does not get to say which member it stores (decided 2026-11-28 with #248, which
+  has the measurements): an annotation for it would be in every snapshot and read from none,
+  and the kernel could not check it. A marker that keeps an expression over such a property a
+  lambda is #266, to decide before `rc.1`; nothing of it is built.
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is

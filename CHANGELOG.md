@@ -19,6 +19,7 @@ One section per version, newest first, in the form
 ### Changed
 
 - A key of an index or an element of an exclusion constraint that is a column, and one that is SQL written by hand and is that one column, `Sql.Raw<int>("\"GranteeId\"")`, are the same object under one name, as PostgreSQL's catalog has them: a model that changes from one to the other scaffolds no operations, where it scaffolded a drop and a create. A rename of the column is followed by the first and rebuilds the second around it, as before ([#256](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/256)).
+- The refusal of a path through a member of a value object, `x.Email.Value`, says what to write instead when the property's value converter is not written as that member, as a converter a library generates is not: the property itself where the member stands alone or is compared with a value, and `Sql.Raw<T>("… {Email} …")` for an expression over it. `EFCore.ComplexIndexes` 5.x took such a member by its type, and the guide has [the entry](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/moving-from-complexindexes-5x.md#a-member-of-a-value-object) for a project that comes from it ([#248](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/248)).
 
 ## [11.0.0-preview.2] — 2026-11-27
 

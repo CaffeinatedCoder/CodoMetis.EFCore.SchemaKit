@@ -371,12 +371,17 @@ internal static class PropertyPaths
                 continue;
             }
 
-            if (i == segments.Length - 2 && current.FindProperty(segment) is { } scalar && ConvertedMember(current, scalar, segments[i + 1], mapping))
+            // Whether the property has a converter that names no member at all. Only the last step
+            // of a path is asked: anything longer is refused whatever the converter is.
+            var unnamed = false;
+            if (i == segments.Length - 2 && current.FindProperty(segment) is { } scalar && ConvertedMember(current, scalar, segments[i + 1], mapping, out unnamed))
                 return Scalar(scalar);
 
-            throw new InvalidOperationException(current.FindProperty(segment) is not null
-                ? SchemaKitStrings.PathPastScalar(entityType.ShortName(), path, segment, segments[i + 1])
-                : SchemaKitStrings.PathNotFound(entityType.ShortName(), path, segment, current.ShortName()));
+            throw new InvalidOperationException(current.FindProperty(segment) is null
+                ? SchemaKitStrings.PathNotFound(entityType.ShortName(), path, segment, current.ShortName())
+                : unnamed
+                    ? SchemaKitStrings.PathPastConverterWithoutMember(entityType.ShortName(), path, segment, segments[i + 1], string.Join('.', segments[..(i + 1)]))
+                    : SchemaKitStrings.PathPastScalar(entityType.ShortName(), path, segment, segments[i + 1]));
         }
 
         throw new InvalidOperationException(SchemaKitStrings.NotAPropertyPath(entityType.ShortName(), path));
@@ -395,7 +400,9 @@ internal static class PropertyPaths
     /// <c>Email.Domain</c>, a string like <c>Email.Value</c>, named the whole address: a unique
     /// index declared on the domain was built on the column and let two addresses of one domain
     /// in (issue 222). A converter that computes what it stores, or calls a method for it, names
-    /// no member, and a path through it is refused.
+    /// no member, and a path through it is refused. That is how a library writes one it
+    /// generates, so the refusal then says what a consumer who cannot rewrite the converter does
+    /// (issue 248): <paramref name="unnamed" /> tells the two refusals apart.
     /// </para>
     /// <para>
     /// A snapshot has neither the CLR type nor the converter: it keeps the property as an indexer
@@ -404,8 +411,11 @@ internal static class PropertyPaths
     /// <c>migrations add</c> pass and fail every diff after it.
     /// </para>
     /// </remarks>
-    private static bool ConvertedMember(IReadOnlyTypeBase declaring, IReadOnlyProperty property, string member, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping)
+    private static bool ConvertedMember(
+        IReadOnlyTypeBase declaring, IReadOnlyProperty property, string member, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping, out bool unnamed)
     {
+        unnamed = false;
+
         var converter = (mapping?.Invoke(property) ?? property.FindTypeMapping())?.Converter ?? property.GetValueConverter();
         if (converter is null)
             return declaring.IsPropertyBag && property.IsIndexerProperty();
@@ -415,7 +425,11 @@ internal static class PropertyPaths
         while (stored is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
             stored = conversion.Operand;
 
-        return stored is MemberExpression { Expression: ParameterExpression } access && access.Member.Name == member;
+        if (stored is MemberExpression { Expression: ParameterExpression } access)
+            return access.Member.Name == member;
+
+        unnamed = true;
+        return false;
     }
 }
 
