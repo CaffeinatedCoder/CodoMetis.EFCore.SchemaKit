@@ -615,6 +615,33 @@ what is still missing: `[SchemaFunction]`).
 - **`ModelFactsBindingTests` is the oracle for what the model's facts write:** each condition is
   compared with EF Core's `ToQueryString()` for the same lambda on the same model. A new kind of
   value gets its row there. The sweep translates with the model's facts as well.
+- **`Value` of a `Nullable<T>` is no segment of a path** (#261, #270). It is C#'s way to the
+  value and no property of a model: `PathTo` is the one place that makes a path of a member
+  chain, and leaves it out. As a segment, `x.Nick.Value.Value` over a struct that can be null
+  was `Nick.Value.Value`, which nothing resolves; and over a struct mapped as a complex
+  property, `x.Crate.Value.Code` was read as the struct's own member `Value` where it has one,
+  and resolved to that member's column without a refusal
+  (`A_lambda_through_a_nullables_value_resolves_on_the_model_and_on_its_snapshot`). The member
+  is null when the property is, whatever the member's own type says.
+- **A member that is its property's whole column answers for itself** (#262, #271). The walk
+  hands on the converter's own access to the member (`StoredMember`), and `ModelFacts` asks it:
+  a value compared with the member is made the member's type, the conversions the converter
+  has around the member are done to it (an enum to its number, which EF Core adds), and the
+  mapping writes the result as what the column holds (`StoredLiteral`); the order is kept when
+  member and column are both numbers; and a boolean member is a boolean column, a condition
+  by itself. Asked as the property, whose type is the value object, an enum was refused when
+  the model was finalized, and a boolean member by itself was stored as `{Active.Value} = `
+  with nothing behind the sign.
+- **A value the translator has a literal of its own for is still the translator's to write
+  through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
+  writes `5.0` for the same comparison on the property. Handing every value to the mapping
+  moves a condition that is stored, so it is #272's decision and not a fix.
+- **EF Core has no query for a member of a converted property,** so the oracle for such a row
+  is the query for the same comparison on the property, `x.Rank == new VoucherRank(…)`, which
+  is the query a consumer writes. `Each_is_what_EF_Core_writes_for_the_comparison_on_the_property`
+  holds first that the member's own lambda is not translated: when it is, that is the oracle.
+  An order through a member, and a boolean member by itself, have no query on the property
+  either, and are held as text.
 - **An order comparison on what a converter stores as text is refused at finalization,** and so
   is a value the mapping refuses, with the property named. A converter between numbers, or from
   an enum to its number, keeps the order (Npgsql stores an `sbyte` that way).
@@ -728,6 +755,13 @@ what is still missing: a member of a collection's element, an owned type mapped 
   has the measurements): an annotation for it would be in every snapshot and read from none,
   and the kernel could not check it. A marker that keeps an expression over such a property a
   lambda is #266, to decide before `rc.1`; nothing of it is built.
+- **A converter written on a property that can be null names its member through the
+  nullable's value** (#261): `HasConversion(v => v!.Value.Value, …)` on a `Handle?` takes the
+  `Nullable<T>`, and its expression is `v => v.Value.Value`. That is the member, as
+  `v => v.Value` is for a converter over the struct. It was refused as a converter that names
+  none, with the advice to write the one form such a property has no lambda for. The resolver
+  itself takes no `Value` of a nullable in a path: the translator hands it none, and a
+  snapshot has no nullable (`A_path_below_a_struct_that_can_be_null_resolves_on_the_model_and_on_its_snapshot`).
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is
