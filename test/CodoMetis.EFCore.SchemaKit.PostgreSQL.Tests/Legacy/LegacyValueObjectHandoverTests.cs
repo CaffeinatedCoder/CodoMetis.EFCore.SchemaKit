@@ -16,12 +16,18 @@ namespace Legacy5x.ValueObjects
         public string Domain => Value[(Value.IndexOf('@') + 1)..];
     }
 
+    public sealed class Address
+    {
+        public string City { get; set; } = "";
+    }
+
     public sealed class Member
     {
         public int Id { get; set; }
         public Email Email { get; set; } = new("");
         public string Kind { get; set; } = "";
         public NpgsqlRange<DateOnly> During { get; set; }
+        public Address Address { get; set; } = new();
     }
 
     /// <summary>What a library generates for its value objects: the conversion is a call, and no member is named in it.</summary>
@@ -44,10 +50,16 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
     /// object 5.x stored, no operations both ways.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The snapshot is written here as 5.x wrote one, a converted property as a property of the
     /// stored type on an entity type without a CLR type: no fixture was scaffolded with a value
     /// object. Both sides go through one resolver, so the statements a database gets are held
     /// beside the empty diff, by <see cref="What_is_declared_instead_creates_what_5x_declared" />.
+    /// </para>
+    /// <para>
+    /// The member in an index's included columns, <c>IncludeProperties("Email.Value")</c>, is
+    /// here too (#263): 5.x took an included entry by the walk it had for a key.
+    /// </para>
     /// </remarks>
     [TestClass]
     [DoNotParallelize]
@@ -61,10 +73,19 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         private const string ByItself = """[{"paths":["Email.Value"],"unique":true}]""";
         private const string Condition = """[{"paths":["Kind"],"unique":false,"filter":"{Email.Value} <> 'nobody@example.org'","name":"ix_member_kind"}]""";
         private const string Element = """[{"parts":[{"path":"Email.Value","op":"="},{"path":"During","op":"&&"}],"filter":"{Email.Value} <> 'nobody@example.org'"}]""";
+        internal const string Included = """[{"paths":["Kind"],"unique":false,"props":{"Npgsql:IndexInclude":["Email.Value"]}}]""";
+
+        /// <summary>
+        /// What 5.6.0 stored for <c>HasComplexIndex(ix => ix.IncludeProperties("Email.Value"))</c> on
+        /// a property of a complex type: the marker, and the list under Npgsql's own name.
+        /// </summary>
+        internal static void IncludedOnTheProperty(ComplexTypePropertyBuilder city)
+            => city.HasAnnotation("CustomIndex:IsIndexed", true).HasAnnotation("Npgsql:IndexInclude", new[] { "Email.Value" });
 
         private static EntityTypeBuilder<Member> Members(ModelBuilder modelBuilder, bool writtenAsTheMember = false)
         {
             var member = modelBuilder.Entity<Member>().ToTable("members");
+            member.ComplexProperty(x => x.Address);
             member.Property(x => x.Email).HasConversion(writtenAsTheMember
                 ? new ValueConverter<Email, string>(email => email.Value, value => new Email(value))
                 : new ValueConverter<Email, string>(email => GeneratedConverter.Unwrap(email), value => new Email(value)));
@@ -72,7 +93,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         }
 
         /// <summary>The table as a snapshot holds it: no CLR type, and the value object as the string its converter stored.</summary>
-        private static void Snapshot(ModelBuilder source, string? indexes, string? exclusions)
+        private static void Snapshot(ModelBuilder source, string? indexes, string? exclusions, Action<ComplexTypePropertyBuilder>? city)
         {
             source.HasAnnotation("CustomIndex:RenderingVersion", 3);
             source.Entity("Legacy5x.ValueObjects.Member", member =>
@@ -81,6 +102,12 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 member.Property<string>("Email").IsRequired();
                 member.Property<string>("Kind").IsRequired();
                 member.Property<NpgsqlRange<DateOnly>>("During");
+                member.ComplexProperty(typeof(Dictionary<string, object>), "Address", "Legacy5x.ValueObjects.Member.Address#Address", address =>
+                {
+                    address.IsRequired();
+                    var stored = address.Property<string>("City").IsRequired();
+                    city?.Invoke(stored);
+                });
                 member.HasKey("Id");
                 member.ToTable("members");
                 if (indexes is not null) member.HasAnnotation("CustomIndex:CompositeIndexes", indexes);
@@ -89,13 +116,17 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         }
 
         /// <summary>The first migration after the move and the way back, as <c>migrations add</c> scaffolds Up and Down.</summary>
-        private static (List<string> Up, List<string> Down) Moved<TModel>(string? indexes = null, string? exclusions = null)
+        /// <param name="indexes">5.x's annotation of the entity type's indexes, or null for none.</param>
+        /// <param name="exclusions">5.x's annotation of its exclusion constraints, or null for none.</param>
+        /// <param name="city">What 5.x stored on the property <c>Address.City</c>, or null for nothing.</param>
+        internal static (List<string> Up, List<string> Down) Moved<TModel>(
+            string? indexes = null, string? exclusions = null, Action<ComplexTypePropertyBuilder>? city = null)
             where TModel : ITestModel
         {
             using var context = LegacyFixture.Context<TModel>();
             var differ = context.GetService<IMigrationsModelDiffer>();
             var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
-            Snapshot(builder, indexes, exclusions);
+            Snapshot(builder, indexes, exclusions, city);
             var (snapshot, model) = (LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
 
             var moved = (differ.GetDifferences(snapshot, model).Shape(), differ.GetDifferences(model, snapshot).Shape());
@@ -103,16 +134,16 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             return moved;
         }
 
-        private static void NoOperations<TModel>(string? indexes = null, string? exclusions = null)
+        private static void NoOperations<TModel>(string? indexes = null, string? exclusions = null, Action<ComplexTypePropertyBuilder>? city = null)
             where TModel : ITestModel
         {
-            var (up, down) = Moved<TModel>(indexes, exclusions);
+            var (up, down) = Moved<TModel>(indexes, exclusions, city);
 
             CollectionAssert.AreEqual(Array.Empty<string>(), up, typeof(TModel).Name);
             CollectionAssert.AreEqual(Array.Empty<string>(), down, typeof(TModel).Name);
         }
 
-        private sealed class NothingDeclared : ITestModel
+        internal sealed class NothingDeclared : ITestModel
         {
             public static void Build(ModelBuilder modelBuilder) => Members(modelBuilder);
         }
@@ -142,11 +173,17 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 => Members(modelBuilder).DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.Email.Value).Overlaps(x => x.During))]);
         }
 
+        private sealed class IncludingTheMember : ITestModel
+        {
+            public static void Build(ModelBuilder modelBuilder)
+                => Members(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Kind, include: [x => x.Email.Value])]);
+        }
+
         /// <summary>
-        /// What a consumer of a generated converter gets, for a key, a condition and an element
-        /// alike: the refusal, and in it what they can write, since the converter is not theirs
+        /// What a consumer of a generated converter gets, for a key, a condition, an element and
+        /// an included column alike: the refusal, and in it what they can write, since the converter is not theirs
         /// to rewrite. A condition is refused when the model is built, where its facts are asked;
-        /// a key and an element at the first diff.
+        /// a key, an element and an included column at the first diff.
         /// </summary>
         [TestMethod]
         public void The_lambda_through_the_member_is_refused_and_the_refusal_says_what_to_write()
@@ -157,6 +194,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 Assert.ThrowsExactly<InvalidOperationException>(() => Moved<TheMemberByItself>(ByItself)).Message,
                 Assert.ThrowsExactly<InvalidOperationException>(() => Moved<ConditionThroughTheMember>(Condition)).Message,
                 Assert.ThrowsExactly<InvalidOperationException>(() => Moved<ElementThroughTheMember>(exclusions: Element)).Message,
+                Assert.ThrowsExactly<InvalidOperationException>(() => Moved<IncludingTheMember>(Included)).Message,
             ];
 
             foreach (var refusal in refusals)
@@ -214,6 +252,17 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                     [pg.Exclusion(pg.Equal(x => x.Email).Overlaps(x => x.During), where: x => x.Email != new Email("nobody@example.org"))]);
         }
 
+        private sealed class IncludingTheProperty : ITestModel
+        {
+            public static void Build(ModelBuilder modelBuilder) => Members(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Kind, include: [x => x.Email])]);
+        }
+
+        private sealed class IncludingThePropertyBesideTheCity : ITestModel
+        {
+            public static void Build(ModelBuilder modelBuilder)
+                => Members(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Address.City, include: [x => x.Email])]);
+        }
+
         /// <summary>
         /// An expression over the member, <c>x.Email.Value.ToLower()</c> in 5.x, kept as SQL that
         /// names the property by its own path: the index 5.x stored, under a name of its own and
@@ -247,7 +296,34 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         }
 
         /// <summary>
-        /// The control for the three tests above, and what "no operations" is worth: each object
+        /// The member among an index's included columns, <c>IncludeProperties("Email.Value")</c> in
+        /// 5.x, is the property (#263): 5.x resolved an included entry by the walk it had for a
+        /// key, one step past the converted property, so the index carries the column of
+        /// <c>Email</c>.
+        /// </summary>
+        [TestMethod]
+        public void An_included_member_declared_as_the_property_is_no_operations()
+            => NoOperations<IncludingTheProperty>(Included);
+
+        /// <summary>
+        /// The same on an index of a property, which 5.x stored as a marker on the property with
+        /// the list beside it and another reader reads. With its control, as below: the index is
+        /// read and dropped by its name, and what is declared creates the statement that creates
+        /// 5.x's.
+        /// </summary>
+        [TestMethod]
+        public void An_included_member_on_an_index_of_a_property_is_the_property_too()
+        {
+            NoOperations<IncludingThePropertyBesideTheCity>(city: IncludedOnTheProperty);
+
+            var (up, down) = Moved<NothingDeclared>(city: IncludedOnTheProperty);
+            CollectionAssert.AreEqual(new[] { """DROP INDEX "IX_members_Address_City";""" }, up);
+            CollectionAssert.AreEqual(new[] { """CREATE INDEX "IX_members_Address_City" ON members ("Address_City") INCLUDE ("Email");""" }, down);
+            CollectionAssert.AreEqual(down, Contexts.Diff<NothingDeclared, IncludingThePropertyBesideTheCity>().Shape());
+        }
+
+        /// <summary>
+        /// The control for the tests above, and what "no operations" is worth: each object
         /// of the snapshot is read, and a model that declares nothing drops it by its name. And
         /// the statement each declaration creates is the one that creates 5.x's, from a model with
         /// nothing: an empty diff alone would also hold for two sides that are wrong alike.
@@ -261,6 +337,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 (ExpressionWithoutAName, """DROP INDEX "IX_members_lowerEmail";""", """CREATE INDEX "IX_members_lowerEmail" ON members ((lower("Email")));"""),
                 (ByItself, """DROP INDEX "IX_members_Email";""", """CREATE UNIQUE INDEX "IX_members_Email" ON members ("Email");"""),
                 (Condition, "DROP INDEX ix_member_kind;", """CREATE INDEX ix_member_kind ON members ("Kind") WHERE "Email" <> 'nobody@example.org';"""),
+                (Included, """DROP INDEX "IX_members_Kind";""", """CREATE INDEX "IX_members_Kind" ON members ("Kind") INCLUDE ("Email");"""),
             ];
 
             foreach (var (stored, drop, create) in indexes)
@@ -286,6 +363,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             CollectionAssert.AreEqual(new[] { indexes[2].Create }, Contexts.Diff<NothingDeclared, TheProperty>().Shape());
             CollectionAssert.AreEqual(new[] { indexes[3].Create }, Contexts.Diff<NothingDeclared, ConditionOnTheProperty>().Shape());
             CollectionAssert.AreEqual(new[] { indexes[3].Create }, Contexts.Diff<NothingDeclared, ConditionAsSql>().Shape());
+            CollectionAssert.AreEqual(new[] { indexes[4].Create }, Contexts.Diff<NothingDeclared, IncludingTheProperty>().Shape());
             CollectionAssert.AreEqual(constraint.Down, Contexts.Diff<NothingDeclared, ElementOnTheProperty>().Shape());
         }
 

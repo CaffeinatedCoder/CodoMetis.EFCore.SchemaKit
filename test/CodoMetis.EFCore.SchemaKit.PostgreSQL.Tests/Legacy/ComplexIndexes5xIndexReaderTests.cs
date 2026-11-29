@@ -131,6 +131,40 @@ public sealed class ComplexIndexes5xIndexReaderTests
                 .ComplexProperty(x => x.Contact, contact => contact.Property(x => x.City).HasAnnotation("CustomIndex:IsIndexed", false))).Shape());
     }
 
+    /// <summary>
+    /// 5.x resolved an included entry by the walk it had for a key, which goes one step past a
+    /// property to a member of its value object: <c>IncludeProperties("Email.Value")</c> was the
+    /// column of <c>Email</c> (#263). A snapshot holds such a property as one of the stored type
+    /// on a type without a CLR type, so the member is taken as it is there, also below a complex
+    /// property, and nothing further: a second step and a property that is not there stay refused.
+    /// </summary>
+    [TestMethod]
+    public void An_included_entry_one_step_past_a_snapshots_property_is_that_propertys_column()
+    {
+        static (List<string> Up, List<string> Down) Read(string entry)
+            => LegacyValueObjectHandoverTests.Moved<LegacyValueObjectHandoverTests.NothingDeclared>(
+                """[{"paths":["Kind"],"unique":false,"props":{"Npgsql:IndexInclude":["ENTRY"]}}]""".Replace("ENTRY", entry, StringComparison.Ordinal));
+
+        var (up, down) = Read("Email.Value");
+        CollectionAssert.AreEqual(new[] { """DROP INDEX "IX_members_Kind";""" }, up);
+        CollectionAssert.AreEqual(new[] { """CREATE INDEX "IX_members_Kind" ON members ("Kind") INCLUDE ("Email");""" }, down);
+
+        // The index the entry's property is, by its path and by its column.
+        CollectionAssert.AreEqual(down, Read("Email").Down);
+        CollectionAssert.AreEqual(
+            new[] { """CREATE INDEX "IX_members_Kind" ON members ("Kind") INCLUDE ("Address_City");""" },
+            Read("Address.City.Value").Down);
+        CollectionAssert.AreEqual(Read("Address_City").Down, Read("Address.City.Value").Down);
+
+        foreach (var entry in new[] { "Email.Value.Length", "Nobody.Value", "Address.Value", "Address.City.Value.Length" })
+        {
+            var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Read(entry)).Message;
+
+            StringAssert.Contains(refusal, "of Member as EFCore.ComplexIndexes 5.x stored it", entry);
+            StringAssert.Contains(refusal, $"includes '{entry}', which is neither a property of Member nor the column of one", entry);
+        }
+    }
+
     // ── What a declaration cannot say ──
 
     private const string OnAMember = """[{"paths":["Prefs.Level"],"unique":false,"name":"ix_level"}]""";
@@ -213,6 +247,8 @@ public sealed class ComplexIndexes5xIndexReaderTests
     [DataRow("""[{"paths":["Kind","Title"],"unique":false,"props":{"Npgsql:IndexMethod":"hash"}}]""", "has several keys, which a hash index does not take")]
     [DataRow("""[{"paths":["Tags"],"unique":false,"props":{"Npgsql:IndexMethod":"gin","Npgsql:IndexInclude":["Rank"]}}]""", "includes columns, which a gin index does not take")]
     [DataRow("""[{"paths":["Rank"],"unique":false,"props":{"Npgsql:IndexInclude":["no_such_column"]}}]""", "includes 'no_such_column', which is neither a property of Account nor the column of one")]
+    // On a type that has its CLR type a member is no path: only a snapshot's property is taken one step past (#263).
+    [DataRow("""[{"paths":["Rank"],"unique":false,"props":{"Npgsql:IndexInclude":["Email.Length"]}}]""", "includes 'Email.Length', which is neither a property of Account nor the column of one")]
     [DataRow("""[{"paths":["Rank"],"unique":false,"props":{"Npgsql:IndexOperators":["int4_ops","text_ops"]}}]""", "names more operator classes or collations than it has keys")]
     [DataRow("""[{"paths":["Rank"],"unique":false,"props":{"Npgsql:IndexMethod":"bloom"}}]""", "uses the access method 'bloom'")]
     public void What_an_index_declaration_cannot_say_is_refused_by_name(string json, string expected)
