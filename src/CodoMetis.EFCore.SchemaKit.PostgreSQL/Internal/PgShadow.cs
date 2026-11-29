@@ -64,6 +64,7 @@ internal static class PgShadow
         // below is undone: to a savepoint in the first case, with the transaction in the second.
         var own = context.Transaction is null ? await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
         var transaction = own ?? (NpgsqlTransaction)context.Transaction!;
+        var failed = true;
         try
         {
             // The statement for each shadow table, read while the real tables are what the
@@ -71,20 +72,19 @@ internal static class PgShadow
             // like everything else here: a read that fails inside the caller's transaction,
             // by a timeout or a cancelled command, must leave that transaction usable.
             var tables = objects.Select(o => (o.Schema, o.Table)).Distinct().ToList();
-            IReadOnlyList<string?> made;
-            await transaction.SaveAsync(TableSavepoint, cancellationToken).ConfigureAwait(false);
-            try
+            IReadOnlyList<string?> made = [];
+            var unread = await PgSavepoint.UndoneAsync(
+                transaction,
+                TableSavepoint,
+                async () => made = await PgCatalog.ShadowTablesAsync(connection, transaction, tables, cancellationToken).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
+
+            // Refused, as for a role that may not call what writes a column's type: no shadow
+            // of any table, and the server's word for every object that needed one.
+            if (unread is not null)
             {
-                made = await PgCatalog.ShadowTablesAsync(connection, transaction, tables, cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                await transaction.RollbackAsync(TableSavepoint, CancellationToken.None).ConfigureAwait(false);
-                throw;
-            }
-            finally
-            {
-                await transaction.ReleaseAsync(TableSavepoint, CancellationToken.None).ConfigureAwait(false);
+                failed = false;
+                return [.. objects.Select(_ => new PgShadowAnswer(null, unread.SqlState, unread.MessageText))];
             }
 
             for (var at = 0; at < tables.Count; at++)
@@ -92,55 +92,59 @@ internal static class PgShadow
                 var table = tables[at];
                 List<int> onIt = [.. Enumerable.Range(0, objects.Count).Where(o => (objects[o].Schema, objects[o].Table) == table)];
 
-                await transaction.SaveAsync(TableSavepoint, cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    // Two tables of one name in two schemas have shadows of one name, one after the other.
-                    await ExecuteAsync(connection, transaction, made[at] ?? throw new InvalidOperationException(PgStrings.TableGoneWhileVerifying(table.Table)), cancellationToken).ConfigureAwait(false);
-                    var temporary = await TemporarySchemaAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-
-                    foreach (var index in onIt)
+                // Two tables of one name in two schemas have shadows of one name, one after the other.
+                var statement = made[at] ?? throw new InvalidOperationException(PgStrings.TableGoneWhileVerifying(table.Table));
+                var noTable = await PgSavepoint.UndoneAsync(
+                    transaction,
+                    TableSavepoint,
+                    async () =>
                     {
-                        await transaction.SaveAsync(ObjectSavepoint, cancellationToken).ConfigureAwait(false);
-                        try
-                        {
-                            foreach (var statement in objects[index].Statements)
-                                await ExecuteAsync(connection, transaction, statement, cancellationToken).ConfigureAwait(false);
+                        await ExecuteAsync(connection, transaction, statement, cancellationToken).ConfigureAwait(false);
+                        var temporary = await TemporarySchemaAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
 
-                            var read = await PgCatalog.ReadAsync(connection, transaction, [(temporary, table.Table, objects[index].Name)], constraints, cancellationToken).ConfigureAwait(false);
-                            // Statements that ran and left no object of the name are no answer either.
-                            answers[index] = read[0].Index is { } written
-                                ? new PgShadowAnswer(written, null, null)
-                                : new PgShadowAnswer(null, NothingMade, PgStrings.ShadowMadeNothing(objects[index].Name));
-                        }
-                        catch (PostgresException refused)
+                        foreach (var index in onIt)
                         {
-                            answers[index] = new PgShadowAnswer(null, refused.SqlState, refused.MessageText);
+                            var refused = await PgSavepoint.UndoneAsync(
+                                transaction,
+                                ObjectSavepoint,
+                                async () =>
+                                {
+                                    foreach (var create in objects[index].Statements)
+                                        await ExecuteAsync(connection, transaction, create, cancellationToken).ConfigureAwait(false);
+
+                                    var read = await PgCatalog.ReadAsync(connection, transaction, [(temporary, table.Table, objects[index].Name)], constraints, cancellationToken).ConfigureAwait(false);
+                                    // Statements that ran and left no object of the name are no answer either.
+                                    answers[index] = read[0].Index is { } written
+                                        ? new PgShadowAnswer(written, null, null)
+                                        : new PgShadowAnswer(null, NothingMade, PgStrings.ShadowMadeNothing(objects[index].Name));
+                                },
+                                cancellationToken).ConfigureAwait(false);
+
+                            if (refused is not null) answers[index] = new PgShadowAnswer(null, refused.SqlState, refused.MessageText);
                         }
-                        finally
-                        {
-                            await transaction.RollbackAsync(ObjectSavepoint, CancellationToken.None).ConfigureAwait(false);
-                            await transaction.ReleaseAsync(ObjectSavepoint, CancellationToken.None).ConfigureAwait(false);
-                        }
-                    }
-                }
-                catch (PostgresException refused)
-                {
-                    // No shadow table: no TEMP on the database, or a server that takes no writes.
-                    foreach (var index in onIt) answers[index] = new PgShadowAnswer(null, refused.SqlState, refused.MessageText);
-                }
-                finally
-                {
-                    await transaction.RollbackAsync(TableSavepoint, CancellationToken.None).ConfigureAwait(false);
-                    await transaction.ReleaseAsync(TableSavepoint, CancellationToken.None).ConfigureAwait(false);
-                }
+                    },
+                    cancellationToken).ConfigureAwait(false);
+
+                // No shadow table: no TEMP on the database, or a server that takes no writes.
+                if (noTable is not null)
+                    foreach (var index in onIt) answers[index] = new PgShadowAnswer(null, noTable.SqlState, noTable.MessageText);
             }
+
+            failed = false;
         }
         finally
         {
             if (own is not null)
             {
-                await own.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await own.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch when (failed)
+                {
+                    // The connection is gone, and what failed the reading is what the caller hears.
+                }
+
                 await own.DisposeAsync().ConfigureAwait(false);
             }
         }

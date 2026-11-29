@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
@@ -135,30 +136,20 @@ internal static class PgCatalogProbe
     private static async Task<(IReadOnlyList<PgCatalogAnswer> Read, string? Denied)> ReadAsync(
         CatalogProbeContext context, IReadOnlyList<(string? Schema, string Table, string Name)> asked, bool constraints, CancellationToken cancellationToken)
     {
-        const string savepoint = "schemakit_verify";
         var transaction = (NpgsqlTransaction?)context.Transaction;
-        if (transaction is not null) await transaction.SaveAsync(savepoint, cancellationToken).ConfigureAwait(false);
 
-        try
+        IReadOnlyList<PgCatalogAnswer> read = [];
+        var refused = await PgSavepoint.UndoneAsync(
+            transaction,
+            "schemakit_verify",
+            async () => read = await PgCatalog.ReadAsync(context.Connection, transaction, asked, constraints, cancellationToken).ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+        switch (refused)
         {
-            var read = await PgCatalog.ReadAsync(context.Connection, transaction, asked, constraints, cancellationToken).ConfigureAwait(false);
-            if (transaction is not null) await transaction.ReleaseAsync(savepoint, cancellationToken).ConfigureAwait(false);
-            return (read, null);
-        }
-        catch (Exception failure)
-        {
-            // Not with the caller's token: it may be what failed the read, and the transaction
-            // is to be left usable all the same.
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
-                await transaction.ReleaseAsync(savepoint, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            if (failure is PostgresException { SqlState: PgCatalog.InsufficientPrivilege } refused)
-                return ([], PgStrings.CatalogNotReadable(refused.MessageText));
-
-            throw;
+            case null:                                             return (read, null);
+            case { SqlState: PgCatalog.InsufficientPrivilege }:    return ([], PgStrings.CatalogNotReadable(refused.MessageText));
+            default:                                               ExceptionDispatchInfo.Throw(refused); return default;
         }
     }
 

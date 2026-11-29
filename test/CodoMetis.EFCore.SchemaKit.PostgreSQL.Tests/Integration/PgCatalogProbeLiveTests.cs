@@ -810,8 +810,9 @@ public sealed class PgCatalogProbeLiveTests
     /// a query, and the compilation takes two hundred times what the query does. So the reader
     /// turns it off for its own statement alone. Held on a session that would compile anything
     /// (<c>jit_above_cost = 0</c>): the statement by itself is compiled, which is the control,
-    /// and through the reader it is not; and the session's setting is what it was, inside a
-    /// transaction of the caller's too.
+    /// and wrapped as the reader wraps it, it is not. That the reader's two statements are
+    /// wrapped is read from the session and not from a clock; and the session's setting is
+    /// what it was, inside a transaction of the caller's too.
     /// </summary>
     [TestMethod]
     public void The_readers_statement_is_not_compiled_by_the_server()
@@ -847,21 +848,42 @@ public sealed class PgCatalogProbeLiveTests
         Assert.IsFalse(throughTheReader.Contains("JIT:", StringComparison.Ordinal), throughTheReader);
         CollectionAssert.AreEqual(new[] { "on" }, connection.Column("SHOW jit"));
 
-        // The reader itself, timed: compiled, one call is some hundred milliseconds on any machine.
+        // Both of the reader's statements go through it. Each puts the session's setting aside
+        // under a name nothing else writes, and the name keeps its value to the end of the
+        // transaction: that it is there says the statement was wrapped, on any machine and
+        // under any load, where a stopwatch would say it of a quiet one alone.
         (string?, string, string)[] asked = [(null, "role_grants", VerifiedModels.Unique)];
-        PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
-        var fastest = Enumerable.Range(0, 3).Min(_ =>
-        {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
-            return watch.ElapsedMilliseconds;
-        });
-        Assert.IsTrue(fastest < 250, $"The fastest of three readings took {fastest} ms: the statement is compiled.");
+        (string?, string)[] tables = [(null, "role_grants")];
 
-        using var transaction = connection.BeginTransaction();
-        PgCatalog.ReadAsync(connection, transaction, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
-        using (var show = new NpgsqlCommand("SHOW jit", connection, transaction))
+        string PutAside(NpgsqlTransaction inside)
+        {
+            using var show = new NpgsqlCommand("SELECT coalesce(current_setting('schemakit.jit', true), '')", connection, inside);
+            return (string)show.ExecuteScalar()!;
+        }
+
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.AreEqual("", PutAside(transaction));
+            PgCatalog.ReadAsync(connection, transaction, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.AreEqual("on", PutAside(transaction));
+
+            using var show = new NpgsqlCommand("SHOW jit", connection, transaction);
             Assert.AreEqual("on", show.ExecuteScalar());
+        }
+
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.AreEqual("", PutAside(transaction));
+            PgCatalog.ShadowTablesAsync(connection, transaction, tables, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.AreEqual("on", PutAside(transaction));
+
+            using var show = new NpgsqlCommand("SHOW jit", connection, transaction);
+            Assert.AreEqual("on", show.ExecuteScalar());
+        }
+
+        // And outside a transaction the session's setting is what it was.
+        PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+        CollectionAssert.AreEqual(new[] { "on" }, connection.Column("SHOW jit"));
     }
 
     // ── A model no migration can be made of ──
@@ -919,6 +941,33 @@ public sealed class PgCatalogProbeLiveTests
         // And no savepoint of the verifier's is left in the caller's transaction.
         var gone = Assert.ThrowsExactly<PostgresException>(() => context.Database.ExecuteSqlRaw("ROLLBACK TO SAVEPOINT schemakit_verify"));
         Assert.AreEqual("3B001", gone.SqlState);
+    }
+
+    /// <summary>
+    /// When the way back to the savepoint fails too, what failed the reading is what the caller
+    /// catches. Here the read waits behind a migration that holds the table, and its session is
+    /// ended while it waits (57P01): the connection is gone, and the rollback to the savepoint
+    /// fails on it. The caller hears the reason, and not what the rollback says of a connection
+    /// that is closed. A command the caller cancelled and whose connection broke over it is the
+    /// same case: the caller catches its cancellation.
+    /// </summary>
+    [TestMethod]
+    public void When_the_way_back_fails_too_what_failed_the_reading_is_what_the_caller_catches()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var context = Contexts.Of<IndexModels.WithActive>(database.ConnectionString);
+        using var transaction = context.Database.BeginTransaction();
+        var session = context.Database.SqlQueryRaw<int>("""SELECT pg_backend_pid() AS "Value" """).AsEnumerable().Single();
+
+        using var migration = database.Open();
+        using var held = migration.BeginTransaction();
+        using (var take = new NpgsqlCommand("LOCK TABLE role_grants IN ACCESS EXCLUSIVE MODE", migration, held)) take.ExecuteNonQuery();
+
+        var reading = Task.Run(() => context.Database.VerifySchemaKitAsync());
+        Backend.EndWhenItWaits(database, session);
+
+        var failure = Assert.ThrowsExactly<PostgresException>(() => reading.GetAwaiter().GetResult());
+        Assert.AreEqual("57P01", failure.SqlState);
     }
 
     // ── A role that may not read the catalog ──
@@ -981,5 +1030,27 @@ public sealed class PgCatalogProbeLiveTests
         {
             database.Execute($"DROP ROLE {role}");
         }
+    }
+}
+
+/// <summary>Ends a session of the server's from outside, as an administrator or a failover does.</summary>
+internal static class Backend
+{
+    /// <summary>
+    /// Waits until the session waits for a lock, and ends it there: its statement fails with
+    /// 57P01 and its connection is closed by the server.
+    /// </summary>
+    public static void EndWhenItWaits(LiveDatabase database, int session)
+    {
+        using var connection = database.Open();
+
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (connection.Column($"SELECT 'waits' FROM pg_stat_activity WHERE pid = {session} AND wait_event_type = 'Lock'").Count == 0)
+        {
+            if (DateTime.UtcNow > until) Assert.Fail("The session did not come to wait for the lock.");
+            Thread.Sleep(20);
+        }
+
+        connection.Execute($"SELECT pg_terminate_backend({session})");
     }
 }

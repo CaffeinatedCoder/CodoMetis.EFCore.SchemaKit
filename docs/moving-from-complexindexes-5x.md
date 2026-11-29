@@ -188,6 +188,7 @@ created again.
 | `IsDeferrable()` | `deferral: Deferral.InitiallyImmediate` | No operations |
 | Not deferrable | No `deferral:`, which is `Deferral.NotDeferrable` | No operations |
 | `WithExpression("lower(\"Code\")", "=")` | The SQL as it was, `pg.Equal(x => Sql.Raw<string>("lower(\"Code\")"))`, or a lambda, `pg.Equal(x => x.Code.ToLower())`. See [Expressions](#expressions) | No operations with the SQL as it was. With a lambda, when the text is the same |
+| An element or a condition on a member of a value object, `x => x.Email.Value` | The same lambda when the converter is written as that member. With a converter a library generated, the property: `pg.Equal(x => x.Email)`. See [a member of a value object](#a-member-of-a-value-object) | No operations (`LegacyValueObjectHandoverTests`), with a snapshot written in the test in 5.x's form, not scaffolded by 5.x |
 | `WithColumn("Column", "-\|-")`, any other operator | `.WithUncheckedOperator(x => x.Column, "-|-")`, after the first element. The database checks the operator when the migration is applied | Not in the fixture |
 | `WithOverlaps(x => x.Period)`, or `x => x.Period` as the range, over a range of CodoMetis.ValueRanges | `.WithUncheckedOperator(x => x.Period, "&&")`, after the first element: `pg.Overlaps` takes Npgsql's own ranges. See [the README](../README.md#ranges-of-codometisvalueranges) | No operations (`A_5x_snapshot_against_the_same_constraint_over_a_DateRange_is_no_operations`), with a snapshot written in the test in 5.x's form, not scaffolded by 5.x |
 | `UseMethod("spgist")`, one element | `new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("…"), ExclusionOperator.Overlaps))`; a factory method comes with [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) | No operations |
@@ -311,6 +312,7 @@ fixture, in both directions. `LegacyIndexHandoverLiveTests` builds a database wi
 | `HasExpressionIndex("lower(\"Email\")")` | `pg.BTree(x => Sql.Raw<string>("lower(\"Email\")"))` with the SQL as it was, or the expression as a lambda: `pg.BTree(x => x.Email.ToLower())` |
 | `HasExpressionIndex(x => x.Title.ToLower())` | `pg.BTree(x => x.Title.ToLower())` |
 | `HasComplexIndex(x => x.Prefs.Level)` on a member of a JSON document | `pg.BTree(x => x.Prefs.Level)` |
+| `HasExpressionIndex(x => x.Email.Value.ToLower())` on a member of a value object | The same lambda when the converter is written as that member. With a converter a library generated, `pg.BTree(x => Sql.Raw<string>("lower({Email})"))`: [a member of a value object](#a-member-of-a-value-object) |
 
 ### Good to know
 
@@ -434,6 +436,66 @@ foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(e => e.Find
   `(its own) AND (the convention's)`, and `AndWhere` writes the same. `LegacyConventionHandoverTests`
   holds it against a snapshot 5.6.0 scaffolded, and `LegacyConventionLiveTests` compares the catalog
   with the database 5.6.0's script builds, on both servers.
+
+## A member of a value object
+
+In 5.x a lambda could go one step past a property with a value converter, to a member of the value
+object. `x.Email.Value` was the `Email` column whenever the converter stored a value of the
+member's type:
+
+```csharp 5.x
+member.HasExpressionIndex(x => x.Email.Value.ToLower(), isUnique: true, indexName: "ux_member_email");
+member.HasComplexIndex(x => x.Email.Value, isUnique: true);
+member.HasComplexIndex(x => x.Kind, x => x.Email.Value != "nobody@example.org", indexName: "ix_member_kind");
+member.HasExclusionConstraint(x => x.Email.Value, x => x.During);
+```
+
+**When you wrote the converter as that member,** `HasConversion(x => x.Value, …)`, every lambda
+above stays as it is: `pg.Unique(x => x.Email.Value.ToLower(), name: "ux_member_email")`.
+
+**When a library generated the converter,** it often calls a method to read the value, and you
+cannot write it another way. SchemaKit then has nothing that says which member the column holds,
+and the lambda through `Value` throws (`InvalidOperationException`): "The path 'Email.Value' on
+Member goes past the property 'Email' to 'Value'. …" Name the property in place of its member:
+
+```csharp
+modelBuilder.Entity<Member>().DeclarePostgres(pg =>
+[
+    // An expression over the member: SQL with the property's path.
+    pg.Unique(x => Sql.Raw<string>("lower({Email})"), name: "ux_member_email"),
+
+    // The member by itself: the property.
+    pg.Unique(x => x.Email),
+
+    // The member compared with a text: the property compared with a value of its own type.
+    pg.BTree(x => x.Kind, where: x => x.Email != new EmailAddress("nobody@example.org"), name: "ix_member_kind"),
+
+    pg.Exclusion(pg.Equal(x => x.Email).Overlaps(x => x.During)),
+]);
+```
+
+Each of the four is the object 5.x created, and the first migration after the move has no
+operations for it. `LegacyValueObjectHandoverTests` holds that in both directions, against a
+snapshot written in the test in 5.x's form, not one 5.x scaffolded.
+
+Good to know:
+
+- **Do this only when the column holds exactly that member.** SchemaKit cannot check it for a
+  converter that calls a method. `x.Email.Domain` is a part of the column, and an index on
+  `{Email}` would be an index on the whole address. 5.x went by the member's type alone and built
+  that index without an error
+  ([#222](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/222)).
+- **`{Email}` is the property, not a column name.** SchemaKit writes the column for it. The
+  [README](../README.md#sql-you-write-yourself) says what `T` is for, and what SQL you write
+  yourself costs: SchemaKit does not check it, and a renamed column rebuilds the index.
+- **A condition stays a lambda.** The property's converter writes the value you compare with, so
+  the condition is the text 5.x stored.
+- **A name you did not state stays the same.** The default name is built from the column, for
+  `lower({Email})` as it was for `lower({Email.Value})`.
+- **Where it fails.** A condition through the member fails when your model is built, so the
+  application fails too. A key or an element through the member fails in `migrations add`.
+- **A lambda for an expression over the property** is not there yet:
+  [#266](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/266).
 
 ## Migrations 5.x scaffolded
 

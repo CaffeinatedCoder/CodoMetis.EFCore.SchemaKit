@@ -319,6 +319,45 @@ public sealed class PgShadowLiveTests
         }
     }
 
+    /// <summary>
+    /// The shadow's first read, of the tables' columns, can be refused by itself: here the role
+    /// may not call <c>format_type</c>, which writes a column's type and which nothing else the
+    /// verifier reads calls. No shadow is made, and the object that needed one is unverifiable
+    /// with the server's word. Inside a transaction of the caller's the refusal is undone to a
+    /// savepoint: the caller's row is there and its transaction goes on.
+    /// </summary>
+    [TestMethod]
+    public void A_refusal_to_read_the_tables_columns_is_unverifiable_and_the_callers_work_goes_on()
+    {
+        using var database = Created<ShadowModels.PlainAndActive>();
+        var role = $"sk_shadow_{Guid.NewGuid():N}";
+        database.Execute($"CREATE ROLE {role}; GRANT ALL ON role_grants TO {role}; REVOKE EXECUTE ON FUNCTION pg_catalog.format_type(oid, integer) FROM PUBLIC");
+        try
+        {
+            using var context = Contexts.Of<ShadowModels.PlainAndActive>(database.ConnectionString);
+            context.Database.OpenConnection();
+            ((NpgsqlConnection)context.Database.GetDbConnection()).Execute($"SET ROLE {role}");
+            using var transaction = context.Database.BeginTransaction();
+            context.Database.ExecuteSqlRaw("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (7, 7, '[2026-01-01,2026-01-02)')""");
+
+            var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+
+            Assert.IsInstanceOfType<CatalogFinding.Present>(Named(report, VerifiedModels.Hashed).Finding);
+            var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ActiveName).Finding);
+            StringAssert.Contains(finding.Reason, "its condition was not compared");
+            StringAssert.Contains(finding.Reason, "42501");
+            StringAssert.Contains(finding.Reason, "format_type");
+
+            Assert.AreEqual(1, context.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM role_grants WHERE "GranteeId" = 7""").AsEnumerable().Single());
+            var gone = Assert.ThrowsExactly<PostgresException>(() => context.Database.ExecuteSqlRaw("ROLLBACK TO SAVEPOINT schemakit_shadow"));
+            Assert.AreEqual("3B001", gone.SqlState);
+        }
+        finally
+        {
+            database.Execute($"DROP OWNED BY {role}; DROP ROLE {role}");
+        }
+    }
+
     /// <summary>A session that is read only, as every session on a standby is: the catalog is read, the shadow refused (25006).</summary>
     [TestMethod]
     public void A_server_that_takes_no_writes_gets_unverifiable_for_what_needs_a_shadow()
@@ -393,6 +432,32 @@ public sealed class PgShadowLiveTests
         Assert.IsNull(context.Database.CurrentTransaction);
         // The transaction the shadow was in is over: a statement that needs to be outside one runs.
         context.Database.ExecuteSqlRaw("VACUUM role_grants");
+    }
+
+    /// <summary>
+    /// Outside a transaction the shadow is in one of the reading's own, and that transaction's
+    /// rollback is the way back. When it fails too, what failed the reading is what the caller
+    /// catches. Here the shadow table waits to be written into <c>pg_class</c>, which a lock
+    /// keeps from being written while every read of it goes through, and the session is ended
+    /// while it waits (57P01).
+    /// </summary>
+    [TestMethod]
+    public void Outside_a_transaction_too_what_failed_the_reading_is_what_the_caller_catches()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var context = Contexts.Of<IndexModels.WithActive>(database.ConnectionString);
+        context.Database.OpenConnection();
+        var session = context.Database.SqlQueryRaw<int>("""SELECT pg_backend_pid() AS "Value" """).AsEnumerable().Single();
+
+        using var other = database.Open();
+        using var held = other.BeginTransaction();
+        using (var take = new NpgsqlCommand("LOCK TABLE pg_catalog.pg_class IN SHARE MODE", other, held)) take.ExecuteNonQuery();
+
+        var reading = Task.Run(() => context.Database.VerifySchemaKitAsync());
+        Backend.EndWhenItWaits(database, session);
+
+        var failure = Assert.ThrowsExactly<PostgresException>(() => reading.GetAwaiter().GetResult());
+        Assert.AreEqual("57P01", failure.SqlState);
     }
 
     /// <summary>The shadow is made from the catalog's own columns and locks nothing of the real table.</summary>

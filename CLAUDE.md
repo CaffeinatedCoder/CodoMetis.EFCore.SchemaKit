@@ -736,6 +736,19 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `e => e.Value`. The member's type alone was the rule, 5.x's, and a second string member of the value object, its domain,
   named the whole column (#222). On a snapshot the member is taken as it is.
   Refusing it there lets the first `migrations add` pass and fails every diff after it.
+- **A converter that names no member is refused with what to write instead** (#248). A library
+  writes the converter of its value objects as a method call, on the type mapping and with
+  nothing on the property (CodoMetis.TypeKit, measured on EF Core 11), and no metadata of EF
+  Core's says which member such a converter stores. `PropertyPaths.Walk` tells that refusal
+  from the other two, a property without a converter and a converter written as another
+  member, which must not say to name the property: that would be the index on the whole
+  column of #222. What the refusal names is held as the object 5.x stored by
+  `LegacyValueObjectHandoverTests`: the property for the member by itself and where it is
+  compared with a value, `Sql.Raw<T>` with the property's path for an expression over it.
+  A converter does not get to say which member it stores (decided 2026-11-28 with #248, which
+  has the measurements): an annotation for it would be in every snapshot and read from none,
+  and the kernel could not check it. A marker that keeps an expression over such a property a
+  lambda is #266, to decide before `rc.1`; nothing of it is built.
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is
@@ -957,8 +970,9 @@ what is still missing).
 - **Where no shadow can be made the object is `Unverifiable` with the server's word, never
   `Present`:** the options forbid the write, the server takes none (25006, a standby), the role
   has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
-  by hand that names its table with the schema (42P01). Each has its test in
-  `PgShadowLiveTests`.
+  by hand that names its table with the schema (42P01), or refuses the read of the tables'
+  columns the shadow is written from, as for a role that may not call `format_type` (42501).
+  Each has its test in `PgShadowLiveTests`.
 - **The shadow table is written out from `pg_attribute`, not made with `LIKE`:** no lock on the
   real table and no right on it. It has each column's own collation, which the server's text
   depends on, and the table's name, so SQL that names its table finds one. Every step is a
@@ -1003,8 +1017,11 @@ what is still missing).
   measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
   session's setting is put aside before it with `set_config` and put back after it, in one
   batch. `The_readers_statement_is_not_compiled_by_the_server` holds it on a session that
-  would compile anything, with the statement by itself as the control. A query added to the
-  reader goes through the same method.
+  would compile anything, with the statement by itself as the control. That each of the
+  reader's two statements is wrapped is read from the session, where the setting put aside
+  stays to the end of the transaction, and not from a clock: a time limit fails on a loaded
+  runner for a reason that is not the rule. A query added to the reader goes through the same
+  method, and gets its line in that test.
 - **A storage parameter is compared by what it means,** as the legacy oracle does: 5.x wrote
   `deduplicate_items=false` where this package writes `off`. One the model does not state is a
   difference, as it is a rebuild to the planner.
@@ -1018,6 +1035,14 @@ what is still missing).
   to it,** not the refusal alone: a lock timeout or a cancelled command the caller catches
   would leave its transaction answering 25P02
   (`A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable`).
+- **Every savepoint of the verifier's is `PgSavepoint.UndoneAsync`, and when the way back fails
+  too, what failed the work is what the caller catches.** The rollback fails where the
+  connection is gone, after a cancelled command or a session that was ended; thrown from
+  there, its exception took the place of the reason, and a caller that cancelled caught
+  something other than its cancellation. The same holds for the rollback of the transaction a
+  shadow outside one is in. Each has a test that ends the session while it waits for a lock
+  (57P01): `When_the_way_back_fails_too_what_failed_the_reading_is_what_the_caller_catches`
+  and `Outside_a_transaction_too_what_failed_the_reading_is_what_the_caller_catches`.
 - **`Legacy/Internal/ComplexIndexes5xExclusionReader` reads 5.x's `CustomExclusion:Constraints`**
   into `PgExclusion`, which is then resolved by the rules of a declaration, not by 5.x's. The two
   agree on the object (a path's column, a filter's placeholders, `EX_{table}_{columns}`) and
