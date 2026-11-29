@@ -614,8 +614,7 @@ public sealed class PgIndexLiveTests
     /// <summary>
     /// What Npgsql itself writes for such a name is not SchemaKit's and is not changed (#304):
     /// its statement for a table with a column named <c>collation</c> names the column bare,
-    /// and the server refuses it, with SchemaKit in the context or without. A record: it fails
-    /// when the provider delimits the word. On a table that has the column, made by a
+    /// and the server refuses it. A record: it fails when the provider delimits the word. On a table that has the column, made by a
     /// statement that delimits it, SchemaKit's index on the column is created.
     /// </summary>
     [TestMethod]

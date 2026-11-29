@@ -922,8 +922,8 @@ what is still missing).
   which also records the helper's three and fails when Npgsql changes them). A lower-case
   name delimited is the name it was, so nothing names another object than before. What the
   provider's own generator writes for such a name is not SchemaKit's and is not changed: its
-  `CREATE TABLE` for a column named `collation` is refused by the server, with SchemaKit or
-  without (`A_column_named_like_such_a_word_is_the_providers_to_create_and_an_index_on_it_is_created`,
+  `CREATE TABLE` for a column named `collation` names it bare and is refused by the server
+  (`A_column_named_like_such_a_word_is_the_providers_to_create_and_an_index_on_it_is_created`,
   a record). 5.x's replayed statement goes through the helper alone and stays 5.x's text.
   `Every_keyword_of_the_server_is_a_name_as_the_dialect_writes_an_identifier` writes each
   keyword the server has as an index's, a table's and a column's name.
