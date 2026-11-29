@@ -70,6 +70,7 @@ public sealed class NpgsqlStay
 public static class Bookings
 {
     public const string Constraint = "ex_booking_room_during";
+    public const string ConstraintDuringFirst = "ex_booking_during_room";
     public const string Index = "ix_booking_during";
 
     private static Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Booking> Table(ModelBuilder modelBuilder)
@@ -123,15 +124,70 @@ public static class Bookings
     }
 
     /// <summary>
-    /// The range and nothing else, which the lambda factory cannot say for a type of ValueRanges:
-    /// the elements are written as records, the property by its name.
+    /// The range and nothing else: the factory starts the elements with the unchecked operator
+    /// (#257), since its typed <c>Overlaps</c> takes Npgsql's ranges alone.
     /// </summary>
     public sealed class DuringAlone : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.During, "&&"), name: "ex_booking_during")]);
+
+        public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
+    }
+
+    /// <summary>
+    /// <see cref="DuringAlone" /> as a consumer wrote it before the factory had the starting
+    /// form: the elements as records, the property by its name. A snapshot scaffolded then
+    /// holds this declaration.
+    /// </summary>
+    public sealed class DuringAloneAsRecords : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
             [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column(nameof(Booking.During)), ExclusionOperator.Overlaps)]) { Name = "ex_booking_during" }]);
 
         public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
+    }
+
+    /// <summary>The range first and the room after it: the constraint has its elements in the order they are written.</summary>
+    public sealed class DuringFirst : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.During, "&&").Equal(x => x.RoomId), name: ConstraintDuringFirst)]);
+
+        public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
+    }
+
+    /// <summary><see cref="DuringFirst" /> as records, without a name: its key in a snapshot is over all the declaration says.</summary>
+    public sealed class DuringFirstAsRecordsUnnamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
+        [
+            new PgExclusion.Gist(
+            [
+                new ExclusionElement(new KeyTarget.Column(nameof(Booking.During)), ExclusionOperator.Overlaps),
+                new ExclusionElement(new KeyTarget.Column(nameof(Booking.RoomId)), ExclusionOperator.Equal),
+            ]),
+        ]);
+
+        public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
+    }
+
+    /// <summary><see cref="DuringFirstAsRecordsUnnamed" /> through the factory.</summary>
+    public sealed class DuringFirstUnnamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.During, "&&").Equal(x => x.RoomId))]);
+
+        public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
+    }
+
+    /// <summary><see cref="DuringFirst" /> over Npgsql's own range, with the typed <c>Overlaps</c> starting the elements.</summary>
+    public sealed class TwinDuringFirst : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => TwinTable(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.Overlaps(x => x.During).Equal(x => x.RoomId), name: ConstraintDuringFirst)]);
+
+        public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.SchemaKitAlone(npgsql);
     }
 
     /// <summary>The declaration the README shows: the constraint without a condition, and a GiST index beside it.</summary>
@@ -198,8 +254,8 @@ public static class Closures
     /// <summary>The multirange and nothing else.</summary>
     public sealed class DaysAlone : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
-            [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column(nameof(Closure.Days)), ExclusionOperator.Overlaps)]) { Name = "ex_closure_days" }]);
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.Days, "&&"), name: "ex_closure_days")]);
 
         public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
     }
@@ -261,8 +317,8 @@ public static class Shifts
     /// <summary>The range and nothing else.</summary>
     public sealed class HoursAlone : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
-            [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column(nameof(Shift.Hours)), ExclusionOperator.Overlaps)]) { Name = "ex_shift_hours" }]);
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.Hours, "&&"), name: "ex_shift_hours")]);
 
         public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
     }
@@ -303,8 +359,8 @@ public static class Stays
     /// <summary>The range and nothing else.</summary>
     public sealed class PeriodAlone : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
-            [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column(nameof(Stay.Period)), ExclusionOperator.Overlaps)]) { Name = "ex_stay_period" }]);
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "&&"), name: "ex_stay_period")]);
 
         public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.BothWithNodaTime(npgsql);
     }

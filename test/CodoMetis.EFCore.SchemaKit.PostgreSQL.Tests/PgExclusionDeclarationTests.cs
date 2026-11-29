@@ -85,6 +85,48 @@ public sealed class PgExclusionDeclarationTests
     }
 
     /// <summary>
+    /// Issue 257: the elements begin with an operator of one's own, for an operand the typed
+    /// <c>Overlaps</c> does not take. What the factory builds from it is value for value what the
+    /// records say, and what the typed form builds for the same operator: the form a declaration
+    /// was written in is not part of it.
+    /// </summary>
+    [TestMethod]
+    public void Started_with_an_unchecked_operator_the_declaration_is_the_one_the_records_say()
+    {
+        Assert.AreEqual(
+            new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps)]),
+            Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&")));
+        Assert.AreEqual(
+            new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps), Column("GranteeId", ExclusionOperator.Equal)]) { Name = "ex" },
+            Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: "ex"));
+        Assert.AreEqual(Pg.Exclusion(Pg.Overlaps(x => x.Period)), Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&")));
+
+        // Any other operator, and a key that is more than a property.
+        var adjacent = Pg.WithUncheckedOperator(x => x.Period, "-|-").WithUncheckedOperator(x => x.Note!.ToLower(), "<>");
+
+        Assert.AreEqual(Column("Period", new ExclusionOperator("-|-")), adjacent.Elements[0]);
+        Assert.AreEqual("x => x.Note.ToLower()", ((KeyTarget.Template)adjacent.Elements[1].Target).Sql.ToString());
+        Assert.AreEqual(new ExclusionOperator("<>"), adjacent.Elements[1].Operator);
+    }
+
+    /// <summary>
+    /// The starting form is the one place where a single call makes a constraint's elements from
+    /// any operator. With "=" it would make them of an equality element alone, and after it
+    /// <c>Equal</c> adds only more of the same: the stages would be passed in one step. It is
+    /// refused with the chained form's words, since it is the chained form's rule.
+    /// </summary>
+    [TestMethod]
+    public void Started_with_equality_the_unchecked_operator_is_refused_as_the_chained_form_refuses_it()
+    {
+        var chained = Assert.ThrowsExactly<ArgumentException>(() => Pg.Equal(x => x.GranteeId).WithUncheckedOperator(x => x.RoleId, "=")).Message;
+        var starting = Assert.ThrowsExactly<ArgumentException>(() => Pg.WithUncheckedOperator(x => x.RoleId, "=")).Message;
+
+        Assert.AreEqual(chained, starting);
+        StringAssert.Contains(starting, "WithUncheckedOperator takes any operator but '='. For an element compared by '=', call Equal.");
+        Assert.ThrowsExactly<ArgumentException>(() => Pg.WithUncheckedOperator(x => x.RoleId, " "));
+    }
+
+    /// <summary>
     /// The stage types keep the factory from building a constraint of equality elements only. What
     /// goes around the factory meets the same rule at run time.
     /// </summary>
@@ -176,6 +218,51 @@ public sealed class PgExclusionDeclarationTests
         var stored = Stored(Entity<Models.TwoUnnamedThatDifferInTheCondition>()).Select(a => a.Name).Order(StringComparer.Ordinal).ToList();
 
         Assert.AreEqual("CodoMetis:Pg.Exclusion:0a13ef47017ef78b, CodoMetis:Pg.Exclusion:a689767db5f37c5e", string.Join(", ", stored));
+    }
+
+    private const string RangeFirst = "ex_range_first";
+
+    /// <summary>The range alone, without a name, and the range first, with one: as records, the property by its name.</summary>
+    private sealed class WrittenAsRecords : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(_ =>
+        [
+            new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps)]),
+            new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps), Column("GranteeId", ExclusionOperator.Equal)]) { Name = RangeFirst },
+        ]);
+    }
+
+    /// <summary><see cref="WrittenAsRecords" /> through the factory's starting form.</summary>
+    private sealed class StartedByTheFactory : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+        [
+            pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "&&")),
+            pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: RangeFirst),
+        ]);
+    }
+
+    /// <summary>
+    /// Issue 257: the starting form adds a way to write a declaration and no declaration. A
+    /// project that wrote the records before the form existed has their keys and values in its
+    /// snapshot; written with the factory, the model has the same ones, and the migration
+    /// between the two is empty, both ways. The key of the one without a name is over all it says.
+    /// </summary>
+    [TestMethod]
+    public void Started_by_the_factory_a_constraint_is_stored_as_the_records_are()
+    {
+        static List<string> StoredAs<TModel>() where TModel : ITestModel
+            => [.. Stored(Entity<TModel>()).Select(a => $"{a.Name} {a.Value}").Order(StringComparer.Ordinal)];
+
+        var records = StoredAs<WrittenAsRecords>();
+
+        Assert.AreEqual(2, records.Count);
+        CollectionAssert.AreEqual(records, StoredAs<StartedByTheFactory>());
+
+        Assert.AreEqual(0, Contexts.Diff<WrittenAsRecords, StartedByTheFactory>().Count);
+        Assert.AreEqual(0, Contexts.Diff<StartedByTheFactory, WrittenAsRecords>().Count);
+        // The diffs are of something: from a table without them, both constraints are created.
+        Assert.AreEqual(2, Contexts.Diff<Models.Bare, StartedByTheFactory>().Sql().Count(sql => sql.Contains("EXCLUDE USING gist", StringComparison.Ordinal)));
     }
 
     private sealed class EveryCase : ITestModel

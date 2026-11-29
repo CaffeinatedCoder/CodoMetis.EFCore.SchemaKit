@@ -249,6 +249,33 @@ public sealed class ValueRangesLiveTests
         }
     }
 
+    // ── The range first: the elements started with an operator of one's own (#257) ──
+
+    private const string BookingDuringFirstConstraint =
+        """public.bookings | ex_booking_during_room | index ex_booking_during_room | EXCLUDE USING gist ("During" WITH &&, "RoomId" WITH =)""";
+
+    /// <summary>
+    /// The constraint the factory's starting form declares reaches the database with its
+    /// elements in the order written, by a migration and by <c>EnsureCreated()</c> alike, and
+    /// refuses what the same two elements refuse the other way round. Over Npgsql's own range,
+    /// started with the typed <c>Overlaps</c>, the database is the same.
+    /// </summary>
+    [TestMethod]
+    public void A_constraint_with_the_range_first_is_migrated_to_what_EnsureCreated_builds_and_refuses_an_overlap()
+    {
+        using var database = Migrated<Bookings.Bare, Bookings.DuringFirst>(BookingDuringFirstConstraint);
+
+        Save<Bookings.DuringFirst>(database, new Booking { RoomId = 1, During = Days(1, 10) });
+
+        AssertRefused<Bookings.DuringFirst>(database, new Booking { RoomId = 1, During = Days(5, 15) }, Bookings.ConstraintDuringFirst);
+
+        Save<Bookings.DuringFirst>(database, new Booking { RoomId = 2, During = Days(5, 15) });  // another room
+        Save<Bookings.DuringFirst>(database, new Booking { RoomId = 1, During = Days(11, 20) }); // adjacent
+
+        Assert.AreEqual(3, Count<Bookings.DuringFirst, Booking>(database));
+        CollectionAssert.AreEqual(Created<Bookings.TwinDuringFirst>(), Created<Bookings.DuringFirst>());
+    }
+
     // ── Against Npgsql's own range ──
 
     /// <summary>
