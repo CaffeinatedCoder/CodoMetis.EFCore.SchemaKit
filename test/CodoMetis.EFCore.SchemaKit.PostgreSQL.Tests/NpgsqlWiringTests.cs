@@ -100,6 +100,41 @@ public sealed class NpgsqlWiringTests
         Assert.AreEqual(2, Contexts.Diff<Models.Bare, AShortLimitOfItsOwn>().Sql().Count);
     }
 
+    /// <summary>
+    /// Issue 284: the kernel's dialect writes a name the database defines bare when it is lower
+    /// case, and knows no database's reserved words. PostgreSQL's delimits the words its server
+    /// reserves and no other name: every statement a test held before is the text it was. The
+    /// list itself is held to the server by
+    /// <c>The_words_the_dialect_delimits_are_the_ones_the_server_reserves</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_name_that_is_a_reserved_word_is_delimited_and_no_other_name_is()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        string Written(string name) => dialect.Delimit(dialect.Name(name));
+
+        Assert.AreEqual("\"default\"", Written("default"));
+        Assert.AreEqual("\"desc\"", Written("desc"));
+        Assert.AreEqual(101, Internal.PgReservedWords.All.Count);
+        Assert.AreEqual("", string.Join(" ", Internal.PgReservedWords.All.Where(word => Written(word) != $"\"{word}\"")));
+
+        // What the package writes itself, what the tests declare, and words PostgreSQL knows and does not reserve.
+        string[] bare =
+        [
+            "btree", "hash", "gist", "spgist", "gin", "brin", "btree_gist",
+            "fillfactor", "deduplicate_items", "fastupdate", "gin_pending_list_limit", "buffering", "pages_per_range", "autosummarize",
+            "text_pattern_ops", "varchar_pattern_ops", "bpchar_pattern_ops", "jsonb_path_ops", "gin_trgm_ops", "int4_minmax_multi_ops", "text_ops",
+            "unicode", "ucs_basic", "between", "name", "nulls", "over", "text", "value", "defaults",
+        ];
+        Assert.AreEqual("", string.Join(" ", bare.Where(name => Written(name) != name)));
+
+        // What was delimited before is delimited as before, through the provider's helper.
+        Assert.AreEqual("\"C\"", Written("C"));
+        Assert.AreEqual("\"en-US-x-icu\"", Written("en-US-x-icu"));
+        Assert.AreEqual("\"DEFAULT\"", Written("DEFAULT"));
+    }
+
     private sealed class AShortLimitOfItsOwn : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)

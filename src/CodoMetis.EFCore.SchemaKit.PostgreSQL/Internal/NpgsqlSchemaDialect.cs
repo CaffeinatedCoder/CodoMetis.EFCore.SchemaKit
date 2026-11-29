@@ -49,6 +49,20 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
         return base.Name(name);
     }
 
+    // The kernel writes a name the database defines bare when it is lower case, and knows no
+    // database's reserved words. A collation named default, which every database has, was
+    // written COLLATE default, a syntax error; an operator class named desc was the key's order
+    // to the server, and the index was built without a word of it (issue 284). So a word the
+    // server reserves is delimited, and every other name is written as it was: no statement
+    // PostgreSQL took before has another text. The quotes are written here and not by Npgsql's
+    // helper, which knows three of the words as none (PgReservedWords). A word of the list is
+    // lower-case letters and underscores, so there is no quote in it to double.
+    public override string Delimit(SqlName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return PgReservedWords.Contains(name.Name) ? $"\"{name.Name}\"" : base.Delimit(name);
+    }
+
     // A table without a schema, in a model without a default schema, is created where the
     // search_path's first schema is, which on a stock database is public. A search_path that
     // points elsewhere makes a database the model does not describe: its ToTable("x", "public")

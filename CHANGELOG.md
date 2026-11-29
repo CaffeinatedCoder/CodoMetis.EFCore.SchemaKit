@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.4] — unreleased
 
-Nothing has changed since `11.0.0-preview.3` yet; the first change takes this line's place.
+### Fixed
+
+- A collation or an operator class whose name is a word PostgreSQL reserves is written in quotes. `pg.Key(x => x.Note).Collate("default")`, which names a collation every database has, scaffolded `COLLATE default`, and PostgreSQL refused the migration with a syntax error; it is `COLLATE "default"` now. An operator class named `asc` or `desc` was read by PostgreSQL as the key's order, and the migration applied and built an index the model does not declare; the server refuses it now as a class it does not have. No other name is written differently, and the model snapshot is as it was ([#284](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/284)).
 
 ## [11.0.0-preview.3] — 2026-11-29
 

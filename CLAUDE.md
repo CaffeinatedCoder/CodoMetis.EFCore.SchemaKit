@@ -229,6 +229,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   shortened name where there is one
   (`A_collation_longer_than_PostgreSQL_keeps_would_be_another_one`). The limit is the
   server's and not the model's, which may state a shorter one for its own names. None of the value types has a public constructor taking text.
+- **The kernel's dialect knows no database's reserved words** (#284). `SchemaDialect` writes a
+  `SqlName` bare when it is lower-case letters, digits and underscores, and a reserved word is
+  such a name. A provider's dialect overrides `Delimit(SqlName)` for its own server's words,
+  as PostgreSQL's does. Writing every `SqlName` through the provider's helper was measured and
+  not taken: Npgsql's helper writes three words bare that PostgreSQL reserves, SQL Server's
+  delimits a collation, which that server refuses (Msg 102), and neither SQL Server's nor
+  SQLite's says which words are reserved. On SQL Server no one rule serves a filegroup and a
+  collation, which `A_name_the_database_defines_is_delimited_by_PostgreSQLs_rule` holds on the
+  server; its dialect comes with #29.
 - **A store type becomes SQL through `ISchemaDialect.TypeName`, which checks its form** (#208):
   words, one list of numbers or `max` in parentheses, brackets for an array. It is how a cast
   to a member's type is written, and it is no hole for a string: a type that needs delimiters
@@ -852,6 +861,21 @@ what is still missing).
   without an error. A model may state a shorter limit and not a longer one: one above 63 is
   held to 63 (#223). It still delimits through Npgsql's helper, which writes a lower-case name bare:
   `ALTER TABLE role_grants`, not `"role_grants"`.
+- **A name the database defines is delimited when it is a word PostgreSQL reserves, and written
+  as before otherwise** (#284). `COLLATE default` was a syntax error (42601), and an operator
+  class named `asc` or `desc` was the key's order to the server: the migration applied and
+  left an index the model does not declare
+  (`An_operator_class_named_like_an_order_is_refused_and_is_no_order`). `PgReservedWords` is
+  the server's list, the keywords `pg_get_keywords()` gives the category `R` or `T`, 101 on 16
+  and on 18, and `NpgsqlSchemaDialect` writes the quotes itself: Npgsql's helper (11.0.0)
+  writes `collation`, `system_user` and `tablesample` bare. Every other name is the text it
+  was, so no statement a test held moved and no stored declaration did
+  (`A_collation_that_is_a_reserved_word_is_stored_as_it_was_written`).
+  `The_words_the_dialect_delimits_are_the_ones_the_server_reserves` holds the list to the
+  server both ways, and writes every keyword the server has where a collation, an operator
+  class, an access method and an extension stand: none is a syntax error, and none is read as
+  anything but a class behind a key. A word is added with the server's word. An identifier, an
+  index's own name, still goes through Npgsql's helper, with the three words it lacks.
 - **`PgExclusion`'s stored form is a file format:** owner `Pg.Exclusion`, kinds `gist` and
   `spgist`, an element's `column` or `sql` (exactly one, `sql` as segments) with its `op`,
   `where` as segments, `deferral`.
