@@ -1,3 +1,4 @@
+using System.Data;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
@@ -65,9 +66,13 @@ internal sealed class PgSession
         {
             own = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException) when (connection.FullState == ConnectionState.Open)
         {
-            // A transaction is already in progress, and it is not one EF Core knows.
+            // A transaction is already in progress, and it is not one EF Core knows. Npgsql
+            // has no type of its own for that refusal, and refuses with the same one on a
+            // connection that is closed and on one that is busy with a reader. So only a
+            // connection that is open and idle is taken to be in a transaction; the other two
+            // refusals leave as they are, which is the reason the caller needs.
             return await work(new PgSession(connection, null, inTheCallers: true)).ConfigureAwait(false);
         }
 

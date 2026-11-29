@@ -332,6 +332,103 @@ Good to know:
 - **Coming from 5.x,** a constraint over such a column moves with no operations. The
   [guide](docs/moving-from-complexindexes-5x.md#call-by-call) has the row.
 
+## Check what the database holds
+
+`VerifySchemaKitAsync` asks the database whether it has what your model declares. It reads the
+database's catalog and not the migrations history. So it finds an index someone dropped by hand,
+and a database that was migrated without SchemaKit.
+
+```csharp
+using CodoMetis.EFCore.SchemaKit;
+using Microsoft.EntityFrameworkCore;
+
+public static class SchemaCheck
+{
+    public static async Task RunAsync(DbContext context, CancellationToken cancellationToken)
+    {
+        var report = await context.Database.VerifySchemaKitAsync(cancellationToken);
+        if (report.IsClean) return;
+
+        foreach (var verified in report.NotPresent)
+            Console.WriteLine(verified);
+
+        throw new InvalidOperationException("The database does not hold what the model declares.");
+    }
+}
+```
+
+Call it when your application starts, or in a pipeline step after
+`dotnet ef database update`. A line of the report reads like this:
+
+```text
+Pg.Index 'ux_role_grant_active' on role_grants of RoleGrant: different: condition is ("RevokedOn" IS NOT NULL), declared ("RevokedOn" IS NULL)
+Pg.Exclusion 'ex_role_grant_active_period' on role_grants of RoleGrant: missing
+```
+
+Each index and constraint you declare gets one finding:
+
+- **`Present`**: it is there, and it is the one you declared.
+- **`Missing`**: the table has no index or constraint of that name.
+- **`Different`**: one of that name is there, and something about it is not what you declared.
+  `Facets` lists each such thing, with what you declared and what the database has.
+- **`Unverifiable`**: nothing could tell. `Reason` says why.
+
+`IsClean` is true only when every finding is `Present`. One `Unverifiable` makes it false.
+
+On PostgreSQL the check compares the table, the access method, uniqueness and
+`NULLS NOT DISTINCT`, each key with its order, operator class and collation, the included columns,
+the storage parameters and the condition. For a constraint it also compares the operators and the
+deferral. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
+report says `Different` for it.
+
+Good to know:
+
+- **An expression or a condition is compared on a temporary table.** PostgreSQL keeps both in its
+  own wording: `"Tag" <> 'blocked'` is stored as `(("Tag")::text <> 'blocked'::text)`. To compare
+  them, the check creates your index or constraint on a temporary table that has your table's
+  columns, reads it back, and rolls everything back. It takes no lock on your table and needs
+  no privilege on it. No table and no savepoint is left behind. It needs a server that accepts
+  writes, and the `TEMP` privilege on the database, which every role has unless someone
+  revoked it.
+- **Inside a transaction of yours, your work stays.** The check undoes what it did to a
+  savepoint, and your transaction goes on. That also holds in a `TransactionScope`, and in a
+  transaction you began on the connection itself.
+- **Run it at a start or after a deploy, not every few seconds.** A check that creates a
+  temporary table uses a transaction ID, and its rollback leaves dead rows in PostgreSQL's
+  catalog for autovacuum to remove. For a health check that runs often, pass `ReadOnly`.
+- **In a transaction you prepare for a two-phase commit, pass `ReadOnly`.** PostgreSQL does not
+  prepare a transaction that created a temporary table, even after the rollback to a
+  savepoint. `PREPARE TRANSACTION` fails (0A000), and your transaction is rolled back.
+- **If your application sets `temp_buffers`, set it before the check, or pass `ReadOnly`.**
+  After the check created a hash, GIN, SP-GiST or BRIN index on the temporary table, the
+  connection rejects `SET temp_buffers` (22023). On PostgreSQL 16 that also holds after a GiST
+  index and an exclusion constraint. A connection that goes back to the pool keeps this.
+- **The check waits while another session holds an exclusive lock on your table,** as a
+  migration that alters the table does. PostgreSQL reads the table to write out an index's
+  keys and its condition.
+- **To write nothing, pass the option.** With
+  `VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true })` the check only reads.
+  An index or constraint with an expression or a condition is then `Unverifiable`. Everything
+  else is compared as before.
+- **On a server that accepts no writes those are `Unverifiable` too,** with PostgreSQL's error in
+  the reason (25006). A standby is such a server, so run the check on the primary. The same
+  holds for a role without `TEMP` (42501).
+- **The same rows under another wording are `Different`.** PostgreSQL keeps a condition as it was
+  written, so `NOT ("RevokedOn" IS NOT NULL)` in the database is not `"RevokedOn" IS NULL`.
+- **SQL of your own that names its table with the schema** cannot be created on the temporary
+  table (42P01), and the finding is `Unverifiable`. Write `bookings."RoomId"`, or the column
+  alone, instead of `public.bookings."RoomId"`.
+- **A table without a schema** is looked up where the connection's `search_path` finds it.
+- **A declaration on a type of a TPC hierarchy** gets a finding for each table it is created in.
+- **The role has to read the catalog.** Every role can, unless someone revoked that. Then every
+  finding is `Unverifiable`.
+- **It checks what you declare with SchemaKit.** It does not check tables, columns or EF Core's
+  own indexes, and it does not report an index your model does not declare.
+
+`PgCatalogProbeLiveTests` and `PgShadowLiveTests` hold each of these on PostgreSQL 16 and 18.
+The consumer smoke test calls the check from the packed packages after every way of applying a
+migration. This is on `main` and not in `preview.2`.
+
 ## What this preview does
 
 - **Exclusion constraints on PostgreSQL,** declared with `DeclarePostgres`: elements compared by
@@ -352,6 +449,8 @@ Good to know:
   creates what you still declare.
 - **Columns of CodoMetis.ValueRanges** as elements of a constraint and as keys of a GiST index
   ([above](#ranges-of-codometisvalueranges)). This is tested on `main` and not for `preview.2`.
+- **A check of the database,** `VerifySchemaKitAsync` ([above](#check-what-the-database-holds)).
+  This is on `main` and not in `preview.2`.
 - **Every migration path,** on PostgreSQL 16 and 18. The live tests apply each diff to a server in CI
   and compare the catalog it leaves with what `EnsureCreated()` builds for the same model.
 - **Changes in place where PostgreSQL has one:** a renamed constraint is renamed. Anything else
@@ -407,6 +506,8 @@ Known limits of this preview, each with what it costs:
 - **An `IDesignTimeServices` of your own that registers a differ replaces SchemaKit's.** EF Core
   adds it last, and nothing can guard that. `migrations add` then writes the tables without your
   declarations and reports no error. Do not register `IMigrationsModelDiffer` there.
+  [`VerifySchemaKitAsync`](#check-what-the-database-holds) reports each of those declarations as
+  `Missing` on a database migrated that way, which the consumer smoke test shows.
 - **A table without a declaration that moves back to the default schema stays where it was.**
   That is Npgsql's ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)); with
   a declaration on the table SchemaKit rejects the migration, as the table above says.

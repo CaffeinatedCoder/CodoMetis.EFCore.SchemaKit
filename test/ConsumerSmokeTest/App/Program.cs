@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -28,7 +29,8 @@ using var host = builder.Build();
 using var scope = host.Services.CreateScope();
 
 // What the database holds is judged by the Judge project, which knows nothing of SchemaKit. These
-// commands only drive the consumer's own runtime paths.
+// commands only drive the consumer's own runtime paths; `verify` is one of them, the consumer
+// asking SchemaKit's verifier about its own database.
 using var context = registration == "factory"
     ? scope.ServiceProvider.GetRequiredService<IDbContextFactory<ShopContext>>().CreateDbContext()
     : scope.ServiceProvider.GetRequiredService<ShopContext>();
@@ -48,8 +50,15 @@ switch (args.FirstOrDefault())
         Console.WriteLine($"MODEL: {context.Model.GetType().FullName}");
         break;
 
+    // What the verifier says of the database, an object a line, as a startup check would log it.
+    case "verify":
+        var report = await context.Database.VerifySchemaKitAsync();
+        foreach (var verified in report.Objects) Console.WriteLine($"VERIFIED: {verified}");
+        Console.WriteLine(report.IsClean ? $"VERIFY: clean, {report.Objects.Count} objects" : $"VERIFY: not clean, {report.NotPresent.Count()} of {report.Objects.Count} objects");
+        break;
+
     default:
-        Console.Error.WriteLine("usage: migrate | ensure-created | model");
+        Console.Error.WriteLine("usage: migrate | ensure-created | model | verify");
         return 2;
 }
 

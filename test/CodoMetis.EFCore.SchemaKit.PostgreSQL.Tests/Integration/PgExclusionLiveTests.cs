@@ -104,6 +104,12 @@ internal sealed class LiveDatabase : IDisposable
         var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(source, context.Relational());
         var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.GetService<IDesignTimeModel>().Model);
         context.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(commands, context.GetService<IRelationalConnection>());
+
+        // One oracle with the feature (#268): whatever a live test migrates to, the verifier has
+        // to call clean. The catalog's text, compared with what EnsureCreated() builds, is the
+        // tests' own judge; this is the verifier's, asked of every database a test leaves.
+        var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+        Assert.IsTrue(report.IsClean, $"After the migration to {typeof(TTo).Name} the verifier does not call the database clean:\n{string.Join("\n", report.NotPresent)}");
     }
 
     public void Dispose()
