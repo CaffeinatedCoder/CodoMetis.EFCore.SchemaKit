@@ -683,6 +683,18 @@ what is still missing: `[SchemaFunction]`).
   holds first that the member's own lambda is not translated: when it is, that is the oracle.
   An order through a member, and a boolean member by itself, have no query on the property
   either, and are held as text.
+- **A refusal that says what to write makes a claim about the API, and `RefusalAdviceTests`
+  follows it** (#286). For a converter written as the member, a generated one and one that
+  changes the member, and for `==`, `!=`, an order and the member by itself, the lambda a
+  consumer starts with is bound; where it is refused, every form the message names for that
+  comparison is compiled and bound on the same model, has to be taken, and has to be the
+  statement that was meant. Two messages sent an order comparison to each other: the path
+  past a converter that names no member said "compared with a value of the property's own
+  type", which is refused for an order, and that refusal said to compare with `==` or `!=`,
+  which is another comparison. The three messages now say one thing: the property by itself,
+  `==` or `!=` on the property, SQL with the property's path for anything else; and the
+  refusal of an order names the SQL. A message that is changed is run against that test, and
+  a new message that names a form gets its cases there.
 - **An order comparison on what a converter stores as text is refused at finalization,** and so
   is a value the mapping refuses, with the property named. A converter between numbers, or from
   an enum to its number, keeps the order (Npgsql stores an `sbyte` that way).

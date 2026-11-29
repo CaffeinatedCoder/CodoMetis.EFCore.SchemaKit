@@ -185,7 +185,7 @@ internal static class SchemaKitStrings
 
     public static string OrderOfConverted(object comparison, string path)
         => $"The comparison '{comparison}' orders by '{path}', which is stored through a value converter: what is stored may order otherwise " +
-           "than the property does. Compare it with == or !=.";
+           $"than the property does. Write the order of what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
@@ -226,8 +226,8 @@ internal static class SchemaKitStrings
            "is. This converter is written otherwise, as one a library generates may be, and nothing in it says which member the " +
            "column holds: the object would be built on the whole column while the declaration names a part of it. Where the " +
            $"column holds exactly '{member}', name the property and not its member: x.{propertyPath} where the member stands by " +
-           $"itself, x.{propertyPath} compared with a value of the property's own type where it is compared, and for an expression " +
-           $"over it SQL with the property's path, Sql.Raw<T>(\"… {{{propertyPath}}} …\").";
+           $"itself, x.{propertyPath} compared by == or != with a value of the property's own type, and for anything else SQL " +
+           $"with the property's path, Sql.Raw<T>(\"… {{{propertyPath}}} …\").";
 
     public static string PathPastConvertedMember(string entity, string path, string property, string member, string propertyPath, Type from, Type to)
         => $"The path '{path}' on {entity} goes past the property '{property}' to '{member}'. That resolves to the property's " +

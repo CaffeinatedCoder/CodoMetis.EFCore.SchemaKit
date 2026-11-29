@@ -520,7 +520,7 @@ public sealed class ModelFactsBindingTests
 
             var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IDesignTimeModel>().Model).Message;
             StringAssert.StartsWith(refused, "The path 'Rank.Value' on Voucher goes past the property 'Rank' to 'Value'.");
-            StringAssert.Contains(refused, "x.Rank compared with a value of the property's own type");
+            StringAssert.Contains(refused, "x.Rank compared by == or != with a value of the property's own type");
         }
 
         using var onTheProperty = Contexts.Of<OnThePropertyOfAnEnumStoredAsItsName>();
