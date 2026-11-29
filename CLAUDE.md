@@ -17,8 +17,8 @@ every path, on PostgreSQL 16 and 18. An index is the second object: all five sli
 scaffolded by 5.x with exclusion constraints and indexes moves to the same model declared here
 with no operations, and a migration 5.x scaffolded with an index on an expression is replayed
 as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
-slice (#256 of #30): `VerifySchemaKitAsync` reports each declared object from the catalog, and
-an expression and a condition are not compared yet. `preview.2` is published and
+two slices (#256 and #259 of #30): `VerifySchemaKitAsync` reports each declared object from the
+catalog, an expression and a condition through a shadow the server writes. `preview.2` is published and
 `preview.3` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -547,7 +547,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 ## The verifier
 
 `src/CodoMetis.EFCore.SchemaKit/Verification` (`design/schemakit-core-plan.md`, section 3.11; #30
-has the slices and what was decided for them, #255 the decision that is open).
+has the slices and what was decided for them, on 2026-11-28 from spike G).
 
 - **`context.Database.VerifySchemaKitAsync()` reads the database and not the pipeline.** It is
   the one guard that does not depend on which differ scaffolded a migration, so nothing in it
@@ -581,6 +581,14 @@ has the slices and what was decided for them, #255 the decision that is open).
   answer that is not one finding for each: with any other an object would take its neighbour's.
 - **A probe answers `Present` only for what it compared in full.** A part it does not compare is
   `Unverifiable` with the part named. That is the rule a new probe is reviewed by.
+- **A probe may write what it rolls back, unless the caller forbids it** (#259).
+  `SchemaVerificationOptions.ReadOnly` reaches the probe as `CatalogProbeContext.MayWrite`; what
+  the probe could have said only by writing is then `Unverifiable`. The kernel writes nothing
+  itself and does not know what a provider writes.
+- **`CatalogProbeContext.Statements` hands a probe the text of what a contributor's `Create`
+  writes,** for a descriptor the probe moved to another place. A contributor can make no
+  `SchemaSql` and read none; this is the one way from a descriptor to a statement's text
+  outside a migration, and it runs nothing.
 - **What a consumer reads carries no mark and holds text alone:** `CatalogFinding`,
   `CatalogDifference`, `VerifiedObject`, the report. `PublicSurfaceTests` holds that none of
   their members shows a type of the marked contract. `CatalogFinding` is a closed union of four
@@ -939,10 +947,71 @@ what is still missing).
   whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
   of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
   with its row.
-- **An expression and a condition are not compared, and an object that has one is never
-  `Present`.** The catalog holds them as the server's own text (`pg_get_expr`), which is not the
-  declaration's: `Unverifiable`, with the part named, where everything else agrees. How they
-  are compared is #255's decision, measured in spike G.
+- **An expression and a condition are compared through a shadow** (`PgShadow`, #259; decided on
+  2026-11-28 from spike G). The catalog holds them as the server's own text (`pg_get_expr`),
+  which is not the declaration's: a cast is added, `IN` becomes `= ANY`. So the contributor's
+  own `Create` runs for the descriptor on a temporary table that has the real table's name and
+  columns, the server writes that object too, and the two are compared key by key and by their
+  condition. Only an object that has an expression or a condition and agrees in every column
+  of the catalog gets one: a model without either never writes.
+- **Where no shadow can be made the object is `Unverifiable` with the server's word, never
+  `Present`:** the options forbid the write, the server takes none (25006, a standby), the role
+  has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
+  by hand that names its table with the schema (42P01), or refuses the read of the tables'
+  columns the shadow is written from, as for a role that may not call `format_type` (42501).
+  Each has its test in `PgShadowLiveTests`. The advice in the reason asks which step was
+  refused (`PgShadowStep`): 42501 is `TEMP` for the temporary table and something else for the
+  read of the columns.
+- **The shadow table is written out from `pg_attribute`, not made with `LIKE`:** no lock on the
+  real table and no right on it. With `LIKE` two tests fail: the shadow is made while another
+  session holds the table exclusively
+  (`The_shadow_is_made_while_another_session_holds_the_table_exclusively`, with the catalog's
+  read of the real index as the control, which does wait there), and a role with nothing on
+  the table verifies it
+  (`A_role_with_no_right_on_the_table_verifies_what_has_an_expression_and_a_condition`). A
+  lock is not looked for in `pg_locks` after the call: the rollback to a savepoint has released
+  it by then, whatever was taken.
+- **The shadow table has each column in its own type and with its own collation,** which the
+  server's text depends on, and the table's name, so SQL that names its table finds one. A
+  domain written as its base type is another text and a false `Different`
+  (`The_shadow_has_each_column_in_its_own_type`, which also has an enum, an array of a type
+  off the search path, modifiers, a generated and an identity column).
+- **Every step is a savepoint, in the caller's transaction or in one of the reading's own:** a
+  statement the server refuses must take neither the next object nor the caller's work with
+  it, and no relation and no savepoint is left. Its first read, of the tables' columns, is in
+  a savepoint too.
+- **Whether the connection is in a transaction is asked of Npgsql, not of EF Core**
+  (`PgSession`, from the review of #269). EF Core hands out the transaction it began or was
+  given. Under an ambient `TransactionScope`, after `BeginTransaction()` on the connection or
+  a `BEGIN` the caller sent, it hands out none while the connection is in one: taken for no
+  transaction, the shadow began one of its own, which Npgsql refuses, and the catalog's read
+  took no savepoint. Npgsql keeps the state the server reports and refuses to begin a
+  transaction inside one, the same way in all three (measured); that refusal is the answer,
+  and the savepoints are plain statements, which need no transaction object. Outside a
+  transaction the whole reading is in one of its own, rolled back
+  (`Inside_a_transaction_EF_Core_holds_no_object_for_nothing_is_left_and_the_callers_work_goes_on`,
+  and the second row of `A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object`).
+- **PostgreSQL keeps two things of a shadow, and the pages say so.** The session has used its
+  buffers for temporary tables where the index's method writes through them (hash, GIN,
+  SP-GiST and BRIN on 16 and 18, GiST and an exclusion constraint on 16 alone, B-tree on
+  neither; measured in psql), and takes no other `temp_buffers` from then on, which neither a
+  rollback nor `DISCARD ALL` undoes
+  (`After_a_shadow_of_a_hash_index_the_session_takes_no_other_temp_buffers`). And a
+  transaction a shadow was made in cannot be prepared (0A000), which ends it
+  (`A_transaction_a_shadow_was_made_in_cannot_be_prepared`). Both tests are records: they
+  fail when the server stops refusing, and the sentence goes then. `ReadOnly` is the way
+  round both.
+- **What a declared expression is, only the server says.** SQL written by hand that is one
+  column in parentheses is a column in the catalog, which is how 5.x's indexes on such SQL are
+  held (`SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has`,
+  `No_index_of_the_5x_fixture_is_different_or_missing`, whose fixture has such an index). So a
+  declared expression is never judged against the catalog's columns: a declared column where
+  the catalog has an expression is a difference, the other way round is the shadow's to say,
+  and with the write forbidden it is not verified.
+- **The oracle for the shadow is 5.x's own SQL:** the databases the fixtures' scripts build, 32
+  indexes, five constraints and the objects with a convention's condition, verify clean against
+  the models declared here, and without the convention's loop nine of them differ in their
+  condition (`The_indexes_5x_built_are_the_ones_the_model_declares` and the two beside it).
 - **A descriptor holds its keys as values, not as SQL:** `PgIndexKey` (the column or expression,
   the collation and operator class where stated, the order), `PgExclusionElement`,
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
@@ -955,10 +1024,6 @@ what is still missing).
   `("GranteeId")` as the column. What they read still differs, and with it what a rename of the
   column does: the column follows, the SQL is rebuilt around it
   (`ColumnByHandIdentityTests`).
-- **What a declared expression is, only the server says,** for the same reason: the probe never
-  judges one against the catalog's columns. A declared column where the catalog has an
-  expression is a difference; an expression where the catalog has a column is not compared
-  (`No_index_of_the_5x_fixture_is_different_or_missing`, whose fixture has such an index).
 - **Whether an operator class is the default is the server's rule, repeated in the reader's
   query,** since no function of the server answers it: the class marked default for the
   column's type, a domain taken for its base type, and failing that the one whose type the
@@ -974,8 +1039,11 @@ what is still missing).
   measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
   session's setting is put aside before it with `set_config` and put back after it, in one
   batch. `The_readers_statement_is_not_compiled_by_the_server` holds it on a session that
-  would compile anything, with the statement by itself as the control. A query added to the
-  reader goes through the same method.
+  would compile anything, with the statement by itself as the control. That each of the
+  reader's two statements is wrapped is read from the session, where the setting put aside
+  stays to the end of the transaction, and not from a clock: a time limit fails on a loaded
+  runner for a reason that is not the rule. A query added to the reader goes through the same
+  method, and gets its line in that test.
 - **A storage parameter is compared by what it means,** as the legacy oracle does: 5.x wrote
   `deduplicate_items=false` where this package writes `off`. One the model does not state is a
   difference, as it is a rebuild to the planner.
@@ -989,6 +1057,18 @@ what is still missing).
   to it,** not the refusal alone: a lock timeout or a cancelled command the caller catches
   would leave its transaction answering 25P02
   (`A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable`).
+- **The caller's token is asked before a savepoint is taken and not handed to it.** A
+  cancellation that landed in that statement would fail it inside the caller's transaction
+  with nothing to go back to. Held by no test: nothing can land a cancellation inside one
+  statement.
+- **Every savepoint of the verifier's is `PgSavepoint.UndoneAsync`, and when the way back fails
+  too, what failed the work is what the caller catches.** The rollback fails where the
+  connection is gone, after a cancelled command or a session that was ended; thrown from
+  there, its exception took the place of the reason, and a caller that cancelled caught
+  something other than its cancellation. The same holds for the rollback of the transaction a
+  reading outside one is in (`PgSession.InAsync`). Each has a test that ends the session while it waits for a lock
+  (57P01): `When_the_way_back_fails_too_what_failed_the_reading_is_what_the_caller_catches`
+  and `Outside_a_transaction_too_what_failed_the_reading_is_what_the_caller_catches`.
 - **`Legacy/Internal/ComplexIndexes5xExclusionReader` reads 5.x's `CustomExclusion:Constraints`**
   into `PgExclusion`, which is then resolved by the rules of a declaration, not by 5.x's. The two
   agree on the object (a path's column, a filter's placeholders, `EX_{table}_{columns}`) and

@@ -26,7 +26,7 @@ namespace CodoMetis.EFCore.SchemaKit.Verification.Internal;
 /// </remarks>
 internal sealed class SchemaVerifier(IServiceProvider services)
 {
-    public async Task<SchemaVerificationReport> VerifyAsync(CancellationToken cancellationToken)
+    public async Task<SchemaVerificationReport> VerifyAsync(SchemaVerificationOptions options, CancellationToken cancellationToken)
     {
         var model = services.GetRequiredService<IDesignTimeModel>().Model.GetRelationalModel();
         var objects = new DeclaredObjects(services);
@@ -62,7 +62,13 @@ internal sealed class SchemaVerifier(IServiceProvider services)
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                var context = new CatalogProbeContext(connection.DbConnection, connection.CurrentTransaction?.GetDbTransaction());
+                var context = new CatalogProbeContext(
+                    connection.DbConnection,
+                    connection.CurrentTransaction?.GetDbTransaction(),
+                    mayWrite: !options.ReadOnly,
+                    // On first use: the dialect reads the design-time model, and a probe that
+                    // writes no statement needs none.
+                    services.GetRequiredService<ISchemaDialect>);
                 foreach (var group in probed)
                 {
                     var items = group.ToList();

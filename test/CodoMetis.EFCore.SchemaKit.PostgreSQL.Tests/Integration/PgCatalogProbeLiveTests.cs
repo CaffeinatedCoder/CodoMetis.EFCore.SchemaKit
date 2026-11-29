@@ -111,10 +111,10 @@ public static class VerifiedModels
 [DoNotParallelize]
 public sealed class PgCatalogProbeLiveTests
 {
-    private static SchemaVerificationReport Verify<TModel>(LiveDatabase database) where TModel : ITestModel
+    private static SchemaVerificationReport Verify<TModel>(LiveDatabase database, bool readOnly = false) where TModel : ITestModel
     {
         using var context = Contexts.Of<TModel>(database.ConnectionString);
-        return context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+        return context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = readOnly }).GetAwaiter().GetResult();
     }
 
     private static LiveDatabase Created<TModel>() where TModel : ITestModel
@@ -376,33 +376,57 @@ public sealed class PgCatalogProbeLiveTests
     /// <summary>
     /// What a declared expression is, only the server says. SQL written by hand that is one
     /// column in parentheses is a column in the catalog, so a column where an expression is
-    /// declared is no difference by itself: the expression is not compared, and the object is
-    /// not verified. Never present, and never different for that alone.
+    /// declared is no difference by itself: the shadow decides. With the write forbidden
+    /// nobody can say, and the object is not verified: never present, and never different for
+    /// that alone.
     /// </summary>
     [TestMethod]
-    public void A_column_where_an_expression_is_declared_is_not_taken_for_a_difference()
+    public void A_column_where_an_expression_is_declared_is_the_servers_to_judge()
     {
         using var byHand = Created<VerifiedModels.AColumnByHand>();
-        var same = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<VerifiedModels.AColumnByHand>(byHand).Objects.Single().Finding);
+        Assert.IsTrue(Verify<VerifiedModels.AColumnByHand>(byHand).IsClean);
+        var same = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<VerifiedModels.AColumnByHand>(byHand, readOnly: true).Objects.Single().Finding);
         StringAssert.Contains(same.Reason, "its expression was not compared");
 
         using var database = Created<IndexModels.WithByNote>();
         database.Execute("""DROP INDEX ix_role_grant_note; CREATE INDEX ix_role_grant_note ON role_grants ("Note", "RevokedOn" DESC NULLS LAST)""");
-        var other = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<IndexModels.WithByNote>(database).Objects.Single().Finding);
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<IndexModels.WithByNote>(database).Objects.Single().Finding);
+        Assert.AreEqual("""keys is Note, RevokedOn DESC NULLS LAST, declared (lower("Note")) text_ops, RevokedOn DESC NULLS LAST""", different.Facets.Single().ToString());
+
+        var other = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<IndexModels.WithByNote>(database, readOnly: true).Objects.Single().Finding);
         StringAssert.Contains(other.Reason, "the expression of its key 1 was not compared");
+    }
+
+    /// <summary>
+    /// SQL written by hand that is one column in parentheses is a column in the catalog, which is
+    /// how 5.x's indexes on such SQL are held. The declaration cannot know; the server does.
+    /// </summary>
+    [TestMethod]
+    public void SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has()
+    {
+        using var database = Created<VerifiedModels.AColumnByHand>();
+        Assert.IsTrue(Verify<VerifiedModels.AColumnByHand>(database).IsClean);
+
+        database.Execute("""DROP INDEX ix_by_hand; CREATE INDEX ix_by_hand ON role_grants ("RoleId")""");
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.AColumnByHand>(database).Objects.Single().Finding);
+        Assert.AreEqual("keys is RoleId, declared GranteeId", different.Facets.Single().ToString());
     }
 
     /// <summary>
     /// The oracle for that rule is a database 5.x built: its script holds an index on SQL that is
     /// one column in parentheses (<c>ux_account_kind_title</c>), which the catalog has as a
     /// column. Of the 32 indexes the model declared here says, none is different and none is
-    /// missing, in the database 5.x's script builds and in the one EnsureCreated() builds:
-    /// each is present, or not verified for an expression or a condition.
+    /// missing, in the database 5.x's script builds and in the one EnsureCreated() builds,
+    /// with the write forbidden too: each is present, or then not verified for an expression
+    /// or a condition.
     /// </summary>
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void No_index_of_the_5x_fixture_is_different_or_missing(bool builtBy5x)
+    [DataRow(true, false)]
+    [DataRow(false, false)]
+    [DataRow(true, true)]
+    public void No_index_of_the_5x_fixture_is_different_or_missing(bool builtBy5x, bool readOnly)
     {
         using var database = new LiveDatabase();
         using var context = LegacyFixture.Context<MovedIndexes.Declared>(database.ConnectionString);
@@ -416,12 +440,13 @@ public sealed class PgCatalogProbeLiveTests
             context.Database.EnsureCreated();
         }
 
-        var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+        var report = context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = readOnly }).GetAwaiter().GetResult();
 
         Assert.AreEqual(32, report.Objects.Count);
         var wrong = report.Objects.Where(o => o.Finding is CatalogFinding.Different or CatalogFinding.Missing).ToList();
         Assert.AreEqual(0, wrong.Count, string.Join("\n", wrong));
         Assert.IsTrue(report.Objects.Any(o => o.Finding is CatalogFinding.Present), "None is present: nothing was compared.");
+        Assert.AreEqual(readOnly, report.Objects.Any(o => o.Finding is CatalogFinding.Unverifiable), "Without the write some are not verified, and with it none.");
         Assert.IsTrue(report.Objects.Where(o => o.Finding is CatalogFinding.Unverifiable).All(o => ((CatalogFinding.Unverifiable)o.Finding).Reason.Contains("was not compared")));
     }
 
@@ -494,31 +519,42 @@ public sealed class PgCatalogProbeLiveTests
     // ── What is text in the catalog ──
 
     /// <summary>
-    /// An expression and a condition are not compared (#255). Everything else of these objects
+    /// An expression and a condition are compared through a shadow, which is a write
+    /// (<c>PgShadowLiveTests</c>). Where the options forbid it, everything else of these objects
     /// agrees, and they are not reported as present: a condition altered by hand would pass.
     /// </summary>
     [TestMethod]
-    public void An_object_with_an_expression_or_a_condition_is_unverifiable_and_never_present()
+    public void Where_the_write_is_forbidden_an_object_with_an_expression_or_a_condition_is_unverifiable_and_never_present()
     {
         using var database = Created<IndexModels.WithBoth>();
 
-        var report = Verify<IndexModels.WithBoth>(database);
+        var report = Verify<IndexModels.WithBoth>(database, readOnly: true);
 
         var active = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ActiveName).Finding);
         StringAssert.Contains(active.Reason, "its condition was not compared");
+        StringAssert.Contains(active.Reason, "the options forbid (ReadOnly)");
         var byNote = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, IndexModels.ByNoteName).Finding);
         StringAssert.Contains(byNote.Reason, "the expression of its key 1 was not compared");
         Assert.IsFalse(report.IsClean);
     }
 
     [TestMethod]
-    public void A_constraint_with_a_condition_is_unverifiable_and_never_present()
+    public void Where_the_write_is_forbidden_a_constraint_with_a_condition_is_unverifiable_and_never_present()
     {
         using var database = Created<Models.Scheduling>();
 
-        var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<Models.Scheduling>(database).Objects.Single().Finding);
+        var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<Models.Scheduling>(database, readOnly: true).Objects.Single().Finding);
 
         StringAssert.Contains(finding.Reason, "its condition was not compared");
+    }
+
+    /// <summary>What has no expression and no condition is read from the catalog's columns alone, and is as clean with the write forbidden as without.</summary>
+    [TestMethod]
+    public void Where_the_write_is_forbidden_an_object_without_text_is_present()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database, readOnly: true).IsClean);
     }
 
     /// <summary>Whether there is a condition at all is a column of the catalog: one that is gone is a difference, with the declared one named.</summary>
@@ -672,8 +708,9 @@ public sealed class PgCatalogProbeLiveTests
     /// a query, and the compilation takes two hundred times what the query does. So the reader
     /// turns it off for its own statement alone. Held on a session that would compile anything
     /// (<c>jit_above_cost = 0</c>): the statement by itself is compiled, which is the control,
-    /// and through the reader it is not; and the session's setting is what it was, inside a
-    /// transaction of the caller's too.
+    /// and wrapped as the reader wraps it, it is not. That the reader's two statements are
+    /// wrapped is read from the session and not from a clock; and the session's setting is
+    /// what it was, inside a transaction of the caller's too.
     /// </summary>
     [TestMethod]
     public void The_readers_statement_is_not_compiled_by_the_server()
@@ -709,21 +746,42 @@ public sealed class PgCatalogProbeLiveTests
         Assert.IsFalse(throughTheReader.Contains("JIT:", StringComparison.Ordinal), throughTheReader);
         CollectionAssert.AreEqual(new[] { "on" }, connection.Column("SHOW jit"));
 
-        // The reader itself, timed: compiled, one call is some hundred milliseconds on any machine.
+        // Both of the reader's statements go through it. Each puts the session's setting aside
+        // under a name nothing else writes, and the name keeps its value to the end of the
+        // transaction: that it is there says the statement was wrapped, on any machine and
+        // under any load, where a stopwatch would say it of a quiet one alone.
         (string?, string, string)[] asked = [(null, "role_grants", VerifiedModels.Unique)];
-        PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
-        var fastest = Enumerable.Range(0, 3).Min(_ =>
-        {
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
-            return watch.ElapsedMilliseconds;
-        });
-        Assert.IsTrue(fastest < 250, $"The fastest of three readings took {fastest} ms: the statement is compiled.");
+        (string?, string)[] tables = [(null, "role_grants")];
 
-        using var transaction = connection.BeginTransaction();
-        PgCatalog.ReadAsync(connection, transaction, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
-        using (var show = new NpgsqlCommand("SHOW jit", connection, transaction))
+        string PutAside(NpgsqlTransaction inside)
+        {
+            using var show = new NpgsqlCommand("SELECT coalesce(current_setting('schemakit.jit', true), '')", connection, inside);
+            return (string)show.ExecuteScalar()!;
+        }
+
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.AreEqual("", PutAside(transaction));
+            PgCatalog.ReadAsync(connection, transaction, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.AreEqual("on", PutAside(transaction));
+
+            using var show = new NpgsqlCommand("SHOW jit", connection, transaction);
             Assert.AreEqual("on", show.ExecuteScalar());
+        }
+
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.AreEqual("", PutAside(transaction));
+            PgCatalog.ShadowTablesAsync(connection, transaction, tables, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.AreEqual("on", PutAside(transaction));
+
+            using var show = new NpgsqlCommand("SHOW jit", connection, transaction);
+            Assert.AreEqual("on", show.ExecuteScalar());
+        }
+
+        // And outside a transaction the session's setting is what it was.
+        PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+        CollectionAssert.AreEqual(new[] { "on" }, connection.Column("SHOW jit"));
     }
 
     // ── A model no migration can be made of ──
@@ -783,6 +841,33 @@ public sealed class PgCatalogProbeLiveTests
         Assert.AreEqual("3B001", gone.SqlState);
     }
 
+    /// <summary>
+    /// When the way back to the savepoint fails too, what failed the reading is what the caller
+    /// catches. Here the read waits behind a migration that holds the table, and its session is
+    /// ended while it waits (57P01): the connection is gone, and the rollback to the savepoint
+    /// fails on it. The caller hears the reason, and not what the rollback says of a connection
+    /// that is closed. A command the caller cancelled and whose connection broke over it is the
+    /// same case: the caller catches its cancellation.
+    /// </summary>
+    [TestMethod]
+    public void When_the_way_back_fails_too_what_failed_the_reading_is_what_the_caller_catches()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var context = Contexts.Of<IndexModels.WithActive>(database.ConnectionString);
+        using var transaction = context.Database.BeginTransaction();
+        var session = context.Database.SqlQueryRaw<int>("""SELECT pg_backend_pid() AS "Value" """).AsEnumerable().Single();
+
+        using var migration = database.Open();
+        using var held = migration.BeginTransaction();
+        using (var take = new NpgsqlCommand("LOCK TABLE role_grants IN ACCESS EXCLUSIVE MODE", migration, held)) take.ExecuteNonQuery();
+
+        var reading = Task.Run(() => context.Database.VerifySchemaKitAsync());
+        Backend.EndWhenItWaits(database, session);
+
+        var failure = Assert.ThrowsExactly<PostgresException>(() => reading.GetAwaiter().GetResult());
+        Assert.AreEqual("57P01", failure.SqlState);
+    }
+
     // ── A role that may not read the catalog ──
 
     /// <summary>
@@ -791,7 +876,9 @@ public sealed class PgCatalogProbeLiveTests
     /// caller's work goes on.
     /// </summary>
     [TestMethod]
-    public void A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object(bool known)
     {
         using var database = Created<VerifiedModels.Plain>();
         var role = $"sk_verify_{Guid.NewGuid():N}";
@@ -801,7 +888,10 @@ public sealed class PgCatalogProbeLiveTests
             using var context = Contexts.Of<VerifiedModels.Plain>(database.ConnectionString);
             context.Database.OpenConnection();
             ((NpgsqlConnection)context.Database.GetDbConnection()).Execute($"SET ROLE {role}");
-            using var transaction = context.Database.BeginTransaction();
+
+            // A transaction EF Core began, or one it holds no object for: the savepoint is taken in both.
+            using var transaction = known ? context.Database.BeginTransaction() : null;
+            if (!known) context.Database.ExecuteSqlRaw("BEGIN");
             context.Database.ExecuteSqlRaw("""INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (7, 7, '[2026-01-01,2026-01-02)')""");
 
             var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
@@ -816,7 +906,8 @@ public sealed class PgCatalogProbeLiveTests
 
             Assert.IsFalse(report.IsClean);
             Assert.AreEqual(1, context.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM role_grants WHERE "GranteeId" = 7""").AsEnumerable().Single());
-            transaction.Rollback();
+            if (known) transaction!.Rollback();
+            else context.Database.ExecuteSqlRaw("ROLLBACK");
         }
         finally
         {
@@ -843,5 +934,27 @@ public sealed class PgCatalogProbeLiveTests
         {
             database.Execute($"DROP ROLE {role}");
         }
+    }
+}
+
+/// <summary>Ends a session of the server's from outside, as an administrator or a failover does.</summary>
+internal static class Backend
+{
+    /// <summary>
+    /// Waits until the session waits for a lock, and ends it there: its statement fails with
+    /// 57P01 and its connection is closed by the server.
+    /// </summary>
+    public static void EndWhenItWaits(LiveDatabase database, int session)
+    {
+        using var connection = database.Open();
+
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (connection.Column($"SELECT 'waits' FROM pg_stat_activity WHERE pid = {session} AND wait_event_type = 'Lock'").Count == 0)
+        {
+            if (DateTime.UtcNow > until) Assert.Fail("The session did not come to wait for the lock.");
+            Thread.Sleep(20);
+        }
+
+        connection.Execute($"SELECT pg_terminate_backend({session})");
     }
 }

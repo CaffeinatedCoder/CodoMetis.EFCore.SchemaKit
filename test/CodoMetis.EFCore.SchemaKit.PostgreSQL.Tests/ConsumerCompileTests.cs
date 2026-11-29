@@ -116,6 +116,9 @@ public sealed class ConsumerCompileTests
                 SchemaVerificationReport report = await context.Database.VerifySchemaKitAsync(cancellationToken);
                 if (report.IsClean) return "clean";
 
+                // A health check that must not write: what reading alone cannot say is unverifiable.
+                var readOnly = await context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true }, cancellationToken);
+
                 var lines = new List<string>();
                 foreach (VerifiedObject verified in report.NotPresent)
                 {
@@ -128,7 +131,7 @@ public sealed class ConsumerCompileTests
                     });
                 }
 
-                return string.Join("\n", lines) + report;
+                return string.Join("\n", lines) + report + readOnly;
             }
         }
         """;

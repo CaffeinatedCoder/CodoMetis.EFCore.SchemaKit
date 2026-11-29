@@ -31,6 +31,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.CatalogFinding+Present",
         "CodoMetis.EFCore.SchemaKit.CatalogFinding+Unverifiable",
         "CodoMetis.EFCore.SchemaKit.SchemaKitDatabaseFacadeExtensions",
+        "CodoMetis.EFCore.SchemaKit.SchemaVerificationOptions",
         "CodoMetis.EFCore.SchemaKit.SchemaVerificationReport",
         "CodoMetis.EFCore.SchemaKit.VerifiedObject",
     ];
@@ -292,7 +293,7 @@ public sealed class PublicSurfaceTests
 
         CollectionAssert.AreEqual(Array.Empty<string>(), offenders, "Marked, or showing a marked type: " + string.Join(", ", offenders));
         CollectionAssert.AreEqual(
-            new[] { "VerifySchemaKitAsync" },
+            new[] { "VerifySchemaKitAsync", "VerifySchemaKitAsync" },
             typeof(SchemaKitDatabaseFacadeExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(m => m.Name).ToList());
     }
 
