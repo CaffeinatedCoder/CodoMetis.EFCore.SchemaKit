@@ -983,6 +983,15 @@ what is still missing).
   an index for every type the package knows under every class the server takes for it, and
   holds the reader's answer to whether `pg_get_indexdef` writes the class. One clause is held
   by no test: that only an implicit cast counts. No type PostgreSQL brings can show it.
+- **The reader's statement runs with the server's JIT compilation off, for it alone**
+  (`PgCatalog.WithoutJit`). The planner prices the query, a row for each object with a handful
+  of sub-queries for each key, far above `jit_above_cost`, and a server as it is installed then
+  compiles some 260 functions for a query of three milliseconds: 0.7 seconds for every call,
+  measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
+  session's setting is put aside before it with `set_config` and put back after it, in one
+  batch. `The_readers_statement_is_not_compiled_by_the_server` holds it on a session that
+  would compile anything, with the statement by itself as the control. A query added to the
+  reader goes through the same method.
 - **A storage parameter is compared by what it means,** as the legacy oracle does: 5.x wrote
   `deduplicate_items=false` where this package writes `off`. One the model does not state is a
   difference, as it is a rebuild to the planner.
