@@ -534,7 +534,9 @@ public sealed class ReleaseWiringConventionTests
             var name = packed.Groups["folder"].Value;
             var (result, handed) = Smoke(folder, name, "exit 0");
 
-            Assert.AreEqual(0, result.ExitCode, result.ToString());
+            Assert.AreEqual(
+                0, result.ExitCode,
+                $"The step '{SmokeStep}' fails on {name}/, the folder `dotnet {packed.Value.Trim()}` packs into, with a smoke test that passes:\n{result}");
             Assert.AreEqual(1, handed.Count, $"The step '{SmokeStep}' ran the smoke test {handed.Count} times:\n{result}");
             Assert.AreEqual(
                 Resolved(Path.Combine(folder, name)), handed[0].Folder,
