@@ -4,10 +4,12 @@ For a project on `EFCore.ComplexIndexes` 5.x and EF Core 10 that moves to EF Cor
 a new package with a new API: nothing of 5.x is kept as `[Obsolete]`, so the compiler names every
 call that has to change, and this page says what each one becomes.
 
-**This covers `11.0.0-preview.2`.** That preview declares exclusion constraints and indexes on
+**This covers `11.0.0-preview.3`.** That preview declares exclusion constraints and indexes on
 PostgreSQL. A project can move when its 5.x model declares those and no temporal constraints, and
 runs on PostgreSQL. A project with temporal constraints, or on SQL Server or SQLite, keeps 5.x for
-now: SchemaKit refuses its snapshot ([below](#what-cannot-move-yet)). Each later preview fills in
+now: SchemaKit refuses its snapshot ([below](#what-cannot-move-yet)). From this preview the
+[migrations 5.x scaffolded](#migrations-5x-scaffolded) apply to a new database, and you can
+[check the database after the move](#check-the-database-after-the-move). Each later preview fills in
 the entries of what it adds ([#73](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/73)).
 
 A preview's snapshot carries no promise yet: the stored form of a declaration may change in a later
@@ -31,7 +33,7 @@ Remove the 5.x package references and add SchemaKit's PostgreSQL package. It bri
 
 | Remove | Add |
 |---|---|
-| `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.PostgreSQL` | `CodoMetis.EFCore.SchemaKit.PostgreSQL` `11.0.0-preview.2` |
+| `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.PostgreSQL` | `CodoMetis.EFCore.SchemaKit.PostgreSQL` `11.0.0-preview.3` |
 
 5.x put a `DesignTimeServicesReference` for its own differ into your assembly through a `.targets`
 file. SchemaKit has none: EF Core hands the context's own services to design time. When the
@@ -577,7 +579,7 @@ check needs on the server.
 
 ## What cannot move yet
 
-A model snapshot that holds a 5.x annotation nothing in `preview.2` reads is refused at the first
+A model snapshot that holds a 5.x annotation nothing in `preview.3` reads is refused at the first
 diff, whatever the model declares
 ([#93](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/93)). Passed over, its
 objects would be created a second time, or never dropped. Such a project stays on 5.x until the

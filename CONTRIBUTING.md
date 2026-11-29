@@ -1,6 +1,6 @@
 # Contributing
 
-SchemaKit is in preview: `11.0.0-preview.1` is published, and the PostgreSQL package has indexes
+SchemaKit is in preview: previews of `11.0.0` are published, and the PostgreSQL package has indexes
 and exclusion constraints. The most useful contributions are a bug report with the model you
 declared and the migration you got, and a review of
 [design/schemakit-api.md](design/schemakit-api.md) and
