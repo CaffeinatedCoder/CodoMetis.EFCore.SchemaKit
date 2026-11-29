@@ -1014,6 +1014,10 @@ what is still missing).
   (`A_transaction_a_shadow_was_made_in_cannot_be_prepared`). Both tests are records: they
   fail when the server stops refusing, and the sentence goes then. `ReadOnly` is the way
   round both.
+- **A shadow costs a transaction id, and a reading alone none**
+  (`A_shadow_takes_a_transaction_id_and_a_reading_alone_takes_none`); what it wrote and rolled
+  back is dead rows in the catalog's own tables, counted in spike G. So the README says to run
+  the check at a start or after a deploy, and to pass `ReadOnly` to one that runs often.
 - **What a declared expression is, only the server says.** SQL written by hand that is one
   column in parentheses is a column in the catalog, which is how 5.x's indexes on such SQL are
   held (`SQL_by_hand_that_is_one_column_is_the_column_the_catalog_has`,

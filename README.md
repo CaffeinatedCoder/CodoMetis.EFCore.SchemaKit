@@ -357,7 +357,7 @@ public static class SchemaCheck
 }
 ```
 
-Call it when your application starts, in a health check, or in a pipeline step after
+Call it when your application starts, or in a pipeline step after
 `dotnet ef database update`. A line of the report reads like this:
 
 ```text
@@ -386,9 +386,26 @@ Good to know:
 - **An expression or a condition is compared on a temporary table.** PostgreSQL keeps both in its
   own wording: `"Tag" <> 'blocked'` is stored as `(("Tag")::text <> 'blocked'::text)`. To compare
   them, the check creates your index or constraint on a temporary table that has your table's
-  columns, reads it back, and rolls everything back. It takes no lock on your table and leaves
-  nothing behind. It needs a server that accepts writes, and the `TEMP` privilege on the
-  database, which every role has unless someone revoked it.
+  columns, reads it back, and rolls everything back. It takes no lock on your table and needs
+  no privilege on it. No table and no savepoint is left behind. It needs a server that accepts
+  writes, and the `TEMP` privilege on the database, which every role has unless someone
+  revoked it.
+- **Inside a transaction of yours, your work stays.** The check undoes what it did to a
+  savepoint, and your transaction goes on. That also holds in a `TransactionScope`, and in a
+  transaction you began on the connection itself.
+- **Run it at a start or after a deploy, not every few seconds.** A check that creates a
+  temporary table uses a transaction ID, and its rollback leaves dead rows in PostgreSQL's
+  catalog for autovacuum to remove. For a health check that runs often, pass `ReadOnly`.
+- **In a transaction you prepare for a two-phase commit, pass `ReadOnly`.** PostgreSQL does not
+  prepare a transaction that created a temporary table, even after the rollback to a
+  savepoint. `PREPARE TRANSACTION` fails (0A000), and your transaction is rolled back.
+- **If your application sets `temp_buffers`, set it before the check, or pass `ReadOnly`.**
+  After the check created a hash, GIN, SP-GiST or BRIN index on the temporary table, the
+  connection rejects `SET temp_buffers` (22023). On PostgreSQL 16 that also holds after a GiST
+  index and an exclusion constraint. A connection that goes back to the pool keeps this.
+- **The check waits while another session holds an exclusive lock on your table,** as a
+  migration that alters the table does. PostgreSQL reads the table to write out an index's
+  keys and its condition.
 - **To write nothing, pass the option.** With
   `VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true })` the check only reads.
   An index or constraint with an expression or a condition is then `Unverifiable`. Everything

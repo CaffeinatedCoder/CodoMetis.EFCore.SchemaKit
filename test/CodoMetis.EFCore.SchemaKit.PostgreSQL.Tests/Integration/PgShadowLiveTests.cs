@@ -690,6 +690,30 @@ public sealed class PgShadowLiveTests
     }
 
     /// <summary>
+    /// A shadow costs a transaction id, which a reading alone does not: the caller's transaction
+    /// has none before the check and none after one that only reads, and has one after a shadow
+    /// was made in it. An id that was taken is taken for good, and what was written under it and
+    /// rolled back is dead rows in the catalog's own tables (counted in spike G). That is why
+    /// the README says to run the check at a start and not every few seconds.
+    /// </summary>
+    [TestMethod]
+    public void A_shadow_takes_a_transaction_id_and_a_reading_alone_takes_none()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var context = Contexts.Of<IndexModels.WithActive>(database.ConnectionString);
+        using var transaction = context.Database.BeginTransaction();
+
+        bool HasAnId() => context.Database.SqlQueryRaw<bool>("""SELECT pg_current_xact_id_if_assigned() IS NOT NULL AS "Value" """).AsEnumerable().Single();
+
+        Assert.IsFalse(HasAnId());
+        context.Database.VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true }).GetAwaiter().GetResult();
+        Assert.IsFalse(HasAnId());
+
+        Assert.IsTrue(context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().IsClean);
+        Assert.IsTrue(HasAnId());
+    }
+
+    /// <summary>
     /// A record of the second thing PostgreSQL keeps: a transaction a shadow was made in cannot
     /// be prepared for a two-phase commit (0A000), although the shadow was undone to a
     /// savepoint, and the refusal ends the transaction. With the write forbidden the
