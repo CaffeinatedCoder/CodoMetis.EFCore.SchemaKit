@@ -194,12 +194,13 @@ internal static class PgCatalog
     public static async Task<IReadOnlyList<string?>> ShadowTablesAsync(
         DbConnection connection, DbTransaction? transaction, IReadOnlyList<(string? Schema, string Table)> tables, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(ShadowQuery, (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
+        await using var command = new NpgsqlCommand(WithoutJit(ShadowQuery), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
         command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. tables.Select(t => t.Schema)]));
         command.Parameters.Add(new NpgsqlParameter<string[]>("tables", [.. tables.Select(t => t.Table)]));
 
         List<string?> statements = [];
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             statements.Add(reader.IsDBNull(0) ? null : reader.GetString(0));
 
