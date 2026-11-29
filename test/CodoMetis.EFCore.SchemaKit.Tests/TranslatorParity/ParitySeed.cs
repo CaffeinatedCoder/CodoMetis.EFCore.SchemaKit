@@ -19,6 +19,7 @@ internal static class ParitySeed
             NBool = true, NChr = 'A', NGuid = Guid.Empty, NDate = Day,
             Doc = new ParityDoc { Str = "{it's}", Int = 5, Long = 5, Short = 5, Dec = 5.5m, Dbl = 5.5, Bool = true, Chr = 'A', Date = Day, NStr = "a", NInt = 5, NBool = true },
             Email = new ParityEmail { Value = "{it's}" },
+            Place = new ParityPlace { City = "{it's}" },
         };
 
         yield return new ParityRow
@@ -36,6 +37,7 @@ internal static class ParitySeed
             NStr = "a-b", NInt = 6, NLong = 4, NDec = 4.5m, NBool = false, NChr = 'B', NDate = Day.AddDays(1),
             Doc = new ParityDoc { Str = "x", Int = 6, Long = 4, Short = 6, Dec = 4.5m, Dbl = 6, Bool = false, Chr = 'B', Date = Day.AddDays(-1), NStr = "a-b", NInt = 4, NBool = false },
             Email = new ParityEmail { Value = "B" },
+            Place = new ParityPlace { City = " a\t" },
         };
 
         yield return new ParityRow

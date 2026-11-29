@@ -341,8 +341,10 @@ internal static class LambdaTranslator
             // A boolean column, or a bool? column's Value, stands on its own.
             // A boolean stored as something else (a 'Y', a 1) is no condition by itself: it is
             // compared with what true is stored as, or false for a negation.
+            // Without a value to compare with there is no condition: "Active" = and nothing behind
+            // it was stored, and scaffolded, for a boolean member of a value object (#271).
             case MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag:
-                return $"{{{flag}}} = {root.Facts.Literal(flag, !negated)}";
+                return $"{{{flag}}} = {root.Facts.Literal(flag, !negated) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
 
             case MemberExpression member when member.Type == typeof(bool) && DependsOnParameter(member, root):
                 return root.Spelling.Condition(Visit(member, root), negated);
@@ -421,7 +423,7 @@ internal static class LambdaTranslator
             if (ordered && !root.Facts.KeepsOrder(path))
                 throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, path));
 
-            var literal = root.Facts.Literal(path, value) ?? ValueWithoutTheModel(side, value, root);
+            var literal = root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
             if (literal is not null)
             {
                 var column = "{" + path + "}";
@@ -454,8 +456,20 @@ internal static class LambdaTranslator
     /// <summary>What stands for a value in the translation at the call, where only the model can write it. It is no SQL and is never stored.</summary>
     internal const string BoundLater = "<bound when the model is finalized>";
 
-    private static string? ValueWithoutTheModel(System.Linq.Expressions.Expression side, object value, Scope root)
-        => !root.Facts.OfTheModel && (IsEnum(Unconverted(side).Type) || !root.Spelling.LiteralTypes.Contains(value.GetType())) ? BoundLater : null;
+    // The mark at the call is a promise, and for a member that is its property's whole column
+    // (x.Grade.Value, where the converter stores exactly Value) the model did not keep it: the
+    // value is the member's and not the property's, the mapping was never asked, and the enum was
+    // refused when the model was finalized in the words of the call (#262). There the model writes
+    // the value as the column stores it. A value the translator has a literal of its own for stays
+    // the translator's to write, as it was: the mapping writes a decimal 5 as 5.0, and a condition
+    // that is stored must not move (#272 decides).
+    private static string? ValueOfTheModelAlone(System.Linq.Expressions.Expression side, string path, object value, Scope root)
+    {
+        if (!IsEnum(Unconverted(side).Type) && root.Spelling.LiteralTypes.Contains(value.GetType()))
+            return null;
+
+        return root.Facts.OfTheModel ? root.Facts.StoredLiteral(path, value) : BoundLater;
+    }
 
     private static bool IsConvertedChar(System.Linq.Expressions.Expression node)
         => Converted(node) is { } operand
@@ -645,13 +659,7 @@ internal static class LambdaTranslator
 
         // The path of a member chain, without the refusal of a member of a scalar: that is the
         // dispatch's to give, with its own message.
-        private static string PathIfMapped(MemberExpression member)
-        {
-            var segments = new Stack<string>();
-            for (System.Linq.Expressions.Expression? current = member; current is MemberExpression m; current = m.Expression)
-                segments.Push(m.Member.Name);
-            return string.Join(".", segments);
-        }
+        private static string PathIfMapped(MemberExpression member) => PathTo(member, out _);
 
         // SQL written by hand is not looked into: its type is all that says whether it can be null.
         protected override System.Linq.Expressions.Expression VisitMethodCall(MethodCallExpression node)
@@ -758,16 +766,7 @@ internal static class LambdaTranslator
 
     private static bool TryGetPath(MemberExpression member, Scope root, out string path)
     {
-        var segments = new Stack<string>();
-
-        System.Linq.Expressions.Expression? current = member;
-        while (current is MemberExpression m)
-        {
-            segments.Push(m.Member.Name);
-            current = m.Expression;
-        }
-
-        path = string.Join(".", segments);
+        path = PathTo(member, out var current);
         if (!ReferenceEquals(current, root.Parameter))
             return false;
 
@@ -780,6 +779,31 @@ internal static class LambdaTranslator
 
         return true;
     }
+
+    // The names of a member chain, from what it starts at. Value of a Nullable<T> is C#'s way to
+    // the value and no property of the model (NullableMembers: it is the column itself), so it is
+    // no segment. Left in, x.Nick.Value.Value over a Tag? Nick was the path Nick.Value.Value,
+    // which nothing resolves, where the converter stores exactly Tag.Value (#261); and
+    // x.Spot.Value.City over a Spot? mapped as a complex property was refused, or, where the
+    // struct has a member of its own that is named Value, was that member's City (#270).
+    private static string PathTo(MemberExpression member, out System.Linq.Expressions.Expression? start)
+    {
+        var segments = new Stack<string>();
+
+        System.Linq.Expressions.Expression? current = member;
+        while (current is MemberExpression m)
+        {
+            if (!IsValueOfNullable(m))
+                segments.Push(m.Member.Name);
+            current = m.Expression;
+        }
+
+        start = current;
+        return string.Join(".", segments);
+    }
+
+    private static bool IsValueOfNullable(MemberExpression member)
+        => member.Member.Name == nameof(Nullable<int>.Value) && Nullable.GetUnderlyingType(member.Member.DeclaringType!) is not null;
 
     private static bool IsScalar(Type type)
     {

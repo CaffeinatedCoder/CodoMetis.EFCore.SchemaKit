@@ -77,6 +77,56 @@ public sealed class Report
     public string Title { get; set; } = "";
 }
 
+/// <summary>A value object that is a struct, so that a property of it can be a <c>Nullable&lt;T&gt;</c>.</summary>
+public readonly record struct Handle(string Value)
+{
+    /// <summary>A second string of the value object, which no converter here stores.</summary>
+    public string Initial => Value[..1];
+}
+
+public struct Depot
+{
+    public string City { get; set; }
+}
+
+public struct Slot
+{
+    public string Code { get; set; }
+}
+
+/// <summary>A struct with a member of its own that is named as <c>Nullable&lt;T&gt;</c> names its value.</summary>
+public struct Crate
+{
+    public Slot Value { get; set; }
+    public string Code { get; set; }
+}
+
+public readonly record struct Stamp(string Text);
+
+/// <summary>
+/// A value object with a member of its own that is named <c>Value</c>, and beside it a second
+/// member of the name the first one has inside: <c>d.Value.Text</c> and <c>d.Text</c> are two strings.
+/// </summary>
+public readonly record struct Dial(Stamp Value, string Text);
+
+/// <summary>Structs that can be null: a lambda reads each through <c>Nullable&lt;T&gt;.Value</c>, which no model has.</summary>
+public sealed class Parcel
+{
+    public int Id { get; set; }
+
+    /// <summary>Behind a converter over the struct, <c>h => h.Value</c>.</summary>
+    public Handle? Nick { get; set; }
+
+    /// <summary>Behind a converter written on the property, which takes the <c>Handle?</c>: <c>h => h.Value.Value</c>.</summary>
+    public Handle? Alias { get; set; }
+
+    public Depot? Depot { get; set; }
+    public Crate? Crate { get; set; }
+
+    /// <summary>Behind a converter that stores a member of its member <c>Value</c>, which is no <c>Nullable&lt;T&gt;</c>'s.</summary>
+    public Dial Dial { get; set; }
+}
+
 public sealed class ResolverContext(DbContextOptions<ResolverContext> options) : DbContext(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -99,6 +149,14 @@ public sealed class ResolverContext(DbContextOptions<ResolverContext> options) :
             subscriber.ComplexProperty(x => x.Backup, backup => backup.Property(x => x.Email).HasConversion(GeneratedConverter.Instance));
         });
         modelBuilder.Entity<Report>().HasNoKey().ToView("reports");
+        modelBuilder.Entity<Parcel>(parcel =>
+        {
+            parcel.Property(x => x.Nick).HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<Handle, string>(h => h.Value, v => new Handle(v)));
+            parcel.Property(x => x.Alias).HasConversion(h => h!.Value.Value, v => new Handle(v));
+            parcel.ComplexProperty(x => x.Depot);
+            parcel.ComplexProperty(x => x.Crate).ComplexProperty<Slot>(nameof(Crate.Value));
+            parcel.Property(x => x.Dial).HasConversion(d => d.Value.Text, v => new Dial(new Stamp(v), ""));
+        });
     }
 }
 
@@ -298,6 +356,114 @@ public sealed class SchemaResolverTests
         }
 
         StringAssert.Contains(Refused(() => sides.Model.Column("Email.Value.Length")), "goes past the property 'Email' to 'Value'");
+    }
+
+    /// <summary>
+    /// A struct that can be null. Its converter stores a member whether it is written over the
+    /// struct, <c>h => h.Value</c>, or on the property, where it takes the <c>Nullable&lt;T&gt;</c>
+    /// and reads the member through that: <c>h => h.Value.Value</c>. The second was refused as a
+    /// converter that names no member, with the advice to write the first form, which a property
+    /// that can be null has no lambda for (issue 261). A complex property that can be null is
+    /// walked like any other. The snapshot has neither the struct nor the converter, and answers
+    /// alike.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_path_below_a_struct_that_can_be_null_resolves_on_the_model_and_on_its_snapshot(Provider provider)
+    {
+        using var sides = Resolve(provider, typeof(Parcel));
+        (string Path, string Column)[] paths =
+        [
+            ("Nick", "Nick"),
+            ("Nick.Value", "Nick"),
+            ("Alias", "Alias"),
+            ("Alias.Value", "Alias"),
+            ("Depot.City", "Depot_City"),
+            ("Crate.Code", "Crate_Code"),
+            ("Crate.Value.Code", "Crate_Value_Code"),
+        ];
+
+        foreach (var (path, column) in paths)
+        {
+            foreach (var (side, resolver) in sides.Both)
+            {
+                var fragment = resolver.Column(path);
+
+                Assert.AreEqual(sides.D(column), fragment.ToString(), $"{path} on the {side}");
+                CollectionAssert.AreEqual(new[] { sides.Column(column) }, fragment.Dependencies.ToList(), $"{path} on the {side}");
+            }
+        }
+
+        // The rule of the member is the same for both converters: no other member is the column,
+        // and nothing says to name the property for one (#222).
+        foreach (var property in new[] { "Nick", "Alias" })
+        {
+            var refusal = Refused(() => sides.Model.Column($"{property}.Initial"));
+            StringAssert.Contains(refusal, $"goes past the property '{property}' to 'Initial'");
+            Assert.IsFalse(refusal.Contains("Sql.Raw", StringComparison.Ordinal), refusal);
+        }
+
+        // The value of a Nullable<T> is not a segment the resolver takes: a path holds none.
+        StringAssert.Contains(Refused(() => sides.Model.Column("Nick.Value.Value")), "goes past the property 'Nick' to 'Value'");
+        StringAssert.Contains(Refused(() => sides.Model.Column("Depot.Value.City")), "has no property 'Value'");
+    }
+
+    /// <summary>
+    /// Only the value of a <c>Nullable&lt;T&gt;</c> is looked through in a converter. A struct's
+    /// own member that is named <c>Value</c> is a member like any other: a converter
+    /// <c>d => d.Value.Text</c> over it stores a member of a member, and names none of the
+    /// value object's own. Looked through by its name alone, it is a converter that stores
+    /// <c>Dial.Text</c>, which is another string, and a unique index declared on that one is
+    /// built on the column that holds the first. A snapshot has no converter and takes the
+    /// member, as it does behind any converter.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_structs_own_member_named_Value_is_not_looked_through_in_a_converter(Provider provider)
+    {
+        using var sides = Resolve(provider, typeof(Parcel));
+
+        foreach (var member in new[] { "Value", "Text" })
+        {
+            foreach (var refusal in new[] { Refused(() => sides.Model.Column($"Dial.{member}")), Refused(() => sides.Model.Template($"lower({{Dial.{member}}})")) })
+            {
+                StringAssert.Contains(refusal, $"The path 'Dial.{member}' on Parcel goes past the property 'Dial' to '{member}'");
+                StringAssert.Contains(refusal, "This converter is written otherwise");
+            }
+
+            Assert.AreEqual(sides.D("Dial"), sides.Snapshot.Column($"Dial.{member}").ToString());
+        }
+
+        Assert.AreEqual(sides.D("Dial"), sides.Model.Column("Dial").ToString());
+        Assert.AreEqual(sides.Model.Column("Dial"), sides.Snapshot.Column("Dial"));
+    }
+
+    /// <summary>
+    /// The lambda's side of the same: what the translator makes of <c>Nullable&lt;T&gt;.Value</c>
+    /// is a path the resolver takes, on both sides of a diff. The last two rows are one struct
+    /// read in two places. Taken for a segment, the nullable's value was the struct's own member
+    /// <c>Value</c>, and <c>p.Crate.Value.Code</c> was resolved to the column of
+    /// <c>Crate.Value.Code</c>, with no refusal (issue 270).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_lambda_through_a_nullables_value_resolves_on_the_model_and_on_its_snapshot(Provider provider)
+    {
+        using var sides = Resolve(provider, typeof(Parcel));
+        (System.Linq.Expressions.Expression<Func<Parcel, string>> Lambda, string Template, string Sql)[] lambdas =
+        [
+            (p => p.Nick!.Value.Value, "{Nick.Value}", sides.D("Nick")),
+            (p => p.Nick!.Value.Value.ToLower(), "lower({Nick.Value})", $"lower({sides.D("Nick")})"),
+            (p => p.Alias!.Value.Value, "{Alias.Value}", sides.D("Alias")),
+            (p => p.Depot!.Value.City, "{Depot.City}", sides.D("Depot_City")),
+            (p => p.Crate!.Value.Code, "{Crate.Code}", sides.D("Crate_Code")),
+            (p => p.Crate!.Value.Value.Code, "{Crate.Value.Code}", sides.D("Crate_Value_Code")),
+        ];
+
+        foreach (var (lambda, template, sql) in lambdas)
+        {
+            Assert.AreEqual(template, CodoMetis.EFCore.SchemaKit.Translation.Internal.LambdaTranslator.Expression(lambda, Shipped.Spelling));
+
+            foreach (var (side, resolver) in sides.Both)
+                Assert.AreEqual(sql, resolver.Template(SqlTemplate.FromPlaceholders(template)).ToString(), $"{template} on the {side}");
+        }
     }
 
     [TestMethod]

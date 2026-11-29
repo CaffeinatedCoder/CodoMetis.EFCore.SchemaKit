@@ -380,6 +380,8 @@ the provider writes them. Whether a column can be null is the model's answer too
 and `IsRequired(false)` count, not only the `?` in C#. The model is asked when it is finalized, so
 it does not matter whether a property is configured before or after the declaration.
 
+You can also compare [the member a converter stores](#a-member-of-a-value-object) with a value.
+
 Refused when the model is finalized, since only the model knows:
 
 - `<`, `<=`, `>` or `>=` on a property a converter stores as text: text orders otherwise than the
@@ -494,6 +496,18 @@ Good to know:
   `lower({Email})` as it was for `lower({Email.Value})`.
 - **Where it fails.** A condition through the member fails when your model is built, so the
   application fails too. A key or an element through the member fails in `migrations add`.
+- **A value object that can be null.** When the value object is a struct and the property is
+  nullable, C# reads the member through the nullable's own `Value`: `x.Nick!.Value.Value`. That
+  is the `Nick` column, in a key and in a condition. A comparison also keeps the rows where the
+  property is null: `x.Nick!.Value.Value != "none"` is `("Nick" <> 'none' OR "Nick" IS NULL)`.
+  EF Core writes the same SQL when your query compares the property with a value of its own
+  type. On such a property, write the converter as `HasConversion(x => x!.Value.Value, …)`, or
+  pass a `ValueConverter` over the struct (`ModelFactsBindingTests`).
+- **A member that is an enum.** You can compare it with an enum value, with `==`, `!=`, `<`,
+  `<=`, `>` or `>=`. SchemaKit writes the value as the column stores it: the enum's number.
+  When a library generated the converter, or the column stores the enum's name, your model
+  fails to build (`InvalidOperationException`). Compare the property with a value of its own
+  type, as in the sample above (`ModelFactsBindingTests`).
 - **A lambda for an expression over the property** is not there yet:
   [#266](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/266).
 

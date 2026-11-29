@@ -227,6 +227,9 @@ internal static class ParityCatalogue
 
         yield return new Operand("x.Email.Value", typeof(string), false, "converter");
 
+        // Null when the struct is, whatever the member's own type says.
+        yield return new Operand("x.Place!.Value.City", typeof(string), true, "nullable struct");
+
         bool IsNullable(PropertyInfo property)
             => nullability.Create(property).ReadState != NullabilityState.NotNull;
     }

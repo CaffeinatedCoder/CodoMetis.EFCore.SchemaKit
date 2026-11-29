@@ -13,6 +13,28 @@ public sealed class DocAddress
     public string? Zip { get; set; }
 }
 
+/// <summary>A value object over a string, and one over an enum: a struct, so that a property of it can be a <c>Nullable&lt;T&gt;</c>.</summary>
+public readonly record struct DocTag(string Value);
+
+public readonly record struct DocLevel(DocStatus Value);
+
+public struct DocSpot
+{
+    public string City { get; set; }
+}
+
+public struct DocInner
+{
+    public string Code { get; set; }
+}
+
+/// <summary>A struct with a member of its own that is named as <c>Nullable&lt;T&gt;</c> names its value.</summary>
+public struct DocCrate
+{
+    public DocInner Value { get; set; }
+    public string Code { get; set; }
+}
+
 /// <summary>One property of each shape the translator tells apart: nullable or not, by annotation and by type.</summary>
 public sealed class Doc
 {
@@ -27,6 +49,14 @@ public sealed class Doc
     public DocStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }
     public DocAddress Address { get; set; } = new();
+
+    // A struct that can be null is read through Nullable<T>.Value, which is no property of a model.
+    public DocTag Label { get; set; }
+    public DocTag? Nick { get; set; }
+    public DocLevel? Level { get; set; }
+    public DocSpot? Spot { get; set; }
+    public DocCrate? Crate { get; set; }
+    public DateTime? ClosedAt { get; set; }
 
     // One of each numeric type, for the conversions: C# promotes the operands of a comparison.
     public sbyte Signed { get; set; }
@@ -66,6 +96,51 @@ public sealed class LambdaTranslatorTests
         Assert.AreEqual("{Code}", E(x => x.Code));
         Assert.AreEqual("{Address.City}", E(x => x.Address.City));
         Assert.AreEqual("{Score}", E(x => x.Score!.Value), "Nullable<T>.Value is the column itself, as in EF Core's queries.");
+    }
+
+    /// <summary>
+    /// <c>Value</c> of a <c>Nullable&lt;T&gt;</c> is C#'s way to the value and no property of a
+    /// model: the column itself at the end of a path, and no segment inside one. It was a
+    /// segment, and <c>x.Nick.Value.Value</c> over a <c>DocTag?</c> was the path
+    /// <c>Nick.Value.Value</c>, which no resolver takes (issue 261). Over a struct mapped as a
+    /// complex property the path named no property either, and where the struct has a member of
+    /// its own that is named <c>Value</c>, it named that member: <c>x.Crate.Value.Code</c> was
+    /// <c>Crate.Value.Code</c>, the code of another object (issue 270).
+    /// </summary>
+    [TestMethod]
+    public void The_value_of_a_nullable_is_no_segment_of_a_path()
+    {
+        Assert.AreEqual("{Nick.Value}", E(x => x.Nick!.Value.Value));
+        Assert.AreEqual("{Label.Value}", E(x => x.Label.Value), "The same member of a property that cannot be null: one path for both.");
+        Assert.AreEqual("lower({Nick.Value})", E(x => x.Nick!.Value.Value.ToLower()));
+
+        Assert.AreEqual("{Spot.City}", E(x => x.Spot!.Value.City));
+        Assert.AreEqual("{Crate.Code}", E(x => x.Crate!.Value.Code));
+        Assert.AreEqual("{Crate.Value.Code}", E(x => x.Crate!.Value.Value.Code), "The struct's own member is a segment like any other.");
+
+        // A member of a scalar is refused as before, also below a nullable's value.
+        StringAssert.Contains(Refused(() => E(x => x.ClosedAt!.Value.Year)), "reads Year of a DateTime");
+    }
+
+    /// <summary>
+    /// The member of a struct that can be null is null when the property is, whatever the
+    /// member's own type says: <c>DocTag.Value</c> is a string that is never null, and the column
+    /// of a <c>DocTag?</c> is. Compared, it is written with the null test EF Core's query has for
+    /// the same comparison on the property, which keeps the rows where the property is null. (C#
+    /// itself has no answer for such a row: <c>Nullable&lt;T&gt;.Value</c> throws.)
+    /// </summary>
+    [TestMethod]
+    public void A_member_of_a_struct_that_can_be_null_is_null_with_it()
+    {
+        Assert.AreEqual("({Nick.Value} <> 'none' OR {Nick.Value} IS NULL)", P(x => x.Nick!.Value.Value != "none"));
+        Assert.AreEqual("{Label.Value} <> 'none'", P(x => x.Label.Value != "none"), "The control: the same member of a property that cannot be null.");
+        Assert.AreEqual("({Nick} IS NOT NULL AND ({Nick.Value} <> 'none' OR {Nick.Value} IS NULL))", P(x => x.Nick != null && x.Nick.Value.Value != "none"));
+        Assert.AreEqual("{Nick.Value} = 'none'", P(x => x.Nick!.Value.Value == "none"));
+        Assert.AreEqual("(lower({Nick.Value}) <> 'none' OR {Nick.Value} IS NULL)", P(x => x.Nick!.Value.Value.ToLower() != "none"));
+        Assert.AreEqual("{Nick} IS NOT NULL", P(x => x.Nick.HasValue));
+
+        // An enum behind it is the model's to write, like any enum compared with a value (issue 180).
+        Assert.AreEqual($"({{Level.Value}} <> {LambdaTranslator.BoundLater} OR {{Level.Value}} IS NULL)", P(x => x.Level!.Value.Value != DocStatus.Final));
     }
 
     /// <summary>
@@ -300,6 +375,34 @@ public sealed class LambdaTranslatorTests
         Assert.AreEqual($"({{Status}} <> {LambdaTranslator.BoundLater} AND {{Active}})", P(x => x.Status != DocStatus.Draft && x.Active));
         StringAssert.Contains(Refused(() => P(x => x.Code.Contains("a"))), "has no translation in a declaration's predicate");
         StringAssert.Contains(Refused(() => P(x => x.Code.PadLeft(3) == "a")), "has no translation in a declaration");
+    }
+
+    /// <summary>Facts that say a boolean is stored as something else, and have nothing to say what that is.</summary>
+    private sealed class AFlagStoredAsNobodyKnowsWhat : TranslationFacts
+    {
+        public override bool OfTheModel => true;
+        public override bool? CanBeNull(string path) => false;
+        public override string? Literal(string path, object value) => null;
+        public override string? StoredLiteral(string path, object value) => null;
+        public override bool KeepsOrder(string path) => true;
+        public override bool IsBooleanColumn(string path) => false;
+    }
+
+    /// <summary>
+    /// A boolean that is stored as something else is compared with what true is stored as. Where
+    /// nothing says what that is, there is no condition: <c>{Active} = </c> with nothing behind
+    /// the sign was stored, and scaffolded into a migration that is no SQL (issue 271).
+    /// </summary>
+    [TestMethod]
+    public void A_stored_flag_without_a_value_to_compare_with_is_refused()
+    {
+        Expression<Func<Doc, bool>> flag = x => x.Active;
+        Expression<Func<Doc, bool>> negated = x => !x.Active;
+
+        foreach (var lambda in new[] { flag, negated })
+            StringAssert.Contains(
+                Assert.ThrowsExactly<NotSupportedException>(() => LambdaTranslator.Predicate(lambda, Shipped.Spelling, new AFlagStoredAsNobodyKnowsWhat())).Message,
+                "has no translation in a declaration's predicate");
     }
 
     // ---- conversions ---------------------------------------------------------------------------------------

@@ -287,11 +287,39 @@ internal static class PropertyPaths
     /// <param name="Through">The complex properties on the path, the last one included when the path ends at one.</param>
     /// <param name="Document">The complex property mapped to a JSON column that the path enters or ends at; null for a path outside any.</param>
     /// <param name="JsonNames">The names below the document, as the JSON has them; empty when the path is the document itself.</param>
+    /// <param name="Stored">
+    /// Where the path ends one step past the property, at the member its converter stores
+    /// (<c>Email.Value</c>): that member, as the converter has it. Null for a path that ends at
+    /// the property, and on a snapshot, which has no converter.
+    /// </param>
     public sealed record Walked(
         IReadOnlyProperty? Property,
         IReadOnlyList<IReadOnlyComplexProperty> Through,
         IReadOnlyComplexProperty? Document,
-        IReadOnlyList<string> JsonNames);
+        IReadOnlyList<string> JsonNames,
+        StoredMember? Stored = null);
+
+    /// <summary>The member a converter stores and nothing else, as its own expression has it.</summary>
+    /// <param name="Conversion">The converter's expression: the member, under the conversions that keep it one.</param>
+    /// <param name="Access">The member in that expression.</param>
+    public sealed record StoredMember(LambdaExpression Conversion, MemberExpression Access)
+    {
+        /// <summary>The member's type, which is what a lambda compares when it reads the member.</summary>
+        public Type Type => Access.Type;
+
+        /// <summary>
+        /// What the converter stores for a value of the member: the conversions it has around the
+        /// member, done to the value. An enum behind a converter to the enum is stored as its
+        /// number, by a conversion EF Core adds; the member's value is the enum.
+        /// </summary>
+        public object? Of(object value)
+            => Expression.Lambda(new InPlaceOf(Access, Expression.Constant(value, Access.Type)).Visit(Conversion.Body)!).Compile().DynamicInvoke();
+
+        private sealed class InPlaceOf(Expression access, Expression value) : ExpressionVisitor
+        {
+            public override Expression? Visit(Expression? node) => ReferenceEquals(node, access) ? value : base.Visit(node);
+        }
+    }
 
     /// <summary>
     /// Walks the path through complex properties to a scalar property. The property that is found is
@@ -327,10 +355,10 @@ internal static class PropertyPaths
         IReadOnlyComplexProperty? document = null;
         List<string> names = [];
 
-        Walked Scalar(IReadOnlyProperty property)
+        Walked Scalar(IReadOnlyProperty property, StoredMember? stored = null)
         {
             if (document is not null) names.Add(property.GetJsonPropertyName() ?? property.Name);
-            return new Walked(property, through, document, names);
+            return new Walked(property, through, document, names, stored);
         }
 
         for (var i = 0; i < segments.Length; i++)
@@ -374,8 +402,8 @@ internal static class PropertyPaths
             // Whether the property has a converter that names no member at all. Only the last step
             // of a path is asked: anything longer is refused whatever the converter is.
             var unnamed = false;
-            if (i == segments.Length - 2 && current.FindProperty(segment) is { } scalar && ConvertedMember(current, scalar, segments[i + 1], mapping, out unnamed))
-                return Scalar(scalar);
+            if (i == segments.Length - 2 && current.FindProperty(segment) is { } scalar && ConvertedMember(current, scalar, segments[i + 1], mapping, out unnamed, out var stored))
+                return Scalar(scalar, stored);
 
             throw new InvalidOperationException(current.FindProperty(segment) is null
                 ? SchemaKitStrings.PathNotFound(entityType.ShortName(), path, segment, current.ShortName())
@@ -412,9 +440,10 @@ internal static class PropertyPaths
     /// </para>
     /// </remarks>
     private static bool ConvertedMember(
-        IReadOnlyTypeBase declaring, IReadOnlyProperty property, string member, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping, out bool unnamed)
+        IReadOnlyTypeBase declaring, IReadOnlyProperty property, string member, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping, out bool unnamed, out StoredMember? found)
     {
         unnamed = false;
+        found = null;
 
         var converter = (mapping?.Invoke(property) ?? property.FindTypeMapping())?.Converter ?? property.GetValueConverter();
         if (converter is null)
@@ -425,11 +454,26 @@ internal static class PropertyPaths
         while (stored is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
             stored = conversion.Operand;
 
-        if (stored is MemberExpression { Expression: ParameterExpression } access)
-            return access.Member.Name == member;
+        // On a nullable struct a converter written on the property takes the Nullable<T>, and
+        // reaches the member through its Value: v => v.Value.Value. That is the member as well,
+        // and was refused as a converter that names none, with the advice to write the one form
+        // such a property has no way to write (#261).
+        if (stored is MemberExpression access && ReadFrom(access) is ParameterExpression)
+        {
+            if (access.Member.Name != member) return false;
+
+            found = new StoredMember(converter.ConvertToProviderExpression, access);
+            return true;
+        }
 
         unnamed = true;
         return false;
+
+        static Expression? ReadFrom(MemberExpression access)
+            => access.Expression is MemberExpression { Member.Name: nameof(Nullable<int>.Value), Expression: { } nullable } value
+               && Nullable.GetUnderlyingType(value.Member.DeclaringType!) is not null
+                   ? nullable
+                   : access.Expression;
     }
 }
 
