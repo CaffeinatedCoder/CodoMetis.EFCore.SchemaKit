@@ -515,6 +515,49 @@ public sealed class PgIndexMigrationTests
         Assert.AreEqual("""CREATE INDEX ix_n ON role_grants ("Note" "desc");""", string.Join("\n", classed));
     }
 
+    /// <summary>
+    /// Issue 304: an object's own name is an identifier, which the provider's helper delimits.
+    /// Npgsql's helper knows three words PostgreSQL reserves as none, <c>collation</c>,
+    /// <c>system_user</c> and <c>tablesample</c>, and wrote them bare:
+    /// <c>CREATE INDEX collation ON …</c> is a syntax error. Each is delimited wherever it is
+    /// a name: in a create, a rename from it and to it, a drop, and as a column.
+    /// </summary>
+    [TestMethod]
+    public void An_identifier_that_is_a_reserved_word_is_written_delimited()
+    {
+        static string Between<TFrom, TTo>() where TFrom : ITestModel where TTo : ITestModel
+            => string.Join("\n", Contexts.Diff<TFrom, TTo>().Shape());
+
+        Assert.AreEqual(
+            """
+            CREATE INDEX "collation" ON role_grants ("RoleId");
+            CREATE INDEX ix_grantee ON role_grants ("GranteeId");
+            ALTER TABLE role_grants ADD CONSTRAINT "system_user" EXCLUDE USING gist ("Period" WITH &&);
+            """,
+            Between<Models.Bare, IndexModels.NamedLikeReservedWords>());
+
+        Assert.AreEqual(
+            """
+            ALTER TABLE role_grants DROP CONSTRAINT "system_user";
+            DROP INDEX ix_grantee;
+            DROP INDEX "collation";
+            """,
+            Between<IndexModels.NamedLikeReservedWords, Models.Bare>());
+
+        // A rename from each word, and one to the third.
+        Assert.AreEqual(
+            """
+            ALTER TABLE role_grants RENAME CONSTRAINT "system_user" TO ex_plain;
+            ALTER INDEX "collation" RENAME TO ix_plain;
+            ALTER INDEX ix_grantee RENAME TO "tablesample";
+            """,
+            Between<IndexModels.NamedLikeReservedWords, IndexModels.NamedLikeReservedWordsRenamed>());
+
+        Assert.AreEqual(
+            """CREATE INDEX ix_note ON role_grants ("collation");""",
+            Between<IndexModels.WithAColumnNamedLikeAReservedWord, IndexModels.WithAnIndexOnAColumnNamedLikeAReservedWord>());
+    }
+
     /// <summary>The statements the README shows for its sample, to the character.</summary>
     [TestMethod]
     public void The_READMEs_sample_scaffolds_what_the_README_shows()

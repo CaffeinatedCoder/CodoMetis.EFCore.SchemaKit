@@ -135,6 +135,33 @@ public sealed class NpgsqlWiringTests
         Assert.AreEqual("\"DEFAULT\"", Written("DEFAULT"));
     }
 
+    /// <summary>
+    /// Issue 304: an identifier goes through the provider's helper, and Npgsql's delimits a
+    /// reserved word by a list of its own. Three words the server reserves are not on it, so
+    /// the dialect delimits every word of <see cref="Internal.PgReservedWords" /> itself, in
+    /// the form the helper writes the others in. Every other identifier is the helper's text.
+    /// </summary>
+    /// <remarks>
+    /// The second assertion is a record of Npgsql 11.0.0: it fails when the helper learns the
+    /// three words, or forgets another, and the override is then to be read again.
+    /// </remarks>
+    [TestMethod]
+    public void An_identifier_that_is_a_reserved_word_is_delimited_also_where_Npgsqls_helper_does_not()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var (dialect, helper) = (context.GetService<ISchemaDialect>(), context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>());
+        string Written(string name) => dialect.Delimit(dialect.Identifier(name));
+
+        Assert.AreEqual("", string.Join(" ", Internal.PgReservedWords.All.Where(word => Written(word) != $"\"{word}\"").Order(StringComparer.Ordinal)));
+        Assert.AreEqual(
+            "collation system_user tablesample",
+            string.Join(" ", Internal.PgReservedWords.All.Where(word => helper.DelimitIdentifier(word) == word).Order(StringComparer.Ordinal)));
+
+        string[] others = ["role_grants", "RoleId", "ix_plain", "over", "between", "name", "a b", "with\"quote", "COLLATION"];
+        Assert.AreEqual("", string.Join(" ", others.Where(name => Written(name) != helper.DelimitIdentifier(name))));
+        Assert.AreEqual("role_grants", Written("role_grants"));
+    }
+
     private sealed class AShortLimitOfItsOwn : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
