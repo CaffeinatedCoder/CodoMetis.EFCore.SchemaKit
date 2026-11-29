@@ -49,8 +49,8 @@ Where no lambda says what you need, write the SQL into the lambda:
 says what to know about it.
 
 A column that [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.ValueRanges.EFCore.PostgreSQL)
-maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, after
-another element, and a key of `pg.Gist`. The
+maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, as the
+first element or after another, and a key of `pg.Gist`. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#ranges-of-codometisvalueranges)
 says what to know, a `TimeRange` column included.
 

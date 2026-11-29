@@ -67,6 +67,10 @@ public sealed class ConsumerCompileTests
                     Grants.NoOverlap,
                     pg.Exclusion(pg.Overlaps(x => x.Period).WithUncheckedOperator(x => x.GranteeId, "<>"), where: x => x.RevokedOn == null),
 
+                    // The elements begun with an operator of one's own, alone and before another element (#257).
+                    pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "-|-"), name: "ex_adjacent"),
+                    pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: "ex_range_first"),
+
                     // SQL of the consumer's own, in a key, an element and a condition (#220).
                     pg.Exclusion(
                         pg.Overlaps(x => x.Period).WithUncheckedOperator(x => Sql.Raw<int>("abs({GranteeId})"), "="),

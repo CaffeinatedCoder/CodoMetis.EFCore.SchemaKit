@@ -379,6 +379,23 @@ public readonly struct PgSchema<TEntity>
         => new([Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <summary>
+    /// Starts the elements of an exclusion constraint with one compared by any operator but
+    /// <c>=</c>: for an operand whose type <see cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}}})" />
+    /// does not take, such as another library's range, or for an operator that has no method
+    /// here. Unchecked: the compiler does not know whether the operand's type has the operator,
+    /// and the database says so when the migration is applied.
+    /// </summary>
+    /// <param name="key">A property, or an expression over the entity.</param>
+    /// <param name="operator">The operator's characters, such as <c>&amp;&amp;</c>. Not <c>=</c>: that is <see cref="Equal" />.</param>
+    /// <typeparam name="TValue">The operand's type.</typeparam>
+    /// <exception cref="ArgumentException">
+    /// The operator is <c>=</c>. Elements that are all compared by <c>=</c> are no exclusion
+    /// constraint's, however they were started.
+    /// </exception>
+    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>(Expression<Func<TEntity, TValue>> key, string @operator)
+        => new([Exclusions.Unchecked(key, @operator)]);
+
+    /// <summary>
     /// An exclusion constraint backed by a GiST index: no two rows may satisfy every element's
     /// operator at once.
     /// </summary>

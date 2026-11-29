@@ -124,6 +124,26 @@ public sealed class ValueRangesMigrationTests
             Contexts.Diff<Stays.Bare, Stays.PeriodAlone>().Shape());
     }
 
+    // ── The range first: the factory starts the elements with an operator of one's own (#257) ──
+
+    internal const string AddBookingDuringFirst =
+        """ALTER TABLE bookings ADD CONSTRAINT ex_booking_during_room EXCLUDE USING gist ("During" WITH &&, "RoomId" WITH =);""";
+
+    /// <summary>
+    /// The elements are written in the order of the lambdas, the range's before the room's, and
+    /// the extension is still there for the "=" element. Over Npgsql's own range, started with
+    /// the typed <c>Overlaps</c>, the first migration is the same.
+    /// </summary>
+    [TestMethod]
+    public void A_constraint_with_the_range_first_is_one_statement_with_its_elements_in_that_order()
+    {
+        CollectionAssert.AreEqual(new[] { Extension, AddBookingDuringFirst }, Contexts.Diff<Bookings.Bare, Bookings.DuringFirst>().Shape());
+        CollectionAssert.AreEqual(new[] { "ALTER TABLE bookings DROP CONSTRAINT ex_booking_during_room;" }, Contexts.Diff<Bookings.DuringFirst, Bookings.Bare>().Shape());
+
+        CollectionAssert.AreEqual(Contexts.Initial<Bookings.TwinDuringFirst>().Shape(), Contexts.Initial<Bookings.DuringFirst>().Shape());
+        Assert.AreEqual(CreateScript<Bookings.TwinDuringFirst>(), CreateScript<Bookings.DuringFirst>());
+    }
+
     // ── Against Npgsql's own range: the same migration ──
 
     /// <summary>
@@ -226,6 +246,7 @@ public sealed class ValueRangesMigrationTests
         AssertNoDifferenceFromItsSnapshot<Bookings.Declared>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Closures.Declared>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Stays.Declared>("CodoMetis:Pg.Exclusion:");
+        AssertNoDifferenceFromItsSnapshot<Bookings.DuringFirst>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Bookings.Indexed>("CodoMetis:Pg.Index:");
         AssertNoDifferenceFromItsSnapshot<Bookings.AsInTheReadme>("CodoMetis:Pg.Index:");
     }
@@ -237,6 +258,65 @@ public sealed class ValueRangesMigrationTests
         AssertNoDifferenceFromItsSnapshot<Bookings.DuringAlone>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Closures.DaysAlone>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Stays.PeriodAlone>("CodoMetis:Pg.Exclusion:");
+    }
+
+    // ── Written as records before, with the factory now: the same declaration (#257) ──
+
+    private static List<string> StoredExclusions(DbContext context)
+        => [.. context.GetService<IDesignTimeModel>().Model.GetEntityTypes()
+            .SelectMany(entity => entity.GetAnnotations())
+            .Where(annotation => annotation.Name.StartsWith("CodoMetis:Pg.Exclusion:", StringComparison.Ordinal))
+            .Select(annotation => $"{annotation.Name} {annotation.Value}")];
+
+    private static List<string> ScaffoldedExclusions(string snapshotCode)
+        => [.. snapshotCode.Split('\n').Where(line => line.Contains("CodoMetis:Pg.Exclusion:", StringComparison.Ordinal)).Select(line => line.Trim())];
+
+    private static void AssertTheSameDeclaration<TRecords, TFactory>()
+        where TRecords : ITestModel
+        where TFactory : ITestModel
+    {
+        using var records = Contexts.Of<TRecords>();
+        using var factory = Contexts.Of<TFactory>();
+
+        // The key and the value, in the model and as EF Core scaffolds them into a snapshot.
+        Assert.AreEqual(1, StoredExclusions(records).Count);
+        CollectionAssert.AreEqual(StoredExclusions(records), StoredExclusions(factory));
+
+        var (scaffoldedAsRecords, recordsCode) = Snapshot(records);
+        var (scaffoldedByTheFactory, factoryCode) = Snapshot(factory);
+
+        Assert.AreEqual(1, ScaffoldedExclusions(recordsCode).Count, recordsCode);
+        CollectionAssert.AreEqual(ScaffoldedExclusions(recordsCode), ScaffoldedExclusions(factoryCode), factoryCode);
+
+        // The model written with the factory, against the snapshot a project has from the records.
+        var differ = factory.GetService<IMigrationsModelDiffer>();
+        Assert.AreEqual(0, differ.GetDifferences(scaffoldedAsRecords, factory.Relational()).Count, recordsCode);
+        Assert.AreEqual(0, differ.GetDifferences(factory.Relational(), scaffoldedAsRecords).Count, recordsCode);
+        Assert.IsFalse(differ.HasDifferences(scaffoldedAsRecords, factory.Relational()), recordsCode);
+        Assert.IsFalse(differ.HasDifferences(factory.Relational(), scaffoldedAsRecords), recordsCode);
+
+        // And the records against a snapshot the factory's model left: the way back is as empty.
+        differ = records.GetService<IMigrationsModelDiffer>();
+        Assert.AreEqual(0, differ.GetDifferences(scaffoldedByTheFactory, records.Relational()).Count, factoryCode);
+        Assert.AreEqual(0, differ.GetDifferences(records.Relational(), scaffoldedByTheFactory).Count, factoryCode);
+
+        // The diffs are of something: from nothing, the snapshot of the records creates the constraint.
+        Assert.IsTrue(differ.GetDifferences(null, scaffoldedAsRecords).Shape().Any(statement => statement.Contains("EXCLUDE USING gist", StringComparison.Ordinal)), recordsCode);
+    }
+
+    /// <summary>
+    /// Until the factory could start the elements with an operator of one's own, a constraint
+    /// over a range of ValueRanges alone, or with that range first, was written as records, and
+    /// a project's snapshot holds that declaration. The same constraint written with the factory
+    /// is the same declaration: one key and one value, in the model and in the scaffolded
+    /// snapshot, and no operations between the model and the other form's snapshot, both ways.
+    /// The second pair has no name, so its key is over all the declaration says.
+    /// </summary>
+    [TestMethod]
+    public void Written_with_the_factory_a_constraint_is_the_declaration_a_snapshot_holds_from_the_records()
+    {
+        AssertTheSameDeclaration<Bookings.DuringAloneAsRecords, Bookings.DuringAlone>();
+        AssertTheSameDeclaration<Bookings.DuringFirstAsRecordsUnnamed, Bookings.DuringFirstUnnamed>();
     }
 
     /// <summary>

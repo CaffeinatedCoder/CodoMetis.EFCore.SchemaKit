@@ -311,11 +311,16 @@ Good to know:
   Until then `WithUncheckedOperator` with `&&` declares the same constraint. The migration and
   the database are the ones you get for a column of `NpgsqlRange<DateOnly>`
   (`A_column_of_ValueRanges_and_one_of_Npgsqls_own_are_the_same_database`).
-- **`WithUncheckedOperator` comes after another element.** A constraint over the range alone, or
-  with the range first, has no lambda form yet
-  ([#257](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/257)). Write its
-  elements as records:
+- **The range can stand alone or come first.** `WithUncheckedOperator` is on `pg` too:
+  `pg.Exclusion(pg.WithUncheckedOperator(x => x.During, "&&"))` is a constraint over the range
+  alone, and `.Equal(x => x.RoomId)` after it adds the room as the second element
+  (`A_constraint_with_the_range_first_is_migrated_to_what_EnsureCreated_builds_and_refuses_an_overlap`).
+  It takes any operator but `=`. With `=` it throws in `OnModelCreating` (`ArgumentException`).
+- **Elements you wrote as records stay the same constraint.** Before `pg` had
+  `WithUncheckedOperator`, the range alone was
   `new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)])`.
+  Write it with `pg` now, and `migrations add` writes no operations
+  (`Written_with_the_factory_a_constraint_is_the_declaration_a_snapshot_holds_from_the_records`).
 - **A range needs no `btree_gist`.** The migration installs the extension for the `=` element. A
   constraint over the range alone installs nothing
   (`A_constraint_over_the_range_alone_applies_on_a_database_without_any_extension`).
@@ -433,7 +438,8 @@ migration. This is on `main` and not in `preview.2`.
 
 - **Exclusion constraints on PostgreSQL,** declared with `DeclarePostgres`: elements compared by
   `=` (`Equal`), by `&&` on a range or a multirange (`Overlaps`), or by any other operator
-  (`WithUncheckedOperator`, checked by the database when the migration is applied); a condition;
+  (`WithUncheckedOperator`, as the first element or after another, checked by the database when
+  the migration is applied); a condition;
   a deferral; a name, or a default one. An element may be a property, a path through a complex
   type, or an expression the translator renders, such as `x.Code.ToLower()`.
 - **SQL of your own** in a key, an element or a condition, with `Sql.Raw<T>("…")` inside the
@@ -488,7 +494,6 @@ migration. This is on `main` and not in `preview.2`.
 | A declaration on a column only a derived type has, while the type shares its table: refused | [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85) |
 | A cast in a lambda that changes the value, such as `(int)x.Amount == 2`: refused | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
 | A factory method for an SP-GiST exclusion constraint | [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) |
-| An exclusion constraint that starts with an element compared by an operator of your own, or has no other element, such as one over a range of CodoMetis.ValueRanges alone: no lambda form. Write the elements as records | [#257](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/257) |
 | A member of an element of a JSON collection, and an owned type mapped with `ToJson()`: refused | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 
 Known limits of this preview, each with what it costs:
