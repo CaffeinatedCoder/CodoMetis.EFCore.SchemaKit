@@ -713,6 +713,15 @@ what is still missing: `[SchemaFunction]`).
   conversion of a captured value is C#'s to do, and its result is written. Nothing renders a cast
   yet (#112, #114): a row added to the table is a claim about every provider, and a widening EF
   Core writes as a cast is waived in the sweep until then (#125).
+- **On the enum's side of a comparison with a value, only a conversion that keeps the enum's
+  value is left out** (#287, `KeepsEnum`): to the enum's own number, from there one of
+  `SilentConversions`, and to and from `Nullable<T>`. The pass did not visit that side at all,
+  since the compiler's conversion of an enum to its number is no conversion of a column, and a
+  cast written by hand went unasked with it: `unchecked((byte)x.Status) == 1` was stored as
+  `{Status} = 1`. To another enum and to `object` are refused with the rest.
+  `A_cast_around_an_enum_that_can_change_its_value_is_refused` has the rows, for an enum over
+  `int`, `long` and `byte`, on a property and through the member of a value object, and
+  `A_conversion_that_keeps_an_enums_value_is_left_out_as_before` what stays taken.
 - **The parity sweep is what says a template is right** (`test/…/TranslatorParity`, ported from
   5.x). It reads the tables, crosses every construct with every operand shape, compiles the rows
   with Roslyn and compares the translator and the resolver with EF Core's `ToQueryString()`, both
