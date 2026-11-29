@@ -872,6 +872,18 @@ what is still missing).
   beside the draft that must not compile.
 - **A plain `ADD CONSTRAINT`, a drop without `IF EXISTS`.** A name that is taken fails (42P07, the
   constraint's index) and replaces nothing; 5.x's `DROP CONSTRAINT IF EXISTS` in front is gone.
+- **An operator is held as PostgreSQL names it** (#291). The lexer reads `!=` as `<>`, and the
+  catalog has no operator `!=`, so `NpgsqlSchemaDialect.Operator` makes `<>` of it: the
+  descriptor, the statement and the verifier's comparison have the server's name, and the two
+  spellings are one constraint, which diffs to nothing both ways, with a name and without
+  (`A_model_that_changes_a_bang_for_the_operators_name_changes_nothing`). Kept as written they
+  were a drop and a create of a constraint that stays the same, and the constraint the
+  declaration built verified as `Different`. The declaration is not touched: its stored token
+  is the one that was written (`An_operator_written_with_a_bang_is_stored_as_it_was_written`).
+  Which token the server stores under another name is asked of it, on 16 and 18:
+  `The_dialect_names_an_operator_as_the_server_stores_it` makes every token of one to three
+  operator characters an operator and holds the catalog's name to the dialect's. `!=` is the
+  only one. A change to the rule needs the server's word first.
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
   statements qualify the table. It claims the name as a constraint and as a relation.
 - **The dialect's table of namespaces is held against the server** (`NameClaimLiveTests`): an

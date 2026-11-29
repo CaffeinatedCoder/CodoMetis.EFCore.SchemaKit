@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.4] — unreleased
 
-Nothing has changed since `11.0.0-preview.3` yet; the first change takes this line's place.
+### Fixed
+
+- An exclusion constraint whose operator is written `!=`, as in `pg.WithUncheckedOperator(x => x.GranteeId, "!=")`, is `Present` to `VerifySchemaKitAsync()`, where the constraint the declaration itself built was reported as `Different`. PostgreSQL reads `!=` as `<>` and holds the operator under that name alone, so the statement says `<>` now, and a model that changes one spelling for the other scaffolds no operations, where it scaffolded a drop and a create of the same constraint. The model snapshot keeps the operator as it was written ([#291](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/291)).
 
 ## [11.0.0-preview.3] — 2026-11-29
 
