@@ -113,6 +113,13 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
         PgStorageParameter? Flag(SqlName name, bool? value) => value is { } flag ? new(name, flag ? sql.Fragment($"on") : sql.Fragment($"off")) : null;
         SqlName Name(string name) => sql.Dialect.Name(name);
 
+        // A parameter's value is a word of PostgreSQL's own and no name. Written as a name, on
+        // was a reserved word where a name stands, and came out delimited (issue 284): the
+        // server takes "on" there too, and the catalog then holds the quotes' content, but the
+        // statement was another text. The three words are this package's to write.
+        SqlFragment Word(GistBuffering buffering)
+            => buffering == GistBuffering.On ? sql.Fragment($"on") : buffering == GistBuffering.Off ? sql.Fragment($"off") : sql.Fragment($"auto");
+
         PgStorageParameter?[] parameters = declaration switch
         {
             PgIndex.BTree index  => [Number(Name("fillfactor"), index.FillFactor), Flag(Name("deduplicate_items"), index.DeduplicateItems)],
@@ -120,7 +127,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             PgIndex.Gist index   =>
             [
                 Number(Name("fillfactor"), index.FillFactor),
-                index.Buffering is { } buffering ? new(Name("buffering"), sql.Fragment($"{Name(buffering.Token)}")) : null,
+                index.Buffering is { } buffering ? new(Name("buffering"), Word(buffering)) : null,
             ],
             PgIndex.SpGist index => [Number(Name("fillfactor"), index.FillFactor)],
             PgIndex.Gin index    => [Flag(Name("fastupdate"), index.FastUpdate), Number(Name("gin_pending_list_limit"), index.PendingListLimit)],

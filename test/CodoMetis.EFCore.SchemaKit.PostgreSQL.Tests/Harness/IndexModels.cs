@@ -225,6 +225,20 @@ public static class IndexModels
             => Grants(modelBuilder).DeclarePostgres(_ => [ByNote with { Keys = [ByNote.Keys[0].NullsLast(), ByNote.Keys[1]] }]);
     }
 
+    /// <summary>The note under the collation every database has by the name <c>default</c>, a word PostgreSQL reserves (#284).</summary>
+    public sealed class ByNoteInTheDefaultCollation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("default")], name: "ix_n")]);
+    }
+
+    /// <summary>The note under an operator class named like a key's order. No database has one: the name is there to be refused.</summary>
+    public sealed class ByNoteUnderAClassNamedLikeAnOrder : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Ops(new BTreeOpClass("desc"))], name: "ix_n")]);
+    }
+
     /// <summary>A descending key, whose nulls are first, and the same key saying so.</summary>
     public sealed class Descending : ITestModel
     {

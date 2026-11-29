@@ -499,6 +499,22 @@ public sealed class PgIndexMigrationTests
             },
             Contexts.Diff<IndexModels.DocumentsBare, IndexModels.KeysWithClasses>().Shape());
 
+    /// <summary>
+    /// Issue 284: a collation and an operator class are names the database defines, written bare
+    /// where they are lower case. A word PostgreSQL reserves is such a name and was written bare:
+    /// <c>COLLATE default</c> is a syntax error, and a class named <c>desc</c> was no class to
+    /// the server but the key's order. Delimited, each is the name it was declared as.
+    /// </summary>
+    [TestMethod]
+    public void A_name_that_is_a_reserved_word_is_written_delimited()
+    {
+        var collated = Contexts.Diff<Models.Bare, IndexModels.ByNoteInTheDefaultCollation>().Shape();
+        Assert.AreEqual("""CREATE INDEX ix_n ON role_grants ("Note" COLLATE "default");""", string.Join("\n", collated));
+
+        var classed = Contexts.Diff<Models.Bare, IndexModels.ByNoteUnderAClassNamedLikeAnOrder>().Shape();
+        Assert.AreEqual("""CREATE INDEX ix_n ON role_grants ("Note" "desc");""", string.Join("\n", classed));
+    }
+
     /// <summary>The statements the README shows for its sample, to the character.</summary>
     [TestMethod]
     public void The_READMEs_sample_scaffolds_what_the_README_shows()

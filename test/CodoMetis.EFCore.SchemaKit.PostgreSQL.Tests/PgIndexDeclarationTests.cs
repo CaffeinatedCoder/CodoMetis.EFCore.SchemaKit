@@ -169,6 +169,22 @@ public sealed class PgIndexDeclarationTests
             annotation.Value);
     }
 
+    /// <summary>
+    /// Issue 284 changed how a name that is a reserved word is written into a statement, and
+    /// nothing of what is stored: the collation is the text it was declared as, under the key
+    /// it had.
+    /// </summary>
+    [TestMethod]
+    public void A_collation_that_is_a_reserved_word_is_stored_as_it_was_written()
+    {
+        var annotation = Stored(Entity<IndexModels.ByNoteInTheDefaultCollation>()).Single();
+
+        Assert.AreEqual("CodoMetis:Pg.Index:6a4c3e06f39bf9d8", annotation.Name);
+        Assert.AreEqual(
+            """{"$kind":"btree","v":3,"r":1,"name":"ix_n","keys":[{"column":"Note","desc":false,"collation":"default"}],"include":[],"concurrently":false}""",
+            annotation.Value);
+    }
+
     /// <summary>A key's order and where its nulls go, each as it is stored.</summary>
     [TestMethod]
     public void An_order_is_stored_as_this()
