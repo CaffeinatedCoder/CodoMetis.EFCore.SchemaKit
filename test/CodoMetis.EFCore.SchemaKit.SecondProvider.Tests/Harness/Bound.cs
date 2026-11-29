@@ -19,12 +19,18 @@ namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 internal static class Bound
 {
     /// <summary>The condition as the template shows it: a column as <c>{Path}</c>.</summary>
-    public static string Where<TEntity>(Expression<Func<TEntity, bool>> condition)
+    /// <param name="condition">The condition.</param>
+    /// <param name="model">What the model says of the entity type beyond its properties: a conversion, for one.</param>
+    public static string Where<TEntity>(Expression<Func<TEntity, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null)
         where TEntity : class
     {
         using var context = new OneEntity<TEntity>(
             options => options.UseSqlServer(Contexts.OfflineSqlServer, o => o.UseSchemaKitProbe()),
-            entity => entity.Metadata.Declare([new ProbeIndex(["Bound"]) { Name = "IX_bound", Where = Predicate.Of(condition, ProbeSqlServerSpelling.Instance) }]));
+            entity =>
+            {
+                entity.Metadata.Declare([new ProbeIndex(["Bound"]) { Name = "IX_bound", Where = Predicate.Of(condition, ProbeSqlServerSpelling.Instance) }]);
+                model?.Invoke(entity);
+            });
 
         return context.Entity.GetDeclarations<ProbeIndex>().Single().Where!.Template.ToString();
     }

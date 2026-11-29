@@ -120,6 +120,65 @@ public sealed class SpellingParityTests
         return sql[1..^1];
     }
 
+    public enum RowState { Draft, Final }
+
+    public readonly record struct RowLevel(RowState Value);
+
+    public readonly record struct RowFlag(bool Value);
+
+    /// <summary>Value objects behind converters that store their one member; one can be null.</summary>
+    public sealed class Wrapped
+    {
+        public int Id { get; set; }
+        public RowLevel Level { get; set; }
+        public RowLevel? Second { get; set; }
+        public RowFlag Done { get; set; }
+    }
+
+    private static void Converted(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Wrapped> wrapped)
+    {
+        wrapped.Property(x => x.Level).HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<RowLevel, RowState>(level => level.Value, state => new RowLevel(state)));
+        wrapped.Property(x => x.Second).HasConversion(level => level!.Value.Value, state => new RowLevel(state));
+        wrapped.Property(x => x.Done).HasConversion(new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<RowFlag, bool>(flag => flag.Value, value => new RowFlag(value)));
+    }
+
+    private sealed class WrappedRows(DbContextOptions<WrappedRows> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => Converted(modelBuilder.Entity<Wrapped>());
+    }
+
+    /// <summary>
+    /// A member that is its property's whole column (issues 261, 262 and 271) is the kernel's to
+    /// read and the provider's mapping's to write, on this database as on PostgreSQL. EF Core has
+    /// no query for the member, so each is held against the query for the same comparison on the
+    /// property: an enum as the number the column stores, the member of a struct that can be null
+    /// with its null test, and a boolean member by itself compared with what true is, as this
+    /// database's queries compare one.
+    /// </summary>
+    [TestMethod]
+    public void A_member_a_converter_stores_is_written_as_SQL_Servers_queries_write_the_property()
+    {
+        using var context = new WrappedRows(new DbContextOptionsBuilder<WrappedRows>().UseSqlServer(Contexts.OfflineSqlServer).Options);
+        (Expression<Func<Wrapped, bool>> Member, Expression<Func<Wrapped, bool>> Property)[] rows =
+        [
+            (x => x.Level.Value == RowState.Final, x => x.Level == new RowLevel(RowState.Final)),
+            (x => x.Second!.Value.Value != RowState.Final, x => x.Second != new RowLevel(RowState.Final)),
+            (x => x.Done.Value, x => x.Done == new RowFlag(true)),
+            (x => !x.Done.Value, x => x.Done == new RowFlag(false)),
+        ];
+
+        foreach (var (member, property) in rows)
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.Set<Wrapped>().Where(member).ToQueryString(), member.ToString());
+
+            var query = context.Set<Wrapped>().Where(property).ToQueryString();
+            var theirs = Unqualified(query[(query.IndexOf("WHERE ", StringComparison.Ordinal) + 6)..], @"\[\w+\]\.");
+            var ours = Regex.Replace(Bound.Where(member, Converted), @"\{(\w+)\.Value\}", "[$1]");
+
+            Assert.AreEqual(theirs, WithoutOuterParentheses(ours), member.ToString());
+        }
+    }
+
     /// <summary>
     /// SQL written by hand (issue 220) is a condition as it stands, also where the database has no
     /// boolean that is one: a flag beside it is compared with what true is, and the SQL is not.

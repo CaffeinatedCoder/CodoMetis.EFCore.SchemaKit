@@ -35,8 +35,19 @@ internal abstract class TranslationFacts
     public abstract string? Literal(string path, object value);
 
     /// <summary>
+    /// A value compared with a member that is its property's whole column, as the column stores
+    /// it: <c>Grade.Value</c>, where the converter of <c>Grade</c> stores exactly <c>Value</c>.
+    /// The value is the member's and not the property's, so <see cref="Literal" /> has none for
+    /// it. Null for a path that ends at a property, for a value the member's type cannot hold,
+    /// and where the lambda is written.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The property has no mapping that writes a literal.</exception>
+    public abstract string? StoredLiteral(string path, object value);
+
+    /// <summary>
     /// Whether the column of a property path orders its values as C# orders the property's:
     /// false for a property stored through a converter, whose text or number may order otherwise.
+    /// A member that is its property's whole column is asked as the member.
     /// </summary>
     public abstract bool KeepsOrder(string path);
 
@@ -48,6 +59,7 @@ internal abstract class TranslationFacts
         public override bool OfTheModel => false;
         public override bool? CanBeNull(string path) => null;
         public override string? Literal(string path, object value) => null;
+        public override string? StoredLiteral(string path, object value) => null;
         public override bool KeepsOrder(string path) => true;
         public override bool IsBooleanColumn(string path) => true;
     }
@@ -72,24 +84,44 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     public override string? Literal(string path, object value)
     {
         var property = Find(path).Property;
-        var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+        return Held(value, property.ClrType) is { } held ? Written(property, path, mapping => mapping.GenerateSqlLiteral(held)) : null;
+    }
 
-        // The compiler hands an enum over as its number, a char as its code, and a narrow integer
-        // widened; the mapping wants the property's own type.
-        if (value.GetType() != type && !type.IsInstanceOfType(value))
+    // The converter stores the member and nothing else, under the conversions the compiler or EF
+    // Core put around it (an enum to its number). Those are done to the value, and the mapping
+    // writes the result as what the column holds: no value of the property's own type is made,
+    // since nothing here could make one of a member.
+    public override string? StoredLiteral(string path, object value)
+    {
+        var (property, stored) = Scalar(path);
+        if (stored is null || Held(value, stored.Type) is not { } held)
+            return null;
+
+        return Written(property, path, mapping => mapping.GenerateProviderValueSqlLiteral(stored.Of(held)));
+    }
+
+    // The compiler hands an enum over as its number, a char as its code, and a narrow integer
+    // widened; the mapping wants the property's own type. Null for a value the type cannot hold.
+    private static object? Held(object value, Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (value.GetType() == type || type.IsInstanceOfType(value))
+            return value;
+
+        try
         {
-            try
-            {
-                value = type.IsEnum ? Enum.ToObject(type, value)
-                    : type == typeof(char) && value is int code ? code is >= char.MinValue and <= char.MaxValue ? (char)code : throw new OverflowException()
-                    : Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
-            }
-            catch (Exception e) when (e is OverflowException or InvalidCastException or FormatException or ArgumentException)
-            {
-                return null;
-            }
+            return type.IsEnum ? Enum.ToObject(type, value)
+                : type == typeof(char) && value is int code ? code is >= char.MinValue and <= char.MaxValue ? (char)code : throw new OverflowException()
+                : Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
         }
+        catch (Exception e) when (e is OverflowException or InvalidCastException or FormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
 
+    private string Written(IReadOnlyProperty property, string path, Func<RelationalTypeMapping, string> write)
+    {
         var mapping = Mapping(property) as RelationalTypeMapping
                       ?? throw new NotSupportedException(SchemaKitStrings.NoMappingForLiteral(entityType.ShortName(), path));
 
@@ -97,7 +129,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         // Npgsql a DateTime that is not UTC for a timestamp with time zone.
         try
         {
-            return mapping.GenerateSqlLiteral(value);
+            return write(mapping);
         }
         catch (Exception e) when (e is not NotSupportedException)
         {
@@ -106,11 +138,14 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     }
 
     // A converter between two numbers, or from an enum to its number, stores what orders as the
-    // property does: Npgsql stores an sbyte as a smallint that way. One to text does not.
+    // property does: Npgsql stores an sbyte as a smallint that way. One to text does not. A member
+    // that is the column is ordered as the member is, and the same is asked of it: of
+    // x.Grade.Value over an enum stored as its number the property's own type, Grade, is no
+    // number, and the comparison was refused (#262).
     public override bool KeepsOrder(string path)
     {
-        var property = Find(path).Property;
-        return Mapping(property)?.Converter is not { } converter || (IsNumber(converter.ModelClrType) && IsNumber(converter.ProviderClrType));
+        var (property, stored) = Scalar(path);
+        return Mapping(property)?.Converter is not { } converter || (IsNumber(stored?.Type ?? converter.ModelClrType) && IsNumber(converter.ProviderClrType));
 
         static bool IsNumber(Type type)
         {
@@ -119,7 +154,15 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
     }
 
-    public override bool IsBooleanColumn(string path) => Mapping(Find(path).Property)?.Converter is null;
+    // A boolean member that is the column is the boolean the column holds. Asked as the property,
+    // which has a converter, it was a boolean stored as something else, and the value object's
+    // own type had no value to compare the column with (#271).
+    public override bool IsBooleanColumn(string path)
+    {
+        var (property, stored) = Scalar(path);
+        return Mapping(property)?.Converter is not { } converter
+               || (stored is not null && (Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType) == typeof(bool));
+    }
 
     /// <summary>Refuses a path that names no property of the entity type, by the resolver's own walk.</summary>
     public void Require(string path) => PropertyPaths.Walk(entityType, path, Mapping);
@@ -129,4 +172,11 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
     private (IReadOnlyProperty Property, IReadOnlyList<IReadOnlyComplexProperty> Through) Find(string path)
         => PropertyPaths.Find(entityType, path, Mapping);
+
+    /// <summary>The property a path ends at, and the member its converter stores where the path ends at that.</summary>
+    private (IReadOnlyProperty Property, PropertyPaths.StoredMember? Stored) Scalar(string path)
+    {
+        var walked = PropertyPaths.Walk(entityType, path, Mapping);
+        return (walked.Property ?? Find(path).Property, walked.Stored);
+    }
 }

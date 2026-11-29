@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -200,6 +201,168 @@ public sealed class ModelFactsBindingTests
         var refused = Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model);
         StringAssert.Contains(refused.Message, "A value compared with 'OpenedAt' on Ticket cannot be written as that column stores it");
         StringAssert.Contains(refused.Message, "UTC");
+    }
+
+    // ---- through the member a converter stores ------------------------------------------------------
+
+    /// <summary>
+    /// A member that is its property's whole column answers for itself: whether it can be null is
+    /// the property's, and a value compared with it is written as the column stores it. An enum
+    /// was refused when the model was finalized, in the words of the call (issue 262); the member
+    /// of a struct that can be null named a path nothing resolves (issue 261); and a boolean by
+    /// itself was a comparison with nothing behind the sign (issue 271).
+    /// </summary>
+    [TestMethod]
+    public void A_condition_through_the_member_a_converter_stores_is_bound_from_the_models_facts()
+    {
+        using var context = Contexts.Of<Vouchers.ThroughTheMember>();
+        var voucher = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Voucher))!;
+
+        foreach (var (name, _, bound, _) in Vouchers.Members)
+            Assert.AreEqual(bound, voucher.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString(), name);
+    }
+
+    /// <summary>
+    /// The oracle. EF Core has no query for a member of a converted property, so the lambda
+    /// itself cannot be asked: the same comparison on the property is, and it is the query a
+    /// consumer writes. The first assertion holds that premise; when EF Core translates the
+    /// member, it fails, and the lambda itself is the one to compare with.
+    /// </summary>
+    [TestMethod]
+    public void Each_is_what_EF_Core_writes_for_the_comparison_on_the_property()
+    {
+        using var context = Contexts.Of<Vouchers.ThroughTheMember>();
+        var voucher = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Voucher))!;
+        var compared = 0;
+
+        foreach (var (name, condition, _, onTheProperty) in Vouchers.Members)
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.Set<Voucher>().Where(condition).ToQueryString(), name);
+            if (onTheProperty is null) continue;
+
+            var bound = voucher.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString();
+            var ours = System.Text.RegularExpressions.Regex.Replace(bound, @"\{(\w+)\.Value\}", "v.\"$1\"");
+            if (ours.StartsWith('(') && ours.EndsWith(')')) ours = ours[1..^1];
+
+            var query = context.Set<Voucher>().Where(onTheProperty).ToQueryString();
+            var where = query[(query.IndexOf("WHERE ", StringComparison.Ordinal) + 6)..].Trim();
+
+            Assert.AreEqual(where, ours, name);
+            compared++;
+        }
+
+        Assert.AreEqual(8, compared);
+    }
+
+    /// <summary>
+    /// The statements, and the model against the snapshot EF Core scaffolds for it. A snapshot
+    /// holds the property as what its converter stored and has no converter to ask: an answer
+    /// that differs from the model's is a migration nobody asked for.
+    /// </summary>
+    [TestMethod]
+    public void Through_the_member_the_model_and_its_snapshot_are_one_and_the_statements_name_the_column()
+    {
+        using var context = Contexts.Of<Vouchers.ThroughTheMember>();
+        var created = Contexts.Diff<Vouchers.Bare, Vouchers.ThroughTheMember>().Sql();
+
+        CollectionAssert.AreEqual(created, TheSnapshotIsTheModel(context).Where(sql => sql.StartsWith("ALTER TABLE", StringComparison.Ordinal)).ToList());
+
+        string Created(string name) => created.Single(sql => sql.Contains($"ADD CONSTRAINT {name} ", StringComparison.Ordinal));
+        StringAssert.EndsWith(Created("by_nick"), """EXCLUDE USING gist ("During" WITH &&) WHERE (("Nick" <> 'none' OR "Nick" IS NULL));""");
+        StringAssert.EndsWith(Created("by_rank"), """EXCLUDE USING gist ("During" WITH &&) WHERE ("Rank" = 1);""");
+        StringAssert.EndsWith(Created("by_second"), """EXCLUDE USING gist ("During" WITH &&) WHERE (("Second" <> 1 OR "Second" IS NULL));""");
+        StringAssert.EndsWith(Created("above_rank"), """EXCLUDE USING gist ("During" WITH &&) WHERE ("Rank" > 0);""");
+        StringAssert.EndsWith(Created("used"), """EXCLUDE USING gist ("During" WITH &&) WHERE ("Used");""");
+        StringAssert.EndsWith(Created("unused"), """EXCLUDE USING gist ("During" WITH &&) WHERE (NOT ("Used"));""");
+    }
+
+    /// <summary>No operations between the model and the snapshot EF Core scaffolds for it, either way; and what the snapshot creates from nothing.</summary>
+    private static List<string> TheSnapshotIsTheModel(DbContext context)
+    {
+        var differ = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+        var (snapshot, code) = Snapshots.Of(context);
+        var stored = context.GetService<IModelRuntimeInitializer>().Initialize(snapshot, designTime: true, validationLogger: null).GetRelationalModel();
+
+        Assert.AreEqual(0, differ.GetDifferences(stored, context.Relational()).Count, code);
+        Assert.AreEqual(0, differ.GetDifferences(context.Relational(), stored).Count, code);
+        Assert.IsFalse(differ.HasDifferences(stored, context.Relational()));
+
+        return differ.GetDifferences(null, stored).Sql();
+    }
+
+    /// <summary>
+    /// A key read through the value of a <c>Nullable&lt;T&gt;</c>, which is no property of a
+    /// model: an expression over the member a converter stores and that member by itself (issue
+    /// 261), and a member of a struct mapped as a complex property (issue 270). Each is the
+    /// column, and the snapshot, which has no struct and no converter, says the same.
+    /// </summary>
+    [TestMethod]
+    public void A_key_through_a_nullables_value_is_the_column_on_the_model_and_on_its_snapshot()
+    {
+        string[] indexes =
+        [
+            """CREATE INDEX ix_nick ON "Voucher" ((lower("Nick")));""",
+            """CREATE UNIQUE INDEX "IX_Voucher_Nick" ON "Voucher" ("Nick");""",
+            """CREATE INDEX ix_city ON "Voucher" ("Place_City");""",
+        ];
+
+        CollectionAssert.AreEquivalent(indexes, Contexts.Diff<Vouchers.Bare, Vouchers.KeysThroughANullable>().Sql());
+
+        using var context = Contexts.Of<Vouchers.KeysThroughANullable>();
+        CollectionAssert.AreEquivalent(indexes, TheSnapshotIsTheModel(context).Where(sql => sql.StartsWith("CREATE ", StringComparison.Ordinal) && sql.Contains("INDEX", StringComparison.Ordinal)).ToList());
+    }
+
+    private sealed class ThroughTheMemberOfAGeneratedConverter : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var voucher = Vouchers.Converted(modelBuilder.Entity<Voucher>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Rank.Value == VoucherState.Closed)]));
+            voucher.Property(x => x.Rank).HasConversion(new ValueConverter<VoucherRank, VoucherState>(rank => GeneratedRank.Unwrap(rank), state => new VoucherRank(state)));
+        }
+    }
+
+    private sealed class ThroughTheMemberOfAnEnumStoredAsItsName : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var voucher = Vouchers.Converted(modelBuilder.Entity<Voucher>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Rank.Value == VoucherState.Closed)]));
+            voucher.Property(x => x.Rank).HasColumnType("text");
+        }
+    }
+
+    private sealed class OnThePropertyOfAnEnumStoredAsItsName : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var voucher = Vouchers.Converted(modelBuilder.Entity<Voucher>().DeclarePostgres(pg =>
+                [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Rank == new VoucherRank(VoucherState.Closed), name: "by_rank")]));
+            voucher.Property(x => x.Rank).HasColumnType("text");
+        }
+    }
+
+    /// <summary>
+    /// Where the member is not what the column holds, the enum is not taken, and the refusal
+    /// names the comparison that is: on the property, with a value of its own type. A converter
+    /// a library generates names no member (issue 248). And an enum stored as its name is stored
+    /// through a second conversion EF Core adds, so the column holds the name and not the member:
+    /// compared on the property, the mapping writes the name.
+    /// </summary>
+    [TestMethod]
+    public void An_enum_member_that_is_not_what_the_column_holds_is_refused_with_the_comparison_on_the_property()
+    {
+        foreach (var context in new DbContext[] { Contexts.Of<ThroughTheMemberOfAGeneratedConverter>(), Contexts.Of<ThroughTheMemberOfAnEnumStoredAsItsName>() })
+        {
+            using var _ = context;
+
+            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IDesignTimeModel>().Model).Message;
+            StringAssert.StartsWith(refused, "The path 'Rank.Value' on Voucher goes past the property 'Rank' to 'Value'.");
+            StringAssert.Contains(refused, "x.Rank compared with a value of the property's own type");
+        }
+
+        using var onTheProperty = Contexts.Of<OnThePropertyOfAnEnumStoredAsItsName>();
+        Assert.AreEqual(
+            "{Rank} = 'Closed'",
+            onTheProperty.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Voucher))!.FindDeclaration<PgExclusion>("by_rank")!.Where!.Template.ToString());
     }
 
     // ---- a fact that changes after the binding -------------------------------------------------------
