@@ -5,8 +5,8 @@ A declaration reaches the database through every path EF Core turns a model into
 `migrations add`, `EnsureCreated()`, `GenerateCreateScript()` and the pending-changes check.
 The successor of `EFCore.ComplexIndexes` 5.x, with a new API.
 
-> **`11.0.0-preview.2` is a preview.** It declares two kinds of object on PostgreSQL: exclusion
-> constraints and indexes. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
+> **`11.0.0-preview.3` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
+> constraints and indexes, and checks whether a database has them. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
 > your model snapshot, is not final either: a later preview may ask you to scaffold your migrations
 > again. Scaffolding again does not change a database you already built, so try a preview on a
 > database you can build again. The permanent promise for the snapshot starts at `11.0.0`.
@@ -296,7 +296,7 @@ Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql
 order. Neither package references the other. SchemaKit reads the column's type, `daterange`
 here, and needs nothing else from ValueRanges.
 
-This is tested on `main` against ValueRanges `11.0.0-preview.1`, on PostgreSQL 16 and 18, for a
+This is tested against ValueRanges `11.0.0-preview.1`, on PostgreSQL 16 and 18, for a
 `DateRange`, a `RangeSet<DateRange, DateOnly>`, a `TimeRange` and the `LocalDateRange` of its
 NodaTime package (`ValueRangesLiveTests`). For each of them the migration leaves the database
 `EnsureCreated()` builds, PostgreSQL rejects a row that overlaps (23P01), and it accepts one that
@@ -432,7 +432,7 @@ Good to know:
 
 `PgCatalogProbeLiveTests` and `PgShadowLiveTests` hold each of these on PostgreSQL 16 and 18.
 The consumer smoke test calls the check from the packed packages after every way of applying a
-migration. This is on `main` and not in `preview.2`.
+migration.
 
 ## What this preview does
 
@@ -454,9 +454,8 @@ migration. This is on `main` and not in `preview.2`.
   PostgreSQL drops an index with any column it reads, so the migration writes no drop for it and
   creates what you still declare.
 - **Columns of CodoMetis.ValueRanges** as elements of a constraint and as keys of a GiST index
-  ([above](#ranges-of-codometisvalueranges)). This is tested on `main` and not for `preview.2`.
+  ([above](#ranges-of-codometisvalueranges)).
 - **A check of the database,** `VerifySchemaKitAsync` ([above](#check-what-the-database-holds)).
-  This is on `main` and not in `preview.2`.
 - **Every migration path,** on PostgreSQL 16 and 18. The live tests apply each diff to a server in CI
   and compare the catalog it leaves with what `EnsureCreated()` builds for the same model.
 - **Changes in place where PostgreSQL has one:** a renamed constraint is renamed. Anything else
@@ -473,12 +472,12 @@ migration. This is on `main` and not in `preview.2`.
   it reads. One that reads a column of each table is refused, since a constraint is in one table.
 - **`btree_gist`** is installed by the migration that first needs it, unless the model declares it
   with `HasPostgresExtension("btree_gist")` or calls `SuppressBtreeGistInjection()`.
-- **The move from `EFCore.ComplexIndexes` 5.x for exclusion constraints:** a snapshot 5.x scaffolded
-  is read, and a model that declares the same constraints with SchemaKit scaffolds no operations.
+- **The move from `EFCore.ComplexIndexes` 5.x for exclusion constraints and indexes:** a snapshot
+  5.x scaffolded is read, and a model that declares the same objects with SchemaKit scaffolds no
+  operations.
   The [guide](docs/moving-from-complexindexes-5x.md) has each 5.x call and its new form.
 - **Migrations 5.x scaffolded** apply to a new database, the ones with an index on an expression
-  included: such an index is created by the statement 5.x wrote for it. This is on `main` and
-  not in `preview.2`.
+  included: such an index is created by the statement 5.x wrote for it.
 - **Guards** that refuse, with a message that names the fix: a declaration on a context without
   `UseSchemaKit()`, a second declaration of the same object, a name PostgreSQL would cut at 63 bytes,
   a name another object of the model takes, and a 5.x package still referenced.
