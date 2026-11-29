@@ -64,15 +64,16 @@ internal static class PgStrings
            "as text in the server's own form, and to compare it the declared object is created on a temporary table and " +
            "rolled back, which the options forbid (ReadOnly).";
 
-    public static string ShadowRefused(string parts, string sqlState, string refusal)
+    public static string ShadowRefused(string parts, PgShadowStep step, string sqlState, string refusal)
         => $"Everything the catalog states in columns of its own agrees, and {parts} was not compared: the catalog holds it " +
            "as text in the server's own form, and to compare it the declared object is created on a temporary table and " +
-           $"rolled back, which the server refused ({sqlState}: {refusal}). " + sqlState switch
+           $"rolled back, which the server refused ({sqlState}: {refusal}). " + (step, sqlState) switch
            {
-               "25006" => "The server takes no writes here, as a standby does not: verify on the primary.",
-               "42501" => "The role needs TEMP on the database, and USAGE on the schema of each column's type.",
-               "42P01" => "SQL written by hand that names its table with its schema finds no such table there: name the table without the schema.",
-               _       => "The statement is the one a migration would run for the object, on a table with the same columns.",
+               (_, "25006")                    => "The server takes no writes here, as a standby does not: verify on the primary.",
+               (PgShadowStep.Columns, _)       => "That was the read of the table's columns, which the temporary table is written from: the role needs to read the catalog and to call its functions.",
+               (PgShadowStep.Table, "42501")   => "The role needs TEMP on the database, and USAGE on the schema of each column's type.",
+               (PgShadowStep.Object, "42P01")  => "SQL written by hand that names its table with its schema finds no such table there: name the table without the schema.",
+               _                               => "The statement is the one a migration would run for the object, on a table with the same columns.",
            };
 
     public static string TheIndex(string name) => $"The index '{name}'";
