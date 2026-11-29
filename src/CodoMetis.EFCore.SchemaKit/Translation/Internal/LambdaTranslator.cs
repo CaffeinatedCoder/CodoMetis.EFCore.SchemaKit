@@ -503,7 +503,9 @@ internal static class LambdaTranslator
     // refused when the model was finalized in the words of the call (#262). There the model writes
     // the value as the column stores it. A value the translator has a literal of its own for stays
     // the translator's to write, as it was: the mapping writes a decimal 5 as 5.0, and a condition
-    // that is stored must not move (#272 decides).
+    // that is stored must not move. The two texts are one number, and that is all they may differ
+    // in: such a member is the column's own value, since the walk refuses a member whose converter
+    // changes it on the way, a decimal stored as an int (#272).
     private static string? ValueOfTheModelAlone(System.Linq.Expressions.Expression side, string path, object value, Scope root)
     {
         if (!IsEnum(Unconverted(side).Type) && root.Spelling.LiteralTypes.Contains(value.GetType()))

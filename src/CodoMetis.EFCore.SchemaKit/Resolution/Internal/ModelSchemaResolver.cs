@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -402,14 +403,17 @@ internal static class PropertyPaths
             // Whether the property has a converter that names no member at all. Only the last step
             // of a path is asked: anything longer is refused whatever the converter is.
             var unnamed = false;
-            if (i == segments.Length - 2 && current.FindProperty(segment) is { } scalar && ConvertedMember(current, scalar, segments[i + 1], mapping, out unnamed, out var stored))
+            UnaryExpression? changed = null;
+            if (i == segments.Length - 2 && current.FindProperty(segment) is { } scalar && ConvertedMember(current, scalar, segments[i + 1], mapping, out unnamed, out changed, out var stored))
                 return Scalar(scalar, stored);
 
             throw new InvalidOperationException(current.FindProperty(segment) is null
                 ? SchemaKitStrings.PathNotFound(entityType.ShortName(), path, segment, current.ShortName())
                 : unnamed
                     ? SchemaKitStrings.PathPastConverterWithoutMember(entityType.ShortName(), path, segment, segments[i + 1], string.Join('.', segments[..(i + 1)]))
-                    : SchemaKitStrings.PathPastScalar(entityType.ShortName(), path, segment, segments[i + 1]));
+                    : changed is not null
+                        ? SchemaKitStrings.PathPastConvertedMember(entityType.ShortName(), path, segment, segments[i + 1], string.Join('.', segments[..(i + 1)]), changed.Operand.Type, changed.Type)
+                        : SchemaKitStrings.PathPastScalar(entityType.ShortName(), path, segment, segments[i + 1]));
         }
 
         throw new InvalidOperationException(SchemaKitStrings.NotAPropertyPath(entityType.ShortName(), path));
@@ -438,21 +442,41 @@ internal static class PropertyPaths
     /// against the configured model when the snapshot was written. Refusing it would let the first
     /// <c>migrations add</c> pass and fail every diff after it.
     /// </para>
+    /// <para>
+    /// A conversion around the member was taken off whatever it was, and
+    /// <c>r => (int)r.Value</c> over a decimal counted as a converter written as <c>Value</c>.
+    /// A value compared with the member is written as it is, so <c>x.Rating.Value == 2.5m</c>
+    /// was stored as <c>{Rating.Value} = 2.5</c> against a column that holds 2, which is true of
+    /// no row where the lambda is true of every rating of 2.5 (issue 272). Such a converter is
+    /// one that is written otherwise: <paramref name="changed" /> is its conversion, and the
+    /// refusal names the comparison on the property, which the mapping writes as the column
+    /// stores it. <see cref="KeepsTheMember" /> says which conversions leave the member the
+    /// column's value. An enum is not asked: the model writes a value compared with it through
+    /// the same conversions (issue 262), and EF Core puts one to the column's number there
+    /// itself, a narrower one for a <c>smallint</c>.
+    /// </para>
     /// </remarks>
     private static bool ConvertedMember(
-        IReadOnlyTypeBase declaring, IReadOnlyProperty property, string member, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping, out bool unnamed, out StoredMember? found)
+        IReadOnlyTypeBase declaring, IReadOnlyProperty property, string member, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping,
+        out bool unnamed, out UnaryExpression? changed, out StoredMember? found)
     {
         unnamed = false;
+        changed = null;
         found = null;
 
         var converter = (mapping?.Invoke(property) ?? property.FindTypeMapping())?.Converter ?? property.GetValueConverter();
         if (converter is null)
             return declaring.IsPropertyBag && property.IsIndexerProperty();
 
-        // e => e.Value, under the conversions the compiler adds for a nullable or a wider type.
+        // e => e.Value, under the conversions the compiler, EF Core or the provider put around
+        // it: for a nullable, for a wider type, for the number an enum is stored as.
         var stored = converter.ConvertToProviderExpression.Body;
+        List<UnaryExpression> around = [];
         while (stored is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion)
+        {
+            around.Add(conversion);
             stored = conversion.Operand;
+        }
 
         // On a nullable struct a converter written on the property takes the Nullable<T>, and
         // reaches the member through its Value: v => v.Value.Value. That is the member as well,
@@ -461,6 +485,11 @@ internal static class PropertyPaths
         if (stored is MemberExpression access && ReadFrom(access) is ParameterExpression)
         {
             if (access.Member.Name != member) return false;
+
+            // From the member outwards: the first conversion that changes a value is the one named.
+            if (!(Nullable.GetUnderlyingType(access.Type) ?? access.Type).IsEnum)
+                changed = around.LastOrDefault(conversion => !KeepsTheMember(conversion.Operand.Type, conversion.Type));
+            if (changed is not null) return false;
 
             found = new StoredMember(converter.ConvertToProviderExpression, access);
             return true;
@@ -475,6 +504,36 @@ internal static class PropertyPaths
                    ? nullable
                    : access.Expression;
     }
+
+    /// <summary>
+    /// Whether a conversion a converter has around the member it stores leaves the column
+    /// holding the member's value, so that a value compared with the member can be written as
+    /// it is: to and from <c>Nullable&lt;T&gt;</c>, from an integer type to a wider one
+    /// (<see cref="LambdaTranslator.SilentConversions" />), and from an integer type to
+    /// <c>decimal</c>, which is how PostgreSQL and SQL Server store a <c>ulong</c>. Decided
+    /// from the two types alone.
+    /// </summary>
+    /// <remarks>
+    /// Not among them, and so a converter that is written otherwise: a conversion that loses a
+    /// part of the value (a decimal to an int), one that makes another number of it (a float to
+    /// a double: 0.1f is 0.10000000149011612 there), an operator of the consumer's own, and a
+    /// char to its number, which the table has for a comparison alone: the value would be
+    /// written as the character against a column of numbers.
+    /// </remarks>
+    internal static bool KeepsTheMember(Type from, Type to)
+    {
+        var source = Nullable.GetUnderlyingType(from) ?? from;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+
+        return source == target
+               || (source != typeof(char) && LambdaTranslator.SilentConversions.Contains((source, target)))
+               || (target == typeof(decimal) && Integers.Contains(source));
+    }
+
+    private static readonly IReadOnlySet<Type> Integers = new HashSet<Type>
+    {
+        typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+    };
 }
 
 /// <summary>

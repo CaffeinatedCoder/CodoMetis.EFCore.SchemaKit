@@ -141,7 +141,8 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // property does: Npgsql stores an sbyte as a smallint that way. One to text does not. A member
     // that is the column is ordered as the member is, and the same is asked of it: of
     // x.Grade.Value over an enum stored as its number the property's own type, Grade, is no
-    // number, and the comparison was refused (#262).
+    // number, and the comparison was refused (#262). A member that is no enum is the column's
+    // own value here: the walk has refused one its converter changes (#272).
     public override bool KeepsOrder(string path)
     {
         var (property, stored) = Scalar(path);

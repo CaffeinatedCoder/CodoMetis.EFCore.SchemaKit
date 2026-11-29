@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Resolution;
 
@@ -127,6 +128,41 @@ public sealed class Parcel
     public Dial Dial { get; set; }
 }
 
+public enum GaugeState { Off, On }
+
+/// <summary>A value object over any member, so that one converter can be written for each conversion around it.</summary>
+public readonly record struct Reading<T>(T Value);
+
+/// <summary>A type of the consumer's own with a conversion operator.</summary>
+public readonly record struct Marks(int Number)
+{
+    public static explicit operator int(Marks marks) => marks.Number;
+}
+
+/// <summary>Value objects whose converter converts the member it stores (issue 272).</summary>
+public sealed class Gauge
+{
+    public int Id { get; set; }
+
+    // The column holds another value than the member.
+    public Reading<decimal> Cut { get; set; }
+    public Reading<uint> Signed { get; set; }
+    public Reading<float> Doubled { get; set; }
+    public Reading<char> Coded { get; set; }
+    public Reading<Marks> Marked { get; set; }
+    public Reading<decimal>? Maybe { get; set; }
+
+    // The column holds the member's value.
+    public Reading<int> Wide { get; set; }
+    public Reading<int> Exact { get; set; }
+    public Reading<int>? Far { get; set; }
+    public Reading<ulong> Big { get; set; }
+    public Reading<sbyte> Small { get; set; }
+
+    // An enum, narrowed by hand as EF Core narrows it for a column of a narrower number.
+    public Reading<GaugeState> Tier { get; set; }
+}
+
 public sealed class ResolverContext(DbContextOptions<ResolverContext> options) : DbContext(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -156,6 +192,23 @@ public sealed class ResolverContext(DbContextOptions<ResolverContext> options) :
             parcel.ComplexProperty(x => x.Depot);
             parcel.ComplexProperty(x => x.Crate).ComplexProperty<Slot>(nameof(Crate.Value));
             parcel.Property(x => x.Dial).HasConversion(d => d.Value.Text, v => new Dial(new Stamp(v), ""));
+        });
+        modelBuilder.Entity<Gauge>(gauge =>
+        {
+            gauge.Property(x => x.Cut).HasConversion(new ValueConverter<Reading<decimal>, int>(r => (int)r.Value, v => new Reading<decimal>(v)));
+            gauge.Property(x => x.Signed).HasConversion(new ValueConverter<Reading<uint>, int>(r => (int)r.Value, v => new Reading<uint>((uint)v)));
+            gauge.Property(x => x.Doubled).HasConversion(new ValueConverter<Reading<float>, double>(r => (double)r.Value, v => new Reading<float>((float)v)));
+            gauge.Property(x => x.Coded).HasConversion(new ValueConverter<Reading<char>, int>(r => (int)r.Value, v => new Reading<char>((char)v)));
+            gauge.Property(x => x.Marked).HasConversion(new ValueConverter<Reading<Marks>, int>(r => (int)r.Value, v => new Reading<Marks>(new Marks(v))));
+            gauge.Property(x => x.Maybe).HasConversion(r => (int)r!.Value.Value, v => new Reading<decimal>(v));
+
+            gauge.Property(x => x.Wide).HasConversion(new ValueConverter<Reading<int>, long>(r => (long)r.Value, v => new Reading<int>((int)v)));
+            gauge.Property(x => x.Exact).HasConversion(new ValueConverter<Reading<int>, decimal>(r => (decimal)r.Value, v => new Reading<int>((int)v)));
+            gauge.Property(x => x.Far).HasConversion(r => (long)r!.Value.Value, v => new Reading<int>((int)v));
+            gauge.Property(x => x.Big).HasConversion(new ValueConverter<Reading<ulong>, ulong>(r => r.Value, v => new Reading<ulong>(v)));
+            gauge.Property(x => x.Small).HasConversion(new ValueConverter<Reading<sbyte>, sbyte>(r => r.Value, v => new Reading<sbyte>(v)));
+
+            gauge.Property(x => x.Tier).HasConversion(new ValueConverter<Reading<GaugeState>, short>(r => (short)r.Value, v => new Reading<GaugeState>((GaugeState)v)));
         });
     }
 }
@@ -434,6 +487,142 @@ public sealed class SchemaResolverTests
 
         Assert.AreEqual(sides.D("Dial"), sides.Model.Column("Dial").ToString());
         Assert.AreEqual(sides.Model.Column("Dial"), sides.Snapshot.Column("Dial"));
+    }
+
+    /// <summary>
+    /// A converter that stores the member under a conversion which changes its value is no
+    /// converter written as the member: the column holds another value. It counted as one,
+    /// whatever the conversion, and a value compared with the member was written as it is:
+    /// <c>x.Cut.Value == 2.5m</c> was <c>{Cut.Value} = 2.5</c> against a column that holds 2
+    /// (issue 272). The refusal names the conversion and the comparison on the property, which
+    /// the mapping writes as the column stores it, and what it names resolves. A snapshot has no
+    /// converter to ask and takes the member: one written by a version that took it is read.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "Cut", "Decimal to Int32")]
+    [DataRow(Provider.SqlServer, "Cut", "Decimal to Int32")]
+    [DataRow(Provider.Sqlite, "Cut", "Decimal to Int32")]
+    [DataRow(Provider.Npgsql, "Signed", "UInt32 to Int32")]
+    [DataRow(Provider.SqlServer, "Signed", "UInt32 to Int32")]
+    [DataRow(Provider.Sqlite, "Signed", "UInt32 to Int32")]
+    // A float is another number as a double: 0.1f is 0.10000000149011612.
+    [DataRow(Provider.Npgsql, "Doubled", "Single to Double")]
+    [DataRow(Provider.SqlServer, "Doubled", "Single to Double")]
+    [DataRow(Provider.Sqlite, "Doubled", "Single to Double")]
+    // A char is a number to a comparison alone: the value would be written as the character.
+    [DataRow(Provider.Npgsql, "Coded", "Char to Int32")]
+    [DataRow(Provider.SqlServer, "Coded", "Char to Int32")]
+    [DataRow(Provider.Sqlite, "Coded", "Char to Int32")]
+    // An operator of the consumer's own.
+    [DataRow(Provider.Npgsql, "Marked", "Marks to Int32")]
+    [DataRow(Provider.SqlServer, "Marked", "Marks to Int32")]
+    [DataRow(Provider.Sqlite, "Marked", "Marks to Int32")]
+    // Written on a property that can be null, through the nullable's value (#261).
+    [DataRow(Provider.Npgsql, "Maybe", "Decimal to Int32")]
+    [DataRow(Provider.SqlServer, "Maybe", "Decimal to Int32")]
+    [DataRow(Provider.Sqlite, "Maybe", "Decimal to Int32")]
+    public void A_member_its_converter_stores_under_a_conversion_that_changes_its_value_is_refused(Provider provider, string property, string conversion)
+    {
+        using var sides = Resolve(provider, typeof(Gauge));
+        var path = $"{property}.Value";
+
+        foreach (var refusal in new[] { Refused(() => sides.Model.Column(path)), Refused(() => sides.Model.Template($"{{{path}}} > 2")), Refused(() => sides.Model.StoreType(path)) })
+        {
+            StringAssert.StartsWith(refusal, $"The path '{path}' on Gauge goes past the property '{property}' to 'Value'.");
+            StringAssert.Contains(refusal, $"stores it converted from {conversion}, which does not keep every value");
+            StringAssert.Contains(refusal, $"x.{property} where the member stands by itself");
+            StringAssert.Contains(refusal, $"x.{property} compared by == or != with a value of the property's own type");
+            StringAssert.Contains(refusal, $"Sql.Raw<T>(\"… {{{property}}} …\")");
+        }
+
+        // Another member is refused as before, and nothing says to name the property for it (#222).
+        Assert.IsFalse(Refused(() => sides.Model.Column($"{property}.Missing")).Contains("Sql.Raw", StringComparison.Ordinal));
+
+        Assert.AreEqual(sides.D(property), sides.Model.Column(property).ToString());
+        Assert.AreEqual(sides.D(property), sides.Snapshot.Column(path).ToString());
+        Assert.AreEqual(sides.Model.Column(property), sides.Snapshot.Column(path));
+    }
+
+    /// <summary>
+    /// What stays the column: a member under a conversion that keeps every value, where a value
+    /// compared with it is written as it is and is the column's. To a wider integer, to a
+    /// decimal from an integer, and of an enum to a number, which EF Core writes itself and
+    /// which is done to the value too (issue 262). The model and its snapshot answer alike.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_member_its_converter_stores_under_a_conversion_that_keeps_it_is_the_column(Provider provider)
+    {
+        using var sides = Resolve(provider, typeof(Gauge));
+
+        foreach (var property in new[] { "Wide", "Exact", "Far", "Big", "Small", "Tier" })
+        {
+            foreach (var (side, resolver) in sides.Both)
+            {
+                var fragment = resolver.Column($"{property}.Value");
+
+                Assert.AreEqual(sides.D(property), fragment.ToString(), $"{property}.Value on the {side}");
+                CollectionAssert.AreEqual(new[] { sides.Column(property) }, fragment.Dependencies.ToList(), $"{property}.Value on the {side}");
+            }
+
+            Assert.AreEqual(sides.Model.Column(property), sides.Model.Column($"{property}.Value"));
+        }
+    }
+
+    /// <summary>
+    /// Why an integer to a decimal is among the conversions that keep a member: no cast is
+    /// written here, and the provider stores a <c>ulong</c> as a decimal by a conversion of its
+    /// own around the member. A record of the providers: it fails when one stores the type
+    /// another way, and the rule is to be asked again then.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "Big", "r => Convert(r.Value, Decimal)")]
+    [DataRow(Provider.SqlServer, "Big", "r => Convert(r.Value, Decimal)")]
+    [DataRow(Provider.Sqlite, "Big", "r => r.Value")]
+    [DataRow(Provider.Npgsql, "Small", "r => Convert(r.Value, Int16)")]
+    [DataRow(Provider.SqlServer, "Small", "r => Convert(r.Value, Int16)")]
+    [DataRow(Provider.Sqlite, "Small", "r => r.Value")]
+    public void A_provider_puts_a_conversion_of_its_own_around_a_member_it_has_no_type_for(Provider provider, string property, string stored)
+    {
+        using var sides = Resolve(provider, typeof(Gauge));
+        var mapping = sides.Context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Gauge))!.FindProperty(property)!.GetTypeMapping();
+
+        Assert.AreEqual(stored, mapping.Converter!.ConvertToProviderExpression.ToString());
+    }
+
+    /// <summary>The rule over the pairs of types: which conversion around a member leaves the column holding the member.</summary>
+    [TestMethod]
+    public void A_conversion_keeps_the_member_when_it_is_a_widening_of_integers_or_to_a_decimal()
+    {
+        Type[] integers = [typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong)];
+        Type[] numbers = [.. integers, typeof(float), typeof(double), typeof(decimal), typeof(char)];
+        var kept = 0;
+
+        foreach (var from in numbers)
+        foreach (var to in numbers)
+        {
+            var expected = from == to
+                           || (from != typeof(char) && CodoMetis.EFCore.SchemaKit.Translation.Internal.LambdaTranslator.SilentConversions.Contains((from, to)))
+                           || (to == typeof(decimal) && integers.Contains(from));
+
+            Assert.AreEqual(expected, PropertyPaths.KeepsTheMember(from, to), $"{from.Name} to {to.Name}");
+            Assert.AreEqual(expected, PropertyPaths.KeepsTheMember(typeof(Nullable<>).MakeGenericType(from), typeof(Nullable<>).MakeGenericType(to)), $"{from.Name}? to {to.Name}?");
+            Assert.AreEqual(expected, PropertyPaths.KeepsTheMember(from, typeof(Nullable<>).MakeGenericType(to)), $"{from.Name} to {to.Name}?");
+            if (expected && from != to) kept++;
+        }
+
+        // Every pair of the translator's table but the char's, and each integer type to a decimal.
+        Assert.AreEqual(CodoMetis.EFCore.SchemaKit.Translation.Internal.LambdaTranslator.SilentConversions.Count - 1 + integers.Length, kept);
+
+        // The ones the issue is about, by name.
+        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(decimal), typeof(int)));
+        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(uint), typeof(int)));
+        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(float), typeof(double)));
+        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(char), typeof(int)));
+        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(int), typeof(double)));
+        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(Marks), typeof(int)));
+        Assert.IsTrue(PropertyPaths.KeepsTheMember(typeof(ulong), typeof(decimal)));
+        Assert.IsTrue(PropertyPaths.KeepsTheMember(typeof(int), typeof(long)));
+        Assert.IsTrue(PropertyPaths.KeepsTheMember(typeof(string), typeof(string)));
     }
 
     /// <summary>
