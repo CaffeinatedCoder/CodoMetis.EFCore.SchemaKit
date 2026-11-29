@@ -77,6 +77,13 @@ public static class VerifiedModels
             => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.Gist(x => x.Period, buffering: GistBuffering.Auto, name: "gx_verify")]);
     }
 
+    /// <summary>A BRIN index over ten pages a range, and a GIN index with its flag stated.</summary>
+    public sealed class InRangesOfTen : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.Brin(x => x.GranteeId, pagesPerRange: 10, autosummarize: true, name: "bx_verify")]);
+    }
+
     /// <summary><see cref="Plain" /> in a model whose default schema is <c>app</c>.</summary>
     public sealed class InADefaultSchema : ITestModel
     {
@@ -215,6 +222,11 @@ public sealed class PgCatalogProbeLiveTests
         "included columns: Note / Note, Id")]
     [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 50)""",
         "storage parameters: fillfactor=70 / fillfactor=50")]
+    // A zero in front is octal to the server and 0x hexadecimal: the fill factor of these two is 56 and 80 (#295).
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '070')""",
+        "storage parameters: fillfactor=70 / fillfactor=56 (written 070)")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '0x50')""",
+        "storage parameters: fillfactor=70 / fillfactor=80 (written 0x50)")]
     [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT""",
         "storage parameters: fillfactor=70 / none")]
     [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = 70, deduplicate_items = off)""",
@@ -315,9 +327,13 @@ public sealed class PgCatalogProbeLiveTests
     [DataRow(VerifiedModels.Hashed, """CREATE INDEX hx_verify ON role_grants USING hash ("GranteeId" int4_ops)""")]
     // The order a descending key has anyway.
     [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId" ASC NULLS LAST, "RoleId" DESC NULLS FIRST) INCLUDE ("Note") NULLS NOT DISTINCT WITH (FILLFACTOR = 70)""")]
-    // A flag in capitals, and a number in quotes with a zero in front: the catalog keeps each as written.
+    // A flag in capitals, and one cut short: the catalog keeps each as written.
     [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items='OFF')""")]
-    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '070')""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items='F')""")]
+    // A number as the server reads it (#295): 0106 is octal and 0x46 hexadecimal, both 70, and a sign and blanks are passed over.
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '0106')""")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '0x46')""")]
+    [DataRow(VerifiedModels.Unique, """CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = ' +70 ')""")]
     public void The_same_index_written_otherwise_is_present(string name, string replacement)
     {
         using var database = Created<VerifiedModels.Plain>();
@@ -364,6 +380,215 @@ public sealed class PgCatalogProbeLiveTests
         using var migrated = Created<Models.Bare>();
         migrated.Migrate<Models.Bare, Models.GranteesDifferWrittenWithABang>();
         CollectionAssert.AreEqual(new[] { held }, migrated.Exclusions());
+    }
+
+    /// <summary>
+    /// Issue 295, as it has it: PostgreSQL reads a parameter's number by the base its text
+    /// states, so <c>pages_per_range = '010'</c> is eight pages a range and not the ten the
+    /// model declares. The control is the index's own first page, which says what it was
+    /// built with. Read as a decimal number, the index was called the declared one.
+    /// </summary>
+    [TestMethod]
+    public void A_number_with_a_zero_in_front_is_the_octal_number_the_server_reads()
+    {
+        using var database = Created<VerifiedModels.InRangesOfTen>();
+        database.Execute("""CREATE EXTENSION pageinspect; DROP INDEX bx_verify; CREATE INDEX bx_verify ON role_grants USING brin ("GranteeId") WITH (pages_per_range = '010', autosummarize = on)""");
+
+        using (var connection = database.Open())
+        {
+            CollectionAssert.AreEqual(new[] { "pages_per_range=010", "autosummarize=on" }, connection.Column("SELECT unnest(reloptions) FROM pg_class WHERE relname = 'bx_verify'"));
+            Assert.AreEqual("8", connection.Column("SELECT pagesperrange::text FROM brin_metapage_info(get_raw_page('bx_verify', 0))").Single());
+        }
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<VerifiedModels.InRangesOfTen>(database).Objects.Single().Finding);
+        Assert.AreEqual(
+            "storage parameters is autosummarize=on, pages_per_range=8 (written 010), declared autosummarize=on, pages_per_range=10",
+            different.Facets.Single().ToString());
+
+        // Octal twelve is ten: the declared index, written another way.
+        database.Execute("""DROP INDEX bx_verify; CREATE INDEX bx_verify ON role_grants USING brin ("GranteeId") WITH (pages_per_range = '012', autosummarize = 'y')""");
+        using (var connection = database.Open())
+            Assert.AreEqual("10", connection.Column("SELECT pagesperrange::text FROM brin_metapage_info(get_raw_page('bx_verify', 0))").Single());
+        Assert.IsTrue(Verify<VerifiedModels.InRangesOfTen>(database).IsClean);
+    }
+
+    /// <summary>
+    /// The server takes texts no rule here reads: a fraction, which it rounds, is one. What
+    /// it made of such a text is not known, so the index is neither the declared one nor
+    /// another: unverifiable with the parameter named, and never present (#295). A difference
+    /// elsewhere still decides.
+    /// </summary>
+    [TestMethod]
+    public void A_parameter_the_server_took_and_nothing_here_reads_is_unverifiable_and_never_present()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        database.Execute($"""DROP INDEX ux_verify; CREATE UNIQUE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") NULLS NOT DISTINCT WITH (fillfactor = '69.6')""");
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        var unverifiable = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Named(report, VerifiedModels.Unique).Finding, Named(report, VerifiedModels.Unique).ToString());
+        StringAssert.Contains(unverifiable.Reason, "the storage parameter fillfactor=69.6 was not compared");
+        Assert.IsFalse(report.IsClean);
+
+        database.Execute($"""DROP INDEX ux_verify; CREATE INDEX ux_verify ON role_grants ("GranteeId", "RoleId" DESC) INCLUDE ("Note") WITH (fillfactor = '69.6')""");
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(Verify<VerifiedModels.Plain>(database), VerifiedModels.Unique).Finding);
+        Assert.AreEqual("uniqueness, nulls", string.Join(", ", different.Facets.Select(f => f.Facet)));
+    }
+
+    /// <summary>
+    /// What is read of a parameter's text against the server (#295), for every parameter the
+    /// package declares. A number: each text the reader reads is taken by the server exactly
+    /// when the number is within the parameter's bounds, which says what the server read where
+    /// the bound is, and a BRIN index says on its first page how many pages a range it was
+    /// built with. A flag: the server takes exactly the spellings the reader reads, and an
+    /// index built with one does what the reader says it means, with posting lists in a
+    /// B-tree and the pending list of a GIN index as the two that can be seen. The texts the
+    /// server takes and the reader does not read are a fraction, an exponent and what the
+    /// server's C library reads beyond those, and no other.
+    /// </summary>
+    [TestMethod]
+    public void What_is_read_of_a_storage_parameter_is_what_the_server_makes_of_it()
+    {
+        int[] numbers = [8, 9, 10, 11, 63, 64, 65, 100, 101, 131072, 131073];
+        List<string> spelled =
+        [
+            .. numbers.SelectMany(number => new[]
+            {
+                $"{number}", $"0{Convert.ToString(number, 8)}", $"00{Convert.ToString(number, 8)}", $"0x{number:x}", $"0X{number:X}",
+            }),
+        ];
+        List<string> forms =
+        [
+            .. spelled,
+            .. spelled.Select(form => "+" + form),
+            .. spelled.SelectMany(form => new[] { " " + form, form + " ", "\t" + form, form + "\n", " +" + form + " " }),
+            "9.5", "10.4", "10.5", "1e1", "6.4e1", "0b1010", "-10", "08", "0x", "0X", "", "+", " ", "+ 10", "++10", "1 0", "1_0", "10kB", "0o12", "ten", "0x1g",
+        ];
+
+        string[] words = ["true", "false", "yes", "no", "on", "off"];
+        List<string> flags =
+        [
+            .. words.SelectMany(word => Enumerable.Range(1, word.Length).Select(length => word[..length]))
+                .SelectMany(text => new[] { text, text.ToUpperInvariant(), char.ToUpperInvariant(text[0]) + text[1..] }).Distinct(),
+            "1", "0", "", " on", "on ", "01", "00", "2", "10", "auto", "onn", "offf", "truee", "nope", "yess",
+        ];
+
+        List<string> buffering = ["on", "off", "auto", "ON", "Off", "AUTO", "Auto", "", " on", "on ", "true", "false", "1", "0", "yes", "a", "au", "of", "o"];
+
+        using var database = new LiveDatabase();
+        using var connection = database.Open();
+        connection.Execute(
+            """
+            CREATE EXTENSION pageinspect;
+            CREATE TABLE probe (c int, r int4range, a int[]);
+            INSERT INTO probe SELECT 1, int4range(g, g + 1), ARRAY[g] FROM generate_series(1, 2000) g;
+            CREATE TABLE asked (kind text, form text);
+            CREATE TABLE answered (parameter text, form text, taken boolean, read text);
+            """);
+        using (var insert = new NpgsqlCommand("INSERT INTO asked SELECT 'number', unnest(@numbers) UNION ALL SELECT 'flag', unnest(@flags) UNION ALL SELECT 'buffering', unnest(@buffering)", connection))
+        {
+            insert.Parameters.Add(new NpgsqlParameter<string[]>("numbers", [.. forms]));
+            insert.Parameters.Add(new NpgsqlParameter<string[]>("flags", [.. flags]));
+            insert.Parameters.Add(new NpgsqlParameter<string[]>("buffering", [.. buffering]));
+            insert.ExecuteNonQuery();
+        }
+
+        connection.Execute(
+            """
+            DO $do$
+            DECLARE p record; f record; taken boolean; read text; pending bigint;
+            BEGIN
+                FOR p IN SELECT * FROM (VALUES
+                    ('number', 'btree fillfactor', 'CREATE INDEX probed ON probe USING btree (c) WITH (fillfactor = %L)'),
+                    ('number', 'hash fillfactor', 'CREATE INDEX probed ON probe USING hash (c) WITH (fillfactor = %L)'),
+                    ('number', 'gist fillfactor', 'CREATE INDEX probed ON probe USING gist (r) WITH (fillfactor = %L)'),
+                    ('number', 'spgist fillfactor', 'CREATE INDEX probed ON probe USING spgist (r) WITH (fillfactor = %L)'),
+                    ('number', 'brin pages_per_range', 'CREATE INDEX probed ON probe USING brin (c) WITH (pages_per_range = %L)'),
+                    ('number', 'gin gin_pending_list_limit', 'CREATE INDEX probed ON probe USING gin (a) WITH (gin_pending_list_limit = %L)'),
+                    ('flag', 'btree deduplicate_items', 'CREATE INDEX probed ON probe USING btree (c) WITH (deduplicate_items = %L)'),
+                    ('flag', 'gin fastupdate', 'CREATE INDEX probed ON probe USING gin (a) WITH (fastupdate = %L)'),
+                    ('flag', 'brin autosummarize', 'CREATE INDEX probed ON probe USING brin (c) WITH (autosummarize = %L)'),
+                    ('buffering', 'gist buffering', 'CREATE INDEX probed ON probe USING gist (r) WITH (buffering = %L)')) v(kind, parameter, statement) LOOP
+                    FOR f IN SELECT form FROM asked WHERE kind = p.kind LOOP
+                        taken := true; read := NULL;
+                        BEGIN
+                            EXECUTE format(p.statement, f.form);
+                        EXCEPTION WHEN invalid_parameter_value THEN taken := false;
+                        END;
+
+                        IF taken THEN
+                            IF p.parameter = 'brin pages_per_range' THEN
+                                SELECT pagesperrange::text INTO read FROM brin_metapage_info(get_raw_page('probed', 0));
+                            ELSIF p.parameter = 'btree deduplicate_items' THEN
+                                -- Two thousand equal keys: with deduplication the first leaf page holds posting lists.
+                                SELECT CASE WHEN count(*) FILTER (WHERE tids IS NOT NULL) > 0 THEN 'on' ELSE 'off' END INTO read FROM bt_page_items('probed', 1);
+                            ELSIF p.parameter = 'gin fastupdate' THEN
+                                -- With fast update a new row waits in the pending list.
+                                INSERT INTO probe VALUES (1, int4range(1, 2), ARRAY[1]);
+                                SELECT n_pending_tuples INTO pending FROM gin_metapage_info(get_raw_page('probed', 0));
+                                read := CASE WHEN pending > 0 THEN 'on' ELSE 'off' END;
+                            ELSIF p.parameter = 'gist buffering' THEN
+                                SELECT lower(split_part(reloptions[1], '=', 2)) INTO read FROM pg_class WHERE relname = 'probed';
+                            END IF;
+                            DROP INDEX probed;
+                        END IF;
+
+                        INSERT INTO answered VALUES (p.parameter, f.form, taken, read);
+                    END LOOP;
+                END LOOP;
+            END $do$;
+            """);
+
+        Dictionary<string, (long Low, long High)> bounds = new()
+        {
+            ["fillfactor"] = (10, 100), ["pages_per_range"] = (1, 131072), ["gin_pending_list_limit"] = (64, int.MaxValue),
+        };
+
+        List<string> disagreements = [];
+        List<string> takenAndNotRead = [];
+        var (asked, seen) = (0, 0);
+        using (var answers = new NpgsqlCommand("SELECT parameter, form, taken, read FROM answered", connection).ExecuteReader())
+        {
+            while (answers.Read())
+            {
+                var (parameter, form, taken, made) = (answers.GetString(0), answers.GetString(1), answers.GetBoolean(2), answers.IsDBNull(3) ? null : answers.GetString(3));
+                var name = parameter.Split(' ')[1];
+                var read = Internal.PgStorageParameters.Read(name, form);
+                var shown = $"{parameter} = '{form.Replace("\t", "\\t").Replace("\n", "\\n")}'";
+                asked++;
+
+                if (bounds.TryGetValue(name, out var bound))
+                {
+                    if (read is null)
+                    {
+                        if (taken) takenAndNotRead.Add(form);
+                        continue;
+                    }
+
+                    if (!long.TryParse(read, out var number))
+                        disagreements.Add($"{shown}: read as {read}, which is no number");
+                    else if (number >= bound.Low && number <= bound.High != taken)
+                        disagreements.Add($"{shown}: read as {read}, and the server {(taken ? "takes" : "refuses")} it");
+                }
+                else if (read is not null != taken)
+                {
+                    disagreements.Add($"{shown}: {(read is null ? "not read" : "read as " + read)}, and the server {(taken ? "takes" : "refuses")} it");
+                }
+
+                if (made is null) continue;
+                seen++;
+                if (made != read) disagreements.Add($"{shown}: read as {read}, and the server made {made} of it");
+            }
+        }
+
+        Assert.AreEqual("", string.Join("\n", disagreements));
+        Assert.IsTrue(asked > 1500 && seen > 150, $"{asked} texts were asked and {seen} seen in an index: the rules were asked little.");
+
+        // What the server takes beyond what is read: a fraction, an exponent, a binary number.
+        Assert.AreEqual(
+            "",
+            string.Join(", ", takenAndNotRead.Distinct().Where(form => !form.Contains('.') && !form.Contains('e') && !form.StartsWith("0b", StringComparison.Ordinal))));
+        CollectionAssert.IsSubsetOf(new[] { "9.5", "10.4", "1e1" }, takenAndNotRead);
     }
 
     /// <summary>A storage parameter that is a word: compared by what it says, in whatever case the catalog keeps it.</summary>
