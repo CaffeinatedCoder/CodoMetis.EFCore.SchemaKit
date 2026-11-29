@@ -246,12 +246,6 @@ public sealed class CiInputConventionTests
     [DataRow(false)]
     public void A_lane_runs_the_consumer_smoke_test_on_the_newest_ef_core_in_the_packages_range(bool newerThanTheFloor)
     {
-        var build = WorkflowFile.Load(BuildWorkflow);
-
-        Assert.IsTrue(
-            build.Jobs.ContainsKey(NewestEfJob),
-            $"{BuildWorkflow} has no `{NewestEfJob}` job, so no lane has the consumer on a newer EF Core than the packages' floor.");
-
         var (floor, ceiling) = EfRange();
         var newest = newerThanTheFloor ? floor with { Patch = floor.Patch + 10 } : floor;
 
@@ -318,6 +312,18 @@ public sealed class CiInputConventionTests
         Assert.AreNotEqual(0, failing.ExitCode, $"The smoke test failed, and the lane went on:\n{failing}");
     }
 
+    /// <summary>The build workflow, once it is known to have the lane: without it there is no step to run.</summary>
+    private static WorkflowFile WithTheNewestEfLane()
+    {
+        var build = WorkflowFile.Load(BuildWorkflow);
+
+        Assert.IsTrue(
+            build.Jobs.ContainsKey(NewestEfJob),
+            $"{BuildWorkflow} has no `{NewestEfJob}` job, so no lane has the consumer on a newer EF Core than the packages' floor.");
+
+        return build;
+    }
+
     private readonly record struct Release(int Major, int Minor, int Patch)
     {
         public static Release Parse(string text)
@@ -374,7 +380,7 @@ public sealed class CiInputConventionTests
             // The address is the last argument, behind curl's options.
             const string curl = "curl() { printf '%s' \"${@: -1}\" >> \"$ASKED\"; cat \"$INDEX\"; }\n";
 
-            var result = WorkflowFile.Load(BuildWorkflow).RunStep(
+            var result = WithTheNewestEfLane().RunStep(
                 NewestEfJob, NewestEfStep, RepositoryLayout.Root,
                 new Dictionary<string, string>
                 {
@@ -413,7 +419,7 @@ public sealed class CiInputConventionTests
             File.WriteAllText(script, string.Join("\n", "#!/usr/bin/env bash", "echo \"${SMOKE_EF_VERSION:-}\" >> \"$GIVEN\"", then, ""));
             Assert.AreEqual(0, Bash.Run("chmod +x \"$SCRIPT\"", folder, new Dictionary<string, string> { ["SCRIPT"] = script }, pipefail: true).ExitCode);
 
-            var result = WorkflowFile.Load(BuildWorkflow).RunStep(
+            var result = WithTheNewestEfLane().RunStep(
                 NewestEfJob, "Smoke test", folder,
                 new Dictionary<string, string>(environment)
                 {
