@@ -508,8 +508,10 @@ Good to know:
 - **A member that is an enum.** You can compare it with an enum value, with `==`, `!=`, `<`,
   `<=`, `>` or `>=`. SchemaKit writes the value as the column stores it: the enum's number.
   When a library generated the converter, or the column stores the enum's name, your model
-  fails to build (`InvalidOperationException`). Compare the property with a value of its own
-  type, as in the sample above (`ModelFactsBindingTests`).
+  fails to build (`InvalidOperationException`). For `==` and `!=`, compare the property with a
+  value of its own type, as in the sample above (`ModelFactsBindingTests`). An order has no
+  lambda on the property: write it as SQL with the property's path, such as
+  `Sql.Raw<bool>("{Grade} > 0")` (`RefusalAdviceTests`).
 - **A converter that changes the member.** `HasConversion(x => (int)x.Value, …)` over a
   `decimal` stores another value than the member, so the column does not hold it. Your model
   fails to build when a condition reads the member (`InvalidOperationException`), and
