@@ -539,7 +539,7 @@ public sealed class ReleaseWiringConventionTests
             Assert.AreEqual(
                 Resolved(Path.Combine(folder, name)), handed[0].Folder,
                 $"The step '{SmokeStep}' handed the smoke test {(handed[0].Folder.Length == 0 ? "no folder" : handed[0].Folder)}, and "
-                + $"`{pack.ToString().Trim()}` packs into {name}/. With no folder the script packs for itself, and with another "
+                + $"`dotnet {packed.Value.Trim()}` packs into {name}/. With no folder the script packs for itself, and with another "
                 + "one it tests packages nobody publishes.");
 
             // The same folder is what is uploaded, which is all `publish` has.
@@ -584,14 +584,15 @@ public sealed class ReleaseWiringConventionTests
     /// The script writes nothing into a folder it is handed today, which was read from it and
     /// measured (#230). The step does not rest on that: the script changes with every path a
     /// consumer gets. The last row is a file of the same length, which a listing of names and
-    /// sizes would pass.
+    /// sizes would pass. Each row names the folder as <c>${1:?}</c>: handed none, a script that
+    /// wrote to <c>$1/…</c> would write to the root of the machine.
     /// </remarks>
     [TestMethod(DisplayName = "A consumer smoke test that changes the packed folder stops the release")]
-    [DataRow("echo more > \"$1/Another.1.0.0.nupkg\"")]
-    [DataRow("mkdir \"$1/obj\"")]
-    [DataRow("rm \"$1/Kernel.1.0.0.snupkg\"")]
-    [DataRow("echo more >> \"$1/Kernel.1.0.0.nupkg\"")]
-    [DataRow("printf 'the kernel, changed' > \"$1/Kernel.1.0.0.nupkg\"")]
+    [DataRow("echo more > \"${1:?}/Another.1.0.0.nupkg\"")]
+    [DataRow("mkdir \"${1:?}/obj\"")]
+    [DataRow("rm \"${1:?}/Kernel.1.0.0.snupkg\"")]
+    [DataRow("echo more >> \"${1:?}/Kernel.1.0.0.nupkg\"")]
+    [DataRow("printf 'the kernel, changed' > \"${1:?}/Kernel.1.0.0.nupkg\"")]
     public void A_consumer_smoke_test_that_changes_the_packed_folder_stops_the_release(string change)
     {
         var (result, handed) = InScratch(folder => Smoke(folder, "dist", change));
