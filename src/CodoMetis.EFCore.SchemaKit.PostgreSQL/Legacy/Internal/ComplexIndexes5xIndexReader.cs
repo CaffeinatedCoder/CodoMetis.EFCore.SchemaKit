@@ -549,6 +549,10 @@ internal static class ComplexIndexes5xIndexes
     /// An entry of 5.x's include list as a property path. 5.x took an entry for a path first and
     /// for a column's name otherwise, and a declaration takes paths alone.
     /// </summary>
+    /// <remarks>
+    /// The entry is only told from a column's name here. As a path it is handed on as it stands,
+    /// and the resolver says which column it is, as it does for a key.
+    /// </remarks>
     private static string? IncludedPath(IReadOnlyEntityType entityType, string entry)
     {
         if (Names(entityType, entry)) return entry;
@@ -564,8 +568,22 @@ internal static class ComplexIndexes5xIndexes
             IReadOnlyTypeBase current = entityType;
             for (var i = 0; i < segments.Length - 1; i++)
             {
-                if (current.FindComplexProperty(segments[i]) is not { } complex) return false;
-                current = complex.ComplexType;
+                if (current.FindComplexProperty(segments[i]) is { } complex)
+                {
+                    current = complex.ComplexType;
+                    continue;
+                }
+
+                // One step past a property, to a member of its value object: 5.x resolved an
+                // included entry by the walk it had for a key, so "Email.Value" was the column of
+                // Email. A snapshot keeps such a property as one of the stored type, on a type
+                // without a CLR type, and no converter, so nothing is left to hold the member
+                // against: it is taken as it is, as the resolver takes it there and as 5.x did.
+                // A type that has its CLR type is no snapshot's, and a member of one is no path.
+                return i == segments.Length - 2
+                       && current.IsPropertyBag
+                       && current.FindProperty(segments[i]) is { } property
+                       && property.IsIndexerProperty();
             }
 
             return current.FindProperty(segments[^1]) is not null || current.FindComplexProperty(segments[^1]) is not null;

@@ -26,6 +26,7 @@ One section per version, newest first, in the form
 
 ### Fixed
 
+- A 5.x snapshot whose index includes a member of a value object, `IncludeProperties("Email.Value")` in 5.x, is read, and the index carries the column of `Email`: the same index declared with `include: [x => x.Email]` scaffolds no operations. 5.x took an included entry one step past a property with a value converter, as it took a key, and the snapshot was refused here with the index named. An entry further past a property, or past one that is not there, is still refused ([#263](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/263)).
 - A member of a struct that EF Core maps as a complex property that can be null, `x.Spot.Value.City` over a `Spot? Spot`, is the column of `Spot.City`, where the lambda was refused. Where the struct has a member of its own that is named `Value`, the lambda was taken for that member's, and the index was built on another column than the one the lambda names, without an error ([#270](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/270)).
 - A boolean member of a value object by itself, `where: x => x.Active.Value` over a converter that stores `Value`, is the condition `"Active"`. It was stored as `"Active" =` with nothing behind the sign, and the migration `migrations add` scaffolded was no SQL ([#271](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/271)).
 

@@ -2,9 +2,10 @@
 #
 # Some of CI's inputs change without a diff: the postgres:16, postgres:18 and
 # mssql/server:2022-latest images float within their version, the consumer smoke test restores
-# EF Core and Npgsql from nuget.org, and the SDK takes the latest patch of the band global.json
-# names. In a week without a pull request nothing else would run CI, so such a change would
-# surface in the middle of an unrelated fix, or on release day.
+# EF Core and Npgsql from nuget.org, one lane of it takes the newest EF Core release nuget.org
+# has that day, and the SDK takes the latest patch of the band global.json names. In a week
+# without a pull request nothing else would run CI, so such a change would surface in the middle
+# of an unrelated fix, or on release day.
 #
 # One part. `main` calls dotnet.yml on the default branch, which is the only branch a schedule
 # runs on and the only line there is (CONTRIBUTING.md, Branches and releases). A branch that ships

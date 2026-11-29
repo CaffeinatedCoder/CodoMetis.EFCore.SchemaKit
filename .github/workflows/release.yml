@@ -84,6 +84,21 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
 
+    # For the smoke test of the packed folder. One server, the newest: `ci` ran the smoke test on
+    # the oldest and the newest on this commit, and what is new in this job is the packages.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: schemakit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
@@ -222,6 +237,47 @@ jobs:
             echo "::error::No pack check ran."
             exit 1
           fi
+
+      # The consumer smoke test (test/ConsumerSmokeTest/run.sh, dotnet.yml's `smoke` lane) on the
+      # folder `publish` pushes, and not on a second pack of the same commit (issue 230): these
+      # packages restored into a consumer outside the checkout, every path a consumer has driven
+      # through the real dotnet-ef and the real runtime, each judged by the server's catalog and
+      # by a row it must refuse. `ci` ran the script on packages it packed itself; a package that
+      # differs from those, by how this job builds or packs, was tested by nothing but the pack
+      # checks.
+      #
+      # After the pack checks: the script packs the kernel a second time under another version,
+      # for its consumer of two versions, and that builds over the kernel's bin/. Into a folder of
+      # its own, and nothing else of it writes into the folder it is handed. That is held here and
+      # not only read from the script: the folder's files and their hashes are compared around the
+      # run, so a file added, changed or taken away fails the step, and dist/ is uploaded as it
+      # was checked. ReleaseWiringConventionTests runs these lines with a script of its own.
+      - name: Smoke test of the packed folder
+        env:
+          SCHEMAKIT_TEST_PG: Host=localhost;Port=5432;Username=postgres;Password=schemakit;Database=postgres
+        run: |
+          export TMPDIR="$RUNNER_TEMP"
+          dist="$PWD/dist"
+          listing() { (cd "$dist" && find . | LC_ALL=C sort && find . -type f -exec sha256sum {} \; | LC_ALL=C sort -k 2); }
+
+          before="$(listing)"
+          test/ConsumerSmokeTest/run.sh "$dist"
+          after="$(listing)"
+
+          if [[ "$after" != "$before" ]]; then
+            echo "::error::The smoke test changed dist/, which is what is published. Before and after:"
+            diff <(printf '%s\n' "$before") <(printf '%s\n' "$after") || true
+            exit 1
+          fi
+
+      # The script keeps its work folder, under RUNNER_TEMP, when a path fails.
+      - name: Logs of the failed smoke test
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: smoke-logs-release
+          path: ${{ runner.temp }}/schemakit-smoke.*/logs
+          if-no-files-found: ignore
 
       # One package and one symbols package per project under src/, at the version, and nothing
       # else: what is uploaded here is what `publish` pushes.

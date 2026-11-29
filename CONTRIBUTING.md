@@ -51,8 +51,9 @@ label, a bug with no severity, or no closing reference.
   [its own repository](https://github.com/CaffeinatedCoder/EFCore.ComplexIndexes). Nothing is
   cherry-picked between the two. A defect both have is two issues, one in each.
 - **A release is a tag `v` + the version in `Directory.Build.props`,** pushed by the maintainer.
-  `release.yml` runs every lane of CI on it, packs, and publishes after the `nuget` environment's
-  approval. The version's changelog section has to exist first.
+  `release.yml` runs every lane of CI on it, packs, runs the consumer smoke test on the packed
+  packages, and publishes after the `nuget` environment's approval. The version's changelog
+  section has to exist first.
 - **Previews** are `11.0.0-preview.N`. They may change any API, the contributor contract and the
   annotation format. From `11.0.0` the usual promise holds.
 - **A silent fix,** one that changes what an existing model scaffolds, ships as a minor, never as a

@@ -1190,10 +1190,19 @@ what is still missing).
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
-  storage parameter the method does not have; an included entry that is neither a property
-  nor a column; from a snapshot before 5.4.0, a member of a JSON document and an expression
-  without a name (decided with #27); from one before 5.5.0, an index on a TPC type with
-  derived types. `ComplexIndexes5xIndexReaderTests` has a row for each.
+  storage parameter the method does not have; an included entry that is neither a property,
+  a column, nor one step past a property of the snapshot; from a snapshot before 5.4.0, a
+  member of a JSON document and an expression without a name (decided with #27); from one
+  before 5.5.0, an index on a TPC type with derived types. `ComplexIndexes5xIndexReaderTests` has a row for each.
+- **An included entry of a 5.x index is a property path first and a column's name otherwise,**
+  as 5.x took it, and one step past a property of the snapshot it is that property's column
+  (#263): 5.x resolved `IncludeProperties("Email.Value")` by the walk it had for a key. The
+  reader only tells a path from a column's name, with a walk of its own, since a reader has no
+  resolver; the entry is handed on as the path and the resolver says which column it is. The
+  member is taken on a type without a CLR type alone, which is what a snapshot holds, by the
+  resolver's rule for one. Both readers build through `ComplexIndexes5xIndexes`, so the index
+  of a property has the same rule
+  (`An_included_member_on_an_index_of_a_property_is_the_property_too`).
 - **SQL that 5.x took as written is `Sql.Raw<T>` in the model** (#220), and the fixture's model
   is declared that way (`MovedIndexes.Declared`): what the reader makes of 5.x's text with
   `SqlTemplate.Raw` and what the binder makes of the marker are one template. A lambda that
@@ -1337,8 +1346,8 @@ here yet are listed in #152, each with what has to exist first.
 - **`RepositoryUrl` is stated, `PublishRepositoryUrl` is not set:** it would put the clone's
   `origin` into the nuspec.
 - **A tag `v*` publishes; `Directory.Build.props` holds the version** and the tag is checked
-  against it. `ci` calls `dotnet.yml`, `verify` packs and runs the pack checks, `publish` is the
-  only job with `id-token: write` and waits for the `nuget` environment's approval, `release`
+  against it. `ci` calls `dotnet.yml`, `verify` packs, runs the pack checks and the consumer
+  smoke test on what it packed, `publish` is the only job with `id-token: write` and waits for the `nuget` environment's approval, `release`
   the only one with `contents: write`. `publish` names the events it runs for; do not turn its
   condition into an exclusion, or an event added to `on:` publishes.
 - **The version needs its section in `CHANGELOG.md`,** `## [x.y.z] — yyyy-mm-dd`: `verify` fails
@@ -1355,10 +1364,37 @@ here yet are listed in #152, each with what has to exist first.
   `release` attaches them once the release exists. A reference with `PrivateAssets="all"` is named in the
   step's `--exclude-filter`, and nothing else is; the references are read as MSBuild evaluates
   a project, since `Directory.Build.props` can give every project one.
+- **`verify` runs the consumer smoke test on the folder `publish` pushes** (#230), `dist`, on a
+  PostgreSQL 18 of its own. `ci` runs the script on packages it packs itself, on both servers;
+  a package that differed from those by how `verify` builds or packs was restored by no
+  consumer before it was on nuget.org. The step stands after the pack checks, since the script
+  packs the kernel a second time under another version and builds over its `bin`, and before
+  the upload. The script writes nothing into a folder it is handed (read from it, and measured
+  on a folder packed beforehand, up to its first word with a server), and the step does not
+  rest on that: it compares the folder's files and their hashes around the run, so one added,
+  changed or taken away fails the release
+  (`A_consumer_smoke_test_that_changes_the_packed_folder_stops_the_release`). The test runs
+  `Pack` to learn where it packs, and the step with a script of its own in `run.sh`'s place
+  that says which folder it was handed: called with no folder, the script packs for itself.
+- **The lane `smoke-newest-ef` of `dotnet.yml` has the consumer on the newest EF Core the
+  packages take** (#230; `SMOKE_EF_VERSION`): the newest release nuget.org lists within the
+  range the kernel references EF Core by, read from the kernel's project. No version stands in
+  a file, where nothing would raise it. A red lane on a commit that changed nothing means a
+  release of EF Core is out that a consumer can be on and on which a path of theirs does not
+  behave. It is in the gate (decided 2026-11-29 with #230): such a release stops every pull
+  request and a tag until the packages work on it or their range leaves it out, and the
+  nightly run reports it the night it appears. While no release is newer than the floor the
+  lane runs on the floor and says so. `CiInputConventionTests` runs both steps, the first with
+  a list of its own in nuget.org's place: the tenth patch is above the ninth, a prerelease
+  and the range's upper end are not taken, and without a version the smoke test does not run.
+  Npgsql EF stays at the version the PostgreSQL package references: the script has no switch
+  for it.
 - **A rule about what a step does is held by running the step.** `WorkflowFile.RunStep` takes a
-  step's `run:` block out of the workflow and `Harness/Bash.cs` runs it as a runner does, in a
-  folder of the test's: the tag check, the release's notes, the SBOMs, `dotnet.yml`'s gate, the
-  nightly report. A rule matched against the text passes with the lines rewritten into something
+  step's `run:` block, or the command on the line of its `run:`, out of the workflow and
+  `Harness/Bash.cs` runs it as a runner does, in a folder of the test's and with what the
+  step's own `env:` states as text: the tag check, the release's notes, the SBOMs, the smoke
+  test of the packed folder, `dotnet.yml`'s gate and its lane on the newest EF Core, the
+  nightly report. A value of `env:` that is an expression is the test's to give. A rule matched against the text passes with the lines rewritten into something
   that never matches. A step that writes into the checkout takes its folder from a variable.
   The script runs with `pipefail` only where the step, its job or its workflow says
   `shell: bash`; with no shell a runner runs `bash -e`.
