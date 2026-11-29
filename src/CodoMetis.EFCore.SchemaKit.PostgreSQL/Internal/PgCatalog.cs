@@ -83,7 +83,26 @@ internal static class PgCatalog
     /// <summary>The SQLSTATE of a refusal for want of a privilege.</summary>
     public const string InsufficientPrivilege = "42501";
 
-    private const string Query =
+    /// <summary>
+    /// A statement of the reader's with the server's JIT compilation off for it alone: the
+    /// setting is put aside before it, in the statement's own transaction, and put back after.
+    /// </summary>
+    /// <remarks>
+    /// The reader's query is one row for each object and a handful of sub-queries for each key,
+    /// which the planner prices far above <c>jit_above_cost</c>. On a server as it is installed
+    /// PostgreSQL then compiles some 260 functions for a query that runs in three milliseconds,
+    /// and takes 0.7 seconds for it, for every call (measured on 16 and 18). Nothing in a
+    /// statement can say that it is not worth compiling, so the session's setting is changed
+    /// around it: <c>set_config</c> with <c>is_local</c>, which ends with the transaction the
+    /// three statements share, and is put back by the third where that transaction is the
+    /// caller's and goes on.
+    /// </remarks>
+    internal static string WithoutJit(string statement)
+        => "SELECT set_config('schemakit.jit', current_setting('jit'), true), set_config('jit', 'off', true); "
+           + statement
+           + "; SELECT set_config('jit', current_setting('schemakit.jit'), true)";
+
+    internal const string Query =
         """
         SELECT c.oid IS NOT NULL,
                (SELECT n2.nspname || '.' || t2.relname FROM pg_class t2 JOIN pg_namespace n2 ON n2.oid = t2.relnamespace WHERE t2.oid = i.indrelid),
@@ -162,7 +181,7 @@ internal static class PgCatalog
         bool constraints,
         CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(Query, (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
+        await using var command = new NpgsqlCommand(WithoutJit(Query), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
         command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. asked.Select(a => a.Schema)]));
         command.Parameters.Add(new NpgsqlParameter<string[]>("tables", [.. asked.Select(a => a.Table)]));
         command.Parameters.Add(new NpgsqlParameter<string[]>("names", [.. asked.Select(a => a.Name)]));
@@ -170,6 +189,9 @@ internal static class PgCatalog
 
         List<PgCatalogAnswer> answers = [];
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        // The first of the three statements answers with the setting it put aside.
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             if (!reader.GetBoolean(0))

@@ -665,6 +665,67 @@ public sealed class PgCatalogProbeLiveTests
         Assert.AreEqual("Pg.Index 'ix_verify_note' on role_grants of RoleGrant: present", report.Objects.Single().ToString());
     }
 
+    // ── What a reading costs ──
+
+    /// <summary>
+    /// The planner prices the reader's query far above the cost from which PostgreSQL compiles
+    /// a query, and the compilation takes two hundred times what the query does. So the reader
+    /// turns it off for its own statement alone. Held on a session that would compile anything
+    /// (<c>jit_above_cost = 0</c>): the statement by itself is compiled, which is the control,
+    /// and through the reader it is not; and the session's setting is what it was, inside a
+    /// transaction of the caller's too.
+    /// </summary>
+    [TestMethod]
+    public void The_readers_statement_is_not_compiled_by_the_server()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        using var connection = database.Open();
+        connection.Execute("SET jit = on; SET jit_above_cost = 0");
+
+        string Explained(string statement)
+        {
+            using var command = new NpgsqlCommand(statement, connection);
+            command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [null]));
+            command.Parameters.Add(new NpgsqlParameter<string[]>("tables", ["role_grants"]));
+            command.Parameters.Add(new NpgsqlParameter<string[]>("names", [VerifiedModels.Unique]));
+            command.Parameters.Add(new NpgsqlParameter<bool>("constraints", false));
+
+            List<string> lines = [];
+            using var reader = command.ExecuteReader();
+            do
+            {
+                while (reader.Read()) lines.Add(reader.GetValue(0)?.ToString() ?? "");
+            }
+            while (reader.NextResult());
+
+            return string.Join("\n", lines);
+        }
+
+        var byItself = Explained("EXPLAIN (ANALYZE) " + PgCatalog.Query);
+        if (!byItself.Contains("JIT:", StringComparison.Ordinal)) Assert.Inconclusive("This server compiles nothing: it was built without JIT.");
+
+        var throughTheReader = Explained(PgCatalog.WithoutJit("EXPLAIN (ANALYZE) " + PgCatalog.Query));
+        StringAssert.Contains(throughTheReader, "Execution Time");
+        Assert.IsFalse(throughTheReader.Contains("JIT:", StringComparison.Ordinal), throughTheReader);
+        CollectionAssert.AreEqual(new[] { "on" }, connection.Column("SHOW jit"));
+
+        // The reader itself, timed: compiled, one call is some hundred milliseconds on any machine.
+        (string?, string, string)[] asked = [(null, "role_grants", VerifiedModels.Unique)];
+        PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+        var fastest = Enumerable.Range(0, 3).Min(_ =>
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            PgCatalog.ReadAsync(connection, null, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+            return watch.ElapsedMilliseconds;
+        });
+        Assert.IsTrue(fastest < 250, $"The fastest of three readings took {fastest} ms: the statement is compiled.");
+
+        using var transaction = connection.BeginTransaction();
+        PgCatalog.ReadAsync(connection, transaction, asked, constraints: false, CancellationToken.None).GetAwaiter().GetResult();
+        using (var show = new NpgsqlCommand("SHOW jit", connection, transaction))
+            Assert.AreEqual("on", show.ExecuteScalar());
+    }
+
     // ── A model no migration can be made of ──
 
     /// <summary>
