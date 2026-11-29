@@ -102,6 +102,10 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
     // The compiler hands an enum over as its number, a char as its code, and a narrow integer
     // widened; the mapping wants the property's own type. Null for a value the type cannot hold.
+    // An enum is made of a number of its own type: Enum.ToObject takes any integer and keeps its
+    // low bits, so 4294967297 was the enum that 1 is (#299). The translator refuses such a
+    // comparison where it is written; this is what keeps the number from being cut should one
+    // arrive all the same.
     private static object? Held(object value, Type type)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
@@ -110,7 +114,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
         try
         {
-            return type.IsEnum ? Enum.ToObject(type, value)
+            return type.IsEnum ? Enum.ToObject(type, Convert.ChangeType(value, Enum.GetUnderlyingType(type), CultureInfo.InvariantCulture))
                 : type == typeof(char) && value is int code ? code is >= char.MinValue and <= char.MaxValue ? (char)code : throw new OverflowException()
                 : Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
         }

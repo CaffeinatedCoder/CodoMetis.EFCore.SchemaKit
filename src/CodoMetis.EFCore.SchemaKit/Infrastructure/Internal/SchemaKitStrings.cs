@@ -369,6 +369,12 @@ internal static class SchemaKitStrings
         => $"The expression '{node}' compares an enum. How an enum is stored depends on the property's value conversion, " +
            $"which is not known where the lambda is written: the comparison could be against a number on a text column. {WriteItAsSql}";
 
+    public static string NotAValueOfTheEnum(System.Linq.Expressions.Expression comparison, Type enumType, object value)
+        => $"The comparison '{comparison}' compares the enum {enumType.Name} with " +
+           $"{Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)}, which no {enumType.Name} is: its type is " +
+           $"{Enum.GetUnderlyingType(enumType).Name}. C# compares the enum as a wider number, so the comparison has one answer for " +
+           "every row, and the column holds no such value to compare with. Compare the property with a value of the enum.";
+
     public static string NotACharacter(System.Linq.Expressions.Expression node, int code)
         => $"The expression '{node}' compares a char with {code}, which no char has. C# compares the char as a number, so " +
            "the comparison has one answer for every row, while the column is compared with a character and the number " +

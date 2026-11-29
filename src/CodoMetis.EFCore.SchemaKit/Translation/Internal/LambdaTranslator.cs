@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using System.Numerics;
 using System.Reflection;
 
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
@@ -200,9 +201,10 @@ internal static class LambdaTranslator
                 // how the enum is stored. The compiler's conversion of the enum to its number is
                 // then no conversion of a column, and neither is one to a wider number: both keep
                 // the enum's value, which is what the mapping is handed.
-                if (ValueComparison(node, root) is { Path: var side } && IsEnum(Unconverted(side).Type))
+                if (ValueComparison(node, root) is { Path: var side, Value: var value } && IsEnum(Unconverted(side).Type))
                 {
                     RequireEnumKept(side);
+                    RequireEnumHolds(node, Unconverted(side).Type, value);
                     Visit(ReferenceEquals(side, node.Left) ? node.Right : node.Left);
                     return node;
                 }
@@ -245,6 +247,54 @@ internal static class LambdaTranslator
                     return;
             }
         }
+
+        // A conversion that keeps the enum's value widens it, and the value it is then compared
+        // with is one of the wider type: (long)x.State == 4294967297L. No int is that number, so
+        // C# answers alike for every row, and the model, which is handed the number to write as
+        // the column stores the enum, made the enum of its low bits: {State} = 1 was stored, true
+        // of a row the lambda leaves out (#299). Asked here, where the lambda is written, so that
+        // no translation gets as far as writing the value.
+        private static void RequireEnumHolds(BinaryExpression comparison, Type type, object value)
+        {
+            var enumType = Nullable.GetUnderlyingType(type) ?? type;
+
+            if (!EnumHolds(enumType, value))
+                throw new NotSupportedException(SchemaKitStrings.NotAValueOfTheEnum(comparison, enumType, value));
+        }
+    }
+
+    /// <summary>
+    /// Whether a value an enum is compared with is one the enum's underlying type holds: a value
+    /// of the enum itself, or an integer within that type's range. Anything that is no integer
+    /// is not judged here: no conversion that passes <see cref="KeepsEnum" /> compares an enum
+    /// with one.
+    /// </summary>
+    internal static bool EnumHolds(Type enumType, object value)
+    {
+        if (value.GetType() == enumType || Integer(value) is not { } number)
+            return true;
+
+        var (min, max) = Type.GetTypeCode(Enum.GetUnderlyingType(enumType)) switch
+        {
+            TypeCode.SByte  => ((BigInteger)sbyte.MinValue, (BigInteger)sbyte.MaxValue),
+            TypeCode.Byte   => (byte.MinValue, byte.MaxValue),
+            TypeCode.Int16  => (short.MinValue, short.MaxValue),
+            TypeCode.UInt16 => (ushort.MinValue, ushort.MaxValue),
+            TypeCode.Int32  => (int.MinValue, int.MaxValue),
+            TypeCode.UInt32 => (uint.MinValue, uint.MaxValue),
+            TypeCode.Int64  => (long.MinValue, long.MaxValue),
+            _               => (ulong.MinValue, ulong.MaxValue),
+        };
+
+        return number >= min && number <= max;
+
+        static BigInteger? Integer(object value) => value switch
+        {
+            sbyte or byte or short or ushort or int or uint or long => Convert.ToInt64(value, CultureInfo.InvariantCulture),
+            ulong unsigned                                         => unsigned,
+            Enum other                                             => Integer(Convert.ChangeType(other, Enum.GetUnderlyingType(other.GetType()), CultureInfo.InvariantCulture)),
+            _                                                      => null,
+        };
     }
 
     /// <summary>
