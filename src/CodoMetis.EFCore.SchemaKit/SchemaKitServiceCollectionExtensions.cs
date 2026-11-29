@@ -4,6 +4,7 @@ using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Metadata.Internal;
 using CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
+using CodoMetis.EFCore.SchemaKit.Verification.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
@@ -145,6 +146,7 @@ public static class SchemaKitServiceCollectionExtensions
         services.TryAddScoped<SchemaContributorDependencies>();
         services.TryAddScoped<SchemaContributorRegistry>();
         services.TryAddScoped<SchemaResolverFactory>();
+        services.TryAddScoped<SchemaVerifier>();
 
         // The packages' rewriters, behind the one interface the generator runs. Resolved by the
         // generator on first use, like every rewriter: one of them may need what a model needs.

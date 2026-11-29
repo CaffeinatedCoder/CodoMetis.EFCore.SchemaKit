@@ -1,0 +1,553 @@
+using System.Data;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Migrations;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Verification;
+
+/// <summary>An index on one column, of a contributor that can read the catalog for it.</summary>
+public sealed record ProbedIndex(string Column) : ISchemaDeclaration<ProbedIndex>
+{
+    public static string OwnerId => "Test.Probed";
+
+    public string Owner => OwnerId;
+
+    public string Kind => "index";
+
+    public string? Name { get; init; }
+
+    public int Epoch { get; init; } = 1;
+
+    public void Write(SchemaJsonWriter writer) => writer.String("column", Column);
+
+    public static ProbedIndex Read(SchemaDeclarationHeader header, SchemaJsonReader reader)
+        => new(reader.String("column")) { Name = header.Name, Epoch = header.Epoch };
+}
+
+/// <summary>
+/// A contributor with a probe, written against the public contract alone, for SQLite: the one
+/// database a unit run always has, and one that is not PostgreSQL.
+/// </summary>
+public sealed class ProbedIndexContributor(SchemaContributorDependencies dependencies)
+    : SchemaContributor<ProbedIndex, TestGuardDescriptor>(dependencies), ICatalogProbe
+{
+    public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
+
+    /// <summary>What the next <see cref="ProbeAsync" /> answers in place of what it read, for the tests of what the kernel does with an answer.</summary>
+    public Func<IReadOnlyList<ISchemaDescriptor>, IReadOnlyList<CatalogFinding>>? AnswerOverride { get; set; }
+
+    /// <summary>The transaction each probe was handed.</summary>
+    public List<System.Data.Common.DbTransaction?> Transactions { get; } = [];
+
+    protected override TestGuardDescriptor Resolve(ProbedIndex declaration, SchemaResolver resolver) => new(
+        resolver.Table,
+        resolver.Table.Qualify(resolver.Name(declaration.Name, "px", [resolver.Column(declaration.Column)])),
+        [SampleColumns.Of(resolver, declaration.Column)],
+        IsTrigger: false,
+        new Operational<bool>(false));
+
+    protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql)
+        => sql.Statement($"CREATE INDEX {descriptor.Name.Name} ON {descriptor.Table} ({sql.List(descriptor.Columns)})");
+
+    protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => sql.Statement($"DROP INDEX {descriptor.Name}");
+
+    protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
+
+    protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
+
+    // SQLite names an index within the database, so a copy in another table needs a name of its own.
+    protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
+
+    public async Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
+    {
+        Transactions.Add(context.Transaction);
+        if (AnswerOverride is not null) return AnswerOverride(objects);
+
+        List<CatalogFinding> findings = [];
+        foreach (var index in objects.Cast<TestGuardDescriptor>())
+        {
+            await using var command = context.Connection.CreateCommand();
+            command.Transaction = context.Transaction;
+            command.CommandText =
+                """
+                SELECT group_concat(c.name, ',')
+                FROM sqlite_master m, pragma_index_info(m.name) c
+                WHERE m.type = 'index' AND m.name = @name AND m.tbl_name = @table
+                """;
+            Add(command, "@name", index.Name.Name.Name);
+            Add(command, "@table", index.Table.Name.Name);
+
+            var declared = string.Join(",", index.Columns.Select(column => column.Name));
+            findings.Add(await command.ExecuteScalarAsync(cancellationToken) switch
+            {
+                string found when found == declared => new CatalogFinding.Present(),
+                string found                        => new CatalogFinding.Different([new CatalogDifference("keys", declared, found)]),
+                _                                   => new CatalogFinding.Missing(),
+            });
+        }
+
+        return findings;
+
+        static void Add(System.Data.Common.DbCommand command, string name, string value)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
+        }
+    }
+}
+
+public static class VerifiedModels
+{
+    public sealed class Nothing : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>();
+    }
+
+    /// <summary>One index of the contributor with a probe, one of a contributor without.</summary>
+    public sealed class Indexed : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new ProbedIndex("Name") { Name = "px_thing_name" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new LooseGuard("Label") { Name = "lx_gadget_label" }]);
+        }
+    }
+
+    public sealed class Probed : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Thing>().Metadata.Declare([new ProbedIndex("Name") { Name = "px_thing_name" }, new ProbedIndex("Id")]);
+    }
+
+    /// <summary>A declaration on the root of a TPC hierarchy, which has no table of its own: an object in each of three tables.</summary>
+    public sealed class OnATpcRoot : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Vehicle>().UseTpcMappingStrategy().Property(v => v.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Vehicle>().Metadata.Declare([new ProbedIndex("Plate") { Name = "px_plate" }]);
+            modelBuilder.Entity<Car>().ToTable("Cars");
+            modelBuilder.Entity<Roadster>().ToTable("Roadsters");
+            modelBuilder.Entity<Truck>().ToTable("Trucks");
+        }
+    }
+
+    /// <summary>Two declarations under one name, each on a table of its own: <c>SK1001</c> to the planner.</summary>
+    public sealed class TwiceNamed : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new ProbedIndex("Name") { Name = "px_dup" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new ProbedIndex("Label") { Name = "px_dup" }]);
+        }
+    }
+
+    /// <summary>The two tables, with nothing declared.</summary>
+    public sealed class TwoTables : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Entity<Gadget>();
+        }
+    }
+
+    /// <summary>A model no migration can be made of: the object is declared on a derived type of a shared table.</summary>
+    public sealed class Refused : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Animal>();
+            modelBuilder.Entity<Dog>().Metadata.Declare([new ProbedIndex("Trick") { Name = "px_trick" }]);
+        }
+    }
+}
+
+/// <summary>
+/// The kernel's part of the verifier (#256): which objects it asks about, whom it asks, and what
+/// it makes of the answer. The catalog is SQLite's, read by a sample probe; what PostgreSQL's
+/// catalog says is the PostgreSQL package's tests'.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class SchemaVerifierTests
+{
+    private sealed class Database : IDisposable
+    {
+        private readonly string _file = Path.Combine(Path.GetTempPath(), $"schemakit-verify-{Guid.NewGuid():N}.db");
+
+        public string ConnectionString => $"Data Source={_file};Pooling=False";
+
+        public Planned<TModel> Context<TModel>() where TModel : IPlanModel
+            => SchemaOperationPlannerTests.Context<TModel>(Provider.Sqlite, Probed, ConnectionString);
+
+        public void Execute(string sql)
+        {
+            using var context = Context<VerifiedModels.Nothing>();
+            context.Database.ExecuteSqlRaw(sql);
+        }
+
+        public void Dispose() => File.Delete(_file);
+    }
+
+    private static void Probed(IServiceCollection services) => services.AddSchemaContributor<ProbedIndexContributor>();
+
+    private static ProbedIndexContributor Probe(DbContext context)
+        => context.GetService<IEnumerable<ISchemaContributor>>().OfType<ProbedIndexContributor>().Single();
+
+    private static List<string> Lines(SchemaVerificationReport report) => [.. report.Objects.Select(o => o.ToString())];
+
+    // ── What is asked about ──
+
+    [TestMethod]
+    public async Task What_EnsureCreated_built_is_present()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Test.Probed 'px_thing_name' on Thing of Thing: present",
+                "Test.Probed 'px_Thing_Id' on Thing of Thing: present",
+            },
+            Lines(report));
+        Assert.IsTrue(report.IsClean);
+        Assert.AreEqual(0, report.NotPresent.Count());
+    }
+
+    /// <summary>
+    /// The verifier's reason to exist: the tables are there, the migrations history would say
+    /// the model was applied, and nothing SchemaKit declares was created.
+    /// </summary>
+    [TestMethod]
+    public async Task A_database_built_without_the_declarations_reports_each_object_as_missing()
+    {
+        using var database = new Database();
+        using (var bare = database.Context<VerifiedModels.Nothing>())
+            bare.Database.EnsureCreated();
+
+        using var context = database.Context<VerifiedModels.Probed>();
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Test.Probed 'px_thing_name' on Thing of Thing: missing",
+                "Test.Probed 'px_Thing_Id' on Thing of Thing: missing",
+            },
+            Lines(report));
+        Assert.IsFalse(report.IsClean);
+    }
+
+    [TestMethod]
+    public async Task An_object_changed_by_hand_is_different_with_the_facet_named()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+        database.Execute("""DROP INDEX px_thing_name; CREATE INDEX px_thing_name ON "Thing" ("Id");""");
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        var different = (CatalogFinding.Different)report.Objects[0].Finding;
+        CollectionAssert.AreEqual(new[] { new CatalogDifference("keys", "Name", "Id") }, different.Facets.ToList());
+        Assert.AreEqual("Test.Probed 'px_thing_name' on Thing of Thing: different: keys is Id, declared Name", report.Objects[0].ToString());
+        Assert.IsInstanceOfType<CatalogFinding.Present>(report.Objects[1].Finding);
+        Assert.IsFalse(report.IsClean);
+        CollectionAssert.AreEqual(new[] { report.Objects[0] }, report.NotPresent.ToList());
+    }
+
+    /// <summary>A declaration is an object in each table it lands on, as it is to a migration: a copy that is missing is a row of its own.</summary>
+    [TestMethod]
+    public async Task A_declaration_on_a_TPC_type_is_an_object_in_each_table()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.OnATpcRoot>();
+        context.Database.EnsureCreated();
+        database.Execute("DROP INDEX px_plate_Roadsters");
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Test.Probed 'px_plate_Cars' on Cars of Vehicle: present",
+                "Test.Probed 'px_plate_Roadsters' on Roadsters of Vehicle: missing",
+                "Test.Probed 'px_plate_Trucks' on Trucks of Vehicle: present",
+            },
+            Lines(report));
+    }
+
+    [TestMethod]
+    public async Task What_a_row_says_of_its_object()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        Assert.AreEqual(new VerifiedObject("Thing", "Test.Probed", "index", "px_thing_name", "Thing", new CatalogFinding.Present()), report.Objects[0]);
+    }
+
+    // ── Whom it asks ──
+
+    /// <summary>
+    /// An object nobody read is no object that is there. The contributor without a probe is
+    /// reported for each of its objects, and the report is not clean, beside one that was read
+    /// and found.
+    /// </summary>
+    [TestMethod]
+    public async Task A_contributor_without_a_probe_is_unverifiable_and_the_report_is_not_clean()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Indexed>();
+        context.Database.EnsureCreated();
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        // In the order of the model's entity types.
+        Assert.AreEqual("Test.Loose 'lx_gadget_label' on Gadget of Gadget", report.Objects[0].ToString().Split(':')[0]);
+        var unverifiable = (CatalogFinding.Unverifiable)report.Objects[0].Finding;
+        StringAssert.Contains(unverifiable.Reason, nameof(LooseGuardContributor));
+        StringAssert.Contains(unverifiable.Reason, "no catalog probe");
+        Assert.IsInstanceOfType<CatalogFinding.Present>(report.Objects[1].Finding);
+        Assert.IsFalse(report.IsClean);
+    }
+
+    /// <summary>With no probe to ask, no connection is opened: the server named here does not exist.</summary>
+    [TestMethod]
+    public async Task Without_a_probe_to_ask_the_database_is_not_reached()
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>(Provider.Npgsql, connection: "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1");
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        Assert.IsTrue(report.Objects.Count > 0);
+        Assert.IsTrue(report.Objects.All(o => o.Finding is CatalogFinding.Unverifiable));
+        Assert.IsFalse(report.IsClean);
+    }
+
+    [TestMethod]
+    public async Task A_model_that_declares_nothing_is_an_empty_report_and_reaches_no_database()
+    {
+        using var context = SchemaOperationPlannerTests.Context<VerifiedModels.Nothing>(Provider.Npgsql, Probed, "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1");
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        Assert.AreEqual(0, report.Objects.Count);
+        Assert.IsTrue(report.IsClean);
+    }
+
+    [TestMethod]
+    public async Task A_context_without_UseSchemaKit_is_refused()
+    {
+        using var context = new Planned<VerifiedModels.Nothing>(new DbContextOptionsBuilder<Planned<VerifiedModels.Nothing>>().UseProvider(Provider.Sqlite).Options);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+
+        StringAssert.Contains(error.Message, "no UseSchemaKit()");
+    }
+
+    /// <summary>The model is read as the planner reads it, so what no migration could be made of is refused with the planner's words.</summary>
+    [TestMethod]
+    public async Task A_model_no_migration_could_be_made_of_is_refused_as_the_planner_refuses_it()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Refused>();
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+
+        StringAssert.Contains(error.Message, "Dog");
+        StringAssert.Contains(error.Message, "Animal");
+    }
+
+    /// <summary>
+    /// A name the model takes twice (<c>SK1001</c>) is the planner's refusal for the consumer's
+    /// own model, and <c>EnsureCreated()</c> throws it. The verifier reads that model and has to
+    /// throw the same: here the database holds one index of the name, which the first
+    /// declaration would be found in, and the report would say so of a model nothing can build.
+    /// </summary>
+    [TestMethod]
+    public async Task A_model_that_takes_a_name_twice_is_refused_as_the_planner_refuses_it()
+    {
+        using var database = new Database();
+        using (var refused = database.Context<VerifiedModels.TwiceNamed>())
+            StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(() => refused.Database.EnsureCreated()).Message, "SK1001");
+
+        using (var bare = database.Context<VerifiedModels.TwoTables>())
+            bare.Database.EnsureCreated();
+        database.Execute("""CREATE INDEX px_dup ON "Thing" ("Name")""");
+
+        using var context = database.Context<VerifiedModels.TwiceNamed>();
+        var error = await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync());
+
+        Assert.AreEqual("SK1001", error.Diagnostics.Single().Id);
+        StringAssert.Contains(error.Message, "px_dup");
+    }
+
+    /// <summary>The planner's other refusal for the consumer's own model: an object that needs one the model does not declare.</summary>
+    [TestMethod]
+    public async Task A_model_that_needs_what_it_does_not_declare_is_refused_as_the_planner_refuses_it()
+    {
+        using var context = SchemaOperationPlannerTests.Context<NeedyModels.NeedsWhatIsNotDeclared>(
+            more: services => services.AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>(),
+            connection: "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1");
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+
+        StringAssert.Contains(error.Message, "needs the object 'bench' of Test.Routine, and the model declares no such object");
+    }
+
+    /// <summary>
+    /// With a compiled model the context's own model is a runtime model, and the declarations
+    /// are read from the design-time model EF Core builds from <c>OnModelCreating</c> beside it:
+    /// the model a migration is made of.
+    /// </summary>
+    [TestMethod]
+    public async Task Beside_a_runtime_model_the_design_time_model_is_read()
+    {
+        using var database = new Database();
+        IModel runtime;
+        using (var first = database.Context<VerifiedModels.Probed>())
+        {
+            first.Database.EnsureCreated();
+            runtime = first.Model;
+        }
+
+        var builder = new DbContextOptionsBuilder<Planned<VerifiedModels.Probed>>().UseProvider(Provider.Sqlite, database.ConnectionString).UseModel(runtime);
+        ServicesExtension.Add(builder, "probed", Probed);
+        using var context = new Planned<VerifiedModels.Probed>(builder.UseSchemaKit().Options);
+        Assert.AreSame(runtime, context.Model);
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        Assert.AreEqual(2, report.Objects.Count);
+        Assert.IsTrue(report.IsClean);
+    }
+
+    // ── The connection ──
+
+    [TestMethod]
+    public async Task The_connection_is_closed_again_and_one_that_was_open_stays_open()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+        var connection = context.Database.GetDbConnection();
+
+        await context.Database.VerifySchemaKitAsync();
+        Assert.AreEqual(ConnectionState.Closed, connection.State);
+
+        await context.Database.OpenConnectionAsync();
+        await context.Database.VerifySchemaKitAsync();
+        Assert.AreEqual(ConnectionState.Open, connection.State);
+    }
+
+    /// <summary>SQLite refuses a command without the connection's transaction, so a probe has to be handed it.</summary>
+    [TestMethod]
+    public async Task Inside_a_transaction_the_probe_reads_through_it()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await context.Database.ExecuteSqlRawAsync("DROP INDEX px_thing_name");
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        Assert.IsInstanceOfType<CatalogFinding.Missing>(report.Objects[0].Finding);
+        Assert.AreSame(transaction.GetDbTransaction(), Probe(context).Transactions.Single());
+    }
+
+    [TestMethod]
+    public async Task The_connection_is_closed_when_a_probe_throws()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+        Probe(context).AnswerOverride = _ => throw new NotSupportedException("the probe");
+
+        await Assert.ThrowsExactlyAsync<NotSupportedException>(() => context.Database.VerifySchemaKitAsync());
+
+        Assert.AreEqual(ConnectionState.Closed, context.Database.GetDbConnection().State);
+    }
+
+    // ── What it makes of an answer ──
+
+    /// <summary>One finding for each object: with fewer, an object would be reported with nothing, and with more or a null, with someone else's.</summary>
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(3)]
+    [DataRow(-1)]
+    [DataRow(-2)]
+    public async Task An_answer_that_is_not_one_finding_for_each_object_is_refused(int answers)
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Probed>();
+        context.Database.EnsureCreated();
+        Probe(context).AnswerOverride = objects => answers switch
+        {
+            -1 => null!,
+            -2 => [new CatalogFinding.Present(), null!],
+            _  => [.. Enumerable.Repeat<CatalogFinding>(new CatalogFinding.Present(), answers)],
+        };
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+
+        StringAssert.Contains(error.Message, nameof(ProbedIndexContributor));
+        StringAssert.Contains(error.Message, "asked about 2 object(s)");
+    }
+
+    [TestMethod]
+    public async Task A_probe_is_asked_once_about_its_own_objects_in_the_order_of_the_model()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.Indexed>();
+        context.Database.EnsureCreated();
+        List<string> asked = [];
+        Probe(context).AnswerOverride = objects =>
+        {
+            asked.Add(string.Join(",", objects.Select(o => o.Name.Name.Name)));
+            return [.. objects.Select(_ => new CatalogFinding.Unverifiable("asked"))];
+        };
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        CollectionAssert.AreEqual(new[] { "px_thing_name" }, asked);
+        Assert.AreEqual("asked", ((CatalogFinding.Unverifiable)report.Objects[1].Finding).Reason);
+    }
+
+    // ── The findings ──
+
+    [TestMethod]
+    public void A_report_is_clean_only_when_every_object_is_present()
+    {
+        static SchemaVerificationReport Of(params CatalogFinding[] findings)
+            => new([.. findings.Select(finding => new VerifiedObject("T", "O", "k", "n", "t", finding))]);
+
+        Assert.IsTrue(Of(new CatalogFinding.Present(), new CatalogFinding.Present()).IsClean);
+        Assert.IsFalse(Of(new CatalogFinding.Present(), new CatalogFinding.Missing()).IsClean);
+        Assert.IsFalse(Of(new CatalogFinding.Present(), new CatalogFinding.Unverifiable("why")).IsClean);
+        Assert.IsFalse(Of(new CatalogFinding.Different([new CatalogDifference("f", "a", "b")])).IsClean);
+    }
+
+    [TestMethod]
+    public void A_difference_names_a_facet_and_an_unverifiable_finding_its_reason()
+    {
+        Assert.ThrowsExactly<ArgumentException>(() => new CatalogFinding.Different([]));
+        Assert.ThrowsExactly<ArgumentException>(() => new CatalogFinding.Unverifiable(" "));
+        Assert.AreEqual(new CatalogFinding.Different([new CatalogDifference("f", "a", "b")]), new CatalogFinding.Different([new CatalogDifference("f", "a", "b")]));
+    }
+}

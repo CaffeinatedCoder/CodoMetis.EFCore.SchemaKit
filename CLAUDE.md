@@ -16,7 +16,9 @@ every path, on PostgreSQL 16 and 18. An index is the second object: all five sli
 `concurrently:`, members of a JSON document, and the readers for 5.x's indexes. A snapshot
 scaffolded by 5.x with exclusion constraints and indexes moves to the same model declared here
 with no operations, and a migration 5.x scaffolded with an index on an expression is replayed
-as the statement 5.x wrote (#28, the PostgreSQL slice). `preview.2` is published and
+as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
+slice (#256 of #30): `VerifySchemaKitAsync` reports each declared object from the catalog, and
+an expression and a condition are not compared yet. `preview.2` is published and
 `preview.3` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -542,6 +544,51 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   contributor's word. The refusal goes when the generator decorator places the create behind
   the rebuild (#115, slice D), and that comes with the first object SchemaKit creates on SQLite.
 
+## The verifier
+
+`src/CodoMetis.EFCore.SchemaKit/Verification` (`design/schemakit-core-plan.md`, section 3.11; #30
+has the slices and what was decided for them, #255 the decision that is open).
+
+- **`context.Database.VerifySchemaKitAsync()` reads the database and not the pipeline.** It is
+  the one guard that does not depend on which differ scaffolded a migration, so nothing in it
+  asks the migrations history.
+- **The model it reads is the planner's, through the planner's own reading.** `DeclaredObjects`
+  turns a model's declarations into the objects the database holds, one for each table a
+  declaration lands on; the planner asks it for both sides of a diff and `SchemaVerifier` for the
+  context's own design-time model. Read by a second implementation, a model would be one set of
+  objects to a migration and another to what checks the database. So a TPC copy is a row of its
+  own, and a model no migration could be made of is refused with the planner's words.
+- **The planner's refusals for the consumer's own model are the verifier's too**
+  (`DeclaredObjects.RequireSound`): a name taken twice (`SK1001`) and an object that needs one
+  the model does not declare. The first cut read the model and skipped both, which the review
+  of #265 found: a declared index under the name of one of EF Core's own was found in that
+  index, on a database EF Core had built alone, and the report was clean
+  (`A_declaration_under_the_name_of_an_index_of_EF_Cores_own_is_refused_and_not_found_in_it`).
+  A refusal the planner gains for that model belongs in that method, or the verifier lacks it.
+- **The design-time model, also beside a compiled model:** EF Core builds it from
+  `OnModelCreating` there (`Beside_a_runtime_model_the_design_time_model_is_read`, a record:
+  it passes on the runtime model too). The runtime model holds the declarations, but the
+  resolver's rules are measured on a design-time model and a snapshot, and what holds the
+  consumer's own model (`IsOwn`) is asked of that one: read from the runtime model, a
+  declaration on a derived type of a shared table is not refused
+  (`A_model_no_migration_could_be_made_of_is_refused_as_the_planner_refuses_it`).
+- **Only `Present` is clean.** `SchemaVerificationReport.IsClean` is false for one `Missing`,
+  one `Different` and one `Unverifiable`. A contributor without an `ICatalogProbe` is
+  `Unverifiable` for each of its objects, and with no probe to ask no connection is opened.
+- **`ICatalogProbe` is the one optional part of the contract,** on the contributor's own class,
+  and its absence is never "nothing to do". The kernel hands it its own descriptors, in the
+  model's order, with the context's connection and the transaction it is in, and refuses an
+  answer that is not one finding for each: with any other an object would take its neighbour's.
+- **A probe answers `Present` only for what it compared in full.** A part it does not compare is
+  `Unverifiable` with the part named. That is the rule a new probe is reviewed by.
+- **What a consumer reads carries no mark and holds text alone:** `CatalogFinding`,
+  `CatalogDifference`, `VerifiedObject`, the report. `PublicSurfaceTests` holds that none of
+  their members shows a type of the marked contract. `CatalogFinding` is a closed union of four
+  for the major.
+- **The kernel's tests read SQLite's catalog through a sample probe** (`SchemaVerifierTests`),
+  written against the public contract: the kernel names no catalog, and a provider that is not
+  PostgreSQL is what shows it.
+
 ## The lambda translator
 
 `src/CodoMetis.EFCore.SchemaKit/Translation` (`design/schemakit-core-plan.md`, section 3.9; #26 lists
@@ -871,6 +918,64 @@ what is still missing).
   extension with `HasPostgresExtension` or calls `SuppressBtreeGistInjection()`, which sets 5.x's
   annotation `CustomTemporal:SuppressAutoExtension`. The test models declare no extension, so
   every live test that creates a constraint measures it.
+- **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
+  constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
+  all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
+  table, the access method, uniqueness and `NULLS NOT DISTINCT`, each key that is a column with
+  its order, operator class and collation, the included columns, the storage parameters,
+  whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
+  of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
+  with its row.
+- **An expression and a condition are not compared, and an object that has one is never
+  `Present`.** The catalog holds them as the server's own text (`pg_get_expr`), which is not the
+  declaration's: `Unverifiable`, with the part named, where everything else agrees. How they
+  are compared is #255's decision, measured in spike G.
+- **A descriptor holds its keys as values, not as SQL:** `PgIndexKey` (the column or expression,
+  the collation and operator class where stated, the order), `PgExclusionElement`,
+  `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
+  PostgreSQL has anyway is still not kept apart: `NullsFirst` is what was stated or what the
+  direction brings.
+- **That moved what makes two keys one** (#256). A key is held without the parentheses a
+  statement puts around an expression, so a column and SQL written by hand that is that one
+  column, `Sql.Raw<int>("\"GranteeId\"")`, are one object under one name: the diff between them
+  is empty, where it was a drop and a create. It is what the catalog says, which keeps
+  `("GranteeId")` as the column. What they read still differs, and with it what a rename of the
+  column does: the column follows, the SQL is rebuilt around it
+  (`ColumnByHandIdentityTests`).
+- **What a declared expression is, only the server says,** for the same reason: the probe never
+  judges one against the catalog's columns. A declared column where the catalog has an
+  expression is a difference; an expression where the catalog has a column is not compared
+  (`No_index_of_the_5x_fixture_is_different_or_missing`, whose fixture has such an index).
+- **Whether an operator class is the default is the server's rule, repeated in the reader's
+  query,** since no function of the server answers it: the class marked default for the
+  column's type, a domain taken for its base type, and failing that the one whose type the
+  column's is read as without a conversion. `citext` under `text_ops` is not the default, and
+  a `varchar` under it is. `Whether_an_operator_class_is_the_default_is_the_servers_word` makes
+  an index for every type the package knows under every class the server takes for it, and
+  holds the reader's answer to whether `pg_get_indexdef` writes the class. One clause is held
+  by no test: that only an implicit cast counts. No type PostgreSQL brings can show it.
+- **The reader's statement runs with the server's JIT compilation off, for it alone**
+  (`PgCatalog.WithoutJit`). The planner prices the query, a row for each object with a handful
+  of sub-queries for each key, far above `jit_above_cost`, and a server as it is installed then
+  compiles some 260 functions for a query of three milliseconds: 0.7 seconds for every call,
+  measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
+  session's setting is put aside before it with `set_config` and put back after it, in one
+  batch. `The_readers_statement_is_not_compiled_by_the_server` holds it on a session that
+  would compile anything, with the statement by itself as the control. A query added to the
+  reader goes through the same method.
+- **A storage parameter is compared by what it means,** as the legacy oracle does: 5.x wrote
+  `deduplicate_items=false` where this package writes `off`. One the model does not state is a
+  difference, as it is a rebuild to the planner.
+- **The verifier looks for a table without a schema where the session's search path finds it**
+  (`pg_table_is_visible`), not in `DefaultSchema`. Claims are compared with no database to ask;
+  the verifier has one, and the statements SchemaKit writes for such a table resolve the same
+  way (`A_table_without_a_schema_is_the_one_the_session_finds`).
+- **A role the catalog's tables were taken from gets `Unverifiable` for every object** (42501).
+  A role with no right on the table reads the catalog like any other.
+- **Inside a transaction of the caller's the reading is a savepoint, and every failure is undone
+  to it,** not the refusal alone: a lock timeout or a cancelled command the caller catches
+  would leave its transaction answering 25P02
+  (`A_read_that_fails_inside_a_transaction_leaves_the_callers_transaction_usable`).
 - **`Legacy/Internal/ComplexIndexes5xExclusionReader` reads 5.x's `CustomExclusion:Constraints`**
   into `PgExclusion`, which is then resolved by the rules of a declaration, not by 5.x's. The two
   agree on the object (a path's column, a filter's placeholders, `EX_{table}_{columns}`) and
