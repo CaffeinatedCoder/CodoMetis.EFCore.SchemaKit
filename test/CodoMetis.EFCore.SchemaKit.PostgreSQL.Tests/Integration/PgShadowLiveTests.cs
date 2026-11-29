@@ -170,6 +170,9 @@ public sealed class PgShadowLiveTests
         """condition: ("RevokedOn" IS NULL) / (("RevokedOn" IS NULL) AND ("GranteeId" > 0))""")]
     [DataRow(IndexModels.ActiveName, """CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT WHERE "RevokedOn" < '2026-01-01'""",
         """condition: ("RevokedOn" IS NULL) / ("RevokedOn" < '2026-01-01'::date)""")]
+    // The same rows, said otherwise: the server keeps a condition as it was written.
+    [DataRow(IndexModels.ActiveName, """CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT WHERE NOT ("RevokedOn" IS NOT NULL)""",
+        """condition: ("RevokedOn" IS NULL) / (NOT ("RevokedOn" IS NOT NULL))""")]
     [DataRow(IndexModels.ByNoteName, """CREATE INDEX ix_role_grant_note ON role_grants (upper("Note"), "RevokedOn" DESC NULLS LAST)""",
         """keys: (lower("Note")) text_ops, RevokedOn DESC NULLS LAST / (upper("Note")) text_ops, RevokedOn DESC NULLS LAST""")]
     [DataRow(IndexModels.ByNoteName, """CREATE INDEX ix_role_grant_note ON role_grants (lower("Note") text_pattern_ops, "RevokedOn" DESC NULLS LAST)""",

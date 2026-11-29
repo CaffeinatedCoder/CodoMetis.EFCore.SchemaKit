@@ -17,8 +17,9 @@ every path, on PostgreSQL 16 and 18. An index is the second object: all five sli
 scaffolded by 5.x with exclusion constraints and indexes moves to the same model declared here
 with no operations, and a migration 5.x scaffolded with an index on an expression is replayed
 as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
-two slices (#256 and #259 of #30): `VerifySchemaKitAsync` reports each declared object from the
-catalog, an expression and a condition through a shadow the server writes. `preview.2` is published and
+three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
+the catalog, an expression and a condition through a shadow the server writes, and the live
+tests and the consumer smoke test ask it of every database they leave. `preview.2` is published and
 `preview.3` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -596,6 +597,18 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
 - **The kernel's tests read SQLite's catalog through a sample probe** (`SchemaVerifierTests`),
   written against the public contract: the kernel names no catalog, and a provider that is not
   PostgreSQL is what shows it.
+- **The verifier is one oracle with the tests** (#268). `LiveDatabase` asks it after every
+  migration a live test applies, and fails the test when the report is not clean: whatever a
+  live test covers has to verify clean, so a kind or a shape of object the probe misreads
+  shows in the test of that shape. And the reader is held to the server:
+  `What_the_reader_says_of_an_index_is_the_statement_the_server_writes_for_it` writes
+  `pg_get_indexdef`'s statement from `PgCatalog`'s answer for every index whose keys are
+  columns, in a database 5.x's script built among others, and compares the two character for
+  character. The tests' own judge stays the server's text, which is the stronger one.
+- **The consumer smoke test asks it from the packed packages** (`App verify`): clean after
+  every path that builds the shop's database, the compiled model's among them, and four
+  `Missing` in the control, where the consumer's own design-time differ scaffolded the
+  migration. That control is the case the plan's section 3.2 says no plugin can guard.
 
 ## The lambda translator
 
