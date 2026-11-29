@@ -76,7 +76,9 @@ public sealed class SatelliteSurfaceTests
 
     /// <summary>
     /// What the factory gives a package for the start of the elements, and what it does not
-    /// (decided with #257). It has one unchecked operator, a consumer's to call: no mark on it.
+    /// (decided with #257). It has one unchecked operator, with the chained form's parameters.
+    /// That it carries no experimental mark is this project's build to say, which opts into
+    /// none: <see cref="TypedOverlaps" /> calls it.
     /// Its typed <c>Overlaps</c> still takes Npgsql's ranges alone, so another library's range
     /// starts the elements through the unchecked operator and nothing else. And nothing outside
     /// SchemaKit makes the type the factory's <c>Exclusion</c> takes, or a draft: a package that
@@ -97,9 +99,6 @@ public sealed class SatelliteSurfaceTests
         CollectionAssert.AreEqual(
             chained.GetParameters().Select(parameter => $"{parameter.ParameterType.Name} {parameter.Name}").ToList(),
             starting.GetParameters().Select(parameter => $"{parameter.ParameterType.Name} {parameter.Name}").ToList());
-        Assert.IsFalse(
-            starting.GetCustomAttributesData().Concat(typeof(PgSchema<>).GetCustomAttributesData())
-                .Any(attribute => attribute.AttributeType == typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute)));
 
         Assert.AreEqual(0, typeof(ExclusionElements<>).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Length);
         Assert.AreEqual(0, typeof(ExclusionDraft<>).GetConstructors(BindingFlags.Public | BindingFlags.Instance).Length);
