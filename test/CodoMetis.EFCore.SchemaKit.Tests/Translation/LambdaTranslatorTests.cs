@@ -12,6 +12,9 @@ public enum DocSpan : long { Near, Far }
 
 public enum DocSize : byte { Small, Large }
 
+/// <summary>An enum over an unsigned number: no negative number is a value of it.</summary>
+public enum DocBits : uint { None, One }
+
 public sealed class DocAddress
 {
     public string City { get; set; } = "";
@@ -73,6 +76,7 @@ public sealed class Doc
     public DocSize Size { get; set; }
     public DocReach Reach { get; set; }
     public DocFit Fit { get; set; }
+    public DocBits Bits { get; set; }
 
     // One of each numeric type, for the conversions: C# promotes the operands of a comparison.
     public sbyte Signed { get; set; }
@@ -763,6 +767,157 @@ public sealed class LambdaTranslatorTests
         // In a checked context too.
         Assert.AreEqual(P(x => (long)x.Status == 1L), P(x => checked((long)x.Status == 1L)));
         Assert.AreEqual(P(x => (byte)x.Size == 1), P(x => checked((byte)x.Size == 1)));
+    }
+
+    // A row of each enum's values, from the ends of the widest type inwards: what C# says of a
+    // comparison for every row is asked of these.
+    private static readonly Doc[] RowsOfEveryEnumValue =
+    [
+        .. new[] { long.MinValue, int.MinValue, -129L, -1L, 0L, 1L, 127L, 255L, 256L, int.MaxValue, uint.MaxValue, long.MaxValue }.Select(n => new Doc
+        {
+            Status = unchecked((DocStatus)n), Stage = unchecked((DocStatus)n), Span = (DocSpan)n, Size = unchecked((DocSize)n), Bits = unchecked((DocBits)n),
+            Level = new DocLevel(unchecked((DocStatus)n)), Reach = new DocReach((DocSpan)n), Fit = new DocFit(unchecked((DocSize)n)),
+        }),
+    ];
+
+    private static int Answers(Expression<Func<Doc, bool>> lambda)
+    {
+        var answer = lambda.Compile();
+        return RowsOfEveryEnumValue.Select(answer).Distinct().Count();
+    }
+
+    private static void NoSuchValue(string enumType, string number, Expression<Func<Doc, bool>> lambda)
+    {
+        Assert.AreEqual(1, Answers(lambda), $"The premise: C# has one answer for every row for {lambda}");
+
+        var message = Refused(() => LambdaTranslator.Predicate(lambda, Shipped.Spelling));
+        StringAssert.Contains(message, $"compares the enum {enumType} with {number}, which no {enumType} is", lambda.ToString());
+        StringAssert.Contains(message, "has one answer for every row", lambda.ToString());
+    }
+
+    private static void AValueOfTheEnum(string path, Expression<Func<Doc, bool>> lambda)
+    {
+        Assert.AreEqual(2, Answers(lambda), $"The premise: a row has the value in {lambda}");
+        Assert.AreEqual($"{{{path}}} = {LambdaTranslator.BoundLater}", LambdaTranslator.Predicate(lambda, Shipped.Spelling), lambda.ToString());
+    }
+
+    /// <summary>
+    /// Issue 299: a cast that keeps an enum's value widens it, and the number it is then
+    /// compared with can be one the enum's own type does not hold. C# answers such a comparison
+    /// alike for every row: no <c>int</c> is 4294967297. The model was handed the number to
+    /// write as the column stores the enum, and made the enum of its low bits:
+    /// <c>(long)x.Status == 4294967297L</c> was stored as <c>{Status} = 1</c>, and
+    /// <c>(int)x.Size > -1</c>, true of every row, as <c>{Size} > 255</c>, true of none. Each
+    /// row holds its premise first, by running the lambda over a row of every enum value.
+    /// </summary>
+    [TestMethod]
+    public void An_enum_compared_with_a_number_its_type_cannot_hold_is_refused()
+    {
+        var captured = 4294967297L;
+
+        // An enum over an int, compared as a long: one past either end, and far past.
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status == 4294967297L);
+        NoSuchValue("DocStatus", "2147483648", x => (long)x.Status == 2147483648L);
+        NoSuchValue("DocStatus", "-2147483649", x => (long)x.Status == -2147483649L);
+
+        // Every comparison has one answer: == and > are false of every row, != and < true.
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status != 4294967297L);
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status < 4294967297L);
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status <= 4294967297L);
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status > 4294967297L);
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status >= 4294967297L);
+
+        // The value on the left, a captured one, in a checked context, and inside a condition.
+        NoSuchValue("DocStatus", "4294967297", x => 4294967297L == (long)x.Status);
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Status == captured);
+        NoSuchValue("DocStatus", "4294967297", x => checked((long)x.Status == 4294967297L));
+        StringAssert.Contains(Refused(() => P(x => x.Active && !((long)x.Status == 4294967297L))), "which no DocStatus is");
+
+        // An enum that can be null, and the member of a value object.
+        NoSuchValue("DocStatus", "4294967297", x => (long?)x.Stage == 4294967297L);
+        NoSuchValue("DocStatus", "4294967297", x => (long)x.Level!.Value.Value == 4294967297L);
+
+        // An enum over a byte, compared as the int the compiler makes of it, and as a long.
+        NoSuchValue("DocSize", "256", x => (int)x.Size == 256);
+        NoSuchValue("DocSize", "300", x => (int)x.Size == 300);
+        NoSuchValue("DocSize", "300", x => (long)x.Size == 300L);
+        NoSuchValue("DocSize", "300", x => (int)x.Fit.Value == 300);
+
+        // No negative number is a value of an enum over an unsigned type.
+        NoSuchValue("DocSize", "-1", x => (int)x.Size == -1);
+        NoSuchValue("DocSize", "-1", x => (int)x.Size > -1);
+        NoSuchValue("DocBits", "-1", x => (long)x.Bits == -1L);
+        NoSuchValue("DocBits", "4294967296", x => (long)x.Bits == 4294967296L);
+        NoSuchValue("DocBits", "4294967296", x => (ulong)x.Bits == 4294967296ul);
+
+        var message = Refused(() => P(x => (long)x.Status == 4294967297L));
+        StringAssert.Contains(message, "(Convert(x.Status, Int64) == 4294967297)");
+        StringAssert.Contains(message, "its type is Int32.");
+        StringAssert.Contains(message, "Compare the property with a value of the enum.");
+    }
+
+    /// <summary>
+    /// What stays taken: the value at each end of the enum's own type, and the enum's values
+    /// themselves. The value is the model's to write, as before; what it writes for each is held
+    /// on a model.
+    /// </summary>
+    [TestMethod]
+    public void An_enum_compared_with_a_number_at_the_end_of_its_type_is_taken_as_before()
+    {
+        AValueOfTheEnum("Status", x => (long)x.Status == 2147483647L);
+        AValueOfTheEnum("Status", x => (long)x.Status == -2147483648L);
+        AValueOfTheEnum("Stage", x => (long?)x.Stage == 2147483647L);
+        AValueOfTheEnum("Level.Value", x => (long)x.Level!.Value.Value == -2147483648L);
+
+        AValueOfTheEnum("Size", x => (int)x.Size == 0);
+        AValueOfTheEnum("Size", x => (int)x.Size == 255);
+        AValueOfTheEnum("Fit.Value", x => (int)x.Fit.Value == 255);
+
+        AValueOfTheEnum("Bits", x => (long)x.Bits == 0L);
+        AValueOfTheEnum("Bits", x => (long)x.Bits == 4294967295L);
+        AValueOfTheEnum("Bits", x => (ulong)x.Bits == 4294967295ul);
+
+        // An enum over a long has no wider type to be compared as: its ends are its own values.
+        AValueOfTheEnum("Span", x => x.Span == (DocSpan)long.MaxValue);
+        AValueOfTheEnum("Span", x => x.Span == (DocSpan)long.MinValue);
+        AValueOfTheEnum("Reach.Value", x => x.Reach.Value == (DocSpan)long.MinValue);
+
+        // The enum's own values, and a number that names none of them: both are values of its type.
+        AValueOfTheEnum("Status", x => x.Status == DocStatus.Final);
+        AValueOfTheEnum("Status", x => (int)x.Status == 255);
+    }
+
+    /// <summary>The rule itself, at both ends of every type an enum can be over, with the number in the type a comparison hands it over as.</summary>
+    [TestMethod]
+    public void An_enum_holds_the_numbers_of_its_underlying_type_and_no_other()
+    {
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocStatus), (long)int.MinValue));
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocStatus), (long)int.MaxValue));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocStatus), int.MinValue - 1L));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocStatus), int.MaxValue + 1L));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocStatus), (ulong)int.MaxValue + 1));
+
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), 0));
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), 255));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSize), -1));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSize), 256));
+
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocBits), 0L));
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocBits), (long)uint.MaxValue));
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocBits), (ulong)uint.MaxValue));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocBits), -1L));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocBits), uint.MaxValue + 1L));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocBits), uint.MaxValue + 1ul));
+
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSpan), long.MinValue));
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSpan), long.MaxValue));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSpan), long.MaxValue + 1ul));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSpan), ulong.MaxValue));
+
+        // A value of the enum is one, whatever its number; a value of another enum is judged by its number.
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), (DocSize)255));
+        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), DocStatus.Final));
+        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSize), (DocStatus)256));
     }
 
     /// <summary>The rule over the pairs of types, as <see cref="A_pair_of_numeric_types_is_silent_exactly_when_the_table_has_it" /> holds the table's.</summary>

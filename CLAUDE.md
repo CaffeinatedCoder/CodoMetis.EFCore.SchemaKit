@@ -683,6 +683,18 @@ what is still missing: `[SchemaFunction]`).
   holds first that the member's own lambda is not translated: when it is, that is the oracle.
   An order through a member, and a boolean member by itself, have no query on the property
   either, and are held as text.
+- **A refusal that says what to write makes a claim about the API, and `RefusalAdviceTests`
+  follows it** (#286). For a converter written as the member, a generated one and one that
+  changes the member, and for `==`, `!=`, an order and the member by itself, the lambda a
+  consumer starts with is bound; where it is refused, every form the message names for that
+  comparison is compiled and bound on the same model, has to be taken, and has to be the
+  statement that was meant. Two messages sent an order comparison to each other: the path
+  past a converter that names no member said "compared with a value of the property's own
+  type", which is refused for an order, and that refusal said to compare with `==` or `!=`,
+  which is another comparison. The three messages now say one thing: the property by itself,
+  `==` or `!=` on the property, SQL with the property's path for anything else; and the
+  refusal of an order names the SQL. A message that is changed is run against that test, and
+  a new message that names a form gets its cases there.
 - **An order comparison on what a converter stores as text is refused at finalization,** and so
   is a value the mapping refuses, with the property named. A converter between numbers, or from
   an enum to its number, keeps the order (Npgsql stores an `sbyte` that way).
@@ -733,6 +745,22 @@ what is still missing: `[SchemaFunction]`).
   `A_cast_around_an_enum_that_can_change_its_value_is_refused` has the rows, for an enum over
   `int`, `long` and `byte`, on a property and through the member of a value object, and
   `A_conversion_that_keeps_an_enums_value_is_left_out_as_before` what stays taken.
+- **A number an enum is compared with has to be one its underlying type holds** (#299,
+  `EnumHolds`). A cast that keeps the enum's value widens it, and the value is then one of
+  the wider type: `(long)x.State == 4294967297L`. C# answers such a comparison alike for
+  every row. The model made the enum of the number's low bits, since `Enum.ToObject` takes
+  any integer: `{State} = 1` was stored, `{Stage} = 'Closed'` for an enum stored as its name,
+  and `{Size} > 255` for `(int)x.Size > -1` over a byte. It is refused where the lambda is
+  written, for `==`, `!=` and an order alike: a condition that is the same for every row is
+  nothing a consumer writes on purpose, and nothing could write one against an enum stored
+  as its name. `Held` in the model's facts makes an enum of a
+  number of its own type alone, as the second line
+  (`A_number_the_enums_type_cannot_hold_has_no_literal`).
+  `An_enum_compared_with_a_number_its_type_cannot_hold_is_refused` holds each row's premise
+  first, by running the lambda over a row of every enum value, and
+  `A_number_at_the_end_of_the_enums_type_is_bound_as_before_and_as_EF_Core_writes_the_enum`
+  that the value at each end of the type stays taken, with the text EF Core's query has for
+  the enum's own value.
 - **The parity sweep is what says a template is right** (`test/…/TranslatorParity`, ported from
   5.x). It reads the tables, crosses every construct with every operand shape, compiles the rows
   with Roslyn and compares the translator and the resolver with EF Core's `ToQueryString()`, both
