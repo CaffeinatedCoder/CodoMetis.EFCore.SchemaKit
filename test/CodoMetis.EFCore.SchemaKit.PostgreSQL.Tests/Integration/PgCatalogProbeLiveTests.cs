@@ -952,6 +952,133 @@ public sealed class PgCatalogProbeLiveTests
         Assert.AreEqual("""keys is (lower("Note")), RevokedOn, declared (lower("Note")), RevokedOn DESC NULLS LAST""", byNote.Facets.Single().ToString());
     }
 
+    // ── Whose catalog ──
+
+    /// <summary>Every finding of a model, read on a session the test prepares first.</summary>
+    private static List<string> VerifiedOn<TModel>(LiveDatabase database, params string[] prepared) where TModel : ITestModel
+    {
+        using var context = Contexts.Of<TModel>(database.ConnectionString);
+        context.Database.OpenConnection();
+        var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+        foreach (var statement in prepared) connection.Execute(statement);
+
+        return Lines(context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult());
+    }
+
+    /// <summary>The catalog's tables the reader and the shadow name.</summary>
+    private static readonly string[] CatalogTables =
+        ["pg_class", "pg_namespace", "pg_attribute", "pg_index", "pg_constraint", "pg_am", "pg_opclass", "pg_type", "pg_cast", "pg_collation", "pg_operator"];
+
+    // An empty temporary table with the catalog table's name and columns, but the one column of a pseudo-type no table can have.
+    private static string TemporaryTableNamedLike(string catalogTable)
+        => $"""
+            DO $do$
+            BEGIN
+                EXECUTE (SELECT pg_catalog.format('CREATE TEMPORARY TABLE %I AS SELECT %s FROM pg_catalog.%I WITH NO DATA', '{catalogTable}', pg_catalog.string_agg(pg_catalog.quote_ident(attname), ', ' ORDER BY attnum), '{catalogTable}')
+                         FROM pg_catalog.pg_attribute
+                         WHERE attrelid = 'pg_catalog.{catalogTable}'::pg_catalog.regclass AND attnum > 0 AND atttypid <> 'pg_catalog.anyarray'::pg_catalog.regtype);
+            END $do$
+            """;
+
+    private static readonly string[] PlainAsItIs =
+    [
+        "Pg.Index 'ux_verify' on role_grants of RoleGrant: present",
+        "Pg.Index 'ix_verify_note' on role_grants of RoleGrant: present",
+        "Pg.Index 'hx_verify' on role_grants of RoleGrant: present",
+        "Pg.Exclusion 'ex_verify' on role_grants of RoleGrant: present",
+    ];
+
+    /// <summary>
+    /// Issue 292, as it has it. PostgreSQL looks for a relation in the session's temporary
+    /// schema first, ahead of <c>pg_catalog</c>, so a temporary table named like one of the
+    /// catalog's was what the reader read: with an empty <c>pg_constraint</c> in the session
+    /// the constraint was reported missing. Each of the tables the reader and the shadow name
+    /// is tried by itself, and then all at once, on a model the catalog's columns decide and on
+    /// one that needs a shadow.
+    /// </summary>
+    [TestMethod]
+    public void A_temporary_table_named_like_one_of_the_catalogs_is_not_read_in_its_place()
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        CollectionAssert.AreEquivalent(PlainAsItIs, VerifiedOn<VerifiedModels.Plain>(database));
+
+        // What the reader made of each, where it is not the four lines above: a finding that is not "present", or what it threw.
+        string Misread(string table)
+        {
+            try
+            {
+                var lines = VerifiedOn<VerifiedModels.Plain>(database, TemporaryTableNamedLike(table));
+                return string.Join("; ", lines.Where(line => !line.EndsWith(": present", StringComparison.Ordinal)).Select(line => line.Replace(" on role_grants of RoleGrant", "")));
+            }
+            catch (Exception thrown) when (thrown is not AssertFailedException)
+            {
+                return $"{thrown.GetType().Name}: {thrown.Message.Split('\n')[0]}";
+            }
+        }
+
+        Assert.AreEqual("", string.Join("\n", CatalogTables.Select(table => (table, misread: Misread(table))).Where(read => read.misread.Length > 0).Select(read => $"with a temporary {read.table}: {read.misread}")));
+
+        using var withText = Created<IndexModels.WithBoth>();
+        var asItIs = VerifiedOn<IndexModels.WithBoth>(withText);
+        Assert.IsTrue(asItIs.Count == 2 && asItIs.All(line => line.EndsWith(": present", StringComparison.Ordinal)), string.Join("\n", asItIs));
+        CollectionAssert.AreEqual(asItIs, VerifiedOn<IndexModels.WithBoth>(withText, [.. CatalogTables.Select(TemporaryTableNamedLike)]));
+    }
+
+    /// <summary>
+    /// A temporary table brings a type of its name, and a type is looked for in the temporary
+    /// schema first as a relation is: with a table named <c>text</c> in the session, a cast to
+    /// <c>text</c> was a cast to that table's row (#292). So the statements name their types'
+    /// schema too.
+    /// </summary>
+    [TestMethod]
+    public void A_temporary_table_named_like_a_type_of_the_catalogs_is_not_cast_to()
+    {
+        string[] types = ["text", "regtype", "regproc", "regclass", "regcollation", "oid", "int4", "bool", "name"];
+        string[] named = [.. types.Select(type => $"CREATE TEMPORARY TABLE {type} (a pg_catalog.int4)")];
+
+        using var database = Created<VerifiedModels.Plain>();
+        CollectionAssert.AreEquivalent(PlainAsItIs, VerifiedOn<VerifiedModels.Plain>(database, named));
+
+        using var withText = Created<IndexModels.WithBoth>();
+        var read = VerifiedOn<IndexModels.WithBoth>(withText, named);
+        Assert.IsTrue(read.Count == 2 && read.All(line => line.EndsWith(": present", StringComparison.Ordinal)), string.Join("\n", read));
+    }
+
+    /// <summary>
+    /// A function is found by the search path, where a schema can stand ahead of
+    /// <c>pg_catalog</c> (#292, read there and run here). With functions of the catalog's names
+    /// in such a schema, the reader asked them: a table that is not visible is a missing
+    /// object, and a condition that reads otherwise a different one. Operators are still the
+    /// search path's: a session that has its own <c>=</c> ahead of the catalog's has it for
+    /// every statement it sends.
+    /// </summary>
+    [TestMethod]
+    public void A_function_ahead_of_the_catalogs_on_the_search_path_is_not_called_in_its_place()
+    {
+        string[] ahead =
+        [
+            """
+            CREATE SCHEMA ahead;
+            CREATE FUNCTION ahead.pg_table_is_visible(pg_catalog.oid) RETURNS pg_catalog.bool LANGUAGE sql AS 'SELECT false';
+            CREATE FUNCTION ahead.pg_get_expr(pg_catalog.pg_node_tree, pg_catalog.oid) RETURNS pg_catalog.text LANGUAGE sql AS $$SELECT 'something else'::pg_catalog.text$$;
+            CREATE FUNCTION ahead.pg_get_indexdef(pg_catalog.oid, pg_catalog.int4, pg_catalog.bool) RETURNS pg_catalog.text LANGUAGE sql AS $$SELECT 'something else'::pg_catalog.text$$;
+            CREATE FUNCTION ahead.format_type(pg_catalog.oid, pg_catalog.int4) RETURNS pg_catalog.text LANGUAGE sql AS $$SELECT 'pg_catalog.bool'::pg_catalog.text$$;
+            CREATE FUNCTION ahead.pg_my_temp_schema() RETURNS pg_catalog.oid LANGUAGE sql AS 'SELECT 0::pg_catalog.oid';
+            CREATE FUNCTION ahead.generate_series(pg_catalog.int4, pg_catalog.int4) RETURNS SETOF pg_catalog.int4 LANGUAGE sql AS 'SELECT 1 WHERE false';
+            CREATE FUNCTION ahead.generate_series(pg_catalog.int4, pg_catalog.int2) RETURNS SETOF pg_catalog.int4 LANGUAGE sql AS 'SELECT 1 WHERE false';
+            CREATE FUNCTION ahead.current_setting(pg_catalog.text) RETURNS pg_catalog.text LANGUAGE sql AS $$SELECT 'on'::pg_catalog.text$$;
+            """,
+            "SET search_path = ahead, pg_catalog, public",
+        ];
+
+        using var database = Created<VerifiedModels.Plain>();
+        Assert.AreEqual(string.Join("\n", PlainAsItIs.Order()), string.Join("\n", VerifiedOn<VerifiedModels.Plain>(database, ahead).Order()));
+
+        using var withText = Created<IndexModels.WithBoth>();
+        var read = VerifiedOn<IndexModels.WithBoth>(withText, ahead);
+        Assert.IsTrue(read.Count == 2 && read.All(line => line.EndsWith(": present", StringComparison.Ordinal)), string.Join("\n", read));
+    }
+
     // ── Where it looks ──
 
     [TestMethod]

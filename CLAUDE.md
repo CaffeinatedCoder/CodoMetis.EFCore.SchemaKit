@@ -1199,6 +1199,22 @@ what is still missing).
   stays to the end of the transaction, and not from a clock: a time limit fails on a loaded
   runner for a reason that is not the rule. A query added to the reader goes through the same
   method, and gets its line in that test.
+- **Every table, function and type the verifier's statements name carries `pg_catalog`** (#292):
+  the reader's two statements, the setting put aside around them, and the shadow's read of its
+  temporary schema's name. PostgreSQL finds a relation and a type in the session's temporary
+  schema first, and a function wherever the search path has it first. A temporary table
+  named like one of the catalog's eleven tables was read in its place: `missing` for
+  `pg_class` and `pg_constraint`, `different` for four, an exception out of the reader for
+  four (`A_temporary_table_named_like_one_of_the_catalogs_is_not_read_in_its_place`). A
+  temporary table named `text` was what a cast to `text` went to
+  (`A_temporary_table_named_like_a_type_of_the_catalogs_is_not_cast_to`), and a function in
+  a schema ahead of the catalog's was called for the catalog's
+  (`A_function_ahead_of_the_catalogs_on_the_search_path_is_not_called_in_its_place`). A name
+  inside a `regtype` or `regproc` literal carries the schema too, and `unnest` over several
+  arrays is written as the `ROWS FROM` it stands for, since that form is syntax of the
+  unqualified name alone. Operators are left to the search path. `PgCatalogStatementTests`
+  reads each statement for a name without its schema, so one added later fails there: a
+  statement added to the reader or the shadow gets its line in that test's list.
 - **A storage parameter is compared by what the server reads its text as** (#295): the catalog
   keeps the text as written, and 5.x wrote `deduplicate_items=false` where this package writes
   `off`. `PgStorageParameters` holds the rules, each asked of PostgreSQL 16 and 18. A number
