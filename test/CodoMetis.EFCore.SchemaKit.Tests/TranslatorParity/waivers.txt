@@ -1,6 +1,7 @@
 # Ported from EFCore.ComplexIndexes 5.x with its reasons. The rows over a JSON document were added
 # when the PostgreSQL package's dialect came to write a member (issue 208): each one falls under a
-# block that was here for the same row over a column. An issue number written 5.x#n is
+# block that was here for the same row over a column, and so do the rows over the member of a
+# struct that can be null (issues 261 and 270). An issue number written 5.x#n is
 # one of CaffeinatedCoder/EFCore.ComplexIndexes. "The package" in a reason is the translator's side.
 #
 # Waivers of the translator parity sweep (TranslatorParitySweepTests). Every row the sweep finds
@@ -82,6 +83,16 @@ same: Concatenation with a value that is not a string
     - filter: x => !(x.Doc.NStr + x.Int != "{it's}")
     - filter: x => !(x.Doc.NStr + x.Chr == "{it's}")
     - filter: x => !(x.Doc.NStr + x.Chr != "{it's}")
+    - expression: x => x.Place!.Value.City + x.Int
+    - expression: x => x.Place!.Value.City + x.Chr
+    - filter: x => x.Place!.Value.City + x.Int == "{it's}"
+    - filter: x => x.Place!.Value.City + x.Int != "{it's}"
+    - filter: x => x.Place!.Value.City + x.Chr == "{it's}"
+    - filter: x => x.Place!.Value.City + x.Chr != "{it's}"
+    - filter: x => !(x.Place!.Value.City + x.Int == "{it's}")
+    - filter: x => !(x.Place!.Value.City + x.Int != "{it's}")
+    - filter: x => !(x.Place!.Value.City + x.Chr == "{it's}")
+    - filter: x => !(x.Place!.Value.City + x.Chr != "{it's}")
 
 unchecked: Concatenation with a ulong
     EF Core maps ulong to numeric(20,0) and writes the value as 5.0, so its query concatenates '5.0'

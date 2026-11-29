@@ -101,6 +101,14 @@ public struct Crate
     public string Code { get; set; }
 }
 
+public readonly record struct Stamp(string Text);
+
+/// <summary>
+/// A value object with a member of its own that is named <c>Value</c>, and beside it a second
+/// member of the name the first one has inside: <c>d.Value.Text</c> and <c>d.Text</c> are two strings.
+/// </summary>
+public readonly record struct Dial(Stamp Value, string Text);
+
 /// <summary>Structs that can be null: a lambda reads each through <c>Nullable&lt;T&gt;.Value</c>, which no model has.</summary>
 public sealed class Parcel
 {
@@ -114,6 +122,9 @@ public sealed class Parcel
 
     public Depot? Depot { get; set; }
     public Crate? Crate { get; set; }
+
+    /// <summary>Behind a converter that stores a member of its member <c>Value</c>, which is no <c>Nullable&lt;T&gt;</c>'s.</summary>
+    public Dial Dial { get; set; }
 }
 
 public sealed class ResolverContext(DbContextOptions<ResolverContext> options) : DbContext(options)
@@ -144,6 +155,7 @@ public sealed class ResolverContext(DbContextOptions<ResolverContext> options) :
             parcel.Property(x => x.Alias).HasConversion(h => h!.Value.Value, v => new Handle(v));
             parcel.ComplexProperty(x => x.Depot);
             parcel.ComplexProperty(x => x.Crate).ComplexProperty<Slot>(nameof(Crate.Value));
+            parcel.Property(x => x.Dial).HasConversion(d => d.Value.Text, v => new Dial(new Stamp(v), ""));
         });
     }
 }
@@ -393,6 +405,35 @@ public sealed class SchemaResolverTests
         // The value of a Nullable<T> is not a segment the resolver takes: a path holds none.
         StringAssert.Contains(Refused(() => sides.Model.Column("Nick.Value.Value")), "goes past the property 'Nick' to 'Value'");
         StringAssert.Contains(Refused(() => sides.Model.Column("Depot.Value.City")), "has no property 'Value'");
+    }
+
+    /// <summary>
+    /// Only the value of a <c>Nullable&lt;T&gt;</c> is looked through in a converter. A struct's
+    /// own member that is named <c>Value</c> is a member like any other: a converter
+    /// <c>d => d.Value.Text</c> over it stores a member of a member, and names none of the
+    /// value object's own. Looked through by its name alone, it is a converter that stores
+    /// <c>Dial.Text</c>, which is another string, and a unique index declared on that one is
+    /// built on the column that holds the first. A snapshot has no converter and takes the
+    /// member, as it does behind any converter.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_structs_own_member_named_Value_is_not_looked_through_in_a_converter(Provider provider)
+    {
+        using var sides = Resolve(provider, typeof(Parcel));
+
+        foreach (var member in new[] { "Value", "Text" })
+        {
+            foreach (var refusal in new[] { Refused(() => sides.Model.Column($"Dial.{member}")), Refused(() => sides.Model.Template($"lower({{Dial.{member}}})")) })
+            {
+                StringAssert.Contains(refusal, $"The path 'Dial.{member}' on Parcel goes past the property 'Dial' to '{member}'");
+                StringAssert.Contains(refusal, "This converter is written otherwise");
+            }
+
+            Assert.AreEqual(sides.D("Dial"), sides.Snapshot.Column($"Dial.{member}").ToString());
+        }
+
+        Assert.AreEqual(sides.D("Dial"), sides.Model.Column("Dial").ToString());
+        Assert.AreEqual(sides.Model.Column("Dial"), sides.Snapshot.Column("Dial"));
     }
 
     /// <summary>

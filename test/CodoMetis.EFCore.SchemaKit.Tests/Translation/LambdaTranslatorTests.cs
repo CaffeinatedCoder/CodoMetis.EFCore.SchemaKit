@@ -125,7 +125,9 @@ public sealed class LambdaTranslatorTests
     /// <summary>
     /// The member of a struct that can be null is null when the property is, whatever the
     /// member's own type says: <c>DocTag.Value</c> is a string that is never null, and the column
-    /// of a <c>DocTag?</c> is. Compared, it keeps the rows C# keeps.
+    /// of a <c>DocTag?</c> is. Compared, it is written with the null test EF Core's query has for
+    /// the same comparison on the property, which keeps the rows where the property is null. (C#
+    /// itself has no answer for such a row: <c>Nullable&lt;T&gt;.Value</c> throws.)
     /// </summary>
     [TestMethod]
     public void A_member_of_a_struct_that_can_be_null_is_null_with_it()

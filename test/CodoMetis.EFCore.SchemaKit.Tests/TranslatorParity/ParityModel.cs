@@ -10,8 +10,9 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
 // would only imitate.
 //
 // One property per operand shape the translator has to handle: each scalar type a filter may compare
-// non-nullable and nullable, the same set inside a ToJson() document, and a value object mapped
-// through a converter, whose member the core resolves to the converted column.
+// non-nullable and nullable, the same set inside a ToJson() document, a value object mapped
+// through a converter, whose member the core resolves to the converted column, and a struct that
+// can be null, whose member is read through the nullable's value.
 
 public sealed class ParityRow
 {
@@ -51,6 +52,15 @@ public sealed class ParityRow
 
     public ParityDoc   Doc   { get; set; } = new();
     public ParityEmail Email { get; set; } = new();
+
+    // A struct that can be null, which EF Core maps as a complex property. A lambda reads its
+    // member through Nullable<T>.Value, which is no property of the model (issues 261 and 270).
+    public ParityPlace? Place { get; set; }
+}
+
+public struct ParityPlace
+{
+    public string City { get; set; }
 }
 
 public sealed class ParityDoc
@@ -96,6 +106,7 @@ internal static class ParityModel
         b.HasKey(x => x.Id);
         b.ComplexProperty(x => x.Doc, d => d.ToJson());
         b.Property(x => x.Email).HasConversion(e => e.Value, v => new ParityEmail { Value = v });
+        b.ComplexProperty(x => x.Place);
     }
 }
 

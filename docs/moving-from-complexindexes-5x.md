@@ -498,18 +498,16 @@ Good to know:
   application fails too. A key or an element through the member fails in `migrations add`.
 - **A value object that can be null.** When the value object is a struct and the property is
   nullable, C# reads the member through the nullable's own `Value`: `x.Nick!.Value.Value`. That
-  is the `Nick` column, in a key and in a condition. A comparison keeps the rows where the
-  property is null, as C# does: `x.Nick!.Value.Value != "none"` is
-  `("Nick" <> 'none' OR "Nick" IS NULL)`. On such a property, write the converter as
-  `HasConversion(x => x!.Value.Value, …)`, or pass a `ValueConverter` over the struct
-  (`ModelFactsBindingTests`).
+  is the `Nick` column, in a key and in a condition. A comparison also keeps the rows where the
+  property is null: `x.Nick!.Value.Value != "none"` is `("Nick" <> 'none' OR "Nick" IS NULL)`.
+  EF Core writes the same SQL when your query compares the property with a value of its own
+  type. On such a property, write the converter as `HasConversion(x => x!.Value.Value, …)`, or
+  pass a `ValueConverter` over the struct (`ModelFactsBindingTests`).
 - **A member that is an enum.** You can compare it with an enum value, with `==`, `!=`, `<`,
   `<=`, `>` or `>=`. SchemaKit writes the value as the column stores it: the enum's number.
-  When a library generated the converter, or the column stores the enum's name, the lambda
-  throws (`InvalidOperationException`). Compare the property with a value of its own type, as
-  in the sample above (`ModelFactsBindingTests`).
-- **A lambda for an expression over the property** is not there yet:
-  [#266](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/266).
+  When a library generated the converter, or the column stores the enum's name, your model
+  fails to build (`InvalidOperationException`). Compare the property with a value of its own
+  type, as in the sample above (`ModelFactsBindingTests`).
 
 ## Migrations 5.x scaffolded
 

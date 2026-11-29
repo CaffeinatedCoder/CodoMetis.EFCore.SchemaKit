@@ -251,7 +251,7 @@ public sealed class ModelFactsBindingTests
             compared++;
         }
 
-        Assert.AreEqual(8, compared);
+        Assert.AreEqual(6, compared);
     }
 
     /// <summary>
@@ -274,6 +274,107 @@ public sealed class ModelFactsBindingTests
         StringAssert.EndsWith(Created("above_rank"), """EXCLUDE USING gist ("During" WITH &&) WHERE ("Rank" > 0);""");
         StringAssert.EndsWith(Created("used"), """EXCLUDE USING gist ("During" WITH &&) WHERE ("Used");""");
         StringAssert.EndsWith(Created("unused"), """EXCLUDE USING gist ("During" WITH &&) WHERE (NOT ("Used"));""");
+    }
+
+    /// <summary>
+    /// A value the translator has a literal of its own for is written through a member as it
+    /// was: the mapping is asked only for what the translator cannot write. Each text is what
+    /// 11.0.0-preview.2 stores, which a snapshot holds: written another way, the model differs
+    /// from that snapshot and the next migration rebuilds the object. The last column is EF
+    /// Core's query for the comparison on the property, which a number without a fraction shows
+    /// to be another text than the stored one (issue 272). This test fails when either moves.
+    /// </summary>
+    [TestMethod]
+    public void A_value_the_translator_writes_is_written_through_a_member_as_before()
+    {
+        using var context = Contexts.Of<Vouchers.WrittenByTheSpelling>();
+        var voucher = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Voucher))!;
+
+        foreach (var (name, _, bound, onTheProperty, expected) in Vouchers.AsTheSpellingWritesThem)
+        {
+            Assert.AreEqual(bound, voucher.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString(), name);
+
+            var query = context.Set<Voucher>().Where(onTheProperty).ToQueryString();
+            Assert.AreEqual(expected, query[(query.IndexOf("WHERE ", StringComparison.Ordinal) + 6)..].Trim(), name);
+        }
+
+        TheSnapshotIsTheModel(context);
+    }
+
+    /// <summary>
+    /// A complex property that can be null whose struct has a member of its own named
+    /// <c>Value</c>, a value object. With the nullable's <c>Value</c> a segment,
+    /// <c>x.Wrap.Value.Value</c> was stored as the path <c>Wrap.Value.Value</c>, the member the
+    /// value object's converter stores; it is <c>Wrap.Value</c> now, the property the lambda
+    /// names. Both are the one column. So the stored path moved, and with it the key of a
+    /// declaration without a name, and nothing else: a model stored before diffs to nothing
+    /// against the model as it is bound now, both ways, from the model and from its snapshot.
+    /// </summary>
+    [TestMethod]
+    public void A_path_stored_with_the_nullables_value_in_it_is_the_same_object()
+    {
+        using var before = Contexts.Of<Vouchers.ThroughAComplexMemberNamedValueAsStoredBefore>();
+        using var now = Contexts.Of<Vouchers.ThroughAComplexMemberNamedValue>();
+        var voucher = now.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Voucher))!;
+        var storedBefore = before.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Voucher))!;
+
+        // What is stored now, and that it is not what was stored: the premise of the test.
+        var unique = voucher.GetDeclarations<PgIndex>().OfType<PgIndex.BTree>().Single(index => index.Unique is not null);
+        Assert.AreEqual(new KeyTarget.Column("Wrap.Value"), unique.Keys[0].Target);
+        Assert.AreEqual("{Wrap.Value} = 'a'", voucher.FindDeclaration<PgIndex>("ix_wrapped")!.Where!.Template.ToString());
+        Assert.AreEqual("lower({Wrap.Value.Value})", ((KeyTarget.Template)((PgIndex.BTree)voucher.FindDeclaration<PgIndex>("ix_wrapped_member")!).Keys[0].Target).Sql.ToString());
+
+        string[] Keys(Microsoft.EntityFrameworkCore.Metadata.IReadOnlyEntityType entity)
+            => [.. entity.GetAnnotations().Select(a => a.Name).Where(n => n.StartsWith("CodoMetis:Pg.Index:", StringComparison.Ordinal)).Order()];
+        Assert.AreEqual(2, Keys(storedBefore).Length);
+        Assert.AreEqual(1, Keys(storedBefore).Except(Keys(voucher)).Count(), "The declaration without a name has another key; the named one's key is its name.");
+
+        // The statements, which name one column whichever path is stored.
+        string[] created =
+        [
+            """CREATE UNIQUE INDEX "IX_Voucher_Wrap_Value" ON "Voucher" ("Wrap_Value");""",
+            """CREATE INDEX ix_wrapped ON "Voucher" ("Id") WHERE "Wrap_Value" = 'a';""",
+        ];
+        CollectionAssert.AreEquivalent(created, Contexts.Diff<Vouchers.Bare, Vouchers.ThroughAComplexMemberNamedValueAsStoredBefore>().Sql());
+        CollectionAssert.AreEquivalent(
+            (string[])[.. created, """CREATE INDEX ix_wrapped_member ON "Voucher" ((lower("Wrap_Value")));"""],
+            Contexts.Diff<Vouchers.Bare, Vouchers.ThroughAComplexMemberNamedValue>().Sql());
+
+        // From what was stored to what is bound now: the third index, which nothing stored before could say, and nothing else.
+        string[] added = ["""CREATE INDEX ix_wrapped_member ON "Voucher" ((lower("Wrap_Value")));"""];
+        string[] dropped = ["DROP INDEX ix_wrapped_member;"];
+        var differ = now.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(added, differ.GetDifferences(before.Relational(), now.Relational()).Shape());
+        CollectionAssert.AreEqual(dropped, differ.GetDifferences(now.Relational(), before.Relational()).Shape());
+
+        var snapshot = now.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Of(before).Model, designTime: true, validationLogger: null).GetRelationalModel();
+        CollectionAssert.AreEqual(added, differ.GetDifferences(snapshot, now.Relational()).Shape());
+        CollectionAssert.AreEqual(dropped, differ.GetDifferences(now.Relational(), snapshot).Shape());
+    }
+
+    /// <summary>
+    /// The two shapes whose stored form was a defect are rebuilt by the first migration after
+    /// the upgrade: an index that was built on the column of the struct's own member
+    /// <c>Value</c> where the lambda names the struct's (issue 270), and a condition that was
+    /// stored without the value it compares with, which no server took (issue 271).
+    /// </summary>
+    [TestMethod]
+    public void What_was_stored_wrongly_is_dropped_and_created_as_the_lambda_says()
+    {
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "DROP INDEX ix_crate;",
+                "DROP INDEX ix_used;",
+                """CREATE INDEX ix_crate ON "Voucher" ("Crate_City");""",
+                """CREATE INDEX ix_used ON "Voucher" ("Id") WHERE "Used";""",
+            },
+            Contexts.Diff<Vouchers.WhatWasStoredWronglyAsStoredBefore, Vouchers.WhatWasStoredWrongly>().Shape());
+
+        // What stood there before, from the same reading: the other column, and no statement.
+        CollectionAssert.AreEquivalent(
+            new[] { """CREATE INDEX ix_crate ON "Voucher" ("Crate_Value_City");""", """CREATE INDEX ix_used ON "Voucher" ("Id") WHERE "Used" =;""" },
+            Contexts.Diff<Vouchers.Bare, Vouchers.WhatWasStoredWronglyAsStoredBefore>().Sql());
     }
 
     /// <summary>No operations between the model and the snapshot EF Core scaffolds for it, either way; and what the snapshot creates from nothing.</summary>

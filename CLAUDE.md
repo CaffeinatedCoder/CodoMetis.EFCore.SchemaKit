@@ -630,7 +630,13 @@ what is still missing: `[SchemaFunction]`).
   property, `x.Crate.Value.Code` was read as the struct's own member `Value` where it has one,
   and resolved to that member's column without a refusal
   (`A_lambda_through_a_nullables_value_resolves_on_the_model_and_on_its_snapshot`). The member
-  is null when the property is, whatever the member's own type says.
+  is null when the property is, whatever the member's own type says, and a comparison has the
+  null test EF Core's query has for the property; C# itself throws for such a row. The sweep
+  has an operand for it, `x.Place!.Value.City`, since EF Core has a query for a member of a
+  complex property. One stored path moved with it and is the same object: over a complex
+  property that can be null whose struct has a value object as its own member `Value`,
+  `Wrap.Value.Value` is `Wrap.Value` now, and an unnamed declaration's key with it
+  (`A_path_stored_with_the_nullables_value_in_it_is_the_same_object`).
 - **A member that is its property's whole column answers for itself** (#262, #271). The walk
   hands on the converter's own access to the member (`StoredMember`), and `ModelFacts` asks it:
   a value compared with the member is made the member's type, the conversions the converter
@@ -644,6 +650,9 @@ what is still missing: `[SchemaFunction]`).
   through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
   writes `5.0` for the same comparison on the property. Handing every value to the mapping
   moves a condition that is stored, so it is #272's decision and not a fix.
+  `A_value_the_translator_writes_is_written_through_a_member_as_before` holds the stored text
+  for a string, a boolean, a decimal, a double and a float, beside what EF Core writes on the
+  property: it fails when either moves.
 - **EF Core has no query for a member of a converted property,** so the oracle for such a row
   is the query for the same comparison on the property, `x.Rank == new VoucherRank(…)`, which
   is the query a consumer writes. `Each_is_what_EF_Core_writes_for_the_comparison_on_the_property`
@@ -770,6 +779,11 @@ what is still missing: a member of a collection's element, an owned type mapped 
   none, with the advice to write the one form such a property has no lambda for. The resolver
   itself takes no `Value` of a nullable in a path: the translator hands it none, and a
   snapshot has no nullable (`A_path_below_a_struct_that_can_be_null_resolves_on_the_model_and_on_its_snapshot`).
+  Only a `Nullable<T>`'s value is looked through, told by its declaring type and not by its
+  name: a struct's own member `Value` is a member, and `d => d.Value.Text` stores a member of a
+  member and names none of the value object's. By the name alone it was a converter that
+  stores `Dial.Text`, another string
+  (`A_structs_own_member_named_Value_is_not_looked_through_in_a_converter`).
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is
