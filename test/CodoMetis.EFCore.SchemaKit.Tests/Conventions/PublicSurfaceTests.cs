@@ -18,6 +18,24 @@ public sealed class PublicSurfaceTests
     ];
 
     /// <summary>
+    /// What a consumer calls to ask the database about the model's objects, and what the answer
+    /// is read from (#30). Unmarked: a report is read, not implemented, and holds text alone.
+    /// The probe behind it is the contract's and is listed there.
+    /// </summary>
+    private static readonly string[] Verification =
+    [
+        "CodoMetis.EFCore.SchemaKit.CatalogDifference",
+        "CodoMetis.EFCore.SchemaKit.CatalogFinding",
+        "CodoMetis.EFCore.SchemaKit.CatalogFinding+Different",
+        "CodoMetis.EFCore.SchemaKit.CatalogFinding+Missing",
+        "CodoMetis.EFCore.SchemaKit.CatalogFinding+Present",
+        "CodoMetis.EFCore.SchemaKit.CatalogFinding+Unverifiable",
+        "CodoMetis.EFCore.SchemaKit.SchemaKitDatabaseFacadeExtensions",
+        "CodoMetis.EFCore.SchemaKit.SchemaVerificationReport",
+        "CodoMetis.EFCore.SchemaKit.VerifiedObject",
+    ];
+
+    /// <summary>
     /// What a consumer reads and amends declarations with. The class is unmarked; the one method
     /// of it that belongs to the contract carries the mark itself.
     /// </summary>
@@ -36,6 +54,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableMoved",
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableRebuilt",
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableRenamed",
+        "CodoMetis.EFCore.SchemaKit.CatalogProbeContext",
         "CodoMetis.EFCore.SchemaKit.ColumnAlteration",
         "CodoMetis.EFCore.SchemaKit.ColumnRole",
         "CodoMetis.EFCore.SchemaKit.Dependency",
@@ -49,6 +68,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.OperationEffect+Changes",
         "CodoMetis.EFCore.SchemaKit.OperationEffect+NotWritten",
         "CodoMetis.EFCore.SchemaKit.OperationEffect+Unknown",
+        "CodoMetis.EFCore.SchemaKit.ICatalogProbe",
         "CodoMetis.EFCore.SchemaKit.ISchemaContributor",
         "CodoMetis.EFCore.SchemaKit.ISchemaDeclaration`1",
         "CodoMetis.EFCore.SchemaKit.ISchemaDescriptor",
@@ -138,7 +158,7 @@ public sealed class PublicSurfaceTests
     [TestMethod]
     public void The_public_types_are_the_ones_meant_to_be()
         => CollectionAssert.AreEqual(
-            Registration.Concat(ReadModel).Concat(ContributorContract).Concat(DeclarationValues).Concat(Diagnostics).Order(StringComparer.Ordinal).ToList(),
+            Registration.Concat(Verification).Concat(ReadModel).Concat(ContributorContract).Concat(DeclarationValues).Concat(Diagnostics).Order(StringComparer.Ordinal).ToList(),
             Exported.Select(t => t.FullName).Order(StringComparer.Ordinal).ToList(),
             "The public surface changed: " + string.Join(", ", Exported.Select(t => t.FullName)));
 
@@ -205,7 +225,7 @@ public sealed class PublicSurfaceTests
     public void Every_contract_type_is_marked_experimental()
     {
         var unmarked = Exported
-            .Where(t => !Registration.Contains(t.FullName) && !ReadModel.Contains(t.FullName) && !DeclarationValues.Contains(t.FullName) && !Diagnostics.Contains(t.FullName))
+            .Where(t => !Registration.Contains(t.FullName) && !Verification.Contains(t.FullName) && !ReadModel.Contains(t.FullName) && !DeclarationValues.Contains(t.FullName) && !Diagnostics.Contains(t.FullName))
             .Where(t => (t.DeclaringType ?? t).GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>()?.DiagnosticId != "SK9001")
             .Select(t => t.FullName)
             .ToList();
@@ -235,12 +255,45 @@ public sealed class PublicSurfaceTests
     public void No_declaration_value_and_no_diagnostic_is_marked_experimental()
     {
         var marked = Exported
-            .Where(t => DeclarationValues.Contains(t.FullName) || Diagnostics.Contains(t.FullName))
+            .Where(t => DeclarationValues.Contains(t.FullName) || Diagnostics.Contains(t.FullName) || Verification.Contains(t.FullName))
             .Where(t => (t.DeclaringType ?? t).GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>() is not null)
             .Select(t => t.FullName)
             .ToList();
 
         Assert.AreEqual(0, marked.Count, "Marked experimental: " + string.Join(", ", marked));
+    }
+
+    /// <summary>
+    /// A report is what a consumer reads with nothing suppressed, so none of its members is
+    /// marked and none takes or returns a type of the marked contract: the compiler reports a
+    /// marked type where it is written, and a consumer writes the type of what they read.
+    /// </summary>
+    [TestMethod]
+    public void What_a_consumer_reads_from_the_verifier_shows_nothing_of_the_contract()
+    {
+        static bool Marked(Type type)
+            => type.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>() is not null
+               || (type.DeclaringType is { } outer && Marked(outer))
+               || (type.HasElementType && Marked(type.GetElementType()!))
+               || (type.IsGenericType && type.GetGenericArguments().Any(Marked));
+
+        var offenders = Exported
+            .Where(t => Verification.Contains(t.FullName))
+            .SelectMany(t => t.GetMembers(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .Where(member => member.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>() is not null || member switch
+            {
+                MethodInfo method     => Marked(method.ReturnType) || method.GetParameters().Any(p => Marked(p.ParameterType)),
+                PropertyInfo property => Marked(property.PropertyType),
+                ConstructorInfo ctor  => ctor.IsPublic && ctor.GetParameters().Any(p => Marked(p.ParameterType)),
+                _                     => false,
+            })
+            .Select(member => $"{member.DeclaringType!.Name}.{member.Name}")
+            .ToList();
+
+        CollectionAssert.AreEqual(Array.Empty<string>(), offenders, "Marked, or showing a marked type: " + string.Join(", ", offenders));
+        CollectionAssert.AreEqual(
+            new[] { "VerifySchemaKitAsync" },
+            typeof(SchemaKitDatabaseFacadeExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(m => m.Name).ToList());
     }
 
     [TestMethod]

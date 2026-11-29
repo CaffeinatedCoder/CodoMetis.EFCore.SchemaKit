@@ -428,6 +428,22 @@ internal static class SchemaKitStrings
            "registered with this context reads that. They are in the database: passed over, the next migration would create " +
            $"them a second time or never drop them, without an error. {advice}";
 
+    public const string VerifyWithoutSchemaKit =
+        "VerifySchemaKitAsync() was called on a context whose options have no UseSchemaKit(). Such a context declares " +
+        "no SchemaKit object, so there is nothing it could be asked about. Call it on the context that declares the objects.";
+
+    public static string NoCatalogProbe(Type contributor)
+        => $"'{contributor.FullName}' has no catalog probe (ICatalogProbe), so nothing read the database for this object.";
+
+    public static string ProbeAnsweredOtherwise(Type probe, int asked, int? answered)
+        => $"'{probe.FullName}'.ProbeAsync was asked about {asked} object(s) and answered " +
+           (answered is { } count ? $"{count}, or a null among them" : "null") +
+           ". It answers one finding for each object, in the order given: with any other answer an object would be " +
+           "reported with another one's finding, or with none.";
+
+    public const string DifferentWithoutAFacet =
+        "A Different finding names what differs. With nothing named, answer Present, or Unverifiable with the reason.";
+
     public static string NoContributorForOwner(string entity, string owner)
         => $"{entity} carries a declaration of '{owner}', and no contributor with that owner is registered. The " +
            "declaration would be left out of every migration without an error. Add the package that declares it to " +

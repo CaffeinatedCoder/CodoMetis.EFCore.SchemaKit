@@ -1,15 +1,32 @@
 using System.Text;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
+/// <summary>
+/// One key of an index, as the database holds it. What PostgreSQL does unasked is not in it: an
+/// ascending key has its nulls last and a descending one first, and the catalog says neither,
+/// so two keys that state it or not are one key here.
+/// </summary>
+/// <param name="Target">The column, or the expression without parentheses of its own.</param>
+/// <param name="Collation">The collation, where one is stated.</param>
+/// <param name="OpClass">The operator class, where one is stated.</param>
+/// <param name="Descending">Whether the key is ordered downwards. Of a B-tree key only.</param>
+/// <param name="NullsFirst">Whether nulls come first: stated, or what the direction brings.</param>
+internal sealed record PgIndexKey(SqlFragment Target, SqlName? Collation, SqlName? OpClass, bool Descending, bool NullsFirst);
+
+/// <summary>A storage parameter that was given.</summary>
+/// <param name="Name">PostgreSQL's name for it.</param>
+/// <param name="Value">Its value as it is written: a number, <c>on</c> or <c>off</c>, a word.</param>
+internal sealed record PgStorageParameter(SqlName Name, SqlFragment Value);
+
 /// <summary>An index as the database holds it.</summary>
 /// <param name="Table">The table.</param>
 /// <param name="Name">The index's name, with the table's schema: an index is a relation of the schema its table is in.</param>
 /// <param name="Method">The access method.</param>
 /// <param name="IsUnique">Whether no two rows the index covers may share a key.</param>
 /// <param name="NullsNotDistinct">Whether two rows with a null in the key share it. Of a unique index only.</param>
-/// <param name="Keys">Each key as it is written: <c>"column"</c> or <c>(expression)</c>, then its collation, its operator class and its order, each where it is stated and not the default.</param>
+/// <param name="Keys">Each key: its column or expression, then its collation, its operator class and its order, each where it is stated and not the default.</param>
 /// <param name="Include">The columns carried without being keys.</param>
-/// <param name="Parameters">The storage parameters that were given, each as <c>name = value</c>.</param>
+/// <param name="Parameters">The storage parameters that were given.</param>
 /// <param name="Where">The condition, or the empty fragment.</param>
 /// <param name="Extension">
 /// The extension the index cannot be created without, or null. Not compared: it says how the
@@ -25,9 +42,9 @@ internal sealed record PgIndexDescriptor(
     SqlName Method,
     bool IsUnique,
     bool NullsNotDistinct,
-    ValueList<SqlFragment> Keys,
+    ValueList<PgIndexKey> Keys,
     ValueList<SqlFragment> Include,
-    ValueList<SqlFragment> Parameters,
+    ValueList<PgStorageParameter> Parameters,
     SqlFragment Where,
     Operational<SqlName?> Extension,
     Operational<bool> Concurrently) : ISchemaDescriptor
@@ -36,7 +53,7 @@ internal sealed record PgIndexDescriptor(
 
     public ValueList<Dependency> Dependencies =>
     [
-        .. Keys.Concat(Include).Append(Where).SelectMany(part => part.Dependencies).Distinct(),
+        .. Keys.Select(key => key.Target).Concat(Include).Append(Where).SelectMany(part => part.Dependencies).Distinct(),
         .. Extension.Value is { } extension ? new Dependency[] { new Dependency.Extension(extension) } : [],
     ];
 
@@ -45,11 +62,14 @@ internal sealed record PgIndexDescriptor(
 
 /// <summary>
 /// Renders <see cref="PgIndex" />: a plain <c>CREATE INDEX</c>, a drop by the qualified name, a
-/// rename in place.
+/// rename in place. And reads the catalog for one, for the verifier.
 /// </summary>
 internal sealed class PgIndexContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<PgIndex, PgIndexDescriptor>(dependencies)
+    : SchemaContributor<PgIndex, PgIndexDescriptor>(dependencies), ICatalogProbe
 {
+    public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
+        => PgCatalogProbe.IndexesAsync([.. objects.Cast<PgIndexDescriptor>()], context, cancellationToken);
+
     // Ahead of the exclusion constraints, as EF Core writes its indexes ahead of nothing that
     // needs them: neither kind reads the other.
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
@@ -77,27 +97,27 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
 
     // Each parameter under PostgreSQL's own name, in one order, and only where it was given: a
     // parameter that is not stated is the server's to decide, and the catalog does not hold it.
-    private static IEnumerable<SqlFragment> ParametersOf(PgIndex declaration, SchemaSql sql)
+    private static IEnumerable<PgStorageParameter> ParametersOf(PgIndex declaration, SchemaSql sql)
     {
-        SqlFragment? Number(SqlName name, int? value) => value is { } number ? sql.Fragment($"{name} = {number}") : null;
-        SqlFragment? Flag(SqlName name, bool? value) => value is { } flag ? flag ? sql.Fragment($"{name} = on") : sql.Fragment($"{name} = off") : null;
+        PgStorageParameter? Number(SqlName name, int? value) => value is { } number ? new(name, sql.Fragment($"{number}")) : null;
+        PgStorageParameter? Flag(SqlName name, bool? value) => value is { } flag ? new(name, flag ? sql.Fragment($"on") : sql.Fragment($"off")) : null;
         SqlName Name(string name) => sql.Dialect.Name(name);
 
-        SqlFragment?[] parameters = declaration switch
+        PgStorageParameter?[] parameters = declaration switch
         {
             PgIndex.BTree index  => [Number(Name("fillfactor"), index.FillFactor), Flag(Name("deduplicate_items"), index.DeduplicateItems)],
             PgIndex.Hash index   => [Number(Name("fillfactor"), index.FillFactor)],
             PgIndex.Gist index   =>
             [
                 Number(Name("fillfactor"), index.FillFactor),
-                index.Buffering is { } buffering ? sql.Fragment($"{Name("buffering")} = {Name(buffering.Token)}") : null,
+                index.Buffering is { } buffering ? new(Name("buffering"), sql.Fragment($"{Name(buffering.Token)}")) : null,
             ],
             PgIndex.SpGist index => [Number(Name("fillfactor"), index.FillFactor)],
             PgIndex.Gin index    => [Flag(Name("fastupdate"), index.FastUpdate), Number(Name("gin_pending_list_limit"), index.PendingListLimit)],
             PgIndex.Brin index   => [Number(Name("pages_per_range"), index.PagesPerRange), Flag(Name("autosummarize"), index.Autosummarize)],
         };
 
-        return parameters.OfType<SqlFragment>();
+        return parameters.OfType<PgStorageParameter>();
     }
 
     protected override PgIndexDescriptor Resolve(PgIndex declaration, SchemaResolver resolver)
@@ -140,28 +160,16 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             resolver.Dialect.Name(declaration.Kind),
             declaration is PgIndex.BTree { Unique: not null },
             declaration is PgIndex.BTree { Unique.NullsDistinct: false },
-            [.. keys.Select((key, index) =>
-            {
-                // A column stands bare and everything else in parentheses of its own, which is what
-                // PostgreSQL's grammar asks of a key. What the declaration held does not say which:
-                // a path into a JSON document is a column there and an expression here.
-                var target = targets[index].IsColumn ? targets[index] : sql.Fragment($"({targets[index]})");
-
-                if (key.Collation is { } collation) target = sql.Fragment($"{target} COLLATE {resolver.Dialect.Name(collation)}");
-                if (key.OpClass is { } opClass) target = sql.Fragment($"{target} {resolver.Dialect.Name(opClass)}");
-
-                // What PostgreSQL does unasked is not written: an ascending key has its nulls
-                // last and a descending one first, and the catalog says neither. Written out,
-                // a key that says so would be another index than one that does not, and the
-                // database holds one index for both.
-                return (key.Descending, key.Nulls) switch
-                {
-                    (false, NullOrder.First) => sql.Fragment($"{target} NULLS FIRST"),
-                    (false, _)               => target,
-                    (true, NullOrder.Last)   => sql.Fragment($"{target} DESC NULLS LAST"),
-                    (true, _)                => sql.Fragment($"{target} DESC"),
-                };
-            })],
+            [.. keys.Select((key, index) => new PgIndexKey(
+                targets[index],
+                key.Collation is { } collation ? resolver.Dialect.Name(collation) : null,
+                key.OpClass is { } opClass ? resolver.Dialect.Name(opClass) : null,
+                key.Descending,
+                // What PostgreSQL does unasked is not kept apart from what was stated: an
+                // ascending key has its nulls last and a descending one first, and the catalog
+                // says neither. Kept apart, a key that says so would be another index than one
+                // that does not, and the database holds one index for both.
+                NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First))],
             [.. IncludeOf(declaration).Select(path => resolver.Column(path) is { IsColumn: true } column
                 ? column.As(ColumnRole.Included)
                 : throw new InvalidOperationException(PgStrings.IncludeNeedsAColumn(name.Name, path)))],
@@ -190,7 +198,9 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
         var method = descriptor.Method.Name == "btree" ? SqlFragment.Empty : sql.Fragment($" USING {descriptor.Method}");
         var include = descriptor.Include.Count > 0 ? sql.Fragment($" INCLUDE ({sql.List(descriptor.Include)})") : SqlFragment.Empty;
         var nulls = descriptor.NullsNotDistinct ? sql.Fragment($" NULLS NOT DISTINCT") : SqlFragment.Empty;
-        var with = descriptor.Parameters.Count > 0 ? sql.Fragment($" WITH ({sql.List(descriptor.Parameters)})") : SqlFragment.Empty;
+        var with = descriptor.Parameters.Count > 0
+            ? sql.Fragment($" WITH ({sql.List(descriptor.Parameters.Select(parameter => sql.Fragment($"{parameter.Name} = {parameter.Value}")))})")
+            : SqlFragment.Empty;
         var where = descriptor.Where.IsEmpty ? SqlFragment.Empty : sql.Fragment($" WHERE {descriptor.Where}");
 
         // CONCURRENTLY cannot run in a transaction, so the statement is written outside the
@@ -199,8 +209,28 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
         var concurrently = descriptor.Concurrently.Value ? sql.Fragment($"CONCURRENTLY ") : SqlFragment.Empty;
 
         sql.Statement(
-            $"CREATE {unique}INDEX {concurrently}{descriptor.Name.Name} ON {descriptor.Table}{method} ({sql.List(descriptor.Keys)}){include}{nulls}{with}{where}",
+            $"CREATE {unique}INDEX {concurrently}{descriptor.Name.Name} ON {descriptor.Table}{method} ({sql.List(descriptor.Keys.Select(key => Written(key, sql)))}){include}{nulls}{with}{where}",
             suppressTransaction: descriptor.Concurrently.Value);
+    }
+
+    // A column stands bare and everything else in parentheses of its own, which is what
+    // PostgreSQL's grammar asks of a key. What the declaration held does not say which: a path
+    // into a JSON document is a column there and an expression here. The order is written
+    // where it is not the one PostgreSQL has anyway.
+    private static SqlFragment Written(PgIndexKey key, SchemaSql sql)
+    {
+        var target = key.Target.IsColumn ? key.Target : sql.Fragment($"({key.Target})");
+
+        if (key.Collation is { } collation) target = sql.Fragment($"{target} COLLATE {collation}");
+        if (key.OpClass is { } opClass) target = sql.Fragment($"{target} {opClass}");
+
+        return (key.Descending, key.NullsFirst) switch
+        {
+            (false, true)  => sql.Fragment($"{target} NULLS FIRST"),
+            (false, false) => target,
+            (true, false)  => sql.Fragment($"{target} DESC NULLS LAST"),
+            (true, true)   => sql.Fragment($"{target} DESC"),
+        };
     }
 
     // By its qualified name: without the schema PostgreSQL takes the first index of that name on
