@@ -1000,7 +1000,12 @@ what is still missing).
   transaction, the shadow began one of its own, which Npgsql refuses, and the catalog's read
   took no savepoint. Npgsql keeps the state the server reports and refuses to begin a
   transaction inside one, the same way in all three (measured); that refusal is the answer,
-  and the savepoints are plain statements, which need no transaction object. Outside a
+  and the savepoints are plain statements, which need no transaction object. The refusal has
+  no type of its own: a closed connection and one busy with a reader refuse with the same
+  `InvalidOperationException`, so only a connection that is open and idle is taken to be in a
+  transaction, and the other two refusals leave as they are
+  (`A_closed_connection_is_not_taken_to_be_in_a_transaction`,
+  `A_connection_busy_with_a_reader_is_not_taken_to_be_in_a_transaction`). Outside a
   transaction the whole reading is in one of its own, rolled back
   (`Inside_a_transaction_EF_Core_holds_no_object_for_nothing_is_left_and_the_callers_work_goes_on`,
   and the second row of `A_role_that_may_not_read_the_catalog_is_unverifiable_for_every_object`).

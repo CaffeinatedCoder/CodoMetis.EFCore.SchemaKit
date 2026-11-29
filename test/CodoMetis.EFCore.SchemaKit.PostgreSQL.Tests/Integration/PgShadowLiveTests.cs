@@ -661,6 +661,27 @@ public sealed class PgShadowLiveTests
         Assert.AreEqual("3B001", gone.SqlState);
     }
 
+    /// <summary>
+    /// A connection that is busy with a reader refuses a transaction with the type Npgsql
+    /// refuses one inside a transaction with. It is not taken for that: the refusal leaves as
+    /// it is, with the reason, and nothing is done on the connection.
+    /// </summary>
+    [TestMethod]
+    public void A_connection_busy_with_a_reader_is_not_taken_to_be_in_a_transaction()
+    {
+        using var database = Created<IndexModels.WithActive>();
+        using var connection = database.Open();
+        using var command = new NpgsqlCommand("SELECT generate_series(1, 3)", connection);
+        using var reader = command.ExecuteReader();
+        var worked = false;
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(
+            () => PgSession.InAsync(connection, null, _ => { worked = true; return Task.FromResult(0); }, CancellationToken.None).GetAwaiter().GetResult());
+
+        StringAssert.Contains(refused.Message, "busy");
+        Assert.IsFalse(worked);
+    }
+
     // ── What a shadow leaves in the session after all ──
 
     /// <summary>
