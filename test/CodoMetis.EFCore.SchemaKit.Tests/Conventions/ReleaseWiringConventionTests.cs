@@ -46,6 +46,9 @@ public sealed class ReleaseWiringConventionTests
 
     private const string Repository = "https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit";
 
+    /// <summary>The step of <c>verify</c> that runs the consumer smoke test on what was packed.</summary>
+    private const string SmokeStep = "Smoke test of the packed folder";
+
     // The functions that, in a job's `if:`, take the place of the implicit success() of its needs.
     private static readonly Regex StatusFunction = new(@"\b(always|failure|cancelled)\s*\(\s*\)", RegexOptions.Compiled);
 
@@ -492,6 +495,113 @@ public sealed class ReleaseWiringConventionTests
     }
 
     /// <summary>
+    /// <c>verify</c> runs the consumer smoke test on the folder it packed, which is the folder it
+    /// uploads and <c>publish</c> pushes (#230). <c>ci</c> runs the same script on packages it
+    /// packs itself: a package that differs from those by how <c>verify</c> builds or packs was
+    /// restored by no consumer before it was on nuget.org.
+    /// </summary>
+    /// <remarks>
+    /// The steps are run: <c>Pack</c> with a command in <c>dotnet</c>'s place that says where it
+    /// packs, and the smoke test's with a script in <c>run.sh</c>'s place that says what it was
+    /// handed. A step that calls the script with no folder passes every reading of its text and
+    /// tests a second pack.
+    /// </remarks>
+    [TestMethod(DisplayName = "The release runs the consumer smoke test on the folder it packed and publishes")]
+    public void The_release_runs_the_consumer_smoke_test_on_the_folder_it_packed()
+    {
+        var release = Release;
+        var verifying = release.Steps(VerifyJob).ToList();
+
+        Assert.IsTrue(
+            InOrder(verifying, "Pack", "Generate SBOMs", "Pack checks", SmokeStep, "Collect packages", "Upload packages"),
+            $"The steps of `verify` run as: {string.Join(", ", verifying)}. The smoke test runs on what was packed, after the "
+            + "pack checks, since its script builds over the kernel's bin/, and before the upload, so that a failure stops "
+            + "the release before `publish` asks for its approval.");
+
+        InScratch(folder =>
+        {
+            var calls = Path.Combine(folder, "dotnet.txt");
+            var pack = release.RunStep(
+                VerifyJob, "Pack", folder, new Dictionary<string, string> { ["CALLS"] = calls },
+                before: "dotnet() { echo \"$*\" >> \"$CALLS\"; }\n");
+
+            Assert.AreEqual(0, pack.ExitCode, pack.ToString());
+
+            var packed = Regex.Match(File.ReadAllText(calls), @"(?m)^pack .* -o (?<folder>\S+)\s*$");
+
+            Assert.IsTrue(packed.Success, $"The step 'Pack' did not run `dotnet pack … -o <folder>`:\n{File.ReadAllText(calls)}");
+
+            var name = packed.Groups["folder"].Value;
+            var (result, handed) = Smoke(folder, name, "exit 0");
+
+            Assert.AreEqual(0, result.ExitCode, result.ToString());
+            Assert.AreEqual(1, handed.Count, $"The step '{SmokeStep}' ran the smoke test {handed.Count} times:\n{result}");
+            Assert.AreEqual(
+                Resolved(Path.Combine(folder, name)), handed[0].Folder,
+                $"The step '{SmokeStep}' handed the smoke test {(handed[0].Folder.Length == 0 ? "no folder" : handed[0].Folder)}, and "
+                + $"`{pack.ToString().Trim()}` packs into {name}/. With no folder the script packs for itself, and with another "
+                + "one it tests packages nobody publishes.");
+
+            // The same folder is what is uploaded, which is all `publish` has.
+            StringAssert.Matches(
+                release.Step(VerifyJob, "Upload packages"), new Regex($@"(?m)^            {Regex.Escape(name)}/\*\.nupkg\s*$"),
+                $"The artifact of `verify` does not hold {name}/*.nupkg, the packages that were smoke-tested.");
+
+            // The script is judged by a server, and says so with exit 2 when it is given none: the
+            // connection string the step hands it has to be the service's of this job.
+            var service = Regex.Match(
+                release.Jobs[VerifyJob],
+                @"(?m)^    services:[ \t]*\n(?:      .*\n)*?        image:[ \t]*postgres:\d+[ \t]*\n(?:        .*\n)*?          POSTGRES_PASSWORD:[ \t]*(?<password>\S+)[ \t]*\n(?:        .*\n)*?          - (?<port>\d+):5432[ \t]*$");
+
+            Assert.IsTrue(service.Success, "`verify` has no PostgreSQL service with a password and a port, and the smoke test is judged by a server.");
+            Assert.AreEqual(
+                $"Host=localhost;Port={service.Groups["port"].Value};Username=postgres;Password={service.Groups["password"].Value};Database=postgres",
+                handed[0].Server,
+                $"The step '{SmokeStep}' does not hand the smoke test the server `verify` starts as its service.");
+
+            return 0;
+        });
+    }
+
+    /// <summary>
+    /// A smoke test that fails stops <c>verify</c>, and with it the release: <c>publish</c> needs
+    /// the job (<see cref="The_release_cannot_publish_without_the_whole_of_ci" />).
+    /// </summary>
+    [TestMethod(DisplayName = "A consumer smoke test that fails stops the release")]
+    public void A_consumer_smoke_test_that_fails_stops_the_release()
+    {
+        var (result, handed) = InScratch(folder => Smoke(folder, "dist", "exit 1"));
+
+        Assert.AreEqual(1, handed.Count, $"The smoke test was not run once:\n{result}");
+        Assert.AreNotEqual(0, result.ExitCode, $"The smoke test failed, and the step '{SmokeStep}' went on:\n{result}");
+    }
+
+    /// <summary>
+    /// What is uploaded is what was checked: the smoke test's script is handed the folder
+    /// <c>publish</c> pushes, so a file it adds there, changes or takes away stops the release.
+    /// </summary>
+    /// <remarks>
+    /// The script writes nothing into a folder it is handed today, which was read from it and
+    /// measured (#230). The step does not rest on that: the script changes with every path a
+    /// consumer gets. The last row is a file of the same length, which a listing of names and
+    /// sizes would pass.
+    /// </remarks>
+    [TestMethod(DisplayName = "A consumer smoke test that changes the packed folder stops the release")]
+    [DataRow("echo more > \"$1/Another.1.0.0.nupkg\"")]
+    [DataRow("mkdir \"$1/obj\"")]
+    [DataRow("rm \"$1/Kernel.1.0.0.snupkg\"")]
+    [DataRow("echo more >> \"$1/Kernel.1.0.0.nupkg\"")]
+    [DataRow("printf 'the kernel, changed' > \"$1/Kernel.1.0.0.nupkg\"")]
+    public void A_consumer_smoke_test_that_changes_the_packed_folder_stops_the_release(string change)
+    {
+        var (result, handed) = InScratch(folder => Smoke(folder, "dist", change));
+
+        Assert.AreEqual(1, handed.Count, $"The smoke test was not run once:\n{result}");
+        Assert.AreEqual(1, result.ExitCode, $"The smoke test ran `{change}` in the folder that is published, and the step '{SmokeStep}' passed:\n{result}");
+        StringAssert.Contains(result.Output, "::error::The smoke test changed dist/", result.ToString());
+    }
+
+    /// <summary>
     /// <c>verify</c> runs <c>dotnet cyclonedx</c> after <c>dotnet tool restore</c>, which needs the
     /// tool in the manifest, at one version; what it writes has to be in the artifact, or the
     /// <c>release</c> job finds nothing to attach, after the packages are on nuget.org.
@@ -792,6 +902,50 @@ public sealed class ReleaseWiringConventionTests
             var notes = Path.Combine(folder, "dist", "release-notes.md");
             return (result, File.Exists(notes) ? File.ReadAllText(notes) : null);
         });
+
+    /// <summary>
+    /// Runs the smoke test's step of <c>verify</c> in a folder that holds a packed folder of that
+    /// name and, where the checkout has the consumer smoke test, a script of the test's own: it
+    /// writes down the folder it was handed and the server it was given, and then does what the
+    /// test says.
+    /// </summary>
+    private static (Bash.Result Result, List<(string Folder, string Server)> Handed) Smoke(string folder, string packed, string then)
+    {
+        var dist = Directory.CreateDirectory(Path.Combine(folder, packed)).FullName;
+
+        File.WriteAllText(Path.Combine(dist, "Kernel.1.0.0.nupkg"), "the kernel, as packed");
+        File.WriteAllText(Path.Combine(dist, "Kernel.1.0.0.snupkg"), "its symbols");
+        File.WriteAllText(Path.Combine(dist, "Kernel.1.0.0.cdx.json"), "{}");
+        File.WriteAllText(Path.Combine(dist, "release-notes.md"), "The notes.");
+
+        var script = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "test", "ConsumerSmokeTest")).FullName, "run.sh");
+        var handed = Path.Combine(folder, "handed.txt");
+
+        // One line per run: the folder as the system names it, or nothing, then the server.
+        File.WriteAllText(script, string.Join("\n",
+            "#!/usr/bin/env bash",
+            "printf '%s\\t%s\\n' \"$([[ -d ${1:-} ]] && cd \"$1\" && pwd -P)\" \"${SCHEMAKIT_TEST_PG:-}\" >> \"$HANDED\"",
+            then,
+            ""));
+        Assert.AreEqual(0, Bash.Run("chmod +x \"$SCRIPT\"", folder, new Dictionary<string, string> { ["SCRIPT"] = script }, pipefail: true).ExitCode);
+
+        var result = Release.RunStep(
+            VerifyJob, SmokeStep, folder,
+            new Dictionary<string, string>
+            {
+                ["HANDED"] = handed,
+                ["RUNNER_TEMP"] = Directory.CreateDirectory(Path.Combine(folder, "runner-temp")).FullName,
+                ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md"),
+            });
+
+        return (result, File.Exists(handed)
+            ? [.. File.ReadAllLines(handed).Select(line => line.Split('\t')).Select(parts => (parts[0], parts[1]))]
+            : []);
+    }
+
+    /// <summary>A folder as the system names it, with every link on its way followed, as <c>pwd -P</c> says it.</summary>
+    private static string Resolved(string folder)
+        => Bash.Run("pwd -P", folder, new Dictionary<string, string>(), pipefail: true).Output.TrimEnd('\n');
 
     private static T InScratch<T>(Func<string, T> run)
     {

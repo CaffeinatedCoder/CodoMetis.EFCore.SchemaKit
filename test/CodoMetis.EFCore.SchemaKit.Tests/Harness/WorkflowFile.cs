@@ -192,7 +192,8 @@ internal sealed class WorkflowFile
     }
 
     /// <summary>
-    /// The lines of a step's <c>run: |</c> block as bash gets them, without the block's indentation.
+    /// The lines of a step's <c>run: |</c> block as bash gets them, without the block's indentation,
+    /// or the one line of a <c>run:</c> that has its command behind it.
     /// A test that runs them runs what the workflow runs: a rule matched against the text would
     /// pass with the lines commented out, or rewritten into something that never matches.
     /// </summary>
@@ -201,7 +202,15 @@ internal sealed class WorkflowFile
         var lines = Step(job, name).Split('\n');
         var start = Array.FindIndex(lines, line => line.TrimEnd() == "        run: |");
 
-        Assert.IsTrue(start >= 0, $"The step '{name}' of the `{job}` job of {FileName} has no `run: |` block.");
+        if (start < 0)
+        {
+            // A folded block (`run: >`) is not read: a runner joins its lines, and nothing here does.
+            var oneLine = lines.Select(line => Regex.Match(line, @"^        run:[ \t]+(?<command>[^|>\s].*?)[ \t]*$")).FirstOrDefault(match => match.Success);
+
+            Assert.IsNotNull(oneLine, $"The step '{name}' of the `{job}` job of {FileName} has no `run: |` block and no `run:` with its command on the line.");
+
+            return WithoutTrailingComment(oneLine.Groups["command"].Value) + "\n";
+        }
 
         var block = lines.Skip(start + 1)
             .TakeWhile(line => line.Trim().Length == 0 || line.StartsWith("          ", StringComparison.Ordinal))
@@ -211,6 +220,37 @@ internal sealed class WorkflowFile
         Assert.IsTrue(block.Any(line => line.Length > 0), $"The `run: |` block of the step '{name}' in {FileName} is empty.");
 
         return string.Join('\n', block).TrimEnd('\n') + "\n";
+    }
+
+    /// <summary>
+    /// What a step's own <c>env:</c> gives its script as text: each name with its value, without
+    /// the quotes round it. A value that is an expression (<c>${{ … }}</c>) is left out, since only
+    /// a runner can say what it is; the test that runs the step gives it.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Environment(string job, string name)
+    {
+        var lines = Step(job, name).Split('\n');
+        var start = Array.FindIndex(lines, line => Regex.IsMatch(line, @"^        env:[ \t]*(?:#.*)?$"));
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (start < 0) return environment;
+
+        foreach (var line in lines.Skip(start + 1).TakeWhile(line => line.StartsWith("          ", StringComparison.Ordinal)))
+        {
+            if (line.TrimStart().StartsWith('#')) continue;
+
+            var entry = Regex.Match(line, @"^          (?<name>[A-Za-z_][A-Za-z0-9_]*):[ \t]*(?<value>.*?)[ \t]*$");
+
+            Assert.IsTrue(entry.Success, $"'{line.Trim()}' in the `env:` of the step '{name}' of the `{job}` job of {FileName} is no name with a value on its line.");
+
+            var value = WithoutTrailingComment(entry.Groups["value"].Value);
+
+            if (value.Contains("${{", StringComparison.Ordinal)) continue;
+
+            environment[entry.Groups["name"].Value] = value.Length > 1 && value[0] is '"' or '\'' && value[^1] == value[0] ? value[1..^1] : value;
+        }
+
+        return environment;
     }
 
     /// <summary>
@@ -236,11 +276,21 @@ internal sealed class WorkflowFile
 
     /// <summary>
     /// Runs a step's script as a runner runs it: with bash, with <c>pipefail</c> only where the
-    /// step has it, in the given folder and with the given variables. <paramref name="before" />
-    /// stands ahead of the step's lines, for a command the test puts in a tool's place.
+    /// step has it, in the given folder, with what the step's own <c>env:</c> states as text
+    /// (<see cref="Environment" />) and with the given variables, which stand for what a runner
+    /// sets and for the values that are expressions, and decide where both name one.
+    /// <paramref name="before" /> stands ahead of the step's lines, for a command the test puts in
+    /// a tool's place.
     /// </summary>
     public Bash.Result RunStep(string job, string name, string folder, IReadOnlyDictionary<string, string> environment, string before = "")
-        => Bash.Run(before + Run(job, name), folder, environment, Pipefail(job, name));
+    {
+        var given = new Dictionary<string, string>(Environment(job, name), StringComparer.Ordinal);
+
+        foreach (var (variable, value) in environment)
+            given[variable] = value;
+
+        return Bash.Run(before + Run(job, name), folder, given, Pipefail(job, name));
+    }
 
     private static string WithoutComments(string text)
         => string.Join('\n', text.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
