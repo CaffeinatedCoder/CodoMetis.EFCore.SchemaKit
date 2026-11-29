@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.4] — unreleased
 
-Nothing has changed since `11.0.0-preview.3` yet; the first change takes this line's place.
+### Fixed
+
+- A cast around an enum that can change its value is refused where the lambda is written, as a cast around a number is. `unchecked((byte)x.Status) == 1`, for an enum over `int`, was stored as the condition `"Status" = 1`, which is false for a status of 257 where the lambda is true: such a row was outside a partial unique index or an exclusion constraint that the lambda puts it in. That holds for an enum that is the member of a value object too, `(byte)x.Level.Value == 1`. A cast to the enum's own number or to a wider one, `(int)x.Status == 1` or `(long)x.Status == 1L`, is the comparison of the enum, as before. A model with a cast that is refused now compares the enum with a value of its own type, or writes the condition as SQL ([#287](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/287)).
 
 ## [11.0.0-preview.3] — 2026-11-29
 

@@ -7,6 +7,11 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Translation;
 
 public enum DocStatus { Draft, Final }
 
+/// <summary>An enum over a number wider than an int, and one over a narrower one: a cast of each to an int is another conversion.</summary>
+public enum DocSpan : long { Near, Far }
+
+public enum DocSize : byte { Small, Large }
+
 public sealed class DocAddress
 {
     public string City { get; set; } = "";
@@ -17,6 +22,10 @@ public sealed class DocAddress
 public readonly record struct DocTag(string Value);
 
 public readonly record struct DocLevel(DocStatus Value);
+
+public readonly record struct DocReach(DocSpan Value);
+
+public readonly record struct DocFit(DocSize Value);
 
 public struct DocSpot
 {
@@ -57,6 +66,13 @@ public sealed class Doc
     public DocSpot? Spot { get; set; }
     public DocCrate? Crate { get; set; }
     public DateTime? ClosedAt { get; set; }
+
+    // An enum that can be null, one over a long and one over a byte, and each behind a value object.
+    public DocStatus? Stage { get; set; }
+    public DocSpan Span { get; set; }
+    public DocSize Size { get; set; }
+    public DocReach Reach { get; set; }
+    public DocFit Fit { get; set; }
 
     // One of each numeric type, for the conversions: C# promotes the operands of a comparison.
     public sbyte Signed { get; set; }
@@ -658,6 +674,118 @@ public sealed class LambdaTranslatorTests
 
         // In a checked context the compiler writes another node, ConvertChecked, held to the same table.
         StringAssert.Contains(Refused(() => P(x => checked((int)x.Big) == 2)), "converts Int64 to Int32.");
+    }
+
+    private static void Kept(string path, string conversions, Expression<Func<Doc, bool>> lambda)
+    {
+        Assert.AreEqual(conversions, Conversions(lambda), $"What the compiler wrote for {lambda}");
+        StringAssert.StartsWith(LambdaTranslator.Predicate(lambda, Shipped.Spelling), $"{{{path}}} ", lambda.ToString());
+        StringAssert.EndsWith(LambdaTranslator.Predicate(lambda, Shipped.Spelling), $" {LambdaTranslator.BoundLater}", lambda.ToString());
+    }
+
+    /// <summary>
+    /// Issue 287: the enum's side of a comparison with a value was not asked about at all, since
+    /// the compiler's conversion of an enum to its number is no conversion of a column. A cast
+    /// written by hand went unasked with it, and <c>unchecked((byte)x.Status) == 1</c> was stored
+    /// as <c>{Status} = 1</c>. For a status of 257 the lambda holds and the condition does not:
+    /// the row is outside a partial unique index or a constraint the lambda puts it in. Each row
+    /// states the conversions in its tree; the first of a refusal is the one refused.
+    /// </summary>
+    [TestMethod]
+    public void A_cast_around_an_enum_that_can_change_its_value_is_refused()
+    {
+        // The issue's rows: an enum over an int, by itself and as the member of a value object.
+        RefusedConversion("DocStatus to Byte", x => unchecked((byte)x.Status) == 1);
+        RefusedConversion("DocStatus to Byte", x => unchecked((byte)x.Status) > 0);
+        RefusedConversion("DocStatus to Byte", x => unchecked((byte)x.Level!.Value.Value) == 1);
+        RefusedConversion("DocStatus to Byte", x => 1 == unchecked((byte)x.Status));
+
+        var message = Refused(() => P(x => unchecked((byte)x.Status) == 1));
+        StringAssert.Contains(message, "Convert(x.Status, Byte)");
+        StringAssert.Contains(message, "as SQL");
+
+        // To a narrower number, to one of the other sign, to one that is no integer, and through
+        // a number the enum is, on to a narrower one.
+        RefusedConversion("DocStatus to Int16", x => unchecked((short)x.Status) == 1);
+        RefusedConversion("DocStatus to UInt32", x => unchecked((uint)x.Status) == 1u);
+        RefusedConversion("DocStatus to Double", x => (double)x.Status > 0.5);
+        RefusedConversion("Int32 to Decimal", x => (decimal)x.Status == 1m);
+        RefusedConversion("Int64 to Byte", x => unchecked((byte)(long)x.Status) == 1);
+        RefusedConversion("DocStatus? to Byte?", x => unchecked((byte?)x.Stage) == 1);
+
+        // An enum over a long: an int does not hold it.
+        RefusedConversion("DocSpan to Int32", x => unchecked((int)x.Span) == 1);
+        RefusedConversion("DocSpan to UInt64", x => unchecked((ulong)x.Span) == 1ul);
+        RefusedConversion("DocSpan to Int32", x => unchecked((int)x.Reach.Value) == 1);
+
+        // An enum over a byte: an sbyte does not hold it.
+        RefusedConversion("DocSize to SByte", x => unchecked((sbyte)x.Size) == 1);
+        RefusedConversion("DocSize to SByte", x => unchecked((sbyte)x.Fit.Value) == 1);
+
+        // To another enum, and to object, which compares two boxes: neither is the enum's value.
+        RefusedConversion("DocStatus to DocSize", x => (DocSize)x.Status == DocSize.Large);
+        StringAssert.Contains(Refused(() => P(x => (object)x.Status == (object)DocStatus.Final)), "converts DocStatus to Object.");
+
+        // In a checked context the compiler writes another node, held to the same rule (#126).
+        StringAssert.Contains(Conversions((Expression<Func<Doc, bool>>)(x => checked((byte)x.Status) == 1)), "checked DocStatus->Byte");
+        StringAssert.Contains(Refused(() => P(x => checked((byte)x.Status) == 1)), "converts DocStatus to Byte.");
+        StringAssert.Contains(Refused(() => P(x => checked((int)x.Span) == 1)), "converts DocSpan to Int32.");
+    }
+
+    /// <summary>
+    /// What stays taken: the conversions that keep an enum's value, which are the ones the
+    /// compiler writes unasked for a comparison with a value of the enum, and a cast to the
+    /// enum's own number or a wider one. The value is the model's to write, as before.
+    /// </summary>
+    [TestMethod]
+    public void A_conversion_that_keeps_an_enums_value_is_left_out_as_before()
+    {
+        // What the compiler writes for the enum itself: to its number, and no narrower than an int.
+        Kept("Status", "DocStatus->Int32", x => x.Status == DocStatus.Final);
+        Kept("Stage", "DocStatus?->Int32?", x => x.Stage == DocStatus.Final);
+        Kept("Span", "DocSpan->Int64", x => x.Span == DocSpan.Far);
+        Kept("Size", "DocSize->Int32", x => x.Size == DocSize.Large);
+        Kept("Level.Value", "DocStatus->Int32", x => x.Level!.Value.Value == DocStatus.Final);
+        Kept("Reach.Value", "DocSpan->Int64", x => x.Reach.Value > DocSpan.Near);
+        Kept("Fit.Value", "DocSize->Int32", x => x.Fit.Value == DocSize.Large);
+
+        // Written by hand: the enum's own number, a wider one, and its Nullable<T>.
+        Kept("Status", "DocStatus->Int32", x => (int)x.Status == 1);
+        Kept("Status", "DocStatus->Int64", x => (long)x.Status == 1L);
+        Kept("Status", "DocStatus->Int32?", x => (int?)x.Status == 1);
+        Kept("Stage", "DocStatus?->Int32", x => (int)x.Stage! == 1);
+        Kept("Span", "DocSpan->Int64", x => (long)x.Span == 1L);
+        Kept("Size", "Byte->Int32, DocSize->Byte", x => (byte)x.Size == 1);
+        Kept("Size", "Int16->Int32, DocSize->Int16", x => (short)x.Size == 1);
+        Kept("Size", "DocSize->Int64", x => (long)x.Size == 1L);
+        Kept("Level.Value", "DocStatus->Int64", x => (long)x.Level!.Value.Value == 1L);
+
+        // In a checked context too.
+        Assert.AreEqual(P(x => (long)x.Status == 1L), P(x => checked((long)x.Status == 1L)));
+        Assert.AreEqual(P(x => (byte)x.Size == 1), P(x => checked((byte)x.Size == 1)));
+    }
+
+    /// <summary>The rule over the pairs of types, as <see cref="A_pair_of_numeric_types_is_silent_exactly_when_the_table_has_it" /> holds the table's.</summary>
+    [TestMethod]
+    public void An_enums_value_is_kept_by_its_own_number_and_the_tables_widenings_of_it()
+    {
+        Type[] numbers = [typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal), typeof(char)];
+
+        foreach (var (enumType, own) in new[] { (typeof(DocStatus), typeof(int)), (typeof(DocSpan), typeof(long)), (typeof(DocSize), typeof(byte)) })
+        foreach (var to in numbers)
+        {
+            var kept = to == own || LambdaTranslator.SilentConversions.Contains((own, to));
+
+            Assert.AreEqual(kept, LambdaTranslator.KeepsEnum(enumType, to), $"{enumType.Name} to {to.Name}");
+            Assert.AreEqual(kept, LambdaTranslator.KeepsEnum(typeof(Nullable<>).MakeGenericType(enumType), typeof(Nullable<>).MakeGenericType(to)), $"{enumType.Name}? to {to.Name}?");
+        }
+
+        Assert.IsTrue(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(DocStatus?)));
+        Assert.IsTrue(LambdaTranslator.KeepsEnum(typeof(DocStatus?), typeof(DocStatus)));
+        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(DocSize)));
+        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(Enum)));
+        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(object)));
+        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(int), typeof(DocStatus)));
     }
 
     /// <summary>
