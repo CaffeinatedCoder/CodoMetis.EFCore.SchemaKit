@@ -27,7 +27,8 @@ internal static class Snapshots
         return (Compile(code), code);
     }
 
-    private static IModel Compile(string snapshotCode)
+    /// <summary>The model of a snapshot's code, as a consumer's assembly holds it: one EF Core scaffolded here, or one kept from an earlier version.</summary>
+    public static IModel Compile(string snapshotCode)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat(AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location.Length > 0).Select(a => a.Location))

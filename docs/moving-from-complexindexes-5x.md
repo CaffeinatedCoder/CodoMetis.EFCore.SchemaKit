@@ -510,6 +510,14 @@ Good to know:
   When a library generated the converter, or the column stores the enum's name, your model
   fails to build (`InvalidOperationException`). Compare the property with a value of its own
   type, as in the sample above (`ModelFactsBindingTests`).
+- **A converter that changes the member.** `HasConversion(x => (int)x.Value, …)` over a
+  `decimal` stores another value than the member, so the column does not hold it. Your model
+  fails to build when a condition reads the member (`InvalidOperationException`), and
+  `migrations add` fails for a key. Name the property, as in the sample above. The property's
+  converter then writes the value you compare with: a rating of 2.5 is `"Rating" = 2`, which
+  is what EF Core's query writes. A converter that keeps every value keeps the lambda: to
+  `Nullable<T>`, from an integer type to a wider one or to `decimal`, and of an enum to the
+  number its column holds (`ConvertedMemberTests`).
 - **A lambda for an expression over the property** is not there yet:
   [#266](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/266).
 

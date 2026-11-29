@@ -662,7 +662,9 @@ what is still missing: `[SchemaFunction]`).
 - **A value the translator has a literal of its own for is still the translator's to write
   through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
   writes `5.0` for the same comparison on the property. Handing every value to the mapping
-  moves a condition that is stored, so it is #272's decision and not a fix.
+  moves a condition that is stored, so the difference stays, as intended (#272): the two
+  texts are one number, since the resolver's walk refuses a member whose converter changes
+  its value on the way to the column.
   `A_value_the_translator_writes_is_written_through_a_member_as_before` holds the stored text
   for a string, a boolean, a decimal, a double and a float, beside what EF Core writes on the
   property: it fails when either moves.
@@ -797,6 +799,33 @@ what is still missing: a member of a collection's element, an owned type mapped 
   member and names none of the value object's. By the name alone it was a converter that
   stores `Dial.Text`, another string
   (`A_structs_own_member_named_Value_is_not_looked_through_in_a_converter`).
+- **A converter that changes the member on its way to the column is one that is written
+  otherwise** (#272). `r => (int)r.Value` over a decimal counted as a converter written as
+  `Value`, and a value compared with a member is the spelling's to write, as it is:
+  `x.Rating.Value == 2.5m` was `{Rating.Value} = 2.5` against a column that holds 2, true of
+  no row, where the same comparison on the property is `{Rating} = 2`, by the mapping. The
+  walk asks every conversion around the member (`KeepsTheMember`): to and from `Nullable<T>`
+  it is the member, under a widening of `SilentConversions` but `char` to `int`, and from an
+  integer to a `decimal`, which is how Npgsql and SQL Server store a `ulong` behind
+  `v => v.Value` with no cast written
+  (`A_provider_puts_a_conversion_of_its_own_around_a_member_it_has_no_type_for`). Anything
+  else is refused with the conversion named, and with what to write: the property by itself,
+  `==` or `!=` on the property with a value of its own type, SQL for the rest. An operator of
+  the consumer's own is among the refused, and so is a `char` stored as its number, where the
+  value was written as the character.
+- **An enum member is not asked about its conversion.** EF Core puts the conversion to the
+  column's number around the member itself, a narrowing for a `smallint` column, in the node
+  a cast by hand is; and the model writes a value compared with an enum through the same
+  conversion (#262), so the condition is the one EF Core's query has on the property
+  (`A_member_stored_under_a_conversion_that_keeps_it_is_bound_as_before`).
+- **Nothing a model that still builds stores moved with #272, and a snapshot from before is
+  read.** A snapshot has no converter and takes the member.
+  `A_snapshot_of_preview_3_through_such_a_member_is_read_and_is_the_model_on_the_property_but_for_the_wrong_condition`
+  compiles the snapshot `preview.3` scaffolded for a model through such a member, and holds
+  what the model on the property scaffolds against it, up and down: nothing for the key, for
+  a condition whose value the conversion does not change and for a condition kept as SQL, and
+  a drop and a create for the condition that compared 2.5 with a column of integers. A key
+  that is such a member by itself is refused at the diff, a condition when the model is built.
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is

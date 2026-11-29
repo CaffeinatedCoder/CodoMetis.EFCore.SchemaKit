@@ -229,6 +229,16 @@ internal static class SchemaKitStrings
            $"itself, x.{propertyPath} compared with a value of the property's own type where it is compared, and for an expression " +
            $"over it SQL with the property's path, Sql.Raw<T>(\"… {{{propertyPath}}} …\").";
 
+    public static string PathPastConvertedMember(string entity, string path, string property, string member, string propertyPath, Type from, Type to)
+        => $"The path '{path}' on {entity} goes past the property '{property}' to '{member}'. That resolves to the property's " +
+           $"column only when the column holds that member, and the value converter of '{property}' stores it converted from " +
+           $"{TypeName(from)} to {TypeName(to)}, which does not keep every value: a value compared with the member would be " +
+           "written as it is and compared with what the conversion left of the member, as 2.5 with a column that holds 2. The " +
+           "member is the column under a conversion to Nullable<T>, from an integer type to a wider one or to decimal, and of " +
+           $"an enum to its number. Name the property and not its member: x.{propertyPath} where the member stands by itself, " +
+           $"x.{propertyPath} compared by == or != with a value of the property's own type, which is written as the column " +
+           $"stores it, and for anything else SQL with the property's path, Sql.Raw<T>(\"… {{{propertyPath}}} …\").";
+
     public static string NoJsonMembers(string container, string member)
         => $"'{member}' is a member of the JSON document in the column '{container}'. What a member is in SQL is the provider's to " +
            "say, as its queries write it, and no SchemaKit package for this provider says it.";

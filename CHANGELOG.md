@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.4] — unreleased
 
-Nothing has changed since `11.0.0-preview.3` yet; the first change takes this line's place.
+### Fixed
+
+- A member of a value object is no longer taken for its property's column when the value converter changes the member on the way there. With `HasConversion(r => (int)r.Value, …)` over a `decimal`, the condition `x.Rating.Value == 2.5m` was stored as `"Rating" = 2.5` on a column of integers, which is true of no row, and since `preview.3` `x.Rating.Value > 2.5m` likewise. A condition through such a member now fails when the model is built, and a key in `migrations add`, with a message that names the conversion and what to write: the property by itself, the property compared by `==` or `!=` with a value of its own type, which is written as the column stores it (`"Rating" = 2`, as EF Core's query has it), and SQL for anything else. A member stays the column under a conversion that keeps every value: to `Nullable<T>`, from an integer type to a wider one or to `decimal`, and of an enum to the number its column holds. Nothing a model that still builds stores has moved: `x.Price.Value == 5m` stays `"Price" = 5`, where EF Core's query on the property writes `5.0`, the same number. A model snapshot from before is read as it is; the guide has [the entry](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/moving-from-complexindexes-5x.md#a-member-of-a-value-object) ([#272](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/272)).
 
 ## [11.0.0-preview.3] — 2026-11-29
 
