@@ -50,6 +50,28 @@ public sealed class Person
     public Team? Team { get; set; }
 }
 
+/// <summary>A value object behind a converter its owner did not write: a library's, which calls a method.</summary>
+public sealed class Subscriber
+{
+    public int Id { get; set; }
+    public EmailAddress Email { get; set; } = new("");
+    public Channel Backup { get; set; } = new();
+}
+
+public sealed class Channel
+{
+    public EmailAddress Email { get; set; } = new("");
+}
+
+/// <summary>What a library generates for a value object: the conversion is a call, and no member is named in it.</summary>
+public static class GeneratedConverter
+{
+    public static string Unwrap(EmailAddress email) => email.Value;
+
+    public static readonly Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<EmailAddress, string> Instance
+        = new(email => Unwrap(email), value => new EmailAddress(value));
+}
+
 public sealed class Report
 {
     public string Title { get; set; } = "";
@@ -70,6 +92,11 @@ public sealed class ResolverContext(DbContextOptions<ResolverContext> options) :
                 address.ComplexProperty(a => a.Geo);
             });
             person.ComplexProperty(p => p.Prefs, prefs => prefs.ToJson());
+        });
+        modelBuilder.Entity<Subscriber>(subscriber =>
+        {
+            subscriber.Property(x => x.Email).HasConversion(GeneratedConverter.Instance);
+            subscriber.ComplexProperty(x => x.Backup, backup => backup.Property(x => x.Email).HasConversion(GeneratedConverter.Instance));
         });
         modelBuilder.Entity<Report>().HasNoKey().ToView("reports");
     }
@@ -104,12 +131,13 @@ public sealed class SchemaResolverTests
         public void Dispose() => Context.Dispose();
     }
 
-    private static Sides Resolve(Provider provider)
+    private static Sides Resolve(Provider provider, Type? type = null)
     {
+        type ??= typeof(Person);
         var context = new ResolverContext(new DbContextOptionsBuilder<ResolverContext>().UseProvider(provider).UseSchemaKit().Options);
         var factory = context.GetService<SchemaResolverFactory>();
-        var model = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Person))!;
-        var snapshot = Snapshots.Of(context).Model.FindEntityType(typeof(Person).FullName!)!;
+        var model = context.GetService<IDesignTimeModel>().Model.FindEntityType(type)!;
+        var snapshot = Snapshots.Of(context).Model.FindEntityType(type.FullName!)!;
         return new Sides(context, factory.Create(model, Declaration), factory.Create(snapshot, Declaration), snapshot);
     }
 
@@ -212,6 +240,64 @@ public sealed class SchemaResolverTests
 
         StringAssert.Contains(Refused(() => sides.Model.Column(path)), message);
         StringAssert.Contains(Refused(() => sides.Model.Template($"{{{path}}} > 0")), message);
+
+        // No converter, or one that names another member: the property's column is not what was
+        // meant, and the refusal must not say to name it.
+        Assert.IsFalse(Refused(() => sides.Model.Column(path)).Contains("Sql.Raw", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A converter that calls a method for what it stores names no member, so a path through it
+    /// is refused like any other (issue 222). But that is how a library writes a converter it
+    /// generates, and its consumer cannot write <c>HasConversion(x => x.Value, …)</c> instead:
+    /// the refusal says what they can write, with the property's own path (issue 248), and what
+    /// it names resolves. A snapshot has no converter to ask and takes the member, to the column
+    /// the model has for the property.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "Email.Value", "Email", "Email")]
+    [DataRow(Provider.SqlServer, "Email.Value", "Email", "Email")]
+    [DataRow(Provider.Sqlite, "Email.Value", "Email", "Email")]
+    [DataRow(Provider.Npgsql, "Backup.Email.Value", "Backup.Email", "Backup_Email")]
+    [DataRow(Provider.SqlServer, "Backup.Email.Value", "Backup.Email", "Backup_Email")]
+    [DataRow(Provider.Sqlite, "Backup.Email.Value", "Backup.Email", "Backup_Email")]
+    public void A_member_behind_a_converter_that_names_none_is_refused_with_what_to_write_instead(Provider provider, string path, string property, string column)
+    {
+        using var sides = Resolve(provider, typeof(Subscriber));
+
+        foreach (var refusal in new[] { Refused(() => sides.Model.Column(path)), Refused(() => sides.Model.Template($"lower({{{path}}})")), Refused(() => sides.Model.StoreType(path)) })
+        {
+            StringAssert.Contains(refusal, $"The path '{path}' on Subscriber goes past the property 'Email' to 'Value'");
+            StringAssert.Contains(refusal, "HasConversion(x => x.Value, …)");
+            StringAssert.Contains(refusal, $"x.{property} where the member stands by itself");
+            StringAssert.Contains(refusal, $"Sql.Raw<T>(\"… {{{property}}} …\")");
+        }
+
+        Assert.AreEqual(sides.D(column), sides.Model.Column(property).ToString());
+        Assert.AreEqual($"lower({sides.D(column)})", sides.Model.Template($"lower({{{property}}})").ToString());
+
+        Assert.AreEqual(sides.D(column), sides.Snapshot.Column(path).ToString());
+        Assert.AreEqual(sides.Model.Column(property), sides.Snapshot.Column(path));
+    }
+
+    /// <summary>
+    /// The refusal does not vouch for the member: behind a converter that names none, another
+    /// member of the value object is refused in the same words, which say when the property's
+    /// column is the member and leave that to the reader.
+    /// </summary>
+    [TestMethod]
+    public void Behind_a_converter_that_names_no_member_every_member_is_refused()
+    {
+        using var sides = Resolve(Provider.Npgsql, typeof(Subscriber));
+
+        foreach (var member in new[] { "Domain", "Length", "Missing" })
+        {
+            var refusal = Refused(() => sides.Model.Column($"Email.{member}"));
+            StringAssert.Contains(refusal, $"goes past the property 'Email' to '{member}'");
+            StringAssert.Contains(refusal, $"Where the column holds exactly '{member}'");
+        }
+
+        StringAssert.Contains(Refused(() => sides.Model.Column("Email.Value.Length")), "goes past the property 'Email' to 'Value'");
     }
 
     [TestMethod]

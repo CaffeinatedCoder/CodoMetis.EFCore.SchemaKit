@@ -158,6 +158,16 @@ public sealed partial class DocumentationSampleTests
             public int Id { get; set; }
             public NpgsqlRange<DateOnly> During { get; set; }
         }
+
+        public sealed record EmailAddress(string Value);
+
+        public sealed class Member
+        {
+            public int Id { get; set; }
+            public EmailAddress Email { get; set; } = new("");
+            public string Kind { get; set; } = "";
+            public NpgsqlRange<DateOnly> During { get; set; }
+        }
         """;
 
     private const string FiveX = "csharp 5.x";
