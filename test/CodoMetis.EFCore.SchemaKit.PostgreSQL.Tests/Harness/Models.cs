@@ -583,6 +583,34 @@ public static class Models
             [pg.Exclusion(pg.Overlaps(x => x.Period).WithUncheckedOperator(x => x.Note!.ToLower(), "<>"), name: "ex_note")]);
     }
 
+    /// <summary>No two grants of different grantees, written with <c>&lt;&gt;</c>, the operator's name in the catalog.</summary>
+    public sealed class GranteesDiffer : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.GranteeId, "<>"), name: "ex_ne")]);
+    }
+
+    /// <summary><see cref="GranteesDiffer" /> written with <c>!=</c>, which PostgreSQL reads as <c>&lt;&gt;</c> (#291).</summary>
+    public sealed class GranteesDifferWrittenWithABang : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.GranteeId, "!="), name: "ex_ne")]);
+    }
+
+    /// <summary><see cref="GranteesDiffer" /> without a name: the operator is in the declaration's key.</summary>
+    public sealed class GranteesDifferUnnamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.GranteeId, "<>"))]);
+    }
+
+    /// <summary><see cref="GranteesDifferWrittenWithABang" /> without a name.</summary>
+    public sealed class GranteesDifferUnnamedWrittenWithABang : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.GranteeId, "!="))]);
+    }
+
     /// <summary>An expression compared by an operator B-tree does not have: nothing says it is a scalar.</summary>
     public sealed class ExpressionOverlapping : ITestModel
     {

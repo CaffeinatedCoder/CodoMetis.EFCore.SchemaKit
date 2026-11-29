@@ -8,8 +8,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Migrations.Operations;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
 /// <summary>
-/// PostgreSQL's dialect. It differs from the kernel's in one rule: a name's length is counted in
-/// bytes.
+/// PostgreSQL's dialect. It differs from the kernel's first in one rule: a name's length is
+/// counted in bytes. And an operator is named as the server keeps it.
 /// </summary>
 /// <remarks>
 /// PostgreSQL keeps 63 bytes of an identifier and shortens a longer one without an error. A name
@@ -48,6 +48,15 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
 
         return base.Name(name);
     }
+
+    // PostgreSQL's lexer reads != as <>, and the catalog holds the operator under that name
+    // alone: there is no operator !=. Kept as written, the two spellings were two operators to
+    // the planner, which rebuilt a constraint that stays the same, and to the verifier, which
+    // called the constraint the declaration built different (issue 291). The declaration keeps
+    // the token it was written with; what is made of it here is the operator the server has. It
+    // is the one token the server stores under another name, of every one of up to three
+    // characters, which The_dialect_names_an_operator_as_the_server_stores_it asks the server.
+    public override SqlOperator Operator(string token) => base.Operator(token is "!=" ? "<>" : token);
 
     // A table without a schema, in a model without a default schema, is created where the
     // search_path's first schema is, which on a stock database is public. A search_path that
