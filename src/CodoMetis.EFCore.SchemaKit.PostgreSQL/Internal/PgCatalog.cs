@@ -165,6 +165,48 @@ internal static class PgCatalog
         ORDER BY q.ord
         """;
 
+    private const string ShadowQuery =
+        """
+        SELECT (SELECT format('CREATE TEMPORARY TABLE %I (%s) ON COMMIT DROP', t.relname,
+                           string_agg(format('%I %s%s', a.attname, format_type(a.atttypid, a.atttypmod),
+                               CASE WHEN a.attcollation <> 0 AND a.attcollation <> y.typcollation THEN ' COLLATE ' || a.attcollation::regcollation ELSE '' END),
+                               ', ' ORDER BY a.attnum))
+                FROM pg_attribute a
+                JOIN pg_type y ON y.oid = a.atttypid
+                WHERE a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped)
+        FROM unnest(@schemas, @tables) WITH ORDINALITY AS q(schema, tbl, ord)
+        LEFT JOIN pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
+             AND CASE WHEN q.schema IS NULL THEN pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_namespace n WHERE n.nspname = q.schema) END
+        ORDER BY q.ord
+        """;
+
+    /// <summary>
+    /// For each table, the statement that makes a temporary table of its name with its columns:
+    /// their names, their types with their modifiers, and a collation of their own. Null for a
+    /// table that is not there.
+    /// </summary>
+    /// <remarks>
+    /// Written out from <c>pg_attribute</c> and not <c>LIKE</c>, which would need <c>SELECT</c> on
+    /// the table and lock it (spike G). A generated column is a plain one there: what the server
+    /// writes for an expression over it depends on its type alone. Ask before any such table is
+    /// made: a temporary table hides the real one of its name from the session.
+    /// </remarks>
+    public static async Task<IReadOnlyList<string?>> ShadowTablesAsync(
+        DbConnection connection, DbTransaction? transaction, IReadOnlyList<(string? Schema, string Table)> tables, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(WithoutJit(ShadowQuery), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
+        command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. tables.Select(t => t.Schema)]));
+        command.Parameters.Add(new NpgsqlParameter<string[]>("tables", [.. tables.Select(t => t.Table)]));
+
+        List<string?> statements = [];
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            statements.Add(reader.IsDBNull(0) ? null : reader.GetString(0));
+
+        return statements;
+    }
+
     /// <summary>
     /// What the catalog holds under each name: the index of that name in its table's schema, or,
     /// asked for constraints, the constraint of that name on its table with its index.

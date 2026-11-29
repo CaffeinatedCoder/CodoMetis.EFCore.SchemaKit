@@ -68,7 +68,17 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     : SchemaContributor<PgIndex, PgIndexDescriptor>(dependencies), ICatalogProbe
 {
     public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
-        => PgCatalogProbe.IndexesAsync([.. objects.Cast<PgIndexDescriptor>()], context, cancellationToken);
+        => PgCatalogProbe.IndexesAsync(
+            [.. objects.Cast<PgIndexDescriptor>()],
+            context,
+            // The index as this contributor creates it, on the shadow of its table. Built in
+            // the migration's own way: a shadow is rolled back with the transaction it is in.
+            index => context.Statements(sql =>
+            {
+                var shadow = PgShadow.Of(index.Table, sql.Dialect);
+                Create(index with { Table = shadow, Name = shadow.Qualify(index.Name.Name), Concurrently = new Operational<bool>(false) }, sql);
+            }),
+            cancellationToken);
 
     // Ahead of the exclusion constraints, as EF Core writes its indexes ahead of nothing that
     // needs them: neither kind reads the other.
