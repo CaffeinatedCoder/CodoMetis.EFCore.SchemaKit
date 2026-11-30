@@ -113,7 +113,7 @@ public static class Models
     private static readonly PgSchema<RoleGrant> Pg = PgSchema.For<RoleGrant>();
 
     /// <summary>The design's fourth declaration: no overlapping periods per grantee and role among grants not revoked, checked at commit.</summary>
-    public static readonly PgExclusion.Gist ActivePeriod = Pg.Exclusion(
+    public static readonly PgDeclaration<RoleGrant, PgExclusion.Gist> ActivePeriod = Pg.Exclusion(
         Pg.Equal(x => x.GranteeId).Equal(x => x.RoleId).Overlaps(x => x.Period),
         where: x => x.RevokedOn == null,
         deferral: Deferral.InitiallyDeferred,
@@ -161,14 +161,14 @@ public static class Models
     /// <summary>The same range under SP-GiST, which btree_gist has nothing for.</summary>
     public sealed class RangeOnlySpGist : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ =>
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgresUnchecked(
             [new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)) { Name = "ex_range" }]);
     }
 
     /// <summary>A text column under SP-GiST, which has an operator class for text of its own.</summary>
     public sealed class TextSpGist : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ =>
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgresUnchecked(
             [new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Note"), new ExclusionOperator("<>"))) { Name = "ex_note" }]);
     }
 
@@ -199,7 +199,7 @@ public static class Models
 
     public sealed class Renamed : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod with { Name = "ex_renamed" }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Name = "ex_renamed" })]);
     }
 
     /// <summary>
@@ -218,7 +218,7 @@ public static class Models
     /// <summary>Checked at each statement. PostgreSQL has no statement that changes this on an exclusion constraint.</summary>
     public sealed class Immediate : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod with { Deferral = Deferral.NotDeferrable }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Deferral = Deferral.NotDeferrable })]);
     }
 
     /// <summary>No name of its own, and an expression among its elements.</summary>
@@ -403,11 +403,11 @@ public static class Models
     /// <summary>The grantee as an element by itself, beside an expression written as SQL that names no column through a placeholder: it may read any of them.</summary>
     public sealed class WithTheGranteeBesideSqlThatNamesNoColumn : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgresUnchecked(
         [
             new PgExclusion.Gist(
             [
-                .. pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Elements,
+                .. Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Elements,
                 new ExclusionElement(new KeyTarget.Template(SqlTemplate.Raw("lower(\"Note\")")), new ExclusionOperator("=")),
             ]) { Name = OverNotes },
         ]);
@@ -420,11 +420,11 @@ public static class Models
         {
             var grants = Grants(modelBuilder);
             grants.Property(x => x.RoleId).HasColumnName("role");
-            grants.DeclarePostgres(pg =>
+            grants.DeclarePostgresUnchecked(
             [
                 new PgExclusion.Gist(
                 [
-                    .. pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Elements,
+                    .. Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Elements,
                     new ExclusionElement(new KeyTarget.Template(SqlTemplate.Raw("lower(\"Note\")")), new ExclusionOperator("=")),
                 ]) { Name = OverNotes },
             ]);
@@ -438,11 +438,11 @@ public static class Models
         {
             var grants = Grants(modelBuilder);
             grants.Property(x => x.Note).HasColumnName("memo");
-            grants.DeclarePostgres(pg =>
+            grants.DeclarePostgresUnchecked(
             [
                 new PgExclusion.Gist(
                 [
-                    .. pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Elements,
+                    .. Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Elements,
                     new ExclusionElement(new KeyTarget.Template(SqlTemplate.Raw("lower(\"Note\")")), new ExclusionOperator("=")),
                 ]) { Name = OverNotes },
             ]);
@@ -467,7 +467,7 @@ public static class Models
         {
             var grants = Grants(modelBuilder);
             grants.Ignore(x => x.RevokedOn);
-            grants.DeclarePostgres(_ => [ActivePeriod with { Where = null }]);
+            grants.DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Where = null })]);
         }
     }
 
@@ -547,7 +547,7 @@ public static class Models
     public sealed class BerthsByHandWrittenSql : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Berths(modelBuilder).DeclarePostgres(_ =>
+            => Berths(modelBuilder).DeclarePostgresUnchecked(
             [
                 new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Template(SqlTemplate.Raw("""int4range("Id", "Id" + 1)""")), ExclusionOperator.Overlaps)]) { Name = "ex_berth" },
             ]);
@@ -644,7 +644,7 @@ public static class Models
     public sealed class SchedulingAdjacent : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ =>
-            [ActivePeriod with { Elements = [.. ActivePeriod.Elements.Take(2), new ExclusionElement(new KeyTarget.Column("Period"), new ExclusionOperator("-|-"))] }]);
+            [ActivePeriod.Map(d => d with { Elements = [.. d.Elements.Take(2), new ExclusionElement(new KeyTarget.Column("Period"), new ExclusionOperator("-|-"))] })]);
     }
 
     /// <summary><see cref="Scheduling" />, and EF Core moves the table to another schema.</summary>
@@ -725,7 +725,7 @@ public static class Models
         {
             var grants = Grants(modelBuilder);
             grants.HasIndex(x => x.RoleId).HasDatabaseName(Name);
-            grants.DeclarePostgres(_ => [ActivePeriod with { Name = "ex_renamed" }]);
+            grants.DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Name = "ex_renamed" })]);
         }
     }
 
@@ -759,7 +759,7 @@ public static class Models
         {
             var grants = Grants(modelBuilder);
             grants.HasIndex(x => x.RoleId).HasDatabaseName("ix_role");
-            grants.DeclarePostgres(_ => [ActivePeriod with { Name = "ex_renamed" }]);
+            grants.DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Name = "ex_renamed" })]);
         }
     }
 
@@ -772,7 +772,7 @@ public static class Models
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "ops").DeclarePostgres(_ => [ActivePeriod with { Name = "ex_renamed" }]);
+            modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "ops").DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Name = "ex_renamed" })]);
             modelBuilder.Entity<Booking>().ToTable("bookings").HasIndex(x => x.RoomId).HasDatabaseName(Name);
         }
     }
@@ -782,7 +782,7 @@ public static class Models
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "ops").DeclarePostgres(_ => [ActivePeriod with { Name = "ex_renamed" }]);
+            modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "ops").DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Name = "ex_renamed" })]);
             modelBuilder.Entity<Booking>().ToTable("bookings", "ops").HasIndex(x => x.RoomId).HasDatabaseName(Name);
         }
     }
@@ -798,15 +798,15 @@ public static class Models
         {
             var grants = modelBuilder.Entity<RoleGrant>().ToTable("grants");
             grants.HasIndex(x => x.RoleId).HasDatabaseName(Name);
-            grants.DeclarePostgres(_ => [ActivePeriod with { Name = "ex_renamed" }]);
+            grants.DeclarePostgres(_ => [ActivePeriod.Map(d => d with { Name = "ex_renamed" })]);
         }
     }
 
-    private static PgExclusion OnGrants(PgSchema<RoleGrant> pg, string name) => pg.Exclusion(pg.Overlaps(x => x.Period), name: name);
+    private static PgDeclaration<RoleGrant, PgExclusion.Gist> OnGrants(PgSchema<RoleGrant> pg, string name) => pg.Exclusion(pg.Overlaps(x => x.Period), name: name);
 
-    private static PgExclusion OnGrantsByRole(PgSchema<RoleGrant> pg, string name) => pg.Exclusion(pg.Equal(x => x.RoleId).Overlaps(x => x.Period), name: name);
+    private static PgDeclaration<RoleGrant, PgExclusion.Gist> OnGrantsByRole(PgSchema<RoleGrant> pg, string name) => pg.Exclusion(pg.Equal(x => x.RoleId).Overlaps(x => x.Period), name: name);
 
-    private static PgExclusion OnBookings(PgSchema<Booking> pg, string name) => pg.Exclusion(pg.Overlaps(x => x.Period), name: name);
+    private static PgDeclaration<Booking, PgExclusion.Gist> OnBookings(PgSchema<Booking> pg, string name) => pg.Exclusion(pg.Overlaps(x => x.Period), name: name);
 
     /// <summary>Two tables of one schema, a constraint on each: their indexes are relations of that schema.</summary>
     public sealed class TwoTables<TNames> : ITestModel where TNames : INames

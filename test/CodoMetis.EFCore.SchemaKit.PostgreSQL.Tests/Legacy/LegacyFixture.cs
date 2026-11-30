@@ -133,16 +133,16 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 [pg.Exclusion(pg.Equal(x => x.Code.ToLower()).Overlaps(x => x.Term.Span), deferral: Deferral.InitiallyImmediate)]);
 
         private static void Slots(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<Slot>().DeclarePostgres(_ =>
+            => modelBuilder.Entity<Slot>().DeclarePostgresUnchecked(
                 [new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps))]);
 
-        private static PgExclusion Active(PgSchema<Shift> pg) => pg.Exclusion(
+        private static PgDeclaration<Shift, PgExclusion.Gist> Active(PgSchema<Shift> pg) => pg.Exclusion(
             pg.Equal(x => x.WorkerId).Overlaps(x => x.During),
             where: x => x.CancelledOn == null,
             deferral: Deferral.InitiallyDeferred,
             name: "ex_shift_active");
 
-        private static PgExclusion Site(PgSchema<Shift> pg, string name = "ex_shift_site") => pg.Exclusion(
+        private static PgDeclaration<Shift, PgExclusion.Gist> Site(PgSchema<Shift> pg, string name = "ex_shift_site") => pg.Exclusion(
             pg.Equal(x => x.WorkerId).Equal(x => x.SiteId).Overlaps(x => x.During),
             where: x => x.Kind != "draft",
             name: name);

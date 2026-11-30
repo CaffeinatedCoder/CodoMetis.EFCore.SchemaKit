@@ -217,6 +217,21 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     public static string Named(DeclaredObject resolved) => $"{DeclarationCodec.Describe(resolved.Declaration)} on {resolved.EntityType.ShortName()}";
 
     /// <summary>
+    /// Refuses a model that declares one object twice: two declarations of one contributor that
+    /// resolve to equal descriptors in one table. The consumer's own model cannot (a repeated
+    /// declaration and a name taken twice are refused before), a snapshot can, after a merge or a
+    /// hand edit, and the planner pairs one copy and drops the other (#337). Nothing is replaced
+    /// silently: one of the two is deleted from the snapshot, by hand.
+    /// </summary>
+    public static void RequireEachOnce(IReadOnlyList<DeclaredObject> objects)
+    {
+        for (var i = 0; i < objects.Count; i++)
+            for (var j = i + 1; j < objects.Count; j++)
+                if (objects[i].EqualTo(objects[j]) && objects[i].Table == objects[j].Table)
+                    throw new InvalidOperationException(SchemaKitStrings.DeclaredTwice(Named(objects[i]), Named(objects[j]), objects[i].Descriptor.Name));
+    }
+
+    /// <summary>
     /// The base type whose table the entity type shares, the topmost one, or null when its table is
     /// its own. An object is attached to a table, not to the rows of one type in it: declared on a
     /// derived type, an exclusion constraint or a unique index would hold among its siblings' rows

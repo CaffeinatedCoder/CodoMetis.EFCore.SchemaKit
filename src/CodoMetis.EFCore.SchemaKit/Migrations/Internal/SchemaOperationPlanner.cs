@@ -54,6 +54,12 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         var to   = Declared.Of(target);
         if (from.Count == 0 && to.Count == 0) return SchemaOperationPlan.Empty;
 
+        // One object under two declarations pairs once: the other copy is left over and dropped
+        // while the model still declares it (#337). A snapshot holds that after a merge that kept
+        // both of two branches' declarations of one index, each under its own key.
+        DeclaredObjects.RequireEachOnce(from);
+        DeclaredObjects.RequireEachOnce(to);
+
         // What the consumer's model declares has to be something the database can hold: no name
         // taken twice, which fails at apply in the middle of a migration; nothing needed that the
         // model does not declare, a create that fails at apply or one on a leftover nobody

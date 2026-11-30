@@ -19,7 +19,7 @@ public sealed class PgExclusionDeclarationTests
     [TestMethod]
     public void The_chain_keeps_the_elements_in_the_order_they_are_written()
     {
-        var constraint = Pg.Exclusion(Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Equal(x => x.RoleId));
+        var constraint = Pg.Exclusion(Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period).Equal(x => x.RoleId)).Declaration;
 
         CollectionAssert.AreEqual(
             new[] { Column("GranteeId", ExclusionOperator.Equal), Column("Period", ExclusionOperator.Overlaps), Column("RoleId", ExclusionOperator.Equal) },
@@ -32,7 +32,7 @@ public sealed class PgExclusionDeclarationTests
     [TestMethod]
     public void A_lambda_that_is_more_than_a_property_is_an_expression()
     {
-        var constraint = Pg.Exclusion(Pg.Equal(x => x.Note!.ToLower()).Overlaps(x => x.Period));
+        var constraint = Pg.Exclusion(Pg.Equal(x => x.Note!.ToLower()).Overlaps(x => x.Period)).Declaration;
 
         // An expression, and not SQL yet: it is bound when its model is finalized. What it is stored
         // as is held by An_unnamed_constraint_with_an_expression_is_stored_as_this.
@@ -45,8 +45,8 @@ public sealed class PgExclusionDeclarationTests
     [TestMethod]
     public void The_filter_is_sql_in_the_finalized_model_and_not_before()
     {
-        Assert.IsFalse(Models.ActivePeriod.Where!.Template.IsBound);
-        Assert.AreEqual("x => (x.RevokedOn == null)", Models.ActivePeriod.Where.Template.ToString());
+        Assert.IsFalse(Models.ActivePeriod.Declaration.Where!.Template.IsBound);
+        Assert.AreEqual("x => (x.RevokedOn == null)", Models.ActivePeriod.Declaration.Where.Template.ToString());
 
         var declared = Entity<EveryCase>().FindDeclaration<PgExclusion>(Models.Name)!;
         Assert.IsTrue(declared.Where!.Template.IsBound);
@@ -75,7 +75,7 @@ public sealed class PgExclusionDeclarationTests
     [TestMethod]
     public void An_unchecked_operator_is_any_operator_but_equality()
     {
-        var adjacent = Pg.Exclusion(Pg.Equal(x => x.GranteeId).WithUncheckedOperator(x => x.Period, "-|-"));
+        var adjacent = Pg.Exclusion(Pg.Equal(x => x.GranteeId).WithUncheckedOperator(x => x.Period, "-|-")).Declaration;
 
         Assert.AreEqual(Column("Period", new ExclusionOperator("-|-")), adjacent.Elements[1]);
         // With "=" the draft of equality elements would have become a constraint's elements.
@@ -95,10 +95,10 @@ public sealed class PgExclusionDeclarationTests
     {
         Assert.AreEqual(
             new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps)]),
-            Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&")));
+            Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&")).Declaration);
         Assert.AreEqual(
             new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps), Column("GranteeId", ExclusionOperator.Equal)]) { Name = "ex" },
-            Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: "ex"));
+            Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: "ex").Declaration);
         Assert.AreEqual(Pg.Exclusion(Pg.Overlaps(x => x.Period)), Pg.Exclusion(Pg.WithUncheckedOperator(x => x.Period, "&&")));
 
         // Any other operator, and a key that is more than a property.
@@ -137,7 +137,7 @@ public sealed class PgExclusionDeclarationTests
 
         Assert.ThrowsExactly<ArgumentException>(() => new PgExclusion.Gist([equality]));
         Assert.ThrowsExactly<ArgumentException>(() => new PgExclusion.Gist([]));
-        Assert.ThrowsExactly<ArgumentException>(() => Models.ActivePeriod with { Elements = [equality] });
+        Assert.ThrowsExactly<ArgumentException>(() => Models.ActivePeriod.Map(d => d with { Elements = [equality] }));
         Assert.ThrowsExactly<ArgumentException>(() => new PgExclusion.SpGist(equality));
         Assert.ThrowsExactly<ArgumentException>(() => new PgExclusion.SpGist(Column("Period", ExclusionOperator.Overlaps)) with { Element = equality });
     }
@@ -147,10 +147,10 @@ public sealed class PgExclusionDeclarationTests
     {
         var again = Pg.Exclusion(
             Pg.Equal(x => x.GranteeId).Equal(x => x.RoleId).Overlaps(x => x.Period),
-            where: x => x.RevokedOn == null, deferral: Deferral.InitiallyDeferred, name: Models.Name);
+            where: x => x.RevokedOn == null, deferral: Deferral.InitiallyDeferred, name: Models.Name).Declaration;
 
-        Assert.AreEqual(Models.ActivePeriod, again);
-        Assert.AreNotEqual(Models.ActivePeriod, again with { Deferral = Deferral.InitiallyImmediate });
+        Assert.AreEqual(Models.ActivePeriod.Declaration, again);
+        Assert.AreNotEqual(Models.ActivePeriod.Declaration, again with { Deferral = Deferral.InitiallyImmediate });
         Assert.AreNotEqual<PgExclusion>(new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps)]), new PgExclusion.SpGist(Column("Period", ExclusionOperator.Overlaps)));
     }
 
@@ -159,12 +159,12 @@ public sealed class PgExclusionDeclarationTests
     public void A_condition_is_added_once()
     {
         var active = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL"));
-        var unfiltered = Models.ActivePeriod with { Where = null };
+        var unfiltered = Models.ActivePeriod.Declaration with { Where = null };
 
         Assert.AreEqual(active, unfiltered.AndWhere(active).Where);
         Assert.AreEqual(unfiltered.AndWhere(active), unfiltered.AndWhere(active).AndWhere(active));
 
-        var both = Models.ActivePeriod.AndWhere(active);
+        var both = Models.ActivePeriod.Declaration.AndWhere(active);
         // The first condition is a lambda that is not bound yet, and is added to all the same.
         Assert.AreEqual("(x => (x.RevokedOn == null)) AND ({Note} IS NOT NULL)", both.Where!.Template.ToString());
         Assert.AreEqual(both, both.AndWhere(active));
@@ -248,7 +248,7 @@ public sealed class PgExclusionDeclarationTests
     /// <summary>The range alone, without a name, and the range first, with one: as records, the property by its name.</summary>
     private sealed class WrittenAsRecords : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(_ =>
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgresUnchecked(
         [
             new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps)]),
             new PgExclusion.Gist([Column("Period", ExclusionOperator.Overlaps), Column("GranteeId", ExclusionOperator.Equal)]) { Name = RangeFirst },
@@ -292,12 +292,12 @@ public sealed class PgExclusionDeclarationTests
     {
         public static readonly PgExclusion[] Declared =
         [
-            Models.ActivePeriod,
-            Models.ActivePeriod with { Name = null, Deferral = Deferral.InitiallyImmediate, Where = null },
+            Models.ActivePeriod.Declaration,
+            Models.ActivePeriod.Map(d => d with { Name = null, Deferral = Deferral.InitiallyImmediate, Where = null }).Declaration,
             new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Template(SqlTemplate.FromPlaceholders("({Period})")), new ExclusionOperator("-|-"))) { Name = "ex_adjacent", Where = new Predicate(SqlTemplate.FromPlaceholders("{Note} = 'it''s'")) },
         ];
 
-        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().DeclarePostgres(_ => Declared);
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().DeclarePostgresUnchecked(Declared);
     }
 
     /// <summary>
@@ -363,7 +363,7 @@ public sealed class PgExclusionDeclarationTests
     {
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>()
             .DeclarePostgres(_ => [Models.ActivePeriod])
-            .DeclarePostgres(_ => [Models.ActivePeriod with { Where = null }]);
+            .DeclarePostgres(_ => [Models.ActivePeriod.Map(d => d with { Where = null })]);
     }
 
     /// <summary>The kernel's rule holds through <c>DeclarePostgres</c>: a second declaration under a name is no update.</summary>

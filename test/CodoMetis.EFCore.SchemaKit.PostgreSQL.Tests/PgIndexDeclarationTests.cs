@@ -19,7 +19,7 @@ public sealed class PgIndexDeclarationTests
     [TestMethod]
     public void One_lambda_is_one_ascending_key()
     {
-        var index = Pg.BTree(x => x.GranteeId);
+        var index = Pg.BTree(x => x.GranteeId).Declaration;
 
         CollectionAssert.AreEqual(new[] { Column("GranteeId") }, index.Keys.ToList());
         Assert.IsNull(index.Name);
@@ -32,7 +32,7 @@ public sealed class PgIndexDeclarationTests
     [TestMethod]
     public void A_list_keeps_the_keys_in_their_order_with_the_order_of_each()
     {
-        var index = Pg.BTree([Pg.Key(x => x.RoleId), Pg.Key(x => x.GranteeId).Desc(), Pg.Key(x => x.RevokedOn).NullsFirst(), Pg.Key(x => x.Note).Desc().NullsLast()]);
+        var index = Pg.BTree([Pg.Key(x => x.RoleId), Pg.Key(x => x.GranteeId).Desc(), Pg.Key(x => x.RevokedOn).NullsFirst(), Pg.Key(x => x.Note).Desc().NullsLast()]).Declaration;
 
         CollectionAssert.AreEqual(
             new[]
@@ -49,20 +49,20 @@ public sealed class PgIndexDeclarationTests
     public void A_lambda_that_is_more_than_a_property_is_an_expression()
     {
         // An expression, and not SQL yet: it is bound when its model is finalized.
-        var expression = (KeyTarget.Template)IndexModels.ByNote.Keys[0].Target;
+        var expression = (KeyTarget.Template)IndexModels.ByNote.Declaration.Keys[0].Target;
 
         Assert.IsFalse(expression.Sql.IsBound);
         Assert.AreEqual("x => x.Note.ToLower()", expression.Sql.ToString());
-        Assert.AreEqual(Column("RevokedOn") with { Descending = true, Nulls = NullOrder.Last }, IndexModels.ByNote.Keys[1]);
+        Assert.AreEqual(Column("RevokedOn") with { Descending = true, Nulls = NullOrder.Last }, IndexModels.ByNote.Declaration.Keys[1]);
     }
 
     [TestMethod]
     public void A_unique_index_says_how_it_counts_nulls_and_no_other_index_can()
     {
-        Assert.AreEqual(new Uniqueness(NullsDistinct: true), Pg.Unique(x => x.GranteeId).Unique);
-        Assert.AreEqual(new Uniqueness(NullsDistinct: false), IndexModels.Active.Unique);
-        Assert.AreEqual(new Uniqueness(NullsDistinct: false), Pg.Unique(x => x.GranteeId, nullsDistinct: false).Unique);
-        Assert.IsNull(Pg.BTree(x => x.GranteeId).Unique);
+        Assert.AreEqual(new Uniqueness(NullsDistinct: true), Pg.Unique(x => x.GranteeId).Declaration.Unique);
+        Assert.AreEqual(new Uniqueness(NullsDistinct: false), IndexModels.Active.Declaration.Unique);
+        Assert.AreEqual(new Uniqueness(NullsDistinct: false), Pg.Unique(x => x.GranteeId, nullsDistinct: false).Declaration.Unique);
+        Assert.IsNull(Pg.BTree(x => x.GranteeId).Declaration.Unique);
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ public sealed class PgIndexDeclarationTests
     [TestMethod]
     public void An_included_column_is_a_property_and_nothing_more()
     {
-        var index = Pg.BTree(x => x.RoleId, include: [x => x.Note, x => x.GranteeId, x => x.RevokedOn]);
+        var index = Pg.BTree(x => x.RoleId, include: [x => x.Note, x => x.GranteeId, x => x.RevokedOn]).Declaration;
 
         CollectionAssert.AreEqual(new[] { "Note", "GranteeId", "RevokedOn" }, index.Include.ToList());
 
@@ -94,10 +94,10 @@ public sealed class PgIndexDeclarationTests
     public void No_way_around_the_factory_builds_an_index_PostgreSQL_has_no_statement_for()
     {
         Assert.ThrowsExactly<ArgumentException>(() => new PgIndex.BTree([]));
-        Assert.ThrowsExactly<ArgumentException>(() => IndexModels.Active with { Keys = [] });
+        Assert.ThrowsExactly<ArgumentException>(() => IndexModels.Active.Map(d => d with { Keys = [] }));
         Assert.ThrowsExactly<ArgumentException>(() => new PgIndex.BTree([null!]));
         Assert.ThrowsExactly<ArgumentNullException>(() => new PgIndex.BTree(null!));
-        Assert.ThrowsExactly<ArgumentException>(() => IndexModels.Active with { Include = [" "] });
+        Assert.ThrowsExactly<ArgumentException>(() => IndexModels.Active.Map(d => d with { Include = [" "] }));
         Assert.ThrowsExactly<ArgumentNullException>(() => new BTreeKey(null!));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Column("Note") with { Nulls = (NullOrder)2 });
     }
@@ -107,12 +107,12 @@ public sealed class PgIndexDeclarationTests
     {
         var again = Pg.Unique(
             [Pg.Key(x => x.GranteeId), Pg.Key(x => x.RoleId)],
-            where: x => x.RevokedOn == null, include: [x => x.Note], nullsDistinct: false, name: IndexModels.ActiveName);
+            where: x => x.RevokedOn == null, include: [x => x.Note], nullsDistinct: false, name: IndexModels.ActiveName).Declaration;
 
-        Assert.AreEqual(IndexModels.Active, again);
-        Assert.AreNotEqual(IndexModels.Active, again with { Unique = new Uniqueness() });
-        Assert.AreNotEqual(IndexModels.Active, again with { Include = [] });
-        Assert.AreNotEqual(IndexModels.Active, again with { Keys = [again.Keys[0].Desc(), again.Keys[1]] });
+        Assert.AreEqual(IndexModels.Active.Declaration, again);
+        Assert.AreNotEqual(IndexModels.Active.Declaration, again with { Unique = new Uniqueness() });
+        Assert.AreNotEqual(IndexModels.Active.Declaration, again with { Include = [] });
+        Assert.AreNotEqual(IndexModels.Active.Declaration, again with { Keys = [again.Keys[0].Desc(), again.Keys[1]] });
     }
 
     /// <summary>5.x's rule for a convention that may run twice.</summary>
@@ -120,16 +120,16 @@ public sealed class PgIndexDeclarationTests
     public void A_condition_is_added_once()
     {
         var noted = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL"));
-        var unfiltered = IndexModels.Active with { Where = null };
+        var unfiltered = IndexModels.Active.Declaration with { Where = null };
 
         Assert.AreEqual(noted, unfiltered.AndWhere(noted).Where);
         Assert.AreEqual(unfiltered.AndWhere(noted), unfiltered.AndWhere(noted).AndWhere(noted));
 
-        var both = IndexModels.Active.AndWhere(noted);
+        var both = IndexModels.Active.Declaration.AndWhere(noted);
         Assert.AreEqual("(x => (x.RevokedOn == null)) AND ({Note} IS NOT NULL)", both.Where!.Template.ToString());
         Assert.AreEqual(both, both.AndWhere(noted));
         // The case is kept: what comes back is the index it was, with its keys and its uniqueness.
-        Assert.AreEqual(IndexModels.Active.Unique, ((PgIndex.BTree)both).Unique);
+        Assert.AreEqual(IndexModels.Active.Declaration.Unique, ((PgIndex.BTree)both).Unique);
     }
 
     // ── What is stored ──
@@ -229,27 +229,27 @@ public sealed class PgIndexDeclarationTests
         var docs = PgSchema.For<Document>();
         PgIndex[] asked =
         [
-            docs.BTree(x => x.Title, concurrently: true),
-            docs.BTree([docs.Key(x => x.Title)], concurrently: true),
-            docs.Unique(x => x.Title, concurrently: true),
-            docs.Unique([docs.Key(x => x.Title)], concurrently: true),
-            docs.Hash(x => x.Title, concurrently: true),
-            docs.Hash(docs.Key(x => x.Title), concurrently: true),
-            docs.Gist(x => x.Period, concurrently: true),
-            docs.Gist([docs.Key(x => x.Period)], concurrently: true),
-            docs.SpGist(x => x.Title, concurrently: true),
-            docs.SpGist(docs.Key(x => x.Title), concurrently: true),
-            docs.Gin(x => x.Tags, concurrently: true),
-            docs.Gin([docs.Key(x => x.Tags)], concurrently: true),
-            docs.Brin(x => x.Rank, concurrently: true),
-            docs.Brin([docs.Key(x => x.Rank)], concurrently: true),
+            docs.BTree(x => x.Title, concurrently: true).Declaration,
+            docs.BTree([docs.Key(x => x.Title)], concurrently: true).Declaration,
+            docs.Unique(x => x.Title, concurrently: true).Declaration,
+            docs.Unique([docs.Key(x => x.Title)], concurrently: true).Declaration,
+            docs.Hash(x => x.Title, concurrently: true).Declaration,
+            docs.Hash(docs.Key(x => x.Title), concurrently: true).Declaration,
+            docs.Gist(x => x.Period, concurrently: true).Declaration,
+            docs.Gist([docs.Key(x => x.Period)], concurrently: true).Declaration,
+            docs.SpGist(x => x.Title, concurrently: true).Declaration,
+            docs.SpGist(docs.Key(x => x.Title), concurrently: true).Declaration,
+            docs.Gin(x => x.Tags, concurrently: true).Declaration,
+            docs.Gin([docs.Key(x => x.Tags)], concurrently: true).Declaration,
+            docs.Brin(x => x.Rank, concurrently: true).Declaration,
+            docs.Brin([docs.Key(x => x.Rank)], concurrently: true).Declaration,
         ];
         PgIndex[] unasked =
         [
-            docs.BTree(x => x.Title), docs.BTree([docs.Key(x => x.Title)]), docs.Unique(x => x.Title), docs.Unique([docs.Key(x => x.Title)]),
-            docs.Hash(x => x.Title), docs.Hash(docs.Key(x => x.Title)), docs.Gist(x => x.Period), docs.Gist([docs.Key(x => x.Period)]),
-            docs.SpGist(x => x.Title), docs.SpGist(docs.Key(x => x.Title)), docs.Gin(x => x.Tags), docs.Gin([docs.Key(x => x.Tags)]),
-            docs.Brin(x => x.Rank), docs.Brin([docs.Key(x => x.Rank)]),
+            docs.BTree(x => x.Title).Declaration, docs.BTree([docs.Key(x => x.Title)]).Declaration, docs.Unique(x => x.Title).Declaration, docs.Unique([docs.Key(x => x.Title)]).Declaration,
+            docs.Hash(x => x.Title).Declaration, docs.Hash(docs.Key(x => x.Title)).Declaration, docs.Gist(x => x.Period).Declaration, docs.Gist([docs.Key(x => x.Period)]).Declaration,
+            docs.SpGist(x => x.Title).Declaration, docs.SpGist(docs.Key(x => x.Title)).Declaration, docs.Gin(x => x.Tags).Declaration, docs.Gin([docs.Key(x => x.Tags)]).Declaration,
+            docs.Brin(x => x.Rank).Declaration, docs.Brin([docs.Key(x => x.Rank)]).Declaration,
         ];
 
         Assert.IsTrue(asked.All(index => index.Concurrently), string.Join(", ", asked.Where(index => !index.Concurrently).Select(index => index.Kind)));
@@ -261,16 +261,16 @@ public sealed class PgIndexDeclarationTests
     {
         public static readonly PgIndex[] Declared =
         [
-            IndexModels.Active,
-            IndexModels.ByNote,
-            Pg.BTree([Pg.Key(x => x.RoleId).NullsFirst()], include: [x => x.GranteeId]),
+            IndexModels.Active.Declaration,
+            IndexModels.ByNote.Declaration,
+            Pg.BTree([Pg.Key(x => x.RoleId).NullsFirst()], include: [x => x.GranteeId]).Declaration,
             new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.Raw("""upper("Note")""")))])
             {
                 Name = "ix_by_hand", Unique = new Uniqueness(), Where = new Predicate(SqlTemplate.FromPlaceholders("{Note} = 'it''s'")),
             },
         ];
 
-        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().DeclarePostgres(_ => Declared);
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().DeclarePostgresUnchecked(Declared);
     }
 
     /// <summary>
@@ -285,7 +285,7 @@ public sealed class PgIndexDeclarationTests
                 EveryCase.Declared[0] with { Where = new Predicate(SqlTemplate.FromPlaceholders("{RevokedOn} IS NULL")) },
                 (PgIndex.BTree)EveryCase.Declared[1] with
                 {
-                    Keys = [new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("lower({Note})"))), IndexModels.ByNote.Keys[1]],
+                    Keys = [new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("lower({Note})"))), IndexModels.ByNote.Declaration.Keys[1]],
                 },
                 EveryCase.Declared[2],
                 EveryCase.Declared[3],
@@ -335,50 +335,50 @@ public sealed class PgIndexDeclarationTests
     {
         var title = new KeyTarget.Column("Title");
 
-        Assert.AreEqual(new HashKey(title), Docs.Hash(x => x.Title).Key);
-        Assert.AreEqual(new HashKey(title) { Collation = "C", OpClass = new HashOpClass("text_ops") }, Docs.Hash(Docs.Key(x => x.Title).Collate("C").Ops(new HashOpClass("text_ops"))).Key);
-        Assert.AreEqual(new GinKey(new KeyTarget.Column("Payload")) { OpClass = GinOpClass.JsonbPathOps }, Docs.Gin(x => x.Payload, GinOpClass.JsonbPathOps).Keys[0]);
-        Assert.AreEqual(new GinKey(new KeyTarget.Column("Tags")), Docs.Gin(x => x.Tags).Keys[0]);
-        Assert.AreEqual(new GistKey(new KeyTarget.Column("Period")) { OpClass = GistOpClass.RangeOps }, Docs.Gist([Docs.Key(x => x.Period).Ops(GistOpClass.RangeOps)]).Keys[0]);
-        Assert.AreEqual(new SpGistKey(title) { Collation = "C", OpClass = SpGistOpClass.TextOps }, Docs.SpGist(Docs.Key(x => x.Title).Collate("C").Ops(SpGistOpClass.TextOps)).Key);
-        Assert.AreEqual(new BrinKey(new KeyTarget.Column("Rank")) { OpClass = new BrinOpClass("int4_bloom_ops") }, Docs.Brin([Docs.Key(x => x.Rank).Ops(new BrinOpClass("int4_bloom_ops"))]).Keys[0]);
+        Assert.AreEqual(new HashKey(title), Docs.Hash(x => x.Title).Declaration.Key);
+        Assert.AreEqual(new HashKey(title) { Collation = "C", OpClass = new HashOpClass("text_ops") }, Docs.Hash(Docs.Key(x => x.Title).Collate("C").Ops(new HashOpClass("text_ops"))).Declaration.Key);
+        Assert.AreEqual(new GinKey(new KeyTarget.Column("Payload")) { OpClass = GinOpClass.JsonbPathOps }, Docs.Gin(x => x.Payload, GinOpClass.JsonbPathOps).Declaration.Keys[0]);
+        Assert.AreEqual(new GinKey(new KeyTarget.Column("Tags")), Docs.Gin(x => x.Tags).Declaration.Keys[0]);
+        Assert.AreEqual(new GistKey(new KeyTarget.Column("Period")) { OpClass = GistOpClass.RangeOps }, Docs.Gist([Docs.Key(x => x.Period).Ops(GistOpClass.RangeOps)]).Declaration.Keys[0]);
+        Assert.AreEqual(new SpGistKey(title) { Collation = "C", OpClass = SpGistOpClass.TextOps }, Docs.SpGist(Docs.Key(x => x.Title).Collate("C").Ops(SpGistOpClass.TextOps)).Declaration.Key);
+        Assert.AreEqual(new BrinKey(new KeyTarget.Column("Rank")) { OpClass = new BrinOpClass("int4_bloom_ops") }, Docs.Brin([Docs.Key(x => x.Rank).Ops(new BrinOpClass("int4_bloom_ops"))]).Declaration.Keys[0]);
         Assert.AreEqual(
             new BTreeKey(title) { Collation = "C", OpClass = BTreeOpClass.TextPatternOps, Descending = true },
-            Docs.BTree([Docs.Key(x => x.Title).Collate("C").Ops(BTreeOpClass.TextPatternOps).Desc()]).Keys[0]);
-        Assert.AreEqual(new BTreeKey(title) { Collation = "C", Nulls = NullOrder.Last }, Docs.BTree([Docs.Key(x => x.Title).Collate("C").NullsLast()]).Keys[0]);
-        Assert.AreEqual(new GistKey(title) { Collation = "C" }, Docs.Gist([Docs.Key(x => x.Title).Collate("C")]).Keys[0]);
-        Assert.AreEqual(new GinKey(title) { Collation = "C" }, Docs.Gin([Docs.Key(x => x.Title).Collate("C")]).Keys[0]);
-        Assert.AreEqual(new BrinKey(title) { Collation = "C" }, Docs.Brin([Docs.Key(x => x.Title).Collate("C")]).Keys[0]);
-        Assert.AreEqual(new SpGistKey(title) { Collation = "C" }, Docs.SpGist(Docs.Key(x => x.Title).Collate("C")).Key);
+            Docs.BTree([Docs.Key(x => x.Title).Collate("C").Ops(BTreeOpClass.TextPatternOps).Desc()]).Declaration.Keys[0]);
+        Assert.AreEqual(new BTreeKey(title) { Collation = "C", Nulls = NullOrder.Last }, Docs.BTree([Docs.Key(x => x.Title).Collate("C").NullsLast()]).Declaration.Keys[0]);
+        Assert.AreEqual(new GistKey(title) { Collation = "C" }, Docs.Gist([Docs.Key(x => x.Title).Collate("C")]).Declaration.Keys[0]);
+        Assert.AreEqual(new GinKey(title) { Collation = "C" }, Docs.Gin([Docs.Key(x => x.Title).Collate("C")]).Declaration.Keys[0]);
+        Assert.AreEqual(new BrinKey(title) { Collation = "C" }, Docs.Brin([Docs.Key(x => x.Title).Collate("C")]).Declaration.Keys[0]);
+        Assert.AreEqual(new SpGistKey(title) { Collation = "C" }, Docs.SpGist(Docs.Key(x => x.Title).Collate("C")).Declaration.Key);
     }
 
     [TestMethod]
     public void Each_method_has_its_kind_and_its_options()
     {
-        Assert.AreEqual("hash", Docs.Hash(x => x.Title).Kind);
-        Assert.AreEqual("gist", Docs.Gist(x => x.Period).Kind);
-        Assert.AreEqual("spgist", Docs.SpGist(x => x.Title).Kind);
-        Assert.AreEqual("gin", Docs.Gin(x => x.Tags).Kind);
-        Assert.AreEqual("brin", Docs.Brin(x => x.Rank).Kind);
+        Assert.AreEqual("hash", Docs.Hash(x => x.Title).Declaration.Kind);
+        Assert.AreEqual("gist", Docs.Gist(x => x.Period).Declaration.Kind);
+        Assert.AreEqual("spgist", Docs.SpGist(x => x.Title).Declaration.Kind);
+        Assert.AreEqual("gin", Docs.Gin(x => x.Tags).Declaration.Kind);
+        Assert.AreEqual("brin", Docs.Brin(x => x.Rank).Declaration.Kind);
 
-        Assert.AreEqual(80, Docs.Hash(x => x.Title, fillFactor: 80).FillFactor);
-        Assert.AreEqual((90, GistBuffering.Off), (Docs.Gist(x => x.Period, fillFactor: 90, buffering: GistBuffering.Off) is var gist ? (gist.FillFactor, gist.Buffering) : default));
-        Assert.AreEqual(70, Docs.SpGist(x => x.Title, fillFactor: 70).FillFactor);
-        Assert.AreEqual((false, 128), (Docs.Gin(x => x.Tags, fastUpdate: false, pendingListLimit: 128) is var gin ? (gin.FastUpdate, gin.PendingListLimit) : default));
-        Assert.AreEqual((16, true), (Docs.Brin(x => x.Rank, pagesPerRange: 16, autosummarize: true) is var brin ? (brin.PagesPerRange, brin.Autosummarize) : default));
-        Assert.AreEqual((70, false), (Docs.BTree(x => x.Title, fillFactor: 70, deduplicateItems: false) is var btree ? (btree.FillFactor, btree.DeduplicateItems) : default));
-        Assert.AreEqual(60, Docs.Unique(x => x.Title, fillFactor: 60).FillFactor);
+        Assert.AreEqual(80, Docs.Hash(x => x.Title, fillFactor: 80).Declaration.FillFactor);
+        Assert.AreEqual((90, GistBuffering.Off), (Docs.Gist(x => x.Period, fillFactor: 90, buffering: GistBuffering.Off).Declaration is var gist ? (gist.FillFactor, gist.Buffering) : default));
+        Assert.AreEqual(70, Docs.SpGist(x => x.Title, fillFactor: 70).Declaration.FillFactor);
+        Assert.AreEqual((false, 128), (Docs.Gin(x => x.Tags, fastUpdate: false, pendingListLimit: 128).Declaration is var gin ? (gin.FastUpdate, gin.PendingListLimit) : default));
+        Assert.AreEqual((16, true), (Docs.Brin(x => x.Rank, pagesPerRange: 16, autosummarize: true).Declaration is var brin ? (brin.PagesPerRange, brin.Autosummarize) : default));
+        Assert.AreEqual((70, false), (Docs.BTree(x => x.Title, fillFactor: 70, deduplicateItems: false).Declaration is var btree ? (btree.FillFactor, btree.DeduplicateItems) : default));
+        Assert.AreEqual(60, Docs.Unique(x => x.Title, fillFactor: 60).Declaration.FillFactor);
 
-        CollectionAssert.AreEqual(new[] { "Title" }, Docs.Gist(x => x.Period, include: [x => x.Title]).Include.ToList());
-        CollectionAssert.AreEqual(new[] { "Rank" }, Docs.SpGist(x => x.Title, include: [x => x.Rank]).Include.ToList());
-        Assert.AreEqual("{Rank} > 0", Rebound(Docs.Hash(x => x.Title, where: x => x.Rank > 0, name: "ix_bound")).Where!.Template.ToString());
+        CollectionAssert.AreEqual(new[] { "Title" }, Docs.Gist(x => x.Period, include: [x => x.Title]).Declaration.Include.ToList());
+        CollectionAssert.AreEqual(new[] { "Rank" }, Docs.SpGist(x => x.Title, include: [x => x.Rank]).Declaration.Include.ToList());
+        Assert.AreEqual("{Rank} > 0", Rebound(Docs.Hash(x => x.Title, where: x => x.Rank > 0, name: "ix_bound").Declaration).Where!.Template.ToString());
     }
 
     private sealed class OneIndex : ITestModel
     {
         public static PgIndex? Index;
 
-        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Document>().DeclarePostgres(_ => [Index!]);
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Document>().DeclarePostgresUnchecked([Index!]);
     }
 
     private static PgIndex Rebound(PgIndex index)
@@ -407,12 +407,12 @@ public sealed class PgIndexDeclarationTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Docs.Gin(x => x.Tags, pendingListLimit: 63));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Docs.Brin(x => x.Rank, pagesPerRange: 0));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Docs.Brin(x => x.Rank, pagesPerRange: 131073));
-        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Docs.Hash(x => x.Title) with { FillFactor = 9 });
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => Docs.Hash(x => x.Title).Declaration with { FillFactor = 9 });
 
-        Assert.AreEqual(10, Docs.BTree(x => x.Title, fillFactor: 10).FillFactor);
-        Assert.AreEqual(10, Docs.Hash(x => x.Title, fillFactor: 10).FillFactor);
-        Assert.AreEqual(64, Docs.Gin(x => x.Tags, pendingListLimit: 64).PendingListLimit);
-        Assert.AreEqual(131072, Docs.Brin(x => x.Rank, pagesPerRange: 131072).PagesPerRange);
+        Assert.AreEqual(10, Docs.BTree(x => x.Title, fillFactor: 10).Declaration.FillFactor);
+        Assert.AreEqual(10, Docs.Hash(x => x.Title, fillFactor: 10).Declaration.FillFactor);
+        Assert.AreEqual(64, Docs.Gin(x => x.Tags, pendingListLimit: 64).Declaration.PendingListLimit);
+        Assert.AreEqual(131072, Docs.Brin(x => x.Rank, pagesPerRange: 131072).Declaration.PagesPerRange);
     }
 
     [TestMethod]
@@ -470,7 +470,7 @@ public sealed class PgIndexDeclarationTests
         using var context = Contexts.Of<IndexModels.EveryMethod>();
         var read = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Document))!.GetDeclarations<PgIndex>();
 
-        foreach (var declared in IndexModels.EveryMethod.Declared)
+        foreach (var declared in IndexModels.EveryMethod.Declared.Select(made => (PgIndex)made.Declaration))
         {
             var found = read.Single(index => index.Name == declared.Name);
             Assert.AreEqual(declared.Kind, found.Kind);
@@ -481,7 +481,7 @@ public sealed class PgIndexDeclarationTests
         }
 
         var brin = (PgIndex.Brin)read.Single(index => index.Name == "ix_doc_rank_brin");
-        Assert.AreEqual((PgIndex.Brin)IndexModels.EveryMethod.Declared.Single(index => index.Name == "ix_doc_rank_brin") with { Where = new Predicate(SqlTemplate.FromPlaceholders("{Rank} > 0")) }, brin);
+        Assert.AreEqual((PgIndex.Brin)IndexModels.EveryMethod.Declared.Select(made => (PgIndex)made.Declaration).Single(index => index.Name == "ix_doc_rank_brin") with { Where = new Predicate(SqlTemplate.FromPlaceholders("{Rank} > 0")) }, brin);
 
         var btree = (PgIndex.BTree)read.Single(index => index.Name == "ix_doc_title");
         Assert.AreEqual(
@@ -494,7 +494,7 @@ public sealed class PgIndexDeclarationTests
     {
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>()
             .DeclarePostgres(_ => [IndexModels.Active])
-            .DeclarePostgres(_ => [IndexModels.Active with { Where = null }]);
+            .DeclarePostgres(_ => [IndexModels.Active.Map(d => d with { Where = null })]);
     }
 
     private sealed class TheSameTwice : ITestModel

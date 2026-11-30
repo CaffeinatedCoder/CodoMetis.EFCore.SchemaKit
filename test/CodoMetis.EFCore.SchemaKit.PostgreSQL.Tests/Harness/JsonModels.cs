@@ -123,7 +123,7 @@ public static class JsonModels
     /// </summary>
     public sealed class EveryMember : ITestModel
     {
-        public static readonly PgIndex[] Declared =
+        public static readonly IPgDeclaration<Person>[] Declared =
         [
             Pg.BTree(x => x.Prefs.Rank, name: "ix_rank"),
             Pg.BTree(x => x.Prefs.Theme, name: "ix_theme"),
@@ -234,7 +234,8 @@ public static class JsonModels
     public sealed class ATimeInAnExpression : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => People(modelBuilder).DeclarePostgres(_ => [new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("{Prefs.At} IS NULL")))]) { Name = "ix_at" }]);
+            => People(modelBuilder).DeclarePostgresUnchecked(
+                [new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("{Prefs.At} IS NULL")))]) { Name = "ix_at" }]);
     }
 
     public sealed class AnIntervalInAnElement : ITestModel
@@ -347,7 +348,8 @@ public static class JsonModels
     public sealed class ThroughACollection : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => People(modelBuilder).DeclarePostgres(_ => [new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Items.Name"))]) { Name = "ix_item" }]);
+            => People(modelBuilder).DeclarePostgresUnchecked(
+                [new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Items.Name"))]) { Name = "ix_item" }]);
     }
 
     /// <summary><see cref="EveryMember" /> with the document in a column of another name.</summary>

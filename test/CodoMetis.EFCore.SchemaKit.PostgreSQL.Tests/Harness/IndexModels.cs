@@ -31,7 +31,7 @@ public static class IndexModels
     /// The design's first declaration: one grant per grantee and role among those not revoked,
     /// nulls not distinct, carrying the note.
     /// </summary>
-    public static readonly PgIndex.BTree Active = Pg.Unique(
+    public static readonly PgDeclaration<RoleGrant, PgIndex.BTree> Active = Pg.Unique(
         [Pg.Key(x => x.GranteeId), Pg.Key(x => x.RoleId)],
         where: x => x.RevokedOn == null,
         include: [x => x.Note],
@@ -39,7 +39,7 @@ public static class IndexModels
         name: ActiveName);
 
     /// <summary>The design's third: an expression, and a second key descending with its nulls last.</summary>
-    public static readonly PgIndex.BTree ByNote = Pg.BTree(
+    public static readonly PgDeclaration<RoleGrant, PgIndex.BTree> ByNote = Pg.BTree(
         [Pg.Key(x => x.Note!.ToLower()), Pg.Key(x => x.RevokedOn).Desc().NullsLast()],
         name: ByNoteName);
 
@@ -77,34 +77,34 @@ public static class IndexModels
     /// <summary><see cref="WithActive" />, built without locking the table against writes.</summary>
     public sealed class WithActiveConcurrently : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Concurrently = true }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true })]);
     }
 
     public sealed class ActiveConcurrentlyRenamed : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Concurrently = true, Name = "ux_renamed" }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true, Name = "ux_renamed" })]);
     }
 
     /// <summary>Another index under the name, still built concurrently: a rebuild.</summary>
     public sealed class ActiveConcurrentlyNotUnique : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Concurrently = true, Unique = null }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true, Unique = null })]);
     }
 
     /// <summary><see cref="WithActiveConcurrently" /> without its included column: still unique, and another index.</summary>
     public sealed class ActiveConcurrentlyWithoutTheNote : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Concurrently = true, Include = [] }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true, Include = [] })]);
     }
 
     /// <summary>Another index under another name, built concurrently.</summary>
     public sealed class ActiveConcurrentlyRenamedAndNotUnique : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Concurrently = true, Unique = null, Name = "ux_renamed" }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true, Unique = null, Name = "ux_renamed" })]);
     }
 
     /// <summary>A name of 63 bytes, PostgreSQL's limit, with a character of two bytes where it is cut.</summary>
@@ -126,7 +126,7 @@ public static class IndexModels
     public sealed class ByNoteAndActiveConcurrently : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [ByNote, Active with { Concurrently = true }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [ByNote, Active.Map(d => d with { Concurrently = true })]);
     }
 
     /// <summary>The grants with the grantee as a <c>bigint</c>, and no index.</summary>
@@ -142,7 +142,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Property(x => x.GranteeId).HasColumnType("bigint");
-            grants.DeclarePostgres(_ => [Active with { Concurrently = true }]);
+            grants.DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true })]);
         }
     }
 
@@ -153,7 +153,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Property<int?>("Seat");
-            grants.DeclarePostgres(_ => [Active with { Concurrently = true }]);
+            grants.DeclarePostgres(_ => [Active.Map(d => d with { Concurrently = true })]);
         }
     }
 
@@ -165,7 +165,7 @@ public static class IndexModels
 
     public sealed class ActiveRenamed : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Name = "ux_renamed" }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Name = "ux_renamed" })]);
     }
 
     /// <summary>
@@ -218,41 +218,41 @@ public static class IndexModels
     public sealed class ActiveRenamedInASchema : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants").DeclarePostgres(_ => [Active with { Name = "ux_renamed" }]);
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants").DeclarePostgres(_ => [Active.Map(d => d with { Name = "ux_renamed" })]);
     }
 
     // ── What is another index under the same name ──
 
     public sealed class ActiveNotUnique : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Unique = null }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Unique = null })]);
     }
 
     public sealed class ActiveWithDistinctNulls : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Unique = new Uniqueness() }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Unique = new Uniqueness() })]);
     }
 
     public sealed class ActiveWithoutTheNote : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Include = [] }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Include = [] })]);
     }
 
     public sealed class ActiveWithoutACondition : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Where = null }]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Where = null })]);
     }
 
     public sealed class ActiveTheOtherWayRound : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Keys = [Active.Keys[1], Active.Keys[0]] }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Keys = [d.Keys[1], d.Keys[0]] })]);
     }
 
     public sealed class ActiveDescending : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Keys = [Active.Keys[0].Desc(), Active.Keys[1]] }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [Active.Map(d => d with { Keys = [d.Keys[0].Desc(), d.Keys[1]] })]);
     }
 
     /// <summary>
@@ -262,7 +262,7 @@ public static class IndexModels
     public sealed class ByNoteWithItsDefaultsWritten : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Grants(modelBuilder).DeclarePostgres(_ => [ByNote with { Keys = [ByNote.Keys[0].NullsLast(), ByNote.Keys[1]] }]);
+            => Grants(modelBuilder).DeclarePostgres(_ => [ByNote.Map(d => d with { Keys = [d.Keys[0].NullsLast(), d.Keys[1]] })]);
     }
 
     /// <summary>The note under the collation every database has by the name <c>default</c>, a word PostgreSQL reserves (#284).</summary>
@@ -384,7 +384,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Ignore(x => x.RoleId);
-            grants.DeclarePostgres(_ => [Active with { Keys = [Active.Keys[0]] }]);
+            grants.DeclarePostgres(_ => [Active.Map(d => d with { Keys = [d.Keys[0]] })]);
         }
     }
 
@@ -395,7 +395,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Ignore(x => x.RevokedOn);
-            grants.DeclarePostgres(_ => [Active with { Where = null }]);
+            grants.DeclarePostgres(_ => [Active.Map(d => d with { Where = null })]);
         }
     }
 
@@ -406,7 +406,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Ignore(x => x.Note);
-            grants.DeclarePostgres(_ => [Active with { Include = [] }]);
+            grants.DeclarePostgres(_ => [Active.Map(d => d with { Include = [] })]);
         }
     }
 
@@ -417,7 +417,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Ignore(x => x.Note);
-            grants.DeclarePostgres(_ => [ByNote with { Keys = [ByNote.Keys[1]] }]);
+            grants.DeclarePostgres(_ => [ByNote.Map(d => d with { Keys = [d.Keys[1]] })]);
         }
     }
 
@@ -430,7 +430,7 @@ public static class IndexModels
     /// <summary><see cref="Active" /> and a key that is SQL written by hand, which names no column through a placeholder.</summary>
     public sealed class ByHandWrittenSql : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ =>
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgresUnchecked(
             [new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.Raw("""upper("Note")""")))]) { Name = "ix_by_hand" }]);
     }
 
@@ -441,7 +441,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Ignore(x => x.RoleId);
-            grants.DeclarePostgres(_ =>
+            grants.DeclarePostgresUnchecked(
                 [new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.Raw("""upper("Note")""")))]) { Name = "ix_by_hand" }]);
         }
     }
@@ -455,7 +455,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Property(x => x.Note).HasColumnName("memo");
-            grants.DeclarePostgres(_ => [ByHand("""upper("Note")""")]);
+            grants.DeclarePostgresUnchecked([ByHand("""upper("Note")""")]);
         }
     }
 
@@ -466,7 +466,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Property(x => x.Note).HasColumnName("memo");
-            grants.DeclarePostgres(_ => [ByHand("upper(memo)")]);
+            grants.DeclarePostgresUnchecked([ByHand("upper(memo)")]);
         }
     }
 
@@ -474,14 +474,14 @@ public static class IndexModels
     public sealed class ByHandWrittenSqlOnARenamedTable : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<RoleGrant>().ToTable("grants").DeclarePostgres(_ => [ByHand("""upper("Note")""")]);
+            => modelBuilder.Entity<RoleGrant>().ToTable("grants").DeclarePostgresUnchecked([ByHand("""upper("Note")""")]);
     }
 
     /// <summary><see cref="ByHandWrittenSql" /> on a table EF Core moves to another schema.</summary>
     public sealed class ByHandWrittenSqlInASchema : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants").DeclarePostgres(_ => [ByHand("""upper("Note")""")]);
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants").DeclarePostgresUnchecked([ByHand("""upper("Note")""")]);
     }
 
     /// <summary><see cref="ByHandWrittenSql" />, and EF Core renames a column the SQL does not read.</summary>
@@ -491,7 +491,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.Property(x => x.RoleId).HasColumnName("role");
-            grants.DeclarePostgres(_ => [ByHand("""upper("Note")""")]);
+            grants.DeclarePostgresUnchecked([ByHand("""upper("Note")""")]);
         }
     }
 
@@ -515,7 +515,7 @@ public static class IndexModels
         {
             var grants = Grants(modelBuilder);
             grants.HasIndex(x => x.RoleId).HasDatabaseName(ActiveName);
-            grants.DeclarePostgres(_ => [Active with { Name = "ux_renamed" }]);
+            grants.DeclarePostgres(_ => [Active.Map(d => d with { Name = "ux_renamed" })]);
         }
     }
 
@@ -603,7 +603,7 @@ public static class IndexModels
     /// <summary>One index of each access method, each with every option its method has.</summary>
     public sealed class EveryMethod : ITestModel
     {
-        public static readonly PgIndex[] Declared =
+        public static readonly IPgDeclaration<Document>[] Declared =
         [
             Docs.Hash(x => x.Title, fillFactor: 80, name: "ix_doc_title_hash"),
             Docs.Gin(x => x.Payload, GinOpClass.JsonbPathOps, fastUpdate: false, pendingListLimit: 128, name: "ix_doc_payload"),
@@ -636,7 +636,7 @@ public static class IndexModels
     public sealed class EveryMethodConcurrently : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Documents(modelBuilder).DeclarePostgres(_ => EveryMethod.Declared.Select(index => index with { Concurrently = true }));
+            => Documents(modelBuilder).DeclarePostgresUnchecked(EveryMethod.Declared.Select(index => (PgIndex)index.Declaration with { Concurrently = true }));
     }
 
     /// <summary>The range alone under GiST: its type has an operator class without any extension.</summary>

@@ -977,7 +977,8 @@ Roslyn.
   identifier over the limit when the name is explicit); at `migrations add`, `EnsureCreated()` and
   the pending-changes check for what needs the model (paths, store types, default names, name
   collisions, provider-wide rules such as one clustered index per table).
-- **Shape.** A closed `SchemaDiagnostic` union with one case per finding and a stable id
+- **Shape.** (Superseded by #317: an open base type with `Id`, `Message` and `Details`, so that a
+  later kind breaks no consumer's switch.) A closed `SchemaDiagnostic` union with one case per finding and a stable id
   (`SK1001` name collision, …), each carrying a `DeclarationRef`: the entity type, the owner, and the
   explicit name or, for a default-named declaration, its resolved name and its first key. The
   prototype has `NameCollision`; its message is

@@ -145,7 +145,7 @@ public sealed class UnboundDeclarationTests
     private sealed class ALambdaAndItsSqlByHand : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>()
-            .DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.GranteeId).Overlaps(x => x.Period)) with { Where = new Predicate(SqlTemplate.FromPlaceholders("{RevokedOn} IS NULL")) }])
+            .DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.GranteeId).Overlaps(x => x.Period)).Map(d => d with { Where = new Predicate(SqlTemplate.FromPlaceholders("{RevokedOn} IS NULL")) })])
             .DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), where: x => x.RevokedOn == null)]);
     }
 

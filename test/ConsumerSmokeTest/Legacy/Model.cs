@@ -87,7 +87,7 @@ public sealed class LegacyContext(DbContextOptions<LegacyContext> options) : DbC
                 [pg.Exclusion(pg.Equal(x => x.Code.ToLower()).Overlaps(x => x.Term.Span), deferral: Deferral.InitiallyImmediate)]);
         });
 
-        modelBuilder.Entity<Slot>().DeclarePostgres(_ =>
+        modelBuilder.Entity<Slot>().DeclarePostgresUnchecked(
             [new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps))]);
     }
 }
