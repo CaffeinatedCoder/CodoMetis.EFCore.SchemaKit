@@ -749,6 +749,12 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **The negated Value of a `bool?` stored as something else keeps its null rows** (#340): it is
+  the comparison with true under EF Core's null test, `({Archived} <> '1' OR {Archived} IS NULL)`,
+  and a negation over `&&` or `||` that holds one is pushed down to it (`ComparesNullable`).
+  Compared with what false is stored as, the condition was NULL for such a row. A flag that
+  cannot be null is compared with false as before
+  (`The_negated_value_of_a_nullable_flag_keeps_the_null_rows`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.

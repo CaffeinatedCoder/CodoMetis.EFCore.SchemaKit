@@ -434,8 +434,14 @@ internal static class LambdaTranslator
             // compared with what true is stored as, or false for a negation.
             // Without a value to compare with there is no condition: "Active" = and nothing behind
             // it was stored, and scaffolded, for a boolean member of a value object (#271).
+            // Negated, a flag whose column can be null is no comparison with what false is stored
+            // as: that is NULL for a null row, which C# and EF Core's query keep. EF Core takes the
+            // Value of a bool? as the comparison with true and negates that with its null test,
+            // and so does this (#340). A flag that cannot be null keeps the comparison with false.
             case MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag:
-                return $"{{{flag}}} = {root.Facts.Literal(flag, !negated) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
+                return negated && FlagCanBeNull(member, flag, root)
+                    ? $"({{{flag}}} <> {root.Facts.Literal(flag, true) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))} OR {{{flag}}} IS NULL)"
+                    : $"{{{flag}}} = {root.Facts.Literal(flag, !negated) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
 
             case MemberExpression member when member.Type == typeof(bool) && DependsOnParameter(member, root):
                 return root.Spelling.Condition(Visit(member, root), negated);
@@ -652,6 +658,9 @@ internal static class LambdaTranslator
             => ComparesNullable(not.Operand, root),
         BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } logical
             => ComparesNullable(logical.Left, root) || ComparesNullable(logical.Right, root),
+        // The Value of a bool? stored as something else is its comparison with true (#340).
+        MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag
+            => FlagCanBeNull(member, flag, root),
         BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual } equality
             when IsNullValue(equality.Left, root) || IsNullValue(equality.Right, root)
             => false,
@@ -672,6 +681,11 @@ internal static class LambdaTranslator
     // exactly when x is, so its test is its nullable inputs' tests ORed (ANDed for IS NOT NULL). A
     // coalesce is null when all its inputs are, a concatenation never (its operands are coalesced),
     // HasValue never.
+    // The model's word where there is one, and the C# type's otherwise: x.Archived.Value reads a bool?.
+    private static bool FlagCanBeNull(MemberExpression member, string flag, Scope root)
+        => root.Facts.CanBeNull(flag)
+           ?? (member is { Member.Name: nameof(Nullable<bool>.Value), Expression: { } target } && Nullable.GetUnderlyingType(target.Type) is not null);
+
     private static string? NullCheck(System.Linq.Expressions.Expression node, Scope root, bool isNull)
     {
         node = Unconverted(node);
