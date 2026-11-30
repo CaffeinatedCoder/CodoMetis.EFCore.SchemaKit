@@ -77,6 +77,19 @@ internal sealed record PgCatalogAnswer(PgCatalogIndex? Index, string? Constraint
 /// conversion. <c>PgCatalogProbeLiveTests</c> holds it against what <c>pg_get_indexdef</c>
 /// writes for every type the package knows.
 /// </para>
+/// <para>
+/// Every table, function and type of the statements is named with <c>pg_catalog</c> (issue
+/// 292). Without it PostgreSQL looks in the session's temporary schema first, for a relation
+/// and for a type: a temporary table named <c>pg_constraint</c> was read in the catalog's
+/// place, and one named <c>text</c> was what a cast to <c>text</c> went to. A function is
+/// found by the search path, where a schema can stand ahead of the catalog's. A name inside
+/// a <c>regtype</c> or <c>regproc</c> literal is looked up the same way and carries the
+/// schema too. <c>unnest</c> over several arrays is syntax of the unqualified name alone, so
+/// it is written as the <c>ROWS FROM</c> it stands for. Left to the search path are the
+/// operators, <c>=</c> and <c>||</c> among them: a session that has its own ahead of the
+/// catalog's has them for every statement it sends. <c>PgCatalogStatementTests</c> reads
+/// the statements for a name without its schema.
+/// </para>
 /// </remarks>
 internal static class PgCatalog
 {
@@ -98,85 +111,85 @@ internal static class PgCatalog
     /// caller's and goes on.
     /// </remarks>
     internal static string WithoutJit(string statement)
-        => "SELECT set_config('schemakit.jit', current_setting('jit'), true), set_config('jit', 'off', true); "
+        => "SELECT pg_catalog.set_config('schemakit.jit', pg_catalog.current_setting('jit'), true), pg_catalog.set_config('jit', 'off', true); "
            + statement
-           + "; SELECT set_config('jit', current_setting('schemakit.jit'), true)";
+           + "; SELECT pg_catalog.set_config('jit', pg_catalog.current_setting('schemakit.jit'), true)";
 
     internal const string Query =
         """
         SELECT c.oid IS NOT NULL,
-               (SELECT n2.nspname || '.' || t2.relname FROM pg_class t2 JOIN pg_namespace n2 ON n2.oid = t2.relnamespace WHERE t2.oid = i.indrelid),
+               (SELECT n2.nspname || '.' || t2.relname FROM pg_catalog.pg_class t2 JOIN pg_catalog.pg_namespace n2 ON n2.oid = t2.relnamespace WHERE t2.oid = i.indrelid),
                i.indrelid = t.oid,
-               am.amname::text, i.indisunique, i.indnullsnotdistinct, i.indisvalid, i.indnkeyatts::int,
-               ARRAY(SELECT coalesce(a.attname::text, '')
-                     FROM generate_series(1, i.indnatts) k
-                     LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
+               am.amname::pg_catalog.text, i.indisunique, i.indnullsnotdistinct, i.indisvalid, i.indnkeyatts::pg_catalog.int4,
+               ARRAY(SELECT coalesce(a.attname::pg_catalog.text, '')
+                     FROM pg_catalog.generate_series(1, i.indnatts) k
+                     LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
                      ORDER BY k),
-               ARRAY(SELECT pg_get_indexdef(i.indexrelid, k, false) FROM generate_series(1, i.indnatts) k ORDER BY k),
-               ARRAY(SELECT i.indoption[k - 1]::int FROM generate_series(1, i.indnkeyatts) k ORDER BY k),
-               ARRAY(SELECT o.opcname::text FROM generate_series(1, i.indnkeyatts) k JOIN pg_opclass o ON o.oid = i.indclass[k - 1] ORDER BY k),
+               ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid, k, false) FROM pg_catalog.generate_series(1, i.indnatts) k ORDER BY k),
+               ARRAY(SELECT i.indoption[k - 1]::pg_catalog.int4 FROM pg_catalog.generate_series(1, i.indnkeyatts) k ORDER BY k),
+               ARRAY(SELECT o.opcname::pg_catalog.text FROM pg_catalog.generate_series(1, i.indnkeyatts) k JOIN pg_catalog.pg_opclass o ON o.oid = i.indclass[k - 1] ORDER BY k),
                ARRAY(SELECT (SELECT i.indclass[k - 1] = CASE
-                                 WHEN count(*) FILTER (WHERE d.exact) = 1 THEN (array_agg(d.oid) FILTER (WHERE d.exact))[1]
-                                 WHEN count(*) FILTER (WHERE d.exact) = 0 AND count(*) FILTER (WHERE d.preferred) = 1 THEN (array_agg(d.oid) FILTER (WHERE d.preferred))[1]
-                                 WHEN count(*) FILTER (WHERE d.exact) = 0 AND count(*) FILTER (WHERE d.preferred) = 0 AND count(*) FILTER (WHERE d.compatible) = 1 THEN (array_agg(d.oid) FILTER (WHERE d.compatible))[1]
+                                 WHEN pg_catalog.count(*) FILTER (WHERE d.exact) = 1 THEN (pg_catalog.array_agg(d.oid) FILTER (WHERE d.exact))[1]
+                                 WHEN pg_catalog.count(*) FILTER (WHERE d.exact) = 0 AND pg_catalog.count(*) FILTER (WHERE d.preferred) = 1 THEN (pg_catalog.array_agg(d.oid) FILTER (WHERE d.preferred))[1]
+                                 WHEN pg_catalog.count(*) FILTER (WHERE d.exact) = 0 AND pg_catalog.count(*) FILTER (WHERE d.preferred) = 0 AND pg_catalog.count(*) FILTER (WHERE d.compatible) = 1 THEN (pg_catalog.array_agg(d.oid) FILTER (WHERE d.compatible))[1]
                              END
                              FROM (SELECT o.oid, o.opcintype = b.oid AS exact,
                                           o.opcintype <> b.oid AND w.coercible AND p.typispreferred AND p.typcategory = b.typcategory AS preferred,
                                           o.opcintype <> b.oid AND w.coercible AND NOT (p.typispreferred AND p.typcategory = b.typcategory) AS compatible
-                                   FROM pg_opclass o
-                                   JOIN pg_type p ON p.oid = o.opcintype
+                                   FROM pg_catalog.pg_opclass o
+                                   JOIN pg_catalog.pg_type p ON p.oid = o.opcintype
                                    CROSS JOIN LATERAL (SELECT
-                                       o.opcintype IN ('"any"'::regtype, 'anyelement'::regtype, 'anycompatible'::regtype)
-                                       OR (o.opcintype IN ('anyarray'::regtype, 'anycompatiblearray'::regtype) AND b.typelem <> 0 AND b.typsubscript = 'array_subscript_handler'::regproc)
-                                       OR (o.opcintype IN ('anynonarray'::regtype, 'anycompatiblenonarray'::regtype) AND NOT (b.typelem <> 0 AND b.typsubscript = 'array_subscript_handler'::regproc))
-                                       OR (o.opcintype = 'anyenum'::regtype AND b.typtype = 'e')
-                                       OR (o.opcintype IN ('anyrange'::regtype, 'anycompatiblerange'::regtype) AND b.typtype = 'r')
-                                       OR (o.opcintype IN ('anymultirange'::regtype, 'anycompatiblemultirange'::regtype) AND b.typtype = 'm')
-                                       OR (o.opcintype = 'record'::regtype AND b.typtype = 'c')
-                                       OR EXISTS (SELECT 1 FROM pg_cast s WHERE s.castsource = b.oid AND s.casttarget = o.opcintype AND s.castmethod = 'b' AND s.castcontext = 'i') AS coercible) w
+                                       o.opcintype IN ('pg_catalog."any"'::pg_catalog.regtype, 'pg_catalog.anyelement'::pg_catalog.regtype, 'pg_catalog.anycompatible'::pg_catalog.regtype)
+                                       OR (o.opcintype IN ('pg_catalog.anyarray'::pg_catalog.regtype, 'pg_catalog.anycompatiblearray'::pg_catalog.regtype) AND b.typelem <> 0 AND b.typsubscript = 'pg_catalog.array_subscript_handler'::pg_catalog.regproc)
+                                       OR (o.opcintype IN ('pg_catalog.anynonarray'::pg_catalog.regtype, 'pg_catalog.anycompatiblenonarray'::pg_catalog.regtype) AND NOT (b.typelem <> 0 AND b.typsubscript = 'pg_catalog.array_subscript_handler'::pg_catalog.regproc))
+                                       OR (o.opcintype = 'pg_catalog.anyenum'::pg_catalog.regtype AND b.typtype = 'e')
+                                       OR (o.opcintype IN ('pg_catalog.anyrange'::pg_catalog.regtype, 'pg_catalog.anycompatiblerange'::pg_catalog.regtype) AND b.typtype = 'r')
+                                       OR (o.opcintype IN ('pg_catalog.anymultirange'::pg_catalog.regtype, 'pg_catalog.anycompatiblemultirange'::pg_catalog.regtype) AND b.typtype = 'm')
+                                       OR (o.opcintype = 'pg_catalog.record'::pg_catalog.regtype AND b.typtype = 'c')
+                                       OR EXISTS (SELECT 1 FROM pg_catalog.pg_cast s WHERE s.castsource = b.oid AND s.casttarget = o.opcintype AND s.castmethod = 'b' AND s.castcontext = 'i') AS coercible) w
                                    WHERE o.opcmethod = c.relam AND o.opcdefault) d)
-                     FROM generate_series(1, i.indnkeyatts) k
-                     LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
+                     FROM pg_catalog.generate_series(1, i.indnkeyatts) k
+                     LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
                      LEFT JOIN LATERAL (WITH RECURSIVE base(oid, depth) AS (
                                             SELECT a.atttypid, 0
                                             UNION ALL
-                                            SELECT y.typbasetype, base.depth + 1 FROM base JOIN pg_type y ON y.oid = base.oid WHERE y.typtype = 'd')
-                                        SELECT y.* FROM base JOIN pg_type y ON y.oid = base.oid ORDER BY base.depth DESC LIMIT 1) b ON a.attnum IS NOT NULL
+                                            SELECT y.typbasetype, base.depth + 1 FROM base JOIN pg_catalog.pg_type y ON y.oid = base.oid WHERE y.typtype = 'd')
+                                        SELECT y.* FROM base JOIN pg_catalog.pg_type y ON y.oid = base.oid ORDER BY base.depth DESC LIMIT 1) b ON a.attnum IS NOT NULL
                      ORDER BY k),
-               ARRAY(SELECT coalesce(l.collname::text, '') FROM generate_series(1, i.indnkeyatts) k LEFT JOIN pg_collation l ON l.oid = i.indcollation[k - 1] ORDER BY k),
+               ARRAY(SELECT coalesce(l.collname::pg_catalog.text, '') FROM pg_catalog.generate_series(1, i.indnkeyatts) k LEFT JOIN pg_catalog.pg_collation l ON l.oid = i.indcollation[k - 1] ORDER BY k),
                ARRAY(SELECT i.indcollation[k - 1] = a.attcollation
-                     FROM generate_series(1, i.indnkeyatts) k
-                     LEFT JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
+                     FROM pg_catalog.generate_series(1, i.indnkeyatts) k
+                     LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k - 1] AND a.attnum <> 0
                      ORDER BY k),
-               pg_get_expr(i.indpred, i.indrelid),
+               pg_catalog.pg_get_expr(i.indpred, i.indrelid),
                coalesce(c.reloptions, '{}'),
-               own.contype::text, coalesce(own.condeferrable, false), coalesce(own.condeferred, false),
-               ARRAY(SELECT o.oprname::text FROM unnest(own.conexclop) WITH ORDINALITY e(op, ord) JOIN pg_operator o ON o.oid = e.op ORDER BY e.ord)
-        FROM unnest(@schemas, @tables, @names) WITH ORDINALITY AS q(schema, tbl, name, ord)
-        LEFT JOIN pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
-             AND CASE WHEN q.schema IS NULL THEN pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_namespace n WHERE n.nspname = q.schema) END
-        LEFT JOIN pg_constraint named ON @constraints AND named.conrelid = t.oid AND named.conname = q.name
-        LEFT JOIN pg_class c ON c.relkind IN ('i', 'I')
+               own.contype::pg_catalog.text, coalesce(own.condeferrable, false), coalesce(own.condeferred, false),
+               ARRAY(SELECT o.oprname::pg_catalog.text FROM pg_catalog.unnest(own.conexclop) WITH ORDINALITY e(op, ord) JOIN pg_catalog.pg_operator o ON o.oid = e.op ORDER BY e.ord)
+        FROM ROWS FROM (pg_catalog.unnest(@schemas), pg_catalog.unnest(@tables), pg_catalog.unnest(@names)) WITH ORDINALITY AS q(schema, tbl, name, ord)
+        LEFT JOIN pg_catalog.pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
+             AND CASE WHEN q.schema IS NULL THEN pg_catalog.pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_catalog.pg_namespace n WHERE n.nspname = q.schema) END
+        LEFT JOIN pg_catalog.pg_constraint named ON @constraints AND named.conrelid = t.oid AND named.conname = q.name
+        LEFT JOIN pg_catalog.pg_class c ON c.relkind IN ('i', 'I')
              AND CASE WHEN @constraints THEN c.oid = named.conindid ELSE c.relname = q.name AND c.relnamespace = t.relnamespace END
-        LEFT JOIN pg_index i ON i.indexrelid = c.oid
-        LEFT JOIN pg_am am ON am.oid = c.relam
-        LEFT JOIN pg_constraint own
+        LEFT JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid
+        LEFT JOIN pg_catalog.pg_am am ON am.oid = c.relam
+        LEFT JOIN pg_catalog.pg_constraint own
              ON CASE WHEN @constraints THEN own.oid = named.oid ELSE own.conindid = c.oid AND own.conrelid = i.indrelid AND own.contype IN ('p', 'u', 'x') END
         ORDER BY q.ord
         """;
 
-    private const string ShadowQuery =
+    internal const string ShadowQuery =
         """
-        SELECT (SELECT format('CREATE TEMPORARY TABLE %I (%s) ON COMMIT DROP', t.relname,
-                           string_agg(format('%I %s%s', a.attname, format_type(a.atttypid, a.atttypmod),
-                               CASE WHEN a.attcollation <> 0 AND a.attcollation <> y.typcollation THEN ' COLLATE ' || a.attcollation::regcollation ELSE '' END),
+        SELECT (SELECT pg_catalog.format('CREATE TEMPORARY TABLE %I (%s) ON COMMIT DROP', t.relname,
+                           pg_catalog.string_agg(pg_catalog.format('%I %s%s', a.attname, pg_catalog.format_type(a.atttypid, a.atttypmod),
+                               CASE WHEN a.attcollation <> 0 AND a.attcollation <> y.typcollation THEN ' COLLATE ' || a.attcollation::pg_catalog.regcollation ELSE '' END),
                                ', ' ORDER BY a.attnum))
-                FROM pg_attribute a
-                JOIN pg_type y ON y.oid = a.atttypid
+                FROM pg_catalog.pg_attribute a
+                JOIN pg_catalog.pg_type y ON y.oid = a.atttypid
                 WHERE a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped)
-        FROM unnest(@schemas, @tables) WITH ORDINALITY AS q(schema, tbl, ord)
-        LEFT JOIN pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
-             AND CASE WHEN q.schema IS NULL THEN pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_namespace n WHERE n.nspname = q.schema) END
+        FROM ROWS FROM (pg_catalog.unnest(@schemas), pg_catalog.unnest(@tables)) WITH ORDINALITY AS q(schema, tbl, ord)
+        LEFT JOIN pg_catalog.pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
+             AND CASE WHEN q.schema IS NULL THEN pg_catalog.pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_catalog.pg_namespace n WHERE n.nspname = q.schema) END
         ORDER BY q.ord
         """;
 

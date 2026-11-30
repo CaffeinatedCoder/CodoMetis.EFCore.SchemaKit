@@ -76,6 +76,12 @@ internal static class PgStrings
                _                               => "The statement is the one a migration would run for the object, on a table with the same columns.",
            };
 
+    public static string StorageParameterNotRead(string parameters)
+        => $"Everything else the catalog states agrees, and what PostgreSQL made of the storage parameter {parameters} was not compared: " +
+           "the catalog keeps a parameter's text as it was written, the server reads it by rules of its own (it rounds a fraction, " +
+           "for one), and this text is none that is read here as the server reads it. Written as a plain number, or as on or off, " +
+           "it is compared.";
+
     public static string TheIndex(string name) => $"The index '{name}'";
 
     public static string TheConstraint(string name) => $"The exclusion constraint '{name}'";

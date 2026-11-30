@@ -57,6 +57,9 @@ internal static class PgShadow
     /// <summary>The schema a session's temporary tables are in, as a statement names it.</summary>
     private const string Schema = "pg_temp";
 
+    /// <summary>The name of the session's temporary schema. Each name with its schema, as the reader's are (issue 292).</summary>
+    internal const string TemporarySchemaQuery = "SELECT nspname::pg_catalog.text FROM pg_catalog.pg_namespace WHERE oid = pg_catalog.pg_my_temp_schema()";
+
     /// <summary>In place of a SQLSTATE, where the server refused nothing and nothing was made.</summary>
     private const string NothingMade = "no object";
 
@@ -147,7 +150,7 @@ internal static class PgShadow
     // The schema's real name, pg_temp_3: the reader looks a table up by the name of its schema.
     private static async Task<string> TemporarySchemaAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand("SELECT nspname::text FROM pg_namespace WHERE oid = pg_my_temp_schema()", connection, transaction);
+        await using var command = new NpgsqlCommand(TemporarySchemaQuery, connection, transaction);
         return (string)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
     }
 }
