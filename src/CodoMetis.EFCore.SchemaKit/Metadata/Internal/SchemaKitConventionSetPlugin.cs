@@ -24,7 +24,7 @@ internal sealed class SchemaKitConventionSetPlugin(IServiceProvider services) : 
         conventionSet.ModelFinalizingConventions.Add(new SchemaKitBindingConvention(services));
 
         // First among those that run on the finalized model, before anything is made from it.
-        conventionSet.ModelFinalizedConventions.Insert(0, new SchemaKitBindingCheckConvention());
+        conventionSet.ModelFinalizedConventions.Insert(0, new SchemaKitBindingCheckConvention(services));
         return conventionSet;
     }
 }

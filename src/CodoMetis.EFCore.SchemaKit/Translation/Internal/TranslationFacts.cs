@@ -55,6 +55,17 @@ internal abstract class TranslationFacts
     /// <summary>Whether the column of a boolean property is a boolean, so that it can stand as a condition by itself.</summary>
     public abstract bool IsBooleanColumn(string path);
 
+    /// <summary>
+    /// How the column of a property path is written where the compiler widened it to another
+    /// integer type: the store type of that type, and its literals, where the two store types
+    /// differ. Null where they do not, for a property with a converter, and where the lambda is
+    /// written.
+    /// </summary>
+    public virtual Widening? Widened(string path, Type to) => null;
+
+    /// <summary>A column cast to the store type of the type the compiler widened it to, and how a value of that type is written.</summary>
+    internal sealed record Widening(string StoreType, Func<object, string> Literal);
+
     private sealed class Types : TranslationFacts
     {
         public override bool OfTheModel => false;
@@ -72,7 +83,8 @@ internal abstract class TranslationFacts
 /// Where a property's mapping comes from while the model is being finalized, when no property
 /// holds one yet (spike F, question 1); null for a finalized model, whose properties do.
 /// </param>
-internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalTypeMappingSource? mappings) : TranslationFacts
+/// <param name="types">Where the mapping of a CLR type comes from, for a column the compiler widened to it.</param>
+internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalTypeMappingSource? mappings, IRelationalTypeMappingSource? types = null) : TranslationFacts
 {
     public override bool OfTheModel => true;
 
@@ -215,6 +227,34 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return Mapping(property)?.Converter is not { } converter
                || (stored is not null && (Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType) == typeof(bool));
     }
+
+    // The compiler widens the narrower side of a comparison of two integer types: x.Int == 5L is
+    // Convert(x.Int, Int64) == 5L. EF Core's query writes the conversion as a cast where the two
+    // types have different store types, "Int"::bigint = 5, and PostgreSQL does not look through
+    // it when it proves a query's predicate from a partial index's: "Int" = 5 served no query
+    // written with the same lambda (#125). The value is written by the wider type's mapping, as
+    // the query writes it: 5.0 for a numeric(20,0).
+    public override Widening? Widened(string path, Type to)
+    {
+        var (property, stored) = Scalar(path);
+        var source = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+        if (stored is not null || source == target || !Integers.Contains(source) || !Integers.Contains(target)
+            || Mapping(property) is not RelationalTypeMapping column || !Plain(column)
+            || (types ?? mappings)?.FindMapping(target) is not { } wider || !Plain(wider)
+            || string.Equals(wider.StoreType, column.StoreType, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return new Widening(wider.StoreType, value => wider.GenerateSqlLiteral(Convert.ChangeType(value, target, CultureInfo.InvariantCulture)));
+
+        // Npgsql stores an unsigned integer and an sbyte through a converter that keeps the value.
+        static bool Plain(CoreTypeMapping mapping) => mapping.Converter is not { } converter || StoresTheValue(converter.ConvertToProviderExpression);
+    }
+
+    private static readonly IReadOnlySet<Type> Integers = new HashSet<Type>
+    {
+        typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+    };
 
     /// <summary>Refuses a path that names no property of the entity type, by the resolver's own walk.</summary>
     public void Require(string path) => PropertyPaths.Walk(entityType, path, Mapping);

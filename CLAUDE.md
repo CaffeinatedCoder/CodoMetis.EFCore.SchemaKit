@@ -766,9 +766,17 @@ what is still missing: `[SchemaFunction]`).
   refused, the ones the compiler adds unasked included (`x.Count > 2.5` converts an `int` to a
   `double`): `(int)x.Amount == 2` was stored as `{Amount} = 2`. One pass over the whole lambda
   asks, ahead of the dispatch, because the dispatch takes a conversion off in eight places. A
-  conversion of a captured value is C#'s to do, and its result is written. Nothing renders a cast
-  yet (#112, #114): a row added to the table is a claim about every provider, and a widening EF
-  Core writes as a cast is waived in the sweep until then (#125).
+  conversion of a captured value is C#'s to do, and its result is written. A row added to the
+  table is a claim about every provider.
+- **A widening of a compared column is written as EF Core's query writes it** (#125): where the
+  column's store type and the wider type's differ, `CAST({Count} AS bigint) = 5`, which
+  PostgreSQL parses to the tree of `"Count"::bigint = 5`, and the value by the wider type's
+  mapping (`5.0` for `numeric(20,0)`). Without the cast a partial index served no query written
+  with the same lambda. `ModelFacts.Widened` asks the store types, for integer types alone and a
+  column whose converter keeps every value; `WidenedTo` leaves out C#'s promotion of a narrow
+  integer to `int`, as EF Core's `TryRemoveImplicitConvert` does. Where the two store types are
+  one (SQLite's `INTEGER`, `byte` and `short` on PostgreSQL) nothing is cast. The sweep's 432
+  rows agree with no waiver (`WidenedComparisonTests` asks the planner for one).
 - **On the enum's side of a comparison with a value, only a conversion that keeps the enum's
   value is left out** (#287, `KeepsEnum`): to the enum's own number, from there one of
   `SilentConversions`, and to and from `Nullable<T>`. The pass did not visit that side at all,
