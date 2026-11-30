@@ -56,6 +56,13 @@ internal abstract class TranslationFacts
     public abstract bool IsBooleanColumn(string path);
 
     /// <summary>
+    /// Whether the column of a property path holds the property's value as it is, so that a value
+    /// the spelling writes beside it means what it says: no converter, one that keeps every value,
+    /// or the member a converter stores. True where the lambda is written.
+    /// </summary>
+    public virtual bool StoresAsIs(string path) => true;
+
+    /// <summary>
     /// How the column of a property path is written where the compiler widened it to another
     /// integer type: the store type of that type, and its literals, where the two store types
     /// differ. Null where they do not, for a property with a converter, and where the lambda is
@@ -216,6 +223,12 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
 
         return body is System.Linq.Expressions.ParameterExpression parameter && conversion.Parameters is [var only] && ReferenceEquals(parameter, only);
+    }
+
+    public override bool StoresAsIs(string path)
+    {
+        var (property, stored) = Scalar(path);
+        return stored is not null || Mapping(property)?.Converter is not { } converter || StoresTheValue(converter.ConvertToProviderExpression);
     }
 
     // A boolean member that is the column is the boolean the column holds. Asked as the property,

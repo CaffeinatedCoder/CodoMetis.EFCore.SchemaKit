@@ -41,6 +41,9 @@ public sealed class Ticket
     // Two numbers, stored as text in one model.
     public int Low { get; set; }
     public int High { get; set; }
+
+    // A number that can be null, stored as ten times itself in one model.
+    public int? Tens { get; set; }
 }
 
 /// <summary>
@@ -226,6 +229,65 @@ public sealed class ModelFactsBindingTests
             ticket.Property(x => x.Low).HasConversion<long>();
             ticket.Property(x => x.High).HasConversion(v => (long)v, v => (int)v);
         }
+    }
+
+    // Each condition writes a value beside a property, not compared with the property itself.
+    private static readonly (string Name, Expression<Func<Ticket, bool>> Condition, string Property, string Plain)[] BesideAProperty =
+    [
+        ("coalesced",      x => (x.Tens ?? 5) == 7,               "Tens", "coalesce({Tens}, 5) = 7"),
+        ("coalesced_text", x => (x.Note ?? "z") == "q",           "Note", "coalesce({Note}, 'z') = 'q'"),
+        ("lowered",        x => x.Tag.ToLower() == "q",           "Tag",  "lower({Tag}) = 'q'"),
+        ("joined",         x => x.Tag + "!" == "q",               "Tag",  "(coalesce({Tag}, '') || '!') = 'q'"),
+    ];
+
+    // One model for each row: a model is built once for its context type.
+    private sealed class BesideConverted0 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 0); }
+    private sealed class BesideConverted1 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 1); }
+    private sealed class BesideConverted2 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 2); }
+    private sealed class BesideConverted3 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 3); }
+
+    private static void BesideConverted(ModelBuilder modelBuilder, int at)
+    {
+        {
+            var row = BesideAProperty[at];
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: row.Condition, name: row.Name)]);
+            Configured(ticket);
+            ticket.Property(x => x.Tens).HasConversion(v => v * 10, v => v / 10);
+            ticket.Property(x => x.Note).HasConversion(v => "p:" + v, v => v.Substring(2));
+            ticket.Property(x => x.Tag).HasConversion(v => "p:" + v, v => v.Substring(2));
+        }
+    }
+
+    private sealed class ValuesBesidePlainProperties : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [.. BesideAProperty.Select(row => pg.Exclusion(pg.Overlaps(x => x.During), where: row.Condition, name: row.Name))]));
+    }
+
+    /// <summary>
+    /// A value is written as the column stores it only where it is compared with the property
+    /// itself (#338). Beside a property stored through a converter, in a <c>??</c> fallback, as a
+    /// method's argument, or compared with a call, it was written as it is in C#: over a number
+    /// stored as ten times itself, <c>(x.Tens ?? 5) == 7</c> was <c>coalesce("Tens", 5) = 7</c>, true of
+    /// no row the lambda keeps. Each is refused when the model is built, with the property named;
+    /// over properties without a converter the same conditions are bound as before.
+    /// </summary>
+    [TestMethod]
+    public void A_value_beside_a_property_stored_through_a_converter_is_refused()
+    {
+        DbContext[] models = [Contexts.Of<BesideConverted0>(), Contexts.Of<BesideConverted1>(), Contexts.Of<BesideConverted2>(), Contexts.Of<BesideConverted3>()];
+        Assert.HasCount(BesideAProperty.Length, models);
+        for (var row = 0; row < BesideAProperty.Length; row++)
+        {
+            using var context = models[row];
+            var refused = Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model, BesideAProperty[row].Name);
+            StringAssert.Contains(refused.Message, $"writes a value beside '{BesideAProperty[row].Property}', which is stored through a value converter", BesideAProperty[row].Name);
+        }
+
+        using var plain = Contexts.Of<ValuesBesidePlainProperties>();
+        var ticket = plain.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+        foreach (var (name, _, _, bound) in BesideAProperty)
+            Assert.AreEqual(bound, ticket.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString(), name);
     }
 
     /// <summary>
