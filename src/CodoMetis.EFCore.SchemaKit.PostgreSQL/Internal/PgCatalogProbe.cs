@@ -11,9 +11,11 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <para>
 /// It compares what the catalog states in columns of its own: whether the object is there, on
 /// which table, its access method, uniqueness, each key that is a column with its order, its
-/// operator class and its collation, the included columns, the storage parameters, whether a
-/// condition is there at all, a constraint's operators and when it is checked, and whether the
-/// index is valid.
+/// operator class and its collation (each the one the search path finds under its name), the
+/// parameters of a class, which no declaration states, the included columns, the storage
+/// parameters, whether a condition is there at all, a constraint's operators, when it is
+/// checked and whether the triggers it is checked through are enabled, and whether the index is
+/// valid.
 /// </para>
 /// <para>
 /// An expression and a condition are text in the catalog, written by the server in its own
@@ -267,6 +269,14 @@ internal static class PgCatalogProbe
         if (deferrable != found.IsDeferrable || deferred != found.IsDeferred)
             differences.Add(new CatalogDifference("deferral", Deferral(deferrable, deferred), Deferral(found.IsDeferrable, found.IsDeferred)));
 
+        // A deferrable constraint is checked through triggers of its own. One a restore with
+        // --disable-triggers or ALTER TABLE … DISABLE TRIGGER ALL left disabled checks nothing,
+        // while every column above says what it said (issue 293). A trigger that fires on a
+        // replica alone does not fire in a session as it is. Always and on the origin are both
+        // what a new database has.
+        if (found.Triggers?.FirstOrDefault(state => state is not ("O" or "A")) is { } off)
+            differences.Add(new CatalogDifference("trigger", "enabled", off == "R" ? "enabled on a replica only" : "disabled"));
+
         return Finding(differences, notCompared, found);
 
         static string Deferral(bool deferrable, bool deferred) => (deferrable, deferred) switch
@@ -309,6 +319,16 @@ internal static class PgCatalogProbe
 
         if (!same)
             differences.Add(new CatalogDifference("keys", List(keys.Select(Written)), List(found.Keys.Select(Written))));
+
+        // A declaration states no parameter of an operator class, so one that is there was set by
+        // hand: gist_trgm_ops (siglen = 64) is another index than the one a new database gets
+        // (issue 293). The catalog keeps them on the index's own columns, apart from its classes.
+        if (found.Keys.Any(key => key.OpClassOptions is not null))
+            differences.Add(new CatalogDifference(
+                "operator class parameters",
+                "none",
+                List(found.Keys.Select((key, at) => (key, at)).Where(item => item.key.OpClassOptions is not null)
+                    .Select(item => found.Keys.Count == 1 ? item.key.OpClassOptions! : $"key {item.at + 1}: {item.key.OpClassOptions}"))));
 
         // Whether there is a condition is a column of the catalog; what it says is text.
         if (where.IsEmpty != found.Condition is null)
