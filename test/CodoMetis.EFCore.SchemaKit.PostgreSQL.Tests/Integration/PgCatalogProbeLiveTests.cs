@@ -337,7 +337,17 @@ public sealed class PgCatalogProbeLiveTests
         var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, VerifiedModels.Excluded).Finding, Named(report, VerifiedModels.Excluded).ToString());
         Assert.AreEqual($"trigger: enabled / {found}", string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
 
-        database.Execute("ALTER TABLE role_grants ENABLE ALWAYS TRIGGER ALL");
+        // ALWAYS is taken for a trigger by its name alone, not for ALL.
+        database.Execute(
+            """
+            DO $$
+            DECLARE t text;
+            BEGIN
+                FOR t IN SELECT tgname FROM pg_trigger WHERE tgconstraint = (SELECT oid FROM pg_constraint WHERE conname = 'ex_verify') LOOP
+                    EXECUTE format('ALTER TABLE role_grants ENABLE ALWAYS TRIGGER %I', t);
+                END LOOP;
+            END $$
+            """);
         Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean, "a trigger that always fires checks what one on the origin does");
     }
 
