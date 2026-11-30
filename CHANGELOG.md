@@ -8,6 +8,10 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.5] — unreleased
 
+### Breaking
+
+- `SchemaDiagnostic` is an open base type, no longer a closed union, so that a kind of finding added after 11.0.0 breaks no switch of yours. Every kind has `Id` (`SK1001` for a name collision, also `SchemaDiagnostic.NameCollision.DiagnosticId`), `Message` and `Details`, its values by name, which a reader with no case for the kind can log. A switch expression over the kinds now needs a case for the ones it does not know, `_ => diagnostic.Message`, or the compiler warns (CS8509) ([#317](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/317)).
+
 ### Changed
 
 - In the contract, a descriptor whose scope and name disagree on the schema is refused where `Resolve` answers it, with the contributor named. An object of `SchemaScope.Schema("billing")` named `saw` without the schema was one line `'saw'` in `VerifySchemaKitAsync()`'s report beside the `saw` of another schema, and a dependency on `billing.saw` did not find it. The name carries the scope's schema for an object of a schema, none or its table's for an object of a table, and none for an object of the database, as `ISchemaDescriptor.Name` said already. Every contributor that ships agrees ([#312](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/312)).
