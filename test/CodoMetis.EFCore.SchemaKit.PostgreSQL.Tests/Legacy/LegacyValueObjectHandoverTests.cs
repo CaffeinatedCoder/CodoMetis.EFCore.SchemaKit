@@ -201,7 +201,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             {
                 StringAssert.StartsWith(refusal, Refused);
                 StringAssert.Contains(refusal, "x.Email where the member stands by itself");
-                StringAssert.Contains(refusal, "x.Email compared with a value of the property's own type");
+                StringAssert.Contains(refusal, "x.Email compared by == or != with a value of the property's own type");
                 StringAssert.Contains(refusal, """Sql.Raw<T>("… {Email} …")""");
             }
 

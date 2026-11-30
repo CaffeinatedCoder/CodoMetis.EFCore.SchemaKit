@@ -42,7 +42,8 @@ internal static class PgCatalogProbe
     /// <param name="Decided">The finding, where the columns decide it: missing, different, or present with nothing left to compare.</param>
     /// <param name="Found">The object as the catalog states it, where its text is still to compare.</param>
     /// <param name="Text">What is still to compare, in words: <c>its condition</c>.</param>
-    private sealed record Compared(CatalogFinding? Decided, PgCatalogIndex? Found, IReadOnlyList<string> Text);
+    /// <param name="NotRead">Why the object is not known to be the declared one although nothing differs, or null.</param>
+    private sealed record Compared(CatalogFinding? Decided, PgCatalogIndex? Found, IReadOnlyList<string> Text, string? NotRead = null);
 
     private static Task<IReadOnlyList<CatalogFinding>> ProbeAsync<TDescriptor>(
         IReadOnlyList<TDescriptor> declared,
@@ -74,7 +75,7 @@ internal static class PgCatalogProbe
         // everything else. The server is asked what the declared one is, unless the caller
         // forbade the write that takes.
         List<int> open = [.. Enumerable.Range(0, declared.Count).Where(at => findings[at] is null)];
-        if (open.Count == 0) return findings!;
+        if (open.Count == 0) return Known();
 
         if (!mayWrite)
         {
@@ -96,7 +97,12 @@ internal static class PgCatalogProbe
                 : new CatalogFinding.Unverifiable(PgStrings.ShadowRefused(Parts(compared[at].Text), shadow.Step, shadow.SqlState ?? "", shadow.Refusal ?? ""));
         }
 
-        return findings!;
+        return Known();
+
+        // Present is said only of what was compared in full. An object that differs in nothing
+        // and has a part nothing here could read is not known to be the declared one.
+        CatalogFinding[] Known()
+            => [.. findings.Select((finding, at) => finding is CatalogFinding.Present && compared[at].NotRead is { } reason ? new CatalogFinding.Unverifiable(reason) : finding!)];
 
         static string Parts(IReadOnlyList<string> text) => string.Join(" and ", text.Distinct());
     }
@@ -211,12 +217,20 @@ internal static class PgCatalogProbe
         if (!include.SequenceEqual(found.Included, StringComparer.Ordinal))
             differences.Add(new CatalogDifference("included columns", List(include), List(found.Included)));
 
-        var parameters = declared.Parameters.ToDictionary(parameter => parameter.Name.Name, parameter => Meaning(parameter.Name.Name, parameter.Value.ToString()), StringComparer.Ordinal);
-        var options = found.Options.Select(Option).ToDictionary(option => option.Name, option => Meaning(option.Name, option.Value), StringComparer.Ordinal);
-        if (parameters.Count != options.Count || parameters.Any(parameter => !options.TryGetValue(parameter.Key, out var value) || value != parameter.Value))
+        // A parameter is compared by what the server reads its text as, which is not always
+        // what the text looks like: fillfactor=070 is 56 (issue 295). A text the server took
+        // and nothing here reads is no difference and no agreement.
+        var parameters = declared.Parameters.ToDictionary(parameter => parameter.Name.Name, parameter => parameter.Value.ToString(), StringComparer.Ordinal);
+        var options = found.Options.Select(Option).ToDictionary(option => option.Name, option => option.Value, StringComparer.Ordinal);
+        var differ = parameters.Count != options.Count
+                     || parameters.Any(parameter => !options.TryGetValue(parameter.Key, out var held)
+                                                    || (PgStorageParameters.Read(parameter.Key, held) is { } read && read != PgStorageParameters.Read(parameter.Key, parameter.Value)));
+        if (differ)
             differences.Add(new CatalogDifference("storage parameters", Parameters(parameters), Parameters(options)));
 
-        return Finding(differences, notCompared, found);
+        List<string> notRead = [.. options.Where(option => PgStorageParameters.Read(option.Key, option.Value) is null).Select(option => $"{option.Key}={option.Value}").Order(StringComparer.Ordinal)];
+
+        return Finding(differences, notCompared, found, notRead.Count > 0 ? PgStrings.StorageParameterNotRead(List(notRead)) : null);
 
         static string Unique(bool unique) => unique ? "unique" : "not unique";
         static string Nulls(bool notDistinct) => notDistinct ? "not distinct" : "distinct";
@@ -247,7 +261,7 @@ internal static class PgCatalogProbe
         if (found.Included.Count > 0)
             differences.Add(new CatalogDifference("included columns", "none", List(found.Included)));
         if (found.Options.Count > 0)
-            differences.Add(new CatalogDifference("storage parameters", "none", Parameters(found.Options.Select(Option).ToDictionary(option => option.Name, option => Meaning(option.Name, option.Value), StringComparer.Ordinal))));
+            differences.Add(new CatalogDifference("storage parameters", "none", Parameters(found.Options.Select(Option).ToDictionary(option => option.Name, option => option.Value, StringComparer.Ordinal))));
 
         var (deferrable, deferred) = (declared.Deferral.IsDeferrable, declared.Deferral.IsInitiallyDeferred);
         if (deferrable != found.IsDeferrable || deferred != found.IsDeferred)
@@ -309,10 +323,10 @@ internal static class PgCatalogProbe
 
     // A difference in a column of the catalog decides, whatever the text says: no shadow is
     // made for an object that is known to be another one.
-    private static Compared Finding(List<CatalogDifference> differences, List<string> notCompared, PgCatalogIndex found)
+    private static Compared Finding(List<CatalogDifference> differences, List<string> notCompared, PgCatalogIndex found, string? notRead = null)
         => differences.Count > 0 ? new Compared(new CatalogFinding.Different([.. differences]), null, [])
-            : notCompared.Count > 0 ? new Compared(null, found, notCompared)
-            : new Compared(new CatalogFinding.Present(), null, []);
+            : notCompared.Count > 0 ? new Compared(null, found, notCompared, notRead)
+            : new Compared(new CatalogFinding.Present(), null, [], notRead);
 
     /// <summary>The name of the column a fragment is, as the catalog has it: without delimiters.</summary>
     private static string ColumnOf(SqlFragment column)
@@ -345,34 +359,12 @@ internal static class PgCatalogProbe
     private static string List(IEnumerable<string> items) => string.Join(", ", items) is { Length: > 0 } list ? list : "none";
 
     private static string Parameters(Dictionary<string, string> parameters)
-        => List(parameters.OrderBy(parameter => parameter.Key, StringComparer.Ordinal).Select(parameter => $"{parameter.Key}={parameter.Value}"));
+        => List(parameters.OrderBy(parameter => parameter.Key, StringComparer.Ordinal).Select(parameter => PgStorageParameters.Shown(parameter.Key, parameter.Value)));
 
     private static (string Name, string Value) Option(string option)
     {
         var equals = option.IndexOf('=');
         return equals < 0 ? (option, "") : (option[..equals], option[(equals + 1)..]);
-    }
-
-    // The parameters PostgreSQL reads as a boolean, which the catalog keeps as they were
-    // written: 5.x wrote deduplicate_items=false where this package writes off.
-    private static readonly HashSet<string> Flags = ["deduplicate_items", "fastupdate", "autosummarize"];
-
-    private static string Meaning(string name, string value)
-    {
-        var text = value.Trim().ToLowerInvariant();
-        if (Flags.Contains(name))
-        {
-            return text switch
-            {
-                "on" or "true" or "yes" or "1"  => "on",
-                "off" or "false" or "no" or "0" => "off",
-                _                               => text,
-            };
-        }
-
-        return long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var number)
-            ? number.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : text;
     }
 
     private static string ConstraintWord(string type) => type switch
