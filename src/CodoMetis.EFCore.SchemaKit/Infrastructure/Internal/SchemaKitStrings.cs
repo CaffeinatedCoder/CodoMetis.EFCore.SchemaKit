@@ -415,6 +415,10 @@ internal static class SchemaKitStrings
     public static string ResolveReturnedNull(Type contributor)
         => $"'{contributor.FullName}'.Resolve returned null. A declaration resolves to a descriptor, or Resolve throws.";
 
+    public static string DescriptorNeedsItself(Type contributor, QualifiedName name)
+        => $"'{contributor.FullName}'.Resolve answered '{name}' with a dependency on itself. Such an object cannot be created on a database " +
+           "that does not hold it yet. A contributor whose objects may need themselves, as a recursive function does, overrides MayNeedItself.";
+
     public static string ClaimsReturnedNull(Type contributor)
         => $"'{contributor.FullName}'.Claims returned null. Answer the names the object occupies, or an empty list for none.";
 
