@@ -208,15 +208,18 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         // first, then what tables are made of is created. Within each, an object that needs
         // another is dropped before it and created after it, whatever the placement and the
         // model's order say (#115).
-        foreach (var drop in DeclaredObjects.DependentsFirst([.. AttachedToTables(drops).OrderByDescending(d => d.Contributor.Placement.Rank).ThenByDescending(drops.IndexOf)]))
+        var (dropsAttached, dropsMadeBefore) = PlanOrder.Drops(drops);
+        var (createsBefore, createsAfter) = PlanOrder.Creates(creates, created: targetOrder);
+
+        foreach (var drop in dropsAttached)
             drop.Contributor.Drop(drop.Before, For(before, drop, drop.Before));
-        foreach (var create in DeclaredObjects.DependenciesFirst([.. MadeBeforeTables(creates)], created: targetOrder))
+        foreach (var create in createsBefore)
             create.Contributor.Create(create.Descriptor, For(before, create, create.Descriptor));
 
         // After them: changes in place, then creates by placement, then what tables were made of.
-        foreach (var create in DeclaredObjects.DependenciesFirst([.. AttachedToTables(creates).OrderBy(c => c.Contributor.Placement.Rank).ThenBy(creates.IndexOf)], created: targetOrder))
+        foreach (var create in createsAfter)
             create.Contributor.Create(create.Descriptor, For(after, create, create.Descriptor));
-        foreach (var drop in DeclaredObjects.DependentsFirst([.. MadeBeforeTables(drops).Reverse()]))
+        foreach (var drop in dropsMadeBefore)
             drop.Contributor.Drop(drop.Descriptor, For(after, drop, drop.Descriptor));
 
         return new SchemaOperationPlan(before.Operations, [.. inPlace.Operations, .. after.Operations]);
@@ -235,16 +238,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     private static string Named(DeclaredObject resolved) => DeclaredObjects.Named(resolved);
 
-    // What an object is attached to is what it says it reads, here as wherever the planner asks
-    // what an operation does to an object.
-    private static IEnumerable<TableRef> TablesOf(ISchemaDescriptor descriptor) => descriptor.Dependencies
-        .Select(dependency => dependency switch
-        {
-            Dependency.Column column    => column.Table,
-            Dependency.WholeTable whole => whole.Ref,
-            _                           => null,
-        })
-        .OfType<TableRef>();
+    private static IEnumerable<TableRef> TablesOf(ISchemaDescriptor descriptor) => BaseChanges.TablesOf(descriptor);
 
     private void RefuseCreatesAheadOfTheirSchema(IEnumerable<DeclaredObject> creates, IReadOnlyList<MigrationOperation> inner, IRelationalModel? target)
     {

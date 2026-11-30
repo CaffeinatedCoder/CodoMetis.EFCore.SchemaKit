@@ -305,13 +305,23 @@ internal sealed class BaseChanges : ISchemaRenames
         Dependency.Extension        => false,
     });
 
-    private bool IsOn(ISchemaDescriptor descriptor, TableRef table)
-        => descriptor.Scope is SchemaScope.Table scope && Forward(scope.Ref).Equals(table)
-           || descriptor.Dependencies.Any(dependency => dependency switch
-           {
-               Dependency.Column read      => Forward(read.Table).Equals(table),
-               Dependency.WholeTable whole => Forward(whole.Ref).Equals(table),
-               Dependency.SchemaObject     => false,
-               Dependency.Extension        => false,
-           });
+    private bool IsOn(ISchemaDescriptor descriptor, TableRef table) => TablesOf(descriptor).Any(on => Forward(on).Equals(table));
+
+    /// <summary>
+    /// The tables an object is on: the table it is scoped to, and every table it reads. One answer
+    /// for what an operation touches, for the refusal of an operation the provider does not write
+    /// (#105) and for the refusal of a create on a table SQLite rebuilds (#145). The planner read
+    /// the dependencies alone there, so an object of a table that reads no column of it, a trigger
+    /// that calls a function and nothing else, escaped both refusals (#341).
+    /// </summary>
+    public static IEnumerable<TableRef> TablesOf(ISchemaDescriptor descriptor)
+        => (descriptor.Scope is SchemaScope.Table scope ? [scope.Ref] : Enumerable.Empty<TableRef>())
+            .Concat(descriptor.Dependencies.Select(dependency => dependency switch
+            {
+                Dependency.Column read      => read.Table,
+                Dependency.WholeTable whole => whole.Ref,
+                Dependency.SchemaObject     => null,
+                Dependency.Extension        => null,
+            }).OfType<TableRef>())
+            .Distinct();
 }
