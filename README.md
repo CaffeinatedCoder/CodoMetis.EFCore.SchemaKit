@@ -10,7 +10,7 @@ A declaration reaches the database through every path EF Core turns a model into
 `migrations add`, `EnsureCreated()`, `GenerateCreateScript()` and the pending-changes check.
 The successor of `EFCore.ComplexIndexes` 5.x, with a new API.
 
-> **`11.0.0-preview.4` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
+> **`11.0.0-preview.5` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
 > constraints and indexes, and checks whether a database has them. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
 > your model snapshot, is not final either: a later preview may ask you to scaffold your migrations
 > again. Scaffolding again does not change a database you already built, so try a preview on a
