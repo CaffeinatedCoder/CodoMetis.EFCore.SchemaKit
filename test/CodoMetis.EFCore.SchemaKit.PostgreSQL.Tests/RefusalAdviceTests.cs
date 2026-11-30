@@ -93,7 +93,7 @@ public sealed class RefusalAdviceTests
 
     private interface IWritten
     {
-        static abstract PgIndex Index(PgSchema<Badge> pg);
+        static abstract IPgDeclaration<Badge> Index(PgSchema<Badge> pg);
     }
 
     private sealed class Model<TConverters, TWritten> : ITestModel
@@ -109,29 +109,29 @@ public sealed class RefusalAdviceTests
     }
 
     // Through the member of Tier.
-    private sealed class TierIs : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier.Value == BadgeLevel.Gold, name: "ix"); }
-    private sealed class TierIsNot : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier.Value != BadgeLevel.Gold, name: "ix"); }
-    private sealed class TierAbove : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier.Value > BadgeLevel.Bronze, name: "ix"); }
-    private sealed class TierAlone : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Tier.Value, name: "ix"); }
+    private sealed class TierIs : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier.Value == BadgeLevel.Gold, name: "ix"); }
+    private sealed class TierIsNot : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier.Value != BadgeLevel.Gold, name: "ix"); }
+    private sealed class TierAbove : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier.Value > BadgeLevel.Bronze, name: "ix"); }
+    private sealed class TierAlone : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Tier.Value, name: "ix"); }
 
     // The same on the property, and as SQL with the property's path.
-    private sealed class TierIsOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier == new BadgeTier(BadgeLevel.Gold), name: "ix"); }
-    private sealed class TierIsNotOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier != new BadgeTier(BadgeLevel.Gold), name: "ix"); }
-    private sealed class TierAboveOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier > new BadgeTier(BadgeLevel.Bronze), name: "ix"); }
-    private sealed class TierAboveAsSql : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Tier} > 0"), name: "ix"); }
-    private sealed class TierAloneOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Tier, name: "ix"); }
+    private sealed class TierIsOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier == new BadgeTier(BadgeLevel.Gold), name: "ix"); }
+    private sealed class TierIsNotOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier != new BadgeTier(BadgeLevel.Gold), name: "ix"); }
+    private sealed class TierAboveOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Tier > new BadgeTier(BadgeLevel.Bronze), name: "ix"); }
+    private sealed class TierAboveAsSql : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Tier} > 0"), name: "ix"); }
+    private sealed class TierAloneOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Tier, name: "ix"); }
 
     // Through the member of Score.
-    private sealed class ScoreIs : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score.Value == 2.5m, name: "ix"); }
-    private sealed class ScoreIsNot : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score.Value != 2.5m, name: "ix"); }
-    private sealed class ScoreAbove : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score.Value > 2.5m, name: "ix"); }
-    private sealed class ScoreAlone : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Score.Value, name: "ix"); }
+    private sealed class ScoreIs : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score.Value == 2.5m, name: "ix"); }
+    private sealed class ScoreIsNot : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score.Value != 2.5m, name: "ix"); }
+    private sealed class ScoreAbove : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score.Value > 2.5m, name: "ix"); }
+    private sealed class ScoreAlone : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Score.Value, name: "ix"); }
 
-    private sealed class ScoreIsOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score == new BadgeScore(2.5m), name: "ix"); }
-    private sealed class ScoreIsNotOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score != new BadgeScore(2.5m), name: "ix"); }
-    private sealed class ScoreAboveOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score > new BadgeScore(2.5m), name: "ix"); }
-    private sealed class ScoreAboveAsSql : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Score} > 2"), name: "ix"); }
-    private sealed class ScoreAloneOnTheProperty : IWritten { public static PgIndex Index(PgSchema<Badge> pg) => pg.BTree(x => x.Score, name: "ix"); }
+    private sealed class ScoreIsOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score == new BadgeScore(2.5m), name: "ix"); }
+    private sealed class ScoreIsNotOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score != new BadgeScore(2.5m), name: "ix"); }
+    private sealed class ScoreAboveOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score > new BadgeScore(2.5m), name: "ix"); }
+    private sealed class ScoreAboveAsSql : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Score} > 2"), name: "ix"); }
+    private sealed class ScoreAloneOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Score, name: "ix"); }
 
     // ── binding ──
 

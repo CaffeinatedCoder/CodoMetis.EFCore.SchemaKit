@@ -85,7 +85,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         }
 
         /// <summary>Each index of the fixture, in the order 5.x's model declares them.</summary>
-        public static PgIndex[] OfAccounts(PgSchema<Account> pg) =>
+        public static IPgDeclaration<Account>[] OfAccounts(PgSchema<Account> pg) =>
         [
             // On a property.
             pg.BTree(x => x.Contact.City),
@@ -155,7 +155,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             {
                 Tables(modelBuilder).DeclarePostgres(pg =>
                 [
-                    .. OfAccounts(pg).Where(index => index.Name != "ux_account_email_active" && !(index.Name is null && index is PgIndex.BTree { Keys: [{ Target: KeyTarget.Template template }] } && template.Sql.ToString().Contains("Raw(", StringComparison.Ordinal))),
+                    .. OfAccounts(pg).Where(made => made.Declaration is var index && ((PgIndex)index).Name != "ux_account_email_active" && !(((PgIndex)index).Name is null && index is PgIndex.BTree { Keys: [{ Target: KeyTarget.Template template }] } && template.Sql.ToString().Contains("Raw(", StringComparison.Ordinal))),
                     pg.Unique(x => x.Email, where: x => x.DeletedOn == null, name: "ux_account_email_active"),
                     pg.BTree(x => x.Email.ToLower()),
                 ]);

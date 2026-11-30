@@ -27,7 +27,7 @@ public sealed class NativeIndexHandoverTests
         public static void Build(ModelBuilder modelBuilder)
         {
             var account = MovedIndexes.Tables(modelBuilder);
-            account.DeclarePostgres(pg => [.. MovedIndexes.OfAccounts(pg).Where(index => !Moved.Contains(index.Name ?? Default(index)))]);
+            account.DeclarePostgres(pg => [.. MovedIndexes.OfAccounts(pg).Where(made => made.Declaration is PgIndex index && !Moved.Contains(index.Name ?? Default(index)))]);
             account.HasIndex(x => x.Email, "ux_account_email_active").IsUnique().HasFilter("\"DeletedOn\" IS NULL");
             account.HasIndex(x => x.Email, "ix_account_email_all");
             account.HasIndex(x => new { x.GranteeId, x.Kind }).IsUnique();

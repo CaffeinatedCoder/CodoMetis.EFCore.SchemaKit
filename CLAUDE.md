@@ -1134,6 +1134,34 @@ what is still missing).
   `PgDeclarationShapeProbeTests` holds P6, P8 and P9's foreign case for both records, and
   `PostgresProbeTests` in `SchemaKit.ApiProbes` P9's missing arm, since this project's Roslyn
   (5.9) does not see a switch over a closed record's cases as whole (#348).
+- **A key is typed by its method and by its entity type** (`PgKeys.cs`, #316). `pg.Key` makes
+  a `PgKey<TEntity, TValue>`, which is a key of each method through the contravariant
+  interfaces `IBTreeKey<TEntity>` and its five siblings; `Desc()`, `NullsFirst()` and
+  `NullsLast()` make it a `BTreeKey<TEntity>`, and `Ops(…)` the typed key of the class's
+  method. A factory method takes a `ValueList<IBTreeKey<TEntity>>`, so a key made for another
+  entity type does not compile there. The records (`BTreeKey`, …) implement none of the
+  interfaces: they are what is stored. `Collate` is an extension on `PgKey<TEntity, string>`
+  and `PgKey<TEntity, char>`. `PgIndexProbeTests` compiles the design's nine P1 probes and
+  `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles, and
+  eight more for the options one method has and another lacks.
+- **What the factory hands out carries its entity type until `DeclarePostgres` takes it**
+  (#316). Every method of `PgSchema<TEntity>` that makes a declaration returns a
+  `PgDeclaration<TEntity, TDeclaration>`: the record in `Declaration`, `Map` for a changed
+  copy, and `AndWhere` over the entity type or with a `Predicate`. `DeclarePostgres` takes
+  `IPgDeclaration<TEntity>`, contravariant, so a declaration over a base type or an interface
+  goes onto a derived or implementing type and one of another entity type does not compile.
+  A record goes in by `DeclarePostgresUnchecked`, on the non-generic builder, which is also
+  the route of a convention's loop over entity types; there is no unchecked route on the
+  factory. Neither route moves what is stored (`TypedDeclarationTests`), and
+  `TypedDeclarationProbeTests` compiles each refusal beside its twin. `ExclusionDraft<TEntity>`
+  and `ExclusionElements<TEntity>` kept their shapes, which the ValueRanges satellite extends.
+- **A member an entity type implements explicitly is refused through an interface** (#316).
+  A path is resolved by its name, so a declaration over `IArchivable` read the entity type's
+  public property of the member's name, another column, or none. `DeclarePostgres` asks
+  `Type.GetInterfaceMap` for the column paths of a declaration made over an interface, and the
+  kernel's binding asks the same of every member a lambda reads through an interface parameter
+  (`Translation/Internal/InterfaceMembers.cs`), so a `PgSchema.Where` over an interface is held
+  on either route. A base class needs no check.
 - **A storage parameter's bounds are the server's,** checked in `init`, and each is held against
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and

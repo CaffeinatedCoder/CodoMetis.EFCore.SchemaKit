@@ -106,7 +106,7 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void Every_declared_member_has_its_row()
         => CollectionAssert.AreEquivalent(
-            JsonModels.EveryMember.Declared.Select(index => index.Name).ToList(),
+            JsonModels.EveryMember.Declared.Select(index => ((PgIndex)index.Declaration).Name).ToList(),
             Members().Select(row => (string)row[0]).ToList());
 
     /// <summary>A model against its own snapshot is no migration, either way.</summary>

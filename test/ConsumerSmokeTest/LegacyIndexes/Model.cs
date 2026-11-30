@@ -77,7 +77,7 @@ public sealed class IndexesContext(DbContextOptions<IndexesContext> options) : D
         modelBuilder.Entity<Vehicle>().DeclarePostgres(pg => [pg.Unique(x => x.Plate, name: "ux_vehicle_plate"), pg.BTree(x => x.OwnerId)]);
     }
 
-    private static PgIndex[] OfAccounts(PgSchema<Account> pg) =>
+    private static IPgDeclaration<Account>[] OfAccounts(PgSchema<Account> pg) =>
     [
         // On a property.
         pg.BTree(x => x.Contact.City),

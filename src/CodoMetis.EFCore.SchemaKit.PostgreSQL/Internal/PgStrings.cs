@@ -26,6 +26,14 @@ internal static class PgStrings
         => $"include: takes properties, and '{lambda}' is more than one: an index carries columns, not expressions. "
            + "An expression can be a key.";
 
+    public static string NoCondition(string declaration)
+        => $"A {declaration} has no condition that AndWhere could add to. AndWhere is for an index and an exclusion constraint.";
+
+    public static string ReadThroughAnotherMember(string member, string entityType, string declaration)
+        => $"{declaration} reads {member}, which {entityType} implements otherwise than as its own public property of that name: "
+           + $"the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, "
+           + "with PgSchema<" + entityType + "> or inside its DeclarePostgres.";
+
     public const string CollationNeedsAName = "A collation needs its name, such as 'C' or 'en-US-x-icu'.";
 
     public const string OperatorClassNeedsAName = "An operator class needs its name, such as 'jsonb_path_ops'.";

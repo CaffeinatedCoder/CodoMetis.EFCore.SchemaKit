@@ -44,7 +44,7 @@ public sealed class ConsumerCompileTests
         {
             private static readonly PgSchema<Grant> Pg = PgSchema.For<Grant>();
 
-            public static readonly PgExclusion NoOverlap = Pg.Exclusion(
+            public static readonly PgDeclaration<Grant, PgExclusion.Gist> NoOverlap = Pg.Exclusion(
                 Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period),
                 deferral: Deferral.InitiallyDeferred,
                 name: "ex_grant");
@@ -153,7 +153,7 @@ public sealed class ConsumerCompileTests
     private const string CallsDeclare = """
         public static class Contributor
         {
-            public static void Apply(ModelBuilder modelBuilder) => modelBuilder.Entity<Grant>().Metadata.Declare([Grants.NoOverlap]);
+            public static void Apply(ModelBuilder modelBuilder) => modelBuilder.Entity<Grant>().Metadata.Declare([Grants.NoOverlap.Declaration]);
         }
         """;
 

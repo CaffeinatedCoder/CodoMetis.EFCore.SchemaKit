@@ -44,12 +44,12 @@ public sealed class PgDeclarationShapeProbeTests
         "CS0030")]
     // P8: a declaration is a value, changed by `with` into another one, never in place.
     [DataRow("P8.no-mutation.index",
-        "var index = PgSchema.For<Grant>().BTree(x => x.Name); var named = index with { Name = \"ix_grants_name\" };",
-        "var index = PgSchema.For<Grant>().BTree(x => x.Name); index.Name = \"ix_grants_name\";",
+        "var index = PgSchema.For<Grant>().BTree(x => x.Name).Declaration; var named = index with { Name = \"ix_grants_name\" };",
+        "var index = PgSchema.For<Grant>().BTree(x => x.Name).Declaration; index.Name = \"ix_grants_name\";",
         "CS8852")]
     [DataRow("P8.no-mutation.exclusion",
-        "var constraint = PgSchema.For<Grant>().Exclusion(PgSchema.For<Grant>().Overlaps(x => x.Period)); var named = constraint with { Name = \"ex_grants\" };",
-        "var constraint = PgSchema.For<Grant>().Exclusion(PgSchema.For<Grant>().Overlaps(x => x.Period)); constraint.Name = \"ex_grants\";",
+        "var constraint = PgSchema.For<Grant>().Exclusion(PgSchema.For<Grant>().Overlaps(x => x.Period)).Declaration; var named = constraint with { Name = \"ex_grants\" };",
+        "var constraint = PgSchema.For<Grant>().Exclusion(PgSchema.For<Grant>().Overlaps(x => x.Period)).Declaration; constraint.Name = \"ex_grants\";",
         "CS8852")]
     public void A_declaration_written_otherwise_than_its_shape_allows_does_not_compile(string probe, string allowed, string forbidden, string diagnostic)
         => Assert_(probe, InAMethod(allowed), InAMethod(forbidden), diagnostic);
