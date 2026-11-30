@@ -29,7 +29,8 @@ internal abstract class TranslationFacts
 
     /// <summary>
     /// A value as the column of a property path stores it, as a literal; null for a value the
-    /// property's type cannot hold, which the translator then writes by its own rule.
+    /// property's type cannot hold, and for a float the column holds as it is, which the
+    /// translator then writes by its own rule, the spelling's.
     /// </summary>
     /// <exception cref="NotSupportedException">The property has no mapping that writes a literal.</exception>
     public abstract string? Literal(string path, object value);
@@ -81,10 +82,21 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return property.IsNullable || through.Any(complex => complex.IsNullable);
     }
 
+    // A float the column holds as it is, without a converter, is the spelling's to write: a
+    // mapping writes it with its shortest digits, 0.1f as 0.1, which PostgreSQL reads as numeric
+    // and compares with a real as double precision, where the column holds 0.100000001490116.
+    // x.Ratio == 0.1f was true of no row that holds 0.1f (#127). EF Core's own query writes the
+    // same 0.1, and selects no such row either.
     public override string? Literal(string path, object value)
     {
         var property = Find(path).Property;
-        return Held(value, property.ClrType) is { } held ? Written(property, path, mapping => mapping.GenerateSqlLiteral(held)) : null;
+        if (Held(value, property.ClrType) is not { } held)
+            return null;
+
+        if (held is float single && float.IsFinite(single) && Mapping(property)?.Converter is null)
+            return null;
+
+        return Written(property, path, mapping => mapping.GenerateSqlLiteral(held));
     }
 
     // The converter stores the member and nothing else, under the conversions the compiler or EF
