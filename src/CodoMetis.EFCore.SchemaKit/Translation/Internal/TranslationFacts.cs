@@ -191,7 +191,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
         return stored is not null
             ? IsNumber(stored.Type) && IsNumber(converter.ProviderClrType)
-            : StoresTheValue(converter.ConvertToProviderExpression);
+            : StoresTheValue(converter.ConvertToProviderExpression, exactFloats: true);
 
         static bool IsNumber(Type type)
         {
@@ -205,7 +205,15 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     /// and so the order: those that keep a member (<see cref="PropertyPaths.KeepsTheMember" />),
     /// a float to a double, and an enum to its own number or a wider one.
     /// </summary>
-    internal static bool StoresTheValue(System.Linq.Expressions.LambdaExpression conversion)
+    /// <param name="conversion">The converter's expression to the provider's type.</param>
+    /// <param name="exactFloats">
+    /// Also an integer to a floating-point type whose mantissa holds every value of it: up to
+    /// 16 bits to a <c>float</c>, up to 32 to a <c>double</c>. <c>HasConversion&lt;double&gt;()</c>
+    /// on an <c>int</c> keeps the order, which <c>preview.4</c> took and #315 refused (#333). Asked
+    /// for the order alone: the widening of a compared column (#125) reads the column's own
+    /// store type, and a column stored as a number of another kind is no integer column there.
+    /// </param>
+    internal static bool StoresTheValue(System.Linq.Expressions.LambdaExpression conversion, bool exactFloats = false)
     {
         var body = conversion.Body;
         while (body is System.Linq.Expressions.UnaryExpression { NodeType: System.Linq.Expressions.ExpressionType.Convert or System.Linq.Expressions.ExpressionType.ConvertChecked } converted)
@@ -216,6 +224,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
             var target = Nullable.GetUnderlyingType(to) ?? to;
             if (!(PropertyPaths.KeepsTheMember(from, to)
                   || (source == typeof(float) && target == typeof(double))
+                  || (exactFloats && HeldExactly(source, target))
                   || (source.IsEnum && LambdaTranslator.KeepsEnum(from, to))))
                 return false;
 
@@ -223,6 +232,13 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
 
         return body is System.Linq.Expressions.ParameterExpression parameter && conversion.Parameters is [var only] && ReferenceEquals(parameter, only);
+
+        // A float has 24 bits of mantissa and a double 53: every value of an integer type of
+        // that many bits or fewer is one of theirs, so the conversion keeps values apart and in
+        // their order. A long or a ulong to a double, an int or a uint to a float, does not.
+        static bool HeldExactly(Type source, Type target)
+            => (target == typeof(double) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort) || source == typeof(int) || source == typeof(uint)))
+               || (target == typeof(float) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort)));
     }
 
     // Two properties compared by == are equal in C# where their columns hold one value for them.
