@@ -749,6 +749,11 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **NaN and the infinities are written quoted, as EF Core's query writes them** (#339,
+  `NpgsqlSpelling.Literal`): `'NaN'`, `'Infinity'`, `'-Infinity'`, for a `double` and a `float`.
+  Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
+  has one). A value compared with a property directly was always the mapping's, and quoted
+  (`A_value_that_is_not_finite_is_written_as_EF_Core_writes_it`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
