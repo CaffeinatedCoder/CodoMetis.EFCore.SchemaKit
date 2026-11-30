@@ -300,7 +300,8 @@ internal static class ParitySweep
     // nothing the model maps is refused.
     /// <summary>The model's facts of the sweep's entity: what a lambda is bound from when its model is finalized.</summary>
     private static TranslationFacts Facts(ParityQueryContext context)
-        => new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ParityRow))!, mappings: null);
+        => new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ParityRow))!, mappings: null,
+                          types: context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>());
 
     // A lambda is translated twice (issue 114): where it is written, from its C# types, and when
     // its model is finalized, from the model. What is stored is the second, so that is what is

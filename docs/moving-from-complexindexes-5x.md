@@ -388,6 +388,15 @@ no row that holds `0.1f` meets. The first migration after the move drops such an
 creates it again. A float that its shortest digits hold exactly, such as `5.5f`, is written as
 5.x wrote it ([#127](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/127)).
 
+An integer column compared with a wider integer type is cast as EF Core's query casts it:
+`x.Count == 5L` on an `int` casts `"Count"` to `bigint` before it compares, where 5.x wrote
+`"Count" = 5`. Both
+select the same rows, but PostgreSQL uses a partial index only for a query whose condition it can
+prove from the index's, and it does not look through the cast EF Core's query has. The first
+migration after the move drops such an object and creates it again. Where the two types have one
+store type, as `byte` and `short` on PostgreSQL, nothing changes
+([#125](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/125)).
+
 You can also compare [the member a converter stores](#a-member-of-a-value-object) with a value.
 
 Refused when the model is finalized, since only the model knows:

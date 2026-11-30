@@ -451,6 +451,39 @@ internal static class LambdaTranslator
     // Enum values never reach SQL: how one is stored depends on the property's value conversion,
     // which the translator cannot see, so `Status == Status.Active` would compare against 0 on a
     // text column and fail at apply time. Refuse it here, at the declaration.
+    // A column the compiler widened to an integer type with another store type is cast to it, as
+    // EF Core's query writes it (#125). CAST is the same SQL on every database, and the store type
+    // is the provider's mapping's.
+    private static string WidenedOperand(System.Linq.Expressions.Expression node, Scope root)
+    {
+        var operand = VisitOperand(node, root);
+        return WidenedTo(node) is { } to && PathOf(node, root) is { } path && root.Facts.Widened(path, to) is { } widened
+            ? Cast(operand, widened)
+            : operand;
+    }
+
+    // The type a comparison's operand is widened to, as EF Core's query reads it: the promotion
+    // of a narrow integer to int, which C# adds to every comparison of one, is no conversion
+    // there, and neither is one to the type the operand already is (TryRemoveImplicitConvert).
+    // Null where nothing is left.
+    private static Type? WidenedTo(System.Linq.Expressions.Expression node)
+    {
+        while (Converted(node) is { } operand)
+        {
+            var from = Nullable.GetUnderlyingType(operand.Type) ?? operand.Type;
+            var to = Nullable.GetUnderlyingType(node.Type) ?? node.Type;
+            if (from.IsEnum) from = Enum.GetUnderlyingType(from);
+            if (from != to && !(to == typeof(int) && (from == typeof(byte) || from == typeof(sbyte) || from == typeof(char) || from == typeof(short) || from == typeof(ushort))))
+                return node.Type;
+
+            node = operand;
+        }
+
+        return null;
+    }
+
+    private static string Cast(string operand, TranslationFacts.Widening widened) => $"CAST({operand} AS {widened.StoreType})";
+
     private static string VisitOperand(System.Linq.Expressions.Expression node, Scope root)
     {
         RefuseEnum(node);
@@ -514,10 +547,11 @@ internal static class LambdaTranslator
             if (ordered && !root.Facts.KeepsOrder(path))
                 throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, path));
 
-            var literal = root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
+            var widened = WidenedTo(side) is { } to ? root.Facts.Widened(path, to) : null;
+            var literal = widened is not null ? widened.Literal(value) : root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
             if (literal is not null)
             {
-                var column = "{" + path + "}";
+                var column = widened is not null ? Cast("{" + path + "}", widened) : "{" + path + "}";
                 return ReferenceEquals(side, comparison.Left) ? (column, literal) : (literal, column);
             }
         }
@@ -529,8 +563,8 @@ internal static class LambdaTranslator
                 if (PathOf(operand, root) is { } operandPath && !root.Facts.KeepsOrder(operandPath))
                     throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, operandPath));
 
-        var left  = VisitOperand(comparison.Left, root);
-        var right = VisitOperand(comparison.Right, root);
+        var left  = WidenedOperand(comparison.Left, root);
+        var right = WidenedOperand(comparison.Right, root);
 
         if (IsConvertedChar(comparison.Left) && CharCode(comparison.Right, root) is { } rightChar)
             right = Literal(rightChar, root);

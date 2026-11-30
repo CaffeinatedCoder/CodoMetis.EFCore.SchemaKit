@@ -79,7 +79,7 @@ internal sealed class SchemaKitBindingConvention(IServiceProvider services) : IM
 /// property another conversion leaves a stored condition that no longer says what the lambda
 /// says, and nothing would fail (spike F, question 1).
 /// </remarks>
-internal sealed class SchemaKitBindingCheckConvention : IModelFinalizedConvention
+internal sealed class SchemaKitBindingCheckConvention(IServiceProvider services) : IModelFinalizedConvention
 {
     public IModel ProcessModelFinalized(IModel model)
     {
@@ -89,7 +89,7 @@ internal sealed class SchemaKitBindingCheckConvention : IModelFinalizedConventio
         {
             if (model.FindEntityType(entityTypeName) is not { } entityType) continue;
 
-            var again = DeclarationCodec.Value(declaration, lambda => DeclarationBinder.Bind(lambda, entityType, mappings: null));
+            var again = DeclarationCodec.Value(declaration, lambda => DeclarationBinder.Bind(lambda, entityType, mappings: null, types: services.GetRequiredService<IRelationalTypeMappingSource>()));
             var stored = entityType.FindAnnotation(key)?.Value as string;
             if (again != stored)
                 throw new InvalidOperationException(SchemaKitStrings.ModelChangedAfterBinding(
@@ -107,9 +107,10 @@ internal static class DeclarationBinder
     /// <param name="lambda">The lambda.</param>
     /// <param name="entityType">The entity type the declaration is on; null for what the C# types say alone, which is for a test of the translator.</param>
     /// <param name="mappings">Where a property's mapping comes from while the model is being finalized; null for a finalized model.</param>
-    public static SqlTemplate Bind(UnboundLambda lambda, IReadOnlyEntityType? entityType, IRelationalTypeMappingSource? mappings = null)
+    /// <param name="types">Where the mapping of a CLR type comes from, for a column the compiler widened to it; null where it is <paramref name="mappings" />.</param>
+    public static SqlTemplate Bind(UnboundLambda lambda, IReadOnlyEntityType? entityType, IRelationalTypeMappingSource? mappings = null, IRelationalTypeMappingSource? types = null)
     {
-        var facts = entityType is null ? null : new ModelFacts(entityType, mappings);
+        var facts = entityType is null ? null : new ModelFacts(entityType, mappings, types);
         var translated = lambda.Translate(facts);
 
         // Without a model a value only the model can write is a mark, and a mark is not SQL.
