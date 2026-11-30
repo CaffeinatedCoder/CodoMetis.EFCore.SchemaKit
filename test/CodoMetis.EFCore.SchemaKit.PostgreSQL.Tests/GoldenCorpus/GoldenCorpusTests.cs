@@ -30,7 +30,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.GoldenCorpus;
 public sealed class GoldenCorpusTests
 {
     /// <summary>The epoch a declaration written by this version carries, which is the one it resolves under.</summary>
-    private static int Current => PgSchema.For<RoleGrant>().BTree(x => x.GranteeId).Epoch;
+    private static int Current => PgSchema.For<RoleGrant>().BTree(x => x.GranteeId).Declaration.Epoch;
 
     private static string Folder => Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests", "GoldenCorpus");
 
