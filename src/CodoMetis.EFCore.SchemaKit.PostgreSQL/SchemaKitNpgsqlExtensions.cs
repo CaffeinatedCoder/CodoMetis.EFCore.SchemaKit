@@ -17,11 +17,19 @@ public static class SchemaKitNpgsqlDbContextOptionsBuilderExtensions
     /// constraint.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A model that declares a PostgreSQL object without this call fails where the declaration is
-    /// written, in <c>OnModelCreating</c>. With
-    /// <see cref="DbContextOptionsBuilder.UseInternalServiceProvider" />, add
+    /// written, in <c>OnModelCreating</c>.
+    /// </para>
+    /// <para>
+    /// With <see cref="DbContextOptionsBuilder.UseInternalServiceProvider" />, call it before
+    /// <c>UseNpgsql</c>, <c>options.UseInternalServiceProvider(provider).UseNpgsql(connectionString,
+    /// o => o.UseSchemaKit())</c>, and add
     /// <see cref="SchemaKitNpgsqlServiceCollectionExtensions.AddEntityFrameworkSchemaKitNpgsql" />
-    /// to that provider's collection as well.
+    /// to that provider's collection. Called after it, the context fails when it is constructed,
+    /// with EF Core's message that a call was made to <c>ReplaceService</c>: without a provider
+    /// of yours this call replaces EF Core's migration services in the options.
+    /// </para>
     /// </remarks>
     /// <param name="optionsBuilder">Npgsql's builder, as <c>UseNpgsql</c> hands it to its callback.</param>
     /// <returns>The same builder.</returns>
@@ -54,6 +62,8 @@ public static class SchemaKitNpgsqlServiceCollectionExtensions
     /// <summary>
     /// Adds SchemaKit's services and its PostgreSQL ones to the collection of a provider passed to
     /// <see cref="DbContextOptionsBuilder.UseInternalServiceProvider" />. Only that case needs it.
+    /// Call <c>UseInternalServiceProvider</c> before <c>UseNpgsql(…, o => o.UseSchemaKit())</c> on
+    /// the options.
     /// Call it after <c>AddEntityFrameworkNpgsql()</c>, in place of
     /// <see cref="SchemaKitServiceCollectionExtensions.AddEntityFrameworkSchemaKit" />, which it calls.
     /// A second call, of either, changes nothing.
