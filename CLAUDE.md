@@ -435,7 +435,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too`).
 - **What this does not do:** it orders SchemaKit's own statements among themselves. A place
   among EF Core's operations, such as a create behind the `EnsureSchema` of its schema, is the
-  one ordered list of #115's slice C, at the gate of `rc.1`. An object that stays while what it
+  one ordered list of #115's slice C, at the gate of `rc.1`. Until then a `BeforeTables` create
+  in a schema the same migration ensures is refused by name (#318,
+  `What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates`): it runs ahead of
+  the `EnsureSchema` and failed at apply. A schema left unsaid is compared as the model's
+  default one, and failing that the dialect's. An object that stays while what it
   needs is rebuilt is not looked at either.
 - **A rename in place whose name is held when it runs is a rebuild** (`KeepInPlace`, #99). A
   change in place runs after EF Core's operations: an index EF Core creates under the name a

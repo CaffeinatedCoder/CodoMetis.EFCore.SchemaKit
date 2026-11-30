@@ -459,6 +459,26 @@ public static class PlanModels
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, new TestDomain("integer") { Name = "dom" });
     }
 
+    public sealed class BareInBilling : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>().ToTable("Thing", "billing");
+    }
+
+    public sealed class DomainInBilling : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Thing>().ToTable("Thing", "billing").Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
+    }
+
+    public sealed class DomainInTheDefaultSchemaBilling : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("billing");
+            Declare(modelBuilder, new TestDomain("integer") { Name = "dom" });
+        }
+    }
+
     public sealed class DomainOfAnotherType : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, new TestDomain("bigint") { Name = "dom" });
@@ -1059,6 +1079,31 @@ public sealed class SchemaOperationPlannerTests
 
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<PlanModels.Domain, PlanModels.DomainOfAnotherType>());
         StringAssert.Contains(error.Message, "TestDomainContributor'.Plan answered Rebuild for 'dom', and its placement is BeforeTables");
+    }
+
+    /// <summary>
+    /// What tables are made of is created ahead of every operation of EF Core's, and so ahead of
+    /// the <c>EnsureSchema</c> of a schema the same migration creates: the create failed at apply
+    /// (#318). It is refused with the object and the schema named, also where the schema is the
+    /// model's default one. Where the schema is there already, nothing is ensured and the
+    /// domain is created as before.
+    /// </summary>
+    [TestMethod]
+    public void What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates()
+    {
+        using (var context = Context<PlanModels.DomainInBilling>())
+        {
+            var error = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
+            StringAssert.Contains(error.Message, "creates 'billing.dom' before the tables");
+            StringAssert.Contains(error.Message, "its schema 'billing' with an EnsureSchema that runs after it");
+        }
+
+        using (var context = Context<PlanModels.DomainInTheDefaultSchemaBilling>())
+            StringAssert.Contains(
+                Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))).Message,
+                "its schema 'billing' with an EnsureSchema");
+
+        CollectionAssert.AreEqual(new[] { "CREATE DOMAIN billing.dom AS integer;" }, Diff<PlanModels.BareInBilling, PlanModels.DomainInBilling>());
     }
 
     // ---- what the planner refuses, and what it leaves alone ---------------------------------------------

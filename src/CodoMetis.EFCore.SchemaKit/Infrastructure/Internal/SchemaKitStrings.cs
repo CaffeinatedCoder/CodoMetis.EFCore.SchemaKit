@@ -465,6 +465,11 @@ internal static class SchemaKitStrings
            "declaration would be left out of every migration without an error. Add the package that declares it to " +
            "the context's options.";
 
+    public static string CreateAheadOfItsSchema(string declaration, QualifiedName name, string schema)
+        => $"{declaration} creates '{name}' before the tables, ahead of every operation of EF Core's, and the same migration creates its " +
+           $"schema '{schema}' with an EnsureSchema that runs after it: the migration would fail at apply. Create the schema in a migration " +
+           "of its own first, by adding the tables without this declaration, and declare the object in the next migration.";
+
     public static string RebuildBeforeTables(Type contributor, QualifiedName name)
         => $"'{contributor.FullName}'.Plan answered Rebuild for '{name}', and its placement is BeforeTables: tables are " +
            "made of its objects, so one cannot be dropped and created again around them. Answer InPlace, or change the object under another name.";
