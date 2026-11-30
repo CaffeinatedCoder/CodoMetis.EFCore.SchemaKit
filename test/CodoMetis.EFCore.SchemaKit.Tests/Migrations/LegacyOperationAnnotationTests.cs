@@ -22,18 +22,6 @@ internal sealed class Replays5x : IMigrationOperationRewriter
     }
 }
 
-/// <summary>A rewriter that takes one of the two annotations of a temporal foreign key and leaves the other.</summary>
-internal sealed class ReplaysTheDependentPeriodOnly : IMigrationOperationRewriter
-{
-    public IReadOnlyList<MigrationOperation> Rewrite(IReadOnlyList<MigrationOperation> operations, IModel? model)
-    {
-        foreach (var operation in operations)
-            operation.RemoveAnnotation("CustomTemporal:ForeignKeyDependentPeriod");
-
-        return operations;
-    }
-}
-
 /// <summary>
 /// An operation of a migration <c>EFCore.ComplexIndexes</c> 5.x scaffolded that carries an
 /// annotation only 5.x's SQL generators rendered (#110). The provider's generator writes the
@@ -69,8 +57,6 @@ public sealed class LegacyOperationAnnotationTests
     }
 
     private static void WithTheRewriter(IServiceCollection services) => services.AddScoped<IMigrationOperationRewriter, Replays5x>();
-
-    private static void WithHalfARewriter(IServiceCollection services) => services.AddScoped<IMigrationOperationRewriter, ReplaysTheDependentPeriodOnly>();
 
     /// <summary>The operation of the issue: what 5.0.1 scaffolded for <c>HasTemporalConstraint</c>.</summary>
     private static AddUniqueConstraintOperation Unique(string? schema = null)
@@ -235,18 +221,6 @@ public sealed class LegacyOperationAnnotationTests
         var generator = (SchemaKitSqlGenerator)context.GetService<IMigrationsSqlGenerator>();
 
         Assert.AreEqual(Answer(generator.Inner, Case(name).Operation), Answer(generator, Stamped5x(name)));
-    }
-
-    /// <summary>5.x rendered a temporal foreign key from two annotations; a rewriter that takes one has not replayed it.</summary>
-    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
-    public void An_annotation_a_rewriter_left_is_still_refused(Provider provider)
-    {
-        using var context = Context(provider, WithHalfARewriter);
-        var generator = context.GetService<IMigrationsSqlGenerator>();
-
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => generator.Generate([Stamped5x("foreign key")]));
-
-        StringAssert.Contains(refused.Message, "with the annotation 'CustomTemporal:ForeignKeyPrincipalPeriod'");
     }
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]

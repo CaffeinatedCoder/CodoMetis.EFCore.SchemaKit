@@ -22,6 +22,11 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// does not carry one. The stamp is on the operation in memory only: the migration's file holds
 /// the earlier package's operation, and is not written again.
 /// </para>
+/// <para>
+/// An operation is replaced as a whole, so an annotation of 5.x's list beside the one that
+/// decides, which no rewriter replays, is refused before it is replaced
+/// (<see cref="LegacyFormats.RequireReplayable" />, #288).
+/// </para>
 /// </remarks>
 internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewriter> rewriters) : IMigrationOperationRewriter
 {
@@ -40,6 +45,10 @@ internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewrit
                 rewritten?.Add(operation);
                 continue;
             }
+
+            // Before the operation is replaced: what goes with it is not met by the guard after the
+            // rewriters (#288).
+            LegacyFormats.RequireReplayable(operation, rewriter, ByAnnotation.ContainsKey);
 
             rewritten ??= [.. operations.Take(i)];
             foreach (var replaced in rewriter.Replay(operation))

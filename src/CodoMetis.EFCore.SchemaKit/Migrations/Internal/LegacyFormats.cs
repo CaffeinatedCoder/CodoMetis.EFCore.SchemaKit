@@ -145,7 +145,9 @@ internal static class LegacyFormats
     /// The guard is the same on every provider, and holds an annotation whatever its value and
     /// whatever operation carries it: one in a shape 5.x never wrote is not passed through either.
     /// An annotation leaves the guard when an <see cref="IMigrationOperationRewriter" /> takes it off
-    /// the operation, or replaces the operation (#28). The PostgreSQL package's
+    /// the operation, or replaces the operation (#28). An operation a package's rewriter replaces
+    /// is held to the list before, for what goes with it (<see cref="RequireReplayable" />, #288).
+    /// The PostgreSQL package's
     /// <see cref="LegacyOperationRewriter" /> does that for <c>CustomIndex:IndexParts</c>; on a
     /// context without that package, and for the other four, the guard stands.
     /// </para>
@@ -180,6 +182,30 @@ internal static class LegacyFormats
 
                 throw new InvalidOperationException(SchemaKitStrings.UnreplayedLegacyOperation(Describe(operation), annotation, rendered, advice, Replay));
             }
+        }
+    }
+
+    /// <summary>
+    /// Throws when an operation that <paramref name="rewriter" /> is about to replace carries, beside
+    /// the annotation it is asked for, an annotation of the list that no registered rewriter
+    /// replays (#288). Replaced, the operation would take it along: the guard after the
+    /// rewriters reads the list they hand back, and would never meet it.
+    /// </summary>
+    /// <remarks>
+    /// An annotation that has a rewriter is not refused here, though that rewriter is not asked:
+    /// the first annotation the operation holds decides, and its rewriter is handed the whole
+    /// operation, the second annotation included. Throwing what it does not write is that
+    /// rewriter's part (<see cref="LegacyOperationRewriter" />).
+    /// </remarks>
+    public static void RequireReplayable(MigrationOperation operation, LegacyOperationRewriter rewriter, Func<string, bool> replayed)
+    {
+        foreach (var (annotation, rendered, advice) in OnOperations)
+        {
+            if (operation.FindAnnotation(annotation) is null || replayed(annotation)) continue;
+
+            throw new InvalidOperationException(
+                SchemaKitStrings.UnreplayedLegacyOperation(Describe(operation), annotation, rendered, advice, Replay) + " " +
+                SchemaKitStrings.UnreplayedBesideReplayed(rewriter.GetType(), rewriter.Annotation, annotation));
         }
     }
 
