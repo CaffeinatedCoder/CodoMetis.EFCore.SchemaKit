@@ -20,8 +20,13 @@
         InternalApiConventionTests reads every project under src/.
     -->
 
+    <!--
+        PrivateAssets="none": the nuspec's dependency on the kernel excludes nothing, so the
+        kernel's analyzer (#31) reaches a consumer who references this package alone. The default
+        writes exclude="Build,Analyzers", and the analyzer stayed behind.
+    -->
     <ItemGroup>
-        <ProjectReference Include="../CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj" />
+        <ProjectReference Include="../CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj" PrivateAssets="none" />
     </ItemGroup>
 
     <!--

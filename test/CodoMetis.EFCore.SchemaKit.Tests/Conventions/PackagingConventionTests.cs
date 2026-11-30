@@ -99,6 +99,44 @@ public sealed class PackagingConventionTests
         Assert.AreEqual(1, found, "Expected one dependency between SchemaKit's packages, the PostgreSQL package's on the kernel.");
     }
 
+    [TestMethod(DisplayName = "The kernel's package carries the analyzer, and a consumer of the PostgreSQL package gets it")]
+    public void The_analyzer_ships_in_the_kernel_and_reaches_the_PostgreSQL_packages_consumers()
+    {
+        const string analyzer = "analyzers/dotnet/cs/CodoMetis.EFCore.SchemaKit.Analyzers.dll";
+
+        foreach (var id in PackageIds)
+        {
+            using var package = ZipFile.OpenRead(PackagePath(id, ".nupkg"));
+            var analyzers = package.Entries.Where(e => e.FullName.StartsWith("analyzers/", StringComparison.Ordinal))
+                .Select(e => e.FullName).ToList();
+
+            // In the kernel alone: a second copy in the PostgreSQL package would report every
+            // refusal twice in a consumer who has both.
+            CollectionAssert.AreEqual(
+                id == Kernel ? new[] { analyzer } : Array.Empty<string>(),
+                analyzers,
+                $"{id}: analyzers/ holds {string.Join(", ", analyzers)}.");
+
+            // The analyzer is no package and no dependency of one.
+            Assert.IsFalse(
+                Dependencies(Nuspec(id)).Any(d => d.Id.Contains("Analyzers", StringComparison.Ordinal)),
+                $"{id}'s nuspec depends on the analyzer's project, which is packed into the kernel and published as nothing.");
+        }
+
+        // The analyzer of a dependency reaches a consumer unless the dependency excludes it, and a
+        // project reference's default writes exclude="Build,Analyzers".
+        var kernel = Nuspec($"{Kernel}.PostgreSQL").Descendants().Single(e => e.Name.LocalName == "dependency" && e.Attribute("id")?.Value == Kernel);
+        var excluded = (kernel.Attribute("exclude")?.Value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.IsFalse(
+            excluded.Contains("Analyzers", StringComparer.OrdinalIgnoreCase) || excluded.Contains("All", StringComparer.OrdinalIgnoreCase),
+            $"The PostgreSQL package's dependency on the kernel excludes '{kernel.Attribute("exclude")?.Value}': a consumer who references "
+            + "the PostgreSQL package alone does not get the analyzer. See PrivateAssets on its project reference.");
+        var included = kernel.Attribute("include")?.Value;
+        Assert.IsTrue(
+            included is null || included.Split(',', StringSplitOptions.TrimEntries).Any(a => a is "All" or "Analyzers"),
+            $"The PostgreSQL package's dependency on the kernel includes '{included}' only, without the analyzer.");
+    }
+
     [TestMethod(DisplayName = "Each package carries the README its nuspec names")]
     public void Each_package_carries_its_readme()
     {
