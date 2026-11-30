@@ -747,7 +747,11 @@ what is still missing: `[SchemaFunction]`).
   an enum, and Npgsql's of an `sbyte` to a `smallint`). Any two numbers was the rule, and
   `HasConversion(v => -v, v => -v)` stored `x.Low > 5` as `{Low} > -5`
   (`An_order_through_a_converter_not_known_to_keep_it_is_refused`). One to text does not keep
-  it either. A member that is its property's whole column is asked as the member.
+  it either. For the order alone, an integer to a floating-point type that holds all its values
+  keeps it too: 16 bits to a `float`, 32 to a `double`, so `HasConversion<double>()` on an
+  `int` is bound as `preview.4` bound it (#333,
+  `An_order_through_an_integer_a_floating_point_type_holds_exactly_is_bound_as_in_preview_4`).
+  The widening of #125 does not ask that rule. A member that is its property's whole column is asked as the member.
 - **A finite `float` compared with a column that holds it without a converter is the spelling's
   to write, not the mapping's** (#127): the mapping writes `0.1f` as `0.1`, a `numeric` that
   PostgreSQL compares with a `real` as double precision, true of no row holding `0.1f`.
