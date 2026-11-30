@@ -286,6 +286,15 @@ public sealed class Questions
     /// rows in the catalog's own tables, which autovacuum takes away. The numbers are written
     /// to the test's output; the README has those of the day it was measured.
     /// </summary>
+    /// <remarks>
+    /// The ids are counted in the shadow's own session, just before its rollback: whether the
+    /// transaction has an id, and how many subtransactions with an id the session holds
+    /// (<c>pg_stat_get_backend_subxact</c>, PostgreSQL 16 on). <c>txid_current()</c> is the
+    /// server's counter, which every other session that writes moves too: counted that way the
+    /// question failed in CI whenever another test wrote beside it (#324). A second session
+    /// takes ids in a loop during the runs, so the two counts are told apart in every run: the
+    /// server's is more than the shadow's, and the shadow's is still two.
+    /// </remarks>
     [TestMethod]
     [DynamicData(nameof(Versions))]
     public void Q5_what_a_rollback_leaves_and_what_it_costs(string version)
@@ -301,23 +310,51 @@ public sealed class Questions
             SELECT coalesce(sum(pg_stat_get_dead_tuples(oid)), 0)::bigint FROM pg_class
             WHERE relnamespace = 'pg_catalog'::regnamespace AND relname IN ('pg_class', 'pg_attribute', 'pg_index', 'pg_type', 'pg_depend')
             """;
+        const string ids =
+            """
+            SELECT (pg_current_xact_id_if_assigned() IS NOT NULL)::int + s.subxact_count
+            FROM pg_stat_get_backend_idset() AS b(id), pg_stat_get_backend_subxact(b.id) AS s
+            WHERE pg_stat_get_backend_pid(b.id) = pg_backend_pid()
+            """;
         var xid = (long)ShadowKit.Scalar(connection, "SELECT txid_current()")!;
         ShadowKit.Execute(connection, "SELECT pg_stat_force_next_flush()");
         Thread.Sleep(700);
         var before = (long)ShadowKit.Scalar(connection, dead)!;
 
+        using var stop = new CancellationTokenSource();
+        var others = 0;
+        var writer = Task.Run(() =>
+        {
+            using var other = server.Open();
+            while (!stop.IsCancellationRequested)
+            {
+                ShadowKit.Scalar(other, "SELECT txid_current()");
+                Interlocked.Increment(ref others);
+            }
+        });
+        while (Volatile.Read(ref others) == 0 && !writer.IsCompleted) Thread.Sleep(5);
+
         var watch = Stopwatch.StartNew();
         const int runs = 20;
-        for (var run = 0; run < runs; run++) ShadowKit.Shadow(connection, "app", "things", declared, "o");
+        var taken = new List<long>();
+        for (var run = 0; run < runs; run++)
+            ShadowKit.Shadow(connection, "app", "things", declared, "o", inside: within =>
+            {
+                ShadowKit.Execute(connection, "SELECT pg_stat_clear_snapshot()", within);
+                taken.Add(Convert.ToInt64(ShadowKit.Scalar(connection, ids, within)));
+            });
         watch.Stop();
 
+        stop.Cancel();
+        writer.Wait();
         ShadowKit.Execute(connection, "SELECT pg_stat_force_next_flush()");
         Thread.Sleep(700);
         var after = (long)ShadowKit.Scalar(connection, dead)!;
         var used = (long)ShadowKit.Scalar(connection, "SELECT txid_current()")! - xid - 1;
 
         Assert.AreEqual(0L, ShadowKit.Scalar(connection, "SELECT count(*) FROM pg_class WHERE relnamespace = pg_my_temp_schema()"), "relations left");
-        Assert.AreEqual(2 * runs, used, "two transaction ids for each shadow: the transaction's and the savepoint's");
+        CollectionAssert.AreEqual(Enumerable.Repeat(2L, runs).ToList(), taken, "two transaction ids for each shadow: the transaction's and the savepoint's");
+        Assert.IsTrue(used > 2 * runs, $"The server's counter has the other session's ids too: {used} for {runs} shadows.");
         Assert.IsTrue(after > before, "A rolled-back shadow leaves dead rows in the catalog.");
         Console.WriteLine(FormattableString.Invariant($"PostgreSQL {version}: {watch.Elapsed.TotalMilliseconds / runs:F1} ms and {(after - before) / (double)runs:F0} dead catalog rows for one table of 14 columns with one index."));
     }
