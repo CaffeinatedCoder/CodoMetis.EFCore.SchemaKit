@@ -364,6 +364,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   recursive function does. The kernel's order and its check that a dependency is declared pass
   over an object's own name; which kinds may need themselves is the contributor's to say, not
   the kernel's (`A_descriptor_that_needs_itself_is_refused_unless_the_contributor_allows_it`).
+- **A descriptor's scope and name agree on the schema, or the base class refuses it** (#312),
+  where `Resolve` answers, with the contributor named: the name carries the scope's schema for
+  `SchemaScope.Schema`, none or the table's for `SchemaScope.Table`, none for
+  `SchemaScope.Database`. The kernel names an object by its name alone (the verifier's report,
+  the stamp of a statement outside a transaction) and matches a dependency by scope and name
+  together (`A_descriptor_whose_scope_and_name_disagree_on_the_schema_is_refused`).
 - **A contributor derives from `SchemaContributor<,>`.** The interface is what the kernel calls, not
   what a package implements: `AddSchemaContributor` and the registry both refuse a class that
   implements it directly, since the base class is where an answer is checked.
@@ -736,7 +742,11 @@ what is still missing: `[SchemaFunction]`).
   an enum, and Npgsql's of an `sbyte` to a `smallint`). Any two numbers was the rule, and
   `HasConversion(v => -v, v => -v)` stored `x.Low > 5` as `{Low} > -5`
   (`An_order_through_a_converter_not_known_to_keep_it_is_refused`). One to text does not keep
-  it either. A member that is its property's whole column is asked as the member.
+  it either. For the order alone, an integer to a floating-point type that holds all its values
+  keeps it too: 16 bits to a `float`, 32 to a `double`, so `HasConversion<double>()` on an
+  `int` is bound as `preview.4` bound it (#333,
+  `An_order_through_an_integer_a_floating_point_type_holds_exactly_is_bound_as_in_preview_4`).
+  The widening of #125 does not ask that rule. A member that is its property's whole column is asked as the member.
 - **A finite `float` compared with a column that holds it without a converter is the spelling's
   to write, not the mapping's** (#127): the mapping writes `0.1f` as `0.1`, a `numeric` that
   PostgreSQL compares with a `real` as double precision, true of no row holding `0.1f`.
@@ -1187,6 +1197,13 @@ what is still missing).
   whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
   of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
   with its row.
+- **Three facets live outside those columns, and are read too** (#293). A class and a collation
+  are named with their schema where the search path does not find them under their name
+  (`pg_opclass_is_visible`, `pg_collation_is_visible`): one of the declared name in another
+  schema is another object. A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
+  the index, and no declaration states one. A deferrable constraint is checked through its
+  triggers, and one that is disabled or fires on a replica alone checks nothing
+  (`A_deferred_constraint_whose_trigger_is_not_enabled_is_different`).
 - **An expression and a condition are compared through a shadow** (`PgShadow`, #259; decided on
   2026-11-28 from spike G). The catalog holds them as the server's own text (`pg_get_expr`),
   which is not the declaration's: a cast is added, `IN` becomes `= ANY`. So the contributor's
