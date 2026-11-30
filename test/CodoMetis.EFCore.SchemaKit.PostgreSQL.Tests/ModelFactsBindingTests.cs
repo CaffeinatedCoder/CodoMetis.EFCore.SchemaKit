@@ -28,7 +28,7 @@ public sealed class Ticket
 
     public Mail Mail { get; set; } = new("");
 
-    // A boolean stored as text, and one that can be null.
+    // A boolean stored as text.
     public bool Active { get; set; }
     public bool? Archived { get; set; }
 
@@ -229,19 +229,62 @@ public sealed class ModelFactsBindingTests
         }
     }
 
-    private sealed class ANullableFlagStoredAsText : ITestModel
+    private sealed class EqualThroughTwoConverters : ITestModel
+    {
+        internal static Expression<Func<Ticket, bool>> Condition = x => x.Low == x.High;
+
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: Condition, name: "same_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString("D3"), v => int.Parse(v));
+            ticket.Property(x => x.High).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughTwoConvertersBySql : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => Sql.Raw<bool>("{Low}::int = {High}::int"), name: "same_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString("D3"), v => int.Parse(v));
+            ticket.Property(x => x.High).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughAConverterAndNone : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low != x.High, name: "other_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughOneConverter : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
             var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
             [
-                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Archived!.Value, name: "not_archived"),
-                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !(x.Archived!.Value && x.Low == 1), name: "not_both"),
-                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Archived!.Value, name: "archived"),
-                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Active, name: "not_active"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low == x.High, name: "same_number"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low != x.High, name: "other_number"),
             ]);
             Configured(ticket);
-            ticket.Property(x => x.Archived).HasConversion<string>();
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString(), v => int.Parse(v));
+            ticket.Property(x => x.High).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughConvertersThatKeepTheValue : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low == x.High, name: "same_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion<long>();
         }
     }
 
@@ -262,6 +305,62 @@ public sealed class ModelFactsBindingTests
             var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low > 5, name: "as_float")]);
             Configured(ticket);
             ticket.Property(x => x.Low).HasConversion<float>();
+        }
+    }
+
+    /// <summary>
+    /// Two properties compared by <c>==</c> or <c>!=</c> are compared as what their columns hold
+    /// (#335). Through two converters that store one value two ways, an int as <c>'007'</c> and as
+    /// <c>'7'</c>, <c>{Low} = {High}</c> was false of a row the lambda keeps, and EF Core's query
+    /// writes the same text, so no oracle saw it. It is refused when the model is built, and so is
+    /// one converted property against one stored as it is. One converter for both, and a
+    /// converter that keeps every value, stay taken.
+    /// </summary>
+    [TestMethod]
+    public void Two_properties_stored_differently_are_not_compared_by_equality()
+    {
+        // The premise: the two columns hold different text for one value.
+        Assert.AreNotEqual(7.ToString("D3"), 7.ToString());
+        Assert.IsTrue(EqualThroughTwoConverters.Condition.Compile()(new Ticket { Low = 7, High = 7 }));
+
+        foreach (var refused in new Func<DbContext>[] { () => Contexts.Of<EqualThroughTwoConverters>(), () => Contexts.Of<EqualThroughAConverterAndNone>() })
+        {
+            using var context = refused();
+            var message = Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message;
+            StringAssert.Contains(message, "compares 'Low' with 'High', which are stored differently");
+            StringAssert.Contains(message, "Sql.Raw<bool>");
+        }
+
+        // The way the message names is taken.
+        using (var context = Contexts.Of<EqualThroughTwoConvertersBySql>())
+            Assert.AreEqual("{Low}::int = {High}::int", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
+                .FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+
+        using (var context = Contexts.Of<EqualThroughOneConverter>())
+        {
+            var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+            Assert.AreEqual("{Low} = {High}", ticket.FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+            Assert.AreEqual("{Low} <> {High}", ticket.FindDeclaration<PgExclusion>("other_number")!.Where!.Template.ToString());
+        }
+
+        using (var context = Contexts.Of<EqualThroughConvertersThatKeepTheValue>())
+            Assert.AreEqual("{Low} = {High}", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
+                .FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+    }
+
+    private sealed class ANullableFlagStoredAsText : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
+            [
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Archived!.Value, name: "not_archived"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !(x.Archived!.Value && x.Low == 1), name: "not_both"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Archived!.Value, name: "archived"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Active, name: "not_active"),
+            ]);
+            Configured(ticket);
+            ticket.Property(x => x.Archived).HasConversion<string>();
         }
     }
 
