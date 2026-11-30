@@ -1131,6 +1131,9 @@ what is still missing).
   `PgKey<string>` and `PgKey<char>`. `PgIndexProbeTests` compiles the design's nine P1 probes
   and `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles,
   and eight more for the options one method has and another lacks.
+  `PgDeclarationShapeProbeTests` holds P6, P8 and P9's foreign case for both records, and
+  `PostgresProbeTests` in `SchemaKit.ApiProbes` P9's missing arm, since this project's Roslyn
+  (5.9) does not see a switch over a closed record's cases as whole (#348).
 - **A storage parameter's bounds are the server's,** checked in `init`, and each is held against
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and
