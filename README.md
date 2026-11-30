@@ -389,8 +389,11 @@ Each index and constraint you declare gets one finding:
 
 On PostgreSQL the check compares the table, the access method, uniqueness and
 `NULLS NOT DISTINCT`, each key with its order, operator class and collation, the included columns,
-the storage parameters and the condition. For a constraint it also compares the operators and the
-deferral. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
+the storage parameters and the condition. An operator class or a collation is the one your
+database finds under the name you wrote: one of that name in another schema is `Different`, and so
+is a parameter set on a class by hand, such as `siglen`. For a constraint it also compares the
+operators and the deferral, and that the triggers PostgreSQL checks a deferrable one through are
+enabled: a restore with `--disable-triggers` can leave them off. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
 report says `Different` for it.
 
 Good to know:
