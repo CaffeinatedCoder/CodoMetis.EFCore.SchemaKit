@@ -86,7 +86,7 @@ public static class ShadowKit
     /// <param name="declared">The statement, with <c>{0}</c> where the table stands.</param>
     /// <param name="index">The name the statement gives the index, or the constraint.</param>
     /// <param name="transaction">The caller's transaction, or null.</param>
-    public static Parts Shadow(NpgsqlConnection connection, string schema, string table, string declared, string index, NpgsqlTransaction? transaction = null)
+    public static Parts Shadow(NpgsqlConnection connection, string schema, string table, string declared, string index, NpgsqlTransaction? transaction = null, Action<NpgsqlTransaction>? inside = null)
     {
         var own = transaction is null ? connection.BeginTransaction() : null;
         var within = transaction ?? own!;
@@ -95,7 +95,9 @@ public static class ShadowKit
         {
             Execute(connection, TableOf(connection, schema, table, within), within);
             Execute(connection, string.Format(declared, $"pg_temp.\"{table}\""), within);
-            return Read(connection, schema: null, index, within) ?? throw new InvalidOperationException($"The statement made no index '{index}'.");
+            var parts = Read(connection, schema: null, index, within) ?? throw new InvalidOperationException($"The statement made no index '{index}'.");
+            inside?.Invoke(within);
+            return parts;
         }
         finally
         {
