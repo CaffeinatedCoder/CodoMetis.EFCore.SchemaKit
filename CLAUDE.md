@@ -764,6 +764,12 @@ what is still missing: `[SchemaFunction]`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
+- **Two properties compared by `==` or `!=` are held to be stored alike** (#335,
+  `ModelFacts.StoredAlike`): both as they are (no converter, one that keeps every value, or the
+  member a converter stores), or both through one converter expression to one type. Through two
+  converters that store one value two ways, `{Low} = {High}` was false of a row holding 7 in
+  both, and EF Core's query writes the same text, so the sweep cannot see it
+  (`Two_properties_stored_differently_are_not_compared_by_equality`).
 - **A boolean stored as something else is compared with what true is stored as,** and a negation
   with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both.
 - **`SchemaKitBindingCheckConvention` binds a second time, first on the finalized model,** and
