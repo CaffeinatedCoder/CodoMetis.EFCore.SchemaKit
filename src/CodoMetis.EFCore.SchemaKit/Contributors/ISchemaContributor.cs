@@ -146,6 +146,14 @@ public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaCont
     /// <inheritdoc cref="ISchemaContributor.Resolve" />
     protected abstract TDescriptor Resolve(TDeclaration declaration, SchemaResolver resolver);
 
+    /// <summary>
+    /// Whether an object of this contributor may name itself among its dependencies, as a
+    /// <see cref="Dependency.SchemaObject" /> with its own owner, scope and name. A recursive
+    /// function does, and says so here. A view that reads itself is refused by the database when
+    /// it is created, so by default such a descriptor is refused where <c>Resolve</c> answers it.
+    /// </summary>
+    protected virtual bool MayNeedItself => false;
+
     /// <inheritdoc cref="ISchemaContributor.Create" />
     protected abstract void Create(TDescriptor descriptor, SchemaSql sql);
 
@@ -164,8 +172,17 @@ public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaCont
     ISchemaDescriptor ISchemaContributor.Resolve(ISchemaObject declaration, SchemaResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        return Resolve(Own<TDeclaration>(declaration), resolver)
-               ?? throw new InvalidOperationException(SchemaKitStrings.ResolveReturnedNull(GetType()));
+        var descriptor = Resolve(Own<TDeclaration>(declaration), resolver)
+                         ?? throw new InvalidOperationException(SchemaKitStrings.ResolveReturnedNull(GetType()));
+
+        // The kernel's order and its check that a dependency is declared both pass over an object
+        // that names itself, which a recursive function may. A descriptor that does so without
+        // saying it may reached the database and was refused there, at apply on a new one (#319).
+        if (!MayNeedItself && descriptor.Dependencies.OfType<Dependency.SchemaObject>().Any(needed =>
+                needed.Owner == Owner && needed.Scope == descriptor.Scope && needed.Name == descriptor.Name))
+            throw new InvalidOperationException(SchemaKitStrings.DescriptorNeedsItself(GetType(), descriptor.Name));
+
+        return descriptor;
     }
 
     void ISchemaContributor.Create(ISchemaDescriptor descriptor, SchemaSql sql)

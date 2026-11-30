@@ -359,6 +359,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `BaseChange.ColumnAltered` has a `ColumnAlteration`, read from the operation's two sides: the
   type (a length is part of it), the nullability, the default, the collation, or `Other`, which
   is never nothing. A fragment still compares by its text alone.
+- **A descriptor that names itself among its dependencies is refused by the base class** (#319),
+  where `Resolve` answers, unless the contributor overrides `MayNeedItself`, as one for a
+  recursive function does. The kernel's order and its check that a dependency is declared pass
+  over an object's own name; which kinds may need themselves is the contributor's to say, not
+  the kernel's (`A_descriptor_that_needs_itself_is_refused_unless_the_contributor_allows_it`).
 - **A contributor derives from `SchemaContributor<,>`.** The interface is what the kernel calls, not
   what a package implements: `AddSchemaContributor` and the registry both refuse a class that
   implements it directly, since the base class is where an answer is checked.

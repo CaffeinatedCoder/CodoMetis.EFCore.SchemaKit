@@ -171,6 +171,38 @@ public sealed class ContributorContractTests
             "Plan returned null");
     }
 
+    private sealed class RecursiveRoutineContributor(SchemaContributorDependencies dependencies) : TestRoutineContributor(dependencies)
+    {
+        protected override bool MayNeedItself => true;
+    }
+
+    /// <summary>
+    /// A descriptor that names itself among its dependencies passed the kernel's checks, which
+    /// pass over an object's own name, and was refused by the database at apply (#319). The base
+    /// class refuses it where Resolve answers, unless the contributor says its objects may need
+    /// themselves, as a recursive function's does. An object of another owner under the same
+    /// name is another object.
+    /// </summary>
+    [TestMethod]
+    public void A_descriptor_that_needs_itself_is_refused_unless_the_contributor_allows_it()
+    {
+        using var context = Context();
+        var (_, _, resolver, _) = Kit(context);
+        ISchemaContributor routines = new TestRoutineContributor(new SchemaContributorDependencies());
+        ISchemaContributor types = new TestTypeContributor(new SchemaContributorDependencies());
+        ISchemaContributor recursive = new RecursiveRoutineContributor(new SchemaContributorDependencies());
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => routines.Resolve(new TestRoutine(["Test.Routine:saw"]) { Name = "saw" }, resolver)).Message,
+            "TestRoutineContributor'.Resolve answered 'app.saw' with a dependency on itself");
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => types.Resolve(new TestType(["Test.Type:plank"]) { Name = "plank" }, resolver)).Message,
+            "TestTypeContributor'.Resolve answered 'app.plank' with a dependency on itself");
+
+        Assert.IsNotNull(recursive.Resolve(new TestRoutine(["Test.Routine:saw"]) { Name = "saw" }, resolver));
+        Assert.IsNotNull(routines.Resolve(new TestRoutine(["Test.Type:saw"]) { Name = "saw" }, resolver));
+    }
+
     /// <summary>A descriptor and a list of claims are answers too: the kernel compares the one and checks the other.</summary>
     [TestMethod]
     public void A_resolution_or_a_list_of_claims_that_is_null_is_refused()
