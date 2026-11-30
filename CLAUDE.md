@@ -1014,6 +1014,12 @@ what is still missing: a member of a collection's element, an owned type mapped 
   not.** Only the planner hands a resolver renames, for the source side of a diff.
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
+- **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
+  the create statement of every declaration of four PostgreSQL models (every kind of JSON member,
+  the 32 indexes 5.x built, two exclusion constraints), from the configured model and from its
+  snapshot, which must agree. A change that moves a line fails until it is taken back or made a
+  new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
+  says so in the changelog.
 
 ## The PostgreSQL package
 

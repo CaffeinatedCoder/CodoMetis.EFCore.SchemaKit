@@ -1,0 +1,68 @@
+# EveryMember
+CREATE INDEX ix_active ON people ((CAST(prefs ->> 'Active' AS boolean)));
+CREATE INDEX ix_big ON people ((CAST(prefs ->> 'Big' AS bigint)));
+CREATE INDEX ix_blob ON people ((decode(prefs ->> 'Blob', 'base64')));
+CREATE INDEX ix_city ON people ((prefs #>> '{addr,City}'));
+CREATE INDEX ix_code ON people ((prefs ->> 'Code'));
+CREATE INDEX ix_extra_rank ON people ((CAST("Extra" ->> 'Rank' AS integer)));
+CREATE INDEX ix_flag ON people ((CAST(prefs ->> 'Flag' AS boolean)));
+CREATE INDEX ix_key ON people ((CAST(prefs ->> 'Key' AS uuid)));
+CREATE INDEX ix_letter ON people ((CAST(prefs ->> 'Letter' AS character(1))));
+CREATE INDEX ix_level ON people ((CAST(prefs ->> 'Level' AS integer)));
+CREATE INDEX ix_mail ON people ((prefs ->> 'Mail'));
+CREATE INDEX ix_mode ON people ((CAST(prefs ->> 'Mode' AS integer)));
+CREATE INDEX ix_modetext ON people ((prefs ->> 'ModeText'));
+CREATE INDEX ix_money ON people ((CAST(prefs ->> 'Money' AS numeric(10,2))));
+CREATE INDEX ix_nick ON people ((prefs ->> 'Nick'));
+CREATE INDEX ix_odd ON people ((prefs ->> 'odd name''s'));
+CREATE INDEX ix_oddzip ON people ((CAST(prefs #>> ARRAY['addr', 'odd-zip']::text[] AS integer)));
+CREATE INDEX ix_price ON people ((CAST(prefs ->> 'Price' AS numeric)));
+CREATE INDEX ix_rank ON people ((CAST(prefs ->> 'Rank' AS integer)));
+CREATE INDEX ix_ratio ON people ((CAST(prefs ->> 'Ratio' AS double precision)));
+CREATE INDEX ix_renamed ON people ((prefs ->> 're_named'));
+CREATE INDEX ix_share ON people ((CAST(prefs ->> 'Share' AS real)));
+CREATE INDEX ix_small ON people ((CAST(prefs ->> 'Small' AS smallint)));
+CREATE INDEX ix_tags ON people USING gin ((prefs -> 'Tags'));
+CREATE INDEX ix_theme ON people ((prefs ->> 'Theme'));
+CREATE INDEX ix_zip ON people ((CAST(prefs #>> '{addr,Zip}' AS integer)));
+
+# MovedIndexes.Declared
+CREATE INDEX "IX_accounts_Contact_City" ON accounts ("Contact_City");
+CREATE INDEX "IX_accounts_CreatedAt" ON accounts USING brin ("CreatedAt") WITH (pages_per_range = 16);
+CREATE INDEX "IX_accounts_GranteeId_Rank" ON accounts ("GranteeId", "Rank") WHERE ("DeletedOn" IS NOT NULL AND "Kind" = 'federated');
+CREATE INDEX "IX_accounts_Kind_Rank_Score" ON accounts ("Kind", "Rank" DESC, "Score" NULLS FIRST);
+CREATE INDEX "IX_accounts_Kind_prefsActive" ON accounts ("Kind", (CAST(prefs ->> 'Active' AS boolean))) WHERE (CAST(prefs ->> 'Level' AS integer)) > 3;
+CREATE INDEX "IX_accounts_Period" ON accounts USING gist ("Period");
+CREATE INDEX "IX_accounts_Tags" ON accounts USING gin ("Tags");
+CREATE INDEX "IX_accounts_Title_Nick" ON accounts ("Title" COLLATE "C", "Nick") INCLUDE ("Rank", "Contact_City") WITH (fillfactor = 70, deduplicate_items = off);
+CREATE INDEX "IX_accounts_coalesceNickKindTitle" ON accounts ((((coalesce("Nick", "Kind") || ' ') || "Title")));
+CREATE INDEX "IX_accounts_lowerEmail" ON accounts ((lower("Email")));
+CREATE INDEX "IX_accounts_payload" ON accounts USING gin (payload jsonb_path_ops);
+CREATE INDEX "IX_accounts_prefsAddressZip" ON accounts ((prefs #>> '{Address,Zip}'));
+CREATE INDEX "IX_accounts_prefsTheme" ON accounts ((prefs ->> 'Theme'));
+CREATE INDEX "IX_accounts_upperEmail" ON accounts ((upper("Email"))) WHERE ("Nick" <> 'blocked' OR "Nick" IS NULL);
+CREATE INDEX "IX_boats_OwnerId" ON boats ("OwnerId");
+CREATE INDEX "IX_cars_OwnerId" ON cars ("OwnerId");
+CREATE INDEX "IX_vehicles_OwnerId" ON vehicles ("OwnerId");
+CREATE INDEX CONCURRENTLY ix_account_rank ON accounts ("Rank");
+CREATE INDEX ix_account_email_all ON accounts ("Email");
+CREATE INDEX ix_account_kind_hash ON accounts USING hash ("Kind");
+CREATE INDEX ix_account_kind_live ON accounts ("Kind") WHERE "DeletedOn" IS NULL;
+CREATE INDEX ix_account_title_sp ON accounts USING spgist ("Title");
+CREATE UNIQUE INDEX "IX_accounts_GranteeId_Kind" ON accounts ("GranteeId", "Kind");
+CREATE UNIQUE INDEX "IX_accounts_lowerTitle" ON accounts ((lower("Title")));
+CREATE UNIQUE INDEX ux_account_email_active ON accounts ("Email") WHERE "DeletedOn" IS NULL;
+CREATE UNIQUE INDEX ux_account_kind_title ON accounts (("Kind"), (upper("Title")) DESC NULLS LAST) WHERE "Rank" > 0;
+CREATE UNIQUE INDEX ux_account_level ON accounts ((CAST(prefs ->> 'Level' AS integer)));
+CREATE UNIQUE INDEX ux_account_nick ON accounts ("Nick" text_pattern_ops) NULLS NOT DISTINCT;
+CREATE UNIQUE INDEX ux_account_phone ON accounts ("Contact_Phone") WHERE "DeletedOn" IS NULL;
+CREATE UNIQUE INDEX ux_vehicle_plate ON vehicles ("Plate");
+CREATE UNIQUE INDEX ux_vehicle_plate_boats ON boats ("Plate");
+CREATE UNIQUE INDEX ux_vehicle_plate_cars ON cars ("Plate");
+
+# Models.Scheduling
+ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING gist ("GranteeId" WITH =, "RoleId" WITH =, "Period" WITH &&) WHERE ("RevokedOn" IS NULL) DEFERRABLE INITIALLY DEFERRED;
+
+# Models.WithAnExpressionOverTheNote
+ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_note EXCLUDE USING gist ("GranteeId" WITH =, (lower("Note")) WITH =, "Period" WITH &&);
+
