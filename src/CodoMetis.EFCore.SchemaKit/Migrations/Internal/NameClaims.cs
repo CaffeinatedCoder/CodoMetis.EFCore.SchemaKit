@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
@@ -48,7 +49,7 @@ internal static class NameClaims
             for (var j = i + 1; j < taken.Count; j++)
             {
                 var (first, second) = (taken[i], taken[j]);
-                if (!Collide(first, second, dialect)) continue;
+                if (!Collide(first, second, DefaultSchemaOf(model, dialect))) continue;
 
                 // Two objects that collide in two namespaces, as two exclusion constraints of one
                 // name do, are one finding.
@@ -77,15 +78,28 @@ internal static class NameClaims
     /// Whether two parties' claims are one name in one namespace: under the stricter comparison of
     /// the two, unless either party's names compare without regard to case.
     /// </summary>
-    public static bool Collide(Taken first, Taken second, ISchemaDialect dialect)
+    /// <param name="first">One party's claim.</param>
+    /// <param name="second">The other's.</param>
+    /// <param name="defaultSchema">The schema of a claim that names none: <see cref="DefaultSchemaOf" />.</param>
+    public static bool Collide(Taken first, Taken second, Identifier? defaultSchema)
     {
         if (ReferenceEquals(first.Party, second.Party)) return false;
 
         var comparison = first.Comparison == SchemaNameComparison.IgnoreCase || second.Comparison == SchemaNameComparison.IgnoreCase
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        return Same(first.Claim, second.Claim, comparison, dialect.DefaultSchema);
+        return Same(first.Claim, second.Claim, comparison, defaultSchema);
     }
+
+    /// <summary>
+    /// The schema of an object that names none: the model's default schema, and failing that the
+    /// dialect's, the schema the database puts it in. One answer for the claims and for the
+    /// refusal of a create ahead of its schema (#318): the claims took the dialect's alone, so an
+    /// object in no schema of a model with <c>HasDefaultSchema("app")</c> was in <c>app</c> to the one
+    /// and in <c>public</c> to the other (#341, decided by the maintainer).
+    /// </summary>
+    public static Identifier? DefaultSchemaOf(IRelationalModel? model, ISchemaDialect dialect)
+        => model?.Model.GetDefaultSchema() is { } schema ? new Identifier(schema) : dialect.DefaultSchema;
 
     /// <summary>What EF Core's own objects take, each asked of the dialect.</summary>
     public static IEnumerable<Taken> OfTheModel(IRelationalModel model, ISchemaDialect dialect)

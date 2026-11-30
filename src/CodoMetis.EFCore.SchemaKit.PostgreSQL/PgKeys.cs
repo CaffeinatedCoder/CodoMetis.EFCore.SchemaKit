@@ -5,7 +5,9 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 // A key is typed by the access method it is for. What only one method has, an order or that
 // method's operator classes, is on that method's key and nowhere else, so a key with a direction
 // does not go into a GIN index and a GIN operator class does not reach a B-tree key: neither
-// compiles. PgKey<TValue> is the key before that is decided, and converts to each.
+// compiles. PgKey<TEntity, TValue> is the key before that is decided, and is a key of each.
+// Every key the factory hands out carries its entity type, so a key made for one entity type
+// does not go into another's index (#316); the records below carry none and are what is stored.
 
 internal static class Keys
 {
@@ -174,13 +176,81 @@ public sealed record BrinKey(KeyTarget Target)
     public BrinOpClass? OpClass { get; init; }
 }
 
+/// <summary>A key of a B-tree index for <typeparamref name="TEntity" />, as the factory takes it.</summary>
+/// <remarks>
+/// Contravariant: a key made over a base type or an interface of <typeparamref name="TEntity" />
+/// serves it too. The records (<see cref="BTreeKey" />) implement none of these interfaces, so a
+/// key that was not made for an entity type does not reach a typed factory.
+/// </remarks>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public interface IBTreeKey<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The key as it is stored.</summary>
+    BTreeKey Key { get; }
+}
+
+/// <summary>The key of a hash index for <typeparamref name="TEntity" />, as the factory takes it.</summary>
+/// <inheritdoc cref="IBTreeKey{TEntity}" path="/remarks" />
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public interface IHashKey<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The key as it is stored.</summary>
+    HashKey Key { get; }
+}
+
+/// <summary>A key of a GiST index for <typeparamref name="TEntity" />, as the factory takes it.</summary>
+/// <inheritdoc cref="IBTreeKey{TEntity}" path="/remarks" />
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public interface IGistKey<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The key as it is stored.</summary>
+    GistKey Key { get; }
+}
+
+/// <summary>The key of an SP-GiST index for <typeparamref name="TEntity" />, as the factory takes it.</summary>
+/// <inheritdoc cref="IBTreeKey{TEntity}" path="/remarks" />
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public interface ISpGistKey<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The key as it is stored.</summary>
+    SpGistKey Key { get; }
+}
+
+/// <summary>A key of a GIN index for <typeparamref name="TEntity" />, as the factory takes it.</summary>
+/// <inheritdoc cref="IBTreeKey{TEntity}" path="/remarks" />
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public interface IGinKey<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The key as it is stored.</summary>
+    GinKey Key { get; }
+}
+
+/// <summary>A key of a BRIN index for <typeparamref name="TEntity" />, as the factory takes it.</summary>
+/// <inheritdoc cref="IBTreeKey{TEntity}" path="/remarks" />
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public interface IBrinKey<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The key as it is stored.</summary>
+    BrinKey Key { get; }
+}
+
 /// <summary>
-/// A key as <see cref="PgSchema{TEntity}.Key" /> makes it: what is indexed, with the type of its
-/// values, before anything says which access method it is for. It converts to the key of each
-/// method; an order makes it a B-tree key, and an operator class the key of that class's method.
+/// A key as <see cref="PgSchema{TEntity}.Key" /> makes it: what is indexed, over which entity
+/// type and with the type of its values, before anything says which access method it is for. It
+/// is a key of each method; an order makes it a B-tree key, and an operator class the key of that
+/// class's method.
 /// </summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
 /// <typeparam name="TValue">The type of the key's values.</typeparam>
-public sealed class PgKey<TValue>
+public sealed class PgKey<TEntity, TValue>
+    : IBTreeKey<TEntity>, IHashKey<TEntity>, IGistKey<TEntity>, ISpGistKey<TEntity>, IGinKey<TEntity>, IBrinKey<TEntity>
+    where TEntity : class
 {
     internal PgKey(KeyTarget target, string? collation = null)
     {
@@ -196,68 +266,129 @@ public sealed class PgKey<TValue>
 
     private BTreeKey BTree => new(Target) { Collation = Collation };
 
+    BTreeKey IBTreeKey<TEntity>.Key => BTree;
+
+    HashKey IHashKey<TEntity>.Key => new(Target) { Collation = Collation };
+
+    GistKey IGistKey<TEntity>.Key => new(Target) { Collation = Collation };
+
+    SpGistKey ISpGistKey<TEntity>.Key => new(Target) { Collation = Collation };
+
+    GinKey IGinKey<TEntity>.Key => new(Target) { Collation = Collation };
+
+    BrinKey IBrinKey<TEntity>.Key => new(Target) { Collation = Collation };
+
     /// <summary>A B-tree key in descending order. No other access method has an order.</summary>
-    public BTreeKey Desc() => BTree.Desc();
+    public BTreeKey<TEntity> Desc() => new(BTree.Desc());
 
     /// <summary>A B-tree key with nulls before every other value.</summary>
-    public BTreeKey NullsFirst() => BTree.NullsFirst();
+    public BTreeKey<TEntity> NullsFirst() => new(BTree.NullsFirst());
 
     /// <summary>A B-tree key with nulls after every other value.</summary>
-    public BTreeKey NullsLast() => BTree.NullsLast();
+    public BTreeKey<TEntity> NullsLast() => new(BTree.NullsLast());
 
     /// <summary>A B-tree key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public BTreeKey Ops(BTreeOpClass opClass) => BTree.Ops(opClass);
+    public BTreeKey<TEntity> Ops(BTreeOpClass opClass) => new(BTree.Ops(opClass));
 
     /// <summary>A hash key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public HashKey Ops(HashOpClass opClass) => new(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) };
+    public HashKey<TEntity> Ops(HashOpClass opClass) => new(new HashKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>A GiST key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public GistKey Ops(GistOpClass opClass) => new(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) };
+    public GistKey<TEntity> Ops(GistOpClass opClass) => new(new GistKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>An SP-GiST key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public SpGistKey Ops(SpGistOpClass opClass) => new(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) };
+    public SpGistKey<TEntity> Ops(SpGistOpClass opClass) => new(new SpGistKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>A GIN key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public GinKey Ops(GinOpClass opClass) => new(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) };
+    public GinKey<TEntity> Ops(GinOpClass opClass) => new(new GinKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>A BRIN key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public BrinKey Ops(BrinOpClass opClass) => new(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) };
+    public BrinKey<TEntity> Ops(BrinOpClass opClass) => new(new BrinKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
+}
 
-    /// <summary>The key as a B-tree key, ascending.</summary>
-    /// <param name="key">The key.</param>
-    public static implicit operator BTreeKey(PgKey<TValue> key) => Checked(key).BTree;
+/// <summary>A key of a B-tree index for <typeparamref name="TEntity" />, with an order or an operator class.</summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public sealed class BTreeKey<TEntity> : IBTreeKey<TEntity>
+    where TEntity : class
+{
+    internal BTreeKey(BTreeKey key) => Key = key;
 
-    /// <summary>The key as a hash key.</summary>
-    /// <param name="key">The key.</param>
-    public static implicit operator HashKey(PgKey<TValue> key) => new(Checked(key).Target) { Collation = key.Collation };
+    /// <inheritdoc />
+    public BTreeKey Key { get; }
 
-    /// <summary>The key as a GiST key.</summary>
-    /// <param name="key">The key.</param>
-    public static implicit operator GistKey(PgKey<TValue> key) => new(Checked(key).Target) { Collation = key.Collation };
+    /// <summary>The same key in descending order.</summary>
+    public BTreeKey<TEntity> Desc() => new(Key.Desc());
 
-    /// <summary>The key as an SP-GiST key.</summary>
-    /// <param name="key">The key.</param>
-    public static implicit operator SpGistKey(PgKey<TValue> key) => new(Checked(key).Target) { Collation = key.Collation };
+    /// <summary>The same key with nulls before every other value.</summary>
+    public BTreeKey<TEntity> NullsFirst() => new(Key.NullsFirst());
 
-    /// <summary>The key as a GIN key.</summary>
-    /// <param name="key">The key.</param>
-    public static implicit operator GinKey(PgKey<TValue> key) => new(Checked(key).Target) { Collation = key.Collation };
+    /// <summary>The same key with nulls after every other value.</summary>
+    public BTreeKey<TEntity> NullsLast() => new(Key.NullsLast());
 
-    /// <summary>The key as a BRIN key.</summary>
-    /// <param name="key">The key.</param>
-    public static implicit operator BrinKey(PgKey<TValue> key) => new(Checked(key).Target) { Collation = key.Collation };
+    /// <summary>The same key under an operator class.</summary>
+    /// <param name="opClass">The operator class.</param>
+    public BTreeKey<TEntity> Ops(BTreeOpClass opClass) => new(Key.Ops(opClass));
+}
 
-    private static PgKey<TValue> Checked(PgKey<TValue> key)
-    {
-        ArgumentNullException.ThrowIfNull(key);
-        return key;
-    }
+/// <summary>The key of a hash index for <typeparamref name="TEntity" />, with an operator class.</summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public sealed class HashKey<TEntity> : IHashKey<TEntity>
+    where TEntity : class
+{
+    internal HashKey(HashKey key) => Key = key;
+
+    /// <inheritdoc />
+    public HashKey Key { get; }
+}
+
+/// <summary>A key of a GiST index for <typeparamref name="TEntity" />, with an operator class.</summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public sealed class GistKey<TEntity> : IGistKey<TEntity>
+    where TEntity : class
+{
+    internal GistKey(GistKey key) => Key = key;
+
+    /// <inheritdoc />
+    public GistKey Key { get; }
+}
+
+/// <summary>The key of an SP-GiST index for <typeparamref name="TEntity" />, with an operator class.</summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public sealed class SpGistKey<TEntity> : ISpGistKey<TEntity>
+    where TEntity : class
+{
+    internal SpGistKey(SpGistKey key) => Key = key;
+
+    /// <inheritdoc />
+    public SpGistKey Key { get; }
+}
+
+/// <summary>A key of a GIN index for <typeparamref name="TEntity" />, with an operator class.</summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public sealed class GinKey<TEntity> : IGinKey<TEntity>
+    where TEntity : class
+{
+    internal GinKey(GinKey key) => Key = key;
+
+    /// <inheritdoc />
+    public GinKey Key { get; }
+}
+
+/// <summary>A key of a BRIN index for <typeparamref name="TEntity" />, with an operator class.</summary>
+/// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+public sealed class BrinKey<TEntity> : IBrinKey<TEntity>
+    where TEntity : class
+{
+    internal BrinKey(BrinKey key) => Key = key;
+
+    /// <inheritdoc />
+    public BrinKey Key { get; }
 }
 
 /// <summary>What a key of text has and no other key: a collation.</summary>
@@ -269,19 +400,22 @@ public static class PgKeyExtensions
     /// </summary>
     /// <param name="key">The key.</param>
     /// <param name="collation">The collation's name, such as <c>C</c> or <c>en-US-x-icu</c>.</param>
-    public static PgKey<string> Collate(this PgKey<string> key, string collation)
+    /// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+    public static PgKey<TEntity, string> Collate<TEntity>(this PgKey<TEntity, string> key, string collation)
+        where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(collation);
-        return new PgKey<string>(key.Target, collation);
+        return new PgKey<TEntity, string>(key.Target, collation);
     }
 
-    /// <inheritdoc cref="Collate(PgKey{string}, string)" />
-    public static PgKey<char> Collate(this PgKey<char> key, string collation)
+    /// <inheritdoc cref="Collate{TEntity}(PgKey{TEntity, string}, string)" />
+    public static PgKey<TEntity, char> Collate<TEntity>(this PgKey<TEntity, char> key, string collation)
+        where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(collation);
-        return new PgKey<char>(key.Target, collation);
+        return new PgKey<TEntity, char>(key.Target, collation);
     }
 }
 

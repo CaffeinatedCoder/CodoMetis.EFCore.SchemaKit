@@ -142,7 +142,7 @@ public static class Bookings
     /// </summary>
     public sealed class DuringAloneAsRecords : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgresUnchecked(
             [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column(nameof(Booking.During)), ExclusionOperator.Overlaps)]) { Name = "ex_booking_during" }]);
 
         public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
@@ -160,7 +160,7 @@ public static class Bookings
     /// <summary><see cref="DuringFirst" /> as records, without a name: its key in a snapshot is over all the declaration says.</summary>
     public sealed class DuringFirstAsRecordsUnnamed : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgres(_ =>
+        public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder).DeclarePostgresUnchecked(
         [
             new PgExclusion.Gist(
             [

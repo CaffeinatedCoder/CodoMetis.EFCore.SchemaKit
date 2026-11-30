@@ -295,8 +295,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   methods called as extensions:** the compiler reports a marked type where it is written, and
   `entity.Declare(…)` does not write the class. Mark the method.
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
-  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision. The
-  union holds text only, so it exposes nothing of the marked contract.
+  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision.
+  `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
+  added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
+  `Details` (its values by name, permanent like the id) on the base, and derives through the
+  protected constructor that takes its id. The kinds hold text only, so they expose nothing of
+  the marked contract (`SchemaDiagnosticTests`).
 - **`KeyTarget`, `Predicate` and `ValueList<T>` are what a declaration is made of, and carry no
   experimental mark:** a consumer writes them and reads them back. `KeyTarget.Of` and
   `Predicate.Of` are the translator's only public entry points, **and they are the contract's,
@@ -444,6 +448,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the target alone, Down dropped an object whose model Up refused
   (`A_dependency_on_an_object_the_model_does_not_declare_is_refused_whichever_side_the_model_is_on`,
   `A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too`).
+- **One order, one answer to which tables an object is on** (#341): `PlanOrder` splits and sorts
+  the creates and the drops for the planner and for `DeclaredObjects.RequireOrder`, and
+  `BaseChanges.TablesOf` (the table scope and every table read) answers for `Touching`, the
+  refusal of an operation the provider does not write and SQLite's rebuild refusal
+  (`An_object_is_on_the_table_it_is_scoped_to_and_on_every_table_it_reads`). A claim or an object that
+  names no schema is in `NameClaims.DefaultSchemaOf`: the model's default schema, then the
+  dialect's, for the claims and for #318's refusal alike, as decided by the maintainer
+  (`A_claim_without_a_schema_is_in_the_models_default_schema`).
 - **What this does not do:** it orders SchemaKit's own statements among themselves. A place
   among EF Core's operations, such as a create behind the `EnsureSchema` of its schema, is the
   one ordered list of #115's slice C, at the gate of `rc.1`. Until then a `BeforeTables` create
@@ -460,6 +472,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   place under their new names. A name EF Core gives up is free by then, and the server agrees. The
   contributor's statements go into a builder of their own and reach the migration only if the
   change stays in place. It is a point fix; the ledger over ordered actions is #115.
+- **One object declared twice on a side of a diff is refused** (#337,
+  `DeclaredObjects.RequireEachOnce`): two declarations of one contributor with equal
+  descriptors in one table. The context's own model cannot hold that; a snapshot can after a
+  merge that kept two branches' declarations of one index under two keys, and the planner
+  paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
 - **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
   explicit way out.
 - **Which model is the consumer's is told by reference, never by where it stands in a diff**
@@ -753,9 +770,34 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **A value beside a property stored through a converter is refused in a condition** (#338,
+  `RequireValuesWrittenAsStored`, `ModelFacts.StoresAsIs`): only a value compared with the
+  property itself is written by the mapping, and a `??` fallback, a method's argument or a value
+  compared with a call or a concatenation was written as the C# value against the stored column,
+  `coalesce("Tens", 5) = 7` over a number stored as ten times itself. EF Core's query is no
+  oracle there, so nothing is copied from it. A converter that keeps every value, and the member
+  a converter stores, hold the value as it is. A key is not asked
+  (`A_value_beside_a_property_stored_through_a_converter_is_refused`).
+- **NaN and the infinities are written quoted, as EF Core's query writes them** (#339,
+  `NpgsqlSpelling.Literal`): `'NaN'`, `'Infinity'`, `'-Infinity'`, for a `double` and a `float`.
+  Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
+  has one). A value compared with a property directly was always the mapping's, and quoted
+  (`A_value_that_is_not_finite_is_written_as_EF_Core_writes_it`).
+- **The negated Value of a `bool?` stored as something else keeps its null rows** (#340): it is
+  the comparison with true under EF Core's null test, `({Archived} <> '1' OR {Archived} IS NULL)`,
+  and a negation over `&&` or `||` that holds one is pushed down to it (`ComparesNullable`).
+  Compared with what false is stored as, the condition was NULL for such a row. A flag that
+  cannot be null is compared with false as before
+  (`The_negated_value_of_a_nullable_flag_keeps_the_null_rows`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
+- **Two properties compared by `==` or `!=` are held to be stored alike** (#335,
+  `ModelFacts.StoredAlike`): both as they are (no converter, one that keeps every value, or the
+  member a converter stores), or both through one converter expression to one type. Through two
+  converters that store one value two ways, `{Low} = {High}` was false of a row holding 7 in
+  both, and EF Core's query writes the same text, so the sweep cannot see it
+  (`Two_properties_stored_differently_are_not_compared_by_equality`).
 - **A boolean stored as something else is compared with what true is stored as,** and a negation
   with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both.
 - **`SchemaKitBindingCheckConvention` binds a second time, first on the finalized model,** and
@@ -1097,6 +1139,37 @@ what is still missing).
   `PgKey<string>` and `PgKey<char>`. `PgIndexProbeTests` compiles the design's nine P1 probes
   and `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles,
   and eight more for the options one method has and another lacks.
+  `PgDeclarationShapeProbeTests` holds P6, P8 and P9's foreign case for both records, and
+  `PostgresProbeTests` in `SchemaKit.ApiProbes` P9's missing arm, since this project's Roslyn
+  (5.9) does not see a switch over a closed record's cases as whole (#348).
+- **A key is typed by its method and by its entity type** (`PgKeys.cs`, #316). `pg.Key` makes
+  a `PgKey<TEntity, TValue>`, which is a key of each method through the contravariant
+  interfaces `IBTreeKey<TEntity>` and its five siblings; `Desc()`, `NullsFirst()` and
+  `NullsLast()` make it a `BTreeKey<TEntity>`, and `Ops(…)` the typed key of the class's
+  method. A factory method takes a `ValueList<IBTreeKey<TEntity>>`, so a key made for another
+  entity type does not compile there. The records (`BTreeKey`, …) implement none of the
+  interfaces: they are what is stored. `Collate` is an extension on `PgKey<TEntity, string>`
+  and `PgKey<TEntity, char>`. `PgIndexProbeTests` compiles the design's nine P1 probes and
+  `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles, and
+  eight more for the options one method has and another lacks.
+- **What the factory hands out carries its entity type until `DeclarePostgres` takes it**
+  (#316). Every method of `PgSchema<TEntity>` that makes a declaration returns a
+  `PgDeclaration<TEntity, TDeclaration>`: the record in `Declaration`, `Map` for a changed
+  copy, and `AndWhere` over the entity type or with a `Predicate`. `DeclarePostgres` takes
+  `IPgDeclaration<TEntity>`, contravariant, so a declaration over a base type or an interface
+  goes onto a derived or implementing type and one of another entity type does not compile.
+  A record goes in by `DeclarePostgresUnchecked`, on the non-generic builder, which is also
+  the route of a convention's loop over entity types; there is no unchecked route on the
+  factory. Neither route moves what is stored (`TypedDeclarationTests`), and
+  `TypedDeclarationProbeTests` compiles each refusal beside its twin. `ExclusionDraft<TEntity>`
+  and `ExclusionElements<TEntity>` kept their shapes, which the ValueRanges satellite extends.
+- **A member an entity type implements explicitly is refused through an interface** (#316).
+  A path is resolved by its name, so a declaration over `IArchivable` read the entity type's
+  public property of the member's name, another column, or none. `DeclarePostgres` asks
+  `Type.GetInterfaceMap` for the column paths of a declaration made over an interface, and the
+  kernel's binding asks the same of every member a lambda reads through an interface parameter
+  (`Translation/Internal/InterfaceMembers.cs`), so a `PgSchema.Where` over an interface is held
+  on either route. A base class needs no check.
 - **A storage parameter's bounds are the server's,** checked in `init`, and each is held against
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and
@@ -1449,6 +1522,10 @@ what is still missing).
   published 5.6.0 wrote the statement into a `DO` block (measured 2026-11-28), in which
   PostgreSQL refuses it (25001): the replayed statement carries the stamp of a statement
   outside a transaction, and the dialect answers for it as for a declared index (#206).
+- **A 5.x index moved to EF Core's own `HasIndex` is rebuilt by the first migration** (#346,
+  `NativeIndexHandoverTests`): the reader drops it out of the snapshot and EF Core creates its
+  own under the same name with the same DDL, a default name included. Nothing pairs the two,
+  since EF Core's index is no declaration. The guide says so.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
