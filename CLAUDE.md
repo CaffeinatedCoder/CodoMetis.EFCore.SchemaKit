@@ -460,6 +460,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   place under their new names. A name EF Core gives up is free by then, and the server agrees. The
   contributor's statements go into a builder of their own and reach the migration only if the
   change stays in place. It is a point fix; the ledger over ordered actions is #115.
+- **One object declared twice on a side of a diff is refused** (#337,
+  `DeclaredObjects.RequireEachOnce`): two declarations of one contributor with equal
+  descriptors in one table. The context's own model cannot hold that; a snapshot can after a
+  merge that kept two branches' declarations of one index under two keys, and the planner
+  paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
 - **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
   explicit way out.
 - **Which model is the consumer's is told by reference, never by where it stands in a diff**
@@ -753,6 +758,14 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **A value beside a property stored through a converter is refused in a condition** (#338,
+  `RequireValuesWrittenAsStored`, `ModelFacts.StoresAsIs`): only a value compared with the
+  property itself is written by the mapping, and a `??` fallback, a method's argument or a value
+  compared with a call or a concatenation was written as the C# value against the stored column,
+  `coalesce("Tens", 5) = 7` over a number stored as ten times itself. EF Core's query is no
+  oracle there, so nothing is copied from it. A converter that keeps every value, and the member
+  a converter stores, hold the value as it is. A key is not asked
+  (`A_value_beside_a_property_stored_through_a_converter_is_refused`).
 - **NaN and the infinities are written quoted, as EF Core's query writes them** (#339,
   `NpgsqlSpelling.Literal`): `'NaN'`, `'Infinity'`, `'-Infinity'`, for a `double` and a `float`.
   Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
