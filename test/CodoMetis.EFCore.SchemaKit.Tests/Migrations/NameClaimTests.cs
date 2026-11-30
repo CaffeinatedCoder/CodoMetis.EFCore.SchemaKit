@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Contributors.Internal;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -7,6 +8,17 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
 
 public static class ClaimModels
 {
+    /// <summary>A table <c>dom</c> in the model's default schema <c>app</c>, and a domain <c>dom</c> whose claim names no schema.</summary>
+    public sealed class ADomainBesideATableOfTheDefaultSchema : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("app");
+            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
+            modelBuilder.Entity<Gadget>().ToTable("dom");
+        }
+    }
+
     private static TestGuard.Unique Unique(string name) => new([new GuardKey("Name")]) { Name = name };
 
     /// <summary>The sample guard is an index whose name is taken in the schema, as PostgreSQL's is.</summary>
@@ -110,6 +122,25 @@ public sealed class NameClaimTests
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => Create<TModel>(provider));
         Assert.HasCount(1, refused.Diagnostics, refused.Message);
         return (SchemaDiagnostic.NameCollision)refused.Diagnostics[0];
+    }
+
+    /// <summary>
+    /// A claim that names no schema is in the model's default schema, and failing that the
+    /// dialect's, as #318's refusal has it (#341): the claims took the dialect's alone, so a domain
+    /// in no schema beside a table <c>dom</c> of the model's default schema <c>app</c> was compared in
+    /// <c>public</c> and passed, and #318 put it in <c>app</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_claim_without_a_schema_is_in_the_models_default_schema()
+    {
+        using var context = SchemaOperationPlannerTests.Context<ClaimModels.ADomainBesideATableOfTheDefaultSchema>(Provider.Npgsql);
+        ((TestDomainContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ClaimsOverride =
+            descriptor => [new NameClaim.Relation(null, descriptor.Name.Name)];
+
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, SchemaOperationPlannerTests.Model(context)));
+        var collision = (SchemaDiagnostic.NameCollision)refused.Diagnostics.Single();
+        Assert.AreEqual("dom", collision.Name);
+        StringAssert.Contains(collision.Second, "the table 'app.dom'");
     }
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]

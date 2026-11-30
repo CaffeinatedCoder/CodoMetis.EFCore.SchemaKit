@@ -79,6 +79,12 @@ internal sealed class NpgsqlSpelling : SqlSpelling
         // read as numeric and compared with a real as double precision, which 0.1f is not (#127).
         // A float that its shortest digits hold exactly, 5.5f, is written as before.
         float f when float.IsFinite(f) => ((double)f).ToString("R", CultureInfo.InvariantCulture),
+        // NaN and the infinities are no numbers to PostgreSQL's parser: bare, Infinity was read
+        // as a column, which fails at apply (42703) or, beside a column of that name, reads it
+        // (#339). Quoted, as EF Core's query writes them, the server takes the text for the
+        // type the expression needs: coalesce("Ratio", 'Infinity').
+        double d when !double.IsFinite(d) => NonFinite(d),
+        float f => NonFinite(f),
         // Invariant culture: a de-DE thread culture must never turn 1.5 into '1,5'.
         IFormattable number when LiteralTypes.Contains(value.GetType())
             => number.ToString(null, CultureInfo.InvariantCulture),
@@ -106,6 +112,9 @@ internal sealed class NpgsqlSpelling : SqlSpelling
 
     /// <inheritdoc />
     public override string UnlessTrue(string comparison) => $"CASE WHEN {comparison} THEN FALSE ELSE TRUE END";
+
+    private static string NonFinite(double value)
+        => double.IsNaN(value) ? "'NaN'" : value > 0 ? "'Infinity'" : "'-Infinity'";
 
     private static MethodInfo StringMethod(string name, params Type[] parameters)
         => typeof(string).GetMethod(name, parameters)

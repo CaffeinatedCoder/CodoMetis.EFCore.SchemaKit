@@ -156,8 +156,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     public static void RequireOrder(IReadOnlyList<DeclaredObject> objects)
     {
         List<DeclaredObject> all = [.. objects];
-        _ = DependenciesFirst([.. all.Where(o => o.Contributor.Placement.IsBeforeTables)], created: all);
-        _ = DependenciesFirst([.. all.Where(o => !o.Contributor.Placement.IsBeforeTables).OrderBy(o => o.Contributor.Placement.Rank)], created: all);
+        _ = PlanOrder.Creates(all, created: all);
     }
 
     /// <summary>

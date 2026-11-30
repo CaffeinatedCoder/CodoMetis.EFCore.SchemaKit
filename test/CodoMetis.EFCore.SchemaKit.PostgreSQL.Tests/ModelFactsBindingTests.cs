@@ -30,6 +30,7 @@ public sealed class Ticket
 
     // A boolean stored as text.
     public bool Active { get; set; }
+    public bool? Archived { get; set; }
 
     // Not nullable in C# and nullable in the model, and the other way round.
     public string Tag { get; set; } = "";
@@ -407,6 +408,44 @@ public sealed class ModelFactsBindingTests
         using (var context = Contexts.Of<EqualThroughConvertersThatKeepTheValue>())
             Assert.AreEqual("{Low} = {High}", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
                 .FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+    }
+
+    private sealed class ANullableFlagStoredAsText : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
+            [
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Archived!.Value, name: "not_archived"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !(x.Archived!.Value && x.Low == 1), name: "not_both"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Archived!.Value, name: "archived"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Active, name: "not_active"),
+            ]);
+            Configured(ticket);
+            ticket.Property(x => x.Archived).HasConversion<string>();
+        }
+    }
+
+    /// <summary>
+    /// The negated Value of a <c>bool?</c> stored as text keeps the rows whose flag is null, as C#
+    /// and EF Core's query do (#340). It was compared with what false is stored as, which is NULL
+    /// for such a row. Not negated, and for a flag that cannot be null, nothing changes.
+    /// </summary>
+    [TestMethod]
+    public void The_negated_value_of_a_nullable_flag_keeps_the_null_rows()
+    {
+        using var context = Contexts.Of<ANullableFlagStoredAsText>();
+        var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+        string Where(string name) => ticket.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString();
+
+        Assert.AreEqual("({Archived} <> '1' OR {Archived} IS NULL)", Where("not_archived"));
+        Assert.AreEqual("(({Archived} <> '1' OR {Archived} IS NULL) OR {Low} <> 1)", Where("not_both"));
+        Assert.AreEqual("{Archived} = '1'", Where("archived"));
+
+        // The oracle: EF Core's query for the same lambdas.
+        StringAssert.EndsWith(context.Set<Ticket>().Where(x => !x.Archived!.Value).ToQueryString(), "WHERE t.\"Archived\" <> '1' OR t.\"Archived\" IS NULL");
+        StringAssert.EndsWith(context.Set<Ticket>().Where(x => !(x.Archived!.Value && x.Low == 1)).ToQueryString(), "WHERE t.\"Archived\" <> '1' OR t.\"Archived\" IS NULL OR t.\"Low\" <> 1");
+        StringAssert.EndsWith(context.Set<Ticket>().Where(x => x.Archived!.Value).ToQueryString(), "WHERE t.\"Archived\" = '1'");
     }
 
     /// <summary>
