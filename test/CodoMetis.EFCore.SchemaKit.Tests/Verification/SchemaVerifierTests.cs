@@ -154,6 +154,19 @@ public static class VerifiedModels
         }
     }
 
+    /// <summary>
+    /// Three indexes of the contributor with a probe on two types, and one of a contributor
+    /// without a probe among them: the batch a probe is handed has an order that can be wrong.
+    /// </summary>
+    public sealed class ProbedThrice : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new ProbedIndex("Name") { Name = "px_thing_name" }, new ProbedIndex("Id") { Name = "px_thing_id" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new LooseGuard("Label") { Name = "lx_gadget_label" }, new ProbedIndex("Label") { Name = "px_gadget_label" }]);
+        }
+    }
+
     public sealed class Probed : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
@@ -698,6 +711,33 @@ public sealed class SchemaVerifierTests
 
         CollectionAssert.AreEqual(new[] { "px_thing_name" }, asked);
         Assert.AreEqual("asked", ((CatalogFinding.Unverifiable)report.Objects[1].Finding).Reason);
+    }
+
+    [TestMethod]
+    public async Task A_probe_is_asked_about_several_objects_in_the_order_of_the_model_and_each_gets_its_own_answer()
+    {
+        using var database = new Database();
+        using var context = database.Context<VerifiedModels.ProbedThrice>();
+        context.Database.EnsureCreated();
+        List<IReadOnlyList<string>> asked = [];
+        Probe(context).AnswerOverride = objects =>
+        {
+            asked.Add([.. objects.Select(o => o.Name.Name.Name)]);
+            return [.. objects.Select(o => new CatalogFinding.Unverifiable($"answer for {o.Name.Name.Name}"))];
+        };
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        // The model's order is the report's: one row for each declared object, as declared.
+        var probed = report.Objects.Where(row => row.Name.StartsWith("px_", StringComparison.Ordinal)).Select(row => row.Name).ToList();
+        Assert.HasCount(3, probed);
+        Assert.HasCount(1, asked, "one call for the contributor's objects");
+        CollectionAssert.AreEqual(probed, asked[0].ToList(), "the batch is in the order of the model");
+
+        // Each row has the answer the probe gave for its own object, not a neighbour's.
+        foreach (var row in report.Objects.Where(row => row.Name.StartsWith("px_", StringComparison.Ordinal)))
+            Assert.AreEqual($"answer for {row.Name}", ((CatalogFinding.Unverifiable)row.Finding).Reason, row.Name);
+        Assert.AreNotEqual("answer for lx_gadget_label", ((CatalogFinding.Unverifiable)report.Objects.Single(row => row.Name == "lx_gadget_label").Finding).Reason);
     }
 
     // ── The findings ──
