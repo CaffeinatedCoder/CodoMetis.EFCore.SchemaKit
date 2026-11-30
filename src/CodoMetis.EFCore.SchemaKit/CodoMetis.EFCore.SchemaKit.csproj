@@ -37,14 +37,14 @@
         SchemaKit package has it: the PostgreSQL package depends on this one, and an analyzer of a
         dependency is a consumer's analyzer. It is built first and referenced by nothing: no
         assembly of the kernel's, no dependency in the nuspec. Its path is asked of its project, since
-        the pack checks build with an artifacts path of their own.
+        the pack checks build with an artifacts path of their own. Neither the reference nor the
+        call names a target framework: with one, a solution build built the analyzer twice at once,
+        as two instances, and GenerateDepsFile failed on the file the other was writing.
     -->
     <ItemGroup>
         <ProjectReference Include="..\..\analyzers\CodoMetis.EFCore.SchemaKit.Analyzers\CodoMetis.EFCore.SchemaKit.Analyzers.csproj"
                           ReferenceOutputAssembly="false"
-                          PrivateAssets="all"
-                          SkipGetTargetFrameworkProperties="true"
-                          SetTargetFramework="TargetFramework=netstandard2.0" />
+                          PrivateAssets="all" />
     </ItemGroup>
 
     <PropertyGroup>
@@ -53,8 +53,7 @@
 
     <Target Name="PackSchemaKitAnalyzer">
         <MSBuild Projects="..\..\analyzers\CodoMetis.EFCore.SchemaKit.Analyzers\CodoMetis.EFCore.SchemaKit.Analyzers.csproj"
-                 Targets="GetTargetPath"
-                 Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0">
+                 Targets="GetTargetPath">
             <Output TaskParameter="TargetOutputs" ItemName="_SchemaKitAnalyzer" />
         </MSBuild>
         <ItemGroup>
