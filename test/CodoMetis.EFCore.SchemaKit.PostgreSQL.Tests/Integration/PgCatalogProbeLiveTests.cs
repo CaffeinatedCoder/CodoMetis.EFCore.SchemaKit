@@ -101,6 +101,13 @@ public static class VerifiedModels
             => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "tenant_a").DeclarePostgres(_ => [Constraint]);
     }
 
+    /// <summary>A GiST index on the words of the note, an expression: its operator class can take a parameter the declaration cannot state.</summary>
+    public sealed class Searched : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.Gist([pg.Key(x => Sql.Raw<string>("to_tsvector('simple', {Note})"))], name: "gx_words")]);
+    }
+
     /// <summary><see cref="Plain" />'s unique index on a table in a schema of its own.</summary>
     public sealed class InASchema : ITestModel
     {
@@ -241,6 +248,11 @@ public sealed class PgCatalogProbeLiveTests
         """keys: Note COLLATE C text_pattern_ops / Note text_pattern_ops""")]
     [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "POSIX" text_pattern_ops) WITH (deduplicate_items = off)""",
         """keys: Note COLLATE C text_pattern_ops / Note COLLATE POSIX text_pattern_ops""")]
+    // A collation and an operator class of the declared name in another schema, which the search path does not find under that name (#293).
+    [DataRow(VerifiedModels.ByNote, """CREATE SCHEMA other; CREATE COLLATION other."C" (provider = libc, locale = 'C'); CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE other."C" text_pattern_ops) WITH (deduplicate_items = off)""",
+        """keys: Note COLLATE C text_pattern_ops / Note COLLATE other.C text_pattern_ops""")]
+    [DataRow(VerifiedModels.ByNote, """CREATE SCHEMA other; CREATE OPERATOR CLASS other.text_pattern_ops FOR TYPE text USING btree AS OPERATOR 1 ~<~, OPERATOR 2 ~<=~, OPERATOR 3 =, OPERATOR 4 ~>=~, OPERATOR 5 ~>~, FUNCTION 1 bttext_pattern_cmp(text, text); CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" other.text_pattern_ops) WITH (deduplicate_items = off)""",
+        """keys: Note COLLATE C text_pattern_ops / Note COLLATE C other.text_pattern_ops""")]
     [DataRow(VerifiedModels.ByNote, """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items = on)""",
         "storage parameters: deduplicate_items=off / deduplicate_items=on")]
     [DataRow(VerifiedModels.Hashed, """CREATE INDEX hx_verify ON role_grants ("GranteeId")""",
@@ -296,6 +308,71 @@ public sealed class PgCatalogProbeLiveTests
 
         var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, VerifiedModels.Excluded).Finding, Named(report, VerifiedModels.Excluded).ToString());
         Assert.AreEqual(expected, string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
+    }
+
+    /// <summary>
+    /// A deferrable exclusion constraint is checked through triggers of its own. Disabled, as a
+    /// restore with <c>--disable-triggers</c> or a bulk load leaves them, two overlapping rows
+    /// commit, while every other column of the catalog says what it said (#293). On a replica
+    /// alone they do not fire in a session as it is either.
+    /// </summary>
+    [TestMethod]
+    [DataRow("DISABLE TRIGGER", "disabled")]
+    [DataRow("ENABLE REPLICA TRIGGER", "enabled on a replica only")]
+    public void A_deferred_constraint_whose_trigger_is_not_enabled_is_different(string alter, string found)
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean, "as created");
+
+        OnEachTrigger(database, alter);
+        // What the facet stands for: the constraint checks nothing.
+        database.Execute(
+            """
+            INSERT INTO role_grants ("GranteeId", "RoleId", "Period") VALUES (1, 1, '[2026-01-01,2026-02-01)'), (1, 2, '[2026-01-15,2026-03-01)');
+            DELETE FROM role_grants;
+            """);
+
+        var report = Verify<VerifiedModels.Plain>(database);
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, VerifiedModels.Excluded).Finding, Named(report, VerifiedModels.Excluded).ToString());
+        Assert.AreEqual($"trigger: enabled / {found}", string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
+
+        OnEachTrigger(database, "ENABLE ALWAYS TRIGGER");
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean, "a trigger that always fires checks what one on the origin does");
+    }
+
+    /// <summary>
+    /// <c>ALTER TABLE … {alter} name</c> for each trigger of the constraint: <c>ALL</c> is taken by
+    /// <c>DISABLE</c> and a plain <c>ENABLE</c> alone, not with <c>REPLICA</c> or <c>ALWAYS</c>.
+    /// </summary>
+    private static void OnEachTrigger(LiveDatabase database, string alter)
+        => database.Execute(
+            $$"""
+            DO $$
+            DECLARE t text;
+            BEGIN
+                FOR t IN SELECT tgname FROM pg_trigger WHERE tgconstraint = (SELECT oid FROM pg_constraint WHERE conname = 'ex_verify') LOOP
+                    EXECUTE format('ALTER TABLE role_grants {{alter}} %I', t);
+                END LOOP;
+            END $$
+            """);
+
+    /// <summary>
+    /// An operator class's parameter is kept on the index's column, apart from the class, and no
+    /// declaration states one: <c>tsvector_ops (siglen = 64)</c> is set by hand (#293).
+    /// </summary>
+    [TestMethod]
+    public void An_operator_class_with_a_parameter_set_by_hand_is_different()
+    {
+        using var database = Created<VerifiedModels.Searched>();
+        Assert.IsTrue(Verify<VerifiedModels.Searched>(database).IsClean, "as created");
+
+        database.Execute("""DROP INDEX gx_words; CREATE INDEX gx_words ON role_grants USING gist ((to_tsvector('simple', "Note")) tsvector_ops (siglen = 64))""");
+
+        var report = Verify<VerifiedModels.Searched>(database);
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, "gx_words").Finding, Named(report, "gx_words").ToString());
+        Assert.AreEqual("operator class parameters: none / siglen=64", string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
     }
 
     /// <summary>
