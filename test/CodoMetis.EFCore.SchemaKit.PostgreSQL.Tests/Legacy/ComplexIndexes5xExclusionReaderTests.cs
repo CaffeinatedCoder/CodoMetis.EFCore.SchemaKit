@@ -104,7 +104,7 @@ public sealed class ComplexIndexes5xExclusionReaderTests
     {
         public static void Build(ModelBuilder modelBuilder)
             => modelBuilder.Entity<Slot>().DeclarePostgres(pg =>
-                [pg.Exclusion(pg.Overlaps(x => x.During)) with { Where = new Predicate(SqlTemplate.Raw("\"Note\" <> ''")) }]);
+                [pg.Exclusion(pg.Overlaps(x => x.During)).Map(d => d with { Where = new Predicate(SqlTemplate.Raw("\"Note\" <> ''")) })]);
     }
 
     /// <summary>The constraint is in the database. A reader that passed over it would have the next migration create it again.</summary>

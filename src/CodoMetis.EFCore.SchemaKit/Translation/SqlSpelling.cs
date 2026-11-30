@@ -47,6 +47,15 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// operands <see cref="ConcatenationOperand" /> wrote is never null. And one spelling is one
 /// object: two lambdas are the same declaration only when their spellings are the same instance.
 /// </para>
+/// <para>
+/// A literal has one writer for each place it stands in (#343). The spelling writes a value that
+/// stands beside no column, <see cref="Literal" />: in a <c>??</c> fallback, as an argument. The
+/// property's mapping writes a value compared with a column, when the model is finalized, as the
+/// column stores it. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
+/// JSON path, and chooses the provider's Unicode or non-Unicode string type for it. A package
+/// keeps its spelling's string literal the dialect's Unicode one: the PostgreSQL package's test
+/// <c>A_string_is_one_literal_to_the_spelling_and_to_the_dialect</c> holds it there.
+/// </para>
 /// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public abstract class SqlSpelling

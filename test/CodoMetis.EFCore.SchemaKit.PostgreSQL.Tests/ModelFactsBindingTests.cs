@@ -30,6 +30,7 @@ public sealed class Ticket
 
     // A boolean stored as text.
     public bool Active { get; set; }
+    public bool? Archived { get; set; }
 
     // Not nullable in C# and nullable in the model, and the other way round.
     public string Tag { get; set; } = "";
@@ -41,6 +42,9 @@ public sealed class Ticket
     // Two numbers, stored as text in one model.
     public int Low { get; set; }
     public int High { get; set; }
+
+    // A number that can be null, stored as ten times itself in one model.
+    public int? Tens { get; set; }
 }
 
 /// <summary>
@@ -228,6 +232,124 @@ public sealed class ModelFactsBindingTests
         }
     }
 
+    // Each condition writes a value beside a property, not compared with the property itself.
+    private static readonly (string Name, Expression<Func<Ticket, bool>> Condition, string Property, string Plain)[] BesideAProperty =
+    [
+        ("coalesced",      x => (x.Tens ?? 5) == 7,               "Tens", "coalesce({Tens}, 5) = 7"),
+        ("coalesced_text", x => (x.Note ?? "z") == "q",           "Note", "coalesce({Note}, 'z') = 'q'"),
+        ("lowered",        x => x.Tag.ToLower() == "q",           "Tag",  "lower({Tag}) = 'q'"),
+        ("joined",         x => x.Tag + "!" == "q",               "Tag",  "(coalesce({Tag}, '') || '!') = 'q'"),
+    ];
+
+    // One model for each row: a model is built once for its context type.
+    private sealed class BesideConverted0 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 0); }
+    private sealed class BesideConverted1 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 1); }
+    private sealed class BesideConverted2 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 2); }
+    private sealed class BesideConverted3 : ITestModel { public static void Build(ModelBuilder modelBuilder) => BesideConverted(modelBuilder, 3); }
+
+    private static void BesideConverted(ModelBuilder modelBuilder, int at)
+    {
+        {
+            var row = BesideAProperty[at];
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: row.Condition, name: row.Name)]);
+            Configured(ticket);
+            ticket.Property(x => x.Tens).HasConversion(v => v * 10, v => v / 10);
+            ticket.Property(x => x.Note).HasConversion(v => "p:" + v, v => v.Substring(2));
+            ticket.Property(x => x.Tag).HasConversion(v => "p:" + v, v => v.Substring(2));
+        }
+    }
+
+    private sealed class ValuesBesidePlainProperties : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [.. BesideAProperty.Select(row => pg.Exclusion(pg.Overlaps(x => x.During), where: row.Condition, name: row.Name))]));
+    }
+
+    /// <summary>
+    /// A value is written as the column stores it only where it is compared with the property
+    /// itself (#338). Beside a property stored through a converter, in a <c>??</c> fallback, as a
+    /// method's argument, or compared with a call, it was written as it is in C#: over a number
+    /// stored as ten times itself, <c>(x.Tens ?? 5) == 7</c> was <c>coalesce("Tens", 5) = 7</c>, true of
+    /// no row the lambda keeps. Each is refused when the model is built, with the property named;
+    /// over properties without a converter the same conditions are bound as before.
+    /// </summary>
+    [TestMethod]
+    public void A_value_beside_a_property_stored_through_a_converter_is_refused()
+    {
+        DbContext[] models = [Contexts.Of<BesideConverted0>(), Contexts.Of<BesideConverted1>(), Contexts.Of<BesideConverted2>(), Contexts.Of<BesideConverted3>()];
+        Assert.HasCount(BesideAProperty.Length, models);
+        for (var row = 0; row < BesideAProperty.Length; row++)
+        {
+            using var context = models[row];
+            var refused = Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model, BesideAProperty[row].Name);
+            StringAssert.Contains(refused.Message, $"writes a value beside '{BesideAProperty[row].Property}', which is stored through a value converter", BesideAProperty[row].Name);
+        }
+
+        using var plain = Contexts.Of<ValuesBesidePlainProperties>();
+        var ticket = plain.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+        foreach (var (name, _, _, bound) in BesideAProperty)
+            Assert.AreEqual(bound, ticket.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString(), name);
+    }
+
+    private sealed class EqualThroughTwoConverters : ITestModel
+    {
+        internal static Expression<Func<Ticket, bool>> Condition = x => x.Low == x.High;
+
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: Condition, name: "same_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString("D3"), v => int.Parse(v));
+            ticket.Property(x => x.High).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughTwoConvertersBySql : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => Sql.Raw<bool>("{Low}::int = {High}::int"), name: "same_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString("D3"), v => int.Parse(v));
+            ticket.Property(x => x.High).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughAConverterAndNone : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low != x.High, name: "other_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughOneConverter : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
+            [
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low == x.High, name: "same_number"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low != x.High, name: "other_number"),
+            ]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion(v => v.ToString(), v => int.Parse(v));
+            ticket.Property(x => x.High).HasConversion(v => v.ToString(), v => int.Parse(v));
+        }
+    }
+
+    private sealed class EqualThroughConvertersThatKeepTheValue : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low == x.High, name: "same_number")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion<long>();
+        }
+    }
+
     private sealed class OrderedThroughAnIntStoredAsADouble : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
@@ -246,6 +368,84 @@ public sealed class ModelFactsBindingTests
             Configured(ticket);
             ticket.Property(x => x.Low).HasConversion<float>();
         }
+    }
+
+    /// <summary>
+    /// Two properties compared by <c>==</c> or <c>!=</c> are compared as what their columns hold
+    /// (#335). Through two converters that store one value two ways, an int as <c>'007'</c> and as
+    /// <c>'7'</c>, <c>{Low} = {High}</c> was false of a row the lambda keeps, and EF Core's query
+    /// writes the same text, so no oracle saw it. It is refused when the model is built, and so is
+    /// one converted property against one stored as it is. One converter for both, and a
+    /// converter that keeps every value, stay taken.
+    /// </summary>
+    [TestMethod]
+    public void Two_properties_stored_differently_are_not_compared_by_equality()
+    {
+        // The premise: the two columns hold different text for one value.
+        Assert.AreNotEqual(7.ToString("D3"), 7.ToString());
+        Assert.IsTrue(EqualThroughTwoConverters.Condition.Compile()(new Ticket { Low = 7, High = 7 }));
+
+        foreach (var refused in new Func<DbContext>[] { () => Contexts.Of<EqualThroughTwoConverters>(), () => Contexts.Of<EqualThroughAConverterAndNone>() })
+        {
+            using var context = refused();
+            var message = Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message;
+            StringAssert.Contains(message, "compares 'Low' with 'High', which are stored differently");
+            StringAssert.Contains(message, "Sql.Raw<bool>");
+        }
+
+        // The way the message names is taken.
+        using (var context = Contexts.Of<EqualThroughTwoConvertersBySql>())
+            Assert.AreEqual("{Low}::int = {High}::int", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
+                .FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+
+        using (var context = Contexts.Of<EqualThroughOneConverter>())
+        {
+            var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+            Assert.AreEqual("{Low} = {High}", ticket.FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+            Assert.AreEqual("{Low} <> {High}", ticket.FindDeclaration<PgExclusion>("other_number")!.Where!.Template.ToString());
+        }
+
+        using (var context = Contexts.Of<EqualThroughConvertersThatKeepTheValue>())
+            Assert.AreEqual("{Low} = {High}", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
+                .FindDeclaration<PgExclusion>("same_number")!.Where!.Template.ToString());
+    }
+
+    private sealed class ANullableFlagStoredAsText : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
+            [
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Archived!.Value, name: "not_archived"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !(x.Archived!.Value && x.Low == 1), name: "not_both"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Archived!.Value, name: "archived"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => !x.Active, name: "not_active"),
+            ]);
+            Configured(ticket);
+            ticket.Property(x => x.Archived).HasConversion<string>();
+        }
+    }
+
+    /// <summary>
+    /// The negated Value of a <c>bool?</c> stored as text keeps the rows whose flag is null, as C#
+    /// and EF Core's query do (#340). It was compared with what false is stored as, which is NULL
+    /// for such a row. Not negated, and for a flag that cannot be null, nothing changes.
+    /// </summary>
+    [TestMethod]
+    public void The_negated_value_of_a_nullable_flag_keeps_the_null_rows()
+    {
+        using var context = Contexts.Of<ANullableFlagStoredAsText>();
+        var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+        string Where(string name) => ticket.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString();
+
+        Assert.AreEqual("({Archived} <> '1' OR {Archived} IS NULL)", Where("not_archived"));
+        Assert.AreEqual("(({Archived} <> '1' OR {Archived} IS NULL) OR {Low} <> 1)", Where("not_both"));
+        Assert.AreEqual("{Archived} = '1'", Where("archived"));
+
+        // The oracle: EF Core's query for the same lambdas.
+        StringAssert.EndsWith(context.Set<Ticket>().Where(x => !x.Archived!.Value).ToQueryString(), "WHERE t.\"Archived\" <> '1' OR t.\"Archived\" IS NULL");
+        StringAssert.EndsWith(context.Set<Ticket>().Where(x => !(x.Archived!.Value && x.Low == 1)).ToQueryString(), "WHERE t.\"Archived\" <> '1' OR t.\"Archived\" IS NULL OR t.\"Low\" <> 1");
+        StringAssert.EndsWith(context.Set<Ticket>().Where(x => x.Archived!.Value).ToQueryString(), "WHERE t.\"Archived\" = '1'");
     }
 
     /// <summary>

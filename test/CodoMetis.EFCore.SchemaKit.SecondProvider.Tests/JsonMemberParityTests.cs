@@ -104,13 +104,13 @@ public sealed class JsonMemberParityTests
     }
 
     /// <summary>
-    /// On SQL Server a member in a condition is what the query's condition reads, but for the
-    /// path's literal, which the contract writes as the provider's string literal (the audit in
-    /// <see cref="ProbeSqlServerDialect" />). SQL Server takes no function in a filtered index's
+    /// On SQL Server a member in a condition is what the query's condition reads, the path's
+    /// literal included: the dialect writes it as the non-Unicode literal the query has (#343).
+    /// SQL Server takes no function in a filtered index's
     /// condition, so this says what the dialect can write, not that such an index can be built.
     /// </summary>
     [TestMethod]
-    public void On_SQL_Server_a_member_is_written_as_the_query_writes_it_but_for_the_paths_literal()
+    public void On_SQL_Server_a_member_is_written_as_the_query_writes_it_with_the_paths_literal()
     {
         using var bare = Contexts.SqlServer<Bare>();
         using var context = Contexts.SqlServer<OnSqlServer>();
@@ -123,7 +123,7 @@ public sealed class JsonMemberParityTests
         string Condition(string index)
         {
             var condition = After(statements.Single(sql => sql.Contains($"[{index}]", StringComparison.Ordinal)), "WHERE ").TrimEnd(';').Trim();
-            return condition[..^"')".Length].Replace("N'$.", "'$.");
+            return condition[..^"')".Length];
         }
 
         // In a template the resolver puts a member into parentheses of its own, which the query

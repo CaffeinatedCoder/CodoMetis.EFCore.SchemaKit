@@ -110,6 +110,8 @@ internal static class DeclarationBinder
     /// <param name="types">Where the mapping of a CLR type comes from, for a column the compiler widened to it; null where it is <paramref name="mappings" />.</param>
     public static SqlTemplate Bind(UnboundLambda lambda, IReadOnlyEntityType? entityType, IRelationalTypeMappingSource? mappings = null, IRelationalTypeMappingSource? types = null)
     {
+        if (entityType is not null) InterfaceMembers.Require(lambda.Lambda, entityType);
+
         var facts = entityType is null ? null : new ModelFacts(entityType, mappings, types);
         var translated = lambda.Translate(facts);
 

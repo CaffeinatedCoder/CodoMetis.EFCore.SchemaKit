@@ -16,9 +16,9 @@ public static class ClaimModels
 
     private static EntityTypeBuilder<Booking> Bookings(ModelBuilder modelBuilder) => modelBuilder.Entity<Booking>().ToTable("bookings");
 
-    private static PgExclusion Named(string name) => Pg.Exclusion(Pg.Overlaps(x => x.Period), name: name);
+    private static PgDeclaration<RoleGrant, PgExclusion.Gist> Named(string name) => Pg.Exclusion(Pg.Overlaps(x => x.Period), name: name);
 
-    private static PgExclusion OnBookings(PgSchema<Booking> pg, string name) => pg.Exclusion(pg.Overlaps(x => x.Period), name: name);
+    private static PgDeclaration<Booking, PgExclusion.Gist> OnBookings(PgSchema<Booking> pg, string name) => pg.Exclusion(pg.Overlaps(x => x.Period), name: name);
 
     public sealed class LikeItsPrimaryKey : ITestModel
     {

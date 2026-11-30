@@ -56,11 +56,11 @@ public sealed class SatelliteSurfaceTests
         var during = Column(nameof(Booking.During), ExclusionOperator.Overlaps);
         var days = Column(nameof(Closure.Days), ExclusionOperator.Overlaps);
 
-        Assert.AreEqual(Records("ex", during), Bookings.Exclusion(Bookings.Overlaps(x => x.During), name: "ex"));
-        Assert.AreEqual(Records("ex", days), Closures.Exclusion(Closures.Overlaps(x => x.Days), name: "ex"));
+        Assert.AreEqual(Records("ex", during), Bookings.Exclusion(Bookings.Overlaps(x => x.During), name: "ex").Declaration);
+        Assert.AreEqual(Records("ex", days), Closures.Exclusion(Closures.Overlaps(x => x.Days), name: "ex").Declaration);
         Assert.AreEqual(
             Records(null, during, Column(nameof(Booking.RoomId), ExclusionOperator.Equal)),
-            Bookings.Exclusion(Bookings.Overlaps(x => x.During).Equal(x => x.RoomId)));
+            Bookings.Exclusion(Bookings.Overlaps(x => x.During).Equal(x => x.RoomId)).Declaration);
 
         // The typed form is the unchecked operator, and nothing beside it.
         Assert.AreEqual(
