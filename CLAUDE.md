@@ -766,6 +766,11 @@ what is still missing: `[SchemaFunction]`).
   oracle there, so nothing is copied from it. A converter that keeps every value, and the member
   a converter stores, hold the value as it is. A key is not asked
   (`A_value_beside_a_property_stored_through_a_converter_is_refused`).
+- **NaN and the infinities are written quoted, as EF Core's query writes them** (#339,
+  `NpgsqlSpelling.Literal`): `'NaN'`, `'Infinity'`, `'-Infinity'`, for a `double` and a `float`.
+  Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
+  has one). A value compared with a property directly was always the mapping's, and quoted
+  (`A_value_that_is_not_finite_is_written_as_EF_Core_writes_it`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
