@@ -771,6 +771,12 @@ what is still missing: `[SchemaFunction]`).
   Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
   has one). A value compared with a property directly was always the mapping's, and quoted
   (`A_value_that_is_not_finite_is_written_as_EF_Core_writes_it`).
+- **The negated Value of a `bool?` stored as something else keeps its null rows** (#340): it is
+  the comparison with true under EF Core's null test, `({Archived} <> '1' OR {Archived} IS NULL)`,
+  and a negation over `&&` or `||` that holds one is pushed down to it (`ComparesNullable`).
+  Compared with what false is stored as, the condition was NULL for such a row. A flag that
+  cannot be null is compared with false as before
+  (`The_negated_value_of_a_nullable_flag_keeps_the_null_rows`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
