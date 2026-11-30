@@ -317,14 +317,14 @@ public sealed class PgCatalogProbeLiveTests
     /// alone they do not fire in a session as it is either.
     /// </summary>
     [TestMethod]
-    [DataRow("DISABLE TRIGGER ALL", "disabled")]
-    [DataRow("ENABLE REPLICA TRIGGER ALL", "enabled on a replica only")]
+    [DataRow("DISABLE TRIGGER", "disabled")]
+    [DataRow("ENABLE REPLICA TRIGGER", "enabled on a replica only")]
     public void A_deferred_constraint_whose_trigger_is_not_enabled_is_different(string alter, string found)
     {
         using var database = Created<VerifiedModels.Plain>();
         Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean, "as created");
 
-        database.Execute($"ALTER TABLE role_grants {alter}");
+        OnEachTrigger(database, alter);
         // What the facet stands for: the constraint checks nothing.
         database.Execute(
             """
@@ -337,19 +337,25 @@ public sealed class PgCatalogProbeLiveTests
         var different = Assert.IsInstanceOfType<CatalogFinding.Different>(Named(report, VerifiedModels.Excluded).Finding, Named(report, VerifiedModels.Excluded).ToString());
         Assert.AreEqual($"trigger: enabled / {found}", string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
 
-        // ALWAYS is taken for a trigger by its name alone, not for ALL.
-        database.Execute(
-            """
+        OnEachTrigger(database, "ENABLE ALWAYS TRIGGER");
+        Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean, "a trigger that always fires checks what one on the origin does");
+    }
+
+    /// <summary>
+    /// <c>ALTER TABLE … {alter} name</c> for each trigger of the constraint: <c>ALL</c> is taken by
+    /// <c>DISABLE</c> and a plain <c>ENABLE</c> alone, not with <c>REPLICA</c> or <c>ALWAYS</c>.
+    /// </summary>
+    private static void OnEachTrigger(LiveDatabase database, string alter)
+        => database.Execute(
+            $$"""
             DO $$
             DECLARE t text;
             BEGIN
                 FOR t IN SELECT tgname FROM pg_trigger WHERE tgconstraint = (SELECT oid FROM pg_constraint WHERE conname = 'ex_verify') LOOP
-                    EXECUTE format('ALTER TABLE role_grants ENABLE ALWAYS TRIGGER %I', t);
+                    EXECUTE format('ALTER TABLE role_grants {{alter}} %I', t);
                 END LOOP;
             END $$
             """);
-        Assert.IsTrue(Verify<VerifiedModels.Plain>(database).IsClean, "a trigger that always fires checks what one on the origin does");
-    }
 
     /// <summary>
     /// An operator class's parameter is kept on the index's column, apart from the class, and no
