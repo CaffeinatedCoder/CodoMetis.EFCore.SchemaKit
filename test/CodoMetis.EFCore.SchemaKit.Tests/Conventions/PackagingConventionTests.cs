@@ -99,8 +99,8 @@ public sealed class PackagingConventionTests
         Assert.AreEqual(1, found, "Expected one dependency between SchemaKit's packages, the PostgreSQL package's on the kernel.");
     }
 
-    [TestMethod(DisplayName = "The kernel's package carries the analyzer, and a consumer of the PostgreSQL package gets it")]
-    public void The_analyzer_ships_in_the_kernel_and_reaches_the_PostgreSQL_packages_consumers()
+    [TestMethod(DisplayName = "The kernel's package carries the analyzer, and no other package does")]
+    public void The_analyzer_ships_in_the_kernel_alone()
     {
         const string analyzer = "analyzers/dotnet/cs/CodoMetis.EFCore.SchemaKit.Analyzers.dll";
 
@@ -123,18 +123,10 @@ public sealed class PackagingConventionTests
                 $"{id}'s nuspec depends on the analyzer's project, which is packed into the kernel and published as nothing.");
         }
 
-        // The analyzer of a dependency reaches a consumer unless the dependency excludes it, and a
-        // project reference's default writes exclude="Build,Analyzers".
-        var kernel = Nuspec($"{Kernel}.PostgreSQL").Descendants().Single(e => e.Name.LocalName == "dependency" && e.Attribute("id")?.Value == Kernel);
-        var excluded = (kernel.Attribute("exclude")?.Value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        Assert.IsFalse(
-            excluded.Contains("Analyzers", StringComparer.OrdinalIgnoreCase) || excluded.Contains("All", StringComparer.OrdinalIgnoreCase),
-            $"The PostgreSQL package's dependency on the kernel excludes '{kernel.Attribute("exclude")?.Value}': a consumer who references "
-            + "the PostgreSQL package alone does not get the analyzer. See PrivateAssets on its project reference.");
-        var included = kernel.Attribute("include")?.Value;
-        Assert.IsTrue(
-            included is null || included.Split(',', StringSplitOptions.TrimEntries).Any(a => a is "All" or "Analyzers"),
-            $"The PostgreSQL package's dependency on the kernel includes '{included}' only, without the analyzer.");
+        // That it reaches a consumer who references the PostgreSQL package alone is the consumer
+        // smoke test's row "a lambda the translator refuses": NuGet hands a consumer the analyzers
+        // of a transitive package although the nuspec's dependency says exclude="Build,Analyzers"
+        // (measured on SDK 11.0.100), so nothing in the nuspec says whether it does.
     }
 
     [TestMethod(DisplayName = "Each package carries the README its nuspec names")]

@@ -327,6 +327,19 @@ else
   fail "a kernel of another version beside the package" "the pair was not refused with both versions (exit $code; NU1608 in the build: $(has "$build_log" NU1608 && echo yes || echo no))"
 fi
 
+# A lambda the translator refuses where it is written fails the build, through the analyzer the
+# kernel's package carries, in a consumer that references the PostgreSQL package alone (#31). The
+# line has to be the refused one: an analyzer that did not run fails the row, and so does one
+# that reports the lambda beside it.
+in_dir "$work/Refused" build-Refused dotnet build
+refused_line=$(grep -n 'REFUSED' "$work/Refused/Model.cs" | cut -d: -f1)
+if [[ $code != 0 ]] && has "$log" "Model.cs($refused_line," "error SK2001" \
+    && [[ $(grep -oE 'Model\.cs\([0-9]+,[0-9]+\): error SK[0-9]+' "$log" | sort -u | wc -l) -eq 1 ]]; then
+  ok "a lambda the translator refuses" "the build fails with SK2001 on its line, and on no other"
+else
+  fail "a lambda the translator refuses" "the build did not fail with SK2001 on line $refused_line alone (exit $code)"
+fi
+
 # ---- design time ----------------------------------------------------------------------------------------
 
 echo "==> Design time, through the host's AddDbContext"
