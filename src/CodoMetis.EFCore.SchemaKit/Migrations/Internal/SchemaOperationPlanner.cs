@@ -178,6 +178,11 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         // SQLite's operations are read as rebuilds, so nothing is asked of another provider.
         RefuseCreatesARebuildWouldLose(AttachedToTables(creates), changes);
 
+        // What tables are made of is created ahead of every operation of EF Core's, the
+        // EnsureSchema of its own schema among them: in a schema the same migration creates, the
+        // create fails at apply (#318). Refused by name until one ordered plan places it (#115).
+        RefuseCreatesAheadOfTheirSchema(MadeBeforeTables(creates), inner, target);
+
         var before = new SchemaSql(Dialect);
         var after  = new SchemaSql(Dialect);
 
@@ -240,6 +245,29 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             _                           => null,
         })
         .OfType<TableRef>();
+
+    private void RefuseCreatesAheadOfTheirSchema(IEnumerable<DeclaredObject> creates, IReadOnlyList<MigrationOperation> inner, IRelationalModel? target)
+    {
+        HashSet<string> ensured = [.. inner.OfType<EnsureSchemaOperation>().Select(ensure => ensure.Name)];
+        if (ensured.Count == 0) return;
+
+        // A schema left unsaid is the model's default one, and failing that the database's, as
+        // the claims compare it (#100).
+        var fallback = target?.Model.GetDefaultSchema() ?? Dialect.DefaultSchema?.Name;
+        foreach (var create in creates)
+        {
+            var schema = create.Descriptor.Scope switch
+            {
+                SchemaScope.Database      => null,
+                SchemaScope.Schema scoped => scoped.Name?.Name ?? create.Descriptor.Name.Schema?.Name ?? fallback,
+                SchemaScope.Table table   => table.Ref.Schema?.Name ?? fallback,
+                _                         => create.Descriptor.Name.Schema?.Name ?? fallback,
+            };
+
+            if (schema is not null && ensured.Contains(schema))
+                throw new InvalidOperationException(SchemaKitStrings.CreateAheadOfItsSchema(Named(create), create.Descriptor.Name, schema));
+        }
+    }
 
     private static void RefuseCreatesARebuildWouldLose(IEnumerable<DeclaredObject> creates, BaseChanges changes)
     {
