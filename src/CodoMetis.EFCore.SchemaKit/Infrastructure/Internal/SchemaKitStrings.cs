@@ -187,6 +187,11 @@ internal static class SchemaKitStrings
         => $"The comparison '{comparison}' orders by '{path}', which is stored through a value converter: what is stored may order otherwise " +
            $"than the property does. Write the order of what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
+    public static string DeclaredTwice(string first, string second, QualifiedName name)
+        => $"The model declares the object '{name}' twice, as {first} and as {second}: one object under two annotations. Each would be " +
+           "compared on its own, and the one left over dropped while the other still declares the object. A model snapshot holds this after a " +
+           "merge that kept both of two branches' declarations: delete one of the two annotations from the snapshot.";
+
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";
