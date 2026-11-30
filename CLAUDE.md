@@ -1202,6 +1202,13 @@ what is still missing).
   whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
   of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
   with its row.
+- **Three facets live outside those columns, and are read too** (#293). A class and a collation
+  are named with their schema where the search path does not find them under their name
+  (`pg_opclass_is_visible`, `pg_collation_is_visible`): one of the declared name in another
+  schema is another object. A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
+  the index, and no declaration states one. A deferrable constraint is checked through its
+  triggers, and one that is disabled or fires on a replica alone checks nothing
+  (`A_deferred_constraint_whose_trigger_is_not_enabled_is_different`).
 - **An expression and a condition are compared through a shadow** (`PgShadow`, #259; decided on
   2026-11-28 from spike G). The catalog holds them as the server's own text (`pg_get_expr`),
   which is not the declaration's: a cast is added, `IN` becomes `= ANY`. So the contributor's
