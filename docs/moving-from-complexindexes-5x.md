@@ -624,10 +624,34 @@ preview that reads it:
 ## Every other 5.x entry point
 
 Where each goes: **native**, the EF Core 11 or Npgsql 11 API named; **later**, a SchemaKit form in
-a later preview, with its issue; **dropped**, no replacement on purpose. Whether a native form gives
-the same DDL and the same default name as 5.x is not measured yet
-([#3](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/3)), so the first
-migration after such a move is not documented here.
+a later preview, with its issue; **dropped**, no replacement on purpose.
+
+### An index on EF Core's own `HasIndex`
+
+You can also move a 5.x index to EF Core's and Npgsql's own index API instead of SchemaKit. For
+an index that API can say, you get the same DDL and the same name as 5.x, a default name
+included:
+
+```csharp
+var account = modelBuilder.Entity<Account>();
+account.HasIndex(x => x.Email, "ux_account_email_active").IsUnique().HasFilter("\"Nick\" IS NOT NULL");
+account.HasIndex(x => new { x.Kind, x.Rank }).IsUnique();            // EF Core's default name, which is 5.x's
+account.HasIndex(x => x.Nick, "ux_account_nick").IsUnique().HasOperators("text_pattern_ops").AreNullsDistinct(false);
+account.HasIndex(x => x.Kind, "ix_account_kind_hash").HasMethod("hash");
+```
+
+The first migration after the move still drops each moved index and creates it again. SchemaKit
+reads the 5.x index out of your model snapshot and drops it, and EF Core creates its own, which it
+does not know is there already. The new index is the same as the old one. The table is locked
+against writes while it is built, so for a large table run that migration when you can afford the
+wait, or keep the index on SchemaKit. `NativeIndexHandoverTests` holds both: the operations in each
+direction, and that EF Core's statements are the ones 5.x's indexes have
+([#346](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/346)).
+
+An index on an expression, or on a member of a complex property or a JSON document, has no form
+in that API: keep it on SchemaKit. The temporal constraint and the temporal foreign key go to
+native forms below, and their snapshot is refused until #18, so their first migration cannot be
+measured yet.
 
 ### `EFCore.ComplexIndexes`
 

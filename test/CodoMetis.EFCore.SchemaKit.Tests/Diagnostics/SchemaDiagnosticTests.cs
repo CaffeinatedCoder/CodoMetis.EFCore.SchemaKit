@@ -1,0 +1,94 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Diagnostics;
+
+/// <summary>
+/// A finding is an open kind with a stable id (#317): a later version adds kinds, and what a
+/// consumer reads of one it has no case for is the same as of one it has.
+/// </summary>
+[TestClass]
+public sealed class SchemaDiagnosticTests
+{
+    /// <summary>A kind no version has: what a later one adds is a type like this.</summary>
+    private sealed record ALaterKind(string Table) : SchemaDiagnostic("SK1999")
+    {
+        public override string Message => $"{Id}: something about '{Table}'.";
+
+        public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string> { ["table"] = Table };
+    }
+
+    private static readonly SchemaDiagnostic.NameCollision Collision =
+        new("ux_name", "the relations of schema 'public'", "Test.Guard 'ux_name' on 'Thing'", "the table 'ux_name'");
+
+    /// <summary>
+    /// A kind added later derives from the base type, and a switch with a case for the
+    /// unknown reads it by its id, message and details. Over a closed union this file did not
+    /// compile: <see cref="ALaterKind" /> could not derive from it.
+    /// </summary>
+    [TestMethod]
+    public void A_kind_added_later_is_read_by_what_every_kind_has()
+    {
+        var refused = new SchemaValidationException([Collision, new ALaterKind("bookings")]);
+
+        static string Read(SchemaDiagnostic diagnostic) => diagnostic switch
+        {
+            SchemaDiagnostic.NameCollision collision => $"collision of {collision.Name}",
+            _                                        => $"{diagnostic.Id} {string.Join(",", diagnostic.Details.Select(d => $"{d.Key}={d.Value}"))}",
+        };
+
+        CollectionAssert.AreEqual(new[] { "collision of ux_name", "SK1999 table=bookings" }, refused.Diagnostics.Select(Read).ToList());
+        StringAssert.Contains(refused.Message, "SK1999: something about 'bookings'.");
+    }
+
+    [TestMethod]
+    public void The_base_type_is_open_and_says_what_every_kind_has()
+    {
+        var type = typeof(SchemaDiagnostic);
+        Assert.IsTrue(type.IsAbstract);
+        Assert.IsTrue(type.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Any(c => c.IsFamily && c.GetParameters().Select(p => p.ParameterType).SequenceEqual([typeof(string)])),
+            "A kind derives through a protected constructor that takes its id.");
+        CollectionAssert.IsSubsetOf(
+            new[] { nameof(SchemaDiagnostic.Id), nameof(SchemaDiagnostic.Message), nameof(SchemaDiagnostic.Details) },
+            type.GetProperties().Select(p => p.Name).ToList());
+        Assert.ThrowsExactly<ArgumentException>(() => new ALaterKindWithoutAnId());
+    }
+
+    private sealed record ALaterKindWithoutAnId() : SchemaDiagnostic(" ")
+    {
+        public override string Message => "";
+
+        public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>();
+    }
+
+    /// <summary>The id of a name collision is permanent from 11.0.0, and so are the names of its details.</summary>
+    [TestMethod]
+    public void A_name_collision_keeps_its_id_and_says_its_details_by_name()
+    {
+        Assert.AreEqual("SK1001", SchemaDiagnostic.NameCollision.DiagnosticId);
+        Assert.AreEqual("SK1001", Collision.Id);
+        StringAssert.StartsWith(Collision.Message, "SK1001: ");
+        Assert.AreEqual(Collision.Message, Collision.ToString());
+        CollectionAssert.AreEquivalent(
+            new Dictionary<string, string>
+            {
+                ["name"] = "ux_name",
+                ["namespace"] = "the relations of schema 'public'",
+                ["first"] = "Test.Guard 'ux_name' on 'Thing'",
+                ["second"] = "the table 'ux_name'",
+            },
+            Collision.Details.ToDictionary());
+        Assert.AreEqual(Collision, Collision with { });
+    }
+
+    /// <summary>Every kind the kernel ships has an id of the form <c>SK</c> and four digits, of its own.</summary>
+    [TestMethod]
+    public void Every_kind_the_kernel_ships_has_an_id_of_its_own()
+    {
+        var kinds = typeof(SchemaDiagnostic).Assembly.GetExportedTypes().Where(t => t.IsSubclassOf(typeof(SchemaDiagnostic))).ToList();
+        Assert.IsNotEmpty(kinds);
+        var ids = kinds.Select(kind => (string)kind.GetField("DiagnosticId")!.GetValue(null)!).ToList();
+        Assert.IsTrue(ids.All(id => Regex.IsMatch(id, "^SK[0-9]{4}$")), string.Join(", ", ids));
+        Assert.HasCount(ids.Count, ids.Distinct());
+    }
+}

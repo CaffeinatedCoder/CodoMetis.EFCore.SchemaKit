@@ -168,6 +168,7 @@ internal static class LambdaTranslator
         ArgumentNullException.ThrowIfNull(spelling);
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
+        RequireValuesWrittenAsStored(lambda.Body, root);
         return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root, negated: false);
     }
 
@@ -179,6 +180,70 @@ internal static class LambdaTranslator
 
     private static string ByHand(MethodCallExpression marker, Scope root)
         => RawSql.Mark(marker, node => DependsOnParameter(node, root));
+
+    // A value is written as a property's column stores it only where it is compared with the
+    // property itself (ValueComparison): the mapping writes it there. Anywhere else, a ?? fallback,
+    // a method's argument, a value compared with a call, the spelling writes the C# value, and
+    // beside a property stored through a converter that compares the stored column with what was
+    // never stored: (x.Price ?? 0m) > 10m over cents was coalesce("Price", 0) > 10 (#338). EF
+    // Core's query writes some of those through the mapping and some not at all rightly, so none
+    // is copied: such a value is refused when the model is finalized, with the property named.
+    // Where the lambda is written nothing knows a converter, so nothing is refused there.
+    private static void RequireValuesWrittenAsStored(System.Linq.Expressions.Expression node, Scope root)
+    {
+        if (!root.Facts.OfTheModel || !DependsOnParameter(node, root)) return;
+
+        switch (node)
+        {
+            case BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } both:
+                RequireValuesWrittenAsStored(both.Left, root);
+                RequireValuesWrittenAsStored(both.Right, root);
+                return;
+            case UnaryExpression { NodeType: ExpressionType.Not } not:
+                RequireValuesWrittenAsStored(not.Operand, root);
+                return;
+            case BinaryExpression comparison when ComparisonOperators.ContainsKey(comparison.NodeType)
+                                                   && (ValueComparison(comparison, root) is not null
+                                                       || (PathOf(comparison.Left, root) is not null && PathOf(comparison.Right, root) is not null)):
+                return;
+        }
+
+        var parts = new ValuesAndPaths(root);
+        parts.Visit(node);
+        if (parts.HasValue && parts.Paths.FirstOrDefault(path => !root.Facts.StoresAsIs(path)) is { } converted)
+            throw new NotSupportedException(SchemaKitStrings.ValueBesideConverted(node, converted));
+    }
+
+    /// <summary>The property paths a node reads, and whether it holds a value the spelling writes: neither looked for inside SQL written by hand.</summary>
+    private sealed class ValuesAndPaths(Scope root) : ExpressionVisitor
+    {
+        public List<string> Paths { get; } = [];
+
+        public bool HasValue { get; private set; }
+
+        public override System.Linq.Expressions.Expression? Visit(System.Linq.Expressions.Expression? node)
+        {
+            switch (node)
+            {
+                case null:
+                case LambdaExpression:
+                case MethodCallExpression marker when RawSql.Is(marker):
+                    return node;
+                case MemberExpression when PathOf(node, root) is { } path:
+                    Paths.Add(path);
+                    return node;
+            }
+
+            if (!DependsOnParameter(node, root))
+            {
+                // Null is null on every side of a converter: EF Core does not hand it to one.
+                HasValue |= node is not ConstantExpression { Value: null } && Evaluate(node) is not null;
+                return node;
+            }
+
+            return base.Visit(node);
+        }
+    }
 
     // The dispatch below takes a conversion off wherever it meets one, in the operand of a
     // comparison, in a null test, in a concatenation, and writes what is under it. That is right
@@ -434,8 +499,14 @@ internal static class LambdaTranslator
             // compared with what true is stored as, or false for a negation.
             // Without a value to compare with there is no condition: "Active" = and nothing behind
             // it was stored, and scaffolded, for a boolean member of a value object (#271).
+            // Negated, a flag whose column can be null is no comparison with what false is stored
+            // as: that is NULL for a null row, which C# and EF Core's query keep. EF Core takes the
+            // Value of a bool? as the comparison with true and negates that with its null test,
+            // and so does this (#340). A flag that cannot be null keeps the comparison with false.
             case MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag:
-                return $"{{{flag}}} = {root.Facts.Literal(flag, !negated) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
+                return negated && FlagCanBeNull(member, flag, root)
+                    ? $"({{{flag}}} <> {root.Facts.Literal(flag, true) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))} OR {{{flag}}} IS NULL)"
+                    : $"{{{flag}}} = {root.Facts.Literal(flag, !negated) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
 
             case MemberExpression member when member.Type == typeof(bool) && DependsOnParameter(member, root):
                 return root.Spelling.Condition(Visit(member, root), negated);
@@ -563,6 +634,13 @@ internal static class LambdaTranslator
                 if (PathOf(operand, root) is { } operandPath && !root.Facts.KeepsOrder(operandPath))
                     throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, operandPath));
 
+        // And compared by == or !=, they are equal as what is stored: two converters that store
+        // one value two ways made a condition false of rows the lambda keeps (#335).
+        if (comparison.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
+            && PathOf(comparison.Left, root) is { } leftPath && PathOf(comparison.Right, root) is { } rightPath
+            && !root.Facts.StoredAlike(leftPath, rightPath))
+            throw new NotSupportedException(SchemaKitStrings.EqualityOfDifferentlyStored(comparison, leftPath, rightPath));
+
         var left  = WidenedOperand(comparison.Left, root);
         var right = WidenedOperand(comparison.Right, root);
 
@@ -652,6 +730,9 @@ internal static class LambdaTranslator
             => ComparesNullable(not.Operand, root),
         BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } logical
             => ComparesNullable(logical.Left, root) || ComparesNullable(logical.Right, root),
+        // The Value of a bool? stored as something else is its comparison with true (#340).
+        MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag
+            => FlagCanBeNull(member, flag, root),
         BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual } equality
             when IsNullValue(equality.Left, root) || IsNullValue(equality.Right, root)
             => false,
@@ -672,6 +753,11 @@ internal static class LambdaTranslator
     // exactly when x is, so its test is its nullable inputs' tests ORed (ANDed for IS NOT NULL). A
     // coalesce is null when all its inputs are, a concatenation never (its operands are coalesced),
     // HasValue never.
+    // The model's word where there is one, and the C# type's otherwise: x.Archived.Value reads a bool?.
+    private static bool FlagCanBeNull(MemberExpression member, string flag, Scope root)
+        => root.Facts.CanBeNull(flag)
+           ?? (member is { Member.Name: nameof(Nullable<bool>.Value), Expression: { } target } && Nullable.GetUnderlyingType(target.Type) is not null);
+
     private static string? NullCheck(System.Linq.Expressions.Expression node, Scope root, bool isNull)
     {
         node = Unconverted(node);
