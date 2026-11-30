@@ -460,6 +460,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   place under their new names. A name EF Core gives up is free by then, and the server agrees. The
   contributor's statements go into a builder of their own and reach the migration only if the
   change stays in place. It is a point fix; the ledger over ordered actions is #115.
+- **One object declared twice on a side of a diff is refused** (#337,
+  `DeclaredObjects.RequireEachOnce`): two declarations of one contributor with equal
+  descriptors in one table. The context's own model cannot hold that; a snapshot can after a
+  merge that kept two branches' declarations of one index under two keys, and the planner
+  paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
 - **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
   explicit way out.
 - **Which model is the consumer's is told by reference, never by where it stands in a diff**

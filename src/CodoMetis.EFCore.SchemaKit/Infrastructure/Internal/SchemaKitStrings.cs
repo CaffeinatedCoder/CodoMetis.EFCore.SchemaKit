@@ -192,6 +192,12 @@ internal static class SchemaKitStrings
            "of them through a converter and the other as it is. Equal values can be stored as different ones, and the condition would compare " +
            $"what is stored. Write the comparison of what is stored as SQL with the properties' paths, Sql.Raw<bool>(\"… {{{left}}} … {{{right}}} …\").";
 
+    public static string DeclaredTwice(string first, string second, QualifiedName name)
+        => $"The model declares the object '{name}' twice, as {first} and as {second}: one object under two annotations. Each would be " +
+           "compared on its own, and the one left over dropped while the other still declares the object. A model snapshot holds this after a " +
+           "merge that kept both of two branches' declarations: delete one of the two annotations from the snapshot.";
+
+
     public static string ValueBesideConverted(object node, string path)
         => $"'{node}' writes a value beside '{path}', which is stored through a value converter: only a value compared with the property itself is " +
            "written as the column stores it, and this one would be compared with the stored column as it is in C#. Compare the property with the value " +
