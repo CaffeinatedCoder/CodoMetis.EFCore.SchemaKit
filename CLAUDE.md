@@ -448,6 +448,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the target alone, Down dropped an object whose model Up refused
   (`A_dependency_on_an_object_the_model_does_not_declare_is_refused_whichever_side_the_model_is_on`,
   `A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too`).
+- **One order, one answer to which tables an object is on** (#341): `PlanOrder` splits and sorts
+  the creates and the drops for the planner and for `DeclaredObjects.RequireOrder`, and
+  `BaseChanges.TablesOf` (the table scope and every table read) answers for `Touching`, the
+  refusal of an operation the provider does not write and SQLite's rebuild refusal
+  (`An_object_is_on_the_table_it_is_scoped_to_and_on_every_table_it_reads`). A claim or an object that
+  names no schema is in `NameClaims.DefaultSchemaOf`: the model's default schema, then the
+  dialect's, for the claims and for #318's refusal alike, as decided by the maintainer
+  (`A_claim_without_a_schema_is_in_the_models_default_schema`).
 - **What this does not do:** it orders SchemaKit's own statements among themselves. A place
   among EF Core's operations, such as a create behind the `EnsureSchema` of its schema, is the
   one ordered list of #115's slice C, at the gate of `rc.1`. Until then a `BeforeTables` create
