@@ -187,6 +187,11 @@ internal static class SchemaKitStrings
         => $"The comparison '{comparison}' orders by '{path}', which is stored through a value converter: what is stored may order otherwise " +
            $"than the property does. Write the order of what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
+    public static string EqualityOfDifferentlyStored(object comparison, string left, string right)
+        => $"The comparison '{comparison}' compares '{left}' with '{right}', which are stored differently: through two value converters, or one " +
+           "of them through a converter and the other as it is. Equal values can be stored as different ones, and the condition would compare " +
+           $"what is stored. Write the comparison of what is stored as SQL with the properties' paths, Sql.Raw<bool>(\"… {{{left}}} … {{{right}}} …\").";
+
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";

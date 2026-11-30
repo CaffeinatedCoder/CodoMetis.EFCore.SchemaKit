@@ -56,6 +56,13 @@ internal abstract class TranslationFacts
     public abstract bool IsBooleanColumn(string path);
 
     /// <summary>
+    /// Whether the columns of two property paths hold equal values for equal properties, so that
+    /// <c>==</c> between them is <c>=</c> between the columns: both hold the value as it is, or
+    /// both through one converter to one type. True where the lambda is written.
+    /// </summary>
+    public virtual bool StoredAlike(string left, string right) => true;
+
+    /// <summary>
     /// How the column of a property path is written where the compiler widened it to another
     /// integer type: the store type of that type, and its literals, where the two store types
     /// differ. Null where they do not, for a property with a converter, and where the lambda is
@@ -232,6 +239,31 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         static bool HeldExactly(Type source, Type target)
             => (target == typeof(double) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort) || source == typeof(int) || source == typeof(uint)))
                || (target == typeof(float) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort)));
+    }
+
+    // Two properties compared by == are equal in C# where their columns hold one value for them.
+    // Through two converters that store equal values otherwise, a bool as 'Y' and as '1', an int
+    // as '007' and as '7', the condition {A} = {B} was false of rows the lambda keeps, and EF Core's
+    // query writes the same text, so no oracle saw it (#335). A column holds the value as it is
+    // with no converter, through one that keeps every value, and where the path is the member a
+    // converter stores; otherwise it holds what its converter writes, and two are alike only
+    // through one converter expression to one type: two value objects of one type are compared.
+    public override bool StoredAlike(string left, string right)
+    {
+        var (a, b) = (Storage(left), Storage(right));
+        return (a, b) switch
+        {
+            (null, null)          => true,
+            ({ } first, { } then) => first.ProviderClrType == then.ProviderClrType
+                                     && Microsoft.EntityFrameworkCore.Query.ExpressionEqualityComparer.Instance.Equals(first.ConvertToProviderExpression, then.ConvertToProviderExpression),
+            _                     => false,
+        };
+
+        Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter? Storage(string path)
+        {
+            var (property, stored) = Scalar(path);
+            return stored is null && Mapping(property)?.Converter is { } converter && !StoresTheValue(converter.ConvertToProviderExpression) ? converter : null;
+        }
     }
 
     // A boolean member that is the column is the boolean the column holds. Asked as the property,
