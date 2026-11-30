@@ -382,6 +382,12 @@ the provider writes them. Whether a column can be null is the model's answer too
 and `IsRequired(false)` count, not only the `?` in C#. The model is asked when it is finalized, so
 it does not matter whether a property is configured before or after the declaration.
 
+A `float` is written as the double it is: `x.Ratio == 0.1f` is `"Ratio" = 0.10000000149011612`.
+5.x wrote `0.1`, which PostgreSQL compares with a `real` column as double precision, and which
+no row that holds `0.1f` meets. The first migration after the move drops such an object and
+creates it again. A float that its shortest digits hold exactly, such as `5.5f`, is written as
+5.x wrote it ([#127](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/127)).
+
 You can also compare [the member a converter stores](#a-member-of-a-value-object) with a value.
 
 Refused when the model is finalized, since only the model knows:
