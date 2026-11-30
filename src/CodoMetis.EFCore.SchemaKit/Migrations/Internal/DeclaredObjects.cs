@@ -108,19 +108,22 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
     /// <summary>
     /// What the consumer's own model is held to before anything is made of it or said about it:
-    /// no name taken twice, and nothing needed that the model does not declare. For a reader of
-    /// that model that plans nothing, which is the verifier.
+    /// no name taken twice, nothing needed that the model does not declare, and an order to
+    /// create it in. The planner asks it of that model on whichever side of a diff it stands,
+    /// and the verifier asks it before it reads a database.
     /// </summary>
     /// <remarks>
-    /// The planner asks the two parts at the two moments of a diff. Asked by one reader and not
-    /// by the other, a model no migration can be made of would be verified: under a name its
-    /// declaration shares with an index of EF Core's own, that index would be taken for the
-    /// declared one, and the report would be clean for a database that holds none of it.
+    /// One method for both readers (#289). Asked by one and not by the other, a model no
+    /// migration can be made of would be verified: under a name its declaration shares with an
+    /// index of EF Core's own, that index would be taken for the declared one, and the report
+    /// would be clean for a database that holds none of it; two objects that need each other
+    /// were found where a database held them, and the report was clean.
     /// </remarks>
     public void RequireSound(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
     {
         RequireNames(objects, model);
         RequireDependencies(objects);
+        RequireOrder(objects);
     }
 
     /// <summary>
@@ -142,6 +145,65 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                     throw new InvalidOperationException(SchemaKitStrings.DependsOnAnUndeclaredObject(Named(target), needed.Owner, needed.Name));
             }
         }
+    }
+
+    /// <summary>
+    /// The objects can be created from nothing: none needs another in a circle, and none created
+    /// before the tables needs one created after them. Asked through the ordering the planner
+    /// writes the creates of a migration in, as it orders the creates of one that builds the
+    /// whole model, so the refusal is the planner's, in its words.
+    /// </summary>
+    public static void RequireOrder(IReadOnlyList<DeclaredObject> objects)
+    {
+        List<DeclaredObject> all = [.. objects];
+        _ = DependenciesFirst([.. all.Where(o => o.Contributor.Placement.IsBeforeTables)], created: all);
+        _ = DependenciesFirst([.. all.Where(o => !o.Contributor.Placement.IsBeforeTables).OrderBy(o => o.Contributor.Placement.Rank)], created: all);
+    }
+
+    /// <summary>
+    /// The creates of one phase, each after the creates of what it needs; otherwise in the order
+    /// given. What is created before the tables cannot wait for what is created after them: a
+    /// dependency that asks for it is refused.
+    /// </summary>
+    public static List<DeclaredObject> DependenciesFirst(List<DeclaredObject> creates, List<DeclaredObject> created)
+    {
+        foreach (var create in creates.Where(create => create.Contributor.Placement.IsBeforeTables))
+        {
+            foreach (var needed in Needs(create.Descriptor))
+            {
+                if (created.FirstOrDefault(candidate => Is(candidate, candidate.Descriptor, needed)) is { } later && !later.Contributor.Placement.IsBeforeTables)
+                    throw new InvalidOperationException(SchemaKitStrings.NeedsWhatIsCreatedLater(Named(create), Named(later)));
+            }
+        }
+
+        return InOrder(creates, (item, other) => Needs(item.Descriptor).Any(needed => Is(other, other.Descriptor, needed)));
+    }
+
+    /// <summary>The drops of one phase, each before the drops of what it needs, as the database has them before the migration.</summary>
+    public static List<DeclaredObject> DependentsFirst(List<DeclaredObject> drops)
+        => InOrder(drops, (item, other) => Needs(other.Before).Any(needed => Is(item, item.Before, needed)));
+
+    /// <summary>
+    /// The items with each one behind those it <paramref name="waitsFor" />, and otherwise in the
+    /// order given: of the items that wait for nothing left, the first goes next. When every item
+    /// left waits for another, they need each other in a circle, and no order creates them.
+    /// </summary>
+    private static List<DeclaredObject> InOrder(List<DeclaredObject> items, Func<DeclaredObject, DeclaredObject, bool> waitsFor)
+    {
+        List<DeclaredObject> left = [.. items];
+        List<DeclaredObject> ordered = [];
+
+        while (left.Count > 0)
+        {
+            var next = left.FirstOrDefault(item => !left.Any(other => !ReferenceEquals(other, item) && waitsFor(item, other)));
+            if (next is null)
+                throw new InvalidOperationException(SchemaKitStrings.DependencyCycle([.. left.Select(Named)]));
+
+            ordered.Add(next);
+            left.Remove(next);
+        }
+
+        return ordered;
     }
 
     /// <summary>Whether an object, under a descriptor of its own, is the one another object says it needs: by its owner, its scope and its name.</summary>

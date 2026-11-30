@@ -54,14 +54,17 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         var to   = Declared.Of(target);
         if (from.Count == 0 && to.Count == 0) return SchemaOperationPlan.Empty;
 
-        // What the consumer's model declares has to be something the database can hold: a name
-        // taken twice fails at apply, in the middle of a migration. Only that model is held to it,
-        // wherever it stands. A snapshot that holds a collision describes a database that exists,
-        // or one that never did, and either way the way off it is a diff, Down included.
+        // What the consumer's model declares has to be something the database can hold: no name
+        // taken twice, which fails at apply in the middle of a migration; nothing needed that the
+        // model does not declare, a create that fails at apply or one on a leftover nobody
+        // tracks; and an order to create it in. Only that model is held to it, wherever it
+        // stands, by the method the verifier asks (#289). A snapshot that holds any of it
+        // describes a database that exists, or one that never did, and either way the way off
+        // it is a diff, Down included.
         if (to.Count > 0 && Declared.IsOwn(target!))
-            Declared.RequireNames(to, target!);
+            Declared.RequireSound(to, target!);
         else if (from.Count > 0 && Declared.IsOwn(source!))
-            Declared.RequireNames(from, source!);
+            Declared.RequireSound(from, source!);
 
         // What an operation of a type nobody has looked at does to these objects is not known.
         var changes = BaseChanges.Of(inner, Dialect, IsSqlite);
@@ -196,33 +199,23 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             Dialect.EnsureExtension(extension, target!.Model, before);
         }
 
-        // What the consumer's model says an object needs has to be there to need: a dependency
-        // on an object nothing declares would be a create that fails at apply, or one on a
-        // leftover of the database nobody tracks.
-        if (to.Count > 0 && Declared.IsOwn(target!))
-            DeclaredObjects.RequireDependencies(targetOrder);
-
         // Before EF Core's operations: what is attached to tables goes first, the latest placement
         // first, then what tables are made of is created. Within each, an object that needs
         // another is dropped before it and created after it, whatever the placement and the
         // model's order say (#115).
-        foreach (var drop in DependentsFirst([.. AttachedToTables(drops).OrderByDescending(d => d.Contributor.Placement.Rank).ThenByDescending(drops.IndexOf)]))
+        foreach (var drop in DeclaredObjects.DependentsFirst([.. AttachedToTables(drops).OrderByDescending(d => d.Contributor.Placement.Rank).ThenByDescending(drops.IndexOf)]))
             drop.Contributor.Drop(drop.Before, For(before, drop, drop.Before));
-        foreach (var create in DependenciesFirst([.. MadeBeforeTables(creates)], created: targetOrder))
+        foreach (var create in DeclaredObjects.DependenciesFirst([.. MadeBeforeTables(creates)], created: targetOrder))
             create.Contributor.Create(create.Descriptor, For(before, create, create.Descriptor));
 
         // After them: changes in place, then creates by placement, then what tables were made of.
-        foreach (var create in DependenciesFirst([.. AttachedToTables(creates).OrderBy(c => c.Contributor.Placement.Rank).ThenBy(creates.IndexOf)], created: targetOrder))
+        foreach (var create in DeclaredObjects.DependenciesFirst([.. AttachedToTables(creates).OrderBy(c => c.Contributor.Placement.Rank).ThenBy(creates.IndexOf)], created: targetOrder))
             create.Contributor.Create(create.Descriptor, For(after, create, create.Descriptor));
-        foreach (var drop in DependentsFirst([.. MadeBeforeTables(drops).Reverse()]))
+        foreach (var drop in DeclaredObjects.DependentsFirst([.. MadeBeforeTables(drops).Reverse()]))
             drop.Contributor.Drop(drop.Descriptor, For(after, drop, drop.Descriptor));
 
         return new SchemaOperationPlan(before.Operations, [.. inPlace.Operations, .. after.Operations]);
     }
-
-    private static bool Is(DeclaredObject candidate, ISchemaDescriptor descriptor, Dependency.SchemaObject needed) => DeclaredObjects.Is(candidate, descriptor, needed);
-
-    private static IEnumerable<Dependency.SchemaObject> Needs(ISchemaDescriptor descriptor) => DeclaredObjects.Needs(descriptor);
 
     // What a statement is for, as the migration says it of one that runs outside a transaction:
     // the object by the name the database has for it, which a declaration without a name lacks.
@@ -236,52 +229,6 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     }
 
     private static string Named(DeclaredObject resolved) => DeclaredObjects.Named(resolved);
-
-    /// <summary>
-    /// The creates of one phase, each after the creates of what it needs; otherwise in the order
-    /// given. What is created before the tables cannot wait for what is created after them: a
-    /// dependency that asks for it is refused.
-    /// </summary>
-    private static List<DeclaredObject> DependenciesFirst(List<DeclaredObject> creates, List<DeclaredObject> created)
-    {
-        foreach (var create in creates.Where(create => create.Contributor.Placement.IsBeforeTables))
-        {
-            foreach (var needed in Needs(create.Descriptor))
-            {
-                if (created.FirstOrDefault(candidate => Is(candidate, candidate.Descriptor, needed)) is { } later && !later.Contributor.Placement.IsBeforeTables)
-                    throw new InvalidOperationException(SchemaKitStrings.NeedsWhatIsCreatedLater(Named(create), Named(later)));
-            }
-        }
-
-        return InOrder(creates, (item, other) => Needs(item.Descriptor).Any(needed => Is(other, other.Descriptor, needed)));
-    }
-
-    /// <summary>The drops of one phase, each before the drops of what it needs, as the database has them before the migration.</summary>
-    private static List<DeclaredObject> DependentsFirst(List<DeclaredObject> drops)
-        => InOrder(drops, (item, other) => Needs(other.Before).Any(needed => Is(item, item.Before, needed)));
-
-    /// <summary>
-    /// The items with each one behind those it <paramref name="waitsFor" />, and otherwise in the
-    /// order given: of the items that wait for nothing left, the first goes next. When every item
-    /// left waits for another, they need each other in a circle, and no order creates them.
-    /// </summary>
-    private static List<DeclaredObject> InOrder(List<DeclaredObject> items, Func<DeclaredObject, DeclaredObject, bool> waitsFor)
-    {
-        List<DeclaredObject> left = [.. items];
-        List<DeclaredObject> ordered = [];
-
-        while (left.Count > 0)
-        {
-            var next = left.FirstOrDefault(item => !left.Any(other => !ReferenceEquals(other, item) && waitsFor(item, other)));
-            if (next is null)
-                throw new InvalidOperationException(SchemaKitStrings.DependencyCycle([.. left.Select(Named)]));
-
-            ordered.Add(next);
-            left.Remove(next);
-        }
-
-        return ordered;
-    }
 
     // What an object is attached to is what it says it reads, here as wherever the planner asks
     // what an operation does to an object.
