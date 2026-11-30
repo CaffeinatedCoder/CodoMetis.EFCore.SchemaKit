@@ -290,6 +290,45 @@ public sealed class ModelFactsBindingTests
             Assert.AreEqual(bound, ticket.FindDeclaration<PgExclusion>(name)!.Where!.Template.ToString(), name);
     }
 
+    private sealed class OrderedThroughAnIntStoredAsADouble : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low > 5, name: "as_double")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion<double>();
+        }
+    }
+
+    private sealed class OrderedThroughAnIntStoredAsAFloat : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low > 5, name: "as_float")]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion<float>();
+        }
+    }
+
+    /// <summary>
+    /// An integer stored as a floating-point type whose mantissa holds every value of it keeps
+    /// the order: an <c>int</c> as a <c>double</c> is <c>preview.4</c>'s <c>{Low} &gt; 5.0</c>, which #315
+    /// refused (#333). An <c>int</c> as a <c>float</c> loses values above 2^24, two ints are one float,
+    /// and stays refused.
+    /// </summary>
+    [TestMethod]
+    public void An_order_through_an_integer_a_floating_point_type_holds_exactly_is_bound_as_in_preview_4()
+    {
+        using (var context = Contexts.Of<OrderedThroughAnIntStoredAsADouble>())
+            Assert.AreEqual("{Low} > 5.0", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
+                .FindDeclaration<PgExclusion>("as_double")!.Where!.Template.ToString());
+
+        using (var context = Contexts.Of<OrderedThroughAnIntStoredAsAFloat>())
+            StringAssert.Contains(
+                Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message,
+                "orders by 'Low', which is stored through a value converter");
+    }
+
     /// <summary>
     /// A converter between two numbers was taken to store what orders as the property does,
     /// whatever it computes (#315). One written by hand that reverses the order,
