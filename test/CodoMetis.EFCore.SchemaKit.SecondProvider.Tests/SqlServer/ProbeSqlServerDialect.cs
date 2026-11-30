@@ -23,14 +23,12 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
     // is a text (JsonMemberParityTests). The contract's shape for it is the one PostgreSQL's
     // package fills: a container, the names, a kind, a store type.
     //
-    // Audit: the path is a literal, and the contract's only literal is the provider's string
-    // literal, which on SQL Server is N'$.Rank' where the query writes '$.Rank'. The two are one
-    // path to JSON_VALUE; whether they are one expression to the optimizer, for a computed column
-    // or an indexed view that has to match a query, is not measured here. A name that is not an
+    // The path is a literal of the non-Unicode string type, '$.Rank', as the query writes it
+    // (#343): the contract's only literal was the Unicode one, N'$.Rank'. A name that is not an
     // identifier is written "…" with JSON's escapes, which this probe does not do.
     public override SqlFragment JsonMember(JsonMember member, SchemaSql sql)
     {
-        var path = Literal("$." + string.Join(".", member.Path));
+        var path = Literal("$." + string.Join(".", member.Path), unicode: false);
         if (member.Kind != JsonMemberKind.Scalar) return sql.Fragment($"JSON_QUERY({member.Container}, {path})");
 
         var value = sql.Fragment($"JSON_VALUE({member.Container}, {path})");

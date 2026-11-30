@@ -8,6 +8,10 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.5] — unreleased
 
+### Added
+
+- In the contract, `ISchemaDialect.Literal(value, unicode)`: a string literal of the provider's Unicode or non-Unicode string type, for a literal of DDL such as a JSON path, which SQL Server's queries write as `'$.Rank'` and not `N'$.Rank'`. `SqlSpelling`'s remarks say who writes which literal: the spelling a value that stands beside no column, the property's mapping a value compared with a column, the dialect a literal of DDL ([#343](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/343)).
+
 ### Changed
 
 - In the contract, a descriptor whose scope and name disagree on the schema is refused where `Resolve` answers it, with the contributor named. An object of `SchemaScope.Schema("billing")` named `saw` without the schema was one line `'saw'` in `VerifySchemaKitAsync()`'s report beside the `saw` of another schema, and a dependency on `billing.saw` did not find it. The name carries the scope's schema for an object of a schema, none or its table's for an object of a table, and none for an object of the database, as `ISchemaDescriptor.Name` said already. Every contributor that ships agrees ([#312](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/312)).

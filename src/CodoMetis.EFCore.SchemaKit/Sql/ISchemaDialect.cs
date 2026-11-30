@@ -28,6 +28,15 @@ public interface ISchemaDialect
     /// <summary>A string literal, escaped as the provider escapes it. For messages and values, never for names.</summary>
     SqlFragment Literal(string value);
 
+    /// <summary>
+    /// A string literal of the provider's Unicode or non-Unicode string type: on SQL Server
+    /// <c>N'…'</c> or <c>'…'</c>, which a JSON path in the provider's queries is (#343). A provider
+    /// with one string type writes the same literal for both.
+    /// </summary>
+    /// <param name="value">The text.</param>
+    /// <param name="unicode">False for the provider's non-Unicode string type.</param>
+    SqlFragment Literal(string value, bool unicode) => Literal(value);
+
     /// <summary>The identifier as it is written into a statement.</summary>
     string Delimit(Identifier identifier);
 
@@ -256,6 +265,16 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     {
         ArgumentNullException.ThrowIfNull(value);
         var mapping = Dependencies.TypeMappingSource.FindMapping(typeof(string))
+                      ?? throw new InvalidOperationException(SchemaKitStrings.NoStringMapping);
+        return new SqlFragment(mapping.GenerateSqlLiteral(value));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Through the provider's mapping of a string of that kind, as the plain literal is.</remarks>
+    public virtual SqlFragment Literal(string value, bool unicode)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var mapping = Dependencies.TypeMappingSource.FindMapping(typeof(string), storeTypeName: null, unicode: unicode)
                       ?? throw new InvalidOperationException(SchemaKitStrings.NoStringMapping);
         return new SqlFragment(mapping.GenerateSqlLiteral(value));
     }

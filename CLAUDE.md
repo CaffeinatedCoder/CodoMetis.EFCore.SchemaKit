@@ -1494,9 +1494,9 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   arrives as SQL and as a value.
 - **Each database's dialect writes a member of a JSON document** (#208, `JsonMemberParityTests`):
   SQL Server's `JSON_VALUE` with a path and a cast, SQLite's `->>` with a name or a path,
-  compared with `ToQueryString()`. One audit point: the path is a literal, and the contract's
-  only literal is the provider's string literal, `N'$.Rank'` on SQL Server where the query
-  writes `'$.Rank'`.
+  compared with `ToQueryString()`. The path is a literal of the non-Unicode string type,
+  `'$.Rank'` as the query writes it, through `ISchemaDialect.Literal(value, unicode: false)` (#343);
+  the contract's only literal was the Unicode one, `N'$.Rank'`.
 - **A rule is held when a test fails with the rule changed, and that was measured by hand, once.**
   Each line of the two contributors, dialects and declarations was changed in turn and the
   project run on the server: 102 changes, of which 94 fail a test and 8 are no rules (#119 says
