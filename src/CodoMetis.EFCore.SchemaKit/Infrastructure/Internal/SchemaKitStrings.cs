@@ -419,6 +419,24 @@ internal static class SchemaKitStrings
         => $"'{contributor.FullName}'.Resolve answered '{name}' with a dependency on itself. Such an object cannot be created on a database " +
            "that does not hold it yet. A contributor whose objects may need themselves, as a recursive function does, overrides MayNeedItself.";
 
+    public static string ScopeAndNameDisagree(Type contributor, QualifiedName name, SchemaScope? scope)
+        => $"'{contributor.FullName}'.Resolve answered '{name}' in {Of(scope)}. " + (scope switch
+           {
+               SchemaScope.Schema schema => $"The name of an object of a schema carries that schema: '{(schema.Name is null ? name.Name.Name : $"{schema.Name.Name}.{name.Name.Name}")}'.",
+               SchemaScope.Table table   => $"The name of an object of a table carries no schema, or its table's{(table.Ref.Schema is null ? ", which has none" : $", '{table.Ref.Schema.Name}'")}.",
+               SchemaScope.Database      => "The name of an object of the database carries no schema.",
+               _                         => "A descriptor needs a scope.",
+           });
+
+    private static string Of(SchemaScope? scope) => scope switch
+    {
+        SchemaScope.Schema { Name: null } => "the default schema",
+        SchemaScope.Schema schema         => $"the schema '{schema.Name.Name}'",
+        SchemaScope.Table table           => $"the table '{table.Ref}'",
+        SchemaScope.Database              => "the database",
+        _                                 => "no scope",
+    };
+
     public static string ClaimsReturnedNull(Type contributor)
         => $"'{contributor.FullName}'.Claims returned null. Answer the names the object occupies, or an empty list for none.";
 

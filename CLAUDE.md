@@ -368,6 +368,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   recursive function does. The kernel's order and its check that a dependency is declared pass
   over an object's own name; which kinds may need themselves is the contributor's to say, not
   the kernel's (`A_descriptor_that_needs_itself_is_refused_unless_the_contributor_allows_it`).
+- **A descriptor's scope and name agree on the schema, or the base class refuses it** (#312),
+  where `Resolve` answers, with the contributor named: the name carries the scope's schema for
+  `SchemaScope.Schema`, none or the table's for `SchemaScope.Table`, none for
+  `SchemaScope.Database`. The kernel names an object by its name alone (the verifier's report,
+  the stamp of a statement outside a transaction) and matches a dependency by scope and name
+  together (`A_descriptor_whose_scope_and_name_disagree_on_the_schema_is_refused`).
 - **A contributor derives from `SchemaContributor<,>`.** The interface is what the kernel calls, not
   what a package implements: `AddSchemaContributor` and the registry both refuse a class that
   implements it directly, since the base class is where an answer is checked.

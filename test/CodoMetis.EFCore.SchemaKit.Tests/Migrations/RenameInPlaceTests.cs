@@ -74,6 +74,49 @@ public static class RenameModels
             modelBuilder.Entity<Gadget>().ToTable("dom");
         }
     }
+
+    /// <summary>A guard on each table, under two names.</summary>
+    public sealed class TwoGuards : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([Name with { Name = "ux_a" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new TestGuard.Unique([new GuardKey("Label")]) { Name = "ux_b" }]);
+        }
+    }
+
+    /// <summary>Both guards renamed into one name: a model no context could hold, and a snapshot can (#169).</summary>
+    public sealed class TwoGuardsUnderOneName : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([Name with { Name = "ux_n" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new TestGuard.Unique([new GuardKey("Label")]) { Name = "ux_n" }]);
+        }
+    }
+
+    /// <summary>Two domains in two schemas: <c>dom</c> beside the table of <see cref="Thing" />, and <c>dom2</c> in <c>other</c>.</summary>
+    public sealed class DomainsInTwoSchemas : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
+            modelBuilder.Entity<Gadget>().ToTable("Gadget", "other").Metadata.Declare([new TestDomain("text") { Name = "dom2" }]);
+        }
+    }
+
+    /// <summary>
+    /// <c>dom</c> is renamed <c>dom2</c>, and the domain of that name in <c>other</c> is no longer
+    /// declared. Another scope, so the planner does not pair the two by their name.
+    /// </summary>
+    public sealed class DomainRenamedIntoTheNameOfADroppedOne : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom2" }]);
+            modelBuilder.Entity<Gadget>().ToTable("Gadget", "other");
+        }
+    }
 }
 
 /// <summary>
@@ -157,6 +200,41 @@ public sealed class RenameInPlaceTests
                 descriptor => [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)]));
 
         StringAssert.Contains(error.Message, "TestDomainContributor'.Plan answered InPlace for 'dom' becoming 'dom2'");
+    }
+
+    /// <summary>
+    /// What tables are made of is dropped after everything else, so a domain no longer declared
+    /// still holds its name when a rename in place runs: a rename into it would fail at apply.
+    /// The claims here are taken without the schema, so the two domains' names collide (#169).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_dropped_object_tables_are_made_of_holds_its_name_while_the_renames_in_place_run(Provider provider)
+    {
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<RenameModels.DomainsInTwoSchemas, RenameModels.DomainRenamedIntoTheNameOfADroppedOne>(provider, to =>
+            ((TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ClaimsOverride =
+                descriptor => [new NameClaim.Relation(null, descriptor.Name.Name)]));
+
+        StringAssert.Contains(error.Message, "TestDomainContributor'.Plan answered InPlace for 'dom' becoming 'dom2'");
+    }
+
+    /// <summary>
+    /// A rename in place holds its new name for the changes in place after it. Only a model that
+    /// is not the context's own can rename two objects into one name: the context's own is
+    /// refused for it (SK1001), and a snapshot is read as it is. So the diff is asked from the
+    /// context's own model to such a model, as EF Core asks for <c>Down</c>: the first rename
+    /// stays in place, and the second is rebuilt, where two renames into one name would fail
+    /// at apply (#169).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_name_a_rename_in_place_takes_is_held_for_the_renames_after_it(Provider provider)
+    {
+        using var own = SchemaOperationPlannerTests.Context<RenameModels.TwoGuards>(provider);
+        using var other = SchemaOperationPlannerTests.Context<RenameModels.TwoGuardsUnderOneName>(provider);
+
+        List<string> shape = [.. SchemaOperationPlannerTests.Describe(own.GetService<IMigrationsModelDiffer>().GetDifferences(SchemaOperationPlannerTests.Model(own), SchemaOperationPlannerTests.Model(other)))
+            .Select(described => string.Join(' ', described.Split(' ').Take(2)))];
+
+        CollectionAssert.AreEqual(new[] { "DROP INDEX", "ALTER INDEX", "CREATE UNIQUE" }, shape, string.Join(" | ", shape));
     }
 
     /// <summary>Without a claim that collides, the domain's rename stays the statement it was.</summary>

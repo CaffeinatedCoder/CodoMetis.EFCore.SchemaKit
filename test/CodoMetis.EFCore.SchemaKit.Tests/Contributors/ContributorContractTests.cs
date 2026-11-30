@@ -203,6 +203,88 @@ public sealed class ContributorContractTests
         Assert.IsNotNull(routines.Resolve(new TestRoutine(["Test.Type:saw"]) { Name = "saw" }, resolver));
     }
 
+    private sealed record ScopedDescriptor(QualifiedName Name, SchemaScope Scope) : ISchemaDescriptor
+    {
+        public ValueList<Dependency> Dependencies => [];
+
+        public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+    }
+
+    /// <summary>Answers whatever scope and name it is given, for the base class's check of the two.</summary>
+    private sealed class ScopedContributor(SchemaContributorDependencies dependencies, SchemaScope scope, QualifiedName name)
+        : SchemaContributor<TestRoutine, ScopedDescriptor>(dependencies)
+    {
+        public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
+        protected override ScopedDescriptor Resolve(TestRoutine declaration, SchemaResolver resolver) => new(name, scope);
+        protected override void Create(ScopedDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
+        protected override void Drop(ScopedDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
+        protected override SchemaChange Plan(ScopedDescriptor from, ScopedDescriptor to, SchemaSql sql) => throw new NotSupportedException();
+        protected override Impact ImpactOf(ScopedDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+        protected override IEnumerable<NameClaim> Claims(ScopedDescriptor descriptor) => [];
+    }
+
+    /// <summary>
+    /// A descriptor's name carries the schema where the database names the kind within a schema,
+    /// and none where it names it within its table, as <see cref="ISchemaDescriptor.Name" /> says.
+    /// The kernel reads the name for the verifier's report, for what a dependency names and for
+    /// what a statement outside a transaction is for, so the base class refuses a scope and a name
+    /// that disagree, with the contributor named (#312).
+    /// </summary>
+    [TestMethod]
+    public void A_descriptor_whose_scope_and_name_disagree_on_the_schema_is_refused()
+    {
+        using var context = Context();
+        var (_, _, resolver, dialect) = Kit(context);
+        var app = dialect.Identifier("app");
+        var billing = dialect.Identifier("billing");
+        var saw = dialect.Identifier("saw");
+        var table = new TableRef(app, dialect.Identifier("people"));
+        var bare = new TableRef(null, dialect.Identifier("people"));
+
+        string? Refusal(SchemaScope scope, QualifiedName name)
+        {
+            ISchemaContributor contributor = new ScopedContributor(new SchemaContributorDependencies(), scope, name);
+            try
+            {
+                contributor.Resolve(new TestRoutine([]) { Name = "saw" }, resolver);
+                return null;
+            }
+            catch (InvalidOperationException refused)
+            {
+                return refused.Message;
+            }
+        }
+
+        (SchemaScope Scope, QualifiedName Name, string Says)[] refused =
+        [
+            (new SchemaScope.Schema(billing), new QualifiedName(null, saw), "The name of an object of a schema carries that schema: 'billing.saw'"),
+            (new SchemaScope.Schema(billing), new QualifiedName(app, saw), "The name of an object of a schema carries that schema: 'billing.saw'"),
+            (new SchemaScope.Schema(null), new QualifiedName(app, saw), "in the default schema"),
+            (new SchemaScope.Table(table), new QualifiedName(billing, saw), "carries no schema, or its table's, 'app'"),
+            (new SchemaScope.Table(bare), new QualifiedName(app, saw), "carries no schema, or its table's, which has none"),
+            (new SchemaScope.Database(), new QualifiedName(app, saw), "The name of an object of the database carries no schema"),
+        ];
+        foreach (var (scope, name, says) in refused)
+        {
+            var message = Refusal(scope, name);
+            Assert.IsNotNull(message, $"{scope} with '{name}'");
+            StringAssert.Contains(message, $"{nameof(ScopedContributor)}'.Resolve answered '{name}'");
+            StringAssert.Contains(message, says);
+        }
+
+        (SchemaScope Scope, QualifiedName Name)[] taken =
+        [
+            (new SchemaScope.Schema(billing), new QualifiedName(billing, saw)),
+            (new SchemaScope.Schema(null), new QualifiedName(null, saw)),
+            (new SchemaScope.Table(table), new QualifiedName(null, saw)),
+            (new SchemaScope.Table(table), new QualifiedName(app, saw)),
+            (new SchemaScope.Table(bare), new QualifiedName(null, saw)),
+            (new SchemaScope.Database(), new QualifiedName(null, saw)),
+        ];
+        foreach (var (scope, name) in taken)
+            Assert.IsNull(Refusal(scope, name), $"{scope} with '{name}'");
+    }
+
     /// <summary>A descriptor and a list of claims are answers too: the kernel compares the one and checks the other.</summary>
     [TestMethod]
     public void A_resolution_or_a_list_of_claims_that_is_null_is_refused()

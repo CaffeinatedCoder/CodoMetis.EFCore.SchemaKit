@@ -381,6 +381,18 @@ public sealed class PgExclusionMigrationTests
             new[] { Extension, Drop, "DropColumnOperation", Add.Replace(" WHERE (\"RevokedOn\" IS NULL)", "") },
             Contexts.Diff<Models.Scheduling, Models.WithoutRevocation>().Shape());
 
+    /// <summary>
+    /// One migration drops an element's column, which takes the constraint with it (<c>Lost</c>),
+    /// and the condition's, which PostgreSQL refuses to drop under the constraint (2BP01,
+    /// <c>RebuildAround</c>). The answer that asks most decides: the constraint goes first,
+    /// whichever column EF Core drops first.
+    /// </summary>
+    [TestMethod]
+    public void The_answer_that_asks_most_decides_RebuildAround_over_Lost()
+        => CollectionAssert.AreEqual(
+            new[] { Extension, Drop, "DropColumnOperation", "DropColumnOperation", Add.Replace("\"RoleId\" WITH =, ", "").Replace(" WHERE (\"RevokedOn\" IS NULL)", "") },
+            Contexts.Diff<Models.Scheduling, Models.WithoutRoleAndRevocation>().Shape());
+
     private const string DropOverNotes = "ALTER TABLE role_grants DROP CONSTRAINT ex_role_grant_note;";
 
     private const string NoteElement = """(lower("Note")) WITH =, """;

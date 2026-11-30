@@ -660,6 +660,13 @@ public sealed class PgExclusionLiveTests
     [TestMethod]
     public void Dropping_a_column_only_the_condition_reads() => AssertMigratesTo<Models.Scheduling, Models.WithoutRevocation>();
 
+    /// <summary>
+    /// An element's column and the condition's in one migration: the constraint is dropped
+    /// first, so neither drop meets it, and it is added afterwards (#169).
+    /// </summary>
+    [TestMethod]
+    public void Dropping_an_element_column_and_one_only_the_condition_reads() => AssertMigratesTo<Models.Scheduling, Models.WithoutRoleAndRevocation>();
+
     /// <summary>What the server does when a column is dropped by hand, with the constraint in place: gone with it, or the drop refused.</summary>
     private static string DroppingByHand<TModel>(string column) where TModel : ITestModel
     {
