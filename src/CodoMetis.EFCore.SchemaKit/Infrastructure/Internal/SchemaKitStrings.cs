@@ -179,6 +179,11 @@ internal static class SchemaKitStrings
     public static string LiteralRefusedByMapping(string entity, string path, string reason)
         => $"A value compared with '{path}' on {entity} cannot be written as that column stores it: {reason}";
 
+    public static string ReadThroughAnotherMember(string lambda, string member, string entityType)
+        => $"The lambda '{lambda}' reads {member}, which {entityType} implements otherwise than as its own public property of that " +
+           $"name: the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, " +
+           "with a lambda over that type.";
+
     public static string NeedsTheModel(string lambda)
         => $"The lambda '{lambda}' compares a property with a value only the model can write: an enum, or a value of a type with no " +
            "literal of its own. It becomes SQL when its model is finalized.";

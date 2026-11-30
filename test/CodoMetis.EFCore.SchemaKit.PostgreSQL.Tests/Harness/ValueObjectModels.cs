@@ -174,7 +174,7 @@ public static class Vouchers
     public sealed class ThroughAComplexMemberNamedValueAsStoredBefore : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Converted(modelBuilder.Entity<Voucher>()).DeclarePostgres(_ =>
+            => Converted(modelBuilder.Entity<Voucher>()).DeclarePostgresUnchecked(
             [
                 new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Wrap.Value.Value"))]) { Unique = new Uniqueness() },
                 new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))])
@@ -199,7 +199,7 @@ public static class Vouchers
     public sealed class WhatWasStoredWronglyAsStoredBefore : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Converted(modelBuilder.Entity<Voucher>()).DeclarePostgres(_ =>
+            => Converted(modelBuilder.Entity<Voucher>()).DeclarePostgresUnchecked(
             [
                 new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Crate.Value.City"))]) { Name = "ix_crate" },
                 new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))])

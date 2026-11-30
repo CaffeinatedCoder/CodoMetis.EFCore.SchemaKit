@@ -19,14 +19,14 @@ public static class VerifiedModels
 
     private static readonly PgSchema<RoleGrant> Pg = PgSchema.For<RoleGrant>();
 
-    private static readonly PgIndex[] Indexes =
+    private static readonly IPgDeclaration<RoleGrant>[] Indexes =
     [
         Pg.Unique([Pg.Key(x => x.GranteeId), Pg.Key(x => x.RoleId).Desc()], include: [x => x.Note], nullsDistinct: false, fillFactor: 70, name: Unique),
         Pg.BTree([Pg.Key(x => x.Note!).Collate("C").Ops(BTreeOpClass.TextPatternOps)], deduplicateItems: false, name: ByNote),
         Pg.Hash(Pg.Key(x => x.GranteeId), name: Hashed),
     ];
 
-    private static readonly PgExclusion Constraint =
+    private static readonly PgDeclaration<RoleGrant, PgExclusion.Gist> Constraint =
         Pg.Exclusion(Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), deferral: Deferral.InitiallyDeferred, name: Excluded);
 
     /// <summary>Three indexes and an exclusion constraint, none with an expression or a condition.</summary>
