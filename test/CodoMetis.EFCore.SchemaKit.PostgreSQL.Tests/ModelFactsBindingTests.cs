@@ -192,6 +192,77 @@ public sealed class ModelFactsBindingTests
             Assert.IsNotNull(context.GetService<IDesignTimeModel>().Model);
     }
 
+    private sealed class OrderedThroughAConverterThatReverses : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low > 5)]))
+                .Property(x => x.Low).HasConversion(v => -v, v => -v);
+    }
+
+    private sealed class TwoPropertiesOrderedThroughAConverterThatReverses : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.High > x.Low)]))
+                .Property(x => x.Low).HasConversion(v => -v, v => -v);
+    }
+
+    private sealed class EqualThroughAConverterThatReverses : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low == 5)]))
+                .Property(x => x.Low).HasConversion(v => -v, v => -v);
+    }
+
+    private sealed class OrderedThroughAConverterThatKeepsEveryValue : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
+            [
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Low > 5, name: "wider"),
+                pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.High > 5, name: "by_hand"),
+            ]);
+            Configured(ticket);
+            ticket.Property(x => x.Low).HasConversion<long>();
+            ticket.Property(x => x.High).HasConversion(v => (long)v, v => (int)v);
+        }
+    }
+
+    /// <summary>
+    /// A converter between two numbers was taken to store what orders as the property does,
+    /// whatever it computes (#315). One written by hand that reverses the order,
+    /// <c>v => -v</c>, stored <c>x.Low > 5</c> as <c>{Low} > -5</c>: a row of 8 holds -8, and was
+    /// outside the constraint the lambda puts it in, with nothing refused. An order through it is
+    /// refused when the model is built, and so is one against another property. Equality is the
+    /// same through any converter that keeps values apart, and is taken. A converter that is the
+    /// property under a conversion that keeps every value, EF Core's own or one written by hand,
+    /// keeps the order and is bound as before.
+    /// </summary>
+    [TestMethod]
+    public void An_order_through_a_converter_not_known_to_keep_it_is_refused()
+    {
+        using (var context = Contexts.Of<OrderedThroughAConverterThatReverses>())
+            StringAssert.Contains(
+                Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message,
+                "orders by 'Low', which is stored through a value converter");
+
+        using (var context = Contexts.Of<TwoPropertiesOrderedThroughAConverterThatReverses>())
+            StringAssert.Contains(
+                Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model).Message,
+                "orders by 'Low', which is stored through a value converter");
+
+        using (var context = Contexts.Of<EqualThroughAConverterThatReverses>())
+            Assert.AreEqual("{Low} = -5", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!
+                .GetDeclarations<PgExclusion>().Single().Where!.Template.ToString());
+
+        using (var context = Contexts.Of<OrderedThroughAConverterThatKeepsEveryValue>())
+        {
+            var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+            Assert.AreEqual("{Low} > 5", ticket.FindDeclaration<PgExclusion>("wider")!.Where!.Template.ToString());
+            Assert.AreEqual("{High} > 5", ticket.FindDeclaration<PgExclusion>("by_hand")!.Where!.Template.ToString());
+        }
+    }
+
     /// <summary>The mapping's own refusal reaches the consumer with the property it is about.</summary>
     [TestMethod]
     public void A_value_the_columns_type_cannot_hold_is_refused()

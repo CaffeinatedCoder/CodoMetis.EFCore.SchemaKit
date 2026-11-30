@@ -141,22 +141,57 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
     }
 
-    // A converter between two numbers, or from an enum to its number, stores what orders as the
-    // property does: Npgsql stores an sbyte as a smallint that way. One to text does not. A member
-    // that is the column is ordered as the member is, and the same is asked of it: of
+    // A member that is the column is ordered as the member is, and the same is asked of it: of
     // x.Grade.Value over an enum stored as its number the property's own type, Grade, is no
     // number, and the comparison was refused (#262). A member that is no enum is the column's
     // own value here: the walk has refused one its converter changes (#272).
+    //
+    // A converter of the property itself keeps the order only where its own expression says so:
+    // the property under conversions that keep every value (Npgsql stores an sbyte as a smallint
+    // that way, EF Core an enum as its number). Any two numbers was the rule, and a converter
+    // written by hand, HasConversion(v => -v, v => -v), stored x.Score > 5 as "Score" > -5: a
+    // row of 8 holds -8 and was outside the index the lambda puts it in (#315). One to text
+    // does not keep it either.
     public override bool KeepsOrder(string path)
     {
         var (property, stored) = Scalar(path);
-        return Mapping(property)?.Converter is not { } converter || (IsNumber(stored?.Type ?? converter.ModelClrType) && IsNumber(converter.ProviderClrType));
+        if (Mapping(property)?.Converter is not { } converter)
+            return true;
+
+        return stored is not null
+            ? IsNumber(stored.Type) && IsNumber(converter.ProviderClrType)
+            : StoresTheValue(converter.ConvertToProviderExpression);
 
         static bool IsNumber(Type type)
         {
             type = Nullable.GetUnderlyingType(type) ?? type;
             return type.IsEnum || (type.IsPrimitive && type != typeof(bool) && type != typeof(char)) || type == typeof(decimal);
         }
+    }
+
+    /// <summary>
+    /// Whether a converter's expression is its parameter under conversions that keep every value,
+    /// and so the order: those that keep a member (<see cref="PropertyPaths.KeepsTheMember" />),
+    /// a float to a double, and an enum to its own number or a wider one.
+    /// </summary>
+    internal static bool StoresTheValue(System.Linq.Expressions.LambdaExpression conversion)
+    {
+        var body = conversion.Body;
+        while (body is System.Linq.Expressions.UnaryExpression { NodeType: System.Linq.Expressions.ExpressionType.Convert or System.Linq.Expressions.ExpressionType.ConvertChecked } converted)
+        {
+            var from = converted.Operand.Type;
+            var to = converted.Type;
+            var source = Nullable.GetUnderlyingType(from) ?? from;
+            var target = Nullable.GetUnderlyingType(to) ?? to;
+            if (!(PropertyPaths.KeepsTheMember(from, to)
+                  || (source == typeof(float) && target == typeof(double))
+                  || (source.IsEnum && LambdaTranslator.KeepsEnum(from, to))))
+                return false;
+
+            body = converted.Operand;
+        }
+
+        return body is System.Linq.Expressions.ParameterExpression parameter && conversion.Parameters is [var only] && ReferenceEquals(parameter, only);
     }
 
     // A boolean member that is the column is the boolean the column holds. Asked as the property,
