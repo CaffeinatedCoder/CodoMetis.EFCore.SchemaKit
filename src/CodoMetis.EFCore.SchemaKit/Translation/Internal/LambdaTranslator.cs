@@ -168,6 +168,7 @@ internal static class LambdaTranslator
         ArgumentNullException.ThrowIfNull(spelling);
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
+        RequireValuesWrittenAsStored(lambda.Body, root);
         return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root, negated: false);
     }
 
@@ -179,6 +180,70 @@ internal static class LambdaTranslator
 
     private static string ByHand(MethodCallExpression marker, Scope root)
         => RawSql.Mark(marker, node => DependsOnParameter(node, root));
+
+    // A value is written as a property's column stores it only where it is compared with the
+    // property itself (ValueComparison): the mapping writes it there. Anywhere else, a ?? fallback,
+    // a method's argument, a value compared with a call, the spelling writes the C# value, and
+    // beside a property stored through a converter that compares the stored column with what was
+    // never stored: (x.Price ?? 0m) > 10m over cents was coalesce("Price", 0) > 10 (#338). EF
+    // Core's query writes some of those through the mapping and some not at all rightly, so none
+    // is copied: such a value is refused when the model is finalized, with the property named.
+    // Where the lambda is written nothing knows a converter, so nothing is refused there.
+    private static void RequireValuesWrittenAsStored(System.Linq.Expressions.Expression node, Scope root)
+    {
+        if (!root.Facts.OfTheModel || !DependsOnParameter(node, root)) return;
+
+        switch (node)
+        {
+            case BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } both:
+                RequireValuesWrittenAsStored(both.Left, root);
+                RequireValuesWrittenAsStored(both.Right, root);
+                return;
+            case UnaryExpression { NodeType: ExpressionType.Not } not:
+                RequireValuesWrittenAsStored(not.Operand, root);
+                return;
+            case BinaryExpression comparison when ComparisonOperators.ContainsKey(comparison.NodeType)
+                                                   && (ValueComparison(comparison, root) is not null
+                                                       || (PathOf(comparison.Left, root) is not null && PathOf(comparison.Right, root) is not null)):
+                return;
+        }
+
+        var parts = new ValuesAndPaths(root);
+        parts.Visit(node);
+        if (parts.HasValue && parts.Paths.FirstOrDefault(path => !root.Facts.StoresAsIs(path)) is { } converted)
+            throw new NotSupportedException(SchemaKitStrings.ValueBesideConverted(node, converted));
+    }
+
+    /// <summary>The property paths a node reads, and whether it holds a value the spelling writes: neither looked for inside SQL written by hand.</summary>
+    private sealed class ValuesAndPaths(Scope root) : ExpressionVisitor
+    {
+        public List<string> Paths { get; } = [];
+
+        public bool HasValue { get; private set; }
+
+        public override System.Linq.Expressions.Expression? Visit(System.Linq.Expressions.Expression? node)
+        {
+            switch (node)
+            {
+                case null:
+                case LambdaExpression:
+                case MethodCallExpression marker when RawSql.Is(marker):
+                    return node;
+                case MemberExpression when PathOf(node, root) is { } path:
+                    Paths.Add(path);
+                    return node;
+            }
+
+            if (!DependsOnParameter(node, root))
+            {
+                // Null is null on every side of a converter: EF Core does not hand it to one.
+                HasValue |= node is not ConstantExpression { Value: null } && Evaluate(node) is not null;
+                return node;
+            }
+
+            return base.Visit(node);
+        }
+    }
 
     // The dispatch below takes a conversion off wherever it meets one, in the operand of a
     // comparison, in a null test, in a concatenation, and writes what is under it. That is right

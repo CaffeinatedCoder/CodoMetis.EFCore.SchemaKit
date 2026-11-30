@@ -56,6 +56,13 @@ internal abstract class TranslationFacts
     public abstract bool IsBooleanColumn(string path);
 
     /// <summary>
+    /// Whether the column of a property path holds the property's value as it is, so that a value
+    /// the spelling writes beside it means what it says: no converter, one that keeps every value,
+    /// or the member a converter stores. True where the lambda is written.
+    /// </summary>
+    public virtual bool StoresAsIs(string path) => true;
+
+    /// <summary>
     /// Whether the columns of two property paths hold equal values for equal properties, so that
     /// <c>==</c> between them is <c>=</c> between the columns: both hold the value as it is, or
     /// both through one converter to one type. True where the lambda is written.
@@ -239,6 +246,12 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         static bool HeldExactly(Type source, Type target)
             => (target == typeof(double) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort) || source == typeof(int) || source == typeof(uint)))
                || (target == typeof(float) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort)));
+    }
+
+    public override bool StoresAsIs(string path)
+    {
+        var (property, stored) = Scalar(path);
+        return stored is not null || Mapping(property)?.Converter is not { } converter || StoresTheValue(converter.ConvertToProviderExpression);
     }
 
     // Two properties compared by == are equal in C# where their columns hold one value for them.

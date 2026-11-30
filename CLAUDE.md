@@ -758,6 +758,14 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **A value beside a property stored through a converter is refused in a condition** (#338,
+  `RequireValuesWrittenAsStored`, `ModelFacts.StoresAsIs`): only a value compared with the
+  property itself is written by the mapping, and a `??` fallback, a method's argument or a value
+  compared with a call or a concatenation was written as the C# value against the stored column,
+  `coalesce("Tens", 5) = 7` over a number stored as ten times itself. EF Core's query is no
+  oracle there, so nothing is copied from it. A converter that keeps every value, and the member
+  a converter stores, hold the value as it is. A key is not asked
+  (`A_value_beside_a_property_stored_through_a_converter_is_refused`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.

@@ -197,6 +197,12 @@ internal static class SchemaKitStrings
            "compared on its own, and the one left over dropped while the other still declares the object. A model snapshot holds this after a " +
            "merge that kept both of two branches' declarations: delete one of the two annotations from the snapshot.";
 
+
+    public static string ValueBesideConverted(object node, string path)
+        => $"'{node}' writes a value beside '{path}', which is stored through a value converter: only a value compared with the property itself is " +
+           "written as the column stores it, and this one would be compared with the stored column as it is in C#. Compare the property with the value " +
+           $"directly, or write the expression over what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
+
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";
