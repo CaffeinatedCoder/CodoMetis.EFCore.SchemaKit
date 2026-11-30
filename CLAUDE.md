@@ -1442,6 +1442,10 @@ what is still missing).
   published 5.6.0 wrote the statement into a `DO` block (measured 2026-11-28), in which
   PostgreSQL refuses it (25001): the replayed statement carries the stamp of a statement
   outside a transaction, and the dialect answers for it as for a declared index (#206).
+- **A 5.x index moved to EF Core's own `HasIndex` is rebuilt by the first migration** (#346,
+  `NativeIndexHandoverTests`): the reader drops it out of the snapshot and EF Core creates its
+  own under the same name with the same DDL, a default name included. Nothing pairs the two,
+  since EF Core's index is no declaration. The guide says so.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
