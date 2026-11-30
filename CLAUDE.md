@@ -423,7 +423,13 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   before the tables that needs one created after them. Which object is needed is its owner, its
   scope and its name together, as its descriptor says them.
 - **A dependency on an object the model does not declare is refused, in the context's own model
-  only.** A snapshot that holds one is read: it describes a database that exists.
+  only, on either side of the diff.** A snapshot that holds one is read: it describes a database
+  that exists. The planner asks `DeclaredObjects.RequireSound` of the context's own model
+  wherever it stands (#289): the names, the dependencies, and that the whole model can be
+  created in an order, by the method that orders the creates (`DependenciesFirst`). Asked of
+  the target alone, Down dropped an object whose model Up refused
+  (`A_dependency_on_an_object_the_model_does_not_declare_is_refused_whichever_side_the_model_is_on`,
+  `A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too`).
 - **What this does not do:** it orders SchemaKit's own statements among themselves. A place
   among EF Core's operations, such as a create behind the `EnsureSchema` of its schema, is the
   one ordered list of #115's slice C, at the gate of `rc.1`. An object that stays while what it
@@ -579,8 +585,13 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   objects to a migration and another to what checks the database. So a TPC copy is a row of its
   own, and a model no migration could be made of is refused with the planner's words.
 - **The planner's refusals for the consumer's own model are the verifier's too**
-  (`DeclaredObjects.RequireSound`): a name taken twice (`SK1001`) and an object that needs one
-  the model does not declare. The first cut read the model and skipped both, which the review
+  (`DeclaredObjects.RequireSound`): a name taken twice (`SK1001`), an object that needs one
+  the model does not declare, and objects no order creates: a circle, and an object created
+  before the tables that needs one created after them (#289), asked through the planner's own
+  ordering, so the refusal is the planner's in its words
+  (`A_model_whose_objects_need_each_other_in_a_circle_is_refused_as_the_planner_refuses_it`).
+  The planner asks the same method of that model, so the two cannot drift apart. The first
+  cut read the model and skipped the first two, which the review
   of #265 found: a declared index under the name of one of EF Core's own was found in that
   index, on a database EF Core had built alone, and the report was clean
   (`A_declaration_under_the_name_of_an_index_of_EF_Cores_own_is_refused_and_not_found_in_it`).

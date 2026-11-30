@@ -528,7 +528,8 @@ public sealed record TestNeedyDescriptor(QualifiedName Name, TableRef DeclaredOn
             })]);
 }
 
-public sealed class TestRoutineContributor(SchemaContributorDependencies dependencies)
+/// <remarks>Not sealed: the verifier's tests give it a probe.</remarks>
+public class TestRoutineContributor(SchemaContributorDependencies dependencies)
     : SchemaContributor<TestRoutine, TestNeedyDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
@@ -547,7 +548,8 @@ public sealed class TestRoutineContributor(SchemaContributorDependencies depende
     protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => [];
 }
 
-public sealed class TestTypeContributor(SchemaContributorDependencies dependencies)
+/// <remarks>Not sealed: the verifier's tests give it a probe.</remarks>
+public class TestTypeContributor(SchemaContributorDependencies dependencies)
     : SchemaContributor<TestType, TestNeedyDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;

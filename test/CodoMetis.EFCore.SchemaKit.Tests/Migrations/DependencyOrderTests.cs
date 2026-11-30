@@ -272,4 +272,52 @@ public sealed class DependencyOrderTests
             SchemaOperationPlannerTests.Describe(bare.GetService<IMigrationsModelDiffer>().GetDifferences(
                 SchemaOperationPlannerTests.Model(bare), SchemaOperationPlannerTests.Model(needy))));
     }
+
+    /// <summary>
+    /// A rule for the consumer's model is asked of that model on either side (#98, #289). EF Core
+    /// asks for Down as <c>GetDifferences(model, snapshot)</c>: the dependency was asked of the
+    /// target alone, and Down dropped the object where Up refused the model.
+    /// </summary>
+    [TestMethod]
+    public void A_dependency_on_an_object_the_model_does_not_declare_is_refused_whichever_side_the_model_is_on()
+    {
+        using var bare = Context<NeedyModels.Bare>();
+        using var needy = Context<NeedyModels.NeedsWhatIsNotDeclared>();
+        var differ = needy.GetService<IMigrationsModelDiffer>();
+        const string refusal = "Test.Routine routine 'saw' on Workshop needs the object 'bench' of Test.Routine, and the model declares no such object";
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(bare), SchemaOperationPlannerTests.Model(needy))).Message,
+            refusal);
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(needy), SchemaOperationPlannerTests.Model(bare))).Message,
+            refusal);
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => differ.HasDifferences(SchemaOperationPlannerTests.Model(needy), SchemaOperationPlannerTests.Model(bare))).Message,
+            refusal);
+    }
+
+    /// <summary>
+    /// The same holds for an object created before the tables that needs one created after them:
+    /// the consumer's model is held to it as the source of a diff too (#289).
+    /// </summary>
+    [TestMethod]
+    public void A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too()
+        => StringAssert.Contains(
+            RefusedAsTheSource<NeedyModels.ATypeThatNeedsARoutine>(),
+            "Test.Type type 'plank' on Workshop is created before the tables and needs Test.Routine routine 'saw' on Workshop, which is created after them");
+
+    /// <summary>A record: a circle was refused as the source already, by the order of the drops, and is refused with the same words.</summary>
+    [TestMethod]
+    public void A_circle_is_refused_as_the_source_of_a_diff_too()
+        => StringAssert.Contains(RefusedAsTheSource<NeedyModels.ACircle>(), "need each other in a circle");
+
+    private static string RefusedAsTheSource<TModel>()
+        where TModel : IPlanModel
+    {
+        using var bare = Context<NeedyModels.Bare>();
+        using var context = Context<TModel>();
+        return Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(
+            SchemaOperationPlannerTests.Model(context), SchemaOperationPlannerTests.Model(bare))).Message;
+    }
 }
