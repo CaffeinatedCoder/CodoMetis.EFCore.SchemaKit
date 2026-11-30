@@ -295,8 +295,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   methods called as extensions:** the compiler reports a marked type where it is written, and
   `entity.Declare(…)` does not write the class. Mark the method.
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
-  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision. The
-  union holds text only, so it exposes nothing of the marked contract.
+  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision.
+  `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
+  added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
+  `Details` (its values by name, permanent like the id) on the base, and derives through the
+  protected constructor that takes its id. The kinds hold text only, so they expose nothing of
+  the marked contract (`SchemaDiagnosticTests`).
 - **`KeyTarget`, `Predicate` and `ValueList<T>` are what a declaration is made of, and carry no
   experimental mark:** a consumer writes them and reads them back. `KeyTarget.Of` and
   `Predicate.Of` are the translator's only public entry points, **and they are the contract's,

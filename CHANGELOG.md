@@ -8,6 +8,10 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.5] — unreleased
 
+### Breaking
+
+- `SchemaDiagnostic` is an open base type, no longer a closed union, so that a kind of finding added after 11.0.0 breaks no switch of yours. Every kind has `Id` (`SK1001` for a name collision, also `SchemaDiagnostic.NameCollision.DiagnosticId`), `Message` and `Details`, its values by name, which a reader with no case for the kind can log. A switch expression over the kinds now needs a case for the ones it does not know, `_ => diagnostic.Message`, or the compiler warns (CS8509) ([#317](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/317)).
+
 ### Fixed
 
 - An order comparison through a value converter is taken only where the converter keeps the order of what it stores. Any converter between two numbers counted as one that does, so with `HasConversion(v => -v, v => -v)` on `int Score` the condition `x => x.Score > 5` was stored as `"Score" > -5`: a row with a score of 8 holds -8 and was outside the partial index or the exclusion constraint the lambda puts it in, with nothing refused. Such a comparison now fails when the model is built, with the property named; compare the property with `==` or `!=`, which is written as the column stores the value, or write the order of what is stored as SQL, `Sql.Raw<bool>("{Score} < -5")`. A converter that is the property under a conversion that keeps every value, such as `HasConversion<long>()` on an `int`, an enum stored as its number, or an `sbyte` stored as a `smallint`, keeps the order as before, and its condition is stored as it was ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)).
