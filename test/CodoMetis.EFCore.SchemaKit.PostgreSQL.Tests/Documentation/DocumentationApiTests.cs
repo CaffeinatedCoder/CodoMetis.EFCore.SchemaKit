@@ -37,7 +37,7 @@ public sealed partial class DocumentationApiTests
     private static readonly HashSet<string> ExternalApi = new(StringComparer.Ordinal)
     {
         // EF Core
-        "EnsureCreated", "Migrate", "GenerateCreateScript", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
+        "EnsureCreated", "Migrate", "GenerateCreateScript", "UseInternalServiceProvider", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
         "HasFillFactor", "IncludeProperties",
         "HasConversion", "IsRequired",
         // Npgsql

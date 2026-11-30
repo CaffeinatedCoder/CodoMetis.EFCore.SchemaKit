@@ -57,10 +57,21 @@ options.UseNpgsql(connectionString, o => o.UseSchemaKit());
 ```
 
 That is the whole registration, at runtime and at design time. It goes wherever the context's
-options are built, an `IDesignTimeDbContextFactory` included. With
-`UseInternalServiceProvider`, add `AddEntityFrameworkSchemaKitNpgsql()` after
-`AddEntityFrameworkNpgsql()` to that provider's collection, in place of 5.x's
-`AddNpgsqlComplexIndexes()`.
+options are built, an `IDesignTimeDbContextFactory` included.
+
+With a service provider of your own, add `AddEntityFrameworkSchemaKitNpgsql()` after
+`AddEntityFrameworkNpgsql()` to its collection, in place of 5.x's `AddNpgsqlComplexIndexes()`, and
+call `UseInternalServiceProvider` **before** `UseNpgsql`:
+
+```csharp
+var provider = new ServiceCollection()
+    .AddEntityFrameworkNpgsql()
+    .AddEntityFrameworkSchemaKitNpgsql()
+    .BuildServiceProvider();
+
+options.UseInternalServiceProvider(provider)
+       .UseNpgsql(connectionString, o => o.UseSchemaKit());
+```
 
 What happens when a step is missed, as this preview has it:
 
@@ -70,6 +81,7 @@ What happens when a step is missed, as this preview has it:
 | `UseSchemaKit()`, with a 5.x snapshot that holds exclusion constraints and a model that declares none | Nothing refuses it: no SchemaKit service reads the snapshot, so the next `migrations add` does not see the constraints. Wire it before the first `migrations add` |
 | `UseSchemaKit()` written after `UseNpgsql(…)` instead of inside it | It compiles: that is the kernel's own `UseSchemaKit()`, without the PostgreSQL package's services. `DeclarePostgres` throws in `OnModelCreating`: "… declares a 'Pg.Exclusion' object (…), and this context's options do not register what renders it: UseSchemaKit() is there, the registration of CodoMetis.EFCore.SchemaKit.PostgreSQL is not." A model that declares nothing over a 5.x snapshot is refused at the first diff, with "call UseSchemaKit() on the options builder of UseNpgsql" |
 | A direct reference to `CodoMetis.EFCore.SchemaKit` at another version than the PostgreSQL package's | NuGet builds it with the warning NU1608. `UseSchemaKit()` throws: "CodoMetis.EFCore.SchemaKit.PostgreSQL … is loaded beside CodoMetis.EFCore.SchemaKit …" Reference the PostgreSQL package alone; it brings the kernel |
+| `UseInternalServiceProvider(…)` written after `UseNpgsql(…, o => o.UseSchemaKit())` | The context fails when it is constructed, with EF Core's own message: "A call was made to 'ReplaceService', but Entity Framework is not building its own internal service provider." `UseSchemaKit()` saw no provider of yours yet and replaced EF Core's migration services in the options. Call `UseInternalServiceProvider(…)` first, as [above](#the-wiring). `NpgsqlWiringTests` holds both orders ([#365](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/365)) |
 | `ReplaceService` of the differ or the SQL generator after `UseSchemaKit()` | The first model built is refused, and the message says to call `UseSchemaKit()` last |
 
 Each row but the second is a row of the consumer smoke test (`test/ConsumerSmokeTest/run.sh`), on

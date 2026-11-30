@@ -280,6 +280,32 @@ public sealed class NpgsqlWiringTests
     }
 
     /// <summary>
+    /// UseSchemaKit() inside UseNpgsql, and UseInternalServiceProvider after it, which is the order
+    /// a reader wrote from the wiring before it said otherwise (#365). EF Core refuses it when the
+    /// context is constructed, with its own message: UseSchemaKit() saw no provider yet and took
+    /// the ReplaceService entries, and EF Core validates its own options before any extension's,
+    /// so SchemaKit has no earlier word. A record of EF Core's behaviour: it fails when EF Core
+    /// takes the order, and the guide's row goes then. The order the guide says is the test above.
+    /// </summary>
+    [TestMethod]
+    public void UseSchemaKit_before_a_provider_of_ones_own_is_refused_by_EF_Core()
+    {
+        var provider = new ServiceCollection().AddEntityFrameworkNpgsql().AddEntityFrameworkSchemaKitNpgsql().BuildServiceProvider();
+        var options = new DbContextOptionsBuilder<Db<Models.Scheduling>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())
+            .UseInternalServiceProvider(provider)
+            .Options;
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() =>
+        {
+            using var context = new Db<Models.Scheduling>(options);
+            _ = context.Model;
+        });
+        StringAssert.Contains(refused.Message, "A call was made to 'ReplaceService', but Entity Framework is not building its own internal service provider");
+    }
+
+    /// <summary>
     /// The kernel's call beside the package's, in either order, or the package's twice: the second
     /// captured SchemaKit's own decorators as the inner services, and the process ended with a
     /// stack overflow (#234).
