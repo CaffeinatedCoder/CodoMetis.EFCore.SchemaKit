@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using Microsoft.EntityFrameworkCore.Query;
 
 namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
@@ -75,8 +76,21 @@ internal sealed class UnboundLambda : IEquatable<UnboundLambda>
                 || new Parameters().Reads(node))
                 return base.Visit(node);
 
-            return Expression.Constant(Expression.Lambda(node).Compile().DynamicInvoke(), node.Type);
+            return Expression.Constant(AsItIsNow(Expression.Lambda(node).Compile().DynamicInvoke()), node.Type);
         }
+
+        // A constant of a class holds a reference, and an object changed in place between the
+        // call and the end of OnModelCreating was written as it was then: a mutable value object
+        // compared with a property through its converter said what nobody wrote (#231). It is
+        // copied here, field by field, as a struct is when it is boxed. A string and what C# has
+        // no way to change are kept as they are.
+        private static object? AsItIsNow(object? value)
+            => value is null or string or Type or MemberInfo or Delegate or Expression || value.GetType().IsValueType
+                ? value
+                : ShallowCopy.Invoke(value, null);
+
+        private static readonly MethodInfo ShallowCopy
+            = typeof(object).GetMethod(nameof(MemberwiseClone), BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         private sealed class Parameters : ExpressionVisitor
         {
