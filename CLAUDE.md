@@ -36,8 +36,9 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
-| `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113) |
+| `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113) |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
+| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with Roslyn and its diagnostic asserted, beside an allowed twin |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
@@ -56,6 +57,9 @@ dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.Sc
 
 # The pack checks alone (they pack both projects into a temporary folder)
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "ClassName~PackagingConventionTests"
+
+# The analyzer against the translator, and its tables against the runtime tables
+dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "FullyQualifiedName~Analyzers"
 
 # Without the tests that need a server, and those alone (SCHEMAKIT_TEST_PG is an Npgsql connection string)
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory!=Integration"
@@ -920,6 +924,54 @@ what is still missing: `[SchemaFunction]`).
 - **Refused where the lambda is written:** a comparison of two enum properties, a `DateTime` or
   `Guid` anywhere but in a comparison with a property, a member of a scalar, a method outside
   the tables.
+
+## The analyzer
+
+`analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` (#31): what the translator refuses where a lambda
+is written, reported where it is compiled, as `SK2001` to `SK2011`, errors. The translator's
+refusal stays, for a compiler that runs no analyzer.
+
+- **It is packed into the kernel's package as its C# analyzer, and is no package of its
+  own.** The kernel's project references it with `ReferenceOutputAssembly="false"` and a pack
+  target asks its project for the assembly, so the pack checks' artifacts path is taken. It sits
+  outside `src/`, where every project is a package. `PackagingConventionTests` holds it in the
+  kernel's package alone and no dependency on it.
+- **A consumer of the PostgreSQL package alone gets it, with the default reference.** NuGet hands
+  a consumer the analyzers of a transitive package although the nuspec's dependency says
+  `exclude="Build,Analyzers"` (measured on SDK 11.0.100). Nothing in the nuspec says so, which is
+  why the consumer smoke test's `Refused/` holds it: its build has to fail with `SK2001` on the
+  refused line and on no other.
+- **`netstandard2.0`, Roslyn 4.14.0 as the floor** (SDK 9.0.300, Visual Studio 17.14): Visual
+  Studio runs an analyzer on .NET Framework. No list pattern and no index from the end: they
+  need `System.Index`. Dependabot leaves the floor alone.
+- **A lambda is a declaration's when its parameter carries an attribute named
+  `DeclarationLambdaAttribute` in a SchemaKit namespace,** with the spelling's provider as its
+  argument. The PostgreSQL package's is internal, so the public surface gains nothing, and the
+  analyzer reads it from the compiled assembly. `ShippedMarkerTests` holds that every lambda
+  parameter of the shipped assembly has it, and compiles a consumer against the shipped
+  assemblies with the analyzer through each entry point. A parameter over
+  `Expression<Func<…, bool>>` in its declared form is a condition; one over a type parameter is
+  a key, also when it is `bool`.
+- **The tables are text the kernel's tests write from the runtime tables:**
+  `Tables/SilentConversions.txt` (`Conversions.SilentConversions`), `Tables/NullableMembers.txt`
+  (`LambdaTranslator.NullableMembers`), and `Tables/Spelling.{Provider}.txt`, the spelling's
+  `Methods`, `Members` and `LiteralTypes` by documentation-comment id. `AnalyzerTablesTests`
+  fails on a difference and prints the file. A spelling the analyzer has no table of passes over
+  the rules that read one. A construct added to a spelling's table goes into the text with it.
+- **Exact agreement with the translator at the call is the test** (`DeclarationLambdaAnalyzerTests`):
+  over every row of the parity sweep and over rows of conversions, enums and the other shapes,
+  with and without overflow checks, a row is reported exactly when `LambdaTranslator` refuses it
+  with the C# types' facts. A refusal the translator gains at the call fails there until the
+  analyzer has its rule. What only the model refuses, when it is finalized, is no rule of the
+  analyzer's.
+- **A rule reports only what is decided by the code:** a captured variable that is not a
+  constant is not judged as a number for an enum, and a value that can be null at run time is not
+  judged as a literal. Each such gap is a refusal the translator still makes when the model is
+  built.
+- **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
+  them until the release that ships them moves them to `Shipped`.
+- **Waiting for their subjects:** an expression key on SQL Server (#29) and a function not marked
+  immutable (`[SchemaFunction]`, #349) get their rules with them.
 
 ## The resolver
 
