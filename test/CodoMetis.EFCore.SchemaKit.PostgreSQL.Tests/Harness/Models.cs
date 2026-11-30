@@ -471,6 +471,22 @@ public static class Models
         }
     }
 
+    /// <summary>
+    /// <see cref="Scheduling" /> without an element's column and without the condition's: one
+    /// migration takes the constraint (<c>Lost</c>) and needs it out of the way (<c>RebuildAround</c>).
+    /// </summary>
+    public sealed class WithoutRoleAndRevocation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var grants = Grants(modelBuilder);
+            grants.Ignore(x => x.RoleId);
+            grants.Ignore(x => x.RevokedOn);
+            grants.DeclarePostgres(pg =>
+                [pg.Exclusion(pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), deferral: Deferral.InitiallyDeferred, name: Name)]);
+        }
+    }
+
     /// <summary>No two stays of a room overlap, declared on the stay: but holds are in the same table.</summary>
     public sealed class StaysMayNotOverlap : ITestModel
     {

@@ -141,8 +141,21 @@ public sealed class PgJsonMemberLiveTests
     }
 
     /// <summary>
-    /// The list of casts an index refuses is the server's: each type on it fails as a key and in
-    /// a condition (42P17), and each type a member is cast to that is not on it is taken.
+    /// The types whose cast from text the server refuses in an index, as the test writes them
+    /// down: the package's list has to be this one (<c>PgJsonMemberTests</c>), so a type taken out
+    /// of it, or put into it, fails without a server (#229).
+    /// </summary>
+    internal static readonly string[] RefusedByTheServer =
+    [
+        "date", "time", "time without time zone", "time with time zone", "timetz",
+        "timestamp", "timestamp without time zone", "timestamp with time zone", "timestamptz",
+        "interval", "money",
+    ];
+
+    /// <summary>
+    /// The list of casts an index refuses is the server's: each type on the test's own list fails
+    /// as a key and in a condition (42P17), and each type a member is cast to that is not on it is
+    /// taken. The package's list is held to the test's in <c>PgJsonMemberTests</c>.
     /// </summary>
     [TestMethod]
     public void The_casts_an_index_refuses_are_the_servers()
@@ -169,7 +182,7 @@ public sealed class PgJsonMemberLiveTests
             }
         }
 
-        foreach (var type in PgJsonMembers.Refused)
+        foreach (var type in RefusedByTheServer)
         {
             Assert.IsTrue(PgJsonMembers.IsRefused(type), type);
             Assert.AreEqual("42P17", Refusal($"CREATE INDEX k{++n} ON t ((CAST(d ->> 'a' AS {type})))"), $"{type} as a key");

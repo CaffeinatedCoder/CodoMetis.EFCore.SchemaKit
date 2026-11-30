@@ -35,7 +35,11 @@ public interface ISchemaDescriptor
 
     /// <summary>
     /// The object's name. The schema part is set for a kind the database names within a schema and
-    /// null for one it names within its table.
+    /// null for one it names within its table. It agrees with <see cref="Scope" />: the scope's
+    /// schema for <see cref="SchemaScope.Schema" />, null or the table's schema for
+    /// <see cref="SchemaScope.Table" /> (a PostgreSQL index is named in its table's schema), null
+    /// for <see cref="SchemaScope.Database" />. <see cref="SchemaContributor{TDeclaration,TDescriptor}" />
+    /// refuses a descriptor whose two disagree.
     /// </summary>
     QualifiedName Name { get; }
 
@@ -182,8 +186,24 @@ public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaCont
                 needed.Owner == Owner && needed.Scope == descriptor.Scope && needed.Name == descriptor.Name))
             throw new InvalidOperationException(SchemaKitStrings.DescriptorNeedsItself(GetType(), descriptor.Name));
 
+        // The kernel names an object by its name, and matches a dependency by scope and name
+        // together: a schema held in the scope alone would make two objects of two schemas one
+        // line of the verifier's report, and a dependency written with the schema would find
+        // nothing (#312).
+        if (!Agree(descriptor.Scope, descriptor.Name))
+            throw new InvalidOperationException(SchemaKitStrings.ScopeAndNameDisagree(GetType(), descriptor.Name, descriptor.Scope));
+
         return descriptor;
     }
+
+    /// <summary>Whether a name says what its scope says of the schema: <see cref="ISchemaDescriptor.Name" />.</summary>
+    private static bool Agree(SchemaScope scope, QualifiedName name) => scope switch
+    {
+        SchemaScope.Schema schema => name.Schema == schema.Name,
+        SchemaScope.Table table   => name.Schema is null || name.Schema == table.Ref.Schema,
+        SchemaScope.Database      => name.Schema is null,
+        null                      => false,
+    };
 
     void ISchemaContributor.Create(ISchemaDescriptor descriptor, SchemaSql sql)
     {

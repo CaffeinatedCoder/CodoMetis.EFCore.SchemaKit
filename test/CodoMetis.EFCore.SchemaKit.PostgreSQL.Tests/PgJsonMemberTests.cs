@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
@@ -85,6 +86,21 @@ public sealed class PgJsonMemberTests
 
         Assert.AreEqual(query, Key(differ.GetDifferences(null, context.Relational()), index), "the configured model");
         Assert.AreEqual(query, Key(differ.GetDifferences(null, Snapshot(context)), index), "its snapshot");
+    }
+
+    /// <summary>
+    /// The package refuses the casts the live test asks the server about, and no other (#229):
+    /// the list there is the test's own, so a type taken out of the package's is no longer taken
+    /// out of the test with it.
+    /// </summary>
+    [TestMethod]
+    public void The_casts_the_package_refuses_are_the_ones_the_server_was_asked_about()
+    {
+        CollectionAssert.AreEquivalent(
+            Integration.PgJsonMemberLiveTests.RefusedByTheServer.Select(type => type.ToLowerInvariant()).ToList(),
+            PgJsonMembers.Refused.Select(type => type.ToLowerInvariant()).ToList());
+        foreach (var type in Integration.PgJsonMemberLiveTests.RefusedByTheServer)
+            Assert.IsTrue(PgJsonMembers.IsRefused(type), type);
     }
 
     [TestMethod]
