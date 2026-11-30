@@ -198,7 +198,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
         return stored is not null
             ? IsNumber(stored.Type) && IsNumber(converter.ProviderClrType)
-            : StoresTheValue(converter.ConvertToProviderExpression, exactFloats: true);
+            : Conversions.StoresTheValue(converter.ConvertToProviderExpression, exactFloats: true);
 
         static bool IsNumber(Type type)
         {
@@ -207,51 +207,10 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
     }
 
-    /// <summary>
-    /// Whether a converter's expression is its parameter under conversions that keep every value,
-    /// and so the order: those that keep a member (<see cref="PropertyPaths.KeepsTheMember" />),
-    /// a float to a double, and an enum to its own number or a wider one.
-    /// </summary>
-    /// <param name="conversion">The converter's expression to the provider's type.</param>
-    /// <param name="exactFloats">
-    /// Also an integer to a floating-point type whose mantissa holds every value of it: up to
-    /// 16 bits to a <c>float</c>, up to 32 to a <c>double</c>. <c>HasConversion&lt;double&gt;()</c>
-    /// on an <c>int</c> keeps the order, which <c>preview.4</c> took and #315 refused (#333). Asked
-    /// for the order alone: the widening of a compared column (#125) reads the column's own
-    /// store type, and a column stored as a number of another kind is no integer column there.
-    /// </param>
-    internal static bool StoresTheValue(System.Linq.Expressions.LambdaExpression conversion, bool exactFloats = false)
-    {
-        var body = conversion.Body;
-        while (body is System.Linq.Expressions.UnaryExpression { NodeType: System.Linq.Expressions.ExpressionType.Convert or System.Linq.Expressions.ExpressionType.ConvertChecked } converted)
-        {
-            var from = converted.Operand.Type;
-            var to = converted.Type;
-            var source = Nullable.GetUnderlyingType(from) ?? from;
-            var target = Nullable.GetUnderlyingType(to) ?? to;
-            if (!(PropertyPaths.KeepsTheMember(from, to)
-                  || (source == typeof(float) && target == typeof(double))
-                  || (exactFloats && HeldExactly(source, target))
-                  || (source.IsEnum && LambdaTranslator.KeepsEnum(from, to))))
-                return false;
-
-            body = converted.Operand;
-        }
-
-        return body is System.Linq.Expressions.ParameterExpression parameter && conversion.Parameters is [var only] && ReferenceEquals(parameter, only);
-
-        // A float has 24 bits of mantissa and a double 53: every value of an integer type of
-        // that many bits or fewer is one of theirs, so the conversion keeps values apart and in
-        // their order. A long or a ulong to a double, an int or a uint to a float, does not.
-        static bool HeldExactly(Type source, Type target)
-            => (target == typeof(double) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort) || source == typeof(int) || source == typeof(uint)))
-               || (target == typeof(float) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort)));
-    }
-
     public override bool StoresAsIs(string path)
     {
         var (property, stored) = Scalar(path);
-        return stored is not null || Mapping(property)?.Converter is not { } converter || StoresTheValue(converter.ConvertToProviderExpression);
+        return stored is not null || Mapping(property)?.Converter is not { } converter || Conversions.StoresTheValue(converter.ConvertToProviderExpression);
     }
 
     // Two properties compared by == are equal in C# where their columns hold one value for them.
@@ -275,7 +234,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter? Storage(string path)
         {
             var (property, stored) = Scalar(path);
-            return stored is null && Mapping(property)?.Converter is { } converter && !StoresTheValue(converter.ConvertToProviderExpression) ? converter : null;
+            return stored is null && Mapping(property)?.Converter is { } converter && !Conversions.StoresTheValue(converter.ConvertToProviderExpression) ? converter : null;
         }
     }
 
@@ -300,7 +259,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         var (property, stored) = Scalar(path);
         var source = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
         var target = Nullable.GetUnderlyingType(to) ?? to;
-        if (stored is not null || source == target || !Integers.Contains(source) || !Integers.Contains(target)
+        if (stored is not null || source == target || !Conversions.Integers.Contains(source) || !Conversions.Integers.Contains(target)
             || Mapping(property) is not RelationalTypeMapping column || !Plain(column)
             || (types ?? mappings)?.FindMapping(target) is not { } wider || !Plain(wider)
             || string.Equals(wider.StoreType, column.StoreType, StringComparison.OrdinalIgnoreCase))
@@ -309,13 +268,8 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return new Widening(wider.StoreType, value => wider.GenerateSqlLiteral(Convert.ChangeType(value, target, CultureInfo.InvariantCulture)));
 
         // Npgsql stores an unsigned integer and an sbyte through a converter that keeps the value.
-        static bool Plain(CoreTypeMapping mapping) => mapping.Converter is not { } converter || StoresTheValue(converter.ConvertToProviderExpression);
+        static bool Plain(CoreTypeMapping mapping) => mapping.Converter is not { } converter || Conversions.StoresTheValue(converter.ConvertToProviderExpression);
     }
-
-    private static readonly IReadOnlySet<Type> Integers = new HashSet<Type>
-    {
-        typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
-    };
 
     /// <summary>Refuses a path that names no property of the entity type, by the resolver's own walk.</summary>
     public void Require(string path) => PropertyPaths.Walk(entityType, path, Mapping);

@@ -1,0 +1,264 @@
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Numerics;
+
+namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
+
+/// <summary>
+/// The rules for a conversion in a lambda or in a converter's expression, in one place: which
+/// conversions keep a value, an enum's value, a member's value, the order, and how a node is
+/// taken out of the conversions and the <c>Nullable&lt;T&gt;.Value</c> around it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// No model is in here, and nothing that writes SQL: each rule is decided from the types and the
+/// tree alone. The translator, the model's facts and the resolver's walk ask it, and so does the
+/// analyzer, which has to say what the translator says and reads the rules from this one file.
+/// </para>
+/// <para>
+/// A conversion is matched through <see cref="Converted" />, never by its node type: a checked
+/// context writes every numeric conversion as <c>ConvertChecked</c> (#126).
+/// </para>
+/// </remarks>
+internal static class Conversions
+{
+    /// <summary>
+    /// The conversions between two different types that are left out of a template, source to
+    /// target: the ones that keep every value and that every database compares as C# does. The
+    /// compiler writes them without being asked (<c>x.Short == 5</c> arrives as
+    /// <c>Convert(x.Short, Int32) == 5</c>), so refusing one would refuse the comparison. A
+    /// <c>Nullable&lt;T&gt;</c> on either side is looked through, and a conversion to a type the
+    /// source already is (itself, <c>object</c>, an interface) needs no entry:
+    /// <see cref="IsSilentConversion" /> is the whole rule.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Not here, and so refused where the lambda is written: everything else. A conversion that can
+    /// change the value was left out all the same, and <c>(int)x.Amount == 2</c> was stored as
+    /// <c>{Amount} = 2</c>, which is false for 2.5 where the lambda is true. That holds for an
+    /// integer to a floating point too (<c>(float)x.Count == 16777216f</c> is true for 16777217),
+    /// and what a database does with the two sides of such a comparison is its own rule, not C#'s.
+    /// An integer to a decimal keeps every value, but how the two then compare is the database's
+    /// typing of a decimal; it is refused with the rest until a provider says how it writes one.
+    /// </para>
+    /// <para>
+    /// <c>char</c> to <c>int</c> is no widening the database knows of. It is here because C#
+    /// compares chars as ints, so every comparison of a char column carries it, and the comparison
+    /// puts the constant back to the char it was written as (<c>LambdaTranslator.VisitOperands</c>).
+    /// </para>
+    /// </remarks>
+    internal static readonly IReadOnlySet<(Type From, Type To)> SilentConversions = new HashSet<(Type, Type)>
+    {
+        (typeof(sbyte), typeof(short)), (typeof(sbyte), typeof(int)), (typeof(sbyte), typeof(long)),
+        (typeof(short), typeof(int)), (typeof(short), typeof(long)),
+        (typeof(int), typeof(long)),
+
+        (typeof(byte), typeof(short)), (typeof(byte), typeof(ushort)), (typeof(byte), typeof(int)),
+        (typeof(byte), typeof(uint)), (typeof(byte), typeof(long)), (typeof(byte), typeof(ulong)),
+        (typeof(ushort), typeof(int)), (typeof(ushort), typeof(uint)), (typeof(ushort), typeof(long)), (typeof(ushort), typeof(ulong)),
+        (typeof(uint), typeof(long)), (typeof(uint), typeof(ulong)),
+
+        (typeof(char), typeof(int)),
+    };
+
+    /// <summary>The integer types of C#, signed and unsigned.</summary>
+    internal static readonly IReadOnlySet<Type> Integers = new HashSet<Type>
+    {
+        typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
+    };
+
+    /// <summary>
+    /// Whether a conversion of what a lambda reads from the entity is left out of the template: one
+    /// to the type itself or its <c>Nullable&lt;T&gt;</c> (and back, which is <c>.Value</c>), to a
+    /// type the source already is, or one of <see cref="SilentConversions" />. Decided from the two
+    /// types alone.
+    /// </summary>
+    internal static bool IsSilentConversion(Type from, Type to)
+    {
+        var source = Nullable.GetUnderlyingType(from) ?? from;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+
+        return source == target || to.IsAssignableFrom(from) || target.IsAssignableFrom(source) || SilentConversions.Contains((source, target));
+    }
+
+    /// <summary>
+    /// Whether a conversion on the enum's side of a comparison with a value keeps the enum's value:
+    /// to and from <c>Nullable&lt;T&gt;</c>, to the enum's underlying type, and from there one of
+    /// <see cref="SilentConversions" />. To another enum, to <c>object</c> and to a narrower
+    /// number it does not: what is compared is then another value than the one the column holds.
+    /// </summary>
+    internal static bool KeepsEnum(Type from, Type to)
+    {
+        var source = Nullable.GetUnderlyingType(from) ?? from;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+        if (source == target)
+            return true;
+
+        var number = source.IsEnum ? Enum.GetUnderlyingType(source) : source;
+        return number == target || SilentConversions.Contains((number, target));
+    }
+
+    /// <summary>
+    /// Whether a value an enum is compared with is one the enum's underlying type holds: a value
+    /// of the enum itself, or an integer within that type's range. Anything that is no integer
+    /// is not judged here: no conversion that passes <see cref="KeepsEnum" /> compares an enum
+    /// with one.
+    /// </summary>
+    internal static bool EnumHolds(Type enumType, object value)
+    {
+        if (value.GetType() == enumType || Integer(value) is not { } number)
+            return true;
+
+        var (min, max) = Type.GetTypeCode(Enum.GetUnderlyingType(enumType)) switch
+        {
+            TypeCode.SByte  => ((BigInteger)sbyte.MinValue, (BigInteger)sbyte.MaxValue),
+            TypeCode.Byte   => (byte.MinValue, byte.MaxValue),
+            TypeCode.Int16  => (short.MinValue, short.MaxValue),
+            TypeCode.UInt16 => (ushort.MinValue, ushort.MaxValue),
+            TypeCode.Int32  => (int.MinValue, int.MaxValue),
+            TypeCode.UInt32 => (uint.MinValue, uint.MaxValue),
+            TypeCode.Int64  => (long.MinValue, long.MaxValue),
+            _               => (ulong.MinValue, ulong.MaxValue),
+        };
+
+        return number >= min && number <= max;
+
+        static BigInteger? Integer(object value) => value switch
+        {
+            sbyte or byte or short or ushort or int or uint or long => Convert.ToInt64(value, CultureInfo.InvariantCulture),
+            ulong unsigned                                         => unsigned,
+            Enum other                                             => Integer(Convert.ChangeType(other, Enum.GetUnderlyingType(other.GetType()), CultureInfo.InvariantCulture)),
+            _                                                      => null,
+        };
+    }
+
+    /// <summary>
+    /// Whether a conversion a converter has around the member it stores leaves the column
+    /// holding the member's value, so that a value compared with the member can be written as
+    /// it is: to and from <c>Nullable&lt;T&gt;</c>, from an integer type to a wider one
+    /// (<see cref="SilentConversions" />), and from an integer type to <c>decimal</c>, which is
+    /// how PostgreSQL and SQL Server store a <c>ulong</c>. Decided from the two types alone.
+    /// </summary>
+    /// <remarks>
+    /// Not among them, and so a converter that is written otherwise: a conversion that loses a
+    /// part of the value (a decimal to an int), one that makes another number of it (a float to
+    /// a double: 0.1f is 0.10000000149011612 there), an operator of the consumer's own, and a
+    /// char to its number, which the table has for a comparison alone: the value would be
+    /// written as the character against a column of numbers.
+    /// </remarks>
+    internal static bool KeepsTheMember(Type from, Type to)
+    {
+        var source = Nullable.GetUnderlyingType(from) ?? from;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+
+        return source == target
+               || (source != typeof(char) && SilentConversions.Contains((source, target)))
+               || (target == typeof(decimal) && Integers.Contains(source));
+    }
+
+    /// <summary>
+    /// Whether a converter's expression is its parameter under conversions that keep every value,
+    /// and so the order: those that keep a member (<see cref="KeepsTheMember" />), a float to a
+    /// double, and an enum to its own number or a wider one.
+    /// </summary>
+    /// <param name="conversion">The converter's expression to the provider's type.</param>
+    /// <param name="exactFloats">
+    /// Also an integer to a floating-point type whose mantissa holds every value of it: up to
+    /// 16 bits to a <c>float</c>, up to 32 to a <c>double</c>. <c>HasConversion&lt;double&gt;()</c>
+    /// on an <c>int</c> keeps the order, which <c>preview.4</c> took and #315 refused (#333). Asked
+    /// for the order alone: the widening of a compared column (#125) reads the column's own
+    /// store type, and a column stored as a number of another kind is no integer column there.
+    /// </param>
+    internal static bool StoresTheValue(LambdaExpression conversion, bool exactFloats = false)
+    {
+        var (body, around) = Around(conversion.Body);
+        foreach (var converted in around)
+        {
+            var from = converted.Operand.Type;
+            var to = converted.Type;
+            var source = Nullable.GetUnderlyingType(from) ?? from;
+            var target = Nullable.GetUnderlyingType(to) ?? to;
+            if (!(KeepsTheMember(from, to)
+                  || (source == typeof(float) && target == typeof(double))
+                  || (exactFloats && HeldExactly(source, target))
+                  || (source.IsEnum && KeepsEnum(from, to))))
+                return false;
+        }
+
+        return body is ParameterExpression parameter && conversion.Parameters is [var only] && ReferenceEquals(parameter, only);
+
+        // A float has 24 bits of mantissa and a double 53: every value of an integer type of
+        // that many bits or fewer is one of theirs, so the conversion keeps values apart and in
+        // their order. A long or a ulong to a double, an int or a uint to a float, does not.
+        static bool HeldExactly(Type source, Type target)
+            => (target == typeof(double) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort) || source == typeof(int) || source == typeof(uint)))
+               || (target == typeof(float) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort)));
+    }
+
+    // A conversion, and what is under it. In a checked context, a project's
+    // <CheckForOverflowUnderflow> or a checked(…), the compiler writes every numeric conversion
+    // of an expression tree as ConvertChecked, the ones it adds unasked included: x.Small == 5 is
+    // ConvertChecked(x.Small, Int32) == 5 there. Matched as Convert alone, every promoted
+    // comparison of such a project was refused (#126). The two nodes mean the same wherever one
+    // is taken off: of what the lambda reads from the entity only a conversion that keeps every
+    // value passed the translator's check, and that one cannot overflow. Every place that takes a
+    // conversion off asks here, so that none knows one node and not the other.
+    /// <summary>What is under the node when it is a conversion; null when it is none.</summary>
+    internal static Expression? Converted(Expression node)
+        => node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion ? conversion.Operand : null;
+
+    /// <summary>What is under every conversion around the node.</summary>
+    internal static Expression Unconverted(Expression node)
+    {
+        while (Converted(node) is { } operand)
+            node = operand;
+
+        return node;
+    }
+
+    /// <summary>
+    /// <c>Value</c> of a <c>Nullable&lt;T&gt;</c>: C#'s way to the value, told by the member's
+    /// declaring type and not by its name, since a struct may have a member of its own that is
+    /// named <c>Value</c>.
+    /// </summary>
+    internal static bool IsValueOfNullable(MemberExpression member)
+        => member.Member.Name == nameof(Nullable<int>.Value) && Nullable.GetUnderlyingType(member.Member.DeclaringType!) is not null;
+
+    /// <summary>A node taken out of what was around it, and what that was: the conversions, outermost first.</summary>
+    internal readonly record struct Peeled(Expression Core, IReadOnlyList<UnaryExpression> Conversions);
+
+    /// <summary>The node under the conversions directly around it, and those conversions, outermost first.</summary>
+    internal static Peeled Around(Expression node)
+    {
+        List<UnaryExpression> conversions = [];
+        while (Converted(node) is { } operand)
+        {
+            conversions.Add((UnaryExpression)node);
+            node = operand;
+        }
+
+        return new Peeled(node, conversions);
+    }
+
+    /// <summary>
+    /// The node under the conversions and the <c>Nullable&lt;T&gt;.Value</c> around it, in any
+    /// order, and the conversions on the way, outermost first. That is how a property path is
+    /// found under what C# puts around it.
+    /// </summary>
+    internal static Peeled Peel(Expression node)
+    {
+        List<UnaryExpression> conversions = [];
+        while (true)
+        {
+            if (Converted(node) is { } operand)
+            {
+                conversions.Add((UnaryExpression)node);
+                node = operand;
+            }
+            else if (node is MemberExpression { Expression: { } target } value && IsValueOfNullable(value))
+                node = target;
+            else
+                return new Peeled(node, conversions);
+        }
+    }
+}

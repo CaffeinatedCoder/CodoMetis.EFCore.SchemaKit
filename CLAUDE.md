@@ -671,6 +671,14 @@ what is still missing: `[SchemaFunction]`).
 - **It is 5.x's translator, ported with its rules unchanged.** Each comment in it that names a
   failure records one that happened. Do not simplify a rule because it looks redundant: a stored
   template must come out the same, and `LambdaTranslatorTests` holds each one.
+- **The rules for a conversion are in one class, `Conversions`** (#342), with no model in it:
+  which conversions are left out (`SilentConversions`, `IsSilentConversion`), keep an enum's
+  value (`KeepsEnum`, `EnumHolds`), keep a converter's member (`KeepsTheMember`) or the value
+  and its order (`StoresTheValue`), and how a node is taken out of them (`Converted`,
+  `Unconverted`, `Around`, and `Peel`, which goes through `Nullable<T>.Value` too, told by
+  `IsValueOfNullable`). The translator, the model's facts and the resolver's walk ask it, and
+  the analyzer (#31) reads its rules there. A rule about a conversion goes into that class,
+  not beside the code that needs it.
 - **A lambda is checked where it is written and becomes SQL when its model is finalized** (#179).
   The factory translates it once and throws the result away, so a refusal is still on the
   consumer's line. No service is needed at either moment, which is what lets a declaration be a
@@ -741,7 +749,7 @@ what is still missing: `[SchemaFunction]`).
   a new message that names a form gets its cases there.
 - **An order comparison through a converter is taken only where the converter's own expression
   keeps the order,** and refused at finalization otherwise, as is a value the mapping refuses,
-  with the property named (`ModelFacts.StoresTheValue`, #315). The expression has to be
+  with the property named (`Conversions.StoresTheValue`, #315). The expression has to be
   the property under conversions that keep every value: those `KeepsTheMember` takes, a
   `float` to a `double`, and an enum to its own number or a wider one (EF Core's converter of
   an enum, and Npgsql's of an `sbyte` to a `smallint`). Any two numbers was the rule, and
@@ -868,7 +876,8 @@ what is still missing: `[SchemaFunction]`).
 - **`ConvertChecked` is `Convert` wherever a conversion is taken off** (#126). A project compiled
   with `CheckForOverflowUnderflow` has every numeric conversion of a tree as that node, the ones
   the compiler adds unasked included, so `x.Small == 5` was refused there. Every place asks one
-  helper (`Converted`, `Unconverted`): match a conversion through it, never by its node type.
+  helper (`Conversions.Converted` and what is built on it): match a conversion through it,
+  never by its node type.
   The sweep compiles its rows a second time with overflow checks and holds each template, and
   each refusal, to the unchecked one (`A_checked_context_changes_no_row`).
 - **`Sql.Raw<T>("…")` in a lambda is SQL written by hand** (#220): a marker in the kernel, unmarked,

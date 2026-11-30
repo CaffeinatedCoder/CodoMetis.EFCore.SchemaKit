@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Linq.Expressions;
-using System.Numerics;
 using System.Reflection;
 
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
@@ -71,59 +69,6 @@ internal static class LambdaTranslator
     internal static readonly IReadOnlySet<ExpressionType> LogicalOperators
         = new HashSet<ExpressionType> { ExpressionType.AndAlso, ExpressionType.OrElse, ExpressionType.Not };
 
-    /// <summary>
-    /// The conversions between two different types that are left out of a template, source to
-    /// target: the ones that keep every value and that every database compares as C# does. The
-    /// compiler writes them without being asked (<c>x.Short == 5</c> arrives as
-    /// <c>Convert(x.Short, Int32) == 5</c>), so refusing one would refuse the comparison. A
-    /// <c>Nullable&lt;T&gt;</c> on either side is looked through, and a conversion to a type the
-    /// source already is (itself, <c>object</c>, an interface) needs no entry:
-    /// <see cref="IsSilentConversion" /> is the whole rule.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Not here, and so refused where the lambda is written: everything else. A conversion that can
-    /// change the value was left out all the same, and <c>(int)x.Amount == 2</c> was stored as
-    /// <c>{Amount} = 2</c>, which is false for 2.5 where the lambda is true. That holds for an
-    /// integer to a floating point too (<c>(float)x.Count == 16777216f</c> is true for 16777217),
-    /// and what a database does with the two sides of such a comparison is its own rule, not C#'s.
-    /// An integer to a decimal keeps every value, but how the two then compare is the database's
-    /// typing of a decimal; it is refused with the rest until a provider says how it writes one.
-    /// </para>
-    /// <para>
-    /// <c>char</c> to <c>int</c> is no widening the database knows of. It is here because C#
-    /// compares chars as ints, so every comparison of a char column carries it, and the comparison
-    /// puts the constant back to the char it was written as (<see cref="VisitOperands" />).
-    /// </para>
-    /// </remarks>
-    internal static readonly IReadOnlySet<(Type From, Type To)> SilentConversions = new HashSet<(Type, Type)>
-    {
-        (typeof(sbyte), typeof(short)), (typeof(sbyte), typeof(int)), (typeof(sbyte), typeof(long)),
-        (typeof(short), typeof(int)), (typeof(short), typeof(long)),
-        (typeof(int), typeof(long)),
-
-        (typeof(byte), typeof(short)), (typeof(byte), typeof(ushort)), (typeof(byte), typeof(int)),
-        (typeof(byte), typeof(uint)), (typeof(byte), typeof(long)), (typeof(byte), typeof(ulong)),
-        (typeof(ushort), typeof(int)), (typeof(ushort), typeof(uint)), (typeof(ushort), typeof(long)), (typeof(ushort), typeof(ulong)),
-        (typeof(uint), typeof(long)), (typeof(uint), typeof(ulong)),
-
-        (typeof(char), typeof(int)),
-    };
-
-    /// <summary>
-    /// Whether a conversion of what a lambda reads from the entity is left out of the template: one
-    /// to the type itself or its <c>Nullable&lt;T&gt;</c> (and back, which is <c>.Value</c>), to a
-    /// type the source already is, or one of <see cref="SilentConversions" />. Decided from the two
-    /// types alone.
-    /// </summary>
-    internal static bool IsSilentConversion(Type from, Type to)
-    {
-        var source = Nullable.GetUnderlyingType(from) ?? from;
-        var target = Nullable.GetUnderlyingType(to) ?? to;
-
-        return source == target || to.IsAssignableFrom(from) || target.IsAssignableFrom(source) || SilentConversions.Contains((source, target));
-    }
-
     private static bool TryGetValueMember(MemberExpression member, Scope root, out Func<string, string> render)
     {
         if (Nullable.GetUnderlyingType(member.Member.DeclaringType!) is not null)
@@ -176,7 +121,7 @@ internal static class LambdaTranslator
     // knows what it binds as. Alone it is the whole key or the whole condition, and is written as
     // it is: that is what a 5.x filter reads as, and the two have to be one object.
     private static string? ByHandAlone(System.Linq.Expressions.Expression body, Scope root)
-        => Unconverted(body) is MethodCallExpression marker && RawSql.Is(marker) ? ByHand(marker, root) : null;
+        => Conversions.Unconverted(body) is MethodCallExpression marker && RawSql.Is(marker) ? ByHand(marker, root) : null;
 
     private static string ByHand(MethodCallExpression marker, Scope root)
         => RawSql.Mark(marker, node => DependsOnParameter(node, root));
@@ -266,10 +211,10 @@ internal static class LambdaTranslator
                 // how the enum is stored. The compiler's conversion of the enum to its number is
                 // then no conversion of a column, and neither is one to a wider number: both keep
                 // the enum's value, which is what the mapping is handed.
-                if (ValueComparison(node, root) is { Path: var side, Value: var value } && IsEnum(Unconverted(side).Type))
+                if (ValueComparison(node, root) is { Path: var side, Value: var value } && IsEnum(Conversions.Unconverted(side).Type))
                 {
                     RequireEnumKept(side);
-                    RequireEnumHolds(node, Unconverted(side).Type, value);
+                    RequireEnumHolds(node, Conversions.Unconverted(side).Type, value);
                     Visit(ReferenceEquals(side, node.Left) ? node.Right : node.Left);
                     return node;
                 }
@@ -287,7 +232,7 @@ internal static class LambdaTranslator
         }
 
         protected override System.Linq.Expressions.Expression VisitUnary(UnaryExpression node)
-            => Converted(node) is not null && !IsSilentConversion(node.Operand.Type, node.Type)
+            => Conversions.Converted(node) is not null && !Conversions.IsSilentConversion(node.Operand.Type, node.Type)
                    ? throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, node.Operand.Type, node.Type))
                    : base.VisitUnary(node);
 
@@ -297,20 +242,9 @@ internal static class LambdaTranslator
         // property to the comparison is asked, as PathOf walks them, and none is asked by its node.
         private static void RequireEnumKept(System.Linq.Expressions.Expression side)
         {
-            while (true)
-            {
-                if (Converted(side) is { } operand)
-                {
-                    if (!KeepsEnum(operand.Type, side.Type))
-                        throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(side, operand.Type, side.Type));
-
-                    side = operand;
-                }
-                else if (side is MemberExpression { Expression: { } target } value && IsValueOfNullable(value))
-                    side = target;
-                else
-                    return;
-            }
+            foreach (var conversion in Conversions.Peel(side).Conversions)
+                if (!Conversions.KeepsEnum(conversion.Operand.Type, conversion.Type))
+                    throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(conversion, conversion.Operand.Type, conversion.Type));
         }
 
         // A conversion that keeps the enum's value widens it, and the value it is then compared
@@ -323,80 +257,9 @@ internal static class LambdaTranslator
         {
             var enumType = Nullable.GetUnderlyingType(type) ?? type;
 
-            if (!EnumHolds(enumType, value))
+            if (!Conversions.EnumHolds(enumType, value))
                 throw new NotSupportedException(SchemaKitStrings.NotAValueOfTheEnum(comparison, enumType, value));
         }
-    }
-
-    /// <summary>
-    /// Whether a value an enum is compared with is one the enum's underlying type holds: a value
-    /// of the enum itself, or an integer within that type's range. Anything that is no integer
-    /// is not judged here: no conversion that passes <see cref="KeepsEnum" /> compares an enum
-    /// with one.
-    /// </summary>
-    internal static bool EnumHolds(Type enumType, object value)
-    {
-        if (value.GetType() == enumType || Integer(value) is not { } number)
-            return true;
-
-        var (min, max) = Type.GetTypeCode(Enum.GetUnderlyingType(enumType)) switch
-        {
-            TypeCode.SByte  => ((BigInteger)sbyte.MinValue, (BigInteger)sbyte.MaxValue),
-            TypeCode.Byte   => (byte.MinValue, byte.MaxValue),
-            TypeCode.Int16  => (short.MinValue, short.MaxValue),
-            TypeCode.UInt16 => (ushort.MinValue, ushort.MaxValue),
-            TypeCode.Int32  => (int.MinValue, int.MaxValue),
-            TypeCode.UInt32 => (uint.MinValue, uint.MaxValue),
-            TypeCode.Int64  => (long.MinValue, long.MaxValue),
-            _               => (ulong.MinValue, ulong.MaxValue),
-        };
-
-        return number >= min && number <= max;
-
-        static BigInteger? Integer(object value) => value switch
-        {
-            sbyte or byte or short or ushort or int or uint or long => Convert.ToInt64(value, CultureInfo.InvariantCulture),
-            ulong unsigned                                         => unsigned,
-            Enum other                                             => Integer(Convert.ChangeType(other, Enum.GetUnderlyingType(other.GetType()), CultureInfo.InvariantCulture)),
-            _                                                      => null,
-        };
-    }
-
-    /// <summary>
-    /// Whether a conversion on the enum's side of a comparison with a value keeps the enum's value:
-    /// to and from <c>Nullable&lt;T&gt;</c>, to the enum's underlying type, and from there one of
-    /// <see cref="SilentConversions" />. To another enum, to <c>object</c> and to a narrower
-    /// number it does not: what is compared is then another value than the one the column holds.
-    /// </summary>
-    internal static bool KeepsEnum(Type from, Type to)
-    {
-        var source = Nullable.GetUnderlyingType(from) ?? from;
-        var target = Nullable.GetUnderlyingType(to) ?? to;
-        if (source == target)
-            return true;
-
-        var number = source.IsEnum ? Enum.GetUnderlyingType(source) : source;
-        return number == target || SilentConversions.Contains((number, target));
-    }
-
-    // A conversion, and what is under it. In a checked context, a project's
-    // <CheckForOverflowUnderflow> or a checked(…), the compiler writes every numeric conversion
-    // of an expression tree as ConvertChecked, the ones it adds unasked included: x.Small == 5 is
-    // ConvertChecked(x.Small, Int32) == 5 there. Matched as Convert alone, every promoted
-    // comparison of such a project was refused (#126). The two nodes mean the same wherever one
-    // is taken off: of what the lambda reads from the entity only a conversion that keeps every
-    // value passed the check above, and that one cannot overflow. Every place that takes a
-    // conversion off asks here, so that none knows one node and not the other.
-    private static System.Linq.Expressions.Expression? Converted(System.Linq.Expressions.Expression node)
-        => node is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion ? conversion.Operand : null;
-
-    /// <summary>What is under every conversion around the node.</summary>
-    private static System.Linq.Expressions.Expression Unconverted(System.Linq.Expressions.Expression node)
-    {
-        while (Converted(node) is { } operand)
-            node = operand;
-
-        return node;
     }
 
     // C# compares with two-valued logic: `x.Kind != "a"` is true for a null Kind. SQL's `<>` is
@@ -411,7 +274,7 @@ internal static class LambdaTranslator
     {
         switch (node)
         {
-            case var _ when Converted(node) is { } operand:
+            case var _ when Conversions.Converted(node) is { } operand:
                 return VisitPredicate(operand, root, negated);
 
             case UnaryExpression { NodeType: ExpressionType.Not } not when LogicalOperators.Contains(not.NodeType):
@@ -420,7 +283,7 @@ internal static class LambdaTranslator
                 // A boolean value that is negated once is the spelling's to negate: a database whose
                 // boolean is a number compares it with what false is, as its queries do.
                 return ComparesNullable(not.Operand, root) || IsHasValue(not.Operand, root) || IsStoredFlag(not.Operand, root)
-                       || RawSql.Is(Unconverted(not.Operand))
+                       || RawSql.Is(Conversions.Unconverted(not.Operand))
                        || (!negated && IsBooleanValue(not.Operand, root))
                            ? VisitPredicate(not.Operand, root, !negated)
                            : Negate($"NOT ({VisitPredicate(not.Operand, root, negated: false)})", negated);
@@ -539,15 +402,13 @@ internal static class LambdaTranslator
     // Null where nothing is left.
     private static Type? WidenedTo(System.Linq.Expressions.Expression node)
     {
-        while (Converted(node) is { } operand)
+        foreach (var conversion in Conversions.Around(node).Conversions)
         {
-            var from = Nullable.GetUnderlyingType(operand.Type) ?? operand.Type;
-            var to = Nullable.GetUnderlyingType(node.Type) ?? node.Type;
+            var from = Nullable.GetUnderlyingType(conversion.Operand.Type) ?? conversion.Operand.Type;
+            var to = Nullable.GetUnderlyingType(conversion.Type) ?? conversion.Type;
             if (from.IsEnum) from = Enum.GetUnderlyingType(from);
             if (from != to && !(to == typeof(int) && (from == typeof(byte) || from == typeof(sbyte) || from == typeof(char) || from == typeof(short) || from == typeof(ushort))))
-                return node.Type;
-
-            node = operand;
+                return conversion.Type;
         }
 
         return null;
@@ -563,7 +424,7 @@ internal static class LambdaTranslator
 
     private static void RefuseEnum(System.Linq.Expressions.Expression node)
     {
-        var stripped = Unconverted(node);
+        var stripped = Conversions.Unconverted(node);
 
         if ((Nullable.GetUnderlyingType(stripped.Type) ?? stripped.Type).IsEnum)
             throw new NotSupportedException(SchemaKitStrings.EnumNotTranslated(node));
@@ -590,12 +451,7 @@ internal static class LambdaTranslator
     /// <summary>The path of a node that is a property of the entity and nothing else, under conversions and <c>Nullable&lt;T&gt;.Value</c>; else null.</summary>
     private static string? PathOf(System.Linq.Expressions.Expression node, Scope root)
     {
-        while (true)
-        {
-            if (Converted(node) is { } operand) node = operand;
-            else if (node is MemberExpression { Member.Name: nameof(Nullable<int>.Value), Expression: { } target } && Nullable.GetUnderlyingType(target.Type) is not null) node = target;
-            else break;
-        }
+        node = Conversions.Peel(node).Core;
 
         return node is MemberExpression member && !TryGetValueMember(member, root, out _) && IsOfEntity(member, root) && TryGetPath(member, root, out var path) ? path : null;
     }
@@ -670,14 +526,14 @@ internal static class LambdaTranslator
     // changes it on the way, a decimal stored as an int (#272).
     private static string? ValueOfTheModelAlone(System.Linq.Expressions.Expression side, string path, object value, Scope root)
     {
-        if (!IsEnum(Unconverted(side).Type) && root.Spelling.LiteralTypes.Contains(value.GetType()))
+        if (!IsEnum(Conversions.Unconverted(side).Type) && root.Spelling.LiteralTypes.Contains(value.GetType()))
             return null;
 
         return root.Facts.OfTheModel ? root.Facts.StoredLiteral(path, value) : BoundLater;
     }
 
     private static bool IsConvertedChar(System.Linq.Expressions.Expression node)
-        => Converted(node) is { } operand
+        => Conversions.Converted(node) is { } operand
         && (Nullable.GetUnderlyingType(operand.Type) ?? operand.Type) == typeof(char);
 
     // A number no char has would wrap round to another char (65601 to 'A'), and the comparison C#
@@ -699,7 +555,7 @@ internal static class LambdaTranslator
         && DependsOnParameter(target, root);
 
     private static bool IsStoredFlag(System.Linq.Expressions.Expression node, Scope root)
-        => Unconverted(node) is MemberExpression { } member && member.Type == typeof(bool)
+        => Conversions.Unconverted(node) is MemberExpression { } member && member.Type == typeof(bool)
         && PathOf(member, root) is { } flag && !root.Facts.IsBooleanColumn(flag);
 
     // What VisitPredicate hands to the spelling's Condition: a boolean member that is no null
@@ -714,7 +570,7 @@ internal static class LambdaTranslator
     // A literal null or a captured value that evaluates to null.
     private static bool IsNullValue(System.Linq.Expressions.Expression node, Scope root)
     {
-        node = Unconverted(node);
+        node = Conversions.Unconverted(node);
 
         return node is ConstantExpression { Value: null }
             || (!DependsOnParameter(node, root) && Evaluate(node) is null);
@@ -724,7 +580,7 @@ internal static class LambdaTranslator
     // NOT (…) could leave NULL where C# has true. Null checks themselves never produce NULL.
     private static bool ComparesNullable(System.Linq.Expressions.Expression node, Scope root) => node switch
     {
-        _ when Converted(node) is { } operand
+        _ when Conversions.Converted(node) is { } operand
             => ComparesNullable(operand, root),
         UnaryExpression { NodeType: ExpressionType.Not } not
             => ComparesNullable(not.Operand, root),
@@ -756,11 +612,11 @@ internal static class LambdaTranslator
     // The model's word where there is one, and the C# type's otherwise: x.Archived.Value reads a bool?.
     private static bool FlagCanBeNull(MemberExpression member, string flag, Scope root)
         => root.Facts.CanBeNull(flag)
-           ?? (member is { Member.Name: nameof(Nullable<bool>.Value), Expression: { } target } && Nullable.GetUnderlyingType(target.Type) is not null);
+           ?? Conversions.IsValueOfNullable(member);
 
     private static string? NullCheck(System.Linq.Expressions.Expression node, Scope root, bool isNull)
     {
-        node = Unconverted(node);
+        node = Conversions.Unconverted(node);
 
         if (!CanBeNull(node, root))
             return null;
@@ -805,7 +661,7 @@ internal static class LambdaTranslator
     // only through its fallback, and a concatenation never is (its operands are coalesced).
     private static bool CanBeNull(System.Linq.Expressions.Expression node, Scope root)
     {
-        node = Unconverted(node);
+        node = Conversions.Unconverted(node);
 
         if (!DependsOnParameter(node, root))
             return Evaluate(node) is null;
@@ -906,7 +762,7 @@ internal static class LambdaTranslator
             // Of what the lambda reads from the entity, and so one of SilentConversions: the check
             // in front of the dispatch refused every other. A conversion of a value alone is C#'s
             // to do, below: (int)limit with a limit of 2.5 is 2, and was written as 2.5.
-            case var _ when Converted(node) is { } operand && DependsOnParameter(node, root):
+            case var _ when Conversions.Converted(node) is { } operand && DependsOnParameter(node, root):
                 return Visit(operand, root);
 
             case MemberExpression { Expression: { } target } member
@@ -952,7 +808,7 @@ internal static class LambdaTranslator
         if (canBeNull && !DependsOnParameter(node, root))
             return root.Spelling.Literal("");
 
-        var stripped = canBeNull ? Unconverted(node) : node;
+        var stripped = canBeNull ? Conversions.Unconverted(node) : node;
         return root.Spelling.ConcatenationOperand(Visit(stripped, root), stripped.Type, canBeNull);
     }
 
@@ -1006,7 +862,7 @@ internal static class LambdaTranslator
         System.Linq.Expressions.Expression? current = member;
         while (current is MemberExpression m)
         {
-            if (!IsValueOfNullable(m))
+            if (!Conversions.IsValueOfNullable(m))
                 segments.Push(m.Member.Name);
             current = m.Expression;
         }
@@ -1014,9 +870,6 @@ internal static class LambdaTranslator
         start = current;
         return string.Join(".", segments);
     }
-
-    private static bool IsValueOfNullable(MemberExpression member)
-        => member.Member.Name == nameof(Nullable<int>.Value) && Nullable.GetUnderlyingType(member.Member.DeclaringType!) is not null;
 
     private static bool IsScalar(Type type)
     {
