@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        A consumer whose model holds a lambda the translator refuses where it is written (#31). It
+        references the PostgreSQL package alone, as App does, so the analyzer reaches it through the
+        package's dependency on the kernel. run.sh expects the build to fail with SK2001 on the
+        refused line and on no other.
+    -->
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="CodoMetis.EFCore.SchemaKit.PostgreSQL" Version="$(SchemaKitVersion)" />
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlEfVersion)" />
+    </ItemGroup>
+
+</Project>

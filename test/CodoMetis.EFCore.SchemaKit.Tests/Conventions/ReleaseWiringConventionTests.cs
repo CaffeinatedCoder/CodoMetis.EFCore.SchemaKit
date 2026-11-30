@@ -832,7 +832,8 @@ public sealed class ReleaseWiringConventionTests
 
     /// <summary>
     /// What a project references, as MSBuild evaluates it: its packages, each with whether it is
-    /// build-only (<c>PrivateAssets="all"</c>), and the projects of this repository, by their names.
+    /// build-only (<c>PrivateAssets="all"</c>), and the projects of this repository that its package
+    /// depends on, by their names.
     /// </summary>
     private static (List<(string Id, bool BuildOnly)> Packages, List<string> Projects) References(string project)
         => Evaluated.GetOrAdd(project, static path =>
@@ -850,7 +851,11 @@ public sealed class ReleaseWiringConventionTests
                 [.. items.GetProperty("PackageReference").EnumerateArray().Select(item => (
                     item.GetProperty("Identity").GetString()!,
                     item.TryGetProperty("PrivateAssets", out var assets) && string.Equals(assets.GetString(), "all", StringComparison.OrdinalIgnoreCase)))],
-                [.. items.GetProperty("ProjectReference").EnumerateArray().Select(item => item.GetProperty("Filename").GetString()!)]);
+                // A project referenced with PrivateAssets=all is in no nuspec: the analyzer, which
+                // the kernel packs as a file of its own (#31).
+                [.. items.GetProperty("ProjectReference").EnumerateArray()
+                    .Where(item => !(item.TryGetProperty("PrivateAssets", out var assets) && string.Equals(assets.GetString(), "all", StringComparison.OrdinalIgnoreCase)))
+                    .Select(item => item.GetProperty("Filename").GetString()!)]);
         });
 
     /// <summary>Whether the names stand in the list, in this order.</summary>

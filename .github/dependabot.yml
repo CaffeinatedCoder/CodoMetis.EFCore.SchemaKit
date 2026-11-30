@@ -44,6 +44,17 @@ updates:
     ignore:
       - dependency-name: "Microsoft.EntityFrameworkCore*"
 
+  # The analyzer (#31) has no version updates either: its Roslyn reference is the oldest compiler
+  # that runs it, and raising it drops the consumers on an older SDK or Visual Studio.
+  - package-ecosystem: nuget
+    directories:
+      - /analyzers/*
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "Microsoft.CodeAnalysis*"
+
   - package-ecosystem: nuget
     directory: /test/SchemaKit.ApiProbes
     schedule:

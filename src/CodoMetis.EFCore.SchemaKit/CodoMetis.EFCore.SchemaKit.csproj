@@ -33,6 +33,35 @@
     </ItemGroup>
 
     <!--
+        The analyzer of #31 ships in this package at analyzers/dotnet/cs, so whoever references a
+        SchemaKit package has it: the PostgreSQL package depends on this one, and an analyzer of a
+        dependency is a consumer's analyzer. It is built first and referenced by nothing: no
+        assembly of the kernel's, no dependency in the nuspec. Its path is asked of its project, since
+        the pack checks build with an artifacts path of their own. Neither the reference nor the
+        call names a target framework: with one, a solution build built the analyzer twice at once,
+        as two instances, and GenerateDepsFile failed on the file the other was writing.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="..\..\analyzers\CodoMetis.EFCore.SchemaKit.Analyzers\CodoMetis.EFCore.SchemaKit.Analyzers.csproj"
+                          ReferenceOutputAssembly="false"
+                          PrivateAssets="all" />
+    </ItemGroup>
+
+    <PropertyGroup>
+        <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackSchemaKitAnalyzer</TargetsForTfmSpecificContentInPackage>
+    </PropertyGroup>
+
+    <Target Name="PackSchemaKitAnalyzer">
+        <MSBuild Projects="..\..\analyzers\CodoMetis.EFCore.SchemaKit.Analyzers\CodoMetis.EFCore.SchemaKit.Analyzers.csproj"
+                 Targets="GetTargetPath">
+            <Output TaskParameter="TargetOutputs" ItemName="_SchemaKitAnalyzer" />
+        </MSBuild>
+        <ItemGroup>
+            <TfmSpecificPackageFile Include="@(_SchemaKitAnalyzer)" PackagePath="analyzers/dotnet/cs" />
+        </ItemGroup>
+    </Target>
+
+    <!--
         The test assembly sees the internals in the Release build too, and so in the package. The
         build CI tests is the build that is packed; a condition on the configuration would either
         stop the Release tests from compiling or ship a binary no test ran against. The assembly

@@ -99,6 +99,36 @@ public sealed class PackagingConventionTests
         Assert.AreEqual(1, found, "Expected one dependency between SchemaKit's packages, the PostgreSQL package's on the kernel.");
     }
 
+    [TestMethod(DisplayName = "The kernel's package carries the analyzer, and no other package does")]
+    public void The_analyzer_ships_in_the_kernel_alone()
+    {
+        const string analyzer = "analyzers/dotnet/cs/CodoMetis.EFCore.SchemaKit.Analyzers.dll";
+
+        foreach (var id in PackageIds)
+        {
+            using var package = ZipFile.OpenRead(PackagePath(id, ".nupkg"));
+            var analyzers = package.Entries.Where(e => e.FullName.StartsWith("analyzers/", StringComparison.Ordinal))
+                .Select(e => e.FullName).ToList();
+
+            // In the kernel alone: a second copy in the PostgreSQL package would report every
+            // refusal twice in a consumer who has both.
+            CollectionAssert.AreEqual(
+                id == Kernel ? new[] { analyzer } : Array.Empty<string>(),
+                analyzers,
+                $"{id}: analyzers/ holds {string.Join(", ", analyzers)}.");
+
+            // The analyzer is no package and no dependency of one.
+            Assert.IsFalse(
+                Dependencies(Nuspec(id)).Any(d => d.Id.Contains("Analyzers", StringComparison.Ordinal)),
+                $"{id}'s nuspec depends on the analyzer's project, which is packed into the kernel and published as nothing.");
+        }
+
+        // That it reaches a consumer who references the PostgreSQL package alone is the consumer
+        // smoke test's row "a lambda the translator refuses": NuGet hands a consumer the analyzers
+        // of a transitive package although the nuspec's dependency says exclude="Build,Analyzers"
+        // (measured on SDK 11.0.100), so nothing in the nuspec says whether it does.
+    }
+
     [TestMethod(DisplayName = "Each package carries the README its nuspec names")]
     public void Each_package_carries_its_readme()
     {

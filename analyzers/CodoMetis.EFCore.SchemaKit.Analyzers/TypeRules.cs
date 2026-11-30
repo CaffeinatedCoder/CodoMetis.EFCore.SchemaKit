@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+
+namespace CodoMetis.EFCore.SchemaKit.Analyzers;
+
+/// <summary>
+/// The rules of the kernel's <c>Conversions</c>, over type symbols. The table they read is
+/// <c>Conversions.SilentConversions</c> itself, as the text the kernel's tests write from it
+/// (<c>Tables/SilentConversions.txt</c>), so the two cannot hold different pairs.
+/// </summary>
+internal static class TypeRules
+{
+    /// <summary>The pairs of <c>Conversions.SilentConversions</c>, by the types' full names.</summary>
+    public static IReadOnlyCollection<(string From, string To)> SilentConversions { get; } = Read("SilentConversions.txt")
+        .Select(line => line.Split(' '))
+        .Select(pair => (pair[0], pair[1]))
+        .ToList();
+
+    private static readonly HashSet<(string, string)> Silent = new(SilentConversions);
+
+    private static readonly HashSet<string> Integers =
+    [
+        "System.SByte", "System.Byte", "System.Int16", "System.UInt16", "System.Int32", "System.UInt32", "System.Int64", "System.UInt64",
+    ];
+
+    /// <summary>The lines of a table, without its comments.</summary>
+    internal static IEnumerable<string> Read(string table)
+    {
+        using var stream = typeof(TypeRules).Assembly.GetManifestResourceStream(table)
+                           ?? throw new InvalidOperationException($"The analyzer has no table {table}.");
+        using var reader = new StreamReader(stream);
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line)
+            if (line.Length > 0 && line[0] != '#')
+                lines.Add(line);
+
+        return lines;
+    }
+
+    public static bool IsNullable(ITypeSymbol? type)
+        => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
+
+    public static ITypeSymbol Underlying(ITypeSymbol type)
+        => IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
+
+    /// <summary>The translator's <c>IsScalar</c>: a type no member of which is a property the model maps.</summary>
+    public static bool IsScalar(ITypeSymbol type)
+    {
+        type = Underlying(type);
+        if (type.TypeKind is TypeKind.Enum or TypeKind.Array)
+            return true;
+
+        switch (type.SpecialType)
+        {
+            case SpecialType.System_Boolean: case SpecialType.System_Char: case SpecialType.System_SByte: case SpecialType.System_Byte:
+            case SpecialType.System_Int16: case SpecialType.System_UInt16: case SpecialType.System_Int32: case SpecialType.System_UInt32:
+            case SpecialType.System_Int64: case SpecialType.System_UInt64: case SpecialType.System_Single: case SpecialType.System_Double:
+            case SpecialType.System_IntPtr: case SpecialType.System_UIntPtr: case SpecialType.System_String: case SpecialType.System_Decimal:
+            case SpecialType.System_DateTime:
+                return true;
+        }
+
+        return Name(type) is "System.DateTimeOffset" or "System.DateOnly" or "System.TimeOnly" or "System.TimeSpan" or "System.Guid";
+    }
+
+    public static bool IsEnum(ITypeSymbol? type)
+        => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
+
+    // As Type.FullName writes it, which the table holds: System.Int16, never the keyword short.
+    private static string Name(ITypeSymbol type)
+        => type.ContainingNamespace is { IsGlobalNamespace: false } ns ? $"{ns.ToDisplayString()}.{type.MetadataName}" : type.MetadataName;
+
+    /// <summary><c>Conversions.IsSilentConversion</c>: to the type itself or its nullable, to a type the source already is, or a pair of the table.</summary>
+    public static bool IsSilentConversion(ITypeSymbol from, ITypeSymbol to, Compilation compilation)
+    {
+        var source = Underlying(from);
+        var target = Underlying(to);
+
+        return SymbolEqualityComparer.Default.Equals(source, target)
+               || IsA(from, to, compilation) || IsA(source, target, compilation)
+               || Silent.Contains((Name(source), Name(target)));
+    }
+
+    // Type.IsAssignableFrom: the same type, a base class, an interface, object; not a numeric or a
+    // user-defined conversion.
+    private static bool IsA(ITypeSymbol from, ITypeSymbol to, Compilation compilation)
+    {
+        var conversion = ((Microsoft.CodeAnalysis.CSharp.CSharpCompilation)compilation).ClassifyConversion(from, to);
+        return conversion.IsIdentity || (conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing));
+    }
+
+    /// <summary><c>Conversions.KeepsEnum</c>.</summary>
+    public static bool KeepsEnum(ITypeSymbol from, ITypeSymbol to)
+    {
+        var source = Underlying(from);
+        var target = Underlying(to);
+        if (SymbolEqualityComparer.Default.Equals(source, target))
+            return true;
+
+        var number = source is INamedTypeSymbol { EnumUnderlyingType: { } underlying } ? underlying : source;
+        return SymbolEqualityComparer.Default.Equals(number, target) || Silent.Contains((Name(number), Name(target)));
+    }
+
+    /// <summary>
+    /// <c>Conversions.EnumHolds</c>: a value of the enum itself, anything that is no integer, or an
+    /// integer within the range of the enum's underlying type. A constant of an enum is its number
+    /// to Roslyn, so the value's own type says whether it is the enum's.
+    /// </summary>
+    public static bool EnumHolds(ITypeSymbol underlying, object value, ITypeSymbol? valueType, ITypeSymbol enumType)
+    {
+        if (valueType is not null && SymbolEqualityComparer.Default.Equals(Underlying(valueType), enumType))
+            return true;
+        if (!Integers.Contains(value.GetType().FullName!))
+            return true;
+
+        var number = value is ulong unsigned ? (decimal)unsigned : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
+        var (min, max) = underlying.SpecialType switch
+        {
+            SpecialType.System_SByte  => ((decimal)sbyte.MinValue, (decimal)sbyte.MaxValue),
+            SpecialType.System_Byte   => (byte.MinValue, byte.MaxValue),
+            SpecialType.System_Int16  => (short.MinValue, short.MaxValue),
+            SpecialType.System_UInt16 => (ushort.MinValue, ushort.MaxValue),
+            SpecialType.System_Int32  => (int.MinValue, int.MaxValue),
+            SpecialType.System_UInt32 => (uint.MinValue, uint.MaxValue),
+            SpecialType.System_Int64  => (long.MinValue, long.MaxValue),
+            _                         => (ulong.MinValue, (decimal)ulong.MaxValue),
+        };
+
+        return number >= min && number <= max;
+    }
+}

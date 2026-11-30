@@ -1,0 +1,342 @@
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
+
+namespace CodoMetis.EFCore.SchemaKit.Analyzers;
+
+/// <summary>
+/// What the lambda translator refuses where a declaration's lambda is written, reported where the
+/// lambda is compiled. The translator's refusal stays: this is absent under an older compiler, a
+/// disabled diagnostic, or a declaration built outside a lambda.
+/// </summary>
+/// <remarks>
+/// A lambda is a declaration's when it is the argument of a parameter marked with an attribute named
+/// <c>DeclarationLambdaAttribute</c> in a namespace of SchemaKit's. Each package defines that
+/// attribute internally, so nothing is added to the public surface. The rules mirror
+/// <c>Conversions</c> and the translator's <c>ConversionCheck</c> over <see cref="IOperation" />,
+/// and the kernel's tests hold them to the translator over every row of the parity sweep.
+/// </remarks>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
+{
+    private const string MarkerName = "DeclarationLambdaAttribute";
+    private const string Namespace = "CodoMetis.EFCore.SchemaKit";
+
+    // RawSql's dollar quote.
+    private static readonly System.Text.RegularExpressions.Regex DollarQuote = new(@"\$([A-Za-z_][A-Za-z0-9_]*)?\$");
+
+    /// <inheritdoc />
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
+        [Descriptors.Conversion, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
+         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition];
+
+    /// <inheritdoc />
+    public override void Initialize(AnalysisContext context)
+    {
+        context.EnableConcurrentExecution();
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.RegisterOperationAction(AnalyzeArgument, OperationKind.Argument);
+    }
+
+    private static void AnalyzeArgument(OperationAnalysisContext context)
+    {
+        var argument = (IArgumentOperation)context.Operation;
+        if (argument.Parameter is not { } parameter || Marker(parameter) is not { } marker)
+            return;
+
+        // The spelling the marker names; the rules that read a spelling's tables pass over a
+        // lambda whose spelling the analyzer has no table of.
+        var spelling = Spelling.Of(marker.ConstructorArguments.FirstOrDefault().Value as string);
+
+        // A condition's parameter is declared over Func<TEntity, bool>, a key's over a type
+        // parameter: pg.Key(x => x.Flag) is a key, not a condition.
+        var condition = parameter.OriginalDefinition.Type is INamedTypeSymbol { Name: "Expression", TypeArguments.Length: 1 } expression
+                        && expression.TypeArguments[0] is INamedTypeSymbol { TypeArguments.Length: 2 } function
+                        && function.TypeArguments[1].SpecialType == SpecialType.System_Boolean;
+
+        foreach (var lambda in Lambdas(argument.Value))
+        {
+            if (lambda.Symbol.Parameters.Length != 1)
+                continue;
+
+            var body = lambda.Body.Operations.OfType<IReturnOperation>().FirstOrDefault()?.ReturnedValue;
+            if (body is null)
+                continue;
+
+            var check = new Check(lambda.Symbol.Parameters[0], spelling, context.Compilation, context.ReportDiagnostic);
+            if (condition)
+                check.Condition(body);
+            check.Visit(body);
+        }
+    }
+
+    private static AttributeData? Marker(IParameterSymbol parameter)
+        => parameter.GetAttributes().FirstOrDefault(a => a.AttributeClass is { Name: MarkerName } marker
+                                                         && marker.ContainingNamespace.ToDisplayString().StartsWith(Namespace, System.StringComparison.Ordinal));
+
+    // A lambda, or each lambda of a list written in place: `include: [x => x.A, x => x.B]`.
+    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(IOperation value) => value switch
+    {
+        IAnonymousFunctionOperation lambda                       => [lambda],
+        IConversionOperation conversion                          => Lambdas(conversion.Operand),
+        IDelegateCreationOperation { Target: var target }        => Lambdas(target),
+        ICollectionExpressionOperation collection                => collection.Elements.SelectMany(Lambdas),
+        IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues.SelectMany(Lambdas),
+        _                                                        => [],
+    };
+
+    /// <summary>The translator's check of the conversions in a lambda, over the operations the compiler made of it.</summary>
+    private sealed class Check(IParameterSymbol entity, Spelling? spelling, Compilation compilation, System.Action<Diagnostic> report)
+    {
+        public void Visit(IOperation? node)
+        {
+            if (node is null || !Reads(node))
+                return;
+
+            if (node is IInvocationOperation raw && IsRaw(raw))
+            {
+                RawText(raw);
+                return;
+            }
+
+            Shape(node);
+
+            switch (node)
+            {
+                case IBinaryOperation comparison when IsComparison(comparison.OperatorKind):
+                    // An enum compared with a value is written by the property's mapping, which
+                    // knows how the enum is stored. Only a conversion that keeps its value is taken.
+                    if (ValueComparison(comparison) is var (side, value) && TypeRules.IsEnum(Operations.Unconverted(side).Type))
+                    {
+                        var peeled = Operations.Peel(side);
+                        foreach (var conversion in peeled.Conversions)
+                            if (!TypeRules.KeepsEnum(conversion.Operand.Type!, conversion.Type!))
+                                Report(Descriptors.EnumConversion, conversion, conversion.Operand.Type!, conversion.Type!);
+
+                        if (value.ConstantValue is { HasValue: true, Value: { } number }
+                            && TypeRules.Underlying(Operations.Unconverted(side).Type!) is INamedTypeSymbol { EnumUnderlyingType: { } underlying } enumType
+                            && !TypeRules.EnumHolds(underlying, number, Operations.Unconverted(value).Type, enumType))
+                            report(Diagnostic.Create(Descriptors.EnumValue, comparison.Syntax.GetLocation(), enumType.Name, number, underlying.Name));
+
+                        Visit(ReferenceEquals(side, comparison.LeftOperand) ? comparison.RightOperand : comparison.LeftOperand);
+                        return;
+                    }
+
+                    RefuseEnum(comparison.LeftOperand);
+                    RefuseEnum(comparison.RightOperand);
+                    CharCode(comparison.LeftOperand, comparison.RightOperand);
+                    CharCode(comparison.RightOperand, comparison.LeftOperand);
+                    break;
+
+                case IConversionOperation conversion when conversion.Operand.Type is { } from && conversion.Type is { } to
+                                                          && !TypeRules.IsSilentConversion(from, to, compilation):
+                    Report(Descriptors.Conversion, conversion, from, to);
+                    break;
+
+                // `x.Score ?? x.Price` converts its left side without a conversion of its own in
+                // the operations: the compiler keeps it on the coalesce.
+                case ICoalesceOperation coalesce when coalesce.Value.Type is { } left && coalesce.Type is { } result
+                                                      && !coalesce.ValueConversion.IsIdentity
+                                                      && !TypeRules.IsSilentConversion(TypeRules.Underlying(left), result, compilation):
+                    Report(Descriptors.Conversion, coalesce.Value, TypeRules.Underlying(left), result);
+                    break;
+            }
+
+            foreach (var child in node.ChildOperations)
+                Visit(child);
+        }
+
+        // The shape of what reads the entity, which the translator's dispatch takes or refuses: a
+        // method of the spelling's table, an operator of the kernel's sets, a member of a scalar
+        // the spelling or Nullable<T> has, and a value it can write a literal of.
+        private void Shape(IOperation node)
+        {
+            switch (node)
+            {
+                case IInvocationOperation call when spelling is not null
+                                                    && (call.Instance is null || !spelling.Methods.Contains(Spelling.Id(call.TargetMethod))):
+                    report(Diagnostic.Create(Descriptors.Method, call.Syntax.GetLocation(),
+                                             call.TargetMethod.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), spelling.Provider, spelling.Translated));
+                    break;
+
+                case IBinaryOperation binary when !IsComparison(binary.OperatorKind)
+                                                  && binary.OperatorKind is not (BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr)
+                                                  && !(binary.OperatorKind == BinaryOperatorKind.Add && binary.Type?.SpecialType == SpecialType.System_String):
+                    report(Diagnostic.Create(Descriptors.Operator, binary.Syntax.GetLocation(), binary.OperatorKind.ToString()));
+                    break;
+
+                case IUnaryOperation unary when unary.OperatorKind != UnaryOperatorKind.Not:
+                    report(Diagnostic.Create(Descriptors.Operator, unary.Syntax.GetLocation(), unary.OperatorKind.ToString()));
+                    break;
+
+                case IConditionalOperation conditional:
+                    report(Diagnostic.Create(Descriptors.Operator, conditional.Syntax.GetLocation(), "?:"));
+                    break;
+
+                case IMemberReferenceOperation { Instance: { Type: { } owner } instance } member
+                    when spelling is not null && Reads(instance) && TypeRules.IsScalar(owner)
+                         && !(TypeRules.IsNullable(owner) ? Spelling.NullableMembers.Contains(member.Member.Name) : spelling.Members.Contains(Spelling.Id(member.Member))):
+                    report(Diagnostic.Create(Descriptors.ScalarMember, member.Syntax.GetLocation(), member.Member.Name,
+                                             TypeRules.Underlying(owner).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), spelling.Provider));
+                    break;
+            }
+
+            if (spelling is null)
+                return;
+
+            // A value beside what reads the entity is written as a literal, unless it is compared
+            // with a property, whose mapping writes it.
+            var compared = node is IBinaryOperation comparison && IsComparison(comparison.OperatorKind) ? ValueComparison(comparison)?.Value : null;
+            foreach (var child in node.ChildOperations)
+            {
+                var value = child is IArgumentOperation argument ? argument.Value : child;
+                if (ReferenceEquals(child, compared) || Reads(value) || IsNull(value))
+                    continue;
+
+                // A struct that is no Nullable<T> and no enum: a reference or a Nullable<T> can
+                // hold null, which every spelling writes.
+                if (value.Type is { IsValueType: true, TypeKind: not TypeKind.Enum } type && !TypeRules.IsNullable(type)
+                    && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
+                    report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+            }
+        }
+
+        // VisitPredicate: where a condition stands, under &&, || and !, a ?? is no condition. What
+        // else it refuses there (a method, an operator) is refused as itself, by Shape.
+        public void Condition(IOperation node)
+        {
+            node = Operations.Unconverted(node);
+            switch (node)
+            {
+                case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not:
+                    Condition(not.Operand);
+                    break;
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr } logical:
+                    Condition(logical.LeftOperand);
+                    Condition(logical.RightOperand);
+                    break;
+                case ICoalesceOperation coalesce when Reads(coalesce):
+                    report(Diagnostic.Create(Descriptors.Condition, coalesce.Syntax.GetLocation()));
+                    break;
+            }
+        }
+
+        // RawSql.Mark: the SQL is a value the scan can read.
+        private void RawText(IInvocationOperation raw)
+        {
+            var argument = raw.Arguments.FirstOrDefault()?.Value;
+            string? message = null;
+            if (argument is not null && Reads(argument))
+                message = "The SQL of Sql.Raw is read from the entity. Sql.Raw<T> takes text: a column is written into it as its property path in braces, {Name}.";
+            else if (argument?.ConstantValue is { HasValue: true, Value: var value })
+            {
+                var sql = value as string;
+                if (sql is null || sql.Trim().Length == 0)
+                    message = "Sql.Raw holds no SQL.";
+                else if (sql.IndexOf('\uFDD0') >= 0 || sql.IndexOf('\uFDD1') >= 0)
+                    message = "The SQL of Sql.Raw holds U+FDD0 or U+FDD1, which are no characters and which SchemaKit keeps for itself.";
+                else if (sql.IndexOf('{') >= 0 && (sql.Contains("\\'") || DollarQuote.IsMatch(sql)))
+                    message = "The SQL of Sql.Raw holds braces and a literal that is not read: a backslash before a quote, or a dollar quote. "
+                              + "A {Property} is told from text in a literal by single quotes alone. Write the literal with plain quotes, a quote in it doubled.";
+            }
+
+            if (message is not null)
+                report(Diagnostic.Create(Descriptors.RawText, raw.Syntax.GetLocation(), message));
+        }
+
+        // The translator's CharCode: a char compared with a number, which C# compares as one.
+        private void CharCode(IOperation side, IOperation other)
+        {
+            if (side is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
+                && !Reads(other) && Operations.Unconverted(other).ConstantValue is { HasValue: true, Value: int code }
+                && code is < char.MinValue or > char.MaxValue)
+                report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
+        }
+
+        private static bool IsRaw(IInvocationOperation call)
+            => call.TargetMethod is { Name: "Raw", ContainingType: { Name: "Sql" } sql } && sql.ContainingNamespace.ToDisplayString() == Namespace;
+
+        private void RefuseEnum(IOperation side)
+        {
+            if (TypeRules.IsEnum(Operations.Unconverted(side).Type))
+                report(Diagnostic.Create(Descriptors.EnumCompared, side.Parent!.Syntax.GetLocation()));
+        }
+
+        private void Report(DiagnosticDescriptor descriptor, IOperation node, ITypeSymbol from, ITypeSymbol to)
+            => report(Diagnostic.Create(descriptor, node.Syntax.GetLocation(),
+                                        from.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                                        to.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+
+        // One side a property path under conversions and Nullable<T>.Value, the other a value.
+        private (IOperation Side, IOperation Value)? ValueComparison(IBinaryOperation comparison)
+        {
+            if (IsPath(comparison.LeftOperand) && !Reads(comparison.RightOperand) && !IsNull(comparison.RightOperand))
+                return (comparison.LeftOperand, comparison.RightOperand);
+            if (IsPath(comparison.RightOperand) && !Reads(comparison.LeftOperand) && !IsNull(comparison.LeftOperand))
+                return (comparison.RightOperand, comparison.LeftOperand);
+
+            return null;
+        }
+
+        private static bool IsNull(IOperation value)
+            => Operations.Unconverted(value).ConstantValue is { HasValue: true, Value: null };
+
+        private bool IsPath(IOperation node)
+        {
+            var core = Operations.Peel(node).Core;
+            while (core is IMemberReferenceOperation { Instance: { } instance })
+                core = instance;
+
+            return core is IParameterReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
+                   && Operations.Peel(node).Core is IMemberReferenceOperation;
+        }
+
+        // Whether a node reads the entity: its parameter, or SQL written by hand, which reads the
+        // entity's table like one.
+        private bool Reads(IOperation node)
+            => node switch
+            {
+                IParameterReferenceOperation reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, entity),
+                IInvocationOperation call when IsRaw(call) => true,
+                _ => node.ChildOperations.Any(Reads),
+            };
+
+        private static bool IsComparison(BinaryOperatorKind kind)
+            => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or BinaryOperatorKind.LessThan
+                    or BinaryOperatorKind.LessThanOrEqual or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
+    }
+}
+
+/// <summary>The walks of <c>Conversions</c>, over operations.</summary>
+internal static class Operations
+{
+    public static IOperation Unconverted(IOperation node)
+    {
+        while (node is IConversionOperation conversion)
+            node = conversion.Operand;
+
+        return node;
+    }
+
+    /// <summary>The node under the conversions and the <c>Nullable&lt;T&gt;.Value</c> around it, and the conversions, outermost first.</summary>
+    public static (IOperation Core, IReadOnlyList<IConversionOperation> Conversions) Peel(IOperation node)
+    {
+        var conversions = new List<IConversionOperation>();
+        while (true)
+        {
+            if (node is IConversionOperation conversion)
+            {
+                conversions.Add(conversion);
+                node = conversion.Operand;
+            }
+            else if (node is IPropertyReferenceOperation { Property.Name: "Value", Instance: { } target } value
+                     && TypeRules.IsNullable(value.Property.ContainingType))
+                node = target;
+            else
+                return (node, conversions);
+        }
+    }
+}

@@ -1,0 +1,3 @@
+# LambdaTranslator.NullableMembers, the members of Nullable<T> a declaration takes, as the kernel's AnalyzerTablesTests writes them. Not edited by hand.
+HasValue
+Value

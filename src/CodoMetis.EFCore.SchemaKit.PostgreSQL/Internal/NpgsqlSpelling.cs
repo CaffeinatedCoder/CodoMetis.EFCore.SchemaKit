@@ -22,7 +22,10 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     // The characters Npgsql's query translation passes for a parameterless Trim/TrimStart/TrimEnd.
     private const string TrimCharacters = "E' \\t\\n\\r'";
 
-    private NpgsqlSpelling() : base("PostgreSQL") { }
+    /// <summary>The spelling's provider, which <see cref="DeclarationLambdaAttribute" /> names.</summary>
+    public const string ProviderName = "PostgreSQL";
+
+    private NpgsqlSpelling() : base(ProviderName) { }
 
     /// <summary>The one spelling: two lambdas are one declaration only under the same instance.</summary>
     public static NpgsqlSpelling Instance { get; } = new();

@@ -1,0 +1,24 @@
+# NpgsqlSpelling's Methods (M:), Members (P:) and LiteralTypes (T:), by documentation-comment id, as the kernel's AnalyzerTablesTests writes them. Not edited by hand.
+M:System.String.Replace(System.String,System.String)
+M:System.String.Substring(System.Int32)
+M:System.String.Substring(System.Int32,System.Int32)
+M:System.String.ToLower
+M:System.String.ToUpper
+M:System.String.Trim
+M:System.String.TrimEnd
+M:System.String.TrimStart
+P:System.String.Length
+T:System.Boolean
+T:System.Byte
+T:System.Char
+T:System.Decimal
+T:System.Double
+T:System.Int16
+T:System.Int32
+T:System.Int64
+T:System.SByte
+T:System.Single
+T:System.String
+T:System.UInt16
+T:System.UInt32
+T:System.UInt64
