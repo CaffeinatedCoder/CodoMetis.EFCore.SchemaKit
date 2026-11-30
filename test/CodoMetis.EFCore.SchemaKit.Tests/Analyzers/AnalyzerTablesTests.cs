@@ -1,3 +1,4 @@
+using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.Analyzers;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
@@ -31,4 +32,39 @@ public sealed class AnalyzerTablesTests
 
         CollectionAssert.AreEqual(lines, TypeRules.SilentConversions.Select(c => $"{c.From} {c.To}").ToList());
     }
+
+    [TestMethod]
+    public void The_analyzers_spelling_tables_are_the_PostgreSQL_spellings()
+    {
+        var spelling = Shipped.Spelling;
+        var expected = spelling.Methods.Keys.Select(Id)
+            .Concat(spelling.Members.Keys.Select(Id))
+            .Concat(spelling.LiteralTypes.Select(type => "T:" + type.FullName))
+            .Order(StringComparer.Ordinal).ToList();
+        var carried = Spelling.Of(spelling.Provider)?.Ids.ToList();
+
+        Assert.IsNotNull(carried, $"The analyzer has no table Spelling.{spelling.Provider}.txt.");
+        CollectionAssert.AreEqual(expected, carried,
+            $"analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/Tables/Spelling.{spelling.Provider}.txt differs from the spelling's tables. Its lines should be:\n"
+            + string.Join("\n", expected));
+    }
+
+    [TestMethod]
+    public void The_analyzers_nullable_members_are_the_translators()
+    {
+        var expected = LambdaTranslator.NullableMembers.Keys.Order(StringComparer.Ordinal).ToList();
+        CollectionAssert.AreEqual(expected, Spelling.NullableMembers.ToList(),
+            "analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/Tables/NullableMembers.txt differs from LambdaTranslator.NullableMembers. Its lines should be:\n"
+            + string.Join("\n", expected));
+    }
+
+    // A documentation-comment id, as Roslyn's GetDocumentationCommentId writes it for the members a
+    // spelling can have: no generics, and no parentheses for a method without parameters.
+    private static string Id(MemberInfo member) => member switch
+    {
+        MethodInfo method => $"M:{method.DeclaringType!.FullName}.{method.Name}"
+                             + (method.GetParameters() is { Length: > 0 } parameters ? $"({string.Join(",", parameters.Select(p => p.ParameterType.FullName))})" : ""),
+        PropertyInfo property => $"P:{property.DeclaringType!.FullName}.{property.Name}",
+        _ => throw new NotSupportedException($"A spelling's member {member} is neither a method nor a property."),
+    };
 }

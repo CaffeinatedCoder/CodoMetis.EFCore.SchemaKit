@@ -9,3 +9,10 @@ SK2001 | SchemaKit.Declaration | Error | A conversion of what the lambda reads t
 SK2002 | SchemaKit.Declaration | Error | A cast around a compared enum that can change its value
 SK2003 | SchemaKit.Declaration | Error | An enum compared with a number its type cannot hold
 SK2004 | SchemaKit.Declaration | Error | An enum compared with anything but a value
+SK2005 | SchemaKit.Declaration | Error | A method outside the spelling's tables, called on what the lambda reads
+SK2006 | SchemaKit.Declaration | Error | An operator a declaration does not translate, over what the lambda reads
+SK2007 | SchemaKit.Declaration | Error | A member of a scalar value that is outside the spelling's tables
+SK2008 | SchemaKit.Declaration | Error | SQL written by hand that the template scan cannot read
+SK2009 | SchemaKit.Declaration | Error | A char compared with a number no char has
+SK2010 | SchemaKit.Declaration | Error | A value of a type the spelling writes no literal of, outside a comparison with a property
+SK2011 | SchemaKit.Declaration | Error | A ?? that stands where a condition does
