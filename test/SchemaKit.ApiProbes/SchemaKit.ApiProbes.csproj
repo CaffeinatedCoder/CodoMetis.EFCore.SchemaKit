@@ -38,6 +38,14 @@
             both. The probes compile their snippets against the kernel's assembly alone.
         -->
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj" Aliases="kernel" />
+        <!--
+            The PostgreSQL package, for the probes a switch over its closed records needs (#348):
+            the PostgreSQL tests compile with Roslyn 5.9, which does not see such a switch as whole.
+            Built, and not copied beside the tests: the prototype's own probes compile against what is
+            there, and the package's PgIndex would stand beside the prototype's. PostgresProbeTests
+            reads it from the package's own output folder.
+        -->
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" ReferenceOutputAssembly="false" Private="false" />
     </ItemGroup>
 
     <!--

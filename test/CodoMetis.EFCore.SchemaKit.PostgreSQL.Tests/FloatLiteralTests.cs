@@ -15,6 +15,7 @@ public sealed class Measure
     public int Code { get; set; }
     public float Ratio { get; set; }
     public float? Maybe { get; set; }
+    public double? Share { get; set; }
 }
 
 /// <summary>
@@ -46,6 +47,64 @@ public sealed class FloatLiteralTests
         public static void Build(ModelBuilder modelBuilder)
             => modelBuilder.Entity<Measure>().ToTable("measures")
                 .DeclarePostgres(pg => [pg.Unique(x => x.Code, where: x => x.Ratio == 0.1f, name: "ux_measure_tenth")]);
+    }
+
+    internal sealed class NotFinite : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Measure>().ToTable("measures").DeclarePostgres(pg =>
+            [
+                pg.BTree(x => x.Code, where: x => (x.Share ?? double.PositiveInfinity) > 1, name: "ix_unbounded"),
+                pg.BTree(x => x.Code, where: x => (x.Share ?? double.NaN) > 1, name: "ix_not_a_number"),
+                pg.BTree(x => x.Code, where: x => (x.Maybe ?? float.NegativeInfinity) < 1f, name: "ix_float_below"),
+            ]);
+    }
+
+    internal sealed class UniqueWhereTheShareIsUnbounded : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Measure>().ToTable("measures")
+                .DeclarePostgres(pg => [pg.Unique(x => x.Code, where: x => (x.Share ?? double.PositiveInfinity) > 1, name: "ux_measure_unbounded")]);
+    }
+
+    /// <summary>
+    /// NaN and the infinities in a coalesce are written quoted, as EF Core's query writes them
+    /// (#339): bare, PostgreSQL read <c>Infinity</c> as a column.
+    /// </summary>
+    [TestMethod]
+    public void A_value_that_is_not_finite_is_written_as_EF_Core_writes_it()
+    {
+        using var context = Contexts.Of<NotFinite>();
+        var measure = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Measure))!;
+
+        string Where(string name) => measure.FindDeclaration<PgIndex>(name)!.Where!.Template.ToString();
+
+        Assert.AreEqual("coalesce({Share}, 'Infinity') > 1", Where("ix_unbounded"));
+        Assert.AreEqual("coalesce({Share}, 'NaN') > 1", Where("ix_not_a_number"));
+        Assert.AreEqual("coalesce({Maybe}, '-Infinity') < 1", Where("ix_float_below"));
+
+        // The oracle for the literal: EF Core's query has the same text for the fallback.
+        StringAssert.Contains(context.Set<Measure>().Where(x => (x.Share ?? double.PositiveInfinity) > 1).ToQueryString(), "COALESCE(m.\"Share\", 'Infinity')");
+        StringAssert.Contains(context.Set<Measure>().Where(x => (x.Share ?? double.NaN) > 1).ToQueryString(), "COALESCE(m.\"Share\", 'NaN')");
+        StringAssert.Contains(context.Set<Measure>().Where(x => (x.Maybe ?? float.NegativeInfinity) < 1f).ToQueryString(), "COALESCE(m.\"Maybe\", '-Infinity')");
+    }
+
+    /// <summary>The index applies, and holds rows whose share is null as the lambda does: two of one code are one too many.</summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void A_unique_index_with_an_infinite_fallback_applies_and_holds_the_rows_the_lambda_keeps()
+    {
+        using var database = new LiveDatabase();
+        database.Create<UniqueWhereTheShareIsUnbounded>();
+
+        using var context = Contexts.Of<UniqueWhereTheShareIsUnbounded>(database.ConnectionString);
+        context.Add(new Measure { Code = 7, Share = null });
+        context.SaveChanges();
+
+        context.Add(new Measure { Code = 7, Share = null });
+        var refusal = Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges());
+        Assert.AreEqual("ux_measure_unbounded", ((PostgresException)refusal.InnerException!).ConstraintName);
     }
 
     [TestMethod]

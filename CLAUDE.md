@@ -295,8 +295,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   methods called as extensions:** the compiler reports a marked type where it is written, and
   `entity.Declare(…)` does not write the class. Mark the method.
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
-  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision. The
-  union holds text only, so it exposes nothing of the marked contract.
+  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision.
+  `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
+  added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
+  `Details` (its values by name, permanent like the id) on the base, and derives through the
+  protected constructor that takes its id. The kinds hold text only, so they expose nothing of
+  the marked contract (`SchemaDiagnosticTests`).
 - **`KeyTarget`, `Predicate` and `ValueList<T>` are what a declaration is made of, and carry no
   experimental mark:** a consumer writes them and reads them back. `KeyTarget.Of` and
   `Predicate.Of` are the translator's only public entry points, **and they are the contract's,
@@ -460,6 +464,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   place under their new names. A name EF Core gives up is free by then, and the server agrees. The
   contributor's statements go into a builder of their own and reach the migration only if the
   change stays in place. It is a point fix; the ledger over ordered actions is #115.
+- **One object declared twice on a side of a diff is refused** (#337,
+  `DeclaredObjects.RequireEachOnce`): two declarations of one contributor with equal
+  descriptors in one table. The context's own model cannot hold that; a snapshot can after a
+  merge that kept two branches' declarations of one index under two keys, and the planner
+  paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
 - **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
   explicit way out.
 - **Which model is the consumer's is told by reference, never by where it stands in a diff**
@@ -753,9 +762,34 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **A value beside a property stored through a converter is refused in a condition** (#338,
+  `RequireValuesWrittenAsStored`, `ModelFacts.StoresAsIs`): only a value compared with the
+  property itself is written by the mapping, and a `??` fallback, a method's argument or a value
+  compared with a call or a concatenation was written as the C# value against the stored column,
+  `coalesce("Tens", 5) = 7` over a number stored as ten times itself. EF Core's query is no
+  oracle there, so nothing is copied from it. A converter that keeps every value, and the member
+  a converter stores, hold the value as it is. A key is not asked
+  (`A_value_beside_a_property_stored_through_a_converter_is_refused`).
+- **NaN and the infinities are written quoted, as EF Core's query writes them** (#339,
+  `NpgsqlSpelling.Literal`): `'NaN'`, `'Infinity'`, `'-Infinity'`, for a `double` and a `float`.
+  Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
+  has one). A value compared with a property directly was always the mapping's, and quoted
+  (`A_value_that_is_not_finite_is_written_as_EF_Core_writes_it`).
+- **The negated Value of a `bool?` stored as something else keeps its null rows** (#340): it is
+  the comparison with true under EF Core's null test, `({Archived} <> '1' OR {Archived} IS NULL)`,
+  and a negation over `&&` or `||` that holds one is pushed down to it (`ComparesNullable`).
+  Compared with what false is stored as, the condition was NULL for such a row. A flag that
+  cannot be null is compared with false as before
+  (`The_negated_value_of_a_nullable_flag_keeps_the_null_rows`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
+- **Two properties compared by `==` or `!=` are held to be stored alike** (#335,
+  `ModelFacts.StoredAlike`): both as they are (no converter, one that keeps every value, or the
+  member a converter stores), or both through one converter expression to one type. Through two
+  converters that store one value two ways, `{Low} = {High}` was false of a row holding 7 in
+  both, and EF Core's query writes the same text, so the sweep cannot see it
+  (`Two_properties_stored_differently_are_not_compared_by_equality`).
 - **A boolean stored as something else is compared with what true is stored as,** and a negation
   with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both.
 - **`SchemaKitBindingCheckConvention` binds a second time, first on the finalized model,** and
@@ -1097,6 +1131,9 @@ what is still missing).
   `PgKey<string>` and `PgKey<char>`. `PgIndexProbeTests` compiles the design's nine P1 probes
   and `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles,
   and eight more for the options one method has and another lacks.
+  `PgDeclarationShapeProbeTests` holds P6, P8 and P9's foreign case for both records, and
+  `PostgresProbeTests` in `SchemaKit.ApiProbes` P9's missing arm, since this project's Roslyn
+  (5.9) does not see a switch over a closed record's cases as whole (#348).
 - **A storage parameter's bounds are the server's,** checked in `init`, and each is held against
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and
@@ -1197,6 +1234,13 @@ what is still missing).
   whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
   of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
   with its row.
+- **Three facets live outside those columns, and are read too** (#293). A class and a collation
+  are named with their schema where the search path does not find them under their name
+  (`pg_opclass_is_visible`, `pg_collation_is_visible`): one of the declared name in another
+  schema is another object. A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
+  the index, and no declaration states one. A deferrable constraint is checked through its
+  triggers, and one that is disabled or fires on a replica alone checks nothing
+  (`A_deferred_constraint_whose_trigger_is_not_enabled_is_different`).
 - **An expression and a condition are compared through a shadow** (`PgShadow`, #259; decided on
   2026-11-28 from spike G). The catalog holds them as the server's own text (`pg_get_expr`),
   which is not the declaration's: a cast is added, `IN` becomes `= ANY`. So the contributor's
