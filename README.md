@@ -1,11 +1,16 @@
 # CodoMetis.EFCore.SchemaKit
 
+[![NuGet](https://img.shields.io/nuget/vpre/CodoMetis.EFCore.SchemaKit)](https://www.nuget.org/packages/CodoMetis.EFCore.SchemaKit)
+[![Build & Tests](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/actions/workflows/dotnet.yml/badge.svg)](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/actions/workflows/dotnet.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](https://dotnet.microsoft.com)
+
 Schema objects EF Core 11 has no API for, declared in your model and carried by your migrations.
 A declaration reaches the database through every path EF Core turns a model into DDL:
 `migrations add`, `EnsureCreated()`, `GenerateCreateScript()` and the pending-changes check.
 The successor of `EFCore.ComplexIndexes` 5.x, with a new API.
 
-> **`11.0.0-preview.3` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
+> **`11.0.0-preview.4` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
 > constraints and indexes, and checks whether a database has them. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
 > your model snapshot, is not final either: a later preview may ask you to scaffold your migrations
 > again. Scaffolding again does not change a database you already built, so try a preview on a
