@@ -181,6 +181,8 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   `CustomIndex:AfterTableRebuild` on a `CreateIndex`. It is the generator's side of the snapshot's
   guard (#93) and the same on every provider. A rewriter leaves it by taking the annotation off the
   operation or replacing the operation (#28); the check reads the operations alone, never the model.
+  A replaced operation takes its other annotations with it, so those are held to the list before
+  it is replaced (#288).
   The PostgreSQL package replays `CustomIndex:IndexParts`. The other four are still refused
   everywhere, and that one on a context without the package.
 
@@ -380,7 +382,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   second time, that operation went to the provider alone.
   Two rewriter classes for one annotation are refused when the first migration is generated,
   and of two annotations on one operation the first the operation holds decides, not the
-  order of two registrations. A statement it writes with the transaction suppressed is
+  order of two registrations. Its rewriter is handed the whole operation and the other
+  rewriter is not asked; an annotation of 5.x's list beside it that no rewriter replays is
+  refused before the operation is replaced (`LegacyFormats.RequireReplayable`, #288), since
+  the guard after the rewriters reads the list they hand back and never met it
+  (`A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other`).
+  A rewriter that took its annotation off is refused and the annotation is put back, also
+  when the rewriter threw: left off, the next `Generate` of the same operation was the
+  provider's alone
+  (`An_operation_whose_annotation_a_rewriter_took_off_is_refused_the_second_time_too`). A statement it writes with the transaction suppressed is
   stamped as SchemaKit's own are, so `StatementStamp.RequireCarried` asks the dialect about
   it. It takes no model and no dialect. `LegacyOperationRewriterTests` holds each rule on the
   three providers.
