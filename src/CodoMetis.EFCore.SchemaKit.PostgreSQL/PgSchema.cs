@@ -26,7 +26,7 @@ public readonly struct PgSchema<TEntity>
     /// </summary>
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgKey<TValue> Key<TValue>(Expression<Func<TEntity, TValue>> key)
+    public PgKey<TEntity, TValue> Key<TValue>(Expression<Func<TEntity, TValue>> key)
         => new(KeyTarget.Of(key, PgSchema.Spelling));
 
     /// <summary>A B-tree index on one key.</summary>
@@ -41,7 +41,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.BTree BTree<TValue>(
+    public PgDeclaration<TEntity, PgIndex.BTree> BTree<TValue>(
         Expression<Func<TEntity, TValue>> key,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
@@ -62,15 +62,15 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.BTree BTree(
-        ValueList<BTreeKey> keys,
+    public PgDeclaration<TEntity, PgIndex.BTree> BTree(
+        ValueList<IBTreeKey<TEntity>> keys,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool? deduplicateItems = null,
         bool concurrently = false,
         string? name = null)
-        => new(keys)
+        => new(new PgIndex.BTree(Indexes.Keys(keys, static key => key.Key))
         {
             Where = Indexes.Condition(where),
             Include = Indexes.Paths(include),
@@ -78,7 +78,7 @@ public readonly struct PgSchema<TEntity>
             DeduplicateItems = deduplicateItems,
             Concurrently = concurrently,
             Name = name,
-        };
+        });
 
     /// <summary>
     /// A unique index on one key: no two rows it covers have the same value. It is a B-tree
@@ -98,7 +98,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.BTree Unique<TValue>(
+    public PgDeclaration<TEntity, PgIndex.BTree> Unique<TValue>(
         Expression<Func<TEntity, TValue>> key,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
@@ -122,15 +122,15 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.BTree Unique(
-        ValueList<BTreeKey> keys,
+    public PgDeclaration<TEntity, PgIndex.BTree> Unique(
+        ValueList<IBTreeKey<TEntity>> keys,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         bool nullsDistinct = true,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
-        => BTree(keys, where, include, fillFactor, concurrently: concurrently, name: name) with { Unique = new Uniqueness(nullsDistinct) };
+        => BTree(keys, where, include, fillFactor, concurrently: concurrently, name: name).Map(index => index with { Unique = new Uniqueness(nullsDistinct) });
 
     /// <summary>A hash index: for equality on one key, and nothing else.</summary>
     /// <param name="key">A property, or an expression over the entity.</param>
@@ -142,7 +142,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.Hash Hash<TValue>(
+    public PgDeclaration<TEntity, PgIndex.Hash> Hash<TValue>(
         Expression<Func<TEntity, TValue>> key,
         Expression<Func<TEntity, bool>>? where = null,
         int? fillFactor = null,
@@ -159,13 +159,13 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.Hash Hash(
-        HashKey key,
+    public PgDeclaration<TEntity, PgIndex.Hash> Hash(
+        IHashKey<TEntity> key,
         Expression<Func<TEntity, bool>>? where = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
-        => new(key) { Where = Indexes.Condition(where), FillFactor = fillFactor, Concurrently = concurrently, Name = name };
+        => new(new PgIndex.Hash(Indexes.Key(key).Key) { Where = Indexes.Condition(where), FillFactor = fillFactor, Concurrently = concurrently, Name = name });
 
     /// <summary>A GiST index on one key.</summary>
     /// <param name="key">A property, or an expression over the entity.</param>
@@ -179,7 +179,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.Gist Gist<TValue>(
+    public PgDeclaration<TEntity, PgIndex.Gist> Gist<TValue>(
         Expression<Func<TEntity, TValue>> key,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
@@ -206,15 +206,15 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.Gist Gist(
-        ValueList<GistKey> keys,
+    public PgDeclaration<TEntity, PgIndex.Gist> Gist(
+        ValueList<IGistKey<TEntity>> keys,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         GistBuffering? buffering = null,
         bool concurrently = false,
         string? name = null)
-        => new(keys)
+        => new(new PgIndex.Gist(Indexes.Keys(keys, static key => key.Key))
         {
             Where = Indexes.Condition(where),
             Include = Indexes.Paths(include),
@@ -222,7 +222,7 @@ public readonly struct PgSchema<TEntity>
             Buffering = buffering,
             Concurrently = concurrently,
             Name = name,
-        };
+        });
 
     /// <summary>An SP-GiST index, which has one key.</summary>
     /// <param name="key">A property, or an expression over the entity.</param>
@@ -235,7 +235,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.SpGist SpGist<TValue>(
+    public PgDeclaration<TEntity, PgIndex.SpGist> SpGist<TValue>(
         Expression<Func<TEntity, TValue>> key,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
@@ -254,14 +254,14 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.SpGist SpGist(
-        SpGistKey key,
+    public PgDeclaration<TEntity, PgIndex.SpGist> SpGist(
+        ISpGistKey<TEntity> key,
         Expression<Func<TEntity, bool>>? where = null,
         IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
-        => new(key) { Where = Indexes.Condition(where), Include = Indexes.Paths(include), FillFactor = fillFactor, Concurrently = concurrently, Name = name };
+        => new(new PgIndex.SpGist(Indexes.Key(key).Key) { Where = Indexes.Condition(where), Include = Indexes.Paths(include), FillFactor = fillFactor, Concurrently = concurrently, Name = name });
 
     /// <summary>A GIN index on one key: an array, a <c>jsonb</c> document, a <c>tsvector</c>.</summary>
     /// <param name="key">A property, or an expression over the entity.</param>
@@ -275,7 +275,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.Gin Gin<TValue>(
+    public PgDeclaration<TEntity, PgIndex.Gin> Gin<TValue>(
         Expression<Func<TEntity, TValue>> key,
         GinOpClass? ops = null,
         Expression<Func<TEntity, bool>>? where = null,
@@ -283,7 +283,7 @@ public readonly struct PgSchema<TEntity>
         int? pendingListLimit = null,
         bool concurrently = false,
         string? name = null)
-        => Gin([ops is null ? Key(key) : Key(key).Ops(ops)], where, fastUpdate, pendingListLimit, concurrently, name);
+        => Gin([ops is null ? (IGinKey<TEntity>)Key(key) : Key(key).Ops(ops)], where, fastUpdate, pendingListLimit, concurrently, name);
 
     /// <summary>A GIN index on several keys.</summary>
     /// <param name="keys">The keys in their order, as <c>[pg.Key(…), pg.Key(…).Ops(…)]</c>.</param>
@@ -295,14 +295,14 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.Gin Gin(
-        ValueList<GinKey> keys,
+    public PgDeclaration<TEntity, PgIndex.Gin> Gin(
+        ValueList<IGinKey<TEntity>> keys,
         Expression<Func<TEntity, bool>>? where = null,
         bool? fastUpdate = null,
         int? pendingListLimit = null,
         bool concurrently = false,
         string? name = null)
-        => new(keys) { Where = Indexes.Condition(where), FastUpdate = fastUpdate, PendingListLimit = pendingListLimit, Concurrently = concurrently, Name = name };
+        => new(new PgIndex.Gin(Indexes.Keys(keys, static key => key.Key)) { Where = Indexes.Condition(where), FastUpdate = fastUpdate, PendingListLimit = pendingListLimit, Concurrently = concurrently, Name = name });
 
     /// <summary>A BRIN index on one key: for a large table whose rows are stored in the key's order, more or less.</summary>
     /// <param name="key">A property, or an expression over the entity.</param>
@@ -315,7 +315,7 @@ public readonly struct PgSchema<TEntity>
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgIndex.Brin Brin<TValue>(
+    public PgDeclaration<TEntity, PgIndex.Brin> Brin<TValue>(
         Expression<Func<TEntity, TValue>> key,
         Expression<Func<TEntity, bool>>? where = null,
         int? pagesPerRange = null,
@@ -334,14 +334,14 @@ public readonly struct PgSchema<TEntity>
     /// (<c>CREATE INDEX CONCURRENTLY</c>), outside the migration's transaction.
     /// </param>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
-    public PgIndex.Brin Brin(
-        ValueList<BrinKey> keys,
+    public PgDeclaration<TEntity, PgIndex.Brin> Brin(
+        ValueList<IBrinKey<TEntity>> keys,
         Expression<Func<TEntity, bool>>? where = null,
         int? pagesPerRange = null,
         bool? autosummarize = null,
         bool concurrently = false,
         string? name = null)
-        => new(keys) { Where = Indexes.Condition(where), PagesPerRange = pagesPerRange, Autosummarize = autosummarize, Concurrently = concurrently, Name = name };
+        => new(new PgIndex.Brin(Indexes.Keys(keys, static key => key.Key)) { Where = Indexes.Condition(where), PagesPerRange = pagesPerRange, Autosummarize = autosummarize, Concurrently = concurrently, Name = name });
 
     /// <summary>
     /// Starts the elements of an exclusion constraint with one compared by <c>=</c>. What it
@@ -410,19 +410,19 @@ public readonly struct PgSchema<TEntity>
     /// <param name="where">The rows the constraint covers; all of them when null.</param>
     /// <param name="deferral">When it is checked; at each statement when null.</param>
     /// <param name="name">The constraint's name; <c>EX_{table}_{elements}</c> when null.</param>
-    public PgExclusion.Gist Exclusion(
+    public PgDeclaration<TEntity, PgExclusion.Gist> Exclusion(
         ExclusionElements<TEntity> elements,
         Expression<Func<TEntity, bool>>? where = null,
         Deferral? deferral = null,
         string? name = null)
     {
         ArgumentNullException.ThrowIfNull(elements);
-        return new PgExclusion.Gist(elements.Elements)
+        return new(new PgExclusion.Gist(elements.Elements)
         {
             Where = where is null ? null : Predicate.Of(where, PgSchema.Spelling),
             Deferral = deferral ?? Deferral.NotDeferrable,
             Name = name,
-        };
+        });
     }
 }
 
@@ -564,6 +564,17 @@ public sealed class ExclusionElements<TEntity>
 
 internal static class Indexes
 {
+    public static ValueList<TKey> Keys<TTyped, TKey>(ValueList<TTyped> keys, Func<TTyped, TKey> stored)
+        where TTyped : class
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        return [.. keys.Select(key => stored(key ?? throw new ArgumentNullException(nameof(keys))))];
+    }
+
+    public static T Key<T>(T key)
+        where T : class
+        => key ?? throw new ArgumentNullException(nameof(key));
+
     public static Predicate? Condition<TEntity>(Expression<Func<TEntity, bool>>? where)
         => where is null ? null : Predicate.Of(where, PgSchema.Spelling);
 
@@ -626,25 +637,65 @@ public static class PostgresDeclarationExtensions
     }
 
     /// <summary>
-    /// Declares PostgreSQL objects on the entity type: one call, a list of values.
+    /// Declares PostgreSQL objects on the entity type: one call, a list of values, each made for
+    /// this entity type by the factory it is handed or by <see cref="PgSchema.For{TEntity}" />.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Each declaration is stored as its own annotation. A declaration never replaces another: two
     /// with one name, or two without a name that say the same, are refused. The context's options
     /// need <c>UseNpgsql(…, o => o.UseSchemaKit())</c>; without it this call throws.
+    /// </para>
+    /// <para>
+    /// A declaration made for another entity type does not compile here. One made over a base type
+    /// or an interface of this one does; a declaration over an interface that reads a member this
+    /// entity type implements explicitly is refused, since it would read another property or none.
+    /// A record, such as <see cref="PgIndex.BTree" />, goes through <see cref="DeclarePostgresUnchecked" />.
+    /// </para>
     /// </remarks>
     /// <param name="builder">The entity type's builder.</param>
     /// <param name="declare">Builds the declarations from the factory it is handed.</param>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <returns>The same builder.</returns>
+    /// <exception cref="InvalidOperationException">A declaration made over an interface reads a member the entity type implements explicitly.</exception>
     public static EntityTypeBuilder<TEntity> DeclarePostgres<TEntity>(
         this EntityTypeBuilder<TEntity> builder,
-        Func<PgSchema<TEntity>, IEnumerable<IPostgresObject>> declare)
+        Func<PgSchema<TEntity>, IEnumerable<IPgDeclaration<TEntity>>> declare)
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(declare);
-        builder.Metadata.Declare(declare(default));
+
+        List<IPostgresObject> declarations = [];
+        foreach (var made in declare(default) ?? throw new ArgumentNullException(nameof(declare)))
+        {
+            ArgumentNullException.ThrowIfNull(made, nameof(declare));
+            var declaration = made.Declaration ?? throw new ArgumentNullException(nameof(declare));
+            InterfaceMembers.Require(made, declaration, builder.Metadata);
+            declarations.Add(declaration);
+        }
+
+        builder.Metadata.Declare(declarations);
+        return builder;
+    }
+
+    /// <summary>
+    /// Declares PostgreSQL objects on the entity type from records that carry no entity type: what
+    /// a reader or a convention builds, or a loop over the model's entity types. Nothing checks at
+    /// compile time that their paths are this entity type's; each is resolved against it by name.
+    /// </summary>
+    /// <remarks>
+    /// The rest is as for <see cref="DeclarePostgres{TEntity}" />: each declaration is its own
+    /// annotation, and none replaces another.
+    /// </remarks>
+    /// <param name="builder">The entity type's builder.</param>
+    /// <param name="declarations">The declarations.</param>
+    /// <returns>The same builder.</returns>
+    public static EntityTypeBuilder DeclarePostgresUnchecked(this EntityTypeBuilder builder, IEnumerable<IPostgresObject> declarations)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(declarations);
+        builder.Metadata.Declare(declarations);
         return builder;
     }
 }

@@ -295,8 +295,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   methods called as extensions:** the compiler reports a marked type where it is written, and
   `entity.Declare(…)` does not write the class. Mark the method.
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
-  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision. The
-  union holds text only, so it exposes nothing of the marked contract.
+  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision.
+  `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
+  added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
+  `Details` (its values by name, permanent like the id) on the base, and derives through the
+  protected constructor that takes its id. The kinds hold text only, so they expose nothing of
+  the marked contract (`SchemaDiagnosticTests`).
 - **`KeyTarget`, `Predicate` and `ValueList<T>` are what a declaration is made of, and carry no
   experimental mark:** a consumer writes them and reads them back. `KeyTarget.Of` and
   `Predicate.Of` are the translator's only public entry points, **and they are the contract's,
@@ -444,6 +448,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the target alone, Down dropped an object whose model Up refused
   (`A_dependency_on_an_object_the_model_does_not_declare_is_refused_whichever_side_the_model_is_on`,
   `A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too`).
+- **One order, one answer to which tables an object is on** (#341): `PlanOrder` splits and sorts
+  the creates and the drops for the planner and for `DeclaredObjects.RequireOrder`, and
+  `BaseChanges.TablesOf` (the table scope and every table read) answers for `Touching`, the
+  refusal of an operation the provider does not write and SQLite's rebuild refusal
+  (`An_object_is_on_the_table_it_is_scoped_to_and_on_every_table_it_reads`). A claim or an object that
+  names no schema is in `NameClaims.DefaultSchemaOf`: the model's default schema, then the
+  dialect's, for the claims and for #318's refusal alike, as decided by the maintainer
+  (`A_claim_without_a_schema_is_in_the_models_default_schema`).
 - **What this does not do:** it orders SchemaKit's own statements among themselves. A place
   among EF Core's operations, such as a create behind the `EnsureSchema` of its schema, is the
   one ordered list of #115's slice C, at the gate of `rc.1`. Until then a `BeforeTables` create
@@ -1011,6 +1023,12 @@ what is still missing: a member of a collection's element, an owned type mapped 
   not.** Only the planner hands a resolver renames, for the source side of a diff.
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
+- **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
+  the create statement of every declaration of four PostgreSQL models (every kind of JSON member,
+  the 32 indexes 5.x built, two exclusion constraints), from the configured model and from its
+  snapshot, which must agree. A change that moves a line fails until it is taken back or made a
+  new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
+  says so in the changelog.
 
 ## The PostgreSQL package
 
@@ -1136,6 +1154,37 @@ what is still missing).
   `PgKey<string>` and `PgKey<char>`. `PgIndexProbeTests` compiles the design's nine P1 probes
   and `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles,
   and eight more for the options one method has and another lacks.
+  `PgDeclarationShapeProbeTests` holds P6, P8 and P9's foreign case for both records, and
+  `PostgresProbeTests` in `SchemaKit.ApiProbes` P9's missing arm, since this project's Roslyn
+  (5.9) does not see a switch over a closed record's cases as whole (#348).
+- **A key is typed by its method and by its entity type** (`PgKeys.cs`, #316). `pg.Key` makes
+  a `PgKey<TEntity, TValue>`, which is a key of each method through the contravariant
+  interfaces `IBTreeKey<TEntity>` and its five siblings; `Desc()`, `NullsFirst()` and
+  `NullsLast()` make it a `BTreeKey<TEntity>`, and `Ops(…)` the typed key of the class's
+  method. A factory method takes a `ValueList<IBTreeKey<TEntity>>`, so a key made for another
+  entity type does not compile there. The records (`BTreeKey`, …) implement none of the
+  interfaces: they are what is stored. `Collate` is an extension on `PgKey<TEntity, string>`
+  and `PgKey<TEntity, char>`. `PgIndexProbeTests` compiles the design's nine P1 probes and
+  `P3.collate-on-integer` against the shipped assembly, each beside a twin that compiles, and
+  eight more for the options one method has and another lacks.
+- **What the factory hands out carries its entity type until `DeclarePostgres` takes it**
+  (#316). Every method of `PgSchema<TEntity>` that makes a declaration returns a
+  `PgDeclaration<TEntity, TDeclaration>`: the record in `Declaration`, `Map` for a changed
+  copy, and `AndWhere` over the entity type or with a `Predicate`. `DeclarePostgres` takes
+  `IPgDeclaration<TEntity>`, contravariant, so a declaration over a base type or an interface
+  goes onto a derived or implementing type and one of another entity type does not compile.
+  A record goes in by `DeclarePostgresUnchecked`, on the non-generic builder, which is also
+  the route of a convention's loop over entity types; there is no unchecked route on the
+  factory. Neither route moves what is stored (`TypedDeclarationTests`), and
+  `TypedDeclarationProbeTests` compiles each refusal beside its twin. `ExclusionDraft<TEntity>`
+  and `ExclusionElements<TEntity>` kept their shapes, which the ValueRanges satellite extends.
+- **A member an entity type implements explicitly is refused through an interface** (#316).
+  A path is resolved by its name, so a declaration over `IArchivable` read the entity type's
+  public property of the member's name, another column, or none. `DeclarePostgres` asks
+  `Type.GetInterfaceMap` for the column paths of a declaration made over an interface, and the
+  kernel's binding asks the same of every member a lambda reads through an interface parameter
+  (`Translation/Internal/InterfaceMembers.cs`), so a `PgSchema.Where` over an interface is held
+  on either route. A base class needs no check.
 - **A storage parameter's bounds are the server's,** checked in `init`, and each is held against
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and
@@ -1488,6 +1537,10 @@ what is still missing).
   published 5.6.0 wrote the statement into a `DO` block (measured 2026-11-28), in which
   PostgreSQL refuses it (25001): the replayed statement carries the stamp of a statement
   outside a transaction, and the dialect answers for it as for a declared index (#206).
+- **A 5.x index moved to EF Core's own `HasIndex` is rebuilt by the first migration** (#346,
+  `NativeIndexHandoverTests`): the reader drops it out of the snapshot and EF Core creates its
+  own under the same name with the same DDL, a default name included. Nothing pairs the two,
+  since EF Core's index is no declaration. The guide says so.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
@@ -1533,9 +1586,9 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   arrives as SQL and as a value.
 - **Each database's dialect writes a member of a JSON document** (#208, `JsonMemberParityTests`):
   SQL Server's `JSON_VALUE` with a path and a cast, SQLite's `->>` with a name or a path,
-  compared with `ToQueryString()`. One audit point: the path is a literal, and the contract's
-  only literal is the provider's string literal, `N'$.Rank'` on SQL Server where the query
-  writes `'$.Rank'`.
+  compared with `ToQueryString()`. The path is a literal of the non-Unicode string type,
+  `'$.Rank'` as the query writes it, through `ISchemaDialect.Literal(value, unicode: false)` (#343);
+  the contract's only literal was the Unicode one, `N'$.Rank'`.
 - **A rule is held when a test fails with the rule changed, and that was measured by hand, once.**
   Each line of the two contributors, dialects and declarations was changed in turn and the
   project run on the server: 102 changes, of which 94 fail a test and 8 are no rules (#119 says

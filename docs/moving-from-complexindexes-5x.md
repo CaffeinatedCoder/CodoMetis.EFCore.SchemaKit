@@ -57,10 +57,21 @@ options.UseNpgsql(connectionString, o => o.UseSchemaKit());
 ```
 
 That is the whole registration, at runtime and at design time. It goes wherever the context's
-options are built, an `IDesignTimeDbContextFactory` included. With
-`UseInternalServiceProvider`, add `AddEntityFrameworkSchemaKitNpgsql()` after
-`AddEntityFrameworkNpgsql()` to that provider's collection, in place of 5.x's
-`AddNpgsqlComplexIndexes()`.
+options are built, an `IDesignTimeDbContextFactory` included.
+
+With a service provider of your own, add `AddEntityFrameworkSchemaKitNpgsql()` after
+`AddEntityFrameworkNpgsql()` to its collection, in place of 5.x's `AddNpgsqlComplexIndexes()`, and
+call `UseInternalServiceProvider` **before** `UseNpgsql`:
+
+```csharp
+var provider = new ServiceCollection()
+    .AddEntityFrameworkNpgsql()
+    .AddEntityFrameworkSchemaKitNpgsql()
+    .BuildServiceProvider();
+
+options.UseInternalServiceProvider(provider)
+       .UseNpgsql(connectionString, o => o.UseSchemaKit());
+```
 
 What happens when a step is missed, as this preview has it:
 
@@ -70,6 +81,7 @@ What happens when a step is missed, as this preview has it:
 | `UseSchemaKit()`, with a 5.x snapshot that holds exclusion constraints and a model that declares none | Nothing refuses it: no SchemaKit service reads the snapshot, so the next `migrations add` does not see the constraints. Wire it before the first `migrations add` |
 | `UseSchemaKit()` written after `UseNpgsql(…)` instead of inside it | It compiles: that is the kernel's own `UseSchemaKit()`, without the PostgreSQL package's services. `DeclarePostgres` throws in `OnModelCreating`: "… declares a 'Pg.Exclusion' object (…), and this context's options do not register what renders it: UseSchemaKit() is there, the registration of CodoMetis.EFCore.SchemaKit.PostgreSQL is not." A model that declares nothing over a 5.x snapshot is refused at the first diff, with "call UseSchemaKit() on the options builder of UseNpgsql" |
 | A direct reference to `CodoMetis.EFCore.SchemaKit` at another version than the PostgreSQL package's | NuGet builds it with the warning NU1608. `UseSchemaKit()` throws: "CodoMetis.EFCore.SchemaKit.PostgreSQL … is loaded beside CodoMetis.EFCore.SchemaKit …" Reference the PostgreSQL package alone; it brings the kernel |
+| `UseInternalServiceProvider(…)` written after `UseNpgsql(…, o => o.UseSchemaKit())` | The context fails when it is constructed, with EF Core's own message: "A call was made to 'ReplaceService', but Entity Framework is not building its own internal service provider." `UseSchemaKit()` saw no provider of yours yet and replaced EF Core's migration services in the options. Call `UseInternalServiceProvider(…)` first, as [above](#the-wiring). `NpgsqlWiringTests` holds both orders ([#365](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/365)) |
 | `ReplaceService` of the differ or the SQL generator after `UseSchemaKit()` | The first model built is refused, and the message says to call `UseSchemaKit()` last |
 
 Each row but the second is a row of the consumer smoke test (`test/ConsumerSmokeTest/run.sh`), on
@@ -155,7 +167,8 @@ modelBuilder.Entity<Lease>(lease =>
 });
 
 // SP-GiST has no factory method yet (#25): the constraint is written as the value it is.
-modelBuilder.Entity<Slot>().DeclarePostgres(_ =>
+// A value written as it is carries no entity type, so it goes in by the unchecked route.
+modelBuilder.Entity<Slot>().DeclarePostgresUnchecked(
 [
     new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)),
 ]);
@@ -193,7 +206,7 @@ created again.
 | An element or a condition on a member of a value object, `x => x.Email.Value` | The same lambda when the converter is written as that member. With a converter a library generated, the property: `pg.Equal(x => x.Email)`. See [a member of a value object](#a-member-of-a-value-object) | No operations (`LegacyValueObjectHandoverTests`), with a snapshot written in the test in 5.x's form, not scaffolded by 5.x |
 | `WithColumn("Column", "-\|-")`, any other operator | `.WithUncheckedOperator(x => x.Column, "-|-")` after another element, `pg.WithUncheckedOperator(x => x.Column, "-|-")` as the first. The database checks the operator when the migration is applied | Not in the fixture |
 | `WithOverlaps(x => x.Period)`, or `x => x.Period` as the range, over a range of CodoMetis.ValueRanges | `.WithUncheckedOperator(x => x.Period, "&&")` after another element, `pg.WithUncheckedOperator(x => x.Period, "&&")` as the first: `pg.Overlaps` takes Npgsql's own ranges. See [the README](../README.md#ranges-of-codometisvalueranges) | No operations (`A_5x_snapshot_against_the_same_constraint_over_a_DateRange_is_no_operations`, `A_5x_snapshot_with_the_range_alone_or_first_against_the_starting_form_is_no_operations`), with snapshots written in the tests in 5.x's form, not scaffolded by 5.x |
-| `UseMethod("spgist")`, one element | `new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("…"), ExclusionOperator.Overlaps))`; a factory method comes with [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) | No operations |
+| `UseMethod("spgist")`, one element | `new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("…"), ExclusionOperator.Overlaps))`, passed to `DeclarePostgresUnchecked`; a factory method comes with [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) | No operations |
 | `UseMethod("gist")` | `pg.Exclusion(…)`, which is GiST | No operations |
 | `UseMethod("btree")`, `"hash"`, `"gin"`, `"brin"`, or SP-GiST with more than one element | Refused: the snapshot is not read. PostgreSQL cannot back an exclusion constraint with these, or it is a unique constraint. Remove it in the 5.x project first, apply that migration, and keep it by hand-written SQL afterwards | Refused |
 | Every element compared by `=` | Refused, in the snapshot and in the model: that is a unique constraint. Replace it with a unique index in the 5.x project first | Refused |
@@ -623,10 +636,34 @@ preview that reads it:
 ## Every other 5.x entry point
 
 Where each goes: **native**, the EF Core 11 or Npgsql 11 API named; **later**, a SchemaKit form in
-a later preview, with its issue; **dropped**, no replacement on purpose. Whether a native form gives
-the same DDL and the same default name as 5.x is not measured yet
-([#3](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/3)), so the first
-migration after such a move is not documented here.
+a later preview, with its issue; **dropped**, no replacement on purpose.
+
+### An index on EF Core's own `HasIndex`
+
+You can also move a 5.x index to EF Core's and Npgsql's own index API instead of SchemaKit. For
+an index that API can say, you get the same DDL and the same name as 5.x, a default name
+included:
+
+```csharp
+var account = modelBuilder.Entity<Account>();
+account.HasIndex(x => x.Email, "ux_account_email_active").IsUnique().HasFilter("\"Nick\" IS NOT NULL");
+account.HasIndex(x => new { x.Kind, x.Rank }).IsUnique();            // EF Core's default name, which is 5.x's
+account.HasIndex(x => x.Nick, "ux_account_nick").IsUnique().HasOperators("text_pattern_ops").AreNullsDistinct(false);
+account.HasIndex(x => x.Kind, "ix_account_kind_hash").HasMethod("hash");
+```
+
+The first migration after the move still drops each moved index and creates it again. SchemaKit
+reads the 5.x index out of your model snapshot and drops it, and EF Core creates its own, which it
+does not know is there already. The new index is the same as the old one. The table is locked
+against writes while it is built, so for a large table run that migration when you can afford the
+wait, or keep the index on SchemaKit. `NativeIndexHandoverTests` holds both: the operations in each
+direction, and that EF Core's statements are the ones 5.x's indexes have
+([#346](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/346)).
+
+An index on an expression, or on a member of a complex property or a JSON document, has no form
+in that API: keep it on SchemaKit. The temporal constraint and the temporal foreign key go to
+native forms below, and their snapshot is refused until #18, so their first migration cannot be
+measured yet.
 
 ### `EFCore.ComplexIndexes`
 

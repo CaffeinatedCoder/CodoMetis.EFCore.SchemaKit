@@ -655,3 +655,34 @@ public sealed class SchemaImpactTests
     private static List<string> Indexes(DbContext context)
         => [.. context.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sqlite_master WHERE type = 'index' AND tbl_name = 'Thing'")];
 }
+
+/// <summary>Which tables an object is on, one answer for every rule that asks (#341).</summary>
+[TestClass]
+public sealed class TablesOfTests
+{
+    private sealed record OnATable(TableRef Table, ValueList<Dependency> Dependencies) : ISchemaDescriptor
+    {
+        public SchemaScope Scope => new SchemaScope.Table(Table);
+
+        public QualifiedName Name => new(null, Table.Name);
+
+        public ISchemaDescriptor WithName(QualifiedName name) => this;
+    }
+
+    /// <summary>
+    /// An object scoped to a table that reads no column of it, a trigger that calls a function and
+    /// nothing else, is on that table: the planner read the dependencies alone for the refusals of
+    /// #105 and #145, and such an object escaped both.
+    /// </summary>
+    [TestMethod]
+    public void An_object_is_on_the_table_it_is_scoped_to_and_on_every_table_it_reads()
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+        var dialect = context.GetService<ISchemaDialect>();
+        var thing = new TableRef(null, dialect.Identifier("Thing"));
+        var other = new TableRef(null, dialect.Identifier("Other"));
+
+        CollectionAssert.AreEqual(new[] { thing }, BaseChanges.TablesOf(new OnATable(thing, [])).ToList(), "the scope alone");
+        CollectionAssert.AreEqual(new[] { thing, other }, BaseChanges.TablesOf(new OnATable(thing, [new Dependency.Column(thing, dialect.Identifier("Name")), new Dependency.WholeTable(other)])).ToList(), "the scope and what it reads, each once");
+    }
+}

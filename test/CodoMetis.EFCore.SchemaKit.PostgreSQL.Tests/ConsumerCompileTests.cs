@@ -44,7 +44,7 @@ public sealed class ConsumerCompileTests
         {
             private static readonly PgSchema<Grant> Pg = PgSchema.For<Grant>();
 
-            public static readonly PgExclusion NoOverlap = Pg.Exclusion(
+            public static readonly PgDeclaration<Grant, PgExclusion.Gist> NoOverlap = Pg.Exclusion(
                 Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period),
                 deferral: Deferral.InitiallyDeferred,
                 name: "ex_grant");
@@ -153,7 +153,7 @@ public sealed class ConsumerCompileTests
     private const string CallsDeclare = """
         public static class Contributor
         {
-            public static void Apply(ModelBuilder modelBuilder) => modelBuilder.Entity<Grant>().Metadata.Declare([Grants.NoOverlap]);
+            public static void Apply(ModelBuilder modelBuilder) => modelBuilder.Entity<Grant>().Metadata.Declare([Grants.NoOverlap.Declaration]);
         }
         """;
 
@@ -181,7 +181,10 @@ public sealed class ConsumerCompileTests
         }
         """;
 
-    internal static List<Diagnostic> Compile(params string[] sources)
+    internal static List<Diagnostic> Compile(params string[] sources) => Compile([], sources);
+
+    /// <summary>The same, with the warnings named made errors, as a consumer that builds with warnings as errors has them.</summary>
+    internal static List<Diagnostic> Compile(IReadOnlyCollection<string> warningsAsErrors, params string[] sources)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat(AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location.Length > 0).Select(a => a.Location))
@@ -198,7 +201,8 @@ public sealed class ConsumerCompileTests
                 $"Consumer_{Guid.NewGuid():N}",
                 sources.Select(source => CSharpSyntaxTree.ParseText(source)),
                 references,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable))
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
+                    .WithSpecificDiagnosticOptions(warningsAsErrors.ToDictionary(id => id, _ => ReportDiagnostic.Error)))
             .GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("SK", StringComparison.Ordinal))];
     }
