@@ -343,3 +343,32 @@ public sealed class PgJsonMemberTests
             Contexts.Diff<JsonModels.CustomersBare, JsonModels.AsInTheReadme>().Sql());
 }
 
+
+/// <summary>
+/// A string is one literal to the spelling, which writes a value that stands beside no column,
+/// and to the dialect, which writes one of DDL (#343): a package keeps the two alike by hand,
+/// and this holds the PostgreSQL package's over strings a literal has to escape.
+/// </summary>
+[TestClass]
+public sealed class LiteralOwnerTests
+{
+    [TestMethod]
+    [DataRow("plain")]
+    [DataRow("it's")]
+    [DataRow("''")]
+    [DataRow("back\\slash")]
+    [DataRow("{Path}")]
+    [DataRow("line\nbreak")]
+    [DataRow("ünïcödé")]
+    [DataRow("")]
+    public void A_string_is_one_literal_to_the_spelling_and_to_the_dialect(string value)
+    {
+        using var context = Contexts.Of<JsonModels.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+
+#pragma warning disable SK9001
+        Assert.AreEqual(dialect.Literal(value).ToString(), PgSchema.Spelling.Literal(value), "the spelling and the dialect");
+#pragma warning restore SK9001
+        Assert.AreEqual(dialect.Literal(value).ToString(), dialect.Literal(value, unicode: false).ToString(), "PostgreSQL has one string type");
+    }
+}
