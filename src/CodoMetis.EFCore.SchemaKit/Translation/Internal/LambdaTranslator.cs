@@ -563,6 +563,13 @@ internal static class LambdaTranslator
                 if (PathOf(operand, root) is { } operandPath && !root.Facts.KeepsOrder(operandPath))
                     throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, operandPath));
 
+        // And compared by == or !=, they are equal as what is stored: two converters that store
+        // one value two ways made a condition false of rows the lambda keeps (#335).
+        if (comparison.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
+            && PathOf(comparison.Left, root) is { } leftPath && PathOf(comparison.Right, root) is { } rightPath
+            && !root.Facts.StoredAlike(leftPath, rightPath))
+            throw new NotSupportedException(SchemaKitStrings.EqualityOfDifferentlyStored(comparison, leftPath, rightPath));
+
         var left  = WidenedOperand(comparison.Left, root);
         var right = WidenedOperand(comparison.Right, root);
 
