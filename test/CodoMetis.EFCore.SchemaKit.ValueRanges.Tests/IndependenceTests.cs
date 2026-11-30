@@ -43,7 +43,7 @@ public sealed class IndependenceTests
         foreach (var assembly in ValueRangesAssemblies)
         {
             var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
-            Assert.AreEqual("11.0.0-preview.1", version, assembly.GetName().Name);
+            Assert.AreEqual("11.0.0-preview.2", version, assembly.GetName().Name);
         }
     }
 

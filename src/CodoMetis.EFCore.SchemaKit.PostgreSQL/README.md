@@ -52,7 +52,7 @@ A column that [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.V
 maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, as the
 first element or after another, and a key of `pg.Gist`. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#ranges-of-codometisvalueranges)
-says what to know, a `TimeRange` column included.
+says what to know.
 
 `concurrently: true` on any of them builds the index with `CREATE INDEX CONCURRENTLY`, outside the
 migration's transaction. `migrations script --idempotent` fails for a migration with such an

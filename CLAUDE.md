@@ -32,7 +32,7 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
-| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.1`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `RangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
+| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
@@ -1474,7 +1474,7 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 ## The cross-tests with ValueRanges
 
 `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` (#4): a consumer of SchemaKit and of
-CodoMetis.ValueRanges `11.0.0-preview.1`, the same maintainer's range types, mapped to
+CodoMetis.ValueRanges `11.0.0-preview.2`, the same maintainer's range types, mapped to
 PostgreSQL's range and multirange columns. The mirror tests on the other side are
 CaffeinatedCoder/CodoMetis.ValueRanges#333.
 
@@ -1507,13 +1507,15 @@ CaffeinatedCoder/CodoMetis.ValueRanges#333.
   5.x snapshot over one is the fixture's form: `ComingFrom5xTests` diffs one against the model
   declared here, both ways. Its snapshot is written in the test, since no fixture was
   scaffolded by 5.x beside ValueRanges 10.x.
-- **The snapshot of a `TimeRange` column cannot be the target of a diff, and that is not
-  SchemaKit's.** Nothing maps `NpgsqlRange<TimeOnly>` to `timerange` in a context wired as
-  ValueRanges documents, and EF Core's own differ throws a `NullReferenceException`, also with
-  no SchemaKit in the context
-  (`The_snapshot_of_a_TimeRange_column_fails_as_the_target_of_a_diff_with_or_without_SchemaKit`).
-  `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()` is the way round it that was
-  measured. The test fails when nothing is thrown any more, and says what to move then.
+- **The snapshot of a `TimeRange` column is the target of a diff like any other's** (#260).
+  Up to ValueRanges `11.0.0-preview.1` nothing mapped `NpgsqlRange<TimeOnly>` to `timerange`,
+  and EF Core's own differ threw a `NullReferenceException`, also with no SchemaKit in the
+  context (CaffeinatedCoder/CodoMetis.ValueRanges#561). From `preview.2` the model and its
+  snapshot differ in nothing, both ways, with and without SchemaKit
+  (`The_snapshot_of_a_TimeRange_column_is_the_target_of_a_diff_with_or_without_SchemaKit`),
+  and `Shifts` is held beside the other columns. `MapRange<TimeOnly>("timerange")`, the way
+  round it that was measured then, still works beside the fixed `UseValueRanges()`, and its
+  test stays as the record for a project that kept the line.
 - **`timerange` is created by the model** (`HasPostgresRange`), as an `AlterDatabaseOperation`
   of EF Core's. SchemaKit's create comes after EF Core's operations, the type's among them
   (`One_migration_creates_the_range_type_the_table_and_the_constraint`). `LiveDatabase` there

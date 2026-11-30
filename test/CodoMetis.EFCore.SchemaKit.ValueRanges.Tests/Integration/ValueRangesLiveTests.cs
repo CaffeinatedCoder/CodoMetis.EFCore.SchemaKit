@@ -112,7 +112,7 @@ public sealed class ValueRangesLiveTests
         Assert.AreEqual(4, Count<Bookings.Declared, Booking>(database));
     }
 
-    // ── RangeSet<DateRange, DateOnly>: a datemultirange column ──
+    // ── DateRangeSet: a datemultirange column ──
 
     private const string ClosureConstraint =
         """public.closures | ex_closure_room_days | index ex_closure_room_days | EXCLUDE USING gist ("RoomId" WITH =, "Days" WITH &&)""";
@@ -122,13 +122,13 @@ public sealed class ValueRangesLiveTests
     {
         using var database = Migrated<Closures.Bare, Closures.Declared>(ClosureConstraint);
 
-        Save<Closures.Declared>(database, new Closure { RoomId = 1, Days = RangeSet<DateRange, DateOnly>.From(Days(1, 3), Days(8, 10)) });
+        Save<Closures.Declared>(database, new Closure { RoomId = 1, Days = DateRangeSet.From(Days(1, 3), Days(8, 10)) });
 
         // One of its ranges overlaps the second range of the row that is there.
-        AssertRefused<Closures.Declared>(database, new Closure { RoomId = 1, Days = RangeSet<DateRange, DateOnly>.From(Days(9, 12), Days(20, 21)) }, Closures.Constraint);
+        AssertRefused<Closures.Declared>(database, new Closure { RoomId = 1, Days = DateRangeSet.From(Days(9, 12), Days(20, 21)) }, Closures.Constraint);
 
-        Save<Closures.Declared>(database, new Closure { RoomId = 2, Days = RangeSet<DateRange, DateOnly>.From(Days(9, 12), Days(20, 21)) }); // another room
-        Save<Closures.Declared>(database, new Closure { RoomId = 1, Days = RangeSet<DateRange, DateOnly>.From(Days(4, 7), Days(11, 12)) });  // in the gap and behind: no day in common
+        Save<Closures.Declared>(database, new Closure { RoomId = 2, Days = DateRangeSet.From(Days(9, 12), Days(20, 21)) }); // another room
+        Save<Closures.Declared>(database, new Closure { RoomId = 1, Days = DateRangeSet.From(Days(4, 7), Days(11, 12)) });  // in the gap and behind: no day in common
 
         Assert.AreEqual(3, Count<Closures.Declared, Closure>(database));
     }
@@ -178,8 +178,9 @@ public sealed class ValueRangesLiveTests
     }
 
     /// <summary>
-    /// With <c>timerange</c> mapped to Npgsql's own range beside ValueRanges, which is what lets a
-    /// snapshot of the model be diffed both ways, the database is the same and holds the same.
+    /// With <c>timerange</c> mapped to Npgsql's own range beside ValueRanges, the way round a
+    /// defect of ValueRanges up to 11.0.0-preview.1 that a project may still have, the database
+    /// is the same and holds the same.
     /// </summary>
     [TestMethod]
     public void With_timerange_mapped_to_Npgsqls_range_too_the_constraint_is_the_same_and_holds()

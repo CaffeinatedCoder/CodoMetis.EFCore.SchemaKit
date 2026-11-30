@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using NodaTime;
 using NpgsqlTypes;
 
@@ -246,6 +247,7 @@ public sealed class ValueRangesMigrationTests
         AssertNoDifferenceFromItsSnapshot<Bookings.Declared>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Closures.Declared>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Stays.Declared>("CodoMetis:Pg.Exclusion:");
+        AssertNoDifferenceFromItsSnapshot<Shifts.Declared>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Bookings.DuringFirst>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Bookings.Indexed>("CodoMetis:Pg.Index:");
         AssertNoDifferenceFromItsSnapshot<Bookings.AsInTheReadme>("CodoMetis:Pg.Index:");
@@ -258,6 +260,7 @@ public sealed class ValueRangesMigrationTests
         AssertNoDifferenceFromItsSnapshot<Bookings.DuringAlone>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Closures.DaysAlone>("CodoMetis:Pg.Exclusion:");
         AssertNoDifferenceFromItsSnapshot<Stays.PeriodAlone>("CodoMetis:Pg.Exclusion:");
+        AssertNoDifferenceFromItsSnapshot<Shifts.HoursAlone>("CodoMetis:Pg.Exclusion:");
     }
 
     // ── Written as records before, with the factory now: the same declaration (#257) ──
@@ -342,57 +345,49 @@ public sealed class ValueRangesMigrationTests
         return Snapshots.Of(context).Code;
     }
 
-    // ── A TimeRange column: a defect that is not SchemaKit's, held here until it is gone ──
+    // ── A TimeRange column: the snapshot is a diff's target as every other column's (#260) ──
 
     /// <summary>
     /// The snapshot of a <c>TimeRange</c> column is <c>NpgsqlRange&lt;TimeOnly&gt;</c> with the
-    /// column type <c>timerange</c>, and in a context wired as ValueRanges documents nothing maps
-    /// that pair: ValueRanges maps <c>TimeRange</c>, and Npgsql knows no <c>timerange</c>. EF
-    /// Core's own differ then throws a <see cref="NullReferenceException" /> when the snapshot is
-    /// the diff's target, which is the Down of every later <c>migrations add</c> that has
-    /// operations. It does so without SchemaKit in the context, which is the first half of this
-    /// test; SchemaKit's differ hands the two models on and changes nothing about it.
+    /// column type <c>timerange</c>. Up to ValueRanges 11.0.0-preview.1 nothing mapped that pair
+    /// in a context wired as ValueRanges documents, and EF Core's own differ threw a
+    /// <see cref="NullReferenceException" /> when the snapshot was the diff's target, which is
+    /// the Down of every later <c>migrations add</c> that has operations
+    /// (CaffeinatedCoder/CodoMetis.ValueRanges#561). From preview.2 ValueRanges maps it: the
+    /// model and its snapshot differ in nothing, both ways, in a context without SchemaKit, whose
+    /// differ is EF Core's own, as in one with it. The models declared with SchemaKit are held
+    /// beside the other columns, in <see cref="A_model_and_its_compiled_snapshot_differ_in_nothing" />
+    /// and <see cref="A_range_alone_and_its_compiled_snapshot_differ_in_nothing" />.
     /// </summary>
-    /// <remarks>
-    /// Measured against ValueRanges 11.0.0-preview.1. When this test fails because nothing is
-    /// thrown, the defect is gone: move the two models of <see cref="Shifts" /> into
-    /// <see cref="A_model_and_its_compiled_snapshot_differ_in_nothing" /> and
-    /// <see cref="A_range_alone_and_its_compiled_snapshot_differ_in_nothing" />, and take this
-    /// test and the paragraph of the guide that names it out.
-    /// </remarks>
     [TestMethod]
-    public void The_snapshot_of_a_TimeRange_column_fails_as_the_target_of_a_diff_with_or_without_SchemaKit()
+    public void The_snapshot_of_a_TimeRange_column_is_the_target_of_a_diff_with_or_without_SchemaKit()
     {
-        using (var withoutSchemaKit = Contexts.Of<Shifts.BareWithoutSchemaKit>())
-        {
-            var differ = withoutSchemaKit.GetService<IMigrationsModelDiffer>();
-            var (stored, code) = Snapshot(withoutSchemaKit);
-
-            Assert.AreEqual("Microsoft.EntityFrameworkCore.Relational", differ.GetType().Assembly.GetName().Name);
-            Assert.AreEqual(0, differ.GetDifferences(stored, withoutSchemaKit.Relational()).Count, code);
-            Assert.ThrowsExactly<NullReferenceException>(() => differ.GetDifferences(withoutSchemaKit.Relational(), stored), code);
-        }
-
-        foreach (var context in new DbContext[] { Contexts.Of<Shifts.Declared>(), Contexts.Of<Shifts.HoursAlone>() })
+        foreach (var context in new DbContext[] { Contexts.Of<Shifts.BareWithoutSchemaKit>(), Contexts.Of<Shifts.Bare>() })
         {
             using var _ = context;
             var differ = context.GetService<IMigrationsModelDiffer>();
             var (stored, code) = Snapshot(context);
 
-            // The way a consumer meets a snapshot first, as the source of a diff, is as for every other column.
-            StringAssert.Contains(code, "CodoMetis:Pg.Exclusion:", code);
+            StringAssert.Contains(code, """b.Property<NpgsqlRange<TimeOnly>>("Hours")""", code);
             Assert.AreEqual(0, differ.GetDifferences(stored, context.Relational()).Count, code);
-            Assert.IsFalse(differ.HasDifferences(stored, context.Relational()), code);
+            Assert.AreEqual(0, differ.GetDifferences(context.Relational(), stored).Count, code);
+            Assert.IsFalse(differ.HasDifferences(context.Relational(), stored), code);
 
-            var thrown = Assert.ThrowsExactly<NullReferenceException>(() => differ.GetDifferences(context.Relational(), stored), code);
-            Assert.AreEqual("Microsoft.EntityFrameworkCore.Relational", thrown.TargetSite?.DeclaringType?.Assembly.GetName().Name, thrown.ToString());
+            // The diffs are of something: from nothing, the snapshot creates the table with its timerange column.
+            var created = differ.GetDifferences(null, stored).OfType<CreateTableOperation>().Single(table => table.Name == "shifts");
+            Assert.AreEqual("timerange", created.Columns.Single(column => column.Name == "Hours").ColumnType, code);
         }
+
+        using var withoutSchemaKit = Contexts.Of<Shifts.BareWithoutSchemaKit>();
+        Assert.AreEqual("Microsoft.EntityFrameworkCore.Relational", withoutSchemaKit.GetService<IMigrationsModelDiffer>().GetType().Assembly.GetName().Name);
     }
 
     /// <summary>
-    /// The way round it that was measured: <c>MapRange&lt;TimeOnly&gt;("timerange")</c> beside
-    /// <c>UseValueRanges()</c>. Npgsql then maps the snapshot's property, ValueRanges still maps
-    /// the model's, and the two differ in nothing, both ways.
+    /// The way round the defect up to ValueRanges 11.0.0-preview.1 was
+    /// <c>MapRange&lt;TimeOnly&gt;("timerange")</c> beside <c>UseValueRanges()</c>, and a project
+    /// that followed the README then has that line. It still works with the fixed ValueRanges:
+    /// the model and its snapshot differ in nothing, both ways, and the migration and the create
+    /// script are the ones of the context without the line. Kept as that record.
     /// </summary>
     [TestMethod]
     public void With_timerange_mapped_to_Npgsqls_range_too_the_model_and_its_snapshot_differ_in_nothing()

@@ -8,6 +8,10 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.4] — unreleased
 
+### Changed
+
+- A `TimeRange` column of `CodoMetis.ValueRanges` needs nothing beside `UseValueRanges()` from ValueRanges `11.0.0-preview.2` on, which the tests now run against: its model snapshot is diffed both ways with no operations, with or without SchemaKit. With `11.0.0-preview.1` it needed `MapRange<TimeOnly>("timerange")`, which a project may keep. The [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#ranges-of-codometisvalueranges) says no longer to add the line ([#260](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/260)).
+
 ### Fixed
 
 - A cast around an enum that can change its value is refused where the lambda is written, as a cast around a number is. `unchecked((byte)x.Status) == 1`, for an enum over `int`, was stored as the condition `"Status" = 1`, which is false for a status of 257 where the lambda is true: such a row was outside a partial unique index or an exclusion constraint that the lambda puts it in. That holds for an enum that is the member of a value object too, `(byte)x.Level.Value == 1`. A cast to the enum's own number or to a wider one, `(int)x.Status == 1` or `(long)x.Status == 1L`, is the comparison of the enum, as before. A model with a cast that is refused now compares the enum with a value of its own type, or writes the condition as SQL ([#287](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/287)).

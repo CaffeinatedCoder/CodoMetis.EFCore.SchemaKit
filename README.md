@@ -296,8 +296,8 @@ Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql
 order. Neither package references the other. SchemaKit reads the column's type, `daterange`
 here, and needs nothing else from ValueRanges.
 
-This is tested against ValueRanges `11.0.0-preview.1`, on PostgreSQL 16 and 18, for a
-`DateRange`, a `RangeSet<DateRange, DateOnly>`, a `TimeRange` and the `LocalDateRange` of its
+This is tested against ValueRanges `11.0.0-preview.2`, on PostgreSQL 16 and 18, for a
+`DateRange`, a `DateRangeSet`, a `TimeRange` and the `LocalDateRange` of its
 NodaTime package (`ValueRangesLiveTests`). For each of them the migration leaves the database
 `EnsureCreated()` builds, PostgreSQL rejects a row that overlaps (23P01), and it accepts one that
 is adjacent. PostgreSQL uses the GiST index for a query with `Overlaps`
@@ -324,15 +324,17 @@ Good to know:
 - **A range needs no `btree_gist`.** The migration installs the extension for the `=` element. A
   constraint over the range alone installs nothing
   (`A_constraint_over_the_range_alone_applies_on_a_database_without_any_extension`).
-- **A `TimeRange` column needs one more line with this preview of ValueRanges.** Your model
-  creates the type with `HasPostgresRange("timerange", "time")`, and the migration creates it
-  before the table and the constraint. The model snapshot, the file `migrations add` keeps beside
-  your migrations, holds the property as `NpgsqlRange<TimeOnly>`, and nothing maps that to
-  `timerange`. EF Core then throws (`NullReferenceException`) when the snapshot is the target of
-  a diff, which is how it computes the `Down` of a later migration. It does so without SchemaKit
-  as well (`The_snapshot_of_a_TimeRange_column_fails_as_the_target_of_a_diff_with_or_without_SchemaKit`).
-  Call `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()`: the model and its snapshot
-  then differ in nothing, both ways
+- **A `TimeRange` column needs nothing extra from ValueRanges `11.0.0-preview.2` on.** Your
+  model creates the type with `HasPostgresRange("timerange", "time")`, and the migration creates
+  it before the table and the constraint. The model snapshot holds the property as
+  `NpgsqlRange<TimeOnly>`, and the model and its snapshot differ in nothing, both ways
+  (`The_snapshot_of_a_TimeRange_column_is_the_target_of_a_diff_with_or_without_SchemaKit`).
+  With `11.0.0-preview.1`, EF Core threw (`NullReferenceException`) when computing the `Down` of
+  a later migration, with or without SchemaKit, and the way round it was
+  `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()`
+  ([CodoMetis.ValueRanges#561](https://github.com/CaffeinatedCoder/CodoMetis.ValueRanges/issues/561)).
+  If your project has that line, you can keep it or take it out: with it, the migration and the
+  database are the same
   (`With_timerange_mapped_to_Npgsqls_range_too_the_model_and_its_snapshot_differ_in_nothing`).
 - **Coming from 5.x,** a constraint over such a column moves with no operations. The
   [guide](docs/moving-from-complexindexes-5x.md#call-by-call) has the row.
