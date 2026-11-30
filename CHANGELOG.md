@@ -6,6 +6,12 @@ One section per version, newest first, in the form
 <!-- The date replaces "unreleased" in the commit that is tagged. release.yml refuses a tag whose
      heading is not `## [x.y.z] — yyyy-mm-dd`, so this heading stops a tag until then. -->
 
+## [11.0.0-preview.5] — unreleased
+
+### Fixed
+
+- An order comparison through a value converter is taken only where the converter keeps the order of what it stores. Any converter between two numbers counted as one that does, so with `HasConversion(v => -v, v => -v)` on `int Score` the condition `x => x.Score > 5` was stored as `"Score" > -5`: a row with a score of 8 holds -8 and was outside the partial index or the exclusion constraint the lambda puts it in, with nothing refused. Such a comparison now fails when the model is built, with the property named; compare the property with `==` or `!=`, which is written as the column stores the value, or write the order of what is stored as SQL, `Sql.Raw<bool>("{Score} < -5")`. A converter that is the property under a conversion that keeps every value, such as `HasConversion<long>()` on an `int`, an enum stored as its number, or an `sbyte` stored as a `smallint`, keeps the order as before, and its condition is stored as it was ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)).
+
 ## [11.0.0-preview.4] — 2026-11-30
 
 ### Changed

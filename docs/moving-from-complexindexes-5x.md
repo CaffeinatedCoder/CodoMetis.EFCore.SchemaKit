@@ -386,8 +386,12 @@ You can also compare [the member a converter stores](#a-member-of-a-value-object
 
 Refused when the model is finalized, since only the model knows:
 
-- `<`, `<=`, `>` or `>=` on a property a converter stores as text: text orders otherwise than the
-  property does. Compare it with `==` or `!=`;
+- `<`, `<=`, `>` or `>=` on a property with a value converter that may store values in another
+  order: one that stores text, and one written by hand that computes what it stores, such as
+  `HasConversion(v => -v, v => -v)`, where `x.Score > 5` would be `"Score" > -5`. Compare it with
+  `==` or `!=`, or write the order of what is stored as SQL, `Sql.Raw<bool>("{Score} < -5")`. A
+  converter that stores the property as a wider number, `HasConversion<long>()`, keeps the order
+  ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315));
 - a value the column's type cannot hold, such as a `DateTime` that is not UTC for a
   `timestamp with time zone`.
 

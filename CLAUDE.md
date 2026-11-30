@@ -19,8 +19,8 @@ with no operations, and a migration 5.x scaffolded with an index on an expressio
 as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
 three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
 the catalog, an expression and a condition through a shadow the server writes, and the live
-tests and the consumer smoke test ask it of every database they leave. `preview.3` is published and
-`preview.4` is what is being prepared** (what is left of
+tests and the consumer smoke test ask it of every database they leave. `preview.4` is published and
+`preview.5` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
 
@@ -716,9 +716,15 @@ what is still missing: `[SchemaFunction]`).
   `==` or `!=` on the property, SQL with the property's path for anything else; and the
   refusal of an order names the SQL. A message that is changed is run against that test, and
   a new message that names a form gets its cases there.
-- **An order comparison on what a converter stores as text is refused at finalization,** and so
-  is a value the mapping refuses, with the property named. A converter between numbers, or from
-  an enum to its number, keeps the order (Npgsql stores an `sbyte` that way).
+- **An order comparison through a converter is taken only where the converter's own expression
+  keeps the order,** and refused at finalization otherwise, as is a value the mapping refuses,
+  with the property named (`ModelFacts.StoresTheValue`, #315). The expression has to be
+  the property under conversions that keep every value: those `KeepsTheMember` takes, a
+  `float` to a `double`, and an enum to its own number or a wider one (EF Core's converter of
+  an enum, and Npgsql's of an `sbyte` to a `smallint`). Any two numbers was the rule, and
+  `HasConversion(v => -v, v => -v)` stored `x.Low > 5` as `{Low} > -5`
+  (`An_order_through_a_converter_not_known_to_keep_it_is_refused`). One to text does not keep
+  it either. A member that is its property's whole column is asked as the member.
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.
@@ -1554,7 +1560,7 @@ CaffeinatedCoder/CodoMetis.ValueRanges#333.
 test project that hold them, ported from 5.x (#35). The guards of 5.x whose subject does not exist
 here yet are listed in #152, each with what has to exist first.
 
-- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.4]`.
+- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.5]`.
   Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in the
   package's project file brackets it. It hooks `_GetProjectReferenceVersions`, a name of NuGet's
   that is no contract, so the test reads the packed `.nuspec` and not the project file.
