@@ -725,6 +725,12 @@ what is still missing: `[SchemaFunction]`).
   `HasConversion(v => -v, v => -v)` stored `x.Low > 5` as `{Low} > -5`
   (`An_order_through_a_converter_not_known_to_keep_it_is_refused`). One to text does not keep
   it either. A member that is its property's whole column is asked as the member.
+- **A finite `float` compared with a column that holds it without a converter is the spelling's
+  to write, not the mapping's** (#127): the mapping writes `0.1f` as `0.1`, a `numeric` that
+  PostgreSQL compares with a `real` as double precision, true of no row holding `0.1f`.
+  `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
+  as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
+  index refuses are (`FloatLiteralTests`).
 - **Two properties ordered by each other are asked the same,** each one that is a property
   path (#242): `x.A > x.B` over two ints stored as text compared `'10'` with `'2'`. An operand
   that is an expression over such a property is not asked.

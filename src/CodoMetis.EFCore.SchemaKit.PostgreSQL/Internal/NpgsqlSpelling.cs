@@ -75,6 +75,10 @@ internal sealed class NpgsqlSpelling : SqlSpelling
         string s => "'" + s.Replace("'", "''") + "'",
         bool b   => b ? "TRUE" : "FALSE",
         char c   => Literal(c.ToString()),
+        // A float as the double it is: 0.1f is 0.10000000149011612. Its shortest digits, 0.1, are
+        // read as numeric and compared with a real as double precision, which 0.1f is not (#127).
+        // A float that its shortest digits hold exactly, 5.5f, is written as before.
+        float f when float.IsFinite(f) => ((double)f).ToString("R", CultureInfo.InvariantCulture),
         // Invariant culture: a de-DE thread culture must never turn 1.5 into '1,5'.
         IFormattable number when LiteralTypes.Contains(value.GetType())
             => number.ToString(null, CultureInfo.InvariantCulture),
