@@ -41,6 +41,26 @@ public sealed class ReplaysOther : LegacyOperationRewriter
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'other'" }];
 }
 
+/// <summary>A rewriter of one of the two annotations 5.x stamped on a temporal foreign key, which says which of the two it was.</summary>
+public sealed class ReplaysTheDependentPeriod : LegacyOperationRewriter
+{
+    public const string Mark = "CustomTemporal:ForeignKeyDependentPeriod";
+
+    public override string Annotation => Mark;
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'dependent period'" }];
+}
+
+/// <summary>A rewriter of the other one.</summary>
+public sealed class ReplaysThePrincipalPeriod : LegacyOperationRewriter
+{
+    public const string Mark = "CustomTemporal:ForeignKeyPrincipalPeriod";
+
+    public override string Annotation => Mark;
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'principal period'" }];
+}
+
 /// <summary>What a rewriter must not answer, each in turn, by the value of the operation's annotation.</summary>
 public sealed class AnswersWrongly : LegacyOperationRewriter
 {
@@ -56,6 +76,7 @@ public sealed class AnswersWrongly : LegacyOperationRewriter
         "itself"     => [operation],
         "another"    => [Marked(new DropIndexOperation { Name = "IX" })],
         "stripped"   => [new SqlOperation { Sql = "SELECT 'extra'" }, Stripped(operation)],
+        "stripped and thrown" => throw new NotSupportedException($"Nothing for {Stripped(operation).GetType().Name}."),
         _            => throw new ArgumentOutOfRangeException(nameof(operation)),
     };
 
@@ -115,6 +136,13 @@ public sealed class LegacyOperationRewriterTests
     private static void TwoForOneAnnotation(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysMarked>().AddLegacyOperationRewriter<ReplaysMarkedToo>();
 
     private static void Wrong(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWrongly>();
+
+    private static void DependentPeriod(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysTheDependentPeriod>();
+
+    private static void PrincipalPeriod(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysThePrincipalPeriod>();
+
+    private static void BothPeriods(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<ReplaysThePrincipalPeriod>().AddLegacyOperationRewriter<ReplaysTheDependentPeriod>();
 
     private static void Outside(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysOutside>();
 
@@ -258,6 +286,120 @@ public sealed class LegacyOperationRewriterTests
         // An operation holds its annotations by name, and 'Earlier:Marked' is before 'Earlier:Other'.
         Assert.HasCount(2, first);
         CollectionAssert.AreEqual(first.Cast<SqlOperation>().Select(o => o.Sql).ToList(), second.Cast<SqlOperation>().Select(o => o.Sql).ToList());
+    }
+
+    /// <summary>What 5.0.1 scaffolded for a temporal foreign key: one operation, two annotations.</summary>
+    private static AddForeignKeyOperation TemporalForeignKey()
+    {
+        var foreignKey = new AddForeignKeyOperation
+        {
+            Table = "Price", Name = "FK_Price_Tariff", Columns = ["ProductId", "During"], PrincipalTable = "Tariff", PrincipalColumns = ["ProductId", "Valid"],
+        };
+        foreignKey.AddAnnotation(ReplaysTheDependentPeriod.Mark, "During");
+        foreignKey.AddAnnotation(ReplaysThePrincipalPeriod.Mark, "Valid");
+        return foreignKey;
+    }
+
+    /// <summary>
+    /// The issue's lines (#288). The operation is replaced, and with it goes a second annotation of
+    /// 5.x that nothing replays: the guard for such an annotation reads the list the rewriters
+    /// hand back and never met it. The object the annotation stood for was not written, and
+    /// nothing said so.
+    /// </summary>
+    [TestMethod]
+    [DataRow("CustomTemporal:WithoutOverlaps"), DataRow("CustomTemporal:ForeignKeyDependentPeriod"), DataRow("CustomTemporal:ForeignKeyPrincipalPeriod")]
+    [DataRow("CustomIndex:IndexParts"), DataRow("CustomIndex:AfterTableRebuild")]
+    public void A_second_annotation_of_5x_that_nothing_replays_is_refused_before_the_operation_is_replaced(string unreplayed)
+    {
+        var index = Index(unreplayed, true);
+
+        // The premise: by itself the annotation is refused, and with a second one, of a rewriter, it still has to be.
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => LegacyFormats.RequireRewritten([index])).Message, $"with the annotation '{unreplayed}'");
+        index.AddAnnotation(ReplaysMarked.Mark, null);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => new LegacyOperationRewriters([new ReplaysMarked()]).Rewrite([index], model: null));
+
+        StringAssert.Contains(refused.Message, $"The migration holds CreateIndexOperation 'IX_Thing_Name' on table 'Thing' with the annotation '{unreplayed}' of EFCore.ComplexIndexes 5.x.");
+        StringAssert.Contains(refused.Message, $"'{typeof(ReplaysMarked).FullName}' replays the operation for its annotation '{ReplaysMarked.Mark}'");
+    }
+
+    /// <summary>
+    /// The same through the generator, on the operation of 5.x that has two annotations: a
+    /// rewriter for one of them has not replayed the other, whichever of the two the operation
+    /// holds first.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, true), DataRow(Provider.SqlServer, true), DataRow(Provider.Sqlite, true)]
+    [DataRow(Provider.Npgsql, false), DataRow(Provider.SqlServer, false), DataRow(Provider.Sqlite, false)]
+    public void A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other(Provider provider, bool theFirst)
+    {
+        using var context = Context(provider, theFirst ? DependentPeriod : PrincipalPeriod);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, new SqlOperation { Sql = "SELECT 'before'" }, TemporalForeignKey()));
+
+        StringAssert.Contains(refused.Message,
+            $"AddForeignKeyOperation 'FK_Price_Tariff' on table 'Price' with the annotation '{(theFirst ? ReplaysThePrincipalPeriod.Mark : ReplaysTheDependentPeriod.Mark)}'");
+        StringAssert.Contains(refused.Message, "a temporal foreign key (PERIOD)");
+    }
+
+    /// <summary>
+    /// An annotation that has a rewriter is not refused beside another: the first the operation
+    /// holds answers for the operation, both annotations included, and the second's rewriter is
+    /// not asked. A package that replays both registers a rewriter for each.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Of_two_annotations_of_5x_that_each_have_a_rewriter_the_first_answers_and_the_second_is_not_asked(Provider provider)
+    {
+        using var context = Context(provider, BothPeriods);
+
+        CollectionAssert.AreEqual(new[] { "SELECT 'dependent period'" }, Sql(context, TemporalForeignKey()));
+    }
+
+    /// <summary>The same for two annotations that are not on 5.x's list, of which the kernel knows nothing.</summary>
+    [TestMethod]
+    public void The_second_annotations_rewriter_is_not_asked()
+    {
+        var both = Index(ReplaysOther.Mark);
+        both.AddAnnotation(ReplaysMarked.Mark, null);
+
+        var rewritten = new LegacyOperationRewriters([new ReplaysOther(), new ReplaysMarked()]).Rewrite([both], model: null);
+
+        CollectionAssert.AreEqual(
+            new[] { "SELECT 'first of IX_Thing_Name'", "SELECT 'second of IX_Thing_Name'" },
+            rewritten.Cast<SqlOperation>().Select(o => o.Sql).ToList());
+    }
+
+    /// <summary>An annotation of 5.x by itself, with its rewriter, is replayed as any other: nothing beside it, nothing to refuse.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_annotation_of_5x_alone_is_replayed_by_its_rewriter(Provider provider)
+    {
+        using var context = Context(provider, DependentPeriod);
+        var foreignKey = new AddForeignKeyOperation { Table = "Price", Name = "FK_Price_Tariff", Columns = ["ProductId"], PrincipalTable = "Tariff", PrincipalColumns = ["ProductId"] };
+        foreignKey.AddAnnotation(ReplaysTheDependentPeriod.Mark, "During");
+
+        CollectionAssert.AreEqual(new[] { "SELECT 'dependent period'" }, Sql(context, foreignKey));
+    }
+
+    /// <summary>
+    /// The refusal alone left the operation without its annotation: generated a second time in the
+    /// same process, as a migrator that is asked again does, it was the provider's to write, and
+    /// the refusal was not repeated (#288). The annotation is put back as it came, also where the
+    /// rewriter threw something of its own after taking it off.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "stripped"), DataRow(Provider.SqlServer, "stripped"), DataRow(Provider.Sqlite, "stripped")]
+    [DataRow(Provider.Npgsql, "stripped and thrown"), DataRow(Provider.SqlServer, "stripped and thrown"), DataRow(Provider.Sqlite, "stripped and thrown")]
+    public void An_operation_whose_annotation_a_rewriter_took_off_is_refused_the_second_time_too(Provider provider, string answer)
+    {
+        using var context = Context(provider, Wrong);
+        var index = Index(AnswersWrongly.Mark, answer);
+
+        var first = Assert.Throws<Exception>(() => Sql(context, index));
+        var second = Assert.Throws<Exception>(() => Sql(context, index));
+
+        Assert.AreEqual(answer, index[AnswersWrongly.Mark], "The operation holds its annotation, with the value it came with.");
+        Assert.AreEqual(first.Message, second.Message);
+        Assert.AreEqual(answer == "stripped" ? typeof(InvalidOperationException) : typeof(NotSupportedException), second.GetType());
     }
 
     /// <summary>

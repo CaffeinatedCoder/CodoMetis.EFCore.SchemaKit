@@ -511,6 +511,10 @@ internal static class SchemaKitStrings
            "nobody wrote. Apply the migration with EFCore.ComplexIndexes 5.x, or replace the operation in the migration " +
            $"with migrationBuilder.Sql(…) of the statement 5.x wrote for it. {issue}";
 
+    public static string UnreplayedBesideReplayed(Type rewriter, string replayed, string annotation)
+        => $"'{rewriter.FullName}' replays the operation for its annotation '{replayed}', and no rewriter replays " +
+           $"'{annotation}' beside it: replaced, the operation would take that annotation along unread.";
+
     public static string LegacyRewriterReturnedNothing(Type rewriter, string annotation)
         => $"'{rewriter.FullName}'.Rewrite returned null, an empty list, or a list that holds a null, for an operation with " +
            $"the annotation '{annotation}'. The operation stands for an object the migration builds: it is replaced by " +

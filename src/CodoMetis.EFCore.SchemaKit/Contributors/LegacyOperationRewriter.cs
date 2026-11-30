@@ -25,7 +25,10 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// </para>
 /// <para>
 /// It is asked for an operation that carries <see cref="Annotation" />, in the place the operation
-/// has in its migration, and for no other. It is created without the model and without the
+/// has in its migration, and for no other. Of two annotations with a rewriter on one operation,
+/// the first the operation holds decides, and its rewriter is handed the whole operation, the
+/// other annotation included; one of an earlier package that no rewriter replays is refused
+/// before it is asked. It is created without the model and without the
 /// dialect: the SQL is generated for a migration, not for the model of the day.
 /// </para>
 /// </remarks>
@@ -47,14 +50,31 @@ public abstract class LegacyOperationRewriter
     /// <summary>The answer, held to what the class says of it.</summary>
     internal IReadOnlyList<MigrationOperation> Replay(MigrationOperation operation)
     {
-        var replaced = Rewrite(operation);
+        var annotation = ((IAnnotatable)operation).FindAnnotation(Annotation)!;
+        var tookItOff = false;
+        IReadOnlyList<MigrationOperation> replaced;
+        try
+        {
+            replaced = Rewrite(operation);
+        }
+        finally
+        {
+            // Put back as it came, also when Rewrite throws: refused once, the operation would be
+            // the provider's to write the next time it is generated, without a word (#288).
+            if (((IAnnotatable)operation).FindAnnotation(Annotation) is null)
+            {
+                tookItOff = true;
+                operation.AddAnnotation(Annotation, annotation.Value);
+            }
+        }
+
         if (replaced is null || replaced.Count == 0 || replaced.Any(r => r is null))
             throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterReturnedNothing(GetType(), Annotation));
 
         // The operation is the migration's own, compiled once and generated from each time the
         // migration is applied or scripted. With the annotation taken off it, the next time it
         // is the provider's to write, as if nothing had been stamped on it.
-        if (((IAnnotatable)operation).FindAnnotation(Annotation) is null)
+        if (tookItOff)
             throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterChangedTheOperation(GetType(), Annotation));
 
         if (replaced.Any(r => ((IAnnotatable)r).FindAnnotation(Annotation) is not null))

@@ -112,8 +112,33 @@ public sealed class ProbedIndexContributor(SchemaContributorDependencies depende
     }
 }
 
+/// <summary>The routines of <see cref="NeedyModels" />, with a probe that finds every one: what a database that holds them would answer.</summary>
+public sealed class PresentRoutineContributor(SchemaContributorDependencies dependencies) : TestRoutineContributor(dependencies), ICatalogProbe
+{
+    public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<CatalogFinding>>([.. objects.Select(_ => new CatalogFinding.Present())]);
+}
+
+/// <summary>The types of <see cref="NeedyModels" />, likewise.</summary>
+public sealed class PresentTypeContributor(SchemaContributorDependencies dependencies) : TestTypeContributor(dependencies), ICatalogProbe
+{
+    public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<CatalogFinding>>([.. objects.Select(_ => new CatalogFinding.Present())]);
+}
+
 public static class VerifiedModels
 {
+    /// <summary>A routine of one name in the schema of each of two tables, and one in the default schema.</summary>
+    public sealed class OneNameInTwoSchemas : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Workshop>().ToTable("Workshop", "billing").Metadata.Declare([new TestRoutine([]) { Name = "saw" }]);
+            modelBuilder.Entity<Shed>().ToTable("Shed", "stock").Metadata.Declare([new TestRoutine([]) { Name = "saw" }]);
+            modelBuilder.Entity<Thing>().Metadata.Declare([new TestRoutine([]) { Name = "saw" }]);
+        }
+    }
+
     public sealed class Nothing : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>();
@@ -417,6 +442,82 @@ public sealed class SchemaVerifierTests
         var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
 
         StringAssert.Contains(error.Message, "needs the object 'bench' of Test.Routine, and the model declares no such object");
+    }
+
+    private static void PresentNeedy(IServiceCollection services)
+        => services.AddSchemaContributor<PresentRoutineContributor>().AddSchemaContributor<PresentTypeContributor>();
+
+    // The planner's refusals while it orders the creates of the consumer's own model (#289): a
+    // circle, and an object created before the tables that needs one created after them. Asked
+    // of a database whose probe finds every object, the report was clean for a model no
+    // migration can be made of.
+
+    [TestMethod]
+    public async Task A_model_whose_objects_need_each_other_in_a_circle_is_refused_as_the_planner_refuses_it()
+    {
+        var planner = PlannerRefuses<NeedyModels.ACircle>();
+        StringAssert.Contains(planner, "need each other in a circle");
+
+        Assert.AreEqual(planner, await VerifierRefuses<NeedyModels.ACircle>());
+    }
+
+    [TestMethod]
+    public async Task A_model_whose_type_needs_a_routine_is_refused_as_the_planner_refuses_it()
+    {
+        var planner = PlannerRefuses<NeedyModels.ATypeThatNeedsARoutine>();
+        StringAssert.Contains(planner,
+            "Test.Type type 'plank' on Workshop is created before the tables and needs Test.Routine routine 'saw' on Workshop, which is created after them");
+
+        Assert.AreEqual(planner, await VerifierRefuses<NeedyModels.ATypeThatNeedsARoutine>());
+    }
+
+    private static string PlannerRefuses<TModel>() where TModel : IPlanModel
+    {
+        using var context = SchemaOperationPlannerTests.Context<TModel>(Provider.Sqlite, PresentNeedy);
+        return Assert.ThrowsExactly<InvalidOperationException>(
+            () => context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().GetDifferences(null, SchemaOperationPlannerTests.Model(context))).Message;
+    }
+
+    private static async Task<string> VerifierRefuses<TModel>() where TModel : IPlanModel
+    {
+        using var database = new Database();
+        using var context = SchemaOperationPlannerTests.Context<TModel>(Provider.Sqlite, PresentNeedy, database.ConnectionString);
+        return (await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync())).Message;
+    }
+
+    /// <summary>The control: models of the same objects that the planner orders are verified, and clean.</summary>
+    [TestMethod]
+    public async Task A_model_whose_objects_need_others_in_an_order_is_verified()
+    {
+        using var database = new Database();
+        using var chain = SchemaOperationPlannerTests.Context<NeedyModels.AChainWrittenBackwards>(Provider.Sqlite, PresentNeedy, database.ConnectionString);
+        using var phases = SchemaOperationPlannerTests.Context<NeedyModels.ARoutineThatNeedsAType>(Provider.Sqlite, PresentNeedy, database.ConnectionString);
+
+        Assert.IsTrue((await chain.Database.VerifySchemaKitAsync()).IsClean);
+        Assert.IsTrue((await phases.Database.VerifySchemaKitAsync()).IsClean);
+    }
+
+    /// <summary>
+    /// A row names an object of a schema with its schema, as its descriptor's name has it: two
+    /// objects of one name in two schemas are two lines. A record (#289): it held before, since a
+    /// descriptor's name carries the schema for a kind the database names within a schema. The
+    /// contributors have no probe, so no database is reached.
+    /// </summary>
+    [TestMethod]
+    public async Task Two_objects_of_one_name_in_two_schemas_are_two_lines()
+    {
+        using var context = SchemaOperationPlannerTests.Context<VerifiedModels.OneNameInTwoSchemas>(
+            Provider.Npgsql,
+            services => services.AddSchemaContributor<TestRoutineContributor>(),
+            "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1");
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        CollectionAssert.AreEquivalent(
+            new[] { "Test.Routine 'billing.saw' of Workshop", "Test.Routine 'stock.saw' of Shed", "Test.Routine 'saw' of Thing" },
+            report.Objects.Select(o => o.ToString().Split(':')[0]).ToList());
+        CollectionAssert.AreEquivalent(new[] { "billing.saw", "stock.saw", "saw" }, report.Objects.Select(o => o.Name).ToList());
+        Assert.IsTrue(report.Objects.All(o => o.Table is null));
     }
 
     /// <summary>
