@@ -36,6 +36,20 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
 
     protected override int Measure(string name) => Encoding.UTF8.GetByteCount(name);
 
+    // An identifier is delimited by Npgsql's helper, which writes a lower-case name bare unless
+    // it is on a list of reserved words of its own. That list (11.0.0) lacks three the server
+    // reserves, collation, system_user and tablesample: CREATE INDEX collation ON … is a syntax
+    // error (issue 304). A word of PgReservedWords is delimited here, in the form the helper
+    // writes the other ninety-eight in; every other identifier is the helper's text. The name
+    // does not change with the quotes: a lower-case name delimited is the name it was, so a
+    // statement of the provider's own that names the same table or column names the same one.
+    // What the provider writes for such a name is not touched, and is refused by the server.
+    public override string Delimit(Identifier identifier)
+    {
+        ArgumentNullException.ThrowIfNull(identifier);
+        return PgReservedWords.Contains(identifier.Name) ? $"\"{identifier.Name}\"" : base.Delimit(identifier);
+    }
+
     // The kernel writes a name the database defines bare when it is lower case, and knows no
     // database's reserved words. A collation named default, which every database has, was
     // written COLLATE default, a syntax error; an operator class named desc was the key's order

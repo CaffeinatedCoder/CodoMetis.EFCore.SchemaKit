@@ -940,8 +940,21 @@ what is still missing).
   `The_words_the_dialect_delimits_are_the_ones_the_server_reserves` holds the list to the
   server both ways, and writes every keyword the server has where a collation, an operator
   class, an access method and an extension stand: none is a syntax error, and none is read as
-  anything but a class behind a key. A word is added with the server's word. An identifier, an
-  index's own name, still goes through Npgsql's helper, with the three words it lacks.
+  anything but a class behind a key. A word is added with the server's word.
+- **An identifier that is one of those words is delimited by the dialect too** (#304). An
+  identifier goes through Npgsql's helper, whose own list lacks the three, so an index named
+  `collation` was `CREATE INDEX collation ON …`, a syntax error. `Delimit(Identifier)` writes
+  a word of `PgReservedWords` in the form the helper writes the other ninety-eight in, and
+  every other identifier is the helper's text
+  (`An_identifier_that_is_a_reserved_word_is_delimited_also_where_Npgsqls_helper_does_not`,
+  which also records the helper's three and fails when Npgsql changes them). A lower-case
+  name delimited is the name it was, so nothing names another object than before. What the
+  provider's own generator writes for such a name is not SchemaKit's and is not changed: its
+  `CREATE TABLE` for a column named `collation` names it bare and is refused by the server
+  (`A_column_named_like_such_a_word_is_the_providers_to_create_and_an_index_on_it_is_created`,
+  a record). 5.x's replayed statement goes through the helper alone and stays 5.x's text.
+  `Every_keyword_of_the_server_is_a_name_as_the_dialect_writes_an_identifier` writes each
+  keyword the server has as an index's, a table's and a column's name.
 - **`PgExclusion`'s stored form is a file format:** owner `Pg.Exclusion`, kinds `gist` and
   `spgist`, an element's `column` or `sql` (exactly one, `sql` as segments) with its `op`,
   `where` as segments, `deferral`.

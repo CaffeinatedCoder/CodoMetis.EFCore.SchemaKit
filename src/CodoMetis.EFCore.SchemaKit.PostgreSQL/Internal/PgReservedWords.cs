@@ -5,7 +5,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <summary>
 /// The words PostgreSQL does not take for a name where a collation, an operator class, an access
 /// method or an extension is named: written bare, such a word is a syntax error, and
-/// <c>asc</c> and <c>desc</c> behind a key are its order (issue 284).
+/// <c>asc</c> and <c>desc</c> behind a key are its order (issue 284). They are the words it
+/// does not take bare for an index, a table, a column or a constraint either (issue 304).
 /// </summary>
 /// <remarks>
 /// <para>

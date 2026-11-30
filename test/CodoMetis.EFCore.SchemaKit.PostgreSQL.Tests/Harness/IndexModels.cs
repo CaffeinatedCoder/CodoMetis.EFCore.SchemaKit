@@ -168,6 +168,46 @@ public static class IndexModels
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [Active with { Name = "ux_renamed" }]);
     }
 
+    /// <summary>
+    /// An index and a constraint under two of the three names PostgreSQL reserves and Npgsql's
+    /// helper writes bare (#304), <c>collation</c> and <c>system_user</c>, beside an index
+    /// under a plain one.
+    /// </summary>
+    public sealed class NamedLikeReservedWords : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+        [
+            pg.BTree(x => x.RoleId, name: "collation"),
+            pg.BTree(x => x.GranteeId, name: "ix_grantee"),
+        ]).DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Period), name: "system_user")]);
+    }
+
+    /// <summary><see cref="NamedLikeReservedWords" /> renamed: away from each word, and the plain index to the third, <c>tablesample</c>.</summary>
+    public sealed class NamedLikeReservedWordsRenamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+        [
+            pg.BTree(x => x.RoleId, name: "ix_plain"),
+            pg.BTree(x => x.GranteeId, name: "tablesample"),
+        ]).DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Period), name: "ex_plain")]);
+    }
+
+    /// <summary>The grants with their note in a column named <c>collation</c>, which only a statement that delimits it can create.</summary>
+    public sealed class WithAColumnNamedLikeAReservedWord : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).Property(x => x.Note).HasColumnName("collation");
+    }
+
+    /// <summary><see cref="WithAColumnNamedLikeAReservedWord" /> with an index on that column.</summary>
+    public sealed class WithAnIndexOnAColumnNamedLikeAReservedWord : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            WithAColumnNamedLikeAReservedWord.Build(modelBuilder);
+            Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Note!, name: "ix_note")]);
+        }
+    }
+
     /// <summary><see cref="WithActive" /> on a table in a schema of its own.</summary>
     public sealed class ActiveInASchema : ITestModel
     {
