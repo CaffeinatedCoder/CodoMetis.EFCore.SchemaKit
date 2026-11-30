@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The analyzer of #31, packed into the kernel's package at analyzers/dotnet/cs and shipped as
+        no package of its own: whoever can write a declaration has it. It lives outside src/, where
+        every project is a package (PackagingConventionTests). netstandard2.0 because Visual Studio
+        runs analyzers on .NET Framework; Roslyn 4.14.0 is the floor (SDK 9.0.300, Visual Studio
+        17.14). An older compiler skips the analyzer, and the translator's own refusal still holds.
+    -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <IsPackable>false</IsPackable>
+        <IncludeSymbols>false</IncludeSymbols>
+        <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+        <RootNamespace>CodoMetis.EFCore.SchemaKit.Analyzers</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+    </ItemGroup>
+
+    <!-- The translator's tables, as text the kernel's tests write from the runtime tables. -->
+    <ItemGroup>
+        <EmbeddedResource Include="Tables/*.txt" LogicalName="%(Filename)%(Extension)" />
+        <AdditionalFiles Include="AnalyzerReleases.Shipped.md;AnalyzerReleases.Unshipped.md" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="CodoMetis.EFCore.SchemaKit.Tests" />
+    </ItemGroup>
+
+</Project>

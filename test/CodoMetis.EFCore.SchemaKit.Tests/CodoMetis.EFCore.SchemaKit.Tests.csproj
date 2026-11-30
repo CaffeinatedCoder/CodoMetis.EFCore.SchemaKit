@@ -16,6 +16,8 @@
         <!-- For the translator's tests and the parity sweep: the kernel holds no spelling, and they
              translate with the PostgreSQL package's, read through its public member. -->
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
+        <!-- The analyzer (#31), held to the translator over the sweep's rows: run here as a library. -->
+        <ProjectReference Include="../../analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/CodoMetis.EFCore.SchemaKit.Analyzers.csproj" />
     </ItemGroup>
 
     <ItemGroup>
