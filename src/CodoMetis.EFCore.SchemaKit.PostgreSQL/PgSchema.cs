@@ -26,7 +26,7 @@ public readonly struct PgSchema<TEntity>
     /// </summary>
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
-    public PgKey<TEntity, TValue> Key<TValue>(Expression<Func<TEntity, TValue>> key)
+    public PgKey<TEntity, TValue> Key<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
         => new(KeyTarget.Of(key, PgSchema.Spelling));
 
     /// <summary>A B-tree index on one key.</summary>
@@ -42,9 +42,9 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.BTree> BTree<TValue>(
-        Expression<Func<TEntity, TValue>> key,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool? deduplicateItems = null,
         bool concurrently = false,
@@ -64,8 +64,8 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.BTree> BTree(
         ValueList<IBTreeKey<TEntity>> keys,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool? deduplicateItems = null,
         bool concurrently = false,
@@ -99,9 +99,9 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.BTree> Unique<TValue>(
-        Expression<Func<TEntity, TValue>> key,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         bool nullsDistinct = true,
         int? fillFactor = null,
         bool concurrently = false,
@@ -124,8 +124,8 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.BTree> Unique(
         ValueList<IBTreeKey<TEntity>> keys,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         bool nullsDistinct = true,
         int? fillFactor = null,
         bool concurrently = false,
@@ -143,8 +143,8 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.Hash> Hash<TValue>(
-        Expression<Func<TEntity, TValue>> key,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
@@ -161,7 +161,7 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.Hash> Hash(
         IHashKey<TEntity> key,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
@@ -180,9 +180,9 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.Gist> Gist<TValue>(
-        Expression<Func<TEntity, TValue>> key,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         GistBuffering? buffering = null,
         bool concurrently = false,
@@ -208,8 +208,8 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.Gist> Gist(
         ValueList<IGistKey<TEntity>> keys,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         GistBuffering? buffering = null,
         bool concurrently = false,
@@ -236,9 +236,9 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.SpGist> SpGist<TValue>(
-        Expression<Func<TEntity, TValue>> key,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
@@ -256,8 +256,8 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.SpGist> SpGist(
         ISpGistKey<TEntity> key,
-        Expression<Func<TEntity, bool>>? where = null,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
@@ -276,9 +276,9 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.Gin> Gin<TValue>(
-        Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         GinOpClass? ops = null,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         bool? fastUpdate = null,
         int? pendingListLimit = null,
         bool concurrently = false,
@@ -297,7 +297,7 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.Gin> Gin(
         ValueList<IGinKey<TEntity>> keys,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         bool? fastUpdate = null,
         int? pendingListLimit = null,
         bool concurrently = false,
@@ -316,8 +316,8 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The type of the key's values.</typeparam>
     public PgDeclaration<TEntity, PgIndex.Brin> Brin<TValue>(
-        Expression<Func<TEntity, TValue>> key,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         int? pagesPerRange = null,
         bool? autosummarize = null,
         bool concurrently = false,
@@ -336,7 +336,7 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     public PgDeclaration<TEntity, PgIndex.Brin> Brin(
         ValueList<IBrinKey<TEntity>> keys,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         int? pagesPerRange = null,
         bool? autosummarize = null,
         bool concurrently = false,
@@ -350,17 +350,17 @@ public readonly struct PgSchema<TEntity>
     /// </summary>
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <typeparam name="TValue">The operand's type.</typeparam>
-    public ExclusionDraft<TEntity> Equal<TValue>(Expression<Func<TEntity, TValue>> key)
+    public ExclusionDraft<TEntity> Equal<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
         => new([Exclusions.Element(key, ExclusionOperator.Equal)]);
 
     /// <summary>Starts the elements of an exclusion constraint with a range compared by <c>&amp;&amp;</c>.</summary>
     /// <param name="range">A range property.</param>
     /// <typeparam name="T">The range's element type.</typeparam>
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>>> range)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>>> range)
         => new([Exclusions.Element(range, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}}})" />
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>?>> range)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>?>> range)
         => new([Exclusions.Element(range, ExclusionOperator.Overlaps)]);
 
     /// <summary>Starts the elements of an exclusion constraint with a multirange compared by <c>&amp;&amp;</c>.</summary>
@@ -371,11 +371,11 @@ public readonly struct PgSchema<TEntity>
     /// </remarks>
     /// <param name="multirange">A multirange property.</param>
     /// <typeparam name="T">The ranges' element type.</typeparam>
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>[]>> multirange)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>[]>> multirange)
         => new([Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}[]}})" />
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, List<NpgsqlRange<T>>>> multirange)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, List<NpgsqlRange<T>>>> multirange)
         => new([Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <summary>
@@ -392,7 +392,7 @@ public readonly struct PgSchema<TEntity>
     /// The operator is <c>=</c>. Elements that are all compared by <c>=</c> are no exclusion
     /// constraint's, however they were started.
     /// </exception>
-    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>(Expression<Func<TEntity, TValue>> key, string @operator)
+    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key, string @operator)
         => new([Exclusions.Unchecked(key, @operator)]);
 
     /// <summary>
@@ -412,7 +412,7 @@ public readonly struct PgSchema<TEntity>
     /// <param name="name">The constraint's name; <c>EX_{table}_{elements}</c> when null.</param>
     public PgDeclaration<TEntity, PgExclusion.Gist> Exclusion(
         ExclusionElements<TEntity> elements,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
         Deferral? deferral = null,
         string? name = null)
     {
@@ -448,7 +448,7 @@ public static class PgSchema
     /// <param name="condition">The condition.</param>
     /// <typeparam name="TEntity">The entity type, or an interface of it.</typeparam>
     /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for.</exception>
-    public static Predicate Where<TEntity>(Expression<Func<TEntity, bool>> condition)
+    public static Predicate Where<TEntity>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
         => Predicate.Of(condition, Spelling);
 
     /// <summary>
@@ -474,17 +474,17 @@ public sealed class ExclusionDraft<TEntity>
     public ValueList<ExclusionElement> Elements { get; }
 
     /// <inheritdoc cref="PgSchema{TEntity}.Equal" />
-    public ExclusionDraft<TEntity> Equal<TValue>(Expression<Func<TEntity, TValue>> key)
+    public ExclusionDraft<TEntity> Equal<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
         => new([.. Elements, Exclusions.Element(key, ExclusionOperator.Equal)]);
 
     /// <summary>Adds a range compared by <c>&amp;&amp;</c>, which makes these a constraint's elements.</summary>
     /// <param name="range">A range property.</param>
     /// <typeparam name="T">The range's element type.</typeparam>
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>>> range)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>>> range)
         => new([.. Elements, Exclusions.Element(range, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}}})" />
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>?>> range)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>?>> range)
         => new([.. Elements, Exclusions.Element(range, ExclusionOperator.Overlaps)]);
 
     /// <summary>Adds a multirange compared by <c>&amp;&amp;</c>, which makes these a constraint's elements.</summary>
@@ -495,11 +495,11 @@ public sealed class ExclusionDraft<TEntity>
     /// </remarks>
     /// <param name="multirange">A multirange property.</param>
     /// <typeparam name="T">The ranges' element type.</typeparam>
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>[]>> multirange)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>[]>> multirange)
         => new([.. Elements, Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}[]}})" />
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, List<NpgsqlRange<T>>>> multirange)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, List<NpgsqlRange<T>>>> multirange)
         => new([.. Elements, Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <summary>
@@ -509,7 +509,7 @@ public sealed class ExclusionDraft<TEntity>
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <param name="operator">The operator's characters, such as <c>-|-</c>. Not <c>=</c>: that is <see cref="Equal" />.</param>
     /// <typeparam name="TValue">The operand's type.</typeparam>
-    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>(Expression<Func<TEntity, TValue>> key, string @operator)
+    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key, string @operator)
         => new([.. Elements, Exclusions.Unchecked(key, @operator)]);
 }
 
@@ -529,17 +529,17 @@ public sealed class ExclusionElements<TEntity>
     /// <summary>Adds an element compared by <c>=</c>.</summary>
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <typeparam name="TValue">The operand's type.</typeparam>
-    public ExclusionElements<TEntity> Equal<TValue>(Expression<Func<TEntity, TValue>> key)
+    public ExclusionElements<TEntity> Equal<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
         => new([.. Elements, Exclusions.Element(key, ExclusionOperator.Equal)]);
 
     /// <summary>Adds a range compared by <c>&amp;&amp;</c>.</summary>
     /// <param name="range">A range property.</param>
     /// <typeparam name="T">The range's element type.</typeparam>
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>>> range)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>>> range)
         => new([.. Elements, Exclusions.Element(range, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}}})" />
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>?>> range)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>?>> range)
         => new([.. Elements, Exclusions.Element(range, ExclusionOperator.Overlaps)]);
 
     /// <summary>Adds a multirange compared by <c>&amp;&amp;</c>.</summary>
@@ -550,15 +550,15 @@ public sealed class ExclusionElements<TEntity>
     /// </remarks>
     /// <param name="multirange">A multirange property.</param>
     /// <typeparam name="T">The ranges' element type.</typeparam>
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, NpgsqlRange<T>[]>> multirange)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>[]>> multirange)
         => new([.. Elements, Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="Overlaps{T}(Expression{Func{TEntity, NpgsqlRange{T}[]}})" />
-    public ExclusionElements<TEntity> Overlaps<T>(Expression<Func<TEntity, List<NpgsqlRange<T>>>> multirange)
+    public ExclusionElements<TEntity> Overlaps<T>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, List<NpgsqlRange<T>>>> multirange)
         => new([.. Elements, Exclusions.Element(multirange, ExclusionOperator.Overlaps)]);
 
     /// <inheritdoc cref="ExclusionDraft{TEntity}.WithUncheckedOperator" />
-    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>(Expression<Func<TEntity, TValue>> key, string @operator)
+    public ExclusionElements<TEntity> WithUncheckedOperator<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key, string @operator)
         => new([.. Elements, Exclusions.Unchecked(key, @operator)]);
 }
 

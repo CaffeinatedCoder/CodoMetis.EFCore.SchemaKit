@@ -58,7 +58,7 @@ public sealed record PgDeclaration<TEntity, TDeclaration>(TDeclaration Declarati
     /// </summary>
     /// <param name="where">The condition to add, over the entity type the declaration was made for.</param>
     /// <exception cref="NotSupportedException">The declaration is of a kind that has no condition.</exception>
-    public PgDeclaration<TEntity, TDeclaration> AndWhere(Expression<Func<TEntity, bool>> where)
+    public PgDeclaration<TEntity, TDeclaration> AndWhere([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> where)
     {
         ArgumentNullException.ThrowIfNull(where);
         return AndWhere(PgSchema.Where(where));

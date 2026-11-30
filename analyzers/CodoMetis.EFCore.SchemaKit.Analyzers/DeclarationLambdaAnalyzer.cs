@@ -43,26 +43,32 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         if (argument.Parameter is not { } parameter || !IsMarked(parameter))
             return;
 
-        if (Lambda(argument.Value) is not { } lambda || lambda.Symbol.Parameters.Length != 1)
-            return;
+        foreach (var lambda in Lambdas(argument.Value))
+        {
+            if (lambda.Symbol.Parameters.Length != 1)
+                continue;
 
-        var body = lambda.Body.Operations.OfType<IReturnOperation>().FirstOrDefault()?.ReturnedValue;
-        if (body is null)
-            return;
+            var body = lambda.Body.Operations.OfType<IReturnOperation>().FirstOrDefault()?.ReturnedValue;
+            if (body is null)
+                continue;
 
-        new Check(lambda.Symbol.Parameters[0], context.Compilation, context.ReportDiagnostic).Visit(body);
+            new Check(lambda.Symbol.Parameters[0], context.Compilation, context.ReportDiagnostic).Visit(body);
+        }
     }
 
     private static bool IsMarked(IParameterSymbol parameter)
         => parameter.GetAttributes().Any(a => a.AttributeClass is { Name: MarkerName } marker
                                               && marker.ContainingNamespace.ToDisplayString().StartsWith(Namespace, System.StringComparison.Ordinal));
 
-    private static IAnonymousFunctionOperation? Lambda(IOperation value) => value switch
+    // A lambda, or each lambda of a list written in place: `include: [x => x.A, x => x.B]`.
+    private static IEnumerable<IAnonymousFunctionOperation> Lambdas(IOperation value) => value switch
     {
-        IAnonymousFunctionOperation lambda                 => lambda,
-        IConversionOperation conversion                    => Lambda(conversion.Operand),
-        IDelegateCreationOperation { Target: var target }  => Lambda(target),
-        _                                                  => null,
+        IAnonymousFunctionOperation lambda                       => [lambda],
+        IConversionOperation conversion                          => Lambdas(conversion.Operand),
+        IDelegateCreationOperation { Target: var target }        => Lambdas(target),
+        ICollectionExpressionOperation collection                => collection.Elements.SelectMany(Lambdas),
+        IArrayCreationOperation { Initializer: { } initializer } => initializer.ElementValues.SelectMany(Lambdas),
+        _                                                        => [],
     };
 
     /// <summary>The translator's check of the conversions in a lambda, over the operations the compiler made of it.</summary>
