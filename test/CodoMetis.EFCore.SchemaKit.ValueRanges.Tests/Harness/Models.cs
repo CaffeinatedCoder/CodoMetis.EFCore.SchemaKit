@@ -33,7 +33,7 @@ public sealed class Closure
 {
     public int Id { get; set; }
     public int RoomId { get; set; }
-    public RangeSet<DateRange, DateOnly> Days { get; set; } = RangeSet<DateRange, DateOnly>.Empty;
+    public DateRangeSet Days { get; set; } = DateRangeSet.Empty;
 }
 
 public sealed class NpgsqlClosure
@@ -219,7 +219,7 @@ public static class Bookings
     }
 }
 
-/// <summary>A <see cref="RangeSet{TRange, T}" />, a multirange column: no two closures of a room overlap.</summary>
+/// <summary>A <see cref="DateRangeSet" />, a multirange column: no two closures of a room overlap.</summary>
 public static class Closures
 {
     public const string Constraint = "ex_closure_room_days";

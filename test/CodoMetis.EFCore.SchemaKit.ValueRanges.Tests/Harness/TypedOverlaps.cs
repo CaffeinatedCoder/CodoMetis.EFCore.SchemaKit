@@ -24,7 +24,7 @@ public static class TypedOverlaps
         where TEntity : class
         => pg.WithUncheckedOperator(range, "&&");
 
-    public static ExclusionElements<TEntity> Overlaps<TEntity>(this PgSchema<TEntity> pg, Expression<Func<TEntity, RangeSet<DateRange, DateOnly>>> multirange)
+    public static ExclusionElements<TEntity> Overlaps<TEntity>(this PgSchema<TEntity> pg, Expression<Func<TEntity, DateRangeSet>> multirange)
         where TEntity : class
         => pg.WithUncheckedOperator(multirange, "&&");
 
@@ -36,7 +36,7 @@ public static class TypedOverlaps
         where TEntity : class
         => elements.WithUncheckedOperator(range, "&&");
 
-    public static ExclusionElements<TEntity> Overlaps<TEntity>(this ExclusionDraft<TEntity> draft, Expression<Func<TEntity, RangeSet<DateRange, DateOnly>>> multirange)
+    public static ExclusionElements<TEntity> Overlaps<TEntity>(this ExclusionDraft<TEntity> draft, Expression<Func<TEntity, DateRangeSet>> multirange)
         where TEntity : class
         => draft.WithUncheckedOperator(multirange, "&&");
 }

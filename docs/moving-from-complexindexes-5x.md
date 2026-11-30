@@ -676,10 +676,11 @@ Measured in the review of 2026-11-14 and checked again since.
   `ToTable("role_grants", "public")`, and the move is written
   (`Moving_the_table_back_with_the_default_schema_named`). This is also the Down of every move
   into a schema. It is Npgsql's to fix; #105 tracks the report upstream.
-- **A `TimeRange` column of CodoMetis.ValueRanges needs `MapRange<TimeOnly>("timerange")`
-  beside `UseValueRanges()`.** Without it, EF Core throws (`NullReferenceException`) when the
-  model snapshot is the target of a diff, with or without SchemaKit. The
-  [README](../README.md#ranges-of-codometisvalueranges) says why, and names the tests.
+- **A `TimeRange` column of CodoMetis.ValueRanges `11.0.0-preview.1` needs
+  `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()`.** Without it, EF Core throws
+  (`NullReferenceException`) when the model snapshot is the target of a diff, with or without
+  SchemaKit. From ValueRanges `11.0.0-preview.2` on, the line is not needed. The
+  [README](../README.md#ranges-of-codometisvalueranges) says more, and names the tests.
 - **On `11.0.0-preview.1`, Npgsql's rc.3 is restored.** That preview was built against
   `Npgsql.EntityFrameworkCore.PostgreSQL` `11.0.0-rc.3`, which depends on EF Core
   `11.0.0-rc.3.26522.148` exactly. Reference `Npgsql.EntityFrameworkCore.PostgreSQL` 11.0.0 in the
