@@ -247,7 +247,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // A schema left unsaid is the model's default one, and failing that the database's, as
         // the claims compare it (#100).
-        var fallback = target?.Model.GetDefaultSchema() ?? Dialect.DefaultSchema?.Name;
+        var fallback = NameClaims.DefaultSchemaOf(target, Dialect)?.Name;
         foreach (var create in creates)
         {
             var schema = create.Descriptor.Scope switch
@@ -330,7 +330,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             }
 
             held ??= Held(sources, dropped, target);
-            if (gives.Concat(takes).Any(claim => held.Any(other => NameClaims.Collide(claim, other, Dialect))))
+            if (gives.Concat(takes).Any(claim => held.Any(other => NameClaims.Collide(claim, other, NameClaims.DefaultSchemaOf(target, Dialect)))))
             {
                 if (was.Contributor.Placement.IsBeforeTables)
                     throw new InvalidOperationException(SchemaKitStrings.RenameBeforeTablesCollides(was.Contributor.GetType(), was.Descriptor.Name, becomes.Descriptor.Name));
