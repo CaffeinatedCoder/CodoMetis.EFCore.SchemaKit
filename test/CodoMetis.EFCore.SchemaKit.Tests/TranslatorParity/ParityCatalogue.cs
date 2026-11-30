@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
+using ConversionRules = CodoMetis.EFCore.SchemaKit.Translation.Internal.Conversions;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
@@ -168,10 +169,10 @@ internal static class ParityCatalogue
                                     .Concat(LambdaTranslator.ComparisonOperators.Keys.Select(o => $"operator:{o}"))
                                     .Concat(LambdaTranslator.LogicalOperators.Select(o => $"operator:{o}"))
                                     .Concat(Shipped.Spelling.LiteralTypes.Select(t => $"literal:{t.Name}"))
-                                    .Concat(LambdaTranslator.SilentConversions.Select(c => ConversionKey(c.From, c.To)));
+                                    .Concat(ConversionRules.SilentConversions.Select(c => ConversionKey(c.From, c.To)));
 
     /// <summary>
-    /// The conversions of <see cref="LambdaTranslator.SilentConversions" /> in a row's tree, of what
+    /// The conversions of <see cref="Conversions.SilentConversions" /> in a row's tree, of what
     /// it reads from the entity. Read from the tree the compiler built, not from the row's text:
     /// which conversion a comparison carries is the compiler's rule, and most rows that have one
     /// were not written for it (<c>x.Short == (short)5</c> compares two ints).
@@ -202,7 +203,7 @@ internal static class ParityCatalogue
             base.VisitUnary(node);
 
             var (from, to) = (Underlying(node.Operand.Type), Underlying(node.Type));
-            if (node.NodeType == ExpressionType.Convert && _parameter && LambdaTranslator.SilentConversions.Contains((from, to)))
+            if (node.NodeType == ExpressionType.Convert && _parameter && ConversionRules.SilentConversions.Contains((from, to)))
                 Found.Add(ConversionKey(from, to));
 
             _parameter |= outer;
@@ -361,7 +362,7 @@ internal static class ParityCatalogue
     // LambdaTranslatorTests holds both.
     private static IEnumerable<ParityCase> Conversions(IReadOnlyList<Operand> operands)
     {
-        foreach (var (from, to) in LambdaTranslator.SilentConversions.Where(c => c.From != typeof(char)))
+        foreach (var (from, to) in ConversionRules.SilentConversions.Where(c => c.From != typeof(char)))
         foreach (var source in operands.Where(o => Underlying(o.Type) == from && o.Shape is "column" or "nullable"))
         foreach (var op in LambdaTranslator.ComparisonOperators.Keys)
         {

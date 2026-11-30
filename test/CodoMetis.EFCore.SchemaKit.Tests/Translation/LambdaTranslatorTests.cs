@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
+using ConversionRules = CodoMetis.EFCore.SchemaKit.Translation.Internal.Conversions;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Translation;
@@ -891,33 +892,33 @@ public sealed class LambdaTranslatorTests
     [TestMethod]
     public void An_enum_holds_the_numbers_of_its_underlying_type_and_no_other()
     {
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocStatus), (long)int.MinValue));
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocStatus), (long)int.MaxValue));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocStatus), int.MinValue - 1L));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocStatus), int.MaxValue + 1L));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocStatus), (ulong)int.MaxValue + 1));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocStatus), (long)int.MinValue));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocStatus), (long)int.MaxValue));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocStatus), int.MinValue - 1L));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocStatus), int.MaxValue + 1L));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocStatus), (ulong)int.MaxValue + 1));
 
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), 0));
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), 255));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSize), -1));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSize), 256));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocSize), 0));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocSize), 255));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocSize), -1));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocSize), 256));
 
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocBits), 0L));
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocBits), (long)uint.MaxValue));
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocBits), (ulong)uint.MaxValue));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocBits), -1L));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocBits), uint.MaxValue + 1L));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocBits), uint.MaxValue + 1ul));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocBits), 0L));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocBits), (long)uint.MaxValue));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocBits), (ulong)uint.MaxValue));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocBits), -1L));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocBits), uint.MaxValue + 1L));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocBits), uint.MaxValue + 1ul));
 
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSpan), long.MinValue));
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSpan), long.MaxValue));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSpan), long.MaxValue + 1ul));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSpan), ulong.MaxValue));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocSpan), long.MinValue));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocSpan), long.MaxValue));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocSpan), long.MaxValue + 1ul));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocSpan), ulong.MaxValue));
 
         // A value of the enum is one, whatever its number; a value of another enum is judged by its number.
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), (DocSize)255));
-        Assert.IsTrue(LambdaTranslator.EnumHolds(typeof(DocSize), DocStatus.Final));
-        Assert.IsFalse(LambdaTranslator.EnumHolds(typeof(DocSize), (DocStatus)256));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocSize), (DocSize)255));
+        Assert.IsTrue(ConversionRules.EnumHolds(typeof(DocSize), DocStatus.Final));
+        Assert.IsFalse(ConversionRules.EnumHolds(typeof(DocSize), (DocStatus)256));
     }
 
     /// <summary>The rule over the pairs of types, as <see cref="A_pair_of_numeric_types_is_silent_exactly_when_the_table_has_it" /> holds the table's.</summary>
@@ -929,18 +930,18 @@ public sealed class LambdaTranslatorTests
         foreach (var (enumType, own) in new[] { (typeof(DocStatus), typeof(int)), (typeof(DocSpan), typeof(long)), (typeof(DocSize), typeof(byte)) })
         foreach (var to in numbers)
         {
-            var kept = to == own || LambdaTranslator.SilentConversions.Contains((own, to));
+            var kept = to == own || ConversionRules.SilentConversions.Contains((own, to));
 
-            Assert.AreEqual(kept, LambdaTranslator.KeepsEnum(enumType, to), $"{enumType.Name} to {to.Name}");
-            Assert.AreEqual(kept, LambdaTranslator.KeepsEnum(typeof(Nullable<>).MakeGenericType(enumType), typeof(Nullable<>).MakeGenericType(to)), $"{enumType.Name}? to {to.Name}?");
+            Assert.AreEqual(kept, ConversionRules.KeepsEnum(enumType, to), $"{enumType.Name} to {to.Name}");
+            Assert.AreEqual(kept, ConversionRules.KeepsEnum(typeof(Nullable<>).MakeGenericType(enumType), typeof(Nullable<>).MakeGenericType(to)), $"{enumType.Name}? to {to.Name}?");
         }
 
-        Assert.IsTrue(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(DocStatus?)));
-        Assert.IsTrue(LambdaTranslator.KeepsEnum(typeof(DocStatus?), typeof(DocStatus)));
-        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(DocSize)));
-        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(Enum)));
-        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(DocStatus), typeof(object)));
-        Assert.IsFalse(LambdaTranslator.KeepsEnum(typeof(int), typeof(DocStatus)));
+        Assert.IsTrue(ConversionRules.KeepsEnum(typeof(DocStatus), typeof(DocStatus?)));
+        Assert.IsTrue(ConversionRules.KeepsEnum(typeof(DocStatus?), typeof(DocStatus)));
+        Assert.IsFalse(ConversionRules.KeepsEnum(typeof(DocStatus), typeof(DocSize)));
+        Assert.IsFalse(ConversionRules.KeepsEnum(typeof(DocStatus), typeof(Enum)));
+        Assert.IsFalse(ConversionRules.KeepsEnum(typeof(DocStatus), typeof(object)));
+        Assert.IsFalse(ConversionRules.KeepsEnum(typeof(int), typeof(DocStatus)));
     }
 
     /// <summary>
@@ -969,7 +970,7 @@ public sealed class LambdaTranslatorTests
             var lambda = Expression.Lambda<Func<Doc, bool>>(
                 Expression.Equal(Expression.Convert(column, target), Expression.Convert(column, target)), x);
 
-            if (LambdaTranslator.SilentConversions.Contains((from, to)))
+            if (ConversionRules.SilentConversions.Contains((from, to)))
             {
                 Assert.AreEqual($"{{{column.Member.Name}}} = {{{column.Member.Name}}}", LambdaTranslator.Predicate(lambda, Shipped.Spelling), lambda.ToString());
                 silent++;
@@ -978,19 +979,19 @@ public sealed class LambdaTranslatorTests
                 StringAssert.Contains(Refused(() => LambdaTranslator.Predicate(lambda, Shipped.Spelling)), $"converts {from.Name} to ", lambda.ToString());
         }
 
-        Assert.AreEqual(2 * LambdaTranslator.SilentConversions.Count, silent, "A pair of the table is between types this test does not have.");
+        Assert.AreEqual(2 * ConversionRules.SilentConversions.Count, silent, "A pair of the table is between types this test does not have.");
 
         // What needs no entry: the type itself, its Nullable<T> both ways, and a type the source already is.
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(int), typeof(int)));
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(int), typeof(int?)));
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(int?), typeof(int)));
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(int), typeof(object)));
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(int?), typeof(IComparable)));
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(string), typeof(object)));
-        Assert.IsTrue(LambdaTranslator.IsSilentConversion(typeof(DocStatus), typeof(Enum)));
-        Assert.IsFalse(LambdaTranslator.IsSilentConversion(typeof(object), typeof(string)));
-        Assert.IsFalse(LambdaTranslator.IsSilentConversion(typeof(DocStatus), typeof(int)));
-        Assert.IsFalse(LambdaTranslator.IsSilentConversion(typeof(int), typeof(DocStatus)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(int), typeof(int)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(int), typeof(int?)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(int?), typeof(int)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(int), typeof(object)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(int?), typeof(IComparable)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(string), typeof(object)));
+        Assert.IsTrue(ConversionRules.IsSilentConversion(typeof(DocStatus), typeof(Enum)));
+        Assert.IsFalse(ConversionRules.IsSilentConversion(typeof(object), typeof(string)));
+        Assert.IsFalse(ConversionRules.IsSilentConversion(typeof(DocStatus), typeof(int)));
+        Assert.IsFalse(ConversionRules.IsSilentConversion(typeof(int), typeof(DocStatus)));
     }
 
     // ---- the tables ----------------------------------------------------------------------------------------
@@ -1028,6 +1029,6 @@ public sealed class LambdaTranslatorTests
                 "UInt16->Int32", "UInt16->UInt32", "UInt16->Int64", "UInt16->UInt64", "UInt32->Int64", "UInt32->UInt64",
                 "Char->Int32",
             },
-            LambdaTranslator.SilentConversions.Select(c => $"{c.From.Name}->{c.To.Name}").ToList());
+            ConversionRules.SilentConversions.Select(c => $"{c.From.Name}->{c.To.Name}").ToList());
     }
 }

@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -601,28 +602,28 @@ public sealed class SchemaResolverTests
         foreach (var to in numbers)
         {
             var expected = from == to
-                           || (from != typeof(char) && CodoMetis.EFCore.SchemaKit.Translation.Internal.LambdaTranslator.SilentConversions.Contains((from, to)))
+                           || (from != typeof(char) && Conversions.SilentConversions.Contains((from, to)))
                            || (to == typeof(decimal) && integers.Contains(from));
 
-            Assert.AreEqual(expected, PropertyPaths.KeepsTheMember(from, to), $"{from.Name} to {to.Name}");
-            Assert.AreEqual(expected, PropertyPaths.KeepsTheMember(typeof(Nullable<>).MakeGenericType(from), typeof(Nullable<>).MakeGenericType(to)), $"{from.Name}? to {to.Name}?");
-            Assert.AreEqual(expected, PropertyPaths.KeepsTheMember(from, typeof(Nullable<>).MakeGenericType(to)), $"{from.Name} to {to.Name}?");
+            Assert.AreEqual(expected, Conversions.KeepsTheMember(from, to), $"{from.Name} to {to.Name}");
+            Assert.AreEqual(expected, Conversions.KeepsTheMember(typeof(Nullable<>).MakeGenericType(from), typeof(Nullable<>).MakeGenericType(to)), $"{from.Name}? to {to.Name}?");
+            Assert.AreEqual(expected, Conversions.KeepsTheMember(from, typeof(Nullable<>).MakeGenericType(to)), $"{from.Name} to {to.Name}?");
             if (expected && from != to) kept++;
         }
 
         // Every pair of the translator's table but the char's, and each integer type to a decimal.
-        Assert.AreEqual(CodoMetis.EFCore.SchemaKit.Translation.Internal.LambdaTranslator.SilentConversions.Count - 1 + integers.Length, kept);
+        Assert.AreEqual(Conversions.SilentConversions.Count - 1 + integers.Length, kept);
 
         // The ones the issue is about, by name.
-        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(decimal), typeof(int)));
-        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(uint), typeof(int)));
-        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(float), typeof(double)));
-        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(char), typeof(int)));
-        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(int), typeof(double)));
-        Assert.IsFalse(PropertyPaths.KeepsTheMember(typeof(Marks), typeof(int)));
-        Assert.IsTrue(PropertyPaths.KeepsTheMember(typeof(ulong), typeof(decimal)));
-        Assert.IsTrue(PropertyPaths.KeepsTheMember(typeof(int), typeof(long)));
-        Assert.IsTrue(PropertyPaths.KeepsTheMember(typeof(string), typeof(string)));
+        Assert.IsFalse(Conversions.KeepsTheMember(typeof(decimal), typeof(int)));
+        Assert.IsFalse(Conversions.KeepsTheMember(typeof(uint), typeof(int)));
+        Assert.IsFalse(Conversions.KeepsTheMember(typeof(float), typeof(double)));
+        Assert.IsFalse(Conversions.KeepsTheMember(typeof(char), typeof(int)));
+        Assert.IsFalse(Conversions.KeepsTheMember(typeof(int), typeof(double)));
+        Assert.IsFalse(Conversions.KeepsTheMember(typeof(Marks), typeof(int)));
+        Assert.IsTrue(Conversions.KeepsTheMember(typeof(ulong), typeof(decimal)));
+        Assert.IsTrue(Conversions.KeepsTheMember(typeof(int), typeof(long)));
+        Assert.IsTrue(Conversions.KeepsTheMember(typeof(string), typeof(string)));
     }
 
     /// <summary>
