@@ -216,4 +216,40 @@ public sealed class UnboundDeclarationTests
         => Assert.AreEqual(
             "{Note} = 'first'",
             Design<CapturedLocal>().FindEntityType(typeof(RoleGrant))!.FindDeclaration<PgExclusion>("ex_captured")!.Where!.Template.ToString());
+
+    /// <summary>A value object a consumer can change in place.</summary>
+    public sealed class Badge
+    {
+        public string Value { get; set; } = "";
+    }
+
+    public sealed class Badged
+    {
+        public int Id { get; set; }
+        public NpgsqlTypes.NpgsqlRange<DateOnly> Period { get; set; }
+        public Badge Badge { get; set; } = new();
+    }
+
+    private sealed class CapturedObjectChangedInPlace : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var badge = new Badge { Value = "first" };
+            var badged = modelBuilder.Entity<Badged>();
+            badged.DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Period), where: x => x.Badge == badge, name: "ex_badge")]);
+            badged.Property(x => x.Badge).HasConversion(b => b.Value, v => new Badge { Value = v });
+            badge.Value = "second";
+        }
+    }
+
+    /// <summary>
+    /// An object the lambda reads is read at the call too (issue 231). The constant held the
+    /// reference, and an object changed in place before the model was finalized was written as
+    /// it was then: the declaration held what the object became.
+    /// </summary>
+    [TestMethod]
+    public void A_captured_object_changed_in_place_is_read_where_the_declaration_is_written()
+        => Assert.AreEqual(
+            "{Badge} = 'first'",
+            Design<CapturedObjectChangedInPlace>().FindEntityType(typeof(Badged))!.FindDeclaration<PgExclusion>("ex_badge")!.Where!.Template.ToString());
 }

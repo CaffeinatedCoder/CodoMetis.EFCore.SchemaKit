@@ -326,7 +326,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   template is in; unbound it compares by its lambda's tree, is added to with `And`, shows the
   lambda in `ToString()` and refuses `Segments`. `UnboundLambda.Of` makes every value the lambda
   reads from outside a constant, at the call: left in the tree, a local would be read when the
-  model is finalized. The entity type holds the declaration itself as the annotation's value:
+  model is finalized. An object of a class is copied field by field there (#231): the constant
+  held its reference, and a value object changed in place before the model was finalized was
+  written as it was then
+  (`A_captured_object_changed_in_place_is_read_where_the_declaration_is_written`). The entity type holds the declaration itself as the annotation's value:
   under its final key when it has a name, and otherwise under `CodoMetis:{Owner}:~{number}`,
   numbered in the order written, which no stored key can be.
 - **`SchemaKitBindingConvention` binds, last among the finalizing conventions.** It writes each
