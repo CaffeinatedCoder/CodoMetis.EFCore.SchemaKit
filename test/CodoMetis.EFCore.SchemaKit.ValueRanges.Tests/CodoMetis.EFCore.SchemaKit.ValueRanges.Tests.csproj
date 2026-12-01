@@ -27,13 +27,15 @@
     <!-- The four packages at the version the tests were measured against. The two EF Core packages
          bring the other two; all four are named, so that each one's version is stated here. -->
     <ItemGroup>
-        <PackageReference Include="CodoMetis.ValueRanges" Version="11.0.0-preview.2" />
-        <PackageReference Include="CodoMetis.ValueRanges.NodaTime" Version="11.0.0-preview.2" />
-        <PackageReference Include="CodoMetis.ValueRanges.EFCore.PostgreSQL" Version="11.0.0-preview.2" />
-        <PackageReference Include="CodoMetis.ValueRanges.EFCore.PostgreSQL.NodaTime" Version="11.0.0-preview.2" />
+        <PackageReference Include="CodoMetis.ValueRanges" Version="11.0.0-preview.3" />
+        <PackageReference Include="CodoMetis.ValueRanges.NodaTime" Version="11.0.0-preview.3" />
+        <PackageReference Include="CodoMetis.ValueRanges.EFCore.PostgreSQL" Version="11.0.0-preview.3" />
+        <PackageReference Include="CodoMetis.ValueRanges.EFCore.PostgreSQL.NodaTime" Version="11.0.0-preview.3" />
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
         <PackageReference Include="MSTest" Version="4.5.3" />
     </ItemGroup>
