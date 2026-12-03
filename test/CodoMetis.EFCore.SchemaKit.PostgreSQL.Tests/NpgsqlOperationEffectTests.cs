@@ -50,15 +50,25 @@ public sealed class NpgsqlOperationEffectTests
         ["a tsvector over other columns", Alter(now: a => Vector(a, "Id"), before: a => Vector(a, "RoleId"))],
         ["a tsvector as it was", Alter(now: a => { Vector(a, "Id"); a.IsNullable = true; }, before: a => Vector(a, "Id"))],
         ["becomes computed", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
+        ["stops being computed", Alter(before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
+        ["computed otherwise", Alter(now: a => { a.ComputedColumnSql = "'y'"; a.IsStored = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
+        ["computed the same", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; a.IsNullable = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
         ["another type", Alter(now: a => a.ColumnType = "character varying(50)")],
         ["nullable", Alter(now: a => a.IsNullable = true)],
+        ["a default", Alter(now: a => a.DefaultValue = "x")],
+        ["a default by SQL", Alter(now: a => a.DefaultValueSql = "'x'")],
+        ["a comment", Alter(now: a => a.Comment = "c")],
+        ["a collation", Alter(now: a => a.Collation = "C")],
     ];
 
     /// <summary>
     /// Which alterations Npgsql writes as <c>DROP COLUMN</c> and <c>ADD COLUMN</c>: where it drops
     /// the column, PostgreSQL drops an index and an exclusion constraint with it without a word,
-    /// and the dialect has to have said a dropped column. The generated <c>tsvector</c> is
-    /// Npgsql's own rule; the computed column is the kernel's, which the dialect hands on.
+    /// and the dialect has to have said a dropped column. Both rules are the dialect's: the
+    /// generated <c>tsvector</c>, and the computed column, which the kernel held a copy of until
+    /// SQL Server had a dialect for its half (#116, #377). The kernel's own dialect says an
+    /// altered column for each of these rows
+    /// (<c>The_kernel_says_an_altered_column_for_every_alter</c>).
     /// </summary>
     [TestMethod, DynamicData(nameof(Alterations))]
     public void The_dialect_says_a_dropped_column_where_the_generator_drops_one(string what, AlterColumnOperation operation)

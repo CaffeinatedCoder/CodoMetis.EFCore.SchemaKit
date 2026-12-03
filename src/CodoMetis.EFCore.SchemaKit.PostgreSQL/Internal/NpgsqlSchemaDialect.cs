@@ -181,11 +181,16 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
 
         switch (operation)
         {
-            // Npgsql computes a generated tsvector column from these two annotations, and writes a
-            // change of either as DROP COLUMN and ADD COLUMN. PostgreSQL drops an index and an
-            // exclusion constraint with a column without a word.
+            // PostgreSQL alters no computation, so Npgsql writes a change of one as DROP COLUMN
+            // and ADD COLUMN. It computes a generated tsvector column from two annotations, and
+            // writes a change of either the same way. PostgreSQL drops an index and an exclusion
+            // constraint with a column without a word: taken for an alteration, such an operation
+            // applied cleanly and left the database without the constraint, and no later diff
+            // saw it missing (issue 80; 5.x's issue 184).
             case AlterColumnOperation alter
-                when !Equals(alter[TsVectorConfig], alter.OldColumn[TsVectorConfig])
+                when alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql
+                     || alter.IsStored != alter.OldColumn.IsStored
+                     || !Equals(alter[TsVectorConfig], alter.OldColumn[TsVectorConfig])
                      || !(alter[TsVectorProperties] as string[] ?? []).SequenceEqual(alter.OldColumn[TsVectorProperties] as string[] ?? [], StringComparer.Ordinal):
                 return new OperationEffect.Changes([new BaseChange.ColumnDropped(TableOf(alter.Schema, alter.Table), Identifier(alter.Name))]);
 
