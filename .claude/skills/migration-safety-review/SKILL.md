@@ -96,16 +96,20 @@ each registration away in turn and every path has to fail.
 EF Core's operations are read and never changed, and each one that touches what an object depends
 on is asked of the contributor (`ImpactOf`).
 
-- Is every `MigrationOperation` type mapped in `BaseChanges`? `SchemaImpactTests` fails when an
-  assembly has a type the table lacks.
+- Is every `MigrationOperation` type answered? EF Core Relational's are mapped in `BaseChanges`,
+  and `SchemaImpactTests` fails when its assembly has a type the table lacks. A provider's own
+  are its package's dialect's (`EffectOf`), each held by a test of that package:
+  `NpgsqlOperationEffectTests`, `SqlServerOperationEffectTests`.
 - Is the answer of `ImpactOf` measured on a live server, or reasoned? PostgreSQL drops an index
   and an exclusion constraint with a dropped column, without a word: answered as "follows", the
   migration applies and the object is gone for good. Each way of reading a column has its row in
   `PgExclusionLiveTests`; a new kind of element needs its row before the contributor answers
   for it.
 - What does the provider write for the operation? An `AlterColumnOperation` that the provider
-  writes as drop and add is a dropped column (`BaseChanges.DroppedAndAdded`), whatever the
-  operation is called.
+  writes as drop and add is a dropped column, whatever the operation is called, and the
+  provider's dialect says so (`NpgsqlSchemaDialect.EffectOf`, `SqlServerSchemaDialect.EffectOf`),
+  with a row for each such alter in the test that asks the generator. The kernel's own dialect
+  says an altered column for every alter.
 - SQLite rebuilds the table for some operations, and its generator moves the rebuild to the end
   of the migration. Do not ship a contributor for SQLite before the generator decorator places
   a create after it.
