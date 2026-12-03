@@ -5,10 +5,12 @@
   <Folder Name="/src/">
     <Project Path="src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj" />
     <Project Path="src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
+    <Project Path="src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj" />
     <Project Path="test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.csproj" />
+    <Project Path="test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests/CodoMetis.EFCore.SchemaKit.SqlServer.Tests.csproj" />
     <Project Path="test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj" />
     <Project Path="test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests.csproj" />
   </Folder>

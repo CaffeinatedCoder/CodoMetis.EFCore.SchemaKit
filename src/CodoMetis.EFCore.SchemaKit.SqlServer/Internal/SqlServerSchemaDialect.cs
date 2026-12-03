@@ -1,0 +1,152 @@
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+
+namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
+
+/// <summary>
+/// SQL Server's dialect: where the server keeps a name, which schema a table without one is in,
+/// and what the provider's generator writes for an operation otherwise than the kernel says for
+/// EF Core Relational's.
+/// </summary>
+/// <remarks>
+/// Each rule is the server's or the provider's own and is held against it: the scopes and the
+/// limit on SQL Server 2022 (<c>SqlServerDialectLiveTests</c>), the operations against the
+/// provider's generator (<c>SqlServerOperationEffectTests</c>). What the second provider's probe
+/// measured first (issue 119) is repeated there, on this dialect.
+/// </remarks>
+internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
+    : SchemaDialect(dependencies, maxIdentifierLength > 0 ? Math.Min(maxIdentifierLength, DefaultMaxIdentifierLength) : DefaultMaxIdentifierLength)
+{
+    /// <summary>
+    /// The length of <c>sysname</c>: the limit for a model that states none, and the most a model
+    /// can state. The server refuses a longer name (Msg 103), so a model that says more would
+    /// pass the diff and fail where the migration is applied.
+    /// </summary>
+    /// <remarks>
+    /// Counted as the kernel counts, in UTF-16 code units, which is what <c>nvarchar(128)</c>
+    /// holds: a character outside the Basic Multilingual Plane is two of them here and on the
+    /// server.
+    /// </remarks>
+    public const int DefaultMaxIdentifierLength = 128;
+
+    // A table without a schema is created in the default schema of the user that runs the
+    // migration, which is dbo for the owner of a database. A user with another default schema is
+    // a database the model does not describe, as a search_path is on PostgreSQL.
+    public override Identifier? DefaultSchema => field ??= Identifier("dbo");
+
+    // The kernel writes a name the database defines bare when it is lower-case letters, digits
+    // and underscores, and knows no database's reserved words: a filegroup named primary, which
+    // every database has, is then the keyword, and the statement is refused (Msg 156). In
+    // brackets every name that is an identifier is taken, in any case, so every name is written
+    // in them, by the provider's helper, which doubles a closing bracket.
+    //
+    // One kind of name is none: a collation in brackets is refused (Msg 102). Nothing tells this
+    // method which kind it is asked for, and the package writes no collation; what a dialect
+    // needs to say both is issue 200.
+    public override string Delimit(SqlName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Dependencies.SqlGenerationHelper.DelimitIdentifier(name.Name);
+    }
+
+    // A name the database defines is a sysname as well, and the limit is the server's and not
+    // the model's, which may state a shorter one for its own names.
+    public override SqlName Name(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
+            throw new InvalidOperationException(SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
+
+        return base.Name(name);
+    }
+
+    // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …
+    // SET ALLOW_SNAPSHOT_ISOLATION ON, which the server refuses in a transaction (Msg 226),
+    // applies from the migrator's plain script, from its idempotent one, a second time too, and
+    // by its commands (A_script_carries_a_statement_outside_a_transaction and the two tests
+    // beside it; spike D measured the same with the tools, a bundle among them). So nothing is
+    // refused, on any path.
+    //
+    // What a script does not carry on SQL Server is a statement that has to begin its batch,
+    // such as CREATE TRIGGER. That is the statement's form and not its transaction, and no
+    // answer of this method.
+    public override string? WhyNotOutsideTransaction(MigrationsSqlGenerationOptions options) => null;
+
+    // An index is named within its table, and nothing else is. A table, a sequence and every
+    // constraint are objects of the schema: one name, one object, whatever its kind and whatever
+    // table it is on (Msg 2714). A primary key and a unique constraint are built on an index of
+    // their name, so they take that name among their table's indexes as well (Msg 1913).
+    //
+    // "An object of the schema" is written as NameClaim.Relation, PostgreSQL's word for it and
+    // the one case of the union that is scoped to a schema. NameClaim.Constraint and
+    // NameClaim.Trigger are named within a table and have no reading on SQL Server (issue 200).
+    public override IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return kind switch
+        {
+            SchemaModelObject.Index => [new NameClaim.TableIndex(table, name)],
+            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint =>
+                [new NameClaim.Relation(table.Schema, name), new NameClaim.TableIndex(table, name)],
+            _ => [new NameClaim.Relation(table.Schema, name)],
+        };
+    }
+
+    // What SQL Server's generator does otherwise than the kernel says for EF Core Relational's
+    // operations, and its own operation types (issue 116). Each rule is held against the
+    // generator itself in SqlServerOperationEffectTests: a patch of the provider that changes
+    // the SQL fails there.
+    /// <inheritdoc />
+    public override OperationEffect EffectOf(MigrationOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        switch (operation)
+        {
+            // SQL Server alters no computation and does not make a computed column a stored one:
+            // the generator writes DROP COLUMN and ADD for either. The server refuses the drop
+            // under an index that reads the column (Msg 5074), so an object that reads it has to
+            // hear of a dropped column and not of an altered one.
+            case AlterColumnOperation alter when DroppedAndAdded(alter):
+                return new OperationEffect.Changes([new BaseChange.ColumnDropped(TableOf(alter.Schema, alter.Table), Identifier(alter.Name))]);
+
+            // Databases are no object a declaration is attached to.
+            case SqlServerCreateDatabaseOperation or SqlServerDropDatabaseOperation:
+                return new OperationEffect.Changes([]);
+
+            default:
+                return base.EffectOf(operation);
+        }
+    }
+
+    /// <summary>
+    /// Whether the generator writes the alter as a dropped column and an added one. Two rules,
+    /// both read from <c>SqlServerMigrationsSqlGenerator</c> of 11.0.0 and held against it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A computation that changes, and a computed column that becomes persisted or stops being
+    /// it: <c>DROP COLUMN</c>, then <c>ADD</c>.
+    /// </para>
+    /// <para>
+    /// A column of the type <c>json</c> that becomes another type: the generator renames the
+    /// column, adds one of the new type under its name, copies the values and drops the renamed
+    /// one; its source says the server converts no <c>json</c> column in place (EF Core's issue
+    /// 38364). SQL Server 2022 has no such type, so the generator was asked and no server. The
+    /// types are the operation's own: EF Core's differ states both, and a type left unsaid is
+    /// taken for another type than <c>json</c>. A computed column whose computation stays is
+    /// not altered by the generator at all, so it is not asked.
+    /// </para>
+    /// </remarks>
+    internal static bool DroppedAndAdded(AlterColumnOperation alter)
+    {
+        var old = alter.OldColumn;
+        if (alter.ComputedColumnSql != old.ComputedColumnSql || alter.IsStored != old.IsStored) return true;
+
+        return alter.ComputedColumnSql is null && IsJson(old.ColumnType) && !IsJson(alter.ColumnType);
+
+        static bool IsJson(string? type) => string.Equals(type, "json", StringComparison.OrdinalIgnoreCase);
+    }
+}

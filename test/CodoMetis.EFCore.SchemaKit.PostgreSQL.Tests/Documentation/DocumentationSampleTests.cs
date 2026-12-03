@@ -47,6 +47,7 @@ public sealed partial class DocumentationSampleTests
         using NpgsqlTypes;
         using CodoMetis.EFCore.SchemaKit;
         using CodoMetis.EFCore.SchemaKit.PostgreSQL;
+        using CodoMetis.EFCore.SchemaKit.SqlServer;
 
         public static class Sample
         {

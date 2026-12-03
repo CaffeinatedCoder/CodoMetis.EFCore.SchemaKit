@@ -13,6 +13,9 @@
 
     <ItemGroup>
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
+        <!-- For the documentation tests alone, which read every page of the repository: what a
+             package's README names has to be compiled and looked up against its assembly. -->
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
     </ItemGroup>
 
     <ItemGroup>

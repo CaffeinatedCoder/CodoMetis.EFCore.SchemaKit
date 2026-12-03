@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>CodoMetis.EFCore.SchemaKit.SqlServer.Tests</RootNamespace>
+        <!-- The tests drive EF's design-time services, which are EF-internal. The shipping project
+             never disables EF1001; InternalApiConventionTests holds it to that.
+             SK9001 is the kernel's experimental contract, which the dialect is part of. -->
+        <NoWarn>$(NoWarn);EF1001;SK9001;1591</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The floor of the packages: what they are tested on is what they promise to run on. The
+             package's own reference is a range, which restores its lowest version, the same one. -->
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
+        <PackageReference Include="MSTest" Version="4.5.3" />
+    </ItemGroup>
+
+    <!-- One copy: what finds the server, which the second provider's tests (#119) run on too. -->
+    <ItemGroup>
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/Harness/SqlServerInstance.cs" Link="Harness/SqlServerInstance.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    </ItemGroup>
+
+</Project>
