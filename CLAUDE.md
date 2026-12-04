@@ -313,7 +313,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   methods called as extensions:** the compiler reports a marked type where it is written, and
   `entity.Declare(…)` does not write the class. Mark the method.
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
-  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision.
+  and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision,
+  and `SK1002` two names that may be one (#396, below).
   `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
   added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
   `Details` (its values by name, permanent like the id) on the base, and derives through the
@@ -535,8 +536,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   derived type that gets a table gets its copy by the next migration.
 - **A copy's name is made by the resolver's `Name`.** A default name has its table in it. A
   stated name stays as it is in the declaring type's own table; in a derived type's table it
-  gets `_{table}` behind it when the object's claims hold a `NameClaim.Relation`, a name taken
-  in the whole schema, and stays as it is otherwise. That is 5.x's rule for a copy. The planner
+  gets `_{table}` behind it when one of the object's claims has a scope wider than the table, a
+  schema or the database (#396;
+  `A_name_that_is_taken_in_the_whole_database_gets_its_table_behind_it_in_a_copy`), and stays
+  as it is otherwise. That is 5.x's rule for a copy. The planner
   resolves a copy once to read its claims and a second time for the name. A contributor that
   names an object without `Name` gives every copy one name, which is refused as `SK1001`. A
   name that is too long is refused by the dialect; 5.x's shortening is not ported.
@@ -562,21 +565,72 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **A name the model takes twice is refused, every collision at once** (`NameClaims`, #96). Each
   contributor says which namespaces its object's name is in (`Claims`), the dialect says it for
   EF Core's own tables, indexes, keys, foreign keys, check constraints and sequences
-  (`ISchemaDialect.Claims`), and two equal claims are a `SchemaDiagnostic.NameCollision`
-  (`SK1001`) when at least one party is SchemaKit's. All of them arrive in one
-  `SchemaValidationException`. Only the context's own model is held to it, wherever it stands:
-  a snapshot that holds a collision stays diffable, both ways. Names compare by code point,
-  for every provider, until the dialect compares two names (#396): two names a database
-  takes for one pass the diff and are refused by the server at apply, where nothing is replaced
-  (`Names_that_differ_in_case_pass_the_diff_until_the_dialect_compares` on SQL Server,
-  `Two_names_that_differ_in_the_case_of_an_ASCII_letter_are_one_to_the_database_and_two_to_the_kernel`
-  on SQLite). A table without a schema of its own carries the model's default schema in the
+  (`ISchemaDialect.Claims`), and two claims that are one name in one namespace are a
+  `SchemaDiagnostic.NameCollision` (`SK1001`) when at least one party is SchemaKit's. All of
+  them arrive in one `SchemaValidationException`. Only the context's own model is held to it,
+  wherever it stands: a snapshot that holds a collision stays diffable, both ways. A table
+  without a schema of its own carries the model's default schema in the
   relational model already; where the model sets none, the claims are compared under the
   dialect's `DefaultSchema`, the schema the database puts it in (#100). The kernel's dialect says
   null and does not guess: a table without a schema then shares a namespace only with another. The kernel's default
   scopes (an index within its table, a constraint within its table) are a guess for a provider
   without a package; SQL Server's, where a constraint is an object of the schema, are its
   package's dialect's (#377).
+- **A claim is one record: a kind, a `SchemaScope` and a name** (#396; decided with #200 on
+  2026-12-04, past the plan's "one extensible case each"). `NameClaim` had four cases named
+  after PostgreSQL's objects, and SQL Server's object of a schema and SQLite's namespace of the
+  whole database were written in its words. Two claims are in one namespace when their kinds
+  are the same value and their scopes are the same table, the same schema, or both the
+  database. **A kind is a value a package hands out, never text written at a claim:**
+  `NameClaimKind` compares by reference, so a kind made anew where a claim is written is a
+  namespace of its own, which nothing else is in
+  (`A_kind_of_name_is_the_value_it_was_made_as`). `DefaultNameKinds` has the kernel's own
+  dialect's three, `PgNameKinds` and `SqlServerNameKinds` the packages', public and marked
+  like the rest of the contract, for a package that adds objects for that database. The
+  dialect says the words a finding describes a namespace with (`ISchemaDialect.Describe`), and
+  a kind it does not know is described by its own. `ContractValueTests` holds the record's
+  shape. Not built: claims a dialect adds for what its provider's model names beyond the
+  kernel's list of kinds, which is #392's to decide.
+- **Whether two names are one is the dialect's to say, with three answers** (#396):
+  `ISchemaDialect.Compare` answers `NameComparison.OneName`, `TwoNames` or `NotDecided`, and
+  `NameClaims` asks it for the names of every two claims of one kind, EF Core's own included,
+  and for the schemas and tables of their scopes. PostgreSQL's dialect decides every pair by
+  code point, since every name is written delimited. SQL Server's answers one name for two
+  that are equal once trailing blanks are off, and otherwise as the kernel's own dialect does
+  for a provider nobody measured: two names when they still differ under the strictest reading,
+  not decided for the rest, since the database's collation decides and the model does not say
+  it. The second provider's SQLite dialect folds the letters of ASCII and decides every pair.
+- **Two names that are not decided are refused at the diff as `SK1002`,**
+  `SchemaDiagnostic.PossibleNameCollision`, beside `SK1001`, which stays a collision that is
+  certain. It is held to what `SK1001` is held to: at least one declared object in the pair,
+  the context's own model, on either side of a diff
+  (`Two_names_that_may_be_one_are_refused_in_the_contexts_own_model_on_either_side_of_a_diff`);
+  a snapshot that holds such a pair is read both ways
+  (`A_snapshot_that_holds_two_names_that_may_be_one_is_read_on_either_side_of_a_diff`), and two
+  of EF Core's own objects are not reported. Two objects that meet in two namespaces are one
+  finding, and the certain one where they are one name in the one and may be in the other.
+  The id was chosen as the next free one of #44's scheme and is permanent once `preview.6`
+  ships it. A rename in place takes a name that may be held for held, and is a rebuild
+  (`A_rename_whose_old_name_EF_Core_may_take_is_a_drop_before_and_a_create_after`). The
+  verifier refuses such a model too, since it asks `RequireSound`: it has a database that
+  could say, and is not asked yet.
+- **The strictest reading is a table of the kernel's own, never a culture's comparison**
+  (`NameFold`, `Sql/Tables/NameFold.txt`): trailing blanks, case, accents, the width of a
+  character and the kana type are passed over, for the Latin, Greek, Cyrillic and Armenian
+  letters, the two kana and the half-width and full-width forms. .NET's culture comparison is
+  ICU's and moves with the runtime and the machine, and `dotnet ef migrations add` opens no
+  connection and runs under invariant globalization, where that comparison passes over case
+  alone (measured for #396 with dotnet-ef 11.0.0 on SQL Server: the migration is scaffolded
+  with the server unreachable, and an accent and a sharp s are two names to the culture
+  comparison there; SqlClient refuses only to open a connection). The lines are Unicode's
+  compatibility decompositions without their marks, in lower case, and a few letters written
+  by hand; `The_table_is_Unicodes_decompositions_and_the_lines_written_by_hand` writes the
+  file again from the runtime's data and fails on a difference, and nothing reads that data
+  when two names are compared. A character the table does not have is compared as it is
+  (`A_character_the_table_does_not_have_is_compared_as_it_is`, a record): two names that
+  differ only in such a character are two, and a database that takes them for one refuses the
+  migration at apply, where nothing is replaced. A row is added to the table with the range
+  in the test's list.
 - **Nothing is resolved until a declaration is met.** A context that declares nothing never builds
   the dialect.
 - **EF Core's operations are read, never changed, and what each does is the dialect's to say**
@@ -1201,12 +1255,16 @@ what is still missing).
   operator characters an operator and holds the catalog's name to the dialect's. `!=` is the
   only one. A change to the rule needs the server's word first.
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
-  statements qualify the table. It claims the name as a constraint and as a relation.
+  statements qualify the table. It claims the name as a constraint of its table and as a
+  relation of the schema, under the package's kinds (`PgNameKinds`, #396).
 - **The dialect's table of namespaces is held against the server** (`NameClaimLiveTests`): an
   index is a relation of its schema, a primary key and a unique constraint take a constraint name
   and a relation name, a foreign key and a check constraint a constraint name only. Each row of
   `NameClaimTests` has its row there, refused with 42P07 or 42710 or taken. A change to
-  `NpgsqlSchemaDialect.Claims` needs the server's word first.
+  `NpgsqlSchemaDialect.Claims` needs the server's word first. Two names are one when they are
+  equal code point by code point and two otherwise, for every pair: SchemaKit and EF Core
+  write every name delimited (`A_name_that_differs_in_case_is_another_name`, with its row on
+  the server).
 - **`NpgsqlSchemaDialect.EffectOf` holds Npgsql's own rules** (#198), each against the generator
   in `NpgsqlOperationEffectTests`: a change of a column's computation is a dropped column
   (the package's own rule, though the kernel's default reads it the same way), and so is a
@@ -1302,7 +1360,7 @@ what is still missing).
   (`An_order_PostgreSQL_has_anyway_is_the_same_index_in_the_catalog`).
 - **An index is a relation of its table's schema.** Its descriptor's name is
   `resolver.Table.Qualify(…)`: the drop and the rename name the schema, the create and the
-  rename's new name cannot. It claims a `NameClaim.Relation`, so a native `HasIndex` under
+  rename's new name cannot. It claims a relation of the schema (`PgNameKinds.Relation`), so a native `HasIndex` under
   the same default name, `IX_{table}_{keys}`, is `SK1001`, and a TPC copy of a stated name gets
   its table behind it. Nothing is lowered into EF Core's index metadata.
 - **`Plan` for an index is a rename or a rebuild** (decided with #27): `ALTER INDEX … RENAME TO`,
@@ -1691,10 +1749,13 @@ test, the release and the pages #381.
   in another schema: 127 cases, each refused (Msg 2714 for an object of the schema, Msg 1913
   for an index of the table) or taken as the claims of the two say. A change to `Claims` needs
   the server's word first.
-- **"An object of the schema" is written as `NameClaim.Relation`,** PostgreSQL's word and the
-  one case scoped to a schema; `NameClaim.Constraint` and `NameClaim.Trigger` have no reading
-  on SQL Server. One record of a kind, a scope and a name in place of the four cases is
-  decided (#200, 2026-12-04) and is #396's to build; nothing of it is here.
+- **"An object of the schema" is a kind of the package's own,** `SqlServerNameKinds.SchemaObject`,
+  beside `SqlServerNameKinds.Index` for an index of a table (#396), and a finding describes it
+  in SQL Server's words: `the objects of schema 'dbo' (tables, sequences and constraints)`
+  (`The_dialect_describes_a_namespace_in_SQL_Servers_words`). It was written as PostgreSQL's
+  relation while the union had that case alone for a schema, and described as holding indexes.
+  The two kinds are public and marked, the one marked type of the package
+  (`The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked`).
 - **A default constraint with a name is an object of the schema too, and nothing claims it**
   (#392): EF Core 11 names every default under `UseNamedDefaultConstraints()`, the kernel does
   not ask the dialect about it, and `SchemaModelObject` has no kind for it
@@ -1750,20 +1811,22 @@ test, the release and the pages #381.
   (`Without_its_designer_a_move_back_leaves_the_table_and_the_migration_fails`, with the
   designer as the control). Nothing is lost and it is EF Core's rule without SchemaKit too,
   so the dialect says a moved table both times.
-- **How two names compare is not the dialect's to say yet,** and no comparison of the contract
-  is SQL Server's: the server compares by the database's collation.
-  `What_the_server_takes_for_one_name_under_each_collation` records seven pairs of names under
-  five collations beside what three comparisons without a database say of them: of 35 rows the
-  server takes 19 for one name; ordinal misses all 19, ignoring case misses 14 and takes 5 for
-  one that the server keeps apart, and the strictest reading (case, accents, width and trailing
-  blanks passed over) misses none and takes 11 for one. A trailing blank is one name under
-  every collation, the binary one too. The model knows the collation only where it says
-  `UseCollation`
-  (`A_model_that_states_a_collation_gets_a_database_whose_names_compare_by_it`). #200 was
-  decided on these rows on 2026-12-04: the dialect compares, with three answers, and two
-  names only a collation can tell apart are refused with a diagnostic of their own. That is
-  #396's to build; until then claims compare by code point (#395), and no union was changed
-  here.
+- **Two names are one, two, or not decided without the database** (#396; decided with #200 on
+  2026-12-04). The server compares by the database's collation, which the model states only
+  where it says `UseCollation`
+  (`A_model_that_states_a_collation_gets_a_database_whose_names_compare_by_it`), and on Azure
+  SQL Database by a catalog collation of its own (#393), so the dialect does not read it. It
+  answers one name for two that are equal once trailing blanks are off, two for two that
+  differ under the kernel's strictest reading, and not decided for the rest
+  (`The_dialect_says_whether_two_names_are_one`).
+  `What_the_server_takes_for_one_name_under_each_collation_and_what_the_dialect_answers` is
+  the oracle: seven pairs of names under five collations, 35 rows, of which the server takes
+  19 for one name. The dialect says "one" for 5, the trailing blank under every collation, the
+  binary one too; "two" for 5; and does not decide 25, of which the server takes 14 for one
+  and keeps 11 apart. No row the server takes for one name is answered "two", which is a
+  claim about those rows and five collations. The 25 are refused at the diff as `SK1002`. The
+  strictest reading is inherited from the kernel and not repeated: the rows are asked of this
+  dialect, so a kernel that changes its reading fails them.
 - **No pin of `System.Security.Cryptography.Pkcs`** (#67): the provider's 11.0.0 names the
   package itself at 10.0.13, the first version without the two advisories.
 - **`Harness/SqlServerInstance.cs` of the second provider's tests finds the server for both
@@ -1786,6 +1849,19 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   Server has no boolean that is a condition, so `Condition` takes the negation too
   (`[Active] = CAST(0 AS bit)`), and its queries do not fold a substring's start, so an argument
   arrives as SQL and as a value.
+- **Each database's dialect has a kind of name of its own and says whether two names are one**
+  (#396), through the public contract alone. `ProbeSqliteDialect.TablesAndIndexes` is SQLite's
+  one namespace, claimed in `SchemaScope.Database`, and its `Compare` folds the letters of
+  ASCII and nothing else, a rule that decides every pair
+  (`The_dialect_folds_the_letters_of_ASCII_and_nothing_else`, and the database's word for an
+  umlaut and for an ASCII letter in the two tests beside it).
+  `ProbeSqlServerDialect.SchemaObjects` is SQL Server's object of a schema; an index within
+  its table is the kernel's own kind, which that dialect keeps, and how two names compare is
+  the kernel's answer for a database nobody measured: two that differ in case are refused at
+  the diff as `SK1002`, with the server's word under two collations
+  (`Two_names_the_collation_takes_for_one_are_refused_at_the_diff_and_by_the_server`,
+  `Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_not_decided_at_the_diff`).
+  Each finding names its namespace in the dialect's words, where the audit found PostgreSQL's.
 - **Each database's dialect writes a member of a JSON document** (#208, `JsonMemberParityTests`):
   SQL Server's `JSON_VALUE` with a path and a cast, SQLite's `->>` with a name or a path,
   compared with `ToQueryString()`. The path is a literal of the non-Unicode string type,

@@ -72,6 +72,15 @@ each registration away in turn and every path has to fail.
   resolved table and columns, so only the planner knows them.
 - Does a new kind of object say which namespaces its name is in (`Claims`), and is the dialect's
   table of namespaces held against the server (`NameClaimLiveTests`)?
+- Is each claim made under the kind the provider's package hands out (`PgNameKinds`,
+  `SqlServerNameKinds`, `DefaultNameKinds`), with that kind's scope? A `NameClaimKind` made
+  where the claim is written is a namespace nothing else is in: the name collides with nothing
+  at the diff, and the database refuses the migration.
+- Whether two names are one is the dialect's answer (`ISchemaDialect.Compare`). Does it say
+  "two names" only for a pair the database keeps apart however it is set up? A pair it takes
+  for one under some collation has to be "not decided", which is refused as `SK1002`; said to
+  be two, it passes the diff and fails at apply. Is the rule the dialect's own, held against
+  the server by rows, and no culture's comparison?
 - What happens when a name is taken as the migration is applied: an error, or a replacement? A
   drop has no `IF EXISTS` and no `ADD` is preceded by one (decision 9). 5.x wrote
   `DROP CONSTRAINT IF EXISTS` before each `ADD`, so a second constraint of the same name
