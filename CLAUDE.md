@@ -242,17 +242,38 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   shortened name where there is one
   (`A_collation_longer_than_PostgreSQL_keeps_would_be_another_one`). The limit is the
   server's and not the model's, which may state a shorter one for its own names. None of the value types has a public constructor taking text.
-- **The kernel's dialect knows no database's reserved words** (#284). `SchemaDialect` writes a
-  `SqlName` bare when it is lower-case letters, digits and underscores, and a reserved word is
-  such a name. A provider's dialect overrides `Delimit(SqlName)` for its own server's words,
-  as PostgreSQL's does. Writing every `SqlName` through the provider's helper was measured and
-  not taken: Npgsql's helper writes three words bare that PostgreSQL reserves, SQL Server's
-  delimits a collation, which that server refuses (Msg 102), and neither SQL Server's nor
-  SQLite's says which words are reserved. On SQL Server no one rule serves a filegroup and a
-  collation, which `A_name_the_database_defines_is_delimited_by_PostgreSQLs_rule` holds on the
-  server for the kernel's dialect. SQL Server's own writes every such name in brackets, which
-  serves every name but a collation (below); a method of its own for a collation is decided
-  with #200 and is #397's to build.
+- **A `SqlName` says how it is written, and the dialect that makes it decides that** (#397,
+  decided with #200 on 2026-12-04). `SchemaDialect` has two protected ways to make one:
+  `DelimitedName`, written as the provider delimits an identifier, whatever it holds, and
+  `BareName`, written as it is and held to ASCII letters, digits and underscores, the first no
+  digit, so that it carries nothing but one word into a statement. `Delimit(SqlName)` writes
+  what `SqlName.IsBare` says. Only a dialect makes a bare name, and what a name says cannot be
+  changed afterwards: `KernelProbeTests` compiles each forbidden form (`E12` to `E14`), and
+  `PublicSurfaceTests` lists what returns a `SqlName`
+  (`A_name_the_database_defines_is_made_by_a_dialect_alone`). The pattern ends with `\z`: a
+  dollar sign matches ahead of a line break that ends the text.
+- **`ISchemaDialect.Collation` is asked for a collation, and `Name` for every other name the
+  database defines** (#397). No one rule serves both on SQL Server: a filegroup bare is refused
+  (Msg 156) and a collation in brackets is refused (Msg 102). The kernel's own dialect makes a
+  collation what `Name` makes of it, a delimited name, which is EF Core Relational's rule:
+  its generator writes a column's collation as an identifier, and so do SQLite's and Npgsql's
+  (`The_kernels_collation_is_written_as_EF_Core_Relationals_generator_writes_one`; SQLite
+  takes it, `SQLite_takes_a_collation_as_the_kernels_dialect_writes_it`). A provider whose
+  generator writes it otherwise overrides the member and holds the rule against the generator,
+  as SQL Server's package does. A bare collation as the kernel's default was the first cut,
+  taken from memory, and the test of the premise refused it. A contributor asks `Collation`
+  for a collation and never `Name`: with PostgreSQL's dialect the two are alike, so
+  `A_keys_collation_is_asked_of_the_dialect_as_a_collation` holds it with a dialect whose
+  collation is bare.
+- **The kernel's dialect knows no database's reserved words, and needs none** (#284, #397). It
+  hands every name that is not bare to the provider's helper, so a word a database reserves is
+  delimited like any other on a provider whose helper delimits everything, SQL Server's and
+  SQLite's. Until #397 it wrote a lower-case name bare, PostgreSQL's rule, and `primary` on SQL
+  Server was the keyword. A provider whose helper leaves a name bare overrides
+  `Delimit(SqlName)` for its own server's words, as PostgreSQL's does: Npgsql's helper writes
+  three words bare that PostgreSQL reserves. On SQL Server
+  `A_name_the_database_defines_is_taken_as_a_dialect_can_say_it` holds both forms on the
+  server, for the kernel's dialect and for one written against the public contract.
 - **A store type becomes SQL through `ISchemaDialect.TypeName`, which checks its form** (#208):
   words, one list of numbers or `max` in parentheses, brackets for an array. It is how a cast
   to a member's type is written, and it is no hole for a string: a type that needs delimiters
@@ -1243,6 +1264,15 @@ what is still missing).
   server both ways, and writes every keyword the server has where a collation, an operator
   class, an access method and an extension stand: none is a syntax error, and none is read as
   anything but a class behind a key. A word is added with the server's word.
+- **PostgreSQL's dialect makes a collation the name it makes of any other, and writes a name
+  by a rule that is all its own** (#397): a word the server reserves in quotes, lower-case
+  letters, digits and underscores bare, everything else through Npgsql's helper. The kernel's
+  dialect wrote the lower-case names bare until then; left to the helper, a lower-case word
+  of the helper's own list that the server does not reserve (`over`) is delimited, and a
+  statement written before is another text (`A_name_that_is_a_reserved_word_is_delimited_and_no_other_name_is`). The limit
+  of 63 bytes and the reserved words hold for `Collation` as for `Name`, and the text is what
+  Npgsql's generator writes for a column's collation but for the helper's three words
+  (`A_collation_is_written_as_Npgsqls_generator_writes_one`). The golden corpus did not move.
 - **An identifier that is one of those words is delimited by the dialect too** (#304). An
   identifier goes through Npgsql's helper, whose own list lacks the three, so an index named
   `collation` was `CREATE INDEX collation ON …`, a syntax error. `Delimit(Identifier)` writes
@@ -1802,12 +1832,20 @@ test, the release and the pages #381.
   states a longer limit: EF Core's convention writes 128 into a model, and with that the test
   would hold the convention's number and not the dialect's). A model may state a shorter limit
   and not a longer one, as on PostgreSQL.
-- **A name the database defines is written in brackets, in any case.** Bare, as the kernel
-  writes a lower-case one, the filegroup `primary` is the keyword (Msg 156). In brackets every
-  name that is an identifier is taken, and a collation, which is none, is refused (Msg 102):
-  `A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation`. Nothing tells
-  `Delimit(SqlName)` which kind it is asked for, and the package writes no collation;
-  a method of the dialect's own for a collation is decided with #200 and is #397's to build.
+- **A name the database defines is written in brackets, in any case, and a collation bare**
+  (#397). Bare, the filegroup `primary` is the keyword (Msg 156); in brackets every name that
+  is an identifier is taken, and a collation, which is none, is refused (Msg 102). So
+  `SqlServerSchemaDialect.Collation` makes a bare name, held to `sysname`'s 128 like every
+  other, and the column it is written for has the collation that was named
+  (`A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation`). The rule is
+  the provider's own: its generator writes a column's collation bare and refuses one that is
+  anything but letters, digits and underscores
+  (`A_collation_is_written_as_the_providers_generator_writes_one`). A bare name refuses no
+  collation the server has (`Every_collation_of_the_server_is_a_name_the_dialect_writes_bare`),
+  and a word that is no collation is refused by the server where one stands, read as no order
+  and as no other clause
+  (`A_word_that_is_no_collation_is_refused_by_the_server_where_a_collation_stands`). The
+  package writes no collation yet.
 - **A statement outside a transaction is carried on every path,** so
   `WhyNotOutsideTransaction` answers null: `ALTER DATABASE … SET ALLOW_SNAPSHOT_ISOLATION ON`,
   which the server refuses in a transaction (Msg 226), applies from the migrator's plain
