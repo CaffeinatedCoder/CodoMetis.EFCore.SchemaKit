@@ -454,6 +454,36 @@ public sealed class SqliteExpressionIndexTests
     }
 
     /// <summary>
+    /// A trailing blank makes another name to SQLite: both indexes are created. SQL Server takes
+    /// the two for one name under every collation asked
+    /// (<c>SqlServerNameComparisonLiveTests</c>). That is why the kernel's own dialect, for a
+    /// provider nobody measured, does not decide such a pair, where SQL Server's says "one
+    /// name": said of every provider, "one" would be a collision reported as certain for a model
+    /// this database holds.
+    /// </summary>
+    [TestMethod]
+    public void A_trailing_blank_makes_another_name_to_the_database_and_to_the_dialect()
+    {
+        using var database = new SqliteDatabase();
+        database.Execute(Tables);
+        var before = database.Indexes().Count;
+        database.Execute(Add("IX_a"));
+        database.Execute(Add("IX_a ", "Email"));
+        Assert.AreEqual(before + 2, database.Indexes().Count);
+
+        using var probe = Contexts.Sqlite<People.Indexed>();
+        using var kernel = Contexts.Sqlite<People.Indexed>(dialect: false);
+        static NameComparison Said(DbContext context)
+        {
+            var dialect = context.GetService<ISchemaDialect>();
+            return dialect.Compare(dialect.Identifier("IX_a"), dialect.Identifier("IX_a "));
+        }
+
+        Assert.AreEqual(NameComparison.TwoNames, Said(probe));
+        Assert.AreEqual(NameComparison.NotDecided, Said(kernel));
+    }
+
+    /// <summary>
     /// SQLite's rule, pair by pair, as the dialect says it: the letters of ASCII in either case
     /// are one, and nothing else is folded: not a letter outside ASCII, not an accent, not a
     /// trailing blank, not the two characters that differ from an ASCII letter by the same bit

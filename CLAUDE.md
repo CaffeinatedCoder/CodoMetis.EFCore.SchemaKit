@@ -600,6 +600,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for a provider nobody measured: two names when they still differ under the strictest reading,
   not decided for the rest, since the database's collation decides and the model does not say
   it. The second provider's SQLite dialect folds the letters of ASCII and decides every pair.
+  A trailing blank is SQL Server's rule alone: the kernel's own dialect does not decide it,
+  since SQLite keeps `IX_a` and `IX_a ` as two indexes
+  (`A_trailing_blank_makes_another_name_to_the_database_and_to_the_dialect`).
 - **Two names that are not decided are refused at the diff as `SK1002`,**
   `SchemaDiagnostic.PossibleNameCollision`, beside `SK1001`, which stays a collision that is
   certain. It is held to what `SK1001` is held to: at least one declared object in the pair,
@@ -609,11 +612,13 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_snapshot_that_holds_two_names_that_may_be_one_is_read_on_either_side_of_a_diff`), and two
   of EF Core's own objects are not reported. Two objects that meet in two namespaces are one
   finding, and the certain one where they are one name in the one and may be in the other.
-  The id was chosen as the next free one of #44's scheme and is permanent once `preview.6`
-  ships it. A rename in place takes a name that may be held for held, and is a rebuild
+  The id is the next free one of #44's scheme, confirmed by the maintainer on 2026-12-04
+  after a check that no tag, branch, pull request or design page uses it, and is permanent
+  once `preview.6` ships it. A rename in place takes a name that may be held for held, and is a rebuild
   (`A_rename_whose_old_name_EF_Core_may_take_is_a_drop_before_and_a_create_after`). The
-  verifier refuses such a model too, since it asks `RequireSound`: it has a database that
-  could say, and is not asked yet.
+  verifier refuses such a model too, since it asks `RequireSound`
+  (`A_model_with_two_names_that_may_be_one_is_refused_as_the_planner_refuses_it`): it reports
+  on the objects a migration of the model leaves, and no migration can be made of this one.
 - **The strictest reading is a table of the kernel's own, never a culture's comparison**
   (`NameFold`, `Sql/Tables/NameFold.txt`): trailing blanks, case, accents, the width of a
   character and the kana type are passed over, for the Latin, Greek, Cyrillic and Armenian

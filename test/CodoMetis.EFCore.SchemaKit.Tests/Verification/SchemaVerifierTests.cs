@@ -196,6 +196,16 @@ public static class VerifiedModels
         }
     }
 
+    /// <summary>Two declarations whose names differ in case alone, each on a table of its own: <c>SK1002</c> to the planner.</summary>
+    public sealed class TwiceNamedButForTheCase : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([new ProbedIndex("Name") { Name = "px_dup" }]);
+            modelBuilder.Entity<Gadget>().Metadata.Declare([new ProbedIndex("Label") { Name = "PX_DUP" }]);
+        }
+    }
+
     /// <summary>The two tables, with nothing declared.</summary>
     public sealed class TwoTables : IPlanModel
     {
@@ -442,6 +452,37 @@ public sealed class SchemaVerifierTests
 
         Assert.AreEqual("SK1001", error.Diagnostics.Single().Id);
         StringAssert.Contains(error.Message, "px_dup");
+    }
+
+    /// <summary>
+    /// Two names the database may take for one (<c>SK1002</c>, #396) are the planner's refusal
+    /// for the consumer's own model too, so the verifier throws it, by the same rule: it reports
+    /// on the objects a migration of that model leaves, and no migration can be made of this
+    /// one. SQLite shows why the pair is no model to report on: it takes the two names for one,
+    /// so the second index cannot exist beside the first, and a report would call the one found
+    /// and the other missing in a database that is as right as it can be.
+    /// </summary>
+    [TestMethod]
+    public async Task A_model_with_two_names_that_may_be_one_is_refused_as_the_planner_refuses_it()
+    {
+        using var database = new Database();
+        using (var refused = database.Context<VerifiedModels.TwiceNamedButForTheCase>())
+            StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(() => refused.Database.EnsureCreated()).Message, "SK1002");
+
+        using (var bare = database.Context<VerifiedModels.TwoTables>())
+            bare.Database.EnsureCreated();
+        database.Execute("""CREATE INDEX px_dup ON "Thing" ("Name")""");
+
+        // The premise: to this database the two names are one.
+        var taken = Assert.ThrowsExactly<Microsoft.Data.Sqlite.SqliteException>(() => database.Execute("""CREATE INDEX PX_DUP ON "Gadget" ("Label")"""));
+        StringAssert.Contains(taken.Message, "already exists");
+
+        using var context = database.Context<VerifiedModels.TwiceNamedButForTheCase>();
+        var error = await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync());
+
+        var possible = (SchemaDiagnostic.PossibleNameCollision)error.Diagnostics.Single();
+        Assert.AreEqual("SK1002", possible.Id);
+        CollectionAssert.AreEquivalent(new[] { "px_dup", "PX_DUP" }, new[] { possible.FirstName, possible.SecondName });
     }
 
     /// <summary>The planner's other refusal for the consumer's own model: an object that needs one the model does not declare.</summary>
