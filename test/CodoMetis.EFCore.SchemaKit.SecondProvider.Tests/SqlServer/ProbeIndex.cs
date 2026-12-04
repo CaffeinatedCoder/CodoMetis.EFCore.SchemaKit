@@ -38,13 +38,6 @@ public sealed record ProbeIndex(ValueList<string> Keys) : ISchemaDeclaration<Pro
 
     public bool IsUnique { get; init; }
 
-    /// <summary>
-    /// Audit: the nearest the contract has. SQL Server compares names by the database's collation,
-    /// which is neither of the two cases and is not a property of a declaration
-    /// (<c>SqlServerNameLiveTests</c>).
-    /// </summary>
-    public SchemaNameComparison NameComparison => SchemaNameComparison.IgnoreCase;
-
     public void Write(SchemaJsonWriter writer)
     {
         writer.Strings("keys", Keys);

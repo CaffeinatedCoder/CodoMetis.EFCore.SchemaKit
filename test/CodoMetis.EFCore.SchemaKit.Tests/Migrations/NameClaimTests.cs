@@ -40,8 +40,17 @@ public static class ClaimModels
         }
     }
 
-    /// <summary>One of the two is of a kind whose names the database compares without regard to case.</summary>
-    public sealed class TwoNamesThatDifferInCaseOneOfThemLoose : IPlanModel
+    /// <summary>Two contributors' objects in one namespace, as <see cref="TwoContributorsNamesThatDifferInCase" /> has them, under one name.</summary>
+    public sealed class TwoContributorsOfOneName : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Animal>().Metadata.Declare([Unique("ux_shared")]);
+            modelBuilder.Entity<Thing>().Metadata.Declare([new LooseGuard("Name") { Name = "ux_shared" }]);
+        }
+    }
+
+    public sealed class TwoContributorsNamesThatDifferInCase : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
@@ -205,9 +214,21 @@ public sealed class NameClaimTests
     public void Names_that_differ_in_case_are_two_names()
         => Assert.AreEqual(2, Create<ClaimModels.TwoNamesThatDifferInCase>(Provider.Npgsql).Count(statement => statement.Contains("UNIQUE INDEX")));
 
-    [TestMethod]
-    public void Names_that_differ_in_case_are_one_when_either_declaration_says_so()
-        => Assert.AreEqual("Test.Loose loose 'UX_SHARED' on Thing", TheCollision<ClaimModels.TwoNamesThatDifferInCaseOneOfThemLoose>(Provider.Npgsql).First);
+    /// <summary>
+    /// No declaration says how its names compare (issue 395): two contributors' objects that
+    /// share a namespace collide under one name, which is the control, and are two under names
+    /// that differ in case, on every provider. Whether a database takes the two for one is the
+    /// dialect's to say, and it is not asked yet (issue 396).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Names_that_differ_in_case_are_two_names_whichever_contributors_claim_them(Provider provider)
+    {
+        Assert.AreEqual("Test.Loose loose 'ux_shared' on Thing", TheCollision<ClaimModels.TwoContributorsOfOneName>(provider).First);
+
+        var created = Create<ClaimModels.TwoContributorsNamesThatDifferInCase>(provider);
+        Assert.AreEqual(1, created.Count(statement => statement.Contains("INDEX") && statement.Contains("ux_shared", StringComparison.Ordinal)), string.Join("\n", created));
+        Assert.AreEqual(1, created.Count(statement => statement.Contains("INDEX") && statement.Contains("UX_SHARED", StringComparison.Ordinal)), string.Join("\n", created));
+    }
 
     [TestMethod]
     public void Without_a_providers_rule_an_index_of_EF_Cores_is_named_within_its_table()

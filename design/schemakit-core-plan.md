@@ -206,7 +206,12 @@ index made sense. A list of values has no such reading.
   declarations map onto one, before it changes anything.
 - Two unnamed declarations that differ only in options get different keys and the same default
   name, which the name-claim check reports at diff.
-- Names compare by the provider's rule (ordinal on PostgreSQL, case-insensitive on SQL Server).
+- A name is hashed as it is written, and two declarations are one by their names when the names
+  are equal code point by code point, for every provider (#395; decided 2026-12-04 with #200,
+  question 2). The draft had the declaration say its provider's rule, ordinal on PostgreSQL and
+  case-insensitive on SQL Server. Neither is SQL Server's, which compares by the database's
+  collation, and no database is known where a declaration is written. Whether two names that
+  differ are one name to the database is the dialect's to say, at the diff (#396).
 
 **Built in #7 and #9,** in the kernel, public and experimental (`SK9001`):
 

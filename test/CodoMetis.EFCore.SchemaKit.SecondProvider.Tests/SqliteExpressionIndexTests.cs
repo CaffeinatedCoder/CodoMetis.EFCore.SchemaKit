@@ -397,12 +397,14 @@ public sealed class SqliteExpressionIndexTests
     }
 
     /// <summary>
-    /// SQLite folds the case of ASCII letters and of no others, so these are two names to it. The
-    /// contract's comparison that ignores case folds both: the kernel takes the two declarations
-    /// for one where they are written, and refuses a model the database holds.
+    /// SQLite folds the case of ASCII letters and of no others, so these are two names to it, and
+    /// two to the kernel, which folds nothing: two declarations where they are written, no
+    /// collision at the diff, and two indexes in the database the model creates. While a
+    /// declaration said how its names compare, the comparison that ignores case took the two for
+    /// one and refused a model the database holds (issue 395).
     /// </summary>
     [TestMethod]
-    public void Two_names_that_differ_in_the_case_of_an_umlaut_are_two_to_the_database_and_one_to_the_kernel()
+    public void Two_names_that_differ_in_the_case_of_an_umlaut_are_two_to_the_database_and_two_to_the_kernel()
     {
         using var database = new SqliteDatabase();
         database.Execute(Tables);
@@ -410,10 +412,35 @@ public sealed class SqliteExpressionIndexTests
         database.Execute(Add("IX_ä", "Email"));
         Assert.AreEqual(3, database.Indexes().Count);
 
-        using var context = Contexts.Sqlite<People.TwoIndexesThatDifferInTheCaseOfAnUmlaut>();
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => _ = context.Model);
+        using (var offline = Contexts.Sqlite<People.TwoIndexesThatDifferInTheCaseOfAnUmlaut>())
+            Assert.AreEqual(2, offline.Model.GetEntityTypes().Single(e => e.ClrType == typeof(Person)).GetDeclarations<ProbeSqliteIndex>().Count);
+        Assert.IsNull(Collision<People.TwoIndexesThatDifferInTheCaseOfAnUmlaut>());
 
-        StringAssert.Contains(refused.Message, "declares the same schema object twice: Probe.SqliteIndex index 'IX_Ä' and Probe.SqliteIndex index 'IX_ä'");
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                """People | CREATE INDEX "IX_Ä" ON "People" (lower("Name"))""",
+                """People | CREATE INDEX "IX_ä" ON "People" (lower("Email"))""",
+            },
+            Created<People.TwoIndexesThatDifferInTheCaseOfAnUmlaut>());
+    }
+
+    /// <summary>
+    /// The other way round, and what is true until the dialect compares two names (issue 396):
+    /// an ASCII letter in two cases is one name to SQLite and two to the kernel, which compares
+    /// by code point. The model passes the diff, and the database refuses the second index. It
+    /// refuses and replaces nothing, since no statement of SchemaKit's says <c>IF NOT EXISTS</c>.
+    /// </summary>
+    [TestMethod]
+    public void Two_names_that_differ_in_the_case_of_an_ASCII_letter_are_one_to_the_database_and_two_to_the_kernel()
+    {
+        Assert.IsNull(Collision<People.TwoIndexesThatDifferInTheCaseOfAnAsciiLetter>());
+
+        using var database = new SqliteDatabase();
+        using var context = Contexts.Sqlite<People.TwoIndexesThatDifferInTheCaseOfAnAsciiLetter>(database.ConnectionString);
+        var refused = Assert.ThrowsExactly<SqliteException>(() => context.Database.EnsureCreated());
+
+        StringAssert.Contains(refused.Message, "already exists");
     }
 
     // ── A snapshot ──

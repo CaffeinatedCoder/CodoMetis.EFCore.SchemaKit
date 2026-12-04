@@ -184,6 +184,15 @@ public static class People
                 ByLowerName with { Name = "IX_Ä" },
                 new ProbeSqliteIndex(new KeyTarget.Template(SqlTemplate.FromPlaceholders("lower({Email})"))) { Name = "IX_ä" });
     }
+
+    /// <summary>Two names SQLite takes for one: an ASCII letter in two cases.</summary>
+    public sealed class TwoIndexesThatDifferInTheCaseOfAnAsciiLetter : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Persons(modelBuilder).DeclareProbe(
+                ByLowerName with { Name = "IX_A" },
+                new ProbeSqliteIndex(new KeyTarget.Template(SqlTemplate.FromPlaceholders("lower({Email})"))) { Name = "ix_a" });
+    }
 }
 
 /// <summary>A database file of a test's own, deleted when the test is done.</summary>

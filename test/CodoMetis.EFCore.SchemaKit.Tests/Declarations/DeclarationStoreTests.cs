@@ -186,21 +186,37 @@ public sealed class DeclarationStoreTests
         StringAssert.Contains(error.Message, "more than one Test.Guard declaration named 'ux_people_email'");
     }
 
+    /// <summary>
+    /// A name is taken as it is written, for every union: two names that differ in case are two
+    /// declarations with two keys, and a declaration is found by its name as written and by no
+    /// other. No database is known where a declaration is written, so nothing there says that two
+    /// names are one to it; that is asked at the diff (issue 395).
+    /// </summary>
     [TestMethod]
-    public void Names_are_compared_as_the_database_compares_them()
+    public void Names_are_compared_as_they_are_written()
     {
-        var ordinal = Entity();
-        ordinal.Declare([new TestGuard.Trigger("A") { Name = "TR" }, new TestGuard.Trigger("A") { Name = "tr" }]);
-        Assert.AreEqual(2, Stored(ordinal).Count);
-        Assert.IsNull(ordinal.FindDeclaration<TestGuard>("Tr"));
+        var entity = Entity();
 
-        var loose = Entity();
-        var error = Assert.ThrowsExactly<InvalidOperationException>(
-            () => loose.Declare([new LooseGuard("A") { Name = "IX" }, new LooseGuard("B") { Name = "ix" }]));
-        StringAssert.Contains(error.Message, "declares the same schema object twice");
+        entity.Declare([new TestGuard.Trigger("A") { Name = "TR_Ä" }, new TestGuard.Trigger("A") { Name = "tr_ä" }]);
+        entity.Declare([new LooseGuard("A") { Name = "IX" }, new LooseGuard("B") { Name = "ix" }]);
 
-        loose.Declare([new LooseGuard("A") { Name = "IX" }]);
-        Assert.AreEqual(new LooseGuard("A") { Name = "IX" }, loose.FindDeclaration<LooseGuard>("ix"));
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                $"CodoMetis:Test.Guard:{Hash("name\ntrigger\nTR_Ä")}",
+                $"CodoMetis:Test.Guard:{Hash("name\ntrigger\ntr_ä")}",
+                $"CodoMetis:Test.Loose:{Hash("name\nloose\nIX")}",
+                $"CodoMetis:Test.Loose:{Hash("name\nloose\nix")}",
+            },
+            Stored(entity).Select(annotation => annotation.Name).ToList());
+
+        Assert.IsNull(entity.FindDeclaration<TestGuard>("Tr_Ä"));
+        Assert.AreEqual(new TestGuard.Trigger("A") { Name = "tr_ä" }, entity.FindDeclaration<TestGuard>("tr_ä"));
+        Assert.AreEqual(new LooseGuard("A") { Name = "IX" }, entity.FindDeclaration<LooseGuard>("IX"));
+        Assert.AreEqual(new LooseGuard("B") { Name = "ix" }, entity.FindDeclaration<LooseGuard>("ix"));
+
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => entity.Declare([new LooseGuard("C") { Name = "ix" }]));
+        StringAssert.Contains(error.Message, "'ix'");
     }
 
     // ---- the wiring ---------------------------------------------------------------------------------
