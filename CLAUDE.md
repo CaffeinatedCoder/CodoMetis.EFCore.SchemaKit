@@ -261,7 +261,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   takes it, `SQLite_takes_a_collation_as_the_kernels_dialect_writes_it`). A provider whose
   generator writes it otherwise overrides the member and holds the rule against the generator,
   as SQL Server's package does. A bare collation as the kernel's default was the first cut,
-  taken from memory, and the test of the premise refused it. A contributor asks `Collation`
+  taken from memory, and the test of the premise refused it; that the default stays delimited
+  was decided by the maintainer on 2026-12-04, with #397. A contributor asks `Collation`
   for a collation and never `Name`: with PostgreSQL's dialect the two are alike, so
   `A_keys_collation_is_asked_of_the_dialect_as_a_collation` holds it with a dialect whose
   collation is bare.
