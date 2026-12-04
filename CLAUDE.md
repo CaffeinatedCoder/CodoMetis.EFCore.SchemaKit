@@ -1999,7 +1999,10 @@ the release and the pages #381.
   `SqlServerIndexLiveTests`, which tells an index that stayed from one that was built again by
   its storage (`hobt_id`). No test can hold the rows for a dropped and a rebuilt table: an
   index of a table that goes is dropped as no longer declared, and the provider rebuilds no
-  table (#119 found the same).
+  table (#119 found the same). And since the server answers a key and a carried column alike
+  in every row, nothing yet tells the two roles apart in a test: `As(ColumnRole.Included)` in
+  the contributor says what is true and is held by no test until a row differs by it, as in
+  the PostgreSQL package. The first such row is the filter's (#379).
 - **A change of nullability is a rebuild either way, and one of the two is not needed**
   (#402). The server takes `ALTER COLUMN … NULL` under an index and refuses `… NOT NULL`
   (Msg 5074), for a key, a carried column and a clustered key alike
