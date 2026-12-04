@@ -19,8 +19,8 @@ with no operations, and a migration 5.x scaffolded with an index on an expressio
 as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
 three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
 the catalog, an expression and a condition through a shadow the server writes, and the live
-tests and the consumer smoke test ask it of every database they leave. `preview.4` is published and
-`preview.5` is what is being prepared** (what is left of
+tests and the consumer smoke test ask it of every database they leave. `preview.5` is published and
+`preview.6` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
 
@@ -1747,7 +1747,7 @@ CaffeinatedCoder/CodoMetis.ValueRanges#333.
 test project that hold them, ported from 5.x (#35). The guards of 5.x whose subject does not exist
 here yet are listed in #152, each with what has to exist first.
 
-- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.5]`.
+- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.6]`.
   Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in the
   package's project file brackets it. It hooks `_GetProjectReferenceVersions`, a name of NuGet's
   that is no contract, so the test reads the packed `.nuspec` and not the project file.
