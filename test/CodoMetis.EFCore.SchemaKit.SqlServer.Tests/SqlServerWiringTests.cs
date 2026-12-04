@@ -9,8 +9,8 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 
 /// <summary>
 /// <c>UseSqlServer(…, o => o.UseSchemaKit())</c> is the whole registration (#377): the kernel's
-/// decorators outermost, and SQL Server's dialect in place of the kernel's. The package declares
-/// no object yet, so it adds no contributor.
+/// decorators outermost, SQL Server's dialect in place of the kernel's, and the contributor of
+/// the package's one object, the index (#378).
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -46,8 +46,63 @@ public sealed class SqlServerWiringTests
         Assert.IsFalse(context.GetService<IMigrationsModelDiffer>().HasDifferences(
             context.DesignTimeModel().GetRelationalModel(), context.DesignTimeModel().GetRelationalModel()));
 
-        // No object yet (#378): nothing can be declared for this package.
-        Assert.AreEqual(0, context.GetService<IEnumerable<ISchemaContributor>>().Count());
+        // The one object of the package (#378), and nothing else: it reads no annotation of 5.x yet.
+        CollectionAssert.AreEqual(
+            new[] { "SqlServer.Index" },
+            context.GetService<IEnumerable<ISchemaContributor>>().Select(contributor => contributor.Owner).ToList());
+    }
+
+    private const string CreateByNumber = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);";
+
+    /// <summary>
+    /// The registration is what makes a declaration reach the DDL: with it the create script has
+    /// the index, on the options' own provider and on a caller-owned one.
+    /// </summary>
+    [TestMethod]
+    public void A_declared_index_reaches_the_create_script_on_either_kind_of_provider()
+    {
+        using (var context = Contexts.Of<IndexModels.Indexed>())
+            StringAssert.Contains(Script(context), CreateByNumber);
+
+        using var provider = new ServiceCollection().AddEntityFrameworkSqlServer().AddEntityFrameworkSchemaKitSqlServer().BuildServiceProvider();
+        using var owned = new Db<IndexModels.Indexed>(new DbContextOptionsBuilder<Db<IndexModels.Indexed>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseInternalServiceProvider(provider)
+            .UseSqlServer(Contexts.Offline, o => o.UseSchemaKit())
+            .Options);
+
+        StringAssert.Contains(Script(owned), CreateByNumber);
+    }
+
+    /// <summary>
+    /// A missing wiring fails at the declaration (the plan's third line). With the kernel's call
+    /// alone the model is stamped and nothing renders an index, so <c>DeclareSqlServer</c> is
+    /// refused where it is written, with the package to register named. With no call at all it
+    /// is refused for the missing stamp.
+    /// </summary>
+    [TestMethod]
+    public void Without_the_packages_registration_a_declaration_is_refused_where_it_is_written()
+    {
+        using var kernelAlone = Contexts.KernelAlone<IndexModels.Indexed>();
+        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => kernelAlone.DesignTimeModel());
+        StringAssert.Contains(refusal.Message, "SqlServer.Index");
+        StringAssert.Contains(refusal.Message, "CodoMetis.EFCore.SchemaKit.SqlServer");
+
+        using var unwired = new Db<IndexModels.Indexed>(new DbContextOptionsBuilder<Db<IndexModels.Indexed>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseSqlServer(Contexts.Offline)
+            .Options);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => unwired.DesignTimeModel()).Message, "UseSchemaKit");
+
+        // On a caller-owned provider the collection is what registers: with the kernel's call
+        // alone in it, the options' call does not bring the contributor.
+        using var provider = new ServiceCollection().AddEntityFrameworkSqlServer().AddEntityFrameworkSchemaKit().BuildServiceProvider();
+        using var owned = new Db<IndexModels.Indexed>(new DbContextOptionsBuilder<Db<IndexModels.Indexed>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseInternalServiceProvider(provider)
+            .UseSqlServer(Contexts.Offline, o => o.UseSchemaKit())
+            .Options);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => owned.DesignTimeModel()).Message, "SqlServer.Index");
     }
 
     /// <summary>
@@ -141,20 +196,40 @@ public sealed class SqlServerWiringTests
     }
 
     /// <summary>
-    /// What the package makes public is two registrations, and neither carries the mark of the
-    /// experimental contract: a consumer writes both with nothing suppressed. The dialect and the
-    /// options extension are internal. Beside them are the kinds of name the dialect claims
-    /// under (#396), which a package that adds SQL Server objects of its own claims under too:
-    /// they are the contract's, and marked.
+    /// What the package makes public: the two registrations, the index with its key and its
+    /// compression, the factory, what the factory hands out, and the entry point. None of it
+    /// carries the mark of the experimental contract (decided 2026-11-12): a consumer declares,
+    /// reads and amends with nothing suppressed. The dialect, the contributor and the impact
+    /// table are internal. Beside them are the kinds of name the dialect claims under (#396),
+    /// which a package that adds SQL Server objects of its own claims under too: they are the
+    /// contract's, and marked.
     /// </summary>
     [TestMethod]
-    public void The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked()
+    public void The_public_surface_is_the_registrations_and_the_index_unmarked_and_the_kinds_of_name_marked()
     {
         var assembly = typeof(SchemaKitSqlServerDbContextOptionsBuilderExtensions).Assembly;
         var exported = assembly.GetExportedTypes();
 
         CollectionAssert.AreEquivalent(
-            new[] { nameof(SchemaKitSqlServerDbContextOptionsBuilderExtensions), nameof(SchemaKitSqlServerServiceCollectionExtensions), nameof(SqlServerNameKinds) },
+            new[]
+            {
+                nameof(SchemaKitSqlServerDbContextOptionsBuilderExtensions),
+                nameof(SchemaKitSqlServerServiceCollectionExtensions),
+                nameof(SqlServerNameKinds),
+                nameof(ISqlServerObject),
+                nameof(SqlServerIndex),
+                nameof(SqlServerIndex.Clustered),
+                nameof(SqlServerIndex.Nonclustered),
+                nameof(SqlServerKey),
+                "SqlServerKey`1",
+                "ISqlServerKey`1",
+                nameof(Compression),
+                "SqlServerSchema`1",
+                nameof(SqlServerSchema),
+                "ISqlServerDeclaration`1",
+                "SqlServerDeclaration`2",
+                nameof(SqlServerDeclarationExtensions),
+            },
             exported.Select(type => type.Name).ToList());
 
         static bool Marked(System.Reflection.ICustomAttributeProvider member)
@@ -171,15 +246,19 @@ public sealed class SqlServerWiringTests
 
         var methods = exported
             .Where(type => !Marked(type))
-            .SelectMany(type => type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
+            .SelectMany(type => type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
             .ToList();
-        CollectionAssert.AreEquivalent(new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer" }, methods.Select(method => method.Name).ToList());
+        CollectionAssert.IsSubsetOf(
+            new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer", "DeclareSqlServer", "DeclareSqlServerUnchecked", "For", "Key", "Clustered", "Nonclustered", "Desc", "Map" },
+            methods.Select(method => method.Name).ToList());
+        Assert.IsFalse(methods.Any(Marked), string.Join(", ", methods.Where(Marked).Select(method => method.Name)));
 
-        foreach (var method in methods)
+        // What a consumer calls shows no type of the marked contract. The two methods a
+        // declaration is stored and read by are the contract's own, which the kernel calls.
+        foreach (var method in methods.Where(method => method.Name is not ("Write" or "Read")))
         {
-            Assert.IsFalse(Marked(method), $"{method.Name} carries the experimental mark.");
             foreach (var type in method.GetParameters().Select(parameter => parameter.ParameterType).Append(method.ReturnType))
-                Assert.IsFalse(Marked(type), $"{method.Name} shows {type.Name}, which carries the experimental mark.");
+                Assert.IsFalse(Marked(type), $"{method.DeclaringType!.Name}.{method.Name} shows {type.Name}, which carries the experimental mark.");
         }
     }
 }

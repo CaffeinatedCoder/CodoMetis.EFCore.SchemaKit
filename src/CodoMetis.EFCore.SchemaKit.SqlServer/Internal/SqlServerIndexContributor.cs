@@ -1,0 +1,160 @@
+namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
+
+/// <summary>One key of an index, as the database holds it: a column and its order.</summary>
+/// <param name="Column">The column.</param>
+/// <param name="Descending">Whether the key is ordered downwards.</param>
+internal sealed record SqlServerIndexKey(SqlFragment Column, bool Descending);
+
+/// <summary>An index as the database holds it.</summary>
+/// <param name="Table">The table.</param>
+/// <param name="Name">The index's name. Without a schema: SQL Server names an index within its table.</param>
+/// <param name="IsClustered">Whether the index is the table's clustered one.</param>
+/// <param name="IsUnique">Whether no two rows may share a key.</param>
+/// <param name="Keys">The keys, in their order.</param>
+/// <param name="Include">The columns carried without being keys. Of a nonclustered index only.</param>
+/// <param name="FillFactor">The fill factor, where one was stated.</param>
+/// <param name="Compression">The compression, where one was stated.</param>
+/// <param name="Online">
+/// Whether the index is built with <c>ONLINE = ON</c>. Not compared: an index built either way
+/// is the same index.
+/// </param>
+/// <param name="SortInTempDb">
+/// Whether the build sorts in <c>tempdb</c>. Not compared, for the same reason.
+/// </param>
+internal sealed record SqlServerIndexDescriptor(
+    TableRef Table,
+    QualifiedName Name,
+    bool IsClustered,
+    bool IsUnique,
+    ValueList<SqlServerIndexKey> Keys,
+    ValueList<SqlFragment> Include,
+    int? FillFactor,
+    Compression? Compression,
+    Operational<bool> Online,
+    Operational<bool> SortInTempDb) : ISchemaDescriptor
+{
+    public SchemaScope Scope => new SchemaScope.Table(Table);
+
+    public ValueList<Dependency> Dependencies =>
+        [.. Keys.Select(key => key.Column).Concat(Include).SelectMany(part => part.Dependencies).Distinct()];
+
+    public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+}
+
+/// <summary>
+/// Renders <see cref="SqlServerIndex" />: <c>CREATE INDEX</c>, <c>DROP INDEX … ON</c>, a rename
+/// through <c>sp_rename</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// No catalog probe: the verifier answers <c>Unverifiable</c> for an index of SQL Server (issue
+/// 378, decided with issue 29).
+/// </para>
+/// <para>
+/// Audit: SQL Server keeps one clustered index for a table, and the primary key is it unless the
+/// model says otherwise. Whether a table has two is a fact of the whole table, and this class is
+/// handed one declaration and a resolver that knows the table's name, its columns and their
+/// types: not the table's other objects, and not the model's keys. Name claims are the one
+/// place where the objects of the context's own model meet, and a collision there says to give
+/// one of the two another name, which is no way out of this one; nor is the dialect told which
+/// key it is asked about, so it could not say that a primary key is clustered. So nothing here
+/// refuses a second clustered index: the server does, when the migration is applied (Msg 1902),
+/// and <c>SqlServerIndexLiveTests</c> holds that as a record until the contract has the word
+/// (issue 400).
+/// </para>
+/// </remarks>
+internal sealed class SqlServerIndexContributor(SchemaContributorDependencies dependencies)
+    : SchemaContributor<SqlServerIndex, SqlServerIndexDescriptor>(dependencies)
+{
+    // After the tables, as EF Core writes its own indexes.
+    public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
+
+    protected override SqlServerIndexDescriptor Resolve(SqlServerIndex declaration, SchemaResolver resolver)
+    {
+        // The keys as the resolver returns them: a default name is built from what each one
+        // carries for it, which is EF Core's own name for an index on the same columns.
+        var keys = declaration.KeyList.Select(key => resolver.Column(key.Path)).ToList();
+        var name = resolver.Name(declaration.Name, "IX", keys);
+
+        return new SqlServerIndexDescriptor(
+            resolver.Table,
+            new QualifiedName(null, name),
+            declaration is SqlServerIndex.Clustered,
+            declaration.Unique,
+            [.. declaration.KeyList.Select((key, index) => new SqlServerIndexKey(keys[index], key.Descending))],
+            [.. declaration is SqlServerIndex.Nonclustered { Include: var include } ? include.Select(path => resolver.Column(path).As(ColumnRole.Included)) : []],
+            declaration.FillFactor,
+            declaration.Compression,
+            new Operational<bool>(declaration.Online),
+            new Operational<bool>(declaration.SortInTempDb));
+    }
+
+    // A plain statement: an index without a filter binds nothing the batch it is in may have
+    // renamed. No DROP_EXISTING and no IF NOT EXISTS: a name that is taken fails (Msg 1913) and
+    // nothing is replaced or passed over. Which of the two an index is, is always written, so
+    // the statement says what the declaration says.
+    protected override void Create(SqlServerIndexDescriptor descriptor, SchemaSql sql)
+    {
+        var unique = descriptor.IsUnique ? sql.Fragment($"UNIQUE ") : SqlFragment.Empty;
+        var kind = descriptor.IsClustered ? sql.Fragment($"CLUSTERED") : sql.Fragment($"NONCLUSTERED");
+        var keys = sql.List(descriptor.Keys.Select(key => key.Descending ? sql.Fragment($"{key.Column} DESC") : key.Column));
+        var include = descriptor.Include.Count > 0 ? sql.Fragment($" INCLUDE ({sql.List(descriptor.Include)})") : SqlFragment.Empty;
+        var options = Options(descriptor, sql);
+        var with = options.Count > 0 ? sql.Fragment($" WITH ({sql.List(options)})") : SqlFragment.Empty;
+
+        sql.Statement($"CREATE {unique}{kind} INDEX {descriptor.Name.Name} ON {descriptor.Table} ({keys}){include}{with}");
+    }
+
+    // Each option where it was given, in the order EF Core's generator writes its own.
+    private static List<SqlFragment> Options(SqlServerIndexDescriptor descriptor, SchemaSql sql)
+    {
+        List<SqlFragment> options = [];
+        if (descriptor.FillFactor is { } fillFactor) options.Add(sql.Fragment($"FILLFACTOR = {fillFactor}"));
+        if (descriptor.Online.Value) options.Add(sql.Fragment($"ONLINE = ON"));
+        if (descriptor.SortInTempDb.Value) options.Add(sql.Fragment($"SORT_IN_TEMPDB = ON"));
+        if (descriptor.Compression is { } compression)
+        {
+            options.Add(
+                compression == Compression.Page ? sql.Fragment($"DATA_COMPRESSION = PAGE")
+                : compression == Compression.Row ? sql.Fragment($"DATA_COMPRESSION = ROW")
+                : sql.Fragment($"DATA_COMPRESSION = NONE"));
+        }
+
+        return options;
+    }
+
+    // With its table: an index is named within one, and the statement has no other form. No
+    // IF EXISTS: an index that is gone already is a database that differs from the snapshot.
+    protected override void Drop(SqlServerIndexDescriptor descriptor, SchemaSql sql)
+        => sql.Statement($"DROP INDEX {descriptor.Name.Name} ON {descriptor.Table}");
+
+    // A rename, and a rebuild for everything else (decided with issue 29). SQL Server can change
+    // a fill factor or a compression with ALTER INDEX … REBUILD, which is a rebuild by another
+    // name, and nothing else of an index in place.
+    protected override SchemaChange Plan(SqlServerIndexDescriptor from, SqlServerIndexDescriptor to, SchemaSql sql)
+    {
+        if (!from.WithName(to.Name).Equals(to)) return new SchemaChange.Rebuild();
+
+        // SQL Server renames an index through a procedure and has no statement for it. The first
+        // argument is a string that holds the index's name with its table's, each delimited; the
+        // second is the new name as it is, since N'[IX_new]' would name the index with its
+        // brackets. Both descriptors name the table as it is by then: the kernel hands this
+        // method the source as EF Core's operations leave it.
+        var dialect = sql.Dialect;
+        var table = to.Table.Schema is { } schema ? $"{dialect.Delimit(schema)}.{dialect.Delimit(to.Table.Name)}" : dialect.Delimit(to.Table.Name);
+        var index = sql.Literal($"{table}.{dialect.Delimit(from.Name.Name)}");
+        var renamed = sql.Literal(to.Name.Name.Name);
+
+        sql.Statement($"EXEC sp_rename {index}, {renamed}, N'INDEX'");
+        return new SchemaChange.InPlace();
+    }
+
+    // What SQL Server does is the package's one table's to say, not this contributor's.
+    protected override Impact ImpactOf(SqlServerIndexDescriptor descriptor, BaseChange change)
+        => SqlServerImpact.Of(SqlServerObjectKind.Index, descriptor.Dependencies, change);
+
+    // An index is named within its table, among that table's indexes and the indexes of its
+    // primary key and its unique constraints (Msg 1913), and nowhere else.
+    protected override IEnumerable<NameClaim> Claims(SqlServerIndexDescriptor descriptor)
+        => [new NameClaim.TableIndex(descriptor.Table, descriptor.Name.Name)];
+}

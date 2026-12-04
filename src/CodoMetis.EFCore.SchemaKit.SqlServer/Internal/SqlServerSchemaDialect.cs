@@ -65,6 +65,17 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
         return BareName(name);
     }
 
+    // Nothing this package declares reads a member of a JSON document: a key and an included
+    // column of an index are columns, and the server has no other kind for either. The kernel's
+    // own refusal says that no package writes a member for this provider, which is no longer
+    // the reason. How SQL Server's queries write a member is the filter's to bring (issue 379),
+    // and this refusal is then the index's own, for its keys.
+    public override SqlFragment JsonMember(JsonMember member, SchemaSql sql)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        throw new InvalidOperationException(SqlServerStrings.NoIndexOnAMember(member.Container.Name, string.Join(".", member.Path)));
+    }
+
     // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …
     // SET ALLOW_SNAPSHOT_ISOLATION ON, which the server refuses in a transaction (Msg 226),
     // applies from the migrator's plain script, from its idempotent one, a second time too, and

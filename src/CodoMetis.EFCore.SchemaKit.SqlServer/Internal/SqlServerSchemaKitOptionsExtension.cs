@@ -8,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 
 /// <summary>
-/// What the SQL Server package adds to a context's services beside the kernel's: its dialect. It
-/// touches neither of the two EF Core services the kernel decorates.
+/// What the SQL Server package adds to a context's services beside the kernel's: its dialect and
+/// its contributor. It touches neither of the two EF Core services the kernel decorates.
 /// </summary>
 internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExtension
 {
@@ -34,6 +34,8 @@ internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExte
                 provider.GetRequiredService<ISqlGenerationHelper>(),
                 provider.GetRequiredService<IRelationalTypeMappingSource>()),
             provider.GetRequiredService<IDesignTimeModel>().Model.GetMaxIdentifierLength())));
+
+        services.AddSchemaContributor<SqlServerIndexContributor>();
     }
 
     private sealed class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)

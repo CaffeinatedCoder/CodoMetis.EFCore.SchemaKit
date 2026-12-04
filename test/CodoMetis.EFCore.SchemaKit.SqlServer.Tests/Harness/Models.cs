@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 
@@ -44,6 +47,23 @@ internal static class Contexts
             .UseSqlServer(connection ?? Offline, o => o.UseSchemaKit())
             .Options);
 
+    /// <summary>
+    /// The same, with a model of its own for every context: EF Core caches a model by its context
+    /// type, and a test that varies one declaration of a model needs each of them built.
+    /// </summary>
+    public static Db<TModel> Uncached<TModel>()
+        where TModel : ITestModel
+        => new(new DbContextOptionsBuilder<Db<TModel>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseSqlServer(Offline, o => o.UseSchemaKit())
+            .ReplaceService<IModelCacheKeyFactory, PerContext>()
+            .Options);
+
+    private sealed class PerContext : IModelCacheKeyFactory
+    {
+        public object Create(DbContext context, bool designTime) => (context.ContextId.InstanceId, designTime);
+    }
+
     /// <summary>The same provider with the kernel alone: the kernel's own dialect, which is what SQL Server had before this package.</summary>
     public static Db<TModel> KernelAlone<TModel>()
         where TModel : ITestModel
@@ -54,6 +74,56 @@ internal static class Contexts
             .Options);
 
     public static ISchemaDialect Dialect(this DbContext context) => context.GetService<ISchemaDialect>();
+
+    public static IRelationalModel Relational(this DbContext context)
+        => context.GetService<IDesignTimeModel>().Model.GetRelationalModel();
+
+    /// <summary>
+    /// The model as the next diff reads it: scaffolded into a snapshot by EF Core's design-time
+    /// services, compiled, loaded and initialized. A property bag without CLR types.
+    /// </summary>
+    public static IRelationalModel Snapshot(this DbContext context)
+        => context.GetService<IModelRuntimeInitializer>()
+            .Initialize(Snapshots.Of(context).Model, designTime: true, validationLogger: null)
+            .GetRelationalModel();
+
+    /// <summary>What <c>migrations add</c> would scaffold to get from one model to the other.</summary>
+    public static IReadOnlyList<MigrationOperation> Diff<TFrom, TTo>()
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var from = Of<TFrom>();
+        using var to = Of<TTo>();
+        return to.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), to.Relational());
+    }
+
+    /// <summary>The same from the first model's snapshot, which is what a consumer's second <c>migrations add</c> diffs.</summary>
+    public static IReadOnlyList<MigrationOperation> DiffFromSnapshot<TFrom, TTo>()
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var from = Of<TFrom>();
+        using var to = Of<TTo>();
+        return to.GetService<IMigrationsModelDiffer>().GetDifferences(from.Snapshot(), to.Relational());
+    }
+
+    /// <summary>And back to the snapshot, which is how EF Core's scaffolder asks for a migration's Down.</summary>
+    public static IReadOnlyList<MigrationOperation> DiffToSnapshot<TFrom, TTo>()
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var from = Of<TFrom>();
+        using var to = Of<TTo>();
+        return from.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), to.Snapshot());
+    }
+
+    /// <summary>Each operation in its order: SchemaKit's as its SQL, EF Core's as its type.</summary>
+    public static List<string> Shape(this IEnumerable<MigrationOperation> operations)
+        => [.. operations.Select(o => o is SqlOperation sql ? sql.Sql : o.GetType().Name)];
+
+    /// <summary>The statements SchemaKit wrote, among EF Core's operations, in their order.</summary>
+    public static List<string> Sql(this IEnumerable<MigrationOperation> operations)
+        => [.. operations.OfType<SqlOperation>().Select(o => o.Sql)];
 
     public static IModel DesignTimeModel(this DbContext context) => context.GetService<IDesignTimeModel>().Model;
 }

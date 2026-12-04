@@ -1,0 +1,499 @@
+using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+
+namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
+
+/// <summary>
+/// What a migration holds for an index (#378), without a server: the statements and their place
+/// among EF Core's operations. Whether they do what they say is
+/// <see cref="Integration.SqlServerIndexLiveTests" />'s, which applies each of these pairs.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class SqlServerIndexMigrationTests
+{
+    private const string CreateByNumber = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);";
+
+    private const string DropByNumber = "DROP INDEX [IX_invoices_number] ON [Invoices];";
+
+    private const string CreateByIssued = "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]);";
+
+    private const string DropByIssued = "DROP INDEX [CX_invoices_issued] ON [Invoices];";
+
+    /// <summary>Every option, in the order EF Core's generator writes its own index's.</summary>
+    private const string CreateOneNumber =
+        "CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_customer_number] ON [Invoices] ([CustomerId], [Number] DESC) INCLUDE ([Total], [Note]) " +
+        "WITH (FILLFACTOR = 80, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE);";
+
+    private const string DropOneNumber = "DROP INDEX [UX_invoices_customer_number] ON [Invoices];";
+
+    private static List<string> Diff<TFrom, TTo>()
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        var shape = Contexts.Diff<TFrom, TTo>().Shape();
+
+        // What a consumer's second migration diffs is the first model's snapshot, and that has to
+        // be the same migration: a property bag without CLR types, resolved by the same rules.
+        CollectionAssert.AreEqual(shape, Contexts.DiffFromSnapshot<TFrom, TTo>().Shape(), "From the snapshot of the first model.");
+        return shape;
+    }
+
+    // ── Every statement ──
+
+    [TestMethod]
+    public void The_create_script_creates_the_indexes_after_their_table()
+    {
+        using var context = Contexts.Of<IndexModels.Both>();
+        var script = context.Database.GenerateCreateScript();
+
+        StringAssert.Contains(script, CreateByIssued);
+        StringAssert.Contains(script, CreateOneNumber);
+        Assert.IsTrue(script.IndexOf("CREATE TABLE [Invoices]", StringComparison.Ordinal) < script.IndexOf(CreateByIssued, StringComparison.Ordinal), script);
+        Assert.IsFalse(script.Contains("IF NOT EXISTS", StringComparison.Ordinal), script);
+        Assert.IsFalse(script.Contains("DROP_EXISTING", StringComparison.Ordinal), script);
+    }
+
+    /// <summary>One statement each, and nothing in EF Core's own index metadata: no <c>CreateIndexOperation</c>.</summary>
+    [TestMethod]
+    public void A_new_index_is_one_statement()
+    {
+        CollectionAssert.AreEqual(new[] { CreateByNumber }, Diff<IndexModels.Bare, IndexModels.Indexed>());
+        CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<IndexModels.BareHeap, IndexModels.Clustered>());
+        CollectionAssert.AreEqual(new[] { CreateByIssued, CreateOneNumber }, Diff<IndexModels.BareHeap, IndexModels.Both>());
+        CollectionAssert.AreEqual(new[] { CreateOneNumber }, Diff<IndexModels.Bare, IndexModels.WithEveryOption>());
+    }
+
+    /// <summary>
+    /// A drop names the table, since an index is named within one, and says no <c>IF EXISTS</c>:
+    /// an index that is gone already is a database that differs from the snapshot.
+    /// </summary>
+    [TestMethod]
+    public void An_index_no_longer_declared_is_dropped_with_its_table_named()
+    {
+        CollectionAssert.AreEqual(new[] { DropByNumber }, Diff<IndexModels.Indexed, IndexModels.Bare>());
+        CollectionAssert.AreEqual(new[] { DropOneNumber, DropByIssued }, Diff<IndexModels.Both, IndexModels.BareHeap>());
+        CollectionAssert.AreEqual(new[] { "DROP INDEX [IX_invoices_number] ON [billing].[Invoices];" }, Diff<IndexModels.TableMoved, IndexModels.MovedBare>());
+    }
+
+    /// <summary>
+    /// Every statement is in the migration's transaction, an index built online too: SQL Server
+    /// takes <c>ONLINE = ON</c> in one, unlike PostgreSQL its <c>CONCURRENTLY</c>. So none
+    /// carries the stamp of a statement outside a transaction.
+    /// </summary>
+    [TestMethod]
+    public void Every_statement_is_in_the_migrations_transaction()
+    {
+        var operations = Contexts.Diff<IndexModels.BareHeap, IndexModels.Both>()
+            .Concat(Contexts.Diff<IndexModels.Both, IndexModels.BareHeap>())
+            .Concat(Contexts.Diff<IndexModels.Indexed, IndexModels.Renamed>())
+            .Cast<SqlOperation>()
+            .ToList();
+
+        Assert.AreEqual(5, operations.Count);
+        Assert.IsFalse(operations.Any(operation => operation.SuppressTransaction));
+        Assert.IsFalse(operations.Any(operation => operation.FindAnnotation("CodoMetis:SchemaKit:Object") is not null));
+    }
+
+    /// <summary>EF Core's own name for an index on the same columns, which is what a consumer who names nothing expects.</summary>
+    [TestMethod]
+    public void A_default_name_is_EF_Cores_for_the_same_columns()
+    {
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "CREATE NONCLUSTERED INDEX [IX_Invoices_CustomerId_Number] ON [Invoices] ([CustomerId], [Number]);",
+                "CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]);",
+            },
+            Diff<IndexModels.BareHeap, IndexModels.Unnamed>());
+
+        using var context = Contexts.Of<NativeTwin>();
+        CollectionAssert.AreEquivalent(
+            new[] { "IX_Invoices_CustomerId_Number", "IX_Invoices_IssuedOn" },
+            context.Relational().Tables.Single().Indexes.Select(index => index.Name).ToList());
+    }
+
+    /// <summary>The indexes of <see cref="IndexModels.Unnamed" /> as EF Core's own, for the names it gives them.</summary>
+    private sealed class NativeTwin : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = IndexModels.Invoices(modelBuilder, heap: true);
+            invoices.HasIndex(x => x.IssuedOn);
+            invoices.HasIndex(x => new { x.CustomerId, x.Number });
+        }
+    }
+
+    /// <summary>A path through a complex property is its column in the statement, and both of its names in the index's.</summary>
+    [TestMethod]
+    public void A_key_through_a_complex_property_is_its_column()
+        => CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_Invoices_Billing_City_Billing_Zip] ON [Invoices] ([Billing_City], [Billing_Zip] DESC) INCLUDE ([Number]);" },
+            Diff<IndexModels.Bare, IndexModels.ByCityAndZip>());
+
+    [TestMethod]
+    public void A_declaration_over_an_interface_is_the_entity_types_index()
+        => CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_invoices_issued] ON [Invoices] ([IssuedOn]);" },
+            Diff<IndexModels.Bare, IndexModels.ByIssuedThroughAnInterface>());
+
+    // ── A model against itself ──
+
+    /// <summary>
+    /// The oracle a consumer meets first: a model against the snapshot <c>migrations add</c> made
+    /// of it is no migration, up or down. Every model of these tests that declares an index.
+    /// </summary>
+    [TestMethod]
+    public void A_model_against_its_own_snapshot_is_no_migration_both_ways()
+    {
+        Empty<IndexModels.Indexed>();
+        Empty<IndexModels.Clustered>();
+        Empty<IndexModels.Both>();
+        Empty<IndexModels.WithEveryOption>();
+        Empty<IndexModels.Unnamed>();
+        Empty<IndexModels.UnnamedAsRecords>();
+        Empty<IndexModels.ByCityAndZip>();
+        Empty<IndexModels.ByIssuedThroughAnInterface>();
+        Empty<IndexModels.TableMoved>();
+        Empty<IndexModels.KeyColumnRenamed>();
+        Empty<IndexModels.KeyColumnComputed>();
+        Empty<IndexModels.TwoTables>();
+        Empty<IndexModels.Tpc>();
+
+        static void Empty<TModel>() where TModel : ITestModel
+        {
+            using var context = Contexts.Of<TModel>();
+            var differ = context.GetService<IMigrationsModelDiffer>();
+            var snapshot = context.Snapshot();
+
+            Assert.AreEqual(0, differ.GetDifferences(snapshot, context.Relational()).Count, $"{typeof(TModel).Name}, up");
+            Assert.AreEqual(0, differ.GetDifferences(context.Relational(), snapshot).Count, $"{typeof(TModel).Name}, down");
+            Assert.IsFalse(differ.HasDifferences(snapshot, context.Relational()), $"{typeof(TModel).Name}, the pending-changes check");
+            Assert.IsTrue(context.DesignTimeModel().GetEntityTypes().Any(entity => entity.GetDeclarations<SqlServerIndex>().Count > 0), $"{typeof(TModel).Name} declares nothing.");
+        }
+    }
+
+    /// <summary>The two routes are one model: a record through the unchecked route and the factory's value diff to nothing.</summary>
+    [TestMethod]
+    public void A_record_and_the_factorys_value_are_one_index()
+    {
+        Assert.AreEqual(0, Diff<IndexModels.Unnamed, IndexModels.UnnamedAsRecords>().Count);
+        Assert.AreEqual(0, Diff<IndexModels.UnnamedAsRecords, IndexModels.Unnamed>().Count);
+    }
+
+    // ── The index changes ──
+
+    /// <summary>
+    /// SQL Server renames an index through a procedure. The first argument holds the index with
+    /// its table, each delimited; the second is the new name as it is.
+    /// </summary>
+    [TestMethod]
+    public void A_renamed_index_is_renamed_in_place()
+    {
+        CollectionAssert.AreEqual(
+            new[] { "EXEC sp_rename N'[Invoices].[IX_invoices_number]', N'IX_invoices_no', N'INDEX';" },
+            Diff<IndexModels.Indexed, IndexModels.Renamed>());
+        CollectionAssert.AreEqual(
+            new[] { "EXEC sp_rename N'[Invoices].[CX_invoices_issued]', N'CX_invoices_date', N'INDEX';" },
+            Diff<IndexModels.Clustered, IndexModels.ClusteredRenamed>());
+        CollectionAssert.AreEqual(
+            new[] { "EXEC sp_rename N'[Invoices].[IX_invoices_no]', N'IX_invoices_number', N'INDEX';" },
+            Diff<IndexModels.Renamed, IndexModels.Indexed>());
+    }
+
+    /// <summary>A name is written into the procedure's argument as SQL Server reads it there: a bracket and a quote in it are each doubled.</summary>
+    [TestMethod]
+    public void A_name_with_a_bracket_and_a_quote_is_delimited_inside_the_literal()
+        => CollectionAssert.AreEqual(
+            new[] { "EXEC sp_rename N'[Invoices].[IX_it''s [odd]]]', N'IX_it''s.plain]', N'INDEX';" },
+            Diff<IndexModels.OddlyNamed, IndexModels.OddlyRenamed>());
+
+    /// <summary>
+    /// Everything but the name is a rebuild (decided with #29): a drop and a create, under the
+    /// name the index has. Written as a rename to that name, each would be taken by the server
+    /// and leave the index as it was.
+    /// </summary>
+    [TestMethod]
+    public void Everything_but_a_rename_is_a_rebuild()
+    {
+        Rebuilt<IndexModels.IndexedWithTheNoteIncluded>("CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total], [Note]);");
+        Rebuilt<IndexModels.IndexedUniquely>("CREATE UNIQUE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);");
+        Rebuilt<IndexModels.IndexedDescending>("CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number] DESC) INCLUDE ([Total]);");
+        Rebuilt<IndexModels.IndexedWithAFillFactor>("CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]) WITH (FILLFACTOR = 70);");
+        Rebuilt<IndexModels.IndexedCompressed>("CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]) WITH (DATA_COMPRESSION = ROW);");
+
+        // Which of the two an index is: under one name, another index.
+        CollectionAssert.AreEqual(
+            new[] { DropByNumber, "CREATE CLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]);" },
+            Diff<IndexModels.IndexedOnAHeap, IndexModels.IndexedAsTheClusteredOne>());
+
+        static void Rebuilt<TTo>(string create) where TTo : ITestModel
+        {
+            CollectionAssert.AreEqual(new[] { DropByNumber, create }, Diff<IndexModels.Indexed, TTo>(), typeof(TTo).Name);
+            CollectionAssert.AreEqual(new[] { DropByNumber, CreateByNumber }, Diff<TTo, IndexModels.Indexed>(), typeof(TTo).Name + ", back");
+        }
+    }
+
+    /// <summary>
+    /// <c>online:</c> and <c>sortInTempDb:</c> say how an index is built (decided with #29): the
+    /// index that is there is the declared one either way, so a change of either is no
+    /// migration. The next time the index is created, the statement says them.
+    /// </summary>
+    [TestMethod]
+    public void How_an_index_is_built_is_no_migration()
+    {
+        Assert.AreEqual(0, Diff<IndexModels.Indexed, IndexModels.IndexedBuiltOnline>().Count);
+        Assert.AreEqual(0, Diff<IndexModels.IndexedBuiltOnline, IndexModels.Indexed>().Count);
+
+        CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]) WITH (ONLINE = ON, SORT_IN_TEMPDB = ON);" },
+            Diff<IndexModels.Bare, IndexModels.IndexedBuiltOnline>());
+    }
+
+    // ── EF Core changes what the index reads ──
+
+    /// <summary>
+    /// A rename of a key or of a column the index carries, of the table and of its schema: the
+    /// index follows by itself (<c>SqlServerImpactLiveTests</c>), and SchemaKit writes nothing.
+    /// </summary>
+    [TestMethod]
+    public void A_rename_of_what_the_index_reads_is_followed()
+    {
+        CollectionAssert.AreEqual(new[] { "RenameColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.KeyColumnRenamed>());
+        CollectionAssert.AreEqual(new[] { "RenameColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.IncludedColumnRenamed>());
+        CollectionAssert.AreEqual(new[] { "RenameColumnOperation" }, Diff<IndexModels.Clustered, IndexModels.ClusteredKeyColumnRenamed>());
+        CollectionAssert.AreEqual(new[] { "DropPrimaryKeyOperation", "RenameTableOperation", "AddPrimaryKeyOperation" }, Diff<IndexModels.Indexed, IndexModels.TableRenamed>());
+        CollectionAssert.AreEqual(new[] { "DropPrimaryKeyOperation", "RenameTableOperation", "AddPrimaryKeyOperation" }, Diff<IndexModels.Clustered, IndexModels.ClusteredTableRenamed>());
+        CollectionAssert.AreEqual(new[] { "EnsureSchemaOperation", "RenameTableOperation" }, Diff<IndexModels.Indexed, IndexModels.TableMoved>());
+        CollectionAssert.AreEqual(new[] { "RenameTableOperation" }, Diff<IndexModels.TableMoved, IndexModels.Indexed>());
+    }
+
+    /// <summary>
+    /// A default name has the column in it, so the renamed column renames the index: in place,
+    /// after EF Core's rename, with the table and the index as they are by then.
+    /// </summary>
+    [TestMethod]
+    public void A_default_name_follows_its_column_as_a_rename_in_place()
+        => CollectionAssert.AreEqual(
+            new[] { "RenameColumnOperation", "EXEC sp_rename N'[Invoices].[IX_Invoices_CustomerId_Number]', N'IX_Invoices_CustomerId_No', N'INDEX';" },
+            Diff<IndexModels.Unnamed, IndexModels.UnnamedKeyColumnRenamed>());
+
+    /// <summary>The move and a rename of the index in one migration: the procedure is told the table's new schema.</summary>
+    [TestMethod]
+    public void A_moved_tables_index_is_renamed_where_the_table_is_by_then()
+        => CollectionAssert.AreEqual(
+            new[] { "EnsureSchemaOperation", "RenameTableOperation", "EXEC sp_rename N'[billing].[Invoices].[IX_invoices_number]', N'IX_invoices_no', N'INDEX';" },
+            Diff<IndexModels.Indexed, IndexModels.TableMovedAndIndexRenamed>());
+
+    /// <summary>
+    /// SQL Server refuses a change of a column's type and a dropped column while an index reads
+    /// the column (Msg 5074, Msg 4922), so the index is out of the way before EF Core's
+    /// operation and back after it.
+    /// </summary>
+    [TestMethod]
+    public void A_change_of_type_and_a_dropped_column_have_the_index_out_of_their_way()
+    {
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.KeyColumnWidened>());
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.IncludedColumnRetyped>());
+        CollectionAssert.AreEqual(new[] { DropByIssued, "AlterColumnOperation", CreateByIssued }, Diff<IndexModels.Clustered, IndexModels.ClusteredKeyColumnRetyped>());
+
+        CollectionAssert.AreEqual(
+            new[] { DropByNumber, "DropColumnOperation", "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]);" },
+            Diff<IndexModels.Indexed, IndexModels.WithoutTheTotal>());
+        CollectionAssert.AreEqual(
+            new[] { DropByNumber, "DropColumnOperation", "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([CustomerId]) INCLUDE ([Total]);" },
+            Diff<IndexModels.Indexed, IndexModels.WithoutTheNumber>());
+        CollectionAssert.AreEqual(
+            new[] { DropByIssued, "DropColumnOperation", "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([CustomerId], [Id]);" },
+            Diff<IndexModels.Clustered, IndexModels.ClusteredWithoutTheDate>());
+
+        // The provider writes a column that becomes computed as a dropped column and an added one.
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.KeyColumnComputed>());
+
+        // A column the index does not read goes without a word here.
+        CollectionAssert.AreEqual(new[] { "DropColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.WithoutTheNote>());
+    }
+
+    /// <summary>
+    /// The server takes a column that may be null from now on under an index, and refuses one
+    /// that has to be there from now on (<c>SqlServerImpactLiveTests</c>). The change says that
+    /// the nullability was altered and not which way (issue 402), so both ways have the index
+    /// out of the way: of the two rebuilds, one was not needed.
+    /// </summary>
+    [TestMethod]
+    public void A_change_of_nullability_has_the_index_out_of_its_way_whichever_way_it_goes()
+    {
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.KeyColumnOptional>());
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.KeyColumnOptional, IndexModels.Indexed>());
+
+        const string Drop = "DROP INDEX [IX_invoices_number] ON [Invoices];";
+        const string Create = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Note]);";
+        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnRequired>());
+        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>());
+
+        const string DropByNote = "DROP INDEX [CX_invoices_note] ON [Invoices];";
+        const string CreateByNote = "CREATE CLUSTERED INDEX [CX_invoices_note] ON [Invoices] ([Note]);";
+        CollectionAssert.AreEqual(new[] { DropByNote, "AlterColumnOperation", CreateByNote }, Diff<IndexModels.ByNote, IndexModels.ByNoteRequired>());
+        CollectionAssert.AreEqual(new[] { DropByNote, "AlterColumnOperation", CreateByNote }, Diff<IndexModels.ByNoteRequired, IndexModels.ByNote>());
+    }
+
+    /// <summary>A default is a constraint of its own, for which the provider writes no <c>ALTER COLUMN</c>: the index stays where it is.</summary>
+    [TestMethod]
+    public void A_default_leaves_the_index()
+    {
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.KeyColumnWithADefault>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.KeyColumnWithADefault, IndexModels.Indexed>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.IndexedWithTheNoteIncluded, IndexModels.IncludedColumnWithADefault>());
+    }
+
+    // ── More than one table ──
+
+    /// <summary>An index is named within its table: one name on two tables is two indexes, and each statement names its own.</summary>
+    [TestMethod]
+    public void One_name_on_two_tables_is_two_indexes()
+    {
+        using (var context = Contexts.Of<IndexModels.TwoTables>())
+        {
+            var script = context.Database.GenerateCreateScript();
+            StringAssert.Contains(script, CreateByNumber);
+            StringAssert.Contains(script, "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Orders] ([Number]);");
+        }
+
+        CollectionAssert.AreEqual(new[] { DropByNumber }, Diff<IndexModels.TwoTables, IndexModels.TwoTablesOneIndex>());
+
+        // The table goes, and its index with it: dropped first, by its own statement.
+        CollectionAssert.AreEqual(new[] { "DROP INDEX [IX_invoices_number] ON [Orders];", "DropTableOperation" }, Diff<IndexModels.TwoTables, IndexModels.InvoicesAlone>());
+    }
+
+    /// <summary>
+    /// Declared on the root of a TPC hierarchy, an index is one in the table of every type that
+    /// has one, as an index of EF Core's declared there is. A stated name stays as it is in each:
+    /// an index's name is the table's own, so the copies do not meet.
+    /// </summary>
+    [TestMethod]
+    public void An_index_on_a_TPC_root_is_one_in_each_table_under_one_name()
+    {
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "CREATE UNIQUE NONCLUSTERED INDEX [UX_documents_code] ON [Letters] ([Code]);",
+                "CREATE UNIQUE NONCLUSTERED INDEX [UX_documents_code] ON [Memos] ([Code]);",
+            },
+            Diff<IndexModels.TpcBare, IndexModels.Tpc>());
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX [UX_documents_code] ON [Memos];", "DROP INDEX [UX_documents_code] ON [Letters];" },
+            Diff<IndexModels.Tpc, IndexModels.TpcBare>());
+    }
+
+    // ── What is refused at the diff ──
+
+    private static SchemaValidationException Collision<TModel>() where TModel : ITestModel
+    {
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<IndexModels.Bare, TModel>());
+
+        // Whichever side the model is on: Down is asked with the context's own model as the source.
+        using var bare = Contexts.Of<IndexModels.Bare>();
+        using var own = Contexts.Of<TModel>();
+        Assert.ThrowsExactly<SchemaValidationException>(() => own.GetService<IMigrationsModelDiffer>().GetDifferences(own.Relational(), bare.Relational()));
+        return refusal;
+    }
+
+    /// <summary>
+    /// An index's name is taken among its table's indexes, EF Core's own among them: a declared
+    /// index under the default name of a native one on the same column is one name twice.
+    /// </summary>
+    [TestMethod]
+    public void A_declared_index_under_the_name_of_a_native_one_is_a_collision()
+    {
+        var diagnostic = (SchemaDiagnostic.NameCollision)Collision<IndexModels.BesideANativeIndexOfTheSameName>().Diagnostics.Single();
+
+        Assert.AreEqual("SK1001", diagnostic.Id);
+        Assert.AreEqual("IX_Invoices_Number", diagnostic.Name);
+        Assert.AreEqual("the indexes of table 'Invoices'", diagnostic.Namespace);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Invoices_Number' on Invoice", diagnostic.First);
+    }
+
+    /// <summary>
+    /// In a schema of its own the table says the schema and the index's name does not: an index
+    /// is named within its table, so its name is the same in every message, whatever schema the
+    /// table is in.
+    /// </summary>
+    [TestMethod]
+    public void An_index_is_named_without_its_tables_schema()
+    {
+        var diagnostic = (SchemaDiagnostic.NameCollision)Assert
+            .ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<IndexModels.MovedBare, IndexModels.MovedBesideANativeIndexOfTheSameName>())
+            .Diagnostics.Single();
+
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Invoices_Number' on Invoice", diagnostic.First);
+        Assert.AreEqual("the indexes of table 'billing.Invoices'", diagnostic.Namespace);
+    }
+
+    /// <summary>A primary key is built on an index of its name (Msg 1913), which the dialect says: a declared index of that name is refused.</summary>
+    [TestMethod]
+    public void A_declared_index_under_the_name_of_the_primary_key_is_a_collision()
+    {
+        var diagnostic = (SchemaDiagnostic.NameCollision)Collision<IndexModels.UnderThePrimaryKeysName>().Diagnostics.Single();
+
+        Assert.AreEqual("PK_Invoices", diagnostic.Name);
+        Assert.AreEqual("the primary key 'PK_Invoices' of 'Invoices'", diagnostic.Second);
+    }
+
+    /// <summary>Two declarations of one name on one entity type never reach the diff: the second is refused where it is written.</summary>
+    [TestMethod]
+    public void Two_declared_indexes_of_one_name_are_refused_where_they_are_written()
+    {
+        using var context = Contexts.Of<IndexModels.TwoOfOneName>();
+
+        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => context.DesignTimeModel());
+
+        StringAssert.Contains(refusal.Message, "'IX_one'");
+    }
+
+    /// <summary>
+    /// A member of a JSON document is a property path where it is written, and only the model
+    /// says that it is no column. SQL Server has no index on one: refused at the diff, with the
+    /// member and its document named, and the way out.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_is_a_member_of_a_document_is_refused_at_the_diff()
+    {
+        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<IndexModels.Bare, IndexModels.ByAMemberOfADocument>());
+
+        StringAssert.Contains(refusal.Message, "'Rank'");
+        StringAssert.Contains(refusal.Message, "'Preferences'");
+        StringAssert.Contains(refusal.Message, "computed column that is persisted");
+
+        using var context = Contexts.Of<IndexModels.ByAMemberOfADocument>();
+        Assert.ThrowsExactly<InvalidOperationException>(() => context.Database.GenerateCreateScript());
+    }
+
+    /// <summary>A path that names no property is the resolver's to refuse, as for every declaration: only a record can hold one.</summary>
+    [TestMethod]
+    public void A_path_that_names_no_property_is_refused_at_the_diff()
+    {
+        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<IndexModels.Bare, IndexModels.ByAPropertyThatIsNotThere>());
+
+        StringAssert.Contains(refusal.Message, "'Paid'");
+    }
+
+    /// <summary>
+    /// A record, and what nothing here refuses (issue 400). SQL Server keeps one clustered index
+    /// for a table, and the primary key is it unless the model says otherwise. The contract hands
+    /// a contributor one declaration and no other object of the table, so both of these diffs
+    /// scaffold, and the server refuses each when it is applied
+    /// (<c>A_second_clustered_index_is_the_servers_to_refuse</c>). When the contract has the
+    /// word, this test fails and becomes the refusal's.
+    /// </summary>
+    [TestMethod]
+    public void A_second_clustered_index_is_scaffolded_and_is_the_servers_to_refuse()
+    {
+        CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>());
+        CollectionAssert.AreEqual(
+            new[] { CreateByIssued, "CREATE CLUSTERED INDEX [CX_invoices_number] ON [Invoices] ([Number]);" },
+            Diff<IndexModels.BareHeap, IndexModels.TwoClustered>());
+    }
+}
