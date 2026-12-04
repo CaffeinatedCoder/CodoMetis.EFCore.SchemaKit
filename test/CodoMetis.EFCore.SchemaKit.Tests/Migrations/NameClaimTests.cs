@@ -440,6 +440,10 @@ public sealed class NameClaimTests
         CollectionAssert.AreEquivalent(
             new[] { "the triggers of table 'BEASTS'", "the triggers of table 'beasts'" },
             new[] { possible.FirstNamespace, possible.SecondNamespace });
+
+        // Each object is named with its own namespace, in the message as in the properties.
+        Assert.AreNotEqual(possible.FirstNamespace, possible.SecondNamespace);
+        StringAssert.Contains(possible.Message, $"{possible.First} claims the name 'shared' among {possible.FirstNamespace}, and {possible.Second} the name 'shared' among {possible.SecondNamespace}. ");
     }
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]

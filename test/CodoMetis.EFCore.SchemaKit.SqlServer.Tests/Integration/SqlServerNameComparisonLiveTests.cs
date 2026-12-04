@@ -162,6 +162,127 @@ public sealed class SqlServerNameComparisonLiveTests
         "Turkish_100_CI_AS | nothing in common | server two | ordinal two | ignoring case two | dialect two",
     ];
 
+    // ── Names a collation may take for one by something else than case, accents and width ──
+
+    /// <summary>Three collations of a language each, where a sequence of letters is read as another: asked for the sequences alone.</summary>
+    private static readonly string[] CollationsOfALanguage =
+    [
+        "Danish_Norwegian_CI_AS",
+        "Hungarian_CI_AS",
+        "German_PhoneBook_CI_AS",
+    ];
+
+    /// <summary>
+    /// A character a collation may pass over or take for a blank, and nothing the dialect's
+    /// table writes: a soft hyphen and a zero-width space are format characters, a no-break
+    /// space and an ideographic space are blanks.
+    /// </summary>
+    private static readonly (string What, string First, string Second)[] Characters =
+    [
+        ("a soft hyphen", "IX_ab", "IX_a\u00ADb"),
+        ("a zero-width space", "IX_a", "IX_a\u200B"),
+        ("a no-break space", "IX_a b", "IX_a\u00A0b"),
+        ("an ideographic space", "IX_a b", "IX_a\u3000b"),
+    ];
+
+    /// <summary>
+    /// A sequence of letters a language's collation may read as another, each beside a control
+    /// the server has to keep apart: a database that took the control for one name would be
+    /// taking anything for one.
+    /// </summary>
+    private static readonly (string What, string First, string Second)[] Sequences =
+    [
+        ("aa and å", "IX_aab", "IX_åb"),
+        ("aa and a (the control)", "IX_aab", "IX_ab"),
+        ("ccs and cscs", "IX_ccs", "IX_cscs"),
+        ("ccs and cs (the control)", "IX_ccs", "IX_cs"),
+        ("ae and ä", "IX_Baer", "IX_Bär"),
+        ("ae and a (the control)", "IX_Baer", "IX_Bar"),
+    ];
+
+    /// <summary>A name with the characters nobody sees written as their code points.</summary>
+    private static string Shown(string name)
+        => string.Concat(name.Select(character => character is '\u00AD' or '\u200B' or '\u00A0' or '\u3000' ? $"<U+{(int)character:X4}>" : character.ToString()));
+
+    private static List<string> MeasuredBeyond()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+
+        List<string> rows = [];
+        var asked = Collations.Select(collation => (collation, Characters)).Concat(CollationsOfALanguage.Select(collation => ((string?)collation, Sequences)));
+        foreach (var (collation, pairs) in asked)
+        {
+            using var database = new LiveDatabase(collation);
+            var name = collation ?? database.Column("SELECT CAST(SERVERPROPERTY('Collation') AS nvarchar(128))").Single() + " (the server's own)";
+
+            var number = 0;
+            foreach (var (what, first, second) in pairs)
+            {
+                number++;
+                database.Execute($"CREATE TABLE T{number} (Id int NOT NULL)");
+                database.Execute($"CREATE INDEX [{first}] ON T{number} (Id)");
+                var refused = database.Refused($"CREATE INDEX [{second}] ON T{number} (Id)");
+                Assert.IsTrue(refused is null or 1913, $"{name}, {what}: Msg {refused}");
+
+                var answered = dialect.Compare(dialect.Identifier(first), dialect.Identifier(second)) switch
+                {
+                    NameComparison.OneName  => "one",
+                    NameComparison.TwoNames => "two",
+                    _                       => "not decided",
+                };
+
+                rows.Add($"{name} | {what} | {Shown(first)} and {Shown(second)} | server {(refused is 1913 ? "one" : "two")} | dialect {answered}");
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// A measurement, asked for by the review of #404 and not yet a rule: what the server takes
+    /// for one name where the two differ in a character nobody sees, or in a sequence of
+    /// letters a language's collation reads as another, beside what the dialect answers. The
+    /// dialect's reading passes over case, accents, the width of a character and the kana type,
+    /// and none of these pairs differs in one of those, so it answers "two" for each.
+    /// </summary>
+    /// <remarks>
+    /// Records. A row where the server says "one" and the dialect "two" is a pair that passes
+    /// the diff and is refused by the server when the migration is applied, with nothing
+    /// replaced: they are listed by name in <see cref="TakenForOneAndCalledTwo" />. What follows
+    /// from them, a line of the table for a character or a sentence for a sequence, is the
+    /// maintainer's to decide, and nothing of it is built. A row that changes is a server whose
+    /// collation tables changed, or a dialect whose rule did.
+    /// </remarks>
+    [TestMethod]
+    public void What_the_server_takes_for_one_name_by_a_character_nobody_sees_or_a_sequence_of_letters()
+    {
+        var rows = MeasuredBeyond();
+
+        static bool Server(string row) => row.Contains("| server one |", StringComparison.Ordinal);
+        static bool Dialect(string row, string answer) => row.EndsWith($"| dialect {answer}", StringComparison.Ordinal);
+        static string Literals(IEnumerable<string> lines) => string.Join("\n", lines.Select(line => $"        \"{line}\","));
+
+        var missed = rows.Where(row => Server(row) && Dialect(row, "two")).ToList();
+
+        CollectionAssert.AreEqual(
+            ExpectedBeyond, rows,
+            $"The rows as measured:\n{Literals(rows)}\nTaken for one name by the server and called two by the dialect:\n{Literals(missed)}");
+        CollectionAssert.AreEqual(TakenForOneAndCalledTwo, missed, Literals(missed));
+
+        // The premise of the sequences: under each collation of a language the server keeps the controls apart.
+        var controls = rows.Where(row => row.Contains("(the control)", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(CollationsOfALanguage.Length * 3, controls);
+        Assert.IsFalse(controls.Any(Server), string.Join("\n", controls.Where(Server)));
+        Assert.HasCount(Collations.Length * Characters.Length + CollationsOfALanguage.Length * Sequences.Length, rows);
+    }
+
+    /// <summary>Not measured yet: the first run of the lane prints the rows.</summary>
+    private static readonly string[] ExpectedBeyond = [];
+
+    /// <summary>The rows of <see cref="ExpectedBeyond" /> the server takes for one name and the dialect calls two.</summary>
+    private static readonly string[] TakenForOneAndCalledTwo = [];
+
     private sealed class Collated : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)

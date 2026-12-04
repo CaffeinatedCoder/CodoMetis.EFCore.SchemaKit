@@ -56,7 +56,9 @@ public sealed class NameComparisonTests
     /// What else the strictest reading passes over, a row for each rule of the table: an accent
     /// written as a mark of its own, a letter Unicode does not decompose, a ligature, the case
     /// of Greek and Cyrillic and Armenian letters, a final sigma, the kana type, a half-width
-    /// kana, a small kana, a symbol that is a letter.
+    /// kana, a small kana, a symbol that is a letter. And trailing blanks, behind a name of
+    /// ASCII and behind one that is not: the first is compared without the table, the second
+    /// through it, so each has its rows.
     /// </summary>
     [TestMethod]
     [DataRow("IX_café", "IX_café")]
@@ -83,6 +85,9 @@ public sealed class NameComparisonTests
     [DataRow("IX_Ｏｒｄｅｒｓ", "IX_orders")]
     [DataRow("IX_\u212A", "IX_k")]
     [DataRow("IX_a  ", "IX_A")]
+    [DataRow("IX_É ", "IX_é")]
+    [DataRow("IX_é ", "IX_é")]
+    [DataRow("IX_Заказы  ", "IX_заказы")]
     public void What_a_collation_may_pass_over_is_not_decided(string first, string second)
     {
         Assert.AreEqual(NameComparison.NotDecided, Compared(Provider.SqlServer, first, second));

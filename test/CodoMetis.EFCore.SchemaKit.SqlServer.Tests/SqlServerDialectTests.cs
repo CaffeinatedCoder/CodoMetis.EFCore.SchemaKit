@@ -189,6 +189,9 @@ public sealed class SqlServerDialectTests
     [DataRow("IX_a", "IX_a", NameComparison.OneName, DisplayName = "the same name")]
     [DataRow("IX_a   ", "IX_a ", NameComparison.OneName, DisplayName = "trailing blanks on both")]
     [DataRow("IX_a ", "IX_A", NameComparison.NotDecided, DisplayName = "a trailing blank and a case")]
+    [DataRow("IX_é ", "IX_é", NameComparison.OneName, DisplayName = "a trailing blank behind a letter that is not ASCII")]
+    [DataRow("IX_É ", "IX_é", NameComparison.NotDecided, DisplayName = "a trailing blank and the case of a letter that is not ASCII")]
+    [DataRow("IX_é ", "IX_f", NameComparison.TwoNames, DisplayName = "a trailing blank and another letter")]
     [DataRow(" IX_a", "IX_a", NameComparison.TwoNames, DisplayName = "a leading blank")]
     [DataRow("IX_a\t", "IX_a", NameComparison.TwoNames, DisplayName = "a trailing tab")]
     public void The_dialect_says_whether_two_names_are_one(string first, string second, NameComparison expected)
