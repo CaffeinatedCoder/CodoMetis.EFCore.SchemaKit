@@ -1990,8 +1990,9 @@ the release and the pages #381.
   kind, no row fits and the index is out of the way
   (`Making_a_column_the_index_reads_sparse`). In one migration with a default the kernel's
   change says a default alone, the row for a default leaves the index, and the server refuses
-  the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). Whether the
-  rule is this dialect's `EffectOf` or the kernel's reading of the operation is not decided.
+  the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). It is the
+  kernel's reading of the operation, which says a default alone where more changed than its
+  list knows, and is #408's to change, beside #402; nothing of it is in this package.
 - **A property named twice in an index is refused where it is written, in `init`** (decided
   with the review of #407): two keys, a key that is also carried, a column carried twice, by
   the factory, a record's constructor, a `with` and the reader of a snapshot

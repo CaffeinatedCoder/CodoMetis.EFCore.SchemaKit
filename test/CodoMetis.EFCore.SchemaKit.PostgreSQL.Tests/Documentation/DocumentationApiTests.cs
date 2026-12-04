@@ -46,7 +46,7 @@ public sealed partial class DocumentationApiTests
         // CodoMetis.ValueRanges, in the pages' section on its ranges (#4)
         "UseValueRanges",
         // SQL Server
-        "IsClustered", "IsCreatedOnline", "UseDataCompression", "HasComputedColumnSql",
+        "IsClustered", "IsCreatedOnline", "UseDataCompression", "HasComputedColumnSql", "IsSparse",
         "AddEntityFrameworkSqlServer",
         // The BCL
         "ToLower", "Trim",

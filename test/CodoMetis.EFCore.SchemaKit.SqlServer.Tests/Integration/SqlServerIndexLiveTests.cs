@@ -838,10 +838,10 @@ public sealed class SqlServerIndexLiveTests
     }
 
     /// <summary>
-    /// A record. The same change in one migration with a default: the kernel's change says a
-    /// default alone, the index is left where it is, and the server refuses the alteration
-    /// under it (Msg 5074, Msg 4922). Loud, and against the table's own rule that an index is
-    /// never left under a change the server refuses. A column that stops being sparse and gets
+    /// A record (issue 408). The same change in one migration with a default: the kernel's
+    /// change says a default alone, the index is left where it is, and the server refuses the
+    /// alteration under it (Msg 5074, Msg 4922). Loud, and against the table's own rule that an
+    /// index is never left under a change the server refuses. A column that stops being sparse and gets
     /// a default is a model SQL Server builds; the other way round it is none (Msg 1791: a
     /// sparse column has no default), and the migration is refused before that is met.
     /// </summary>

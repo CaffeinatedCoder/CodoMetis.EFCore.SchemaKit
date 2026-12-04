@@ -139,6 +139,11 @@ compressed clustered index, under "Good to know":
 - **A change of whether a column can be null always rebuilds the index.** SQL Server only needs
   that when the column becomes required
   ([#402](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/402)).
+- **Change `IsSparse()` and a default in two migrations.** A column an index reads that stops
+  being sparse and gets a default in one migration fails when the migration runs (Msg 5074)
+  (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). Each of the two changes
+  applies in a migration of its own
+  ([#408](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/408)).
 - **`VerifySchemaKitAsync()` does not check these indexes.** It reports each as unverifiable.
   The check reads PostgreSQL's catalog in this release.
 

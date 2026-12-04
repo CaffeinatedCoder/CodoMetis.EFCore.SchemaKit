@@ -658,8 +658,9 @@ public sealed class SqlServerIndexMigrationTests
     /// row of the table fits, and the index is out of the way. Together with a default it is
     /// not: the kernel's change then says a default alone, the table's row for a default answers
     /// that the index stays, and the server refuses the migration
-    /// (<c>A_change_of_sparse_beside_a_default_is_refused_by_the_server</c>). Where the rule
-    /// goes, this package's dialect or the kernel's reading of the operation, is not decided.
+    /// (<c>A_change_of_sparse_beside_a_default_is_refused_by_the_server</c>). It is the kernel's
+    /// reading of the operation, which says a default alone where more changed than its list
+    /// knows (issue 408, beside issue 402): this test's last two lines fail when that changes.
     /// </summary>
     [TestMethod]
     public void A_change_of_sparse_is_answered_by_itself_and_not_beside_a_default()
