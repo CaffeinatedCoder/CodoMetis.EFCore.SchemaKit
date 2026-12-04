@@ -1274,6 +1274,13 @@ what is still missing).
   of 63 bytes and the reserved words hold for `Collation` as for `Name`, and the text is what
   Npgsql's generator writes for a column's collation but for the helper's three words
   (`A_collation_is_written_as_Npgsqls_generator_writes_one`). The golden corpus did not move.
+- **A bare name is written bare by PostgreSQL's dialect too, a word the server reserves
+  included** (decided by the maintainer on 2026-12-04, with #397). Bare is the word of the
+  dialect that made the name that it must not be delimited, and the rule for the reserved
+  words is for a name made with `Name`. PostgreSQL's dialect makes no bare name, so nothing
+  the package writes is one: the test hands it a `C` and a `desc` another dialect made bare,
+  beside the same two made with `Name`
+  (`A_bare_name_is_written_as_it_says_also_when_the_server_reserves_the_word`).
 - **An identifier that is one of those words is delimited by the dialect too** (#304). An
   identifier goes through Npgsql's helper, whose own list lacks the three, so an index named
   `collation` was `CREATE INDEX collation ON …`, a syntax error. `Delimit(Identifier)` writes

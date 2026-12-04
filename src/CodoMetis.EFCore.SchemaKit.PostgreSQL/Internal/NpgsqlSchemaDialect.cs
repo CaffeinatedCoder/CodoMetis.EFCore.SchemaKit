@@ -64,7 +64,12 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     // The whole rule is here since the kernel's dialect stopped writing a lower-case name bare
     // (issue 397): it hands every name that is not bare to the helper, which delimits a
     // lower-case word of a list of its own, and a statement written before would be another
-    // text. This dialect makes no bare name; one made by another dialect is written as it says.
+    // text.
+    //
+    // This dialect makes no bare name. One that another dialect made is written as it says, a
+    // word the server reserves too (decided with issue 397): bare is the word of whoever made
+    // the name that it must not be delimited, and the rule for the reserved words is for a name
+    // made with Name (A_bare_name_is_written_as_it_says_also_when_the_server_reserves_the_word).
     public override string Delimit(SqlName name)
     {
         ArgumentNullException.ThrowIfNull(name);

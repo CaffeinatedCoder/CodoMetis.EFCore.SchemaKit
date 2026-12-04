@@ -180,6 +180,42 @@ public sealed class NpgsqlWiringTests
     }
 
     /// <summary>
+    /// Decided with issue 397: a name that was made bare is written bare by PostgreSQL's
+    /// dialect too, also when it is a word the server reserves. Bare is the word of the
+    /// dialect that made the name that it must not be delimited, and the rule for the
+    /// reserved words is for a name made with <c>Name</c>. PostgreSQL's dialect makes no bare
+    /// name, so the names here are made by another dialect, and nothing the package writes
+    /// is one of them.
+    /// </summary>
+    [TestMethod]
+    public void A_bare_name_is_written_as_it_says_also_when_the_server_reserves_the_word()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        var other = new BareCollations(new SchemaDialectDependencies(
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>()));
+        string Bare(string name) => dialect.Delimit(other.Collation(name));
+        string Named(string name) => dialect.Delimit(dialect.Name(name));
+
+        Assert.AreEqual("NpgsqlSchemaDialect", dialect.GetType().Name, "The premise: the dialect that writes is PostgreSQL's.");
+        Assert.IsTrue(other.Collation("C").IsBare && other.Collation("desc").IsBare, "The premise: both names are bare.");
+
+        Assert.AreEqual("C", Bare("C"));
+        Assert.AreEqual("desc", Bare("desc"));
+        Assert.AreEqual("", string.Join(" ", Internal.PgReservedWords.All.Where(word => Bare(word) != word).Order(StringComparer.Ordinal)));
+
+        // Nor is it handed to Npgsql's helper, which delimits a word of its own list and a name with an upper-case letter.
+        Assert.AreEqual("over", Bare("over"));
+        Assert.AreEqual("Latin1_General_100_CI_AS", Bare("Latin1_General_100_CI_AS"));
+
+        // The control: the same words made with Name, which is what this dialect makes of every name.
+        Assert.AreEqual("\"C\"", Named("C"));
+        Assert.AreEqual("\"desc\"", Named("desc"));
+        Assert.IsFalse(dialect.Name("desc").IsBare || dialect.Collation("desc").IsBare);
+    }
+
+    /// <summary>
     /// Issue 304: an identifier goes through the provider's helper, and Npgsql's delimits a
     /// reserved word by a list of its own. Three words the server reserves are not on it, so
     /// the dialect delimits every word of <see cref="Internal.PgReservedWords" /> itself, in
