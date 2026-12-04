@@ -277,11 +277,71 @@ public sealed class SqlServerNameComparisonLiveTests
         Assert.HasCount(Collations.Length * Characters.Length + CollationsOfALanguage.Length * Sequences.Length, rows);
     }
 
-    /// <summary>Not measured yet: the first run of the lane prints the rows.</summary>
-    private static readonly string[] ExpectedBeyond = [];
+    /// <summary>Measured on SQL Server 2022, on the pull request's lane (2026-12-04, at d56eb5b).</summary>
+    private static readonly string[] ExpectedBeyond =
+    [
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a soft hyphen | IX_ab and IX_a<U+00AD>b | server two | dialect two",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Latin1_General_100_CI_AI | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Latin1_General_100_CI_AI | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
+        "Latin1_General_100_CI_AI | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
+        "Latin1_General_100_CI_AI | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Latin1_General_100_CS_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Latin1_General_100_CS_AS | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
+        "Latin1_General_100_CS_AS | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
+        "Latin1_General_100_CS_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Latin1_General_100_BIN2 | a soft hyphen | IX_ab and IX_a<U+00AD>b | server two | dialect two",
+        "Latin1_General_100_BIN2 | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
+        "Latin1_General_100_BIN2 | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
+        "Latin1_General_100_BIN2 | an ideographic space | IX_a b and IX_a<U+3000>b | server two | dialect two",
+        "Turkish_100_CI_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Turkish_100_CI_AS | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
+        "Turkish_100_CI_AS | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
+        "Turkish_100_CI_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Danish_Norwegian_CI_AS | aa and å | IX_aab and IX_åb | server two | dialect two",
+        "Danish_Norwegian_CI_AS | aa and a (the control) | IX_aab and IX_ab | server two | dialect two",
+        "Danish_Norwegian_CI_AS | ccs and cscs | IX_ccs and IX_cscs | server two | dialect two",
+        "Danish_Norwegian_CI_AS | ccs and cs (the control) | IX_ccs and IX_cs | server two | dialect two",
+        "Danish_Norwegian_CI_AS | ae and ä | IX_Baer and IX_Bär | server two | dialect two",
+        "Danish_Norwegian_CI_AS | ae and a (the control) | IX_Baer and IX_Bar | server two | dialect two",
+        "Hungarian_CI_AS | aa and å | IX_aab and IX_åb | server two | dialect two",
+        "Hungarian_CI_AS | aa and a (the control) | IX_aab and IX_ab | server two | dialect two",
+        "Hungarian_CI_AS | ccs and cscs | IX_ccs and IX_cscs | server one | dialect two",
+        "Hungarian_CI_AS | ccs and cs (the control) | IX_ccs and IX_cs | server two | dialect two",
+        "Hungarian_CI_AS | ae and ä | IX_Baer and IX_Bär | server two | dialect two",
+        "Hungarian_CI_AS | ae and a (the control) | IX_Baer and IX_Bar | server two | dialect two",
+        "German_PhoneBook_CI_AS | aa and å | IX_aab and IX_åb | server two | dialect two",
+        "German_PhoneBook_CI_AS | aa and a (the control) | IX_aab and IX_ab | server two | dialect two",
+        "German_PhoneBook_CI_AS | ccs and cscs | IX_ccs and IX_cscs | server two | dialect two",
+        "German_PhoneBook_CI_AS | ccs and cs (the control) | IX_ccs and IX_cs | server two | dialect two",
+        "German_PhoneBook_CI_AS | ae and ä | IX_Baer and IX_Bär | server one | dialect two",
+        "German_PhoneBook_CI_AS | ae and a (the control) | IX_Baer and IX_Bar | server two | dialect two",
+    ];
 
-    /// <summary>The rows of <see cref="ExpectedBeyond" /> the server takes for one name and the dialect calls two.</summary>
-    private static readonly string[] TakenForOneAndCalledTwo = [];
+    /// <summary>
+    /// The rows of <see cref="ExpectedBeyond" /> the server takes for one name and the dialect
+    /// calls two: 9 of 38. An ideographic space is a blank under every collation asked but the
+    /// binary one. A soft hyphen is passed over under the three collations of version 100 that
+    /// are not binary, and under neither the server's own SQL collation nor the binary one. A
+    /// zero-width space and a no-break space make another name under all five. Of the
+    /// sequences, the Hungarian collation reads <c>ccs</c> as <c>cscs</c> and the German
+    /// phone-book collation <c>ä</c> as <c>ae</c>; the Danish one keeps <c>aa</c> and <c>å</c>
+    /// apart.
+    /// </summary>
+    private static readonly string[] TakenForOneAndCalledTwo =
+    [
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Latin1_General_100_CI_AI | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Latin1_General_100_CI_AI | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Latin1_General_100_CS_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Latin1_General_100_CS_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Turkish_100_CI_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Turkish_100_CI_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Hungarian_CI_AS | ccs and cscs | IX_ccs and IX_cscs | server one | dialect two",
+        "German_PhoneBook_CI_AS | ae and ä | IX_Baer and IX_Bär | server one | dialect two",
+    ];
 
     private sealed class Collated : ITestModel
     {
