@@ -703,36 +703,105 @@ public sealed class SqlServerIndexLiveTests
         CollectionAssert.AreEqual(new[] { "dbo.Customers | IX_customers_named | NONCLUSTERED (Id) INCLUDE (Name)" }, carried.Declared());
     }
 
-    // ── What the server refuses, and nothing here does (issue 400) ──
+    // ── A second clustered index: what the server refuses, what it takes, and nothing here refuses (issue 400) ──
+    //
+    // SQL Server keeps one clustered index for a table, and the primary key is it unless the
+    // model says IsClustered(false). Nothing in the package refuses a model that declares a
+    // second: the contract hands a contributor one declaration and no other object of its
+    // table (accepted for this slice on issue 378, 2026-12-04). These are records of every order
+    // a table can come to it in. When the contract has the word they become the refusal's tests.
+
+    /// <summary>The migration is refused by Msg 1902 with the index that is in the way named, and leaves the database as it was.</summary>
+    private static void RefusedBecauseOf<TFrom, TTo>(string inTheWay)
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var database = new LiveDatabase();
+        if (typeof(TFrom) != typeof(Nothing)) database.Create<TFrom>();
+        var before = database.Indexes();
+
+        var refused = typeof(TFrom) == typeof(Nothing)
+            ? Assert.ThrowsExactly<SqlException>(() => database.Create<TTo>(), typeof(TTo).Name)
+            : Assert.ThrowsExactly<SqlException>(() => database.Migrate<TFrom, TTo>(), typeof(TTo).Name);
+
+        Assert.AreEqual(1902, refused.Number, refused.Message);
+        StringAssert.Contains(refused.Message, $"'{inTheWay}'");
+        CollectionAssert.AreEqual(before, database.Indexes(), "The migration is one transaction, and nothing of it is left.");
+
+        // And no path builds the model from nothing.
+        using var created = new LiveDatabase();
+        using var context = Contexts.Of<TTo>(created.ConnectionString);
+        Assert.AreEqual(1902, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
+    }
 
     /// <summary>
-    /// A record. SQL Server keeps one clustered index for a table, and the primary key is it
-    /// unless the model says <c>IsClustered(false)</c>. Nothing in the package refuses a model
-    /// that declares a second: the contract hands a contributor one declaration and no other
-    /// object of its table. The server refuses it on every path, by Msg 1902 and with the index
-    /// that is in the way named, so the failure is loud and late. When the contract has the word
-    /// this is refused at the diff, and the test is the refusal's.
+    /// A record. In these six orders the server refuses the migration when it is applied, loud
+    /// and late: beside a primary key that is clustered because the model says nothing, beside
+    /// another declared clustered index, and beside a clustered index of EF Core's own, each
+    /// in the migration that creates the table and in a later one.
     /// </summary>
     [TestMethod]
     public void A_second_clustered_index_is_the_servers_to_refuse()
     {
-        using var beside = new LiveDatabase();
-        using (var context = Contexts.Of<IndexModels.ClusteredBesideAClusteredPrimaryKey>(beside.ConnectionString))
+        RefusedBecauseOf<Nothing, IndexModels.ClusteredBesideAClusteredPrimaryKey>("PK_Invoices");
+        RefusedBecauseOf<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>("PK_Invoices");
+
+        RefusedBecauseOf<Nothing, IndexModels.TwoClustered>(IndexModels.ByIssuedName);
+        RefusedBecauseOf<IndexModels.Clustered, IndexModels.TwoClustered>(IndexModels.ByIssuedName);
+
+        RefusedBecauseOf<Nothing, IndexModels.ClusteredBesideAClusteredNativeIndex>("IX_Invoices_Number");
+        RefusedBecauseOf<IndexModels.Clustered, IndexModels.ClusteredBesideAClusteredNativeIndex>(IndexModels.ByIssuedName);
+    }
+
+    /// <summary>
+    /// A record, and the two orders the server does not refuse. The table has the declared
+    /// clustered index first, and then gets a primary key that says nothing of whether it is
+    /// clustered: added to a table that had none, or after the model takes
+    /// <c>IsClustered(false)</c> away. EF Core writes <c>PRIMARY KEY</c> without the word, and
+    /// SQL Server makes the key nonclustered where a clustered index is there already, without
+    /// an error. The migration applies.
+    /// </summary>
+    /// <remarks>
+    /// Nothing the model declares is unenforced afterwards: the index is the clustered one and
+    /// the key is a key. What is off is the model: no path builds it from nothing, since on a
+    /// new table the same key is the clustered index and the declared one is refused
+    /// (Msg 1902). So a database that was migrated is one <c>EnsureCreated()</c>, the create
+    /// script and a squashed migration cannot build, and nothing said so when the migration
+    /// that led there was scaffolded or applied.
+    /// </remarks>
+    [TestMethod]
+    public void A_primary_key_that_says_nothing_beside_a_declared_clustered_index_applies_and_the_model_builds_from_nothing_no_more()
+    {
+        string[] left = [ByIssued, KeyOfAHeap];
+
+        using (var added = new LiveDatabase())
         {
-            var refused = Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated());
-            Assert.AreEqual(1902, refused.Number);
-            StringAssert.Contains(refused.Message, "PK_Invoices");
+            added.Create<IndexModels.ClusteredWithoutAKey>();
+            added.Migrate<IndexModels.ClusteredWithoutAKey, IndexModels.ClusteredAndAKeyThatSaysNothing>();
+            CollectionAssert.AreEqual(left, added.Indexes());
         }
 
-        using var migrated = new LiveDatabase();
-        migrated.Create<IndexModels.Bare>();
-        Assert.AreEqual(1902, Assert.ThrowsExactly<SqlException>(() => migrated.Migrate<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>()).Number);
-        CollectionAssert.AreEqual(new[] { Key }, migrated.Indexes());
+        using (var taken = new LiveDatabase())
+        {
+            taken.Create<IndexModels.ClusteredAndAKeyThatSaysNonclustered>();
+            taken.Migrate<IndexModels.ClusteredAndAKeyThatSaysNonclustered, IndexModels.ClusteredAndAKeyThatSaysNothing>();
+            CollectionAssert.AreEqual(left, taken.Indexes());
+        }
 
-        using var two = new LiveDatabase();
-        two.Create<IndexModels.BareHeap>();
-        var second = Assert.ThrowsExactly<SqlException>(() => two.Migrate<IndexModels.BareHeap, IndexModels.TwoClustered>());
-        Assert.AreEqual(1902, second.Number);
-        StringAssert.Contains(second.Message, IndexModels.ByIssuedName);
+        // The model both migrations lead to, from nothing: refused, on each path, each on a
+        // database of its own.
+        using (var created = new LiveDatabase())
+        using (var context = Contexts.Of<IndexModels.ClusteredAndAKeyThatSaysNothing>(created.ConnectionString))
+            Assert.AreEqual(1902, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
+
+        using (var scripted = new LiveDatabase())
+        using (var context = Contexts.Of<IndexModels.ClusteredAndAKeyThatSaysNothing>())
+            Assert.AreEqual(1902, Assert.ThrowsExactly<SqlException>(() => scripted.ExecuteScript(context.Database.GenerateCreateScript())).Number);
+
+        using (var migrated = new LiveDatabase())
+            Assert.AreEqual(1902, Assert.ThrowsExactly<SqlException>(() => migrated.Create<IndexModels.ClusteredAndAKeyThatSaysNothing>()).Number);
+
+        // The control: with the word said, the same catalog is what every path builds.
+        CollectionAssert.AreEqual(left, Created<IndexModels.ClusteredAndAKeyThatSaysNonclustered>());
     }
 }

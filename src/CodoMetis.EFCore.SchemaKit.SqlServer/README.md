@@ -77,10 +77,21 @@ Each of these was applied on SQL Server 2022, and the indexes afterwards were th
 ## Good to know
 
 - **A table has one clustered index, and its primary key is that index unless you say
-  otherwise.** Call `HasKey(…).IsClustered(false)` on a table you declare `ss.Clustered(…)` for.
-  Nothing checks this when you run `migrations add` yet: the migration fails when it runs
-  (Msg 1902)
-  ([#400](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/400)).
+  otherwise.** Call `HasKey(…).IsClustered(false)` on every table you declare `ss.Clustered(…)`
+  for. Nothing checks this when you run `migrations add` yet
+  ([#400](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/400)). What
+  happens instead was measured on SQL Server 2022:
+  - **Most of the time the migration fails when it runs (Msg 1902).** That is the case when
+    the primary key is already clustered, when you declare two clustered indexes on one table,
+    and when the table has a clustered `HasIndex` index of EF Core's own. It fails the same way
+    whether the migration creates the table or changes it later, and it changes nothing in the
+    database (`A_second_clustered_index_is_the_servers_to_refuse`).
+  - **In one case the migration runs without an error.** The table has your clustered index
+    first, and then gets a primary key without `IsClustered(false)`: you add a key to a table
+    that had none, or you take `IsClustered(false)` away. SQL Server then makes the key
+    nonclustered on its own. Your index and your key both work. But `EnsureCreated()`, the
+    create script and a first migration for the same model fail on a new database (Msg 1902)
+    (`A_primary_key_that_says_nothing_beside_a_declared_clustered_index_applies_and_the_model_builds_from_nothing_no_more`).
 - **A key is one property.** SQL Server has no index on an expression. A lambda that is more
   than a property throws in `OnModelCreating` (`NotSupportedException`). Give the expression a
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that

@@ -1980,14 +1980,25 @@ the release and the pages #381.
   `NameClaim.TableIndex`: a native `HasIndex` under the same default name and the primary key's
   name are `SK1001`. A TPC copy keeps a stated name in every table
   (`An_index_on_a_TPC_root_is_one_in_each_table_under_one_name`).
-- **A second clustered index on a table is the server's to refuse, and nothing here does**
-  (#400). The contract hands a contributor one declaration and a resolver, never the table's
-  other objects or the model's keys, and a name claim is no word for it. The contributor says
-  so in a comment that begins `Audit:`, and two records hold what happens:
-  `A_second_clustered_index_is_scaffolded_and_is_the_servers_to_refuse` at the diff, and
-  `A_second_clustered_index_is_the_servers_to_refuse` on the server (Msg 1902, beside a
-  clustered primary key and beside another declared index). #378 asked for the refusal at the
-  diff; it waits for the contract.
+- **Nothing here refuses a second clustered index on a table** (#400; the slice was accepted
+  without the rule by the maintainer on #378, 2026-12-04). The contract hands a contributor
+  one declaration and a resolver, never the table's other objects or the model's keys, and a
+  name claim is no word for it. The contributor says so in a comment that begins `Audit:`,
+  where the check would stand. Every order a table can come to it in is a record:
+  `A_second_clustered_index_is_scaffolded_in_every_order` at the diff, and on the server
+  `A_second_clustered_index_is_the_servers_to_refuse` for the six the server refuses when the
+  migration is applied (Msg 1902: beside a primary key that is clustered because the model
+  says nothing, beside another declared clustered index, beside a clustered index of EF
+  Core's own, each in the migration that creates the table and in a later one).
+- **Two orders apply without an error, and that is the silent part of #400.** The declared
+  clustered index is there first, and the table then gets a primary key that says nothing: a
+  key added to a table that had none, or `IsClustered(false)` taken away. EF Core writes
+  `PRIMARY KEY` without the word, SQL Server makes it nonclustered where a clustered index is
+  there already, and the migration applies. Nothing declared is unenforced; the model is what
+  is off, since no path builds it from nothing (Msg 1902 from `EnsureCreated()`, the create
+  script and a first migration):
+  `A_primary_key_that_says_nothing_beside_a_declared_clustered_index_applies_and_the_model_builds_from_nothing_no_more`.
+  Whether the kernel gets a hook for the rule is decided with #400, after #396.
 - **`ImpactOf` is the package's one measured table, `SqlServerImpact`** (#117), keyed by the
   object's kind, the role the column is read in, the change and, for an altered column, what at
   most was altered. A renamed key or included column, a renamed table and a moved one follow;

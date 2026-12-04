@@ -556,19 +556,32 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// A record, and what nothing here refuses (issue 400). SQL Server keeps one clustered index
-    /// for a table, and the primary key is it unless the model says otherwise. The contract hands
-    /// a contributor one declaration and no other object of the table, so both of these diffs
-    /// scaffold, and the server refuses each when it is applied
-    /// (<c>A_second_clustered_index_is_the_servers_to_refuse</c>). When the contract has the
-    /// word, this test fails and becomes the refusal's.
+    /// A record, and what nothing here refuses (issue 400; accepted for this slice on issue 378,
+    /// 2026-12-04). SQL Server keeps one clustered index for a table, and the primary key is it
+    /// unless the model says otherwise. The contract hands a contributor one declaration and no
+    /// other object of its table, so each of these diffs scaffolds. What the server makes of
+    /// each is <c>A_second_clustered_index_is_the_servers_to_refuse</c> and the test beside it:
+    /// it refuses the first three, and takes the last two. When the contract has the word,
+    /// this test fails and becomes the refusal's.
     /// </summary>
     [TestMethod]
-    public void A_second_clustered_index_is_scaffolded_and_is_the_servers_to_refuse()
+    public void A_second_clustered_index_is_scaffolded_in_every_order()
     {
         CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>());
         CollectionAssert.AreEqual(
             new[] { CreateByIssued, "CREATE CLUSTERED INDEX [CX_invoices_number] ON [Invoices] ([Number]);" },
             Diff<IndexModels.BareHeap, IndexModels.TwoClustered>());
+        CollectionAssert.AreEqual(
+            new[] { "CreateIndexOperation", CreateByIssued },
+            Diff<IndexModels.BareHeap, IndexModels.ClusteredBesideAClusteredNativeIndex>());
+
+        // The two the server takes: a key that says nothing, added beside the declared index.
+        // Nothing of SchemaKit's is in either migration.
+        CollectionAssert.AreEqual(
+            new[] { "AddPrimaryKeyOperation" },
+            Diff<IndexModels.ClusteredWithoutAKey, IndexModels.ClusteredAndAKeyThatSaysNothing>());
+        CollectionAssert.AreEqual(
+            new[] { "DropPrimaryKeyOperation", "AddPrimaryKeyOperation" },
+            Diff<IndexModels.ClusteredAndAKeyThatSaysNonclustered, IndexModels.ClusteredAndAKeyThatSaysNothing>());
     }
 }

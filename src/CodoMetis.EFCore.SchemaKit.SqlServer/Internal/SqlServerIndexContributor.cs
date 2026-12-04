@@ -58,9 +58,17 @@ internal sealed record SqlServerIndexDescriptor(
 /// place where the objects of the context's own model meet, and a collision there says to give
 /// one of the two another name, which is no way out of this one; nor is the dialect told which
 /// key it is asked about, so it could not say that a primary key is clustered. So nothing here
-/// refuses a second clustered index: the server does, when the migration is applied (Msg 1902),
-/// and <c>SqlServerIndexLiveTests</c> holds that as a record until the contract has the word
-/// (issue 400).
+/// refuses a second clustered index, where <c>Resolve</c> would if it could see the table
+/// (accepted for this slice on issue 378, 2026-12-04; what the contract lacks is issue 400).
+/// </para>
+/// <para>
+/// What the server does is measured for every order and held as records in
+/// <c>SqlServerIndexLiveTests</c>. Beside a clustered primary key, another declared clustered
+/// index or a clustered index of EF Core's own it refuses the migration when it is applied
+/// (Msg 1902). It refuses nothing when the declared index is there first and the table then
+/// gets a primary key that does not say <c>IsClustered(false)</c>: the key becomes nonclustered
+/// without a word, the migration applies, and the model it leads to cannot be built from
+/// nothing.
 /// </para>
 /// </remarks>
 internal sealed class SqlServerIndexContributor(SchemaContributorDependencies dependencies)

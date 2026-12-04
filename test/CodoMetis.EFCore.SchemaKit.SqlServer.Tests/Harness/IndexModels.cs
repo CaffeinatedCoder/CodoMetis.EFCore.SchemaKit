@@ -696,6 +696,54 @@ public static class IndexModels
         public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(_ => [ByIssued]);
     }
 
+    /// <summary>The table without a primary key, and the clustered index declared on it.</summary>
+    public sealed class ClusteredWithoutAKey : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.HasNoKey();
+            invoices.Property(x => x.Id).ValueGeneratedNever();
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
+    /// <summary>
+    /// The same table with a primary key that says nothing of whether it is clustered, which is
+    /// what a key is by convention, beside the same declared clustered index.
+    /// </summary>
+    public sealed class ClusteredAndAKeyThatSaysNothing : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Id).ValueGeneratedNever();
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
+    /// <summary>The same with the key said to be nonclustered: the model SQL Server can build from nothing.</summary>
+    public sealed class ClusteredAndAKeyThatSaysNonclustered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder, heap: true);
+            invoices.Property(x => x.Id).ValueGeneratedNever();
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
+    /// <summary>A clustered index of EF Core's own beside a declared one, on a table whose primary key is neither.</summary>
+    public sealed class ClusteredBesideAClusteredNativeIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder, heap: true);
+            invoices.HasIndex(x => x.Number).IsClustered();
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
     public sealed class TwoClustered : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss =>
