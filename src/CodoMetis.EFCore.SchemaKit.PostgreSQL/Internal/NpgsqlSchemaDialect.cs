@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -17,7 +18,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// server creates the object under the first 31 of them, and the next diff looks for a name that
 /// is not there.
 /// </remarks>
-internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
+internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
     : SchemaDialect(dependencies, maxIdentifierLength > 0 ? Math.Min(maxIdentifierLength, DefaultMaxIdentifierLength) : DefaultMaxIdentifierLength)
 {
     /// <summary>
@@ -50,18 +51,28 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
         return PgReservedWords.Contains(identifier.Name) ? $"\"{identifier.Name}\"" : base.Delimit(identifier);
     }
 
-    // The kernel writes a name the database defines bare when it is lower case, and knows no
-    // database's reserved words. A collation named default, which every database has, was
-    // written COLLATE default, a syntax error; an operator class named desc was the key's order
-    // to the server, and the index was built without a word of it (issue 284). So a word the
-    // server reserves is delimited, and every other name is written as it was: no statement
-    // PostgreSQL took before has another text. The quotes are written here and not by Npgsql's
-    // helper, which knows three of the words as none (PgReservedWords). A word of the list is
-    // lower-case letters and underscores, so there is no quote in it to double.
+    // A name the database defines is written bare when it is lower-case letters, digits and
+    // underscores, in quotes when it is a word the server reserves, and through Npgsql's helper
+    // otherwise. A collation named default, which every database has, was written COLLATE
+    // default, a syntax error; an operator class named desc was the key's order to the server,
+    // and the index was built without a word of it (issue 284). So a word the server reserves
+    // is delimited, and every other name is written as it was: no statement PostgreSQL took
+    // before has another text. The quotes are written here and not by Npgsql's helper, which
+    // knows three of the words as none (PgReservedWords). A word of the list is lower-case
+    // letters and underscores, so there is no quote in it to double.
+    //
+    // The whole rule is here since the kernel's dialect stopped writing a lower-case name bare
+    // (issue 397): it hands every name that is not bare to the helper, which delimits a
+    // lower-case word of a list of its own, and a statement written before would be another
+    // text. This dialect makes no bare name; one made by another dialect is written as it says.
     public override string Delimit(SqlName name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return PgReservedWords.Contains(name.Name) ? $"\"{name.Name}\"" : base.Delimit(name);
+        if (name.IsBare) return base.Delimit(name);
+
+        return PgReservedWords.Contains(name.Name) ? $"\"{name.Name}\""
+            : LowerCaseName().IsMatch(name.Name)  ? name.Name
+            : base.Delimit(name);
     }
 
     // A collation or an operator class is shortened like any identifier: 64 bytes become 63 with
@@ -74,8 +85,17 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
         if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
             throw new InvalidOperationException(PgStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
 
-        return base.Name(name);
+        return DelimitedName(name);
     }
+
+    // A collation is a name like any other to PostgreSQL: an identifier, in quotes where it is
+    // not lower case ("C", "en-US-x-icu"), shortened at 63 bytes, and refused bare where it is
+    // a reserved word (default). So it is made as Name makes one, with its limit, and written
+    // by the same rule, which is how Npgsql's generator writes a column's collation but for the
+    // three words its helper does not know (A_collation_is_written_as_Npgsqls_generator_writes_one).
+    // Stated here although the kernel's dialect says the same: that one repeats EF Core
+    // Relational's rule, and this package's answer does not rest on it.
+    public override SqlName Collation(string name) => Name(name);
 
     // PostgreSQL's lexer reads != as <>, and the catalog holds the operator under that name
     // alone: there is no operator !=. Kept as written, the two spellings were two operators to
@@ -267,4 +287,8 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
             ? $"{base.Describe(claim)} (tables, indexes, sequences, and the indexes behind constraints)"
             : base.Describe(claim);
     }
+
+    // What the kernel's dialect wrote bare until issue 397, and what this one goes on writing so.
+    [GeneratedRegex("^[a-z_][a-z0-9_$]*$")]
+    private static partial Regex LowerCaseName();
 }

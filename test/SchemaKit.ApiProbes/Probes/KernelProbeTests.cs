@@ -208,6 +208,22 @@ public sealed class KernelProbeTests
             """,
             "CA1857"),
 
+        // A name says how it is written, and a bare one has nothing between it and the statement
+        // (#397). So a name is made by a dialect alone, the bare kind by a method only a dialect
+        // can call, which holds it to a word, and what a name says cannot be changed afterwards.
+        new("E12.name-not-constructible", "E", ProbeShape.TopLevel,
+            "public static class Ddl { public static SqlName Make(ISchemaDialect dialect) => dialect.Collation(\"Latin1_General_100_CI_AS\"); }",
+            "public static class Ddl { public static SqlName Make() => new SqlName(\"Latin1_General_100_CI_AS\", true); }",
+            "CS1729"),
+        new("E13.bare-name-outside-a-dialect", "E", ProbeShape.TopLevel,
+            "public sealed class OwnDialect(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies) { public override SqlName Collation(string name) => BareName(name); }",
+            "public static class Ddl { public static SqlName Make(SchemaDialect dialect, string name) => dialect.BareName(name); }",
+            "CS0122"),
+        new("E14.bare-is-not-said-afterwards", "E", ProbeShape.TopLevel,
+            "public static class Ddl { public static SqlName Make(ISchemaDialect dialect, string name) => dialect.Name(name) with { }; }",
+            "public static class Ddl { public static SqlName Make(ISchemaDialect dialect, string name) => dialect.Name(name) with { IsBare = true }; }",
+            "CS0200"),
+
         // ── S: the scope is a closed union ────────────────────────────────────────────────
         new("S1.scope-missing-arm", "S", ProbeShape.TopLevel,
             FullSwitch,

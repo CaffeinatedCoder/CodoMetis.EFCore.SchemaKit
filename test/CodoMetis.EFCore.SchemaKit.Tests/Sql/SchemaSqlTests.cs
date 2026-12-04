@@ -99,12 +99,12 @@ public sealed class SchemaSqlTests
         var element = sql.Fragment($"{a} WITH {dialect.Operator("&&")}");
         var include = sql.List([a, b]);
         var both    = sql.List([element, sql.Fragment($"{b} {dialect.Name("jsonb_path_ops")}")]);
-        sql.Statement($"X ({both}) INCLUDE ({include}) WITH (fillfactor = {70}, pages = {123456789012L}) COLLATE {dialect.Name("C")}");
+        sql.Statement($"X ({both}) INCLUDE ({include}) WITH (fillfactor = {70}, pages = {123456789012L}) COLLATE {dialect.Collation("C")}");
 
         var qa = helper.DelimitIdentifier("A");
         var qb = helper.DelimitIdentifier("B");
         Assert.AreEqual(
-            $"X ({qa} WITH &&, {qb} jsonb_path_ops) INCLUDE ({qa}, {qb}) WITH (fillfactor = 70, pages = 123456789012) COLLATE {helper.DelimitIdentifier("C")};",
+            $"X ({qa} WITH &&, {qb} {helper.DelimitIdentifier("jsonb_path_ops")}) INCLUDE ({qa}, {qb}) WITH (fillfactor = 70, pages = 123456789012) COLLATE {helper.DelimitIdentifier("C")};",
             Only(sql));
     }
 

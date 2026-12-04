@@ -35,6 +35,12 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
         return member.Mapping is null or StringTypeMapping ? value : sql.Fragment($"CAST({value} AS {TypeName(member.StoreType)})");
     }
 
+    // A collation is no identifier on SQL Server: in brackets, which is how the kernel's own
+    // dialect writes it, the server refuses it (Msg 102). The contract has a member for it and
+    // a bare name a derived dialect can make (issue 397), so a package outside the repository
+    // says its server's rule here (A_name_the_database_defines_is_taken_as_a_dialect_can_say_it).
+    public override SqlName Collation(string name) => BareName(name);
+
     // A table without a schema is created in the default schema of the user that runs the
     // migration, which is dbo for the owner of a database. A user with another default schema is
     // a database the model does not describe, as a search_path is on PostgreSQL.

@@ -185,33 +185,45 @@ public sealed class SqlServerNameLiveTests
     // ── Names the database defines ──
 
     /// <summary>
-    /// The kernel's rule for a name the database defines is PostgreSQL's: bare when it is lower
-    /// case, delimited otherwise. SQL Server needs it the other way round, twice. A filegroup
-    /// called <c>primary</c> is a reserved word in any case, and written bare it is refused
-    /// (Msg 156). A collation is no identifier, and delimited it is refused (Msg 102).
+    /// SQL Server writes a name the database defines in two ways. A filegroup called
+    /// <c>primary</c> is a reserved word in any case: written bare it is refused (Msg 156), and
+    /// in brackets it is taken. A collation is no identifier: in brackets it is refused
+    /// (Msg 102), and bare it is taken. A name says which of the two it is (issue 397): the
+    /// kernel's dialect delimits a name as the provider delimits an identifier, and the probe's
+    /// makes a collation a bare name, through the public contract alone.
     /// </summary>
     /// <remarks>
-    /// A dialect can override <c>Delimit(SqlName)</c>, and is then asked without being told which
-    /// of the two the name is: no one rule serves both.
+    /// The finding of #119 this test first held: the kernel had one rule for both, PostgreSQL's,
+    /// bare when the name is lower case and delimited otherwise, and <c>Delimit(SqlName)</c> was
+    /// asked without being told which of the two the name is. No one rule serves both. The
+    /// control is the kernel's own dialect, which makes a collation a name like any other, as
+    /// EF Core Relational's generator writes one.
     /// </remarks>
     [TestMethod]
-    public void A_name_the_database_defines_is_delimited_by_PostgreSQLs_rule()
+    public void A_name_the_database_defines_is_taken_as_a_dialect_can_say_it()
     {
         using var context = Contexts.SqlServer<Sales.Bare>();
         var dialect = context.GetService<ISchemaDialect>();
-        var (bare, delimited) = (dialect.Delimit(dialect.Name("primary")), dialect.Delimit(dialect.Name("PRIMARY")));
-        var collation = dialect.Delimit(dialect.Name("Latin1_General_100_CI_AS"));
-        Assert.AreEqual("primary", bare);
-        Assert.AreEqual("[PRIMARY]", delimited);
-        Assert.AreEqual("[Latin1_General_100_CI_AS]", collation);
+        var (lower, upper) = (dialect.Delimit(dialect.Name("primary")), dialect.Delimit(dialect.Name("PRIMARY")));
+        var collation = dialect.Delimit(dialect.Collation("Latin1_General_100_CI_AS"));
+        Assert.AreEqual("[primary]", lower);
+        Assert.AreEqual("[PRIMARY]", upper);
+        Assert.AreEqual("Latin1_General_100_CI_AS", collation);
+
+        using var kernel = Contexts.SqlServer<Sales.Bare>(dialect: false);
+        var kernels = kernel.GetService<ISchemaDialect>();
+        Assert.AreEqual(lower, kernels.Delimit(kernels.Name("primary")));
+        var delimited = kernels.Delimit(kernels.Collation("Latin1_General_100_CI_AS"));
+        Assert.AreEqual("[Latin1_General_100_CI_AS]", delimited);
 
         using var database = new SqlServerDatabase();
         database.Execute(Tables);
 
-        Assert.AreEqual(156, Assert.ThrowsExactly<SqlException>(() => database.Execute($"CREATE INDEX IX_bare ON Orders (CustomerId) ON {bare}")).Number);
-        database.Execute($"CREATE INDEX IX_delimited ON Orders (CustomerId) ON {delimited}");
+        database.Execute($"CREATE INDEX IX_lower ON Orders (CustomerId) ON {lower}");
+        database.Execute($"CREATE INDEX IX_upper ON Orders (CustomerId) ON {upper}");
+        Assert.AreEqual(156, Assert.ThrowsExactly<SqlException>(() => database.Execute("CREATE INDEX IX_bare ON Orders (CustomerId) ON primary")).Number);
 
-        Assert.AreEqual(102, Assert.ThrowsExactly<SqlException>(() => database.Execute($"SELECT Id FROM Orders WHERE Number = N'a' COLLATE {collation}")).Number);
-        database.Execute("SELECT Id FROM Orders WHERE Number = N'a' COLLATE Latin1_General_100_CI_AS");
+        database.Execute($"SELECT Id FROM Orders WHERE Number = N'a' COLLATE {collation}");
+        Assert.AreEqual(102, Assert.ThrowsExactly<SqlException>(() => database.Execute($"SELECT Id FROM Orders WHERE Number = N'a' COLLATE {delimited}")).Number);
     }
 }

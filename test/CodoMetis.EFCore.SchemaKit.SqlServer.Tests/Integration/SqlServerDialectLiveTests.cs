@@ -317,10 +317,10 @@ public sealed class SqlServerDialectLiveTests
 
     /// <summary>
     /// A name the database defines is taken in brackets where it is an identifier: a filegroup,
-    /// whose name <c>primary</c> is refused bare, as the kernel's own dialect writes it (Msg 156).
-    /// A collation is no identifier, and in brackets it is refused (Msg 102). Nothing tells the
-    /// dialect which of the two it is asked for, until a collation has a method of its own
-    /// (#397, decided with #200); the package writes no collation.
+    /// whose name <c>primary</c> is refused bare (Msg 156). A collation is no identifier: in
+    /// brackets it is refused (Msg 102) and bare it is taken, so the dialect makes it by a
+    /// member of its own (#397, decided with #200), and the column has the collation that was
+    /// named.
     /// </summary>
     [TestMethod]
     public void A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation()
@@ -330,17 +330,68 @@ public sealed class SqlServerDialectLiveTests
 
         using var context = Contexts.Of<Models.Bare>();
         var dialect = context.Dialect();
-        using var alone = Contexts.KernelAlone<Models.Bare>();
 
         var lower = dialect.Delimit(dialect.Name("primary"));
+        Assert.AreEqual("[primary]", lower);
         Assert.IsNull(database.Refused($"CREATE INDEX IX_lower ON Orders (Id) ON {lower}"));
         Assert.IsNull(database.Refused($"CREATE INDEX IX_upper ON Orders (Id) ON {dialect.Delimit(dialect.Name("PRIMARY"))}"));
-        Assert.AreEqual(156, database.Refused($"CREATE INDEX IX_bare ON Orders (Id) ON {alone.Dialect().Delimit(alone.Dialect().Name("primary"))}"));
+        Assert.AreEqual(156, database.Refused("CREATE INDEX IX_bare ON Orders (Id) ON primary"));
 
-        var collation = dialect.Delimit(dialect.Name("Latin1_General_100_CI_AS"));
-        Assert.AreEqual("[Latin1_General_100_CI_AS]", collation);
-        Assert.AreEqual(102, database.Refused($"SELECT Id FROM Orders WHERE Number = N'a' COLLATE {collation}"));
-        Assert.IsNull(database.Refused("SELECT Id FROM Orders WHERE Number = N'a' COLLATE Latin1_General_100_CI_AS"));
+        var collation = dialect.Delimit(dialect.Collation("Latin1_General_100_CS_AS"));
+        Assert.AreEqual("Latin1_General_100_CS_AS", collation);
+        Assert.IsNull(database.Refused($"SELECT Id FROM Orders WHERE Number = N'a' COLLATE {collation}"));
+        Assert.IsNull(database.Refused($"ALTER TABLE Orders ADD Note nvarchar(40) COLLATE {collation} NULL"));
+        CollectionAssert.AreEqual(
+            new[] { "Latin1_General_100_CS_AS" },
+            database.Column("SELECT collation_name FROM sys.columns WHERE object_id = OBJECT_ID(N'Orders') AND name = N'Note'"));
+        Assert.AreEqual(102, database.Refused("SELECT Id FROM Orders WHERE Number = N'a' COLLATE [Latin1_General_100_CS_AS]"));
+
+        // The control: the kernel's own dialect, which writes a name as this one does and a
+        // collation as a name, EF Core Relational's rule, which the server refuses.
+        using var alone = Contexts.KernelAlone<Models.Bare>();
+        Assert.AreEqual(lower, alone.Dialect().Delimit(alone.Dialect().Name("primary")));
+        var kernels = alone.Dialect().Delimit(alone.Dialect().Collation("Latin1_General_100_CS_AS"));
+        Assert.AreEqual("[Latin1_General_100_CS_AS]", kernels);
+        Assert.AreEqual(102, database.Refused($"ALTER TABLE Orders ADD Third nvarchar(40) COLLATE {kernels} NULL"));
+    }
+
+    /// <summary>
+    /// A bare name is letters, digits and underscores, and the dialect refuses any other name
+    /// for a collation. That refuses no collation the server has: each of them is made, and is
+    /// written as the server names it.
+    /// </summary>
+    [TestMethod]
+    public void Every_collation_of_the_server_is_a_name_the_dialect_writes_bare()
+    {
+        using var database = new LiveDatabase();
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+
+        var collations = database.Column("SELECT name FROM sys.fn_helpcollations()");
+
+        Assert.IsGreaterThan(1000, collations.Count, "The premise: the server lists its collations.");
+        foreach (var name in collations) Assert.AreEqual(name, dialect.Delimit(dialect.Collation(name)));
+    }
+
+    /// <summary>
+    /// A bare name can be a word the server reserves, and nothing here knows the server's words.
+    /// Behind <c>COLLATE</c> such a word is refused: it is read as no order of a key and as no
+    /// other clause, so a collation that is no collation fails where the migration is applied.
+    /// </summary>
+    [TestMethod]
+    [DataRow("primary"), DataRow("asc"), DataRow("desc"), DataRow("null"), DataRow("not_a_collation")]
+    public void A_word_that_is_no_collation_is_refused_by_the_server_where_a_collation_stands(string word)
+    {
+        using var database = new LiveDatabase();
+        database.Execute("CREATE TABLE Orders (Id int NOT NULL, Number nvarchar(40) NOT NULL)");
+
+        using var context = Contexts.Of<Models.Bare>();
+        var collation = context.Dialect().Delimit(context.Dialect().Collation(word));
+
+        Assert.AreEqual(word, collation);
+        Assert.IsNotNull(database.Refused($"SELECT Id FROM Orders ORDER BY Number COLLATE {collation}"), "ORDER BY");
+        Assert.IsNotNull(database.Refused($"ALTER TABLE Orders ADD Note nvarchar(40) COLLATE {collation}"), "ADD");
+        Assert.IsEmpty(database.Column("SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(N'Orders') AND name = N'Note'"));
     }
 
     // ── A statement outside a transaction ──

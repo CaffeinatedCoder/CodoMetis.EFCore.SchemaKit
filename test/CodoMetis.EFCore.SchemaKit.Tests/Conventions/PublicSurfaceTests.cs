@@ -346,6 +346,48 @@ public sealed class PublicSurfaceTests
         Assert.AreEqual(0, offenders.Count, "Constructible or convertible from text: " + string.Join(", ", offenders));
     }
 
+    /// <summary>
+    /// A name the database defines says how it is written, and a bare one has nothing between
+    /// it and the statement (#397). What makes one is listed: the dialect's two members, and the
+    /// two ways a class derived from the kernel's dialect has, which no other code can call.
+    /// And what a name says of itself has no setter, so no <c>with</c> changes it.
+    /// </summary>
+    [TestMethod]
+    public void A_name_the_database_defines_is_made_by_a_dialect_alone()
+    {
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+        var makers = Exported
+            .SelectMany(type => type.GetMethods(declared))
+            .Where(method => method.ReturnType == typeof(SqlName) && (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly))
+            .Where(method => method.DeclaringType != typeof(SqlName) && !method.IsSpecialName)
+            .Select(method => $"{(method.IsPublic ? "public" : "protected")} {method.DeclaringType!.Name}.{method.Name}({string.Join(", ", method.GetParameters().Select(p => p.ParameterType.Name))})")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "protected SchemaDialect.BareName(String)",
+                "protected SchemaDialect.DelimitedName(String)",
+                "public ISchemaDialect.Collation(String)",
+                "public ISchemaDialect.Name(String)",
+                "public SchemaDialect.Collation(String)",
+                "public SchemaDialect.Name(String)",
+            },
+            makers,
+            string.Join("\n", makers));
+
+        CollectionAssert.AreEqual(
+            new[] { "IsBare", "Name" },
+            typeof(SqlName).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.Name != "EqualityContract").Select(p => p.Name).Order().ToList());
+        Assert.AreEqual(
+            "",
+            string.Join(", ", typeof(SqlName).GetProperties(declared).Where(p => p.SetMethod is not null).Select(p => p.Name)),
+            "A property of a name can be set, by an initializer or by 'with'.");
+        Assert.AreEqual(0, typeof(SqlName).GetFields(BindingFlags.Public | BindingFlags.Instance).Length);
+    }
+
     /// <summary>The handler has an overload per safe kind and none that would take a string, an object or a format.</summary>
     [TestMethod]
     public void The_handler_has_no_hole_for_text()
