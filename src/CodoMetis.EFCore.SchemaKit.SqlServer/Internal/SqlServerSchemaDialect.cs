@@ -102,14 +102,21 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     // - one name, for two that are equal code unit by code unit once trailing blanks are off. A
     //   trailing blank is passed over under every collation asked, the binary one too.
     // - two names, for two that differ under the strictest reading, which is the kernel's: once
-    //   case, accents, the width of a character and the kana type are off them, by the kernel's
-    //   own table and no culture's comparison.
+    //   case, accents, the width of a character and the kana type are off them, a soft hyphen
+    //   is passed over and an ideographic space is a blank, by the kernel's own table and no
+    //   culture's comparison.
     // - not decided, for the rest: one name under one collation and two under another.
     //
     // Held against SQL Server 2022 under five collations by the 35 rows of
     // SqlServerNameComparisonLiveTests: no row the server takes for one name is answered "two".
     // That is a claim about those rows. The strictest reading is inherited and not repeated
     // here; the rows are asked of this dialect, so a kernel that changes its reading fails them.
+    //
+    // Its limit is a sequence of letters a collation reads as another, which a reading that goes
+    // a character at a time cannot see: ccs and cscs under Hungarian_CI_AS, ae and ä under
+    // German_PhoneBook_CI_AS. Each is answered "two" and is one name to the server under that
+    // collation, which refuses the second when the migration is applied (Msg 1913). The same
+    // test class holds both as records.
     public override NameComparison Compare(Identifier first, Identifier second)
     {
         ArgumentNullException.ThrowIfNull(first);

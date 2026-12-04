@@ -58,7 +58,10 @@ public sealed class NameComparisonTests
     /// of Greek and Cyrillic and Armenian letters, a final sigma, the kana type, a half-width
     /// kana, a small kana, a symbol that is a letter. And trailing blanks, behind a name of
     /// ASCII and behind one that is not: the first is compared without the table, the second
-    /// through it, so each has its rows.
+    /// through it, so each has its rows. And the two characters nobody sees that SQL Server was
+    /// measured to pass over or to take for a blank (<c>SqlServerNameComparisonLiveTests</c>): a
+    /// soft hyphen, inside a name and at its end, and an ideographic space, which is a blank
+    /// inside a name and a trailing one at its end, also beside blanks.
     /// </summary>
     [TestMethod]
     [DataRow("IX_café", "IX_café")]
@@ -88,6 +91,13 @@ public sealed class NameComparisonTests
     [DataRow("IX_É ", "IX_é")]
     [DataRow("IX_é ", "IX_é")]
     [DataRow("IX_Заказы  ", "IX_заказы")]
+    [DataRow("IX_ab", "IX_a\u00ADb")]
+    [DataRow("IX_a\u00AD", "IX_a")]
+    [DataRow("IX_a b", "IX_a\u3000b")]
+    [DataRow("IX_a\u3000", "IX_a")]
+    [DataRow("IX_a\u3000", "IX_a ")]
+    [DataRow("IX_a \u3000 ", "IX_A")]
+    [DataRow("IX_é\u3000", "IX_É")]
     public void What_a_collation_may_pass_over_is_not_decided(string first, string second)
     {
         Assert.AreEqual(NameComparison.NotDecided, Compared(Provider.SqlServer, first, second));
@@ -112,6 +122,46 @@ public sealed class NameComparisonTests
     [DataRow("IX_é", "IX_f")]
     [DataRow("IX_ss", "IX_s")]
     public void Two_names_that_differ_in_more_are_two(string first, string second)
+    {
+        Assert.AreEqual(NameComparison.TwoNames, Compared(Provider.SqlServer, first, second));
+        Assert.AreEqual(NameComparison.TwoNames, Compared(Provider.SqlServer, second, first));
+    }
+
+    /// <summary>
+    /// Two characters nobody sees have no line, on purpose: a zero-width space and a no-break
+    /// space made another name on SQL Server under each of the five collations asked
+    /// (<c>SqlServerNameComparisonLiveTests</c>), so each is compared as it is. A line for
+    /// either would refuse a model that server holds under every one of them. A no-break space
+    /// is a blank to Unicode's decomposition, which is why the rule that writes the table
+    /// leaves out what it would write as a blank.
+    /// </summary>
+    [TestMethod]
+    [DataRow("IX_a", "IX_a\u200B")]
+    [DataRow("IX_ab", "IX_a\u200Bb")]
+    [DataRow("IX_a b", "IX_a\u00A0b")]
+    [DataRow("IX_a", "IX_a\u00A0")]
+    [DataRow("IX_a\u3000b", "IX_a\u00A0b")]
+    public void A_zero_width_space_and_a_no_break_space_make_another_name(string first, string second)
+    {
+        Assert.AreEqual(NameComparison.TwoNames, Compared(Provider.SqlServer, first, second));
+        Assert.AreEqual(NameComparison.TwoNames, Compared(Provider.SqlServer, second, first));
+    }
+
+    /// <summary>
+    /// A record of what a reading that goes a character at a time cannot see: a sequence of
+    /// letters a collation reads as another. SQL Server takes <c>ccs</c> and <c>cscs</c> for
+    /// one name under <c>Hungarian_CI_AS</c>, a contraction, and <c>ae</c> and <c>ä</c> under
+    /// <c>German_PhoneBook_CI_AS</c>, an expansion
+    /// (<c>SqlServerNameComparisonLiveTests</c>). Each is two names here, and the server
+    /// refuses the second when the migration is applied. Nothing is built for them (decided
+    /// 2026-12-04 with #396): the remarks of <see cref="NameComparison.TwoNames" /> and of
+    /// <see cref="SchemaDialect.Compare" /> say the limit.
+    /// </summary>
+    [TestMethod]
+    [DataRow("IX_ccs", "IX_cscs")]
+    [DataRow("IX_Baer", "IX_Bär")]
+    [DataRow("IX_aab", "IX_åb")]
+    public void A_sequence_of_letters_a_collation_reads_as_another_is_two_names(string first, string second)
     {
         Assert.AreEqual(NameComparison.TwoNames, Compared(Provider.SqlServer, first, second));
         Assert.AreEqual(NameComparison.TwoNames, Compared(Provider.SqlServer, second, first));
@@ -181,7 +231,15 @@ public sealed class NameComparisonTests
     // ── The table ──
 
     private static readonly (int From, int To)[] Ranges =
-        [(0x80, 0x58F), (0x1E00, 0x1FFF), (0x2100, 0x214F), (0x3041, 0x30FF), (0xFB00, 0xFB06), (0xFF01, 0xFFEF)];
+        [(0x80, 0x58F), (0x1E00, 0x1FFF), (0x2100, 0x214F), (0x3000, 0x3000), (0x3041, 0x30FF), (0xFB00, 0xFB06), (0xFF01, 0xFFEF)];
+
+    /// <summary>
+    /// The characters nobody sees that have a line, and what each is written as, by hand: as SQL
+    /// Server was measured to take them (#396, decided 2026-12-04). A soft hyphen is passed
+    /// over under three of the five collations asked, and an ideographic space is a blank under
+    /// four. Its line is the only one that writes a blank.
+    /// </summary>
+    private static readonly Dictionary<char, string> Unseen = new() { ['\u00AD'] = "", ['\u3000'] = " " };
 
     /// <summary>The letters Unicode does not decompose, and what each is written as: the lines of the table written by hand.</summary>
     private static readonly (string Letters, string[] Written)[] ByHand =
@@ -235,11 +293,14 @@ public sealed class NameComparisonTests
                 var character = (char)code;
                 if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.OtherNotAssigned) continue;
 
-                var folded = Fold(character);
+                var unseen = Unseen.TryGetValue(character, out var byHandToo);
+                var folded = unseen ? byHandToo! : Fold(character);
                 if (folded == character.ToString()) continue;
 
-                // A spacing accent is a blank and a mark to Unicode. With the mark off it would be a blank, which it is not.
-                if (folded.Contains(' ')) continue;
+                // A spacing accent is a blank and a mark to Unicode. With the mark off it would be a
+                // blank, which it is not; and a no-break space is a blank to Unicode and another
+                // character to SQL Server under every collation asked. What is a blank is said by hand.
+                if (!unseen && folded.Contains(' ')) continue;
 
                 text.Append(code.ToString("X4", CultureInfo.InvariantCulture)).Append('=').Append(folded).Append('\n');
             }
@@ -279,8 +340,9 @@ public sealed class NameComparisonTests
 
     /// <summary>
     /// What a line writes is written no further: folded a second time it is itself, so two names
-    /// are compared after one pass. And no line writes a blank, which a name's trailing blanks
-    /// would then be taken for.
+    /// are compared after one pass. And no line writes a blank but the one of the ideographic
+    /// space, which is a blank and nothing else: a blank inside what another line writes would
+    /// be taken for a trailing one where that character ends a name.
     /// </summary>
     [TestMethod]
     public void What_a_line_writes_is_written_no_further()
@@ -289,9 +351,15 @@ public sealed class NameComparisonTests
 
         foreach (var (character, written) in NameFold.Lines)
         {
-            Assert.AreEqual(written, NameFold.Fold(written), $"U+{(int)character:X4}");
-            Assert.IsFalse(written.Contains(' '), $"U+{(int)character:X4}");
+            // Between two letters, since a blank at the end of a name is taken off.
+            Assert.AreEqual($"x{written}x", NameFold.Fold($"x{written}x"), $"U+{(int)character:X4}");
+            Assert.AreEqual(character == '\u3000' ? " " : written.Replace(" ", "", StringComparison.Ordinal), written, $"U+{(int)character:X4}");
             Assert.IsTrue(character >= 0x80, $"U+{(int)character:X4}: the letters of ASCII are the code's.");
         }
+
+        Assert.AreEqual("", NameFold.Lines['\u00AD']);
+        Assert.AreEqual(" ", NameFold.Lines['\u3000']);
+        Assert.IsFalse(NameFold.Lines.ContainsKey('\u00A0'), "A no-break space has no line.");
+        Assert.IsFalse(NameFold.Lines.ContainsKey('\u200B'), "A zero-width space has no line.");
     }
 }

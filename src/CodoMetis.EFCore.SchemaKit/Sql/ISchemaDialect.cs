@@ -236,6 +236,14 @@ public enum NameComparison
     OneName,
 
     /// <summary>The database keeps the two apart, however it is set up.</summary>
+    /// <remarks>
+    /// An answer is as good as the rule behind it. The kernel's own dialect, and SQL Server's with
+    /// it, read two names a character at a time, which cannot see what a collation makes of a
+    /// sequence of letters: a contraction, as Hungarian's <c>ccs</c> read as <c>cscs</c>, or an
+    /// expansion, as <c>ä</c> read as <c>ae</c> by a German phone-book collation. Such a pair is
+    /// answered with this, and a database under that collation refuses the second name when the
+    /// migration is applied (SQL Server's Msg 1913): with an error, and with nothing replaced.
+    /// </remarks>
     TwoNames,
 
     /// <summary>
@@ -419,8 +427,18 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     /// off them are two, and the rest is not decided. What is passed over is trailing blanks,
     /// case, accents, the width of a character and the kana type, by a table of this assembly's
     /// own (<c>Sql/Tables/NameFold.txt</c>): the Latin, Greek, Cyrillic and Armenian letters, the
-    /// two kana and the half-width and full-width forms. A character the table does not have is
-    /// compared as it is.
+    /// two kana and the half-width and full-width forms. And two characters nobody sees, as SQL
+    /// Server was measured to take them: a soft hyphen is passed over, and an ideographic space
+    /// is a blank, inside a name and at its end. A character the table does not have is compared
+    /// as it is.
+    /// </para>
+    /// <para>
+    /// The limit of a reading that goes a character at a time: it cannot see a collation's
+    /// contractions and expansions, where a sequence of letters is read as another. Hungarian's
+    /// <c>ccs</c> and <c>cscs</c>, and <c>ä</c> and <c>ae</c> under a German phone-book
+    /// collation, are one name to SQL Server under those collations and two names here. The
+    /// server then refuses the second when the migration is applied (Msg 1913), with an error
+    /// and with nothing replaced.
     /// </para>
     /// <para>
     /// A provider's dialect overrides this with its database's rule, and holds it against the

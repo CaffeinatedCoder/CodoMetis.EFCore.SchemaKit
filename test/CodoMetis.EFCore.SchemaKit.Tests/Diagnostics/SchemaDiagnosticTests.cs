@@ -102,7 +102,7 @@ public sealed class SchemaDiagnosticTests
             "and the index 'IX_ORDERS' on 'dbo.ORDERS' the name 'IX_ORDERS' among the indexes of table 'dbo.ORDERS'. " +
             "The database may take the two for one name in one place: whether it does is a rule of its own, such as a collation, " +
             "which the model does not state and nothing but the database says. " +
-            "Give one of them a name that differs in more than case, accents, the width of its characters or trailing blanks.",
+            "Give one of them a name that differs in more than case, accents, the width of its characters, trailing blanks or a soft hyphen.",
             Possible.Message);
         CollectionAssert.AreEquivalent(
             new Dictionary<string, string>

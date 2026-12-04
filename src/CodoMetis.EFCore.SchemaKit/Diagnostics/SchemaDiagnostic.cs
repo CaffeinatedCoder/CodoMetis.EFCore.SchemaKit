@@ -84,7 +84,7 @@ public abstract record SchemaDiagnostic
             => $"{Id}: {First} claims the name '{FirstName}' among {FirstNamespace}, and {Second} the name '{SecondName}' among {SecondNamespace}. " +
                "The database may take the two for one name in one place: whether it does is a rule of its own, such as a collation, " +
                "which the model does not state and nothing but the database says. " +
-               "Give one of them a name that differs in more than case, accents, the width of its characters or trailing blanks.";
+               "Give one of them a name that differs in more than case, accents, the width of its characters, trailing blanks or a soft hyphen.";
 
         /// <summary>
         /// <c>firstName</c>, <c>firstNamespace</c>, <c>first</c>, <c>secondName</c>, <c>secondNamespace</c> and

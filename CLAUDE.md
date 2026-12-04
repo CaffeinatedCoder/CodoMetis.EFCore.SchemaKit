@@ -644,6 +644,28 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   in one namespace. Nothing of an answer is stored, so a range can be added without touching a
   snapshot, but after `11.0.0` it refuses a model that passed before: a range is added before
   `rc.1` or as a decision, with the range in the test's list.
+- **Two characters nobody sees have a line, as SQL Server was measured to take them, and two
+  have none** (decided 2026-12-04 with #396, from
+  `What_the_server_takes_for_one_name_by_a_character_nobody_sees_or_a_sequence_of_letters`). A
+  soft hyphen (U+00AD) is written as nothing: the three collations of version 100 that are not
+  binary pass it over. An ideographic space (U+3000) is written as a blank, the one line that
+  writes one, so it compares as a blank inside a name and is taken off as a trailing one at
+  its end: `NameFold.Fold` takes the blanks off after the table was read. Both pairs are not
+  decided, so `SK1002`, also under the binary collation and, for the soft hyphen, the server's
+  own, where the server keeps the two apart: a pair any collation could take for one is not
+  called two. A zero-width space and a no-break space made another name under all five
+  collations and have no line (`A_zero_width_space_and_a_no_break_space_make_another_name`);
+  a no-break space is a blank to Unicode's decomposition, which is why the rule that writes
+  the table leaves out what it would write as a blank, and the two lines are written by hand.
+- **The fold's limit is a sequence of letters a collation reads as another, and nothing is
+  built for it** (decided 2026-12-04 with #396). A fold that goes a character at a time
+  cannot see a collation's contractions and expansions: `IX_ccs` and `IX_cscs` are one name
+  to SQL Server under `Hungarian_CI_AS`, and `IX_Baer` and `IX_Bär` under
+  `German_PhoneBook_CI_AS`. Such a pair is called two names, passes the diff, and the server
+  refuses the second when the migration is applied (Msg 1913), with an error and with nothing
+  replaced. The live test above holds both as records, the kernel's
+  `A_sequence_of_letters_a_collation_reads_as_another_is_two_names` without a server, and the
+  remarks of `NameComparison.TwoNames` and of `SchemaDialect.Compare` say it.
 - **Nothing is resolved until a declaration is met.** A context that declares nothing never builds
   the dialect.
 - **EF Core's operations are read, never changed, and what each does is the dialect's to say**
@@ -1840,6 +1862,13 @@ test, the release and the pages #381.
   claim about those rows and five collations. The 25 are refused at the diff as `SK1002`. The
   strictest reading is inherited from the kernel and not repeated: the rows are asked of this
   dialect, so a kernel that changes its reading fails them.
+- **A second test asks the server about what a name may differ in beyond those**
+  (`What_the_server_takes_for_one_name_by_a_character_nobody_sees_or_a_sequence_of_letters`,
+  43 rows): four characters nobody sees under the five collations, and three sequences of
+  letters under a collation of their language, each with a control. The characters are a
+  rule: none the server takes for one name is answered "two", and none is answered "one". The
+  sequences are records of the fold's limit, said with the planner above: 2 rows the server
+  takes for one name and the dialect calls two.
 - **No pin of `System.Security.Cryptography.Pkcs`** (#67): the provider's 11.0.0 names the
   package itself at 10.0.13, the first version without the two advisories.
 - **`Harness/SqlServerInstance.cs` of the second provider's tests finds the server for both

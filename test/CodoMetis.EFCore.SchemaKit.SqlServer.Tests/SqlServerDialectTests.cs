@@ -176,7 +176,12 @@ public sealed class SqlServerDialectTests
     /// trailing blanks are off, two names for two that differ under the strictest reading, and
     /// not decided for the rest, which one collation takes for one name and another for two.
     /// The server's word for each pair under each collation, and that no pair it takes for one
-    /// is answered "two" here, is <c>SqlServerNameComparisonLiveTests</c>.
+    /// is answered "two" here, is <c>SqlServerNameComparisonLiveTests</c>. So is its word for
+    /// the last seven rows: a soft hyphen and an ideographic space are not decided, since some
+    /// collations pass the one over and take the other for a blank; a zero-width space and a
+    /// no-break space are another name under every collation asked; and two sequences of
+    /// letters are answered "two" although a collation of their language takes them for one,
+    /// which is the limit of a reading that goes a character at a time.
     /// </summary>
     [TestMethod]
     [DataRow("IX_orders", "IX_ORDERS", NameComparison.NotDecided, DisplayName = "case")]
@@ -194,6 +199,13 @@ public sealed class SqlServerDialectTests
     [DataRow("IX_é ", "IX_f", NameComparison.TwoNames, DisplayName = "a trailing blank and another letter")]
     [DataRow(" IX_a", "IX_a", NameComparison.TwoNames, DisplayName = "a leading blank")]
     [DataRow("IX_a\t", "IX_a", NameComparison.TwoNames, DisplayName = "a trailing tab")]
+    [DataRow("IX_ab", "IX_a\u00ADb", NameComparison.NotDecided, DisplayName = "a soft hyphen")]
+    [DataRow("IX_a b", "IX_a\u3000b", NameComparison.NotDecided, DisplayName = "an ideographic space and a blank")]
+    [DataRow("IX_a", "IX_a\u3000", NameComparison.NotDecided, DisplayName = "an ideographic space at the end")]
+    [DataRow("IX_a", "IX_a\u200B", NameComparison.TwoNames, DisplayName = "a zero-width space")]
+    [DataRow("IX_a b", "IX_a\u00A0b", NameComparison.TwoNames, DisplayName = "a no-break space and a blank")]
+    [DataRow("IX_ccs", "IX_cscs", NameComparison.TwoNames, DisplayName = "a contraction of Hungarian, which no table of characters sees")]
+    [DataRow("IX_Baer", "IX_Bär", NameComparison.TwoNames, DisplayName = "an expansion of a German phone book, which no table of characters sees")]
     public void The_dialect_says_whether_two_names_are_one(string first, string second, NameComparison expected)
     {
         var dialect = Dialect<Models.Bare>(out var context);

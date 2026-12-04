@@ -173,9 +173,10 @@ public sealed class SqlServerNameComparisonLiveTests
     ];
 
     /// <summary>
-    /// A character a collation may pass over or take for a blank, and nothing the dialect's
-    /// table writes: a soft hyphen and a zero-width space are format characters, a no-break
-    /// space and an ideographic space are blanks.
+    /// A character a collation may pass over or take for a blank: a soft hyphen and a
+    /// zero-width space are format characters, a no-break space and an ideographic space are
+    /// blanks. The dialect's table has a line for the soft hyphen and for the ideographic
+    /// space, and none for the other two (decided 2026-12-04 with #396, from these rows).
     /// </summary>
     private static readonly (string What, string First, string Second)[] Characters =
     [
@@ -183,6 +184,7 @@ public sealed class SqlServerNameComparisonLiveTests
         ("a zero-width space", "IX_a", "IX_a\u200B"),
         ("a no-break space", "IX_a b", "IX_a\u00A0b"),
         ("an ideographic space", "IX_a b", "IX_a\u3000b"),
+        ("an ideographic space at the end", "IX_a", "IX_a\u3000"),
     ];
 
     /// <summary>
@@ -240,19 +242,33 @@ public sealed class SqlServerNameComparisonLiveTests
     }
 
     /// <summary>
-    /// A measurement, asked for by the review of #404 and not yet a rule: what the server takes
-    /// for one name where the two differ in a character nobody sees, or in a sequence of
-    /// letters a language's collation reads as another, beside what the dialect answers. The
-    /// dialect's reading passes over case, accents, the width of a character and the kana type,
-    /// and none of these pairs differs in one of those, so it answers "two" for each.
+    /// What the server takes for one name where the two differ in a character nobody sees, or
+    /// in a sequence of letters a language's collation reads as another, beside what the
+    /// dialect answers. Asked for by the review of #404; what followed from the rows was
+    /// decided by the maintainer on 2026-12-04.
     /// </summary>
     /// <remarks>
-    /// Records. A row where the server says "one" and the dialect "two" is a pair that passes
-    /// the diff and is refused by the server when the migration is applied, with nothing
-    /// replaced: they are listed by name in <see cref="TakenForOneAndCalledTwo" />. What follows
-    /// from them, a line of the table for a character or a sentence for a sequence, is the
-    /// maintainer's to decide, and nothing of it is built. A row that changes is a server whose
-    /// collation tables changed, or a dialect whose rule did.
+    /// <para>
+    /// The characters are a rule. A soft hyphen is passed over by the three collations of
+    /// version 100 that are not binary, and an ideographic space is a blank under every
+    /// collation asked but the binary one, inside a name and at its end. The dialect's table
+    /// has a line for each, so the pair is not decided, and refused at the diff as
+    /// <c>SK1002</c>: under every collation, the binary one and, for the soft hyphen, the
+    /// server's own included, where the server keeps the two apart. That is the price of not
+    /// knowing the collation, as for a case. A zero-width space and a no-break space make
+    /// another name under all five, have no line, and are answered "two". No row of a
+    /// character that the server takes for one name is answered "two", and none it keeps
+    /// apart is answered "one".
+    /// </para>
+    /// <para>
+    /// The sequences are records, and the limit of the dialect's reading, which goes a
+    /// character at a time: <c>ccs</c> and <c>cscs</c> under the Hungarian collation, and
+    /// <c>ae</c> and <c>ä</c> under the German phone-book one, are one name to the server and
+    /// two to the dialect. Such a pair passes the diff and is refused by the server when the
+    /// migration is applied (Msg 1913), with nothing replaced. Nothing is built for them: they
+    /// are listed by name in <see cref="TakenForOneAndCalledTwo" />. A row that changes is a
+    /// server whose collation tables changed, or a dialect whose rule did.
+    /// </para>
     /// </remarks>
     [TestMethod]
     public void What_the_server_takes_for_one_name_by_a_character_nobody_sees_or_a_sequence_of_letters()
@@ -270,6 +286,15 @@ public sealed class SqlServerNameComparisonLiveTests
             $"The rows as measured:\n{Literals(rows)}\nTaken for one name by the server and called two by the dialect:\n{Literals(missed)}");
         CollectionAssert.AreEqual(TakenForOneAndCalledTwo, missed, Literals(missed));
 
+        // The characters, which are a rule: none the server takes for one name is answered "two",
+        // and none is answered "one", which no collation's word for another would bear. The
+        // rows the server keeps apart and the dialect does not decide are the price of not
+        // knowing the collation.
+        var characters = rows.Take(Collations.Length * Characters.Length).ToList();
+        Assert.AreEqual(0, characters.Count(row => Server(row) && Dialect(row, "two")), "A character the server passes over is answered two.");
+        Assert.AreEqual(0, characters.Count(row => Dialect(row, "one")), "A character is answered one.");
+        Assert.AreEqual((15, 10), (characters.Count(row => Dialect(row, "not decided")), characters.Count(row => Dialect(row, "two"))));
+
         // The premise of the sequences: under each collation of a language the server keeps the controls apart.
         var controls = rows.Where(row => row.Contains("(the control)", StringComparison.Ordinal)).ToList();
         Assert.HasCount(CollationsOfALanguage.Length * 3, controls);
@@ -277,29 +302,38 @@ public sealed class SqlServerNameComparisonLiveTests
         Assert.HasCount(Collations.Length * Characters.Length + CollationsOfALanguage.Length * Sequences.Length, rows);
     }
 
-    /// <summary>Measured on SQL Server 2022, on the pull request's lane (2026-12-04, at d56eb5b).</summary>
+    /// <summary>
+    /// Measured on SQL Server 2022, on the pull request's lane (2026-12-04): the server's
+    /// answers at d56eb5b, and the row of an ideographic space at the end with the two lines
+    /// of the table.
+    /// </summary>
     private static readonly string[] ExpectedBeyond =
     [
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a soft hyphen | IX_ab and IX_a<U+00AD>b | server two | dialect two",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a soft hyphen | IX_ab and IX_a<U+00AD>b | server two | dialect not decided",
         "SQL_Latin1_General_CP1_CI_AS (the server's own) | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
         "SQL_Latin1_General_CP1_CI_AS (the server's own) | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
-        "Latin1_General_100_CI_AI | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect not decided",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | an ideographic space at the end | IX_a and IX_a<U+3000> | server one | dialect not decided",
+        "Latin1_General_100_CI_AI | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect not decided",
         "Latin1_General_100_CI_AI | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
         "Latin1_General_100_CI_AI | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
-        "Latin1_General_100_CI_AI | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
-        "Latin1_General_100_CS_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Latin1_General_100_CI_AI | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect not decided",
+        "Latin1_General_100_CI_AI | an ideographic space at the end | IX_a and IX_a<U+3000> | server one | dialect not decided",
+        "Latin1_General_100_CS_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect not decided",
         "Latin1_General_100_CS_AS | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
         "Latin1_General_100_CS_AS | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
-        "Latin1_General_100_CS_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
-        "Latin1_General_100_BIN2 | a soft hyphen | IX_ab and IX_a<U+00AD>b | server two | dialect two",
+        "Latin1_General_100_CS_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect not decided",
+        "Latin1_General_100_CS_AS | an ideographic space at the end | IX_a and IX_a<U+3000> | server one | dialect not decided",
+        "Latin1_General_100_BIN2 | a soft hyphen | IX_ab and IX_a<U+00AD>b | server two | dialect not decided",
         "Latin1_General_100_BIN2 | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
         "Latin1_General_100_BIN2 | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
-        "Latin1_General_100_BIN2 | an ideographic space | IX_a b and IX_a<U+3000>b | server two | dialect two",
-        "Turkish_100_CI_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
+        "Latin1_General_100_BIN2 | an ideographic space | IX_a b and IX_a<U+3000>b | server two | dialect not decided",
+        "Latin1_General_100_BIN2 | an ideographic space at the end | IX_a and IX_a<U+3000> | server two | dialect not decided",
+        "Turkish_100_CI_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect not decided",
         "Turkish_100_CI_AS | a zero-width space | IX_a and IX_a<U+200B> | server two | dialect two",
         "Turkish_100_CI_AS | a no-break space | IX_a b and IX_a<U+00A0>b | server two | dialect two",
-        "Turkish_100_CI_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
+        "Turkish_100_CI_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect not decided",
+        "Turkish_100_CI_AS | an ideographic space at the end | IX_a and IX_a<U+3000> | server one | dialect not decided",
         "Danish_Norwegian_CI_AS | aa and å | IX_aab and IX_åb | server two | dialect two",
         "Danish_Norwegian_CI_AS | aa and a (the control) | IX_aab and IX_ab | server two | dialect two",
         "Danish_Norwegian_CI_AS | ccs and cscs | IX_ccs and IX_cscs | server two | dialect two",
@@ -322,23 +356,15 @@ public sealed class SqlServerNameComparisonLiveTests
 
     /// <summary>
     /// The rows of <see cref="ExpectedBeyond" /> the server takes for one name and the dialect
-    /// calls two: 9 of 38. An ideographic space is a blank under every collation asked but the
-    /// binary one. A soft hyphen is passed over under the three collations of version 100 that
-    /// are not binary, and under neither the server's own SQL collation nor the binary one. A
-    /// zero-width space and a no-break space make another name under all five. Of the
-    /// sequences, the Hungarian collation reads <c>ccs</c> as <c>cscs</c> and the German
-    /// phone-book collation <c>ä</c> as <c>ae</c>; the Danish one keeps <c>aa</c> and <c>å</c>
-    /// apart.
+    /// calls two: 2 of 43, both a sequence of letters, which a table of characters cannot say.
+    /// The Hungarian collation reads <c>ccs</c> as <c>cscs</c> and the German phone-book
+    /// collation <c>ä</c> as <c>ae</c>; the Danish one keeps <c>aa</c> and <c>å</c> apart.
+    /// Before the table had its lines for the soft hyphen and the ideographic space there were
+    /// seven more: an ideographic space under every collation but the binary one, and a soft
+    /// hyphen under the three of version 100 that are not binary.
     /// </summary>
     private static readonly string[] TakenForOneAndCalledTwo =
     [
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
-        "Latin1_General_100_CI_AI | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
-        "Latin1_General_100_CI_AI | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
-        "Latin1_General_100_CS_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
-        "Latin1_General_100_CS_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
-        "Turkish_100_CI_AS | a soft hyphen | IX_ab and IX_a<U+00AD>b | server one | dialect two",
-        "Turkish_100_CI_AS | an ideographic space | IX_a b and IX_a<U+3000>b | server one | dialect two",
         "Hungarian_CI_AS | ccs and cscs | IX_ccs and IX_cscs | server one | dialect two",
         "German_PhoneBook_CI_AS | ae and ä | IX_Baer and IX_Bär | server one | dialect two",
     ];

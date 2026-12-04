@@ -80,7 +80,10 @@ each registration away in turn and every path has to fail.
   "two names" only for a pair the database keeps apart however it is set up? A pair it takes
   for one under some collation has to be "not decided", which is refused as `SK1002`; said to
   be two, it passes the diff and fails at apply. Is the rule the dialect's own, held against
-  the server by rows, and no culture's comparison?
+  the server by rows, and no culture's comparison? The known limit is a sequence of letters a
+  collation reads as another (`ccs` and `cscs` in Hungarian), which a reading that goes a
+  character at a time cannot see: such a pair is answered "two" and refused by the server at
+  apply. A change that makes that refusal a replacement is the one to look for.
 - What happens when a name is taken as the migration is applied: an error, or a replacement? A
   drop has no `IF EXISTS` and no `ADD` is preceded by one (decision 9). 5.x wrote
   `DROP CONSTRAINT IF EXISTS` before each `ADD`, so a second constraint of the same name
