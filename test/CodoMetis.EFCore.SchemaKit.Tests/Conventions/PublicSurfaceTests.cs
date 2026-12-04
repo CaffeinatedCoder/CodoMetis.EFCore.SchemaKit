@@ -58,6 +58,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.CatalogProbeContext",
         "CodoMetis.EFCore.SchemaKit.ColumnAlteration",
         "CodoMetis.EFCore.SchemaKit.ColumnRole",
+        "CodoMetis.EFCore.SchemaKit.DefaultNameKinds",
         "CodoMetis.EFCore.SchemaKit.Dependency",
         "CodoMetis.EFCore.SchemaKit.Dependency+Column",
         "CodoMetis.EFCore.SchemaKit.Dependency+Extension",
@@ -82,10 +83,8 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.Impact+RebuildAround",
         "CodoMetis.EFCore.SchemaKit.Impact+Unaffected",
         "CodoMetis.EFCore.SchemaKit.NameClaim",
-        "CodoMetis.EFCore.SchemaKit.NameClaim+Constraint",
-        "CodoMetis.EFCore.SchemaKit.NameClaim+Relation",
-        "CodoMetis.EFCore.SchemaKit.NameClaim+TableIndex",
-        "CodoMetis.EFCore.SchemaKit.NameClaim+Trigger",
+        "CodoMetis.EFCore.SchemaKit.NameClaimKind",
+        "CodoMetis.EFCore.SchemaKit.NameComparison",
         "CodoMetis.EFCore.SchemaKit.Operational`1",
         "CodoMetis.EFCore.SchemaKit.QualifiedName",
         "CodoMetis.EFCore.SchemaKit.SchemaChange",
@@ -150,6 +149,7 @@ public sealed class PublicSurfaceTests
     [
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NameCollision",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+PossibleNameCollision",
         "CodoMetis.EFCore.SchemaKit.SchemaValidationException",
     ];
 

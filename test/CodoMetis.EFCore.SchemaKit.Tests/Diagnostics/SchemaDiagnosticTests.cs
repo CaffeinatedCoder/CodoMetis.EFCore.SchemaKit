@@ -81,6 +81,43 @@ public sealed class SchemaDiagnosticTests
         Assert.AreEqual(Collision, Collision with { });
     }
 
+    private static readonly SchemaDiagnostic.PossibleNameCollision Possible =
+        new("IX_orders", "the indexes of table 'dbo.Orders'", "Test.Guard 'IX_orders' on 'Order'", "IX_ORDERS", "the indexes of table 'dbo.ORDERS'", "the index 'IX_ORDERS' on 'dbo.ORDERS'");
+
+    /// <summary>
+    /// Two names that may be one have an id of their own beside the collision's (#396): it is
+    /// permanent from the version that ships it, and so are the names of its details. The two
+    /// namespaces differ here, as they do where the tables of the two claims may be one table:
+    /// with one namespace written twice, a message that names the first where the second
+    /// stands reads the same.
+    /// </summary>
+    [TestMethod]
+    public void Two_names_that_may_be_one_keep_their_id_and_say_their_details_by_name()
+    {
+        Assert.AreEqual("SK1002", SchemaDiagnostic.PossibleNameCollision.DiagnosticId);
+        Assert.AreEqual("SK1002", Possible.Id);
+        Assert.AreEqual(Possible.Message, Possible.ToString());
+        Assert.AreEqual(
+            "SK1002: Test.Guard 'IX_orders' on 'Order' claims the name 'IX_orders' among the indexes of table 'dbo.Orders', " +
+            "and the index 'IX_ORDERS' on 'dbo.ORDERS' the name 'IX_ORDERS' among the indexes of table 'dbo.ORDERS'. " +
+            "The database may take the two for one name in one place: whether it does is a rule of its own, such as a collation, " +
+            "which the model does not state and nothing but the database says. " +
+            "Give one of them a name that differs in more than case, accents, the width of its characters, trailing blanks or a soft hyphen.",
+            Possible.Message);
+        CollectionAssert.AreEquivalent(
+            new Dictionary<string, string>
+            {
+                ["firstName"] = "IX_orders",
+                ["firstNamespace"] = "the indexes of table 'dbo.Orders'",
+                ["first"] = "Test.Guard 'IX_orders' on 'Order'",
+                ["secondName"] = "IX_ORDERS",
+                ["secondNamespace"] = "the indexes of table 'dbo.ORDERS'",
+                ["second"] = "the index 'IX_ORDERS' on 'dbo.ORDERS'",
+            },
+            Possible.Details.ToDictionary());
+        Assert.AreEqual(Possible, Possible with { });
+    }
+
     /// <summary>Every kind the kernel ships has an id of the form <c>SK</c> and four digits, of its own.</summary>
     [TestMethod]
     public void Every_kind_the_kernel_ships_has_an_id_of_its_own()

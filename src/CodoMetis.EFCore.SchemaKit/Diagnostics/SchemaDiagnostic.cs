@@ -38,7 +38,7 @@ public abstract record SchemaDiagnostic
     /// them is declared with SchemaKit; the other may be EF Core's own, such as a primary key.
     /// </summary>
     /// <param name="Name">The name both take.</param>
-    /// <param name="Namespace">Where the name is taken: <c>the relations of schema 'public'</c>, <c>the constraints of table 'bookings'</c>.</param>
+    /// <param name="Namespace">Where the name is taken, in the words of the provider's dialect: <c>the relations of schema 'public'</c>, <c>the constraints of table 'bookings'</c>.</param>
     /// <param name="First">The first object, as the model declares it.</param>
     /// <param name="Second">The second.</param>
     public sealed record NameCollision(string Name, string Namespace, string First, string Second) : SchemaDiagnostic(NameCollision.DiagnosticId)
@@ -57,6 +57,46 @@ public abstract record SchemaDiagnostic
             ["name"] = Name,
             ["namespace"] = Namespace,
             ["first"] = First,
+            ["second"] = Second,
+        };
+    }
+
+    /// <summary>
+    /// Two objects of the model take two names that the database may keep as one: whether it does
+    /// is a rule of its own, such as a collation, which the model does not state. At least one of
+    /// the objects is declared with SchemaKit; the other may be EF Core's own. A collision that
+    /// is certain is a <see cref="NameCollision" />.
+    /// </summary>
+    /// <param name="FirstName">The name the first object takes.</param>
+    /// <param name="FirstNamespace">Where it takes it: <c>the indexes of table 'dbo.Orders'</c>.</param>
+    /// <param name="First">The first object, as the model declares it.</param>
+    /// <param name="SecondName">The name the second object takes.</param>
+    /// <param name="SecondNamespace">Where it takes it.</param>
+    /// <param name="Second">The second object.</param>
+    public sealed record PossibleNameCollision(string FirstName, string FirstNamespace, string First, string SecondName, string SecondNamespace, string Second)
+        : SchemaDiagnostic(PossibleNameCollision.DiagnosticId)
+    {
+        /// <summary>The id of two names that may be one: <c>SK1002</c>.</summary>
+        public const string DiagnosticId = "SK1002";
+
+        /// <inheritdoc />
+        public override string Message
+            => $"{Id}: {First} claims the name '{FirstName}' among {FirstNamespace}, and {Second} the name '{SecondName}' among {SecondNamespace}. " +
+               "The database may take the two for one name in one place: whether it does is a rule of its own, such as a collation, " +
+               "which the model does not state and nothing but the database says. " +
+               "Give one of them a name that differs in more than case, accents, the width of its characters, trailing blanks or a soft hyphen.";
+
+        /// <summary>
+        /// <c>firstName</c>, <c>firstNamespace</c>, <c>first</c>, <c>secondName</c>, <c>secondNamespace</c> and
+        /// <c>second</c>, as the properties of the same names.
+        /// </summary>
+        public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["firstName"] = FirstName,
+            ["firstNamespace"] = FirstNamespace,
+            ["first"] = First,
+            ["secondName"] = SecondName,
+            ["secondNamespace"] = SecondNamespace,
             ["second"] = Second,
         };
     }

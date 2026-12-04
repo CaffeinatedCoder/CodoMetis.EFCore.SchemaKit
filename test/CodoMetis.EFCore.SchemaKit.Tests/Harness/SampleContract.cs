@@ -207,10 +207,29 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
         BaseChange.TableRebuilt  => new Impact.Lost(),
     };
 
+    /// <summary>What <see cref="Claims" /> answers in place of its own, for the tests of what a claim's scope decides.</summary>
+    public Func<TestGuardDescriptor, IEnumerable<NameClaim>>? ClaimsOverride { get; set; }
+
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor)
-        => descriptor.IsTrigger
-            ? [new NameClaim.Trigger(descriptor.Table, descriptor.Name.Name)]
-            : [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
+        => ClaimsOverride?.Invoke(descriptor) ?? (descriptor.IsTrigger
+            ? [SampleClaims.Trigger(descriptor.Table, descriptor.Name.Name)]
+            : [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)]);
+}
+
+/// <summary>
+/// The names the samples take. A sample index is a relation of its schema, as PostgreSQL's is,
+/// under the kind the kernel's own dialect claims a table under, so the two collide. A trigger
+/// is named within its table under a kind of the samples' own: no dialect knows it, and it is in
+/// nobody else's namespace.
+/// </summary>
+public static class SampleClaims
+{
+    /// <summary>The samples' own kind, made once and handed out, as a package's is.</summary>
+    public static NameClaimKind Triggers { get; } = new("triggers");
+
+    public static NameClaim Relation(Identifier? schema, Identifier name) => new(DefaultNameKinds.Relation, new SchemaScope.Schema(schema), name);
+
+    public static NameClaim Trigger(TableRef table, Identifier name) => new(Triggers, new SchemaScope.Table(table), name);
 }
 
 internal static class SampleColumns
@@ -251,7 +270,7 @@ public sealed class LooseGuardContributor(SchemaContributorDependencies dependen
     protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change)
         => change is BaseChange.ColumnRenamed or BaseChange.TableRenamed or BaseChange.TableMoved ? new Impact.Follows() : new Impact.Unaffected();
 
-    protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
+    protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }
 
 /// <summary>A declaration of something tables are made of: it belongs to a schema, not to a table.</summary>

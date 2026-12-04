@@ -701,6 +701,29 @@ public sealed class SchemaOperationPlannerTests
     }
 
     /// <summary>
+    /// "Where two objects cannot share it" is a claim whose scope is wider than the table (#396):
+    /// a schema, as the sample index's is, or the whole database, as a name is on SQLite. The
+    /// trigger above, claimed in the database, gets its table behind its name in the copy; and
+    /// claimed in its table under the same kind, it does not.
+    /// </summary>
+    [TestMethod]
+    public void A_name_that_is_taken_in_the_whole_database_gets_its_table_behind_it_in_a_copy()
+    {
+        using var context = Context<PlanModels.ATriggerOnACarOfTpc>();
+        var contributor = (TestGuardContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Guard")!;
+
+        contributor.ClaimsOverride = descriptor => [new NameClaim(SampleClaims.Triggers, new SchemaScope.Database(), descriptor.Name.Name)];
+        CollectionAssert.AreEquivalent(
+            new[] { "CREATE TRIGGER tr_plate ON Cars (Plate);", "CREATE TRIGGER tr_plate_Roadsters ON Roadsters (Plate);" },
+            Created(Provider.Npgsql, context));
+
+        contributor.ClaimsOverride = descriptor => [new NameClaim(SampleClaims.Triggers, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name)];
+        CollectionAssert.AreEquivalent(
+            new[] { "CREATE TRIGGER tr_plate ON Cars (Plate);", "CREATE TRIGGER tr_plate ON Roadsters (Plate);" },
+            Created(Provider.Npgsql, context));
+    }
+
+    /// <summary>
     /// The copies are made when a model is read, on both sides of a diff, and nothing of them is
     /// stored. So a model against its own snapshot is no migration, a derived type that gets a
     /// table gets its copy by the next one, and one that loses its table loses the copy.

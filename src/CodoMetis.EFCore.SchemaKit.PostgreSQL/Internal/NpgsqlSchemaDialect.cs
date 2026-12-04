@@ -224,20 +224,47 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
         }
     }
 
-    // An index is a relation: its name is taken in the schema, among tables, sequences and views.
-    // A primary key and a unique constraint are named within their table and are built on an index
-    // of the same name, so they take both. A foreign key and a check constraint have no index.
+    // A table, a sequence and an index are relations: their names are taken in the schema, among
+    // views and each other. Every constraint is named within its table. A primary key and a
+    // unique constraint are built on an index of the same name, so they take both; a foreign key
+    // and a check constraint have no index. The kinds are this package's own, and each row is
+    // held against the server (NameClaimLiveTests).
     public override IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(name);
 
+        NameClaim relation = new(PgNameKinds.Relation, new SchemaScope.Schema(table.Schema), name);
+        NameClaim constraint = new(PgNameKinds.Constraint, new SchemaScope.Table(table), name);
+
         return kind switch
         {
-            SchemaModelObject.Index => [new NameClaim.Relation(table.Schema, name)],
-            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint =>
-                [new NameClaim.Constraint(table, name), new NameClaim.Relation(table.Schema, name)],
-            _ => base.Claims(kind, table, name),
+            SchemaModelObject.Table or SchemaModelObject.Sequence or SchemaModelObject.Index => [relation],
+            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint               => [constraint, relation],
+            _                                                                                => [constraint],
         };
+    }
+
+    // Every name SchemaKit and EF Core write is delimited, and PostgreSQL compares a delimited
+    // name as it is, whatever the database's collation: two names are one when they are equal
+    // code point by code point, and two otherwise (the rows of NameClaimLiveTests that differ in
+    // case). Every pair is decided.
+    public override NameComparison Compare(Identifier first, Identifier second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+
+        return string.Equals(first.Name, second.Name, StringComparison.Ordinal) ? NameComparison.OneName : NameComparison.TwoNames;
+    }
+
+    // What shares a schema's namespace on PostgreSQL is said with it: a consumer who named an
+    // index like a table reads why the two collide.
+    public override string Describe(NameClaim claim)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+
+        return ReferenceEquals(claim.Kind, PgNameKinds.Relation)
+            ? $"{base.Describe(claim)} (tables, indexes, sequences, and the indexes behind constraints)"
+            : base.Describe(claim);
     }
 }

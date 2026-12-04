@@ -364,4 +364,34 @@ public sealed class NameClaimTests
         Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, context.Relational()));
         Assert.ThrowsExactly<SchemaValidationException>(() => differ.HasDifferences(null, context.Relational()));
     }
+
+    /// <summary>
+    /// The kinds of name the package claims under are public, for a package that adds PostgreSQL
+    /// objects of its own, and they are the contract's: the type carries the experimental mark,
+    /// and it is the one public type of the package that does. A consumer who names it is asked
+    /// for the opt-in; unmarked, it would be a promise from <c>11.0.0</c> that the contract does
+    /// not make before it freezes. The SQL Server package has the same guard for its kinds
+    /// (<c>The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked</c>).
+    /// </summary>
+    [TestMethod]
+    public void The_kinds_of_name_are_the_packages_one_marked_type_and_two_kinds()
+    {
+        static string? Mark(System.Reflection.ICustomAttributeProvider member)
+            => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), inherit: false)
+                .Cast<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>().SingleOrDefault()?.DiagnosticId;
+
+        var exported = typeof(PgNameKinds).Assembly.GetExportedTypes();
+
+        Assert.AreEqual("SK9001", Mark(typeof(PgNameKinds)));
+        CollectionAssert.AreEqual(new[] { nameof(PgNameKinds) }, exported.Where(type => Mark(type) is not null).Select(type => type.Name).ToList(), "The public types that carry the experimental mark.");
+        CollectionAssert.AreEquivalent(
+            new[] { nameof(PgNameKinds.Relation), nameof(PgNameKinds.Constraint) },
+            typeof(PgNameKinds).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(member => member is not System.Reflection.MethodInfo { IsSpecialName: true })
+                .Select(member => member.Name)
+                .ToList());
+        Assert.AreNotSame(PgNameKinds.Relation, PgNameKinds.Constraint);
+        var (asked, askedAgain) = (PgNameKinds.Relation, PgNameKinds.Relation);
+        Assert.AreSame(asked, askedAgain, "A kind is made once, and handed out.");
+    }
 }

@@ -130,20 +130,23 @@ internal sealed class ProbeSqliteIndexContributor(SchemaContributorDependencies 
         };
     }
 
-    // One namespace per database for tables and indexes alike. Audit: written as Relation with
-    // no schema, PostgreSQL's word again.
-    // Audit: nothing in the contract says how two names compare. SQLite folds the case of ASCII
-    // letters only, so IX_Ä and IX_ä are two names and IX_A and ix_a one, and the kernel
-    // compares by code point until the dialect is asked (issue 396): the second pair passes the
-    // diff and the database refuses it (SqliteExpressionIndexTests).
+    // One namespace per database for tables and indexes alike: the dialect's own kind, in the
+    // scope of the database (#396). The audit of #119 wrote it as a relation of no schema,
+    // PostgreSQL's word, since the union had no scope for a database.
     protected override IEnumerable<NameClaim> Claims(ProbeSqliteIndexDescriptor descriptor)
-        => [new NameClaim.Relation(null, descriptor.Name.Name)];
+        => [new NameClaim(ProbeSqliteDialect.TablesAndIndexes, new SchemaScope.Database(), descriptor.Name.Name)];
 }
 
-/// <summary>SQLite's dialect: one rule of its own, where a name is taken.</summary>
+/// <summary>SQLite's dialect: where a name is taken, and whether two names are one.</summary>
 internal sealed class ProbeSqliteDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
     : SchemaDialect(dependencies, maxIdentifierLength)
 {
+    /// <summary>
+    /// The one kind of name SQLite keeps once: a table's and an index's, in the whole database.
+    /// A kind of this dialect's own, made once and handed out, as a package's is (#396).
+    /// </summary>
+    public static NameClaimKind TablesAndIndexes { get; } = new("tables and indexes");
+
     // A member of a JSON document as SQLite's queries write it: ->> with the name, or with a
     // path from the root for a member of a nested document, and no cast (JsonMemberParityTests).
     public override SqlFragment JsonMember(JsonMember member, SchemaSql sql)
@@ -157,9 +160,28 @@ internal sealed class ProbeSqliteDialect(SchemaDialectDependencies dependencies,
     // with nothing. EF Core's provider writes no schema, so none is compared.
     public override IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name) => kind switch
     {
-        SchemaModelObject.Table or SchemaModelObject.Index => [new NameClaim.Relation(null, name)],
+        SchemaModelObject.Table or SchemaModelObject.Index => [new NameClaim(TablesAndIndexes, new SchemaScope.Database(), name)],
         _                                                  => [],
     };
+
+    // SQLite folds the letters of ASCII and nothing else, whatever the database: IX_A and ix_a
+    // are one name, IX_Ä and IX_ä two (SqliteExpressionIndexTests has the database's word for
+    // both). A rule that decides every pair, written out: no culture's comparison folds exactly
+    // these letters on every machine.
+    public override NameComparison Compare(Identifier first, Identifier second)
+    {
+        var (one, other) = (first.Name, second.Name);
+        if (one.Length != other.Length) return NameComparison.TwoNames;
+
+        for (var i = 0; i < one.Length; i++)
+        {
+            if (Folded(one[i]) != Folded(other[i])) return NameComparison.TwoNames;
+        }
+
+        return NameComparison.OneName;
+
+        static char Folded(char character) => character is >= 'A' and <= 'Z' ? (char)(character | 0x20) : character;
+    }
 }
 
 internal sealed class ProbeSqliteOptionsExtension(bool dialect) : IDbContextOptionsExtension

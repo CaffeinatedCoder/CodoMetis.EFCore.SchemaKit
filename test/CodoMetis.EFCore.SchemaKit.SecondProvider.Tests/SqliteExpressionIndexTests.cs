@@ -355,12 +355,13 @@ public sealed class SqliteExpressionIndexTests
         Assert.AreEqual("SK1001", index?.Id);
         Assert.AreEqual("SK1001", Collision<People.NamedLikeATable>()?.Diagnostics.Single().Id);
 
-        // What the consumer is told (#119): SQLite's one namespace, in PostgreSQL's words. SQLite has
-        // no schema, no sequence, and no index behind a constraint that takes a name.
+        // What the consumer is told: SQLite's one namespace, in the dialect's own words and in the
+        // scope of the database (#396). The audit of #119 found it described as PostgreSQL's
+        // relations of the default schema: SQLite has no schema, no sequence, and no index
+        // behind a constraint that takes a name.
         Assert.AreEqual(
             "SK1001: Probe.SqliteIndex index 'IX_shared' on Person and the index 'IX_shared' on 'Pets' both claim the name 'IX_shared' among "
-            + "the relations of the default schema (tables, indexes, sequences, and the indexes behind constraints). The database keeps a "
-            + "name once there: give one of them another name.",
+            + "the tables and indexes of the database. The database keeps a name once there: give one of them another name.",
             index!.Message);
     }
 
@@ -381,7 +382,8 @@ public sealed class SqliteExpressionIndexTests
 
     /// <summary>
     /// The kernel's own dialect, which a provider without a package gets, names an index within
-    /// its table. On SQLite that is wrong: the collision passes the diff and the database refuses
+    /// its table and knows nothing of SQLite's one namespace, which is a kind of the probe's
+    /// dialect. On SQLite that is wrong: the collision passes the diff and the database refuses
     /// the migration.
     /// </summary>
     [TestMethod]
@@ -398,13 +400,14 @@ public sealed class SqliteExpressionIndexTests
 
     /// <summary>
     /// SQLite folds the case of ASCII letters and of no others, so these are two names to it, and
-    /// two to the kernel, which folds nothing: two declarations where they are written, no
-    /// collision at the diff, and two indexes in the database the model creates. While a
+    /// two to its dialect, which folds the same letters (#396): two declarations where they are
+    /// written, no finding at the diff, and two indexes in the database the model creates. The
+    /// kernel's own dialect, which does not know SQLite's rule, does not decide the pair. While a
     /// declaration said how its names compare, the comparison that ignores case took the two for
     /// one and refused a model the database holds (issue 395).
     /// </summary>
     [TestMethod]
-    public void Two_names_that_differ_in_the_case_of_an_umlaut_are_two_to_the_database_and_two_to_the_kernel()
+    public void Two_names_that_differ_in_the_case_of_an_umlaut_are_two_to_the_database_and_two_to_the_dialect()
     {
         using var database = new SqliteDatabase();
         database.Execute(Tables);
@@ -423,24 +426,86 @@ public sealed class SqliteExpressionIndexTests
                 """People | CREATE INDEX "IX_ä" ON "People" (lower("Email"))""",
             },
             Created<People.TwoIndexesThatDifferInTheCaseOfAnUmlaut>());
+
+        // The control: without SQLite's rule the pair is one of those a collation may take for one.
+        Assert.AreEqual("SK1002", Collision<People.TwoIndexesThatDifferInTheCaseOfAnUmlaut>(dialect: false)?.Diagnostics.Single().Id);
     }
 
     /// <summary>
-    /// The other way round, and what is true until the dialect compares two names (issue 396):
-    /// an ASCII letter in two cases is one name to SQLite and two to the kernel, which compares
-    /// by code point. The model passes the diff, and the database refuses the second index. It
-    /// refuses and replaces nothing, since no statement of SchemaKit's says <c>IF NOT EXISTS</c>.
+    /// The other way round: an ASCII letter in two cases is one name to SQLite, and one to its
+    /// dialect, which decides every pair: the model is refused at the diff as a collision
+    /// (<c>SK1001</c>), where it passed until the dialect compared and the database refused the
+    /// second index. The database's word is kept: it refuses and replaces nothing, since no
+    /// statement of SchemaKit's says <c>IF NOT EXISTS</c>.
     /// </summary>
     [TestMethod]
-    public void Two_names_that_differ_in_the_case_of_an_ASCII_letter_are_one_to_the_database_and_two_to_the_kernel()
+    public void Two_names_that_differ_in_the_case_of_an_ASCII_letter_are_one_to_the_database_and_one_to_the_dialect()
     {
-        Assert.IsNull(Collision<People.TwoIndexesThatDifferInTheCaseOfAnAsciiLetter>());
+        var collision = (SchemaDiagnostic.NameCollision)Collision<People.TwoIndexesThatDifferInTheCaseOfAnAsciiLetter>()!.Diagnostics.Single();
+        Assert.AreEqual("SK1001", collision.Id);
+        Assert.AreEqual("the tables and indexes of the database", collision.Namespace);
 
         using var database = new SqliteDatabase();
-        using var context = Contexts.Sqlite<People.TwoIndexesThatDifferInTheCaseOfAnAsciiLetter>(database.ConnectionString);
-        var refused = Assert.ThrowsExactly<SqliteException>(() => context.Database.EnsureCreated());
+        database.Execute(Tables);
+        database.Execute(Add("IX_A"));
+        var refused = Assert.ThrowsExactly<SqliteException>(() => database.Execute(Add("ix_a", "Email")));
 
         StringAssert.Contains(refused.Message, "already exists");
+    }
+
+    /// <summary>
+    /// A trailing blank makes another name to SQLite: both indexes are created. SQL Server takes
+    /// the two for one name under every collation asked
+    /// (<c>SqlServerNameComparisonLiveTests</c>). That is why the kernel's own dialect, for a
+    /// provider nobody measured, does not decide such a pair, where SQL Server's says "one
+    /// name": said of every provider, "one" would be a collision reported as certain for a model
+    /// this database holds.
+    /// </summary>
+    [TestMethod]
+    public void A_trailing_blank_makes_another_name_to_the_database_and_to_the_dialect()
+    {
+        using var database = new SqliteDatabase();
+        database.Execute(Tables);
+        var before = database.Indexes().Count;
+        database.Execute(Add("IX_a"));
+        database.Execute(Add("IX_a ", "Email"));
+        Assert.AreEqual(before + 2, database.Indexes().Count);
+
+        using var probe = Contexts.Sqlite<People.Indexed>();
+        using var kernel = Contexts.Sqlite<People.Indexed>(dialect: false);
+        static NameComparison Said(DbContext context)
+        {
+            var dialect = context.GetService<ISchemaDialect>();
+            return dialect.Compare(dialect.Identifier("IX_a"), dialect.Identifier("IX_a "));
+        }
+
+        Assert.AreEqual(NameComparison.TwoNames, Said(probe));
+        Assert.AreEqual(NameComparison.NotDecided, Said(kernel));
+    }
+
+    /// <summary>
+    /// SQLite's rule, pair by pair, as the dialect says it: the letters of ASCII in either case
+    /// are one, and nothing else is folded: not a letter outside ASCII, not an accent, not a
+    /// trailing blank, not the two characters that differ from an ASCII letter by the same bit
+    /// (<c>@</c> and <c>`</c>, <c>[</c> and <c>{</c>). Every pair is decided.
+    /// </summary>
+    [TestMethod]
+    [DataRow("IX_A", "ix_a", NameComparison.OneName)]
+    [DataRow("IX_a", "IX_a", NameComparison.OneName)]
+    [DataRow("IX_Ä", "IX_ä", NameComparison.TwoNames)]
+    [DataRow("IX_e", "IX_é", NameComparison.TwoNames)]
+    [DataRow("IX_a", "IX_a ", NameComparison.TwoNames)]
+    [DataRow("IX_@", "IX_`", NameComparison.TwoNames)]
+    [DataRow("IX_[", "IX_{", NameComparison.TwoNames)]
+    [DataRow("IX_Z", "IX_z", NameComparison.OneName)]
+    [DataRow("IX_a", "IX_b", NameComparison.TwoNames)]
+    public void The_dialect_folds_the_letters_of_ASCII_and_nothing_else(string first, string second, NameComparison expected)
+    {
+        using var context = Contexts.Sqlite<People.Indexed>();
+        var dialect = context.GetService<ISchemaDialect>();
+
+        Assert.AreEqual(expected, dialect.Compare(dialect.Identifier(first), dialect.Identifier(second)));
+        Assert.AreEqual(expected, dialect.Compare(dialect.Identifier(second), dialect.Identifier(first)));
     }
 
     // ── A snapshot ──

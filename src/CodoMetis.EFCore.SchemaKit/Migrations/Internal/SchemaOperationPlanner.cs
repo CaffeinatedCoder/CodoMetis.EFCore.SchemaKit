@@ -336,7 +336,8 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             }
 
             held ??= Held(sources, dropped, target);
-            if (gives.Concat(takes).Any(claim => held.Any(other => NameClaims.Collide(claim, other, NameClaims.DefaultSchemaOf(target, Dialect)))))
+            var defaultSchema = NameClaims.DefaultSchemaOf(target, Dialect);
+            if (gives.Concat(takes).Any(claim => held.Any(other => NameClaims.MayCollide(claim, other, defaultSchema, Dialect))))
             {
                 if (was.Contributor.Placement.IsBeforeTables)
                     throw new InvalidOperationException(SchemaKitStrings.RenameBeforeTablesCollides(was.Contributor.GetType(), was.Descriptor.Name, becomes.Descriptor.Name));

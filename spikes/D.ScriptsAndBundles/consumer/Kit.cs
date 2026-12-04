@@ -273,13 +273,22 @@ public sealed class SpikeContributor(SchemaContributorDependencies dependencies)
         if (descriptor.Form.StartsWith(Forms.DatabaseOption, StringComparison.Ordinal))
             return [];
         if (descriptor.Form.StartsWith(Forms.Trigger, StringComparison.Ordinal))
-            return [new NameClaim.Trigger(descriptor.Table, descriptor.Name.Name)];
+            return [new NameClaim(Triggers, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name)];
 #if SQLSERVER
-        return [new NameClaim.TableIndex(descriptor.Table, descriptor.Name.Name)];
+        return [new NameClaim(DefaultNameKinds.Index, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name)];
+#elif NPGSQL
+        return [new NameClaim(CodoMetis.EFCore.SchemaKit.PostgreSQL.PgNameKinds.Relation, new SchemaScope.Schema(descriptor.Name.Schema), descriptor.Name.Name)];
 #else
-        return [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
+        return [new NameClaim(DefaultNameKinds.Relation, new SchemaScope.Schema(descriptor.Name.Schema), descriptor.Name.Name)];
 #endif
     }
+
+    /// <summary>
+    /// A trigger's name is a kind of this consumer's own, made once: a claim is a kind, a scope
+    /// and a name, and a kind is a value its package hands out. An index is claimed under the
+    /// kind the dialect in use claims EF Core's indexes under.
+    /// </summary>
+    private static readonly NameClaimKind Triggers = new("triggers");
 }
 
 #if ANNOTATED

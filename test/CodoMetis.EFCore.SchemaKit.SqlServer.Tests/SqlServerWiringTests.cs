@@ -143,27 +143,38 @@ public sealed class SqlServerWiringTests
     /// <summary>
     /// What the package makes public is two registrations, and neither carries the mark of the
     /// experimental contract: a consumer writes both with nothing suppressed. The dialect and the
-    /// options extension are internal.
+    /// options extension are internal. Beside them are the kinds of name the dialect claims
+    /// under (#396), which a package that adds SQL Server objects of its own claims under too:
+    /// they are the contract's, and marked.
     /// </summary>
     [TestMethod]
-    public void The_public_surface_is_the_two_registrations_and_carries_no_experimental_mark()
+    public void The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked()
     {
         var assembly = typeof(SchemaKitSqlServerDbContextOptionsBuilderExtensions).Assembly;
         var exported = assembly.GetExportedTypes();
 
         CollectionAssert.AreEquivalent(
-            new[] { nameof(SchemaKitSqlServerDbContextOptionsBuilderExtensions), nameof(SchemaKitSqlServerServiceCollectionExtensions) },
+            new[] { nameof(SchemaKitSqlServerDbContextOptionsBuilderExtensions), nameof(SchemaKitSqlServerServiceCollectionExtensions), nameof(SqlServerNameKinds) },
             exported.Select(type => type.Name).ToList());
-
-        var methods = exported
-            .SelectMany(type => type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
-            .ToList();
-        CollectionAssert.AreEquivalent(new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer" }, methods.Select(method => method.Name).ToList());
 
         static bool Marked(System.Reflection.ICustomAttributeProvider member)
             => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), inherit: false).Length > 0;
 
-        Assert.IsFalse(exported.Any(Marked), "A public type of the package carries the experimental mark.");
+        CollectionAssert.AreEqual(new[] { nameof(SqlServerNameKinds) }, exported.Where(Marked).Select(type => type.Name).ToList(), "The public types that carry the experimental mark.");
+        CollectionAssert.AreEquivalent(
+            new[] { nameof(SqlServerNameKinds.SchemaObject), nameof(SqlServerNameKinds.Index) },
+            typeof(SqlServerNameKinds).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(member => member is not System.Reflection.MethodInfo { IsSpecialName: true })
+                .Select(member => member.Name)
+                .ToList());
+        Assert.AreNotSame(SqlServerNameKinds.SchemaObject, SqlServerNameKinds.Index);
+
+        var methods = exported
+            .Where(type => !Marked(type))
+            .SelectMany(type => type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
+            .ToList();
+        CollectionAssert.AreEquivalent(new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer" }, methods.Select(method => method.Name).ToList());
+
         foreach (var method in methods)
         {
             Assert.IsFalse(Marked(method), $"{method.Name} carries the experimental mark.");

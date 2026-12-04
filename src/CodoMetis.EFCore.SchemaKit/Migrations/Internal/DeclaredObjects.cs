@@ -129,7 +129,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// <summary>
     /// No name of the model is taken twice where the database keeps a name once: every collision
     /// between two declared objects, and between one and an object of EF Core's own, at once
-    /// (<see cref="SchemaValidationException" />, <c>SK1001</c>).
+    /// (<see cref="SchemaValidationException" />, <c>SK1001</c>), and beside them every two names
+    /// the database may take for one, which only it can say (<c>SK1002</c>).
     /// </summary>
     public void RequireNames(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
         => NameClaims.Require([.. objects.Select(o => (o.Contributor, o.Descriptor, o.EntityType, o.Declaration))], model, Dialect);
@@ -277,9 +278,10 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
             // A copy's name is the declaration's, and where a name is taken beyond its table two
             // objects cannot have it. Whether it is, the contributor's claims say, of the object as
-            // resolved: then the copy is resolved again with its table's name behind the name. A
-            // name the kernel builds has the table in it already.
-            var suffixed = landing.IsCopy && declaration.Name is not null && contributor.Claims(descriptor).Any(claim => claim is NameClaim.Relation);
+            // resolved: one whose scope is wider than the table, a schema or the database. Then the
+            // copy is resolved again with its table's name behind the name. A name the kernel
+            // builds has the table in it already.
+            var suffixed = landing.IsCopy && declaration.Name is not null && contributor.Claims(descriptor).Any(claim => claim.Scope is not SchemaScope.Table);
             if (suffixed)
                 descriptor = contributor.Resolve(declaration, Resolvers.Create(entityType, landing.Table, declaration, suffixed: true));
 

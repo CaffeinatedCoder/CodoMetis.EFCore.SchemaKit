@@ -16,6 +16,14 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// at apply.
 /// </para>
 /// <para>
+/// Whether two names in one namespace are one name is the database's rule too, and the dialect
+/// says it (<see cref="ISchemaDialect.Compare" />, issue 396), for the names and for the schemas
+/// and tables of their scopes: one name, two names, or not decided without the database. A pair
+/// that is one name is a collision (<c>SK1001</c>); a pair that is not decided is refused as two
+/// names that may be one (<c>SK1002</c>), since the migration would be refused by a database that
+/// takes them for one.
+/// </para>
+/// <para>
 /// Two of EF Core's own objects that collide are EF Core's to report, and are not reported here.
 /// </para>
 /// </remarks>
@@ -28,7 +36,10 @@ internal static class NameClaims
     /// <param name="Ours">Whether the party is a declaration, not one of EF Core's own objects.</param>
     internal sealed record Taken(NameClaim Claim, string By, object Party, bool Ours);
 
-    /// <summary>Throws with every collision between the declared objects, and between one of them and one of EF Core's.</summary>
+    /// <summary>
+    /// Throws with every finding between the declared objects, and between one of them and one of
+    /// EF Core's: a name taken twice, and two names the database may take for one.
+    /// </summary>
     public static void Require(
         IReadOnlyList<(ISchemaContributor Contributor, ISchemaDescriptor Descriptor, IReadOnlyEntityType EntityType, ISchemaObject Declaration)> declared,
         IRelationalModel model,
@@ -41,24 +52,35 @@ internal static class NameClaims
         var ours = taken.Count;
         taken.AddRange(OfTheModel(model, dialect));
 
-        List<SchemaDiagnostic> collisions = [];
-        HashSet<(object, object)> reported = [];
+        // Two objects that meet in two namespaces, as two exclusion constraints of one name do,
+        // are one finding, and where they are one name in the one and may be one in the other,
+        // the finding is the one that is certain. In the order the pairs are met in.
+        var defaultSchema = DefaultSchemaOf(model, dialect);
+        List<(object, object)> order = [];
+        Dictionary<(object, object), (Taken First, Taken Second, NameComparison Said)> found = [];
         for (var i = 0; i < ours; i++)
         {
             for (var j = i + 1; j < taken.Count; j++)
             {
                 var (first, second) = (taken[i], taken[j]);
-                if (!Collide(first, second, DefaultSchemaOf(model, dialect))) continue;
+                var said = Compare(first, second, defaultSchema, dialect);
+                if (said == NameComparison.TwoNames) continue;
 
-                // Two objects that collide in two namespaces, as two exclusion constraints of one
-                // name do, are one finding.
-                if (!reported.Add((first.Party, second.Party))) continue;
+                var pair = (first.Party, second.Party);
+                if (!found.TryGetValue(pair, out var before)) order.Add(pair);
+                else if (before.Said == NameComparison.OneName || said != NameComparison.OneName) continue;
 
-                collisions.Add(new SchemaDiagnostic.NameCollision(NameOf(first.Claim), Describe(first.Claim), first.By, second.By));
+                found[pair] = (first, second, said);
             }
         }
 
-        if (collisions.Count > 0) throw new SchemaValidationException(collisions);
+        if (order.Count == 0) return;
+
+        throw new SchemaValidationException([.. order.Select(pair => found[pair]).Select(SchemaDiagnostic (finding) => finding.Said == NameComparison.OneName
+            ? new SchemaDiagnostic.NameCollision(finding.First.Claim.Name.Name, dialect.Describe(finding.First.Claim), finding.First.By, finding.Second.By)
+            : new SchemaDiagnostic.PossibleNameCollision(
+                finding.First.Claim.Name.Name, dialect.Describe(finding.First.Claim), finding.First.By,
+                finding.Second.Claim.Name.Name, dialect.Describe(finding.Second.Claim), finding.Second.By))]);
     }
 
     /// <summary>What a declared object takes, as its contributor says.</summary>
@@ -74,17 +96,63 @@ internal static class NameClaims
     }
 
     /// <summary>
-    /// Whether two parties' claims are one name in one namespace. Names, schemas and tables are
-    /// compared code point by code point, for every provider: a declaration no longer says how
-    /// its names compare (issue 395), and the dialect, whose answer it is, is not asked yet
-    /// (issue 396). Until it is, two names a database takes for one, as SQL Server does two that
-    /// differ in case under its default collation, pass the diff and are refused by the server.
+    /// Whether two parties' claims may be one name in one namespace: the dialect says they are, or
+    /// does not decide it. What a rename in place asks (issue 99): a name that may be held is
+    /// taken for held, and the change is a rebuild, which is right either way.
     /// </summary>
     /// <param name="first">One party's claim.</param>
     /// <param name="second">The other's.</param>
     /// <param name="defaultSchema">The schema of a claim that names none: <see cref="DefaultSchemaOf" />.</param>
-    public static bool Collide(Taken first, Taken second, Identifier? defaultSchema)
-        => !ReferenceEquals(first.Party, second.Party) && Same(first.Claim, second.Claim, defaultSchema);
+    /// <param name="dialect">The dialect, which says whether two names are one.</param>
+    public static bool MayCollide(Taken first, Taken second, Identifier? defaultSchema, ISchemaDialect dialect)
+        => Compare(first, second, defaultSchema, dialect) != NameComparison.TwoNames;
+
+    /// <summary>
+    /// Whether two parties' claims are one name in one namespace, as the dialect compares names:
+    /// the names themselves, and the schemas and tables the claims are scoped to. Two claims of
+    /// one party, of two kinds or of two kinds of scope are two names whatever they are called.
+    /// </summary>
+    /// <param name="first">One party's claim.</param>
+    /// <param name="second">The other's.</param>
+    /// <param name="defaultSchema">The schema of a claim that names none: <see cref="DefaultSchemaOf" />.</param>
+    /// <param name="dialect">The dialect, which says whether two names are one.</param>
+    public static NameComparison Compare(Taken first, Taken second, Identifier? defaultSchema, ISchemaDialect dialect)
+    {
+        if (ReferenceEquals(first.Party, second.Party)) return NameComparison.TwoNames;
+
+        // Two namespaces: an index of a table and a constraint of it may share a name where the database says so.
+        if (!ReferenceEquals(first.Claim.Kind, second.Claim.Kind)) return NameComparison.TwoNames;
+
+        var scopes = (first.Claim.Scope, second.Claim.Scope) switch
+        {
+            (SchemaScope.Table a, SchemaScope.Table b)   => Both(SameSchema(a.Ref.Schema, b.Ref.Schema), a.Ref.Name, b.Ref.Name),
+            (SchemaScope.Schema a, SchemaScope.Schema b) => SameSchema(a.Name, b.Name),
+            (SchemaScope.Database, SchemaScope.Database) => NameComparison.OneName,
+            _                                            => NameComparison.TwoNames,
+        };
+
+        return Both(scopes, first.Claim.Name, second.Claim.Name);
+
+        // What is two names in one part is two, and the names are not asked: most pairs end there.
+        NameComparison Both(NameComparison before, Identifier a, Identifier b)
+        {
+            if (before == NameComparison.TwoNames) return NameComparison.TwoNames;
+
+            var said = dialect.Compare(a, b);
+            return said == NameComparison.OneName ? before : said;
+        }
+
+        // A table without a schema of its own is in the model's default schema, and the relational
+        // model says so already. A model without one leaves the schema to the database, and the
+        // dialect says which that is (#100): PostgreSQL's public. A dialect that does not know says
+        // null, and then a table without a schema shares a namespace only with another without one.
+        NameComparison SameSchema(Identifier? a, Identifier? b) => (a ?? defaultSchema, b ?? defaultSchema) switch
+        {
+            (null, null)           => NameComparison.OneName,
+            (null, _) or (_, null) => NameComparison.TwoNames,
+            var (one, other)       => dialect.Compare(one, other),
+        };
+    }
 
     /// <summary>
     /// The schema of an object that names none: the model's default schema, and failing that the
@@ -137,44 +205,4 @@ internal static class NameClaims
         IEnumerable<Taken> Of(SchemaModelObject kind, TableRef table, string name, string by, object party)
             => dialect.Claims(kind, table, new Identifier(name)).Select(claim => new Taken(claim, by, party, Ours: false));
     }
-
-    // A table without a schema of its own is in the model's default schema, and the relational
-    // model says so already. A model without one leaves the schema to the database, and the
-    // dialect says which that is (#100): PostgreSQL's public. A dialect that does not know says
-    // null, and then a table without a schema shares a namespace only with another without one.
-    private static bool Same(NameClaim first, NameClaim second, Identifier? defaultSchema)
-    {
-        return (first, second) switch
-        {
-            (NameClaim.Relation a, NameClaim.Relation b)     => SameSchema(a.Schema, b.Schema) && SameName(a.Name, b.Name),
-            (NameClaim.TableIndex a, NameClaim.TableIndex b) => SameTable(a.Table, b.Table) && SameName(a.Name, b.Name),
-            (NameClaim.Constraint a, NameClaim.Constraint b) => SameTable(a.Table, b.Table) && SameName(a.Name, b.Name),
-            (NameClaim.Trigger a, NameClaim.Trigger b)       => SameTable(a.Table, b.Table) && SameName(a.Name, b.Name),
-
-            // Two namespaces: an index of a table and a constraint of it may share a name where the database says so.
-            _ => false,
-        };
-
-        bool SameName(Identifier a, Identifier b) => string.Equals(a.Name, b.Name, StringComparison.Ordinal);
-        bool SameSchema(Identifier? a, Identifier? b) => string.Equals((a ?? defaultSchema)?.Name, (b ?? defaultSchema)?.Name, StringComparison.Ordinal);
-        bool SameTable(TableRef a, TableRef b) => SameSchema(a.Schema, b.Schema) && SameName(a.Name, b.Name);
-    }
-
-    private static string NameOf(NameClaim claim) => claim switch
-    {
-        NameClaim.Relation relation => relation.Name.Name,
-        NameClaim.TableIndex index  => index.Name.Name,
-        NameClaim.Constraint named  => named.Name.Name,
-        NameClaim.Trigger trigger   => trigger.Name.Name,
-    };
-
-    private static string Describe(NameClaim claim) => claim switch
-    {
-        NameClaim.Relation relation => relation.Schema?.Name is { } schema
-            ? $"the relations of schema '{schema}' (tables, indexes, sequences, and the indexes behind constraints)"
-            : "the relations of the default schema (tables, indexes, sequences, and the indexes behind constraints)",
-        NameClaim.TableIndex index => $"the indexes of table '{index.Table}'",
-        NameClaim.Constraint named => $"the constraints of table '{named.Table}'",
-        NameClaim.Trigger trigger  => $"the triggers of table '{trigger.Table}'",
-    };
 }
