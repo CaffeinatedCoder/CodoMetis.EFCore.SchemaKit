@@ -135,7 +135,8 @@ compressed clustered index, under "Good to know":
   ([#380](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/380)).
 - **A name EF Core's own index has is taken.** An index you declare under the name of a
   `HasIndex` index or of the primary key on the same table is rejected when you run
-  `migrations add` (`SK1001`).
+  `migrations add` (`SK1001`). A name that differs from one of those only in its case is
+  rejected too (`SK1002`); "SQL Server's rules the package follows" says why.
 - **A change of whether a column can be null always rebuilds the index.** SQL Server only needs
   that when the column becomes required
   ([#402](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/402)).

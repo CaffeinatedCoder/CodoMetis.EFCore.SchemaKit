@@ -640,6 +640,42 @@ public static class IndexModels
         public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, name: "PK_Invoices")]);
     }
 
+    /// <summary>Two declared indexes on one table whose names differ in their case alone.</summary>
+    public sealed class TwoThatDifferInCase : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
+            [ss.Nonclustered(x => x.Number, name: "IX_one"), ss.Nonclustered(x => x.CustomerId, name: "IX_ONE")]);
+    }
+
+    /// <summary>A declared index whose name is a native index's default name in another case.</summary>
+    public sealed class BesideANativeIndexThatDiffersInCase : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.HasIndex(x => x.Number);
+            invoices.DeclareSqlServer(ss => [ss.Nonclustered(x => x.CustomerId, name: "ix_invoices_number")]);
+        }
+    }
+
+    /// <summary>A declared index whose name is the primary key's in another case.</summary>
+    public sealed class UnderThePrimaryKeysNameInAnotherCase : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, name: "pk_invoices")]);
+    }
+
+    /// <summary><see cref="TwoTables" /> with the second table's index named in another case: two tables, so two namespaces.</summary>
+    public sealed class TwoTablesThatDifferInCase : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Invoices(modelBuilder).DeclareSqlServer(_ => [ByNumber]);
+            var orders = modelBuilder.Entity<Order>().ToTable("Orders");
+            orders.Property(x => x.Number).HasMaxLength(20);
+            orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, name: ByNumberName.ToUpperInvariant())]);
+        }
+    }
+
     /// <summary>Two declared indexes of one name on one table.</summary>
     public sealed class TwoOfOneName : ITestModel
     {

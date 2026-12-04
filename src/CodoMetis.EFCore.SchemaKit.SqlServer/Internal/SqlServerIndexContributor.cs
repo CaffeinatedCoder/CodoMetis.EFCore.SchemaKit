@@ -175,5 +175,5 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
     // An index is named within its table, among that table's indexes and the indexes of its
     // primary key and its unique constraints (Msg 1913), and nowhere else.
     protected override IEnumerable<NameClaim> Claims(SqlServerIndexDescriptor descriptor)
-        => [new NameClaim.TableIndex(descriptor.Table, descriptor.Name.Name)];
+        => [new NameClaim(SqlServerNameKinds.Index, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name)];
 }

@@ -2023,9 +2023,13 @@ the release and the pages #381.
   whose three migrations hold what the differ scaffolds for their steps). A filter's columns
   are bound when the batch is compiled, which is #379's to deal with.
 - **An index is named within its table,** so its descriptor's name has no schema, in whatever
-  schema the table is (`An_index_is_named_without_its_tables_schema`), and it claims a
-  `NameClaim.TableIndex`: a native `HasIndex` under the same default name and the primary key's
-  name are `SK1001`. A TPC copy keeps a stated name in every table
+  schema the table is (`An_index_is_named_without_its_tables_schema`), and it claims its name
+  as `SqlServerNameKinds.Index` with the table as the scope, the kind the dialect claims a
+  native index and a key's index under (#396): a native `HasIndex` under the same default name
+  and the primary key's name are `SK1001`, and a name that differs from another declared
+  index's, a native one's or the primary key's in its case alone is `SK1002`, on one table and
+  not on two (`A_declared_index_whose_name_may_be_another_ones_is_refused_as_SK1002`). A TPC
+  copy keeps a stated name in every table, since the claim's scope is a table
   (`An_index_on_a_TPC_root_is_one_in_each_table_under_one_name`).
 - **Nothing here refuses a second clustered index on a table** (#400; the slice was accepted
   without the rule by the maintainer on #378, 2026-12-04). The contract hands a contributor

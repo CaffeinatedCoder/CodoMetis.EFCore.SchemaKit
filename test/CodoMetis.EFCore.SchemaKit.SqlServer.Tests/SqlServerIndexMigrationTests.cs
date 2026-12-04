@@ -473,6 +473,36 @@ public sealed class SqlServerIndexMigrationTests
         Assert.AreEqual("the primary key 'PK_Invoices' of 'Invoices'", diagnostic.Second);
     }
 
+    /// <summary>
+    /// A name that may be another one's is refused as <c>SK1002</c> (#396): SQL Server compares
+    /// two names by the database's collation, which no model states, and under the collation an
+    /// installation has by default two names that differ in their case are one index name of a
+    /// table (Msg 1913, which <c>SqlServerNameComparisonLiveTests</c> holds for the dialect).
+    /// The index claims its name among its table's indexes, so it meets another declared index,
+    /// a native one and the primary key's there, whichever side of the diff the model is on,
+    /// and nothing on another table.
+    /// </summary>
+    [TestMethod]
+    public void A_declared_index_whose_name_may_be_another_ones_is_refused_as_SK1002()
+    {
+        var two = (SchemaDiagnostic.PossibleNameCollision)Collision<IndexModels.TwoThatDifferInCase>().Diagnostics.Single();
+        Assert.AreEqual("SK1002", two.Id);
+        CollectionAssert.AreEquivalent(new[] { "IX_one", "IX_ONE" }, new[] { two.FirstName, two.SecondName });
+        Assert.AreEqual("the indexes of table 'Invoices'", two.FirstNamespace);
+        Assert.AreEqual(two.FirstNamespace, two.SecondNamespace);
+
+        var native = (SchemaDiagnostic.PossibleNameCollision)Collision<IndexModels.BesideANativeIndexThatDiffersInCase>().Diagnostics.Single();
+        CollectionAssert.AreEquivalent(new[] { "ix_invoices_number", "IX_Invoices_Number" }, new[] { native.FirstName, native.SecondName });
+
+        var key = (SchemaDiagnostic.PossibleNameCollision)Collision<IndexModels.UnderThePrimaryKeysNameInAnotherCase>().Diagnostics.Single();
+        CollectionAssert.AreEquivalent(new[] { "pk_invoices", "PK_Invoices" }, new[] { key.FirstName, key.SecondName });
+
+        // On two tables the two names are in two namespaces, and nothing is refused.
+        CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_INVOICES_NUMBER] ON [Orders] ([Number]);" },
+            Diff<IndexModels.InvoicesAlone, IndexModels.TwoTablesThatDifferInCase>().Where(statement => statement.StartsWith("CREATE NONCLUSTERED", StringComparison.Ordinal)).ToList());
+    }
+
     /// <summary>Two declarations of one name on one entity type never reach the diff: the second is refused where it is written.</summary>
     [TestMethod]
     public void Two_declared_indexes_of_one_name_are_refused_where_they_are_written()
