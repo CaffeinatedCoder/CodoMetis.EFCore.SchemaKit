@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -35,20 +34,6 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
         var value = sql.Fragment($"JSON_VALUE({member.Container}, {path})");
         return member.Mapping is null or StringTypeMapping ? value : sql.Fragment($"CAST({value} AS {TypeName(member.StoreType)})");
     }
-
-    // What SQL Server's generator writes otherwise than the kernel says for EF Core Relational's
-    // operations (#116): a change of a column's computation is DROP COLUMN and ADD, which the
-    // server refuses under an index (Answered_as_unaffected_a_column_made_computed_is_refused),
-    // and the provider's two operations on a database touch no table. The kernel holds neither
-    // rule since SQL Server has a package (#377), so a dialect outside the repository says them,
-    // as that package's does: with TableOf and Identifier, through the public contract alone.
-    public override OperationEffect EffectOf(MigrationOperation operation) => operation switch
-    {
-        AlterColumnOperation alter when alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql || alter.IsStored != alter.OldColumn.IsStored
-            => new OperationEffect.Changes([new BaseChange.ColumnDropped(TableOf(alter.Schema, alter.Table), Identifier(alter.Name))]),
-        SqlServerCreateDatabaseOperation or SqlServerDropDatabaseOperation => new OperationEffect.Changes([]),
-        _ => base.EffectOf(operation),
-    };
 
     // A table without a schema is created in the default schema of the user that runs the
     // migration, which is dbo for the owner of a database. A user with another default schema is

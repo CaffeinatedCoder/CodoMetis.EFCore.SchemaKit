@@ -139,6 +139,12 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     /// taken for another type than <c>json</c>. A computed column whose computation stays is
     /// not altered by the generator at all, so it is not asked.
     /// </para>
+    /// <para>
+    /// The kernel's own dialect reads a changed computation as a dropped column too, as its
+    /// guess for a provider nobody measured. This package's answer does not rest on that guess:
+    /// the whole rule is here and is asked of the generator by itself, so the kernel may change
+    /// its reading without a word here.
+    /// </para>
     /// </remarks>
     internal static bool DroppedAndAdded(AlterColumnOperation alter)
     {

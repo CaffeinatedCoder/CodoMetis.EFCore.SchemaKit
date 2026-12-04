@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -65,15 +66,25 @@ public sealed class NpgsqlOperationEffectTests
     /// Which alterations Npgsql writes as <c>DROP COLUMN</c> and <c>ADD COLUMN</c>: where it drops
     /// the column, PostgreSQL drops an index and an exclusion constraint with it without a word,
     /// and the dialect has to have said a dropped column. Both rules are the dialect's: the
-    /// generated <c>tsvector</c>, and the computed column, which the kernel held a copy of until
-    /// SQL Server had a dialect for its half (#116, #377). The kernel's own dialect says an
-    /// altered column for each of these rows
-    /// (<c>The_kernel_says_an_altered_column_for_every_alter</c>).
+    /// generated <c>tsvector</c>, and the computed column (#116, #377).
     /// </summary>
+    /// <remarks>
+    /// The rule is asked by itself as well, <c>NpgsqlSchemaDialect.DroppedAndAdded</c>. The
+    /// kernel's own dialect reads a changed computation as a dropped column too, as its default
+    /// for a provider nobody measured
+    /// (<c>The_kernels_reading_of_a_changed_computation_is_what_the_measured_generators_write</c>),
+    /// so the dialect's answer for those rows would be the same without the package's rule.
+    /// Asked by itself, the rule fails here when it loses the computation, and the package does
+    /// not rest on a default the kernel may change.
+    /// </remarks>
     [TestMethod, DynamicData(nameof(Alterations))]
     public void The_dialect_says_a_dropped_column_where_the_generator_drops_one(string what, AlterColumnOperation operation)
     {
+        // Before the generator has seen the operation, which it rewrites.
+        var own = NpgsqlSchemaDialect.DroppedAndAdded(operation);
+
         var (effect, sql) = Asked(operation);
+        Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), own, $"The package's rule by itself, {what}:\n{sql}");
 
         var change = ((OperationEffect.Changes)effect).List.Single();
         Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), change is BaseChange.ColumnDropped, $"{what}:\n{sql}");

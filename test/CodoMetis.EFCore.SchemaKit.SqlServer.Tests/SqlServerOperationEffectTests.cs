@@ -1,6 +1,8 @@
+using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -16,8 +18,12 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 public sealed class SqlServerOperationEffectTests
 {
     internal static string Generated(DbContext context, params MigrationOperation[] operations)
+        => Generated(context, context.DesignTimeModel(), operations);
+
+    /// <summary>The same with the target model the generator is handed, which a migration brings and which may be none.</summary>
+    internal static string Generated(DbContext context, IModel? targetModel, params MigrationOperation[] operations)
         => string.Join("\n", context.GetService<IMigrationsSqlGenerator>()
-            .Generate(operations, context.DesignTimeModel())
+            .Generate(operations, targetModel)
             .Select(command => command.CommandText));
 
     private static (OperationEffect Effect, string Sql) Asked(MigrationOperation operation)
@@ -70,10 +76,21 @@ public sealed class SqlServerOperationEffectTests
     /// (<c>A_column_dropped_for_an_alter_is_refused_under_an_index_that_reads_it</c>), so the
     /// dialect has to have said a dropped column, and an altered one for everything else.
     /// </summary>
+    /// <remarks>
+    /// The rule is asked by itself as well, <c>SqlServerSchemaDialect.DroppedAndAdded</c>. The
+    /// kernel's own dialect reads a changed computation as a dropped column too, as its default
+    /// for a provider nobody measured, so the dialect's answer for those rows would be the same
+    /// without the package's rule. Asked by itself, the rule fails here when it loses the
+    /// computation, and the package does not rest on a default the kernel may change.
+    /// </remarks>
     [TestMethod, DynamicData(nameof(Alterations))]
     public void The_dialect_says_a_dropped_column_where_the_generator_drops_one(string what, AlterColumnOperation operation)
     {
+        // Before a generator has seen the operation.
+        var own = SqlServerSchemaDialect.DroppedAndAdded(operation);
+
         var (effect, sql) = Asked(operation);
+        Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), own, $"The package's rule by itself, {what}:\n{sql}");
 
         var change = ((OperationEffect.Changes)effect).List.Single();
         Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), change is BaseChange.ColumnDropped, $"{what}:\n{sql}");
@@ -120,20 +137,36 @@ public sealed class SqlServerOperationEffectTests
     }
 
     /// <summary>
-    /// The rule is the package's: the kernel's own dialect, which is what a provider without a
-    /// package has, says an altered column for every alter, since what a generator writes is not
-    /// the kernel's to know.
+    /// What a context on SQL Server without the package has: the kernel's own dialect. It reads
+    /// a changed computation, and a computed column that becomes persisted or stops being it,
+    /// as a dropped column, which is its default for a provider nobody measured and here what
+    /// the generator writes. It knows no rule of SQL Server's: a <c>json</c> column that becomes
+    /// another type is an altered column to it, where the generator drops the column. Those
+    /// rows are what the package's rule adds to the answer, and why the rule is the package's.
     /// </summary>
     [TestMethod]
-    public void The_kernels_own_dialect_says_an_altered_column_for_each()
+    public void The_kernels_own_dialect_says_a_dropped_column_for_a_computation_and_not_for_json()
     {
         using var alone = Contexts.KernelAlone<Models.Bare>();
+        var missed = new List<string>();
 
         foreach (var row in Alterations)
         {
-            var change = ((OperationEffect.Changes)alone.Dialect().EffectOf((AlterColumnOperation)row[1])).List.Single();
-            Assert.IsInstanceOfType<BaseChange.ColumnAltered>(change, (string)row[0]);
+            var (what, operation) = ((string)row[0], (AlterColumnOperation)row[1]);
+            var computation = operation.ComputedColumnSql != operation.OldColumn.ComputedColumnSql || operation.IsStored != operation.OldColumn.IsStored;
+
+            var change = ((OperationEffect.Changes)alone.Dialect().EffectOf(operation)).List.Single();
+            Assert.AreEqual(computation, change is BaseChange.ColumnDropped, what);
+            Assert.IsTrue(change is BaseChange.ColumnDropped or BaseChange.ColumnAltered, what);
+
+            // The kernel's dialect changes nothing about the generator, which is the provider's.
+            if (change is BaseChange.ColumnAltered && Generated(alone, operation).Contains("DROP COLUMN", StringComparison.Ordinal)) missed.Add(what);
         }
+
+        CollectionAssert.AreEqual(
+            new[] { "json to another type", "JSON, written in capitals, to another type", "json to a type the operation does not say" },
+            missed,
+            "The rows the generator drops the column for and the kernel's own dialect takes for an alteration.");
     }
 
     /// <summary>
@@ -181,18 +214,22 @@ public sealed class SqlServerOperationEffectTests
         Assert.IsFalse((create + drop).Contains("TABLE", StringComparison.Ordinal), create + drop);
     }
 
+    private static RenameTableOperation Move(string? from, string? to) => new() { Name = "Orders", Schema = from, NewName = "Orders", NewSchema = to };
+
     /// <summary>
     /// A table moved back to the default schema, which the operation says as no schema, is
-    /// written by this generator: it asks the server for the schema, <c>SCHEMA_NAME()</c>. So the
-    /// dialect has no rule for it and the kernel's answer stands, a moved table. Npgsql writes
-    /// nothing there (#105), and its dialect says so. This test fails when SQL Server's provider
-    /// stops writing the move, and the dialect then needs that rule.
+    /// written by this generator when it is handed a target model that says which EF Core
+    /// scaffolded the migration: it asks the server for the schema, <c>SCHEMA_NAME()</c>. That
+    /// is the case measured here, with the context's design-time model, and the one a migration
+    /// with its designer file has. So the dialect has no rule for it and the kernel's answer
+    /// stands, a moved table. Npgsql writes nothing there (#105), and its dialect says so. This
+    /// test fails when SQL Server's provider stops writing the move, and the dialect then needs
+    /// that rule. The other case is
+    /// <see cref="Without_a_target_model_the_move_back_is_not_written" />.
     /// </summary>
     [TestMethod]
     public void A_move_back_to_the_default_schema_is_written()
     {
-        static RenameTableOperation Move(string? from, string? to) => new() { Name = "Orders", Schema = from, NewName = "Orders", NewSchema = to };
-
         var into = Asked(Move(null, "sales"));
         StringAssert.Contains(into.Sql, "ALTER SCHEMA [sales] TRANSFER [Orders];");
         Assert.IsInstanceOfType<BaseChange.TableMoved>(((OperationEffect.Changes)into.Effect).List.Single());
@@ -201,6 +238,54 @@ public sealed class SqlServerOperationEffectTests
         StringAssert.Contains(back.Sql, "SCHEMA_NAME()");
         StringAssert.Contains(back.Sql, "TRANSFER [sales].[Orders];");
         var moved = (BaseChange.TableMoved)((OperationEffect.Changes)back.Effect).List.Single();
+        Assert.AreEqual("sales.Orders -> Orders", $"{moved.From} -> {moved.To}");
+    }
+
+    /// <summary>A migration as it is without its designer file: nothing builds its target model.</summary>
+    private sealed class WithoutItsDesigner : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+        }
+    }
+
+    /// <summary>
+    /// A record of the second case: handed no target model, or the one of a migration whose
+    /// designer file was deleted, the generator writes nothing for the same operation. EF Core
+    /// reads an operation without a new schema as "the schema stays" unless the target model
+    /// carries a product version from 2.1.0 on (<c>HasLegacyRenameOperations</c> in
+    /// <c>MigrationsSqlGenerator</c> of 11.0.0), and such a migration's model carries none.
+    /// The dialect is not told which model the generator will be handed, and says a moved table
+    /// both times.
+    /// </summary>
+    /// <remarks>
+    /// What then happens is on the server in
+    /// <c>Without_its_designer_a_move_back_leaves_the_table_and_the_migration_fails</c>: the
+    /// table stays in its schema, the next statement that names it in the default schema is
+    /// refused, and the migration is rolled back, so nothing is lost. It is EF Core's rule for
+    /// its own operation and the same without SchemaKit, so the dialect has no rule for it,
+    /// where Npgsql's same gap, which a migration with its designer has too, is refused (#105).
+    /// When this fails, the generator writes the move without a model, and the record goes.
+    /// </remarks>
+    [TestMethod]
+    public void Without_a_target_model_the_move_back_is_not_written()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var effect = context.Dialect().EffectOf(Move("sales", null));
+
+        Assert.AreEqual("", Generated(context, targetModel: null, Move("sales", null)));
+
+        var target = context.GetService<IModelRuntimeInitializer>().Initialize(new WithoutItsDesigner().TargetModel);
+        Assert.IsNull(target.GetProductVersion(), "A migration without its designer has a target model that says which EF Core wrote it.");
+        Assert.AreEqual("", Generated(context, target, Move("sales", null)));
+
+        // The controls: with the design-time model the same operation is written, and a move
+        // into a schema the operation names is written without a model too.
+        Assert.IsNotNull(context.DesignTimeModel().GetProductVersion());
+        StringAssert.Contains(Generated(context, Move("sales", null)), "TRANSFER [sales].[Orders];");
+        StringAssert.Contains(Generated(context, targetModel: null, Move(null, "sales")), "ALTER SCHEMA [sales] TRANSFER [Orders];");
+
+        var moved = (BaseChange.TableMoved)((OperationEffect.Changes)effect).List.Single();
         Assert.AreEqual("sales.Orders -> Orders", $"{moved.From} -> {moved.To}");
     }
 

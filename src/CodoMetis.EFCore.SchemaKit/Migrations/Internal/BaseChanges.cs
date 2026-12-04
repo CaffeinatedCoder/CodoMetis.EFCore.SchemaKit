@@ -106,12 +106,9 @@ internal sealed class BaseChanges : ISchemaRenames
     /// provider's dialect overrides: EF Core Relational's operations.
     /// </summary>
     /// <remarks>
-    /// An alter is an altered column here, whatever it alters. What a provider's generator writes
-    /// decides, and that is not the kernel's to know: Npgsql and SQL Server write a change of a
-    /// column's computation as <c>DROP COLUMN</c> and <c>ADD</c>, and each says so in its
-    /// package's dialect, held against its generator there (#116). On a provider without a
-    /// dialect of its own a contributor hears of <see cref="ColumnAlteration.Other" /> for such a
-    /// change, which is never nothing, and answers as its database does.
+    /// What a provider's generator writes for an operation decides, and that is not the kernel's
+    /// to know: a provider's dialect says it, held against its generator there (#116). One answer
+    /// here is a reading and no fact of EF Core Relational's, <see cref="ComputationChanged" />.
     /// </remarks>
     internal static OperationEffect EffectOf(MigrationOperation operation, ISchemaDialect dialect)
     {
@@ -119,6 +116,10 @@ internal sealed class BaseChanges : ISchemaRenames
         {
             case RenameColumnOperation rename:
                 return One(new BaseChange.ColumnRenamed(Table(rename.Schema, rename.Table), dialect.Identifier(rename.Name), dialect.Identifier(rename.NewName)));
+
+            // The kernel's cautious reading, for a provider nobody measured: see ComputationChanged.
+            case AlterColumnOperation alter when ComputationChanged(alter):
+                return One(new BaseChange.ColumnDropped(Table(alter.Schema, alter.Table), dialect.Identifier(alter.Name)));
 
             case AlterColumnOperation alter:
                 return One(new BaseChange.ColumnAltered(Table(alter.Schema, alter.Table), dialect.Identifier(alter.Name), Altered(alter)));
@@ -237,6 +238,33 @@ internal sealed class BaseChanges : ISchemaRenames
 
         return what == 0 ? ColumnAlteration.Other : what;
     }
+
+    /// <summary>
+    /// Whether the alter changes the column's computation, or whether a computed column is
+    /// stored. The kernel's own dialect says a dropped column for it: its cautious reading for a
+    /// provider nobody measured, and no provider's rule (decided 2026-12-04 with #377).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Both answers are a guess about such a provider, and they differ in how they fail. Said as
+    /// a dropped column where the provider alters the column in place, a contributor answers
+    /// that its object is lost or has to be out of the way, and the migration fails on a name
+    /// that is taken or rebuilds an object that did not need it. Said as an alteration where the
+    /// provider drops the column, a contributor that takes an alteration as harmless leaves a
+    /// migration that applies and a database without the object: PostgreSQL drops an index and
+    /// an exclusion constraint with a column without a word (#80; 5.x's issue 184). So the
+    /// answer that fails loudly is the one given.
+    /// </para>
+    /// <para>
+    /// It is measured against the three providers the kernel's tests have, which all replace
+    /// the column: Npgsql and SQL Server write <c>DROP COLUMN</c> and <c>ADD</c>, SQLite
+    /// rebuilds the table. Npgsql's and SQL Server's packages do not rest on it: each dialect
+    /// says its generator's whole rule itself, and is held against the generator there.
+    /// </para>
+    /// </remarks>
+    internal static bool ComputationChanged(AlterColumnOperation alter)
+        => alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql
+           || alter.IsStored != alter.OldColumn.IsStored;
 
     /// <summary>
     /// The table SQLite's provider rebuilds for the operation, or null when it does not. Held

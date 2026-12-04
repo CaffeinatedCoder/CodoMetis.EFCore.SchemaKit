@@ -205,6 +205,66 @@ public sealed class SqlServerDialectLiveTests
         CollectionAssert.AreEqual(new[] { "dbo" }, database.Column("SELECT SCHEMA_NAME(schema_id) FROM sys.tables WHERE name = N'Orders'"));
     }
 
+    /// <summary>
+    /// A record of what the server is left with when the move is not written: a migration whose
+    /// designer file was deleted has a target model that does not say which EF Core scaffolded
+    /// it, and EF Core's generator then writes nothing for a move back to the default schema
+    /// (<c>Without_a_target_model_the_move_back_is_not_written</c>). Applied by the migrator,
+    /// the table stays in its schema, the next statement that names it in the default schema is
+    /// refused (Msg 1088), and the migration is rolled back and not recorded: nothing is lost.
+    /// With the designer the same migration applies and the table is in <c>dbo</c>, which is
+    /// the control.
+    /// </summary>
+    /// <remarks>
+    /// It is EF Core's rule for its own operation, the same on a context without SchemaKit, so
+    /// the dialect says a moved table for the operation and has no rule for this case. When
+    /// this fails without the designer, EF Core writes the move without it, and the record goes.
+    /// </remarks>
+    [TestMethod, DataRow(false), DataRow(true)]
+    public void Without_its_designer_a_move_back_leaves_the_table_and_the_migration_fails(bool withItsDesigner)
+    {
+        using var database = new LiveDatabase();
+        using var context = MovedBack.Of(database.ConnectionString);
+        MovedBack.WithItsDesigner = withItsDesigner;
+        try
+        {
+            context.Database.Migrate(MovedBack.InASchema);
+
+            int? refused = null;
+            try
+            {
+                context.Database.Migrate();
+            }
+            catch (SqlException exception)
+            {
+                refused = exception.Number;
+            }
+
+            var schema = database.Column("SELECT SCHEMA_NAME(schema_id) FROM sys.tables WHERE name = N'Orders'");
+            var indexes = database.Column("SELECT name FROM sys.indexes WHERE object_id = (SELECT object_id FROM sys.tables WHERE name = N'Orders') ORDER BY name");
+            var history = database.Column("SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId");
+
+            if (withItsDesigner)
+            {
+                Assert.IsNull(refused);
+                CollectionAssert.AreEqual(new[] { "dbo" }, schema);
+                CollectionAssert.AreEqual(new[] { "IX_Orders_Id", "PK_Orders" }, indexes);
+                CollectionAssert.AreEqual(new[] { MovedBack.InASchema, MovedBack.BackToTheDefault }, history);
+            }
+            else
+            {
+                Assert.AreEqual(1088, refused);
+                CollectionAssert.AreEqual(new[] { "sales" }, schema);
+                CollectionAssert.AreEqual(new[] { "PK_Orders" }, indexes);
+                CollectionAssert.AreEqual(new[] { MovedBack.InASchema }, history);
+            }
+        }
+        finally
+        {
+            MovedBack.WithItsDesigner = false;
+        }
+    }
+
     // ── How long a name is ──
 
     /// <summary>

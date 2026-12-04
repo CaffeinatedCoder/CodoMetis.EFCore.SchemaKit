@@ -109,7 +109,10 @@ on is asked of the contributor (`ImpactOf`).
   writes as drop and add is a dropped column, whatever the operation is called, and the
   provider's dialect says so (`NpgsqlSchemaDialect.EffectOf`, `SqlServerSchemaDialect.EffectOf`),
   with a row for each such alter in the test that asks the generator. The kernel's own dialect
-  says an altered column for every alter.
+  reads a changed computation as a dropped column, as its default for a provider nobody
+  measured, and knows no provider's other rules; a package's rule is asked by itself in its
+  test (`DroppedAndAdded`), since with that default a dialect that lost its clause for a
+  computation would answer the same.
 - SQLite rebuilds the table for some operations, and its generator moves the rebuild to the end
   of the migration. Do not ship a contributor for SQLite before the generator decorator places
   a create after it.

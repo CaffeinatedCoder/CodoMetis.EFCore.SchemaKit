@@ -612,16 +612,25 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the provider's dialect says so** (#80, #377). Npgsql and SQL Server both write it that way
   when a column's computation changes. PostgreSQL drops an index and an exclusion constraint
   with the column in silence, so as an alteration the migration applied and the object was gone
-  for good. The kernel held a copy of the two providers' rule until both had a dialect; now
-  `NpgsqlSchemaDialect` and `SqlServerSchemaDialect` each say their own, held against their
-  generator. What the provider writes decides, not what the operation is called.
-- **The kernel's own dialect says an altered column for every alter,** and what was altered; a
-  change of the computation is `ColumnAlteration.Other`
-  (`The_kernel_says_an_altered_column_for_every_alter`,
-  `A_changed_computation_reaches_a_contributor_as_an_alteration_of_another_kind`). What a
-  generator writes is not the kernel's to know: a contributor on a provider without a dialect
-  answers `Other` as its database does, and a dialect written outside the repository says a
-  dropped column through the public contract, as the second provider's does.
+  for good. `NpgsqlSchemaDialect` and `SqlServerSchemaDialect` each say their generator's whole
+  rule, held against the generator. What the provider writes decides, not what the operation is
+  called.
+- **The kernel's own dialect reads a changed computation as a dropped column too, and that is
+  a default and no provider's rule** (`BaseChanges.ComputationChanged`; decided 2026-12-04 with
+  #377). It is the cautious reading for a provider nobody measured: said as dropped where the
+  provider alters in place, a migration fails or rebuilds an object that did not need it; said
+  as altered where the provider drops, a contributor that takes an alteration as harmless
+  leaves a migration that applies and no object. It is measured against Npgsql's and SQL
+  Server's generators on a context wired with the kernel alone
+  (`The_kernels_reading_of_a_changed_computation_is_what_the_measured_generators_write`,
+  `An_alter_written_as_drop_and_add_is_a_dropped_column_to_what_reads_it`), and it is not
+  their whole rule: a generated `tsvector` and a `json` column that becomes another type are
+  altered columns to it.
+- **A package's rule for an alter does not rest on that default.** With it in the kernel, a
+  dialect that lost its own clause for a computation would answer the same, so each package's
+  rule is a function its test asks by itself, before the generator has seen the operation:
+  `NpgsqlSchemaDialect.DroppedAndAdded`, `SqlServerSchemaDialect.DroppedAndAdded`. A rule
+  added to either goes into that function.
 - **A `TableRebuilt` names its table as the target has it,** like every other change (#193). Its
   operation may stand before the table's rename and name it as the source has it: EF Core drops
   keys and constraints first. Taken as written, the objects on a table renamed and rebuilt in
@@ -1199,8 +1208,8 @@ what is still missing).
   `NpgsqlSchemaDialect.Claims` needs the server's word first.
 - **`NpgsqlSchemaDialect.EffectOf` holds Npgsql's own rules** (#198), each against the generator
   in `NpgsqlOperationEffectTests`: a change of a column's computation is a dropped column
-  (the rule the kernel held a copy of until #377), and so is a change of a generated
-  `tsvector`, its database operations touch nothing, and a table moved back to the default
+  (the package's own rule, though the kernel's default reads it the same way), and so is a
+  change of a generated `tsvector`, its database operations touch nothing, and a table moved back to the default
   schema is not written. Npgsql 11.0.0 writes `SET SCHEMA` only for a schema the operation names, so
   `ToTable("x", "grants")` to `ToTable("x")` leaves the table in `grants` (#105). With an
   object on the table the migration is refused, and the way out is to name the schema,
@@ -1713,8 +1722,9 @@ test, the release and the pages #381.
   column and an added one is a `ColumnDropped`, and the provider's two operations on a
   database touch nothing. The generator drops the column for a computation that changes, for a
   computed column that becomes persisted or stops being it, and, read from its source at
-  11.0.0 and not known to the kernel's copy, for a column of the type `json` that becomes
-  another type, which it writes as rename, add, copy and drop. The server refuses the drop
+  11.0.0 and not known to the kernel's default, for a column of the type `json` that becomes
+  another type, which it writes as rename, add, copy and drop
+  (`The_kernels_own_dialect_says_a_dropped_column_for_a_computation_and_not_for_json`). The server refuses the drop
   under an index that reads the column (Msg 5074,
   `A_column_dropped_for_an_alter_is_refused_under_an_index_that_reads_it`).
 - **A computed column whose computation stays is not altered by the generator at all,** and
@@ -1724,7 +1734,19 @@ test, the release and the pages #381.
 - **A table moved back to the default schema is written by this generator,** with
   `SCHEMA_NAME()`, so the dialect has no rule for it where Npgsql's has one (#105):
   `A_move_back_to_the_default_schema_is_written` fails when the provider stops writing it, and
-  `A_move_back_to_the_default_schema_lands_in_dbo` holds where the table lands.
+  `A_move_back_to_the_default_schema_lands_in_dbo` holds where the table lands. That is the
+  case of a migration with its designer file, whose target model says which EF Core
+  scaffolded it.
+- **Without a target model the move back is not written, and that is a record, not a rule.**
+  EF Core's generator reads an operation without a new schema as "the schema stays" unless
+  the target model carries a product version (`HasLegacyRenameOperations`), which a migration
+  whose designer file was deleted does not have
+  (`Without_a_target_model_the_move_back_is_not_written`). On the server the table stays in
+  its schema, the next statement that names it in the default schema is refused (Msg 1088),
+  and the migration is rolled back
+  (`Without_its_designer_a_move_back_leaves_the_table_and_the_migration_fails`, with the
+  designer as the control). Nothing is lost and it is EF Core's rule without SchemaKit too,
+  so the dialect says a moved table both times.
 - **How two names compare is not the dialect's to say yet,** and no comparison of the contract
   is SQL Server's: the server compares by the database's collation.
   `What_the_server_takes_for_one_name_under_each_collation` records seven pairs of names under
@@ -1758,10 +1780,6 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   Server has no boolean that is a condition, so `Condition` takes the negation too
   (`[Active] = CAST(0 AS bit)`), and its queries do not fold a substring's start, so an argument
   arrives as SQL and as a value.
-- **SQL Server's probe dialect says what its generator writes for a changed computation**
-  (`ProbeSqlServerDialect.EffectOf`, #377): the kernel holds no provider's rule any more, so a
-  dialect outside the repository says a dropped column itself, through `TableOf` and
-  `Identifier`. `Answered_as_unaffected_a_column_made_computed_is_refused` fails without it.
 - **Each database's dialect writes a member of a JSON document** (#208, `JsonMemberParityTests`):
   SQL Server's `JSON_VALUE` with a path and a cast, SQLite's `->>` with a name or a path,
   compared with `ToQueryString()`. The path is a literal of the non-Unicode string type,

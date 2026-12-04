@@ -167,6 +167,24 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
         sql.Statement($"CREATE EXTENSION IF NOT EXISTS {extension}");
     }
 
+    /// <summary>
+    /// Whether Npgsql's generator writes the alter as <c>DROP COLUMN</c> and <c>ADD COLUMN</c>.
+    /// PostgreSQL alters no computation, so the generator writes a change of one that way, and
+    /// a change of whether it is stored. It computes a generated <c>tsvector</c> column from two
+    /// annotations, and writes a change of either the same way.
+    /// </summary>
+    /// <remarks>
+    /// The whole rule is here, and is asked of the generator by itself in
+    /// <c>NpgsqlOperationEffectTests</c>. The kernel's own dialect reads a changed computation as
+    /// a dropped column too, as its guess for a provider nobody measured; this package's answer
+    /// does not rest on that guess, so the kernel may change it without a word here.
+    /// </remarks>
+    internal static bool DroppedAndAdded(AlterColumnOperation alter)
+        => alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql
+           || alter.IsStored != alter.OldColumn.IsStored
+           || !Equals(alter[TsVectorConfig], alter.OldColumn[TsVectorConfig])
+           || !(alter[TsVectorProperties] as string[] ?? []).SequenceEqual(alter.OldColumn[TsVectorProperties] as string[] ?? [], StringComparer.Ordinal);
+
     private const string TsVectorConfig = "Npgsql:TsVectorConfig";
 
     private const string TsVectorProperties = "Npgsql:TsVectorProperties";
@@ -181,17 +199,11 @@ internal sealed class NpgsqlSchemaDialect(SchemaDialectDependencies dependencies
 
         switch (operation)
         {
-            // PostgreSQL alters no computation, so Npgsql writes a change of one as DROP COLUMN
-            // and ADD COLUMN. It computes a generated tsvector column from two annotations, and
-            // writes a change of either the same way. PostgreSQL drops an index and an exclusion
-            // constraint with a column without a word: taken for an alteration, such an operation
-            // applied cleanly and left the database without the constraint, and no later diff
-            // saw it missing (issue 80; 5.x's issue 184).
-            case AlterColumnOperation alter
-                when alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql
-                     || alter.IsStored != alter.OldColumn.IsStored
-                     || !Equals(alter[TsVectorConfig], alter.OldColumn[TsVectorConfig])
-                     || !(alter[TsVectorProperties] as string[] ?? []).SequenceEqual(alter.OldColumn[TsVectorProperties] as string[] ?? [], StringComparer.Ordinal):
+            // PostgreSQL drops an index and an exclusion constraint with a column without a
+            // word: taken for an alteration, such an operation applied cleanly and left the
+            // database without the constraint, and no later diff saw it missing (issue 80; 5.x's
+            // issue 184).
+            case AlterColumnOperation alter when DroppedAndAdded(alter):
                 return new OperationEffect.Changes([new BaseChange.ColumnDropped(TableOf(alter.Schema, alter.Table), Identifier(alter.Name))]);
 
             // The generator writes ALTER TABLE … SET SCHEMA only for a schema that is named. For a

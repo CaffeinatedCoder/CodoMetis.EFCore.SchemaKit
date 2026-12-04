@@ -486,48 +486,94 @@ public sealed class SchemaImpactTests
         return alter;
     }
 
-    public static IEnumerable<object[]> Alterations =>
+    public static IEnumerable<object?[]> Alterations =>
     [
-        ["becomes computed", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), ColumnAlteration.Other],
-        ["stops being computed", Alter(before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), ColumnAlteration.Other],
-        ["computed otherwise", Alter(now: a => { a.ComputedColumnSql = "'y'"; a.IsStored = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), ColumnAlteration.Other],
-        ["another type", Alter(now: a => a.ColumnType = "nvarchar(50)"), ColumnAlteration.Type],
-        ["nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.Nullability],
-        ["a default", Alter(now: a => a.DefaultValue = "x"), ColumnAlteration.Default],
-        ["a comment", Alter(now: a => a.Comment = "c"), ColumnAlteration.Other],
-        ["a collation", Alter(now: a => a.Collation = "C"), ColumnAlteration.Collation],
+        [Provider.Npgsql, "becomes computed", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
+        [Provider.Npgsql, "stops being computed", Alter(before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
+        [Provider.Npgsql, "computed otherwise", Alter(now: a => { a.ComputedColumnSql = "'y'"; a.IsStored = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
+        [Provider.Npgsql, "computed the same", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; a.IsNullable = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), ColumnAlteration.Nullability],
+        [Provider.Npgsql, "another type", Alter(now: a => a.ColumnType = "character varying(50)"), ColumnAlteration.Type],
+        [Provider.Npgsql, "nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.Nullability],
+        [Provider.Npgsql, "a default", Alter(now: a => a.DefaultValue = "x"), ColumnAlteration.Default],
+        [Provider.Npgsql, "a default by SQL", Alter(now: a => a.DefaultValueSql = "'x'"), ColumnAlteration.Default],
+        [Provider.Npgsql, "a comment", Alter(now: a => a.Comment = "c"), ColumnAlteration.Other],
+        [Provider.Npgsql, "a collation", Alter(now: a => a.Collation = "C"), ColumnAlteration.Collation],
+
+        [Provider.SqlServer, "becomes computed", Alter(now: a => a.ComputedColumnSql = "'x'"), null],
+        [Provider.SqlServer, "stops being computed", Alter(before: a => a.ComputedColumnSql = "'x'"), null],
+        [Provider.SqlServer, "computed otherwise", Alter(now: a => a.ComputedColumnSql = "'y'", before: a => a.ComputedColumnSql = "'x'"), null],
+        [Provider.SqlServer, "persisted", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }, before: a => a.ComputedColumnSql = "'x'"), null],
+        [Provider.SqlServer, "no longer persisted", Alter(now: a => a.ComputedColumnSql = "'x'", before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
+        [Provider.SqlServer, "another type", Alter(now: a => a.ColumnType = "nvarchar(50)"), ColumnAlteration.Type],
+        [Provider.SqlServer, "nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.Nullability],
+        [Provider.SqlServer, "a default", Alter(now: a => a.DefaultValue = "x"), ColumnAlteration.Default],
+        [Provider.SqlServer, "a comment", Alter(now: a => a.Comment = "c"), ColumnAlteration.Other],
+        [Provider.SqlServer, "a collation", Alter(now: a => a.Collation = "Latin1_General_CI_AS"), ColumnAlteration.Collation],
     ];
 
     /// <summary>
-    /// Which alterations a provider writes as <c>DROP COLUMN</c> and <c>ADD COLUMN</c> is the
-    /// provider's rule, and the kernel holds no copy of one (#116): Npgsql's and SQL Server's are
-    /// in their packages' dialects, each held against its generator there
-    /// (<c>NpgsqlOperationEffectTests</c>, <c>SqlServerOperationEffectTests</c>). The kernel's own
-    /// dialect, which a provider without a package has, says an altered column for every alter
-    /// and what was altered; a change of the computation is <see cref="ColumnAlteration.Other" />,
-    /// which is never nothing.
+    /// The kernel's own dialect, which a context wired with the kernel alone has, reads a change
+    /// of a column's computation, and of whether a computed column is stored, as a dropped
+    /// column. That is a default and no provider's rule (decided 2026-12-04 with #377): the
+    /// cautious reading for a provider nobody measured, since a column said to be dropped where
+    /// the provider alters it in place costs a migration that fails or a rebuild, and a column
+    /// said to be altered where the provider drops it can cost the object without an error.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// What it is measured against: the generators of Npgsql and SQL Server, each on a context
+    /// wired with the kernel alone. For these rows the reading is a dropped column exactly where
+    /// the generator writes <c>DROP COLUMN</c>, and every other alter is an altered column that
+    /// says what was altered. The third provider the tests have, SQLite, replaces the column
+    /// too, by rebuilding the table (<see cref="The_kernel_takes_for_a_rebuild_what_sqlites_generator_rebuilds_for" />).
+    /// </para>
+    /// <para>
+    /// It is not those providers' whole rule. Npgsql drops the column for a generated
+    /// <c>tsvector</c> as well and SQL Server for a <c>json</c> column that becomes another
+    /// type, which no row here has: each package's dialect says its generator's rule itself and
+    /// is held against it by itself (<c>NpgsqlOperationEffectTests</c>,
+    /// <c>SqlServerOperationEffectTests</c>).
+    /// </para>
+    /// </remarks>
     [TestMethod, DynamicData(nameof(Alterations))]
-    public void The_kernel_says_an_altered_column_for_every_alter(string what, AlterColumnOperation operation, ColumnAlteration altered)
+    public void The_kernels_reading_of_a_changed_computation_is_what_the_measured_generators_write(Provider provider, string what, AlterColumnOperation operation, ColumnAlteration? altered)
     {
-        foreach (var provider in Enum.GetValues<Provider>())
-        {
-            using var context = SchemaOperationPlannerTests.Context<PlanModels.Bare>(provider);
-            var change = ((OperationEffect.Changes)context.GetService<ISchemaDialect>().EffectOf(operation)).List.Single();
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Bare>(provider);
 
-            Assert.AreEqual(altered, ((BaseChange.ColumnAltered)change).What, $"{what}, on {provider}");
-        }
+        // Asked first, as the planner asks at diff time: Npgsql's generator rewrites the operation
+        // it is handed (it turns the tsvector annotations into a computation), and asked afterwards
+        // the kernel would be reading the generator's answer.
+        var change = ((OperationEffect.Changes)context.GetService<ISchemaDialect>().EffectOf(operation)).List.Single();
+
+        var sql = string.Join("\n", context.GetService<IMigrationsSqlGenerator>()
+            .Generate([operation], context.GetService<IDesignTimeModel>().Model)
+            .Select(command => command.CommandText));
+
+        Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), change is BaseChange.ColumnDropped, $"{what}:\n{sql}");
+        Assert.AreEqual(altered, (change as BaseChange.ColumnAltered)?.What, what);
+    }
+
+    /// <summary>The premise of the rows above: the generators do write a drop for some, and for others not.</summary>
+    [TestMethod]
+    public void Some_of_the_rows_are_written_as_a_dropped_column_and_some_are_not()
+    {
+        var dropped = Alterations.Count(row => row[3] is null);
+
+        Assert.AreEqual(8, dropped);
+        Assert.AreEqual(12, Alterations.Count() - dropped);
     }
 
     /// <summary>
-    /// The same through the planner, on a provider wired with the kernel alone. EF Core makes the
-    /// index's column a computed one; the contributor hears of an altered column whose alteration
-    /// is none of the named ones, and answers for its own database. With a provider's package the
-    /// dialect says a dropped column where its generator drops one, and the planner acts on that
-    /// (<see cref="The_dialect_says_what_an_operation_does" />).
+    /// The same through the planner, on a context wired with the kernel alone: a contributor for
+    /// a database whose package the context does not have. Both models declare the index and
+    /// neither changes it. EF Core makes its column a computed one, which Npgsql and SQL Server
+    /// write as a drop and an add, and PostgreSQL drops the index with the column without a
+    /// word. The contributor hears of a drop, answers that the index is lost, and it is created
+    /// again after the column is back. Heard as an alteration, which this contributor answers as
+    /// leaving the index alone, the migration ended with the alter and the index was gone.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
-    public void A_changed_computation_reaches_a_contributor_as_an_alteration_of_another_kind(Provider provider)
+    public void An_alter_written_as_drop_and_add_is_a_dropped_column_to_what_reads_it(Provider provider)
     {
         using var from = SchemaOperationPlannerTests.Context<PlanModels.Guarded>(provider);
         using var to = SchemaOperationPlannerTests.Context<PlanModels.GuardedComputed>(provider);
@@ -536,8 +582,10 @@ public sealed class SchemaImpactTests
         var operations = SchemaOperationPlannerTests.Describe(
             to.GetService<IMigrationsModelDiffer>().GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to)));
 
-        CollectionAssert.AreEqual(new[] { nameof(AlterColumnOperation) }, operations);
-        Assert.AreEqual(ColumnAlteration.Other, ((BaseChange.ColumnAltered)guard.Asked.Single()).What);
+        Assert.AreEqual(nameof(AlterColumnOperation), operations[0]);
+        Assert.AreEqual(2, operations.Count, string.Join(" | ", operations));
+        StringAssert.StartsWith(operations[1], "CREATE UNIQUE INDEX");
+        Assert.IsInstanceOfType<BaseChange.ColumnDropped>(guard.Asked.Single());
     }
 
     // ---- SQLite, where a table is rebuilt -------------------------------------------------------------------
