@@ -600,9 +600,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for a provider nobody measured: two names when they still differ under the strictest reading,
   not decided for the rest, since the database's collation decides and the model does not say
   it. The second provider's SQLite dialect folds the letters of ASCII and decides every pair.
-  A trailing blank is SQL Server's rule alone: the kernel's own dialect does not decide it,
-  since SQLite keeps `IX_a` and `IX_a ` as two indexes
-  (`A_trailing_blank_makes_another_name_to_the_database_and_to_the_dialect`).
+  A trailing blank is SQL Server's rule alone (decided 2026-12-04 with #396): the kernel's own
+  dialect does not decide it, since SQLite keeps `IX_a` and `IX_a ` as two indexes
+  (`A_trailing_blank_makes_another_name_to_the_database_and_to_the_dialect`). Said of every
+  provider, "one name" would be a collision reported as certain for a model SQLite holds.
 - **Two names that are not decided are refused at the diff as `SK1002`,**
   `SchemaDiagnostic.PossibleNameCollision`, beside `SK1001`, which stays a collision that is
   certain. It is held to what `SK1001` is held to: at least one declared object in the pair,
@@ -619,6 +620,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   verifier refuses such a model too, since it asks `RequireSound`
   (`A_model_with_two_names_that_may_be_one_is_refused_as_the_planner_refuses_it`): it reports
   on the objects a migration of the model leaves, and no migration can be made of this one.
+  Decided 2026-12-04 with #396: the verifier does not ask the database to decide the pair.
 - **The strictest reading is a table of the kernel's own, never a culture's comparison**
   (`NameFold`, `Sql/Tables/NameFold.txt`): trailing blanks, case, accents, the width of a
   character and the kana type are passed over, for the Latin, Greek, Cyrillic and Armenian
@@ -634,8 +636,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   when two names are compared. A character the table does not have is compared as it is
   (`A_character_the_table_does_not_have_is_compared_as_it_is`, a record): two names that
   differ only in such a character are two, and a database that takes them for one refuses the
-  migration at apply, where nothing is replaced. A row is added to the table with the range
-  in the test's list.
+  migration at apply, where nothing is replaced. **The coverage is decided** (2026-12-04, with
+  #396): 911 cased characters of the Basic Multilingual Plane are outside it (Georgian,
+  Cherokee, Coptic, Glagolitic, the later Latin and Cyrillic extensions, Roman numerals and
+  circled letters), none of them asked of a server, and they stay out. Not taken: a character
+  the table lacks as "not decided", which refuses every model with two names in such a script
+  in one namespace. Nothing of an answer is stored, so a range can be added without touching a
+  snapshot, but after `11.0.0` it refuses a model that passed before: a range is added before
+  `rc.1` or as a decision, with the range in the test's list.
 - **Nothing is resolved until a declaration is met.** A context that declares nothing never builds
   the dialect.
 - **EF Core's operations are read, never changed, and what each does is the dialect's to say**
