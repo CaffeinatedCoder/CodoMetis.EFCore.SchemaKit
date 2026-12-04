@@ -100,7 +100,6 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.SchemaJsonReader",
         "CodoMetis.EFCore.SchemaKit.SchemaKitPackages",
         "CodoMetis.EFCore.SchemaKit.SchemaJsonWriter",
-        "CodoMetis.EFCore.SchemaKit.SchemaNameComparison",
         "CodoMetis.EFCore.SchemaKit.SchemaPlacement",
         "CodoMetis.EFCore.SchemaKit.SchemaResolver",
         "CodoMetis.EFCore.SchemaKit.LegacyDeclarationReader`1",

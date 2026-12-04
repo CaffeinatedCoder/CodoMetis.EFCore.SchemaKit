@@ -97,7 +97,7 @@ public closed record TestGuard : ISchemaDeclaration<TestGuard>
     public sealed record Trigger(string Column) : TestGuard;
 }
 
-/// <summary>A declaration of a kind whose names the database compares without regard to case.</summary>
+/// <summary>A second union, with an owner and a contributor of its own.</summary>
 public sealed record LooseGuard(string Column) : ISchemaDeclaration<LooseGuard>
 {
     public static string OwnerId => "Test.Loose";
@@ -109,8 +109,6 @@ public sealed record LooseGuard(string Column) : ISchemaDeclaration<LooseGuard>
     public string? Name { get; init; }
 
     public int Epoch { get; init; } = 1;
-
-    public SchemaNameComparison NameComparison => SchemaNameComparison.IgnoreCase;
 
     public void Write(SchemaJsonWriter writer) => writer.String("column", Column);
 

@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -113,29 +114,38 @@ public sealed class SqlServerNameLiveTests
     // ── How two names compare: by the database's collation ──
 
     /// <summary>
-    /// Under the server's default collation <c>ß</c> and <c>ss</c> are one, which neither an
-    /// ordinal comparison nor one that ignores case says. The model passes the diff, and the
-    /// server refuses the second index.
+    /// Under the server's default collation <c>ß</c> and <c>ss</c> are one, and so are two names
+    /// that differ in case. The kernel compares by code point until the dialect compares two
+    /// names (issue 396): each model passes the diff, and the server refuses the second index.
+    /// It refuses and replaces nothing.
     /// </summary>
     [TestMethod]
     public void Two_names_the_collation_takes_for_one_pass_the_diff_and_fail_at_the_server()
     {
-        using (var offline = Contexts.SqlServer<Sales.TwoIndexesTheCollationTakesForOne>())
-            Assert.IsNull(offline.Collisions());
+        PassesTheDiffAndFailsAtTheServer<Sales.TwoIndexesTheCollationTakesForOne>();
+        PassesTheDiffAndFailsAtTheServer<Sales.TwoIndexesThatDifferInCase>();
 
-        using var database = new SqlServerDatabase();
-        var refused = Assert.ThrowsExactly<SqlException>(() => database.Create<Sales.TwoIndexesTheCollationTakesForOne>());
+        static void PassesTheDiffAndFailsAtTheServer<TModel>() where TModel : ITestModel
+        {
+            using (var offline = Contexts.SqlServer<TModel>())
+                Assert.IsNull(offline.Collisions(), typeof(TModel).Name);
 
-        Assert.AreEqual(1913, refused.Number, refused.Message);
+            using var database = new SqlServerDatabase();
+            var refused = Assert.ThrowsExactly<SqlException>(() => database.Create<TModel>(), typeof(TModel).Name);
+
+            Assert.AreEqual(1913, refused.Number, refused.Message);
+        }
     }
 
     /// <summary>
     /// And the other way: in a database whose collation tells the cases apart, the two names are
-    /// two indexes. The declaration says its names compare without regard to case, for every
-    /// database, and the kernel refuses the model where it is written.
+    /// two indexes, and two to the kernel, which folds nothing: two declarations where they are
+    /// written, and no collision at the diff. While a declaration said how its names compare,
+    /// this one said "without regard to case" for every database, and the kernel refused the
+    /// model this database holds (issue 395).
     /// </summary>
     [TestMethod]
-    public void Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_one_to_the_kernel()
+    public void Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_two_to_the_kernel()
     {
         using var database = new SqlServerDatabase(collation: "Latin1_General_100_CS_AS");
         database.Execute(Tables);
@@ -144,11 +154,11 @@ public sealed class SqlServerNameLiveTests
         database.Execute(Add("pk_orders"));
 
         using var context = Contexts.SqlServer<Sales.TwoIndexesThatDifferInCase>();
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => _ = context.Model);
-        StringAssert.Contains(refused.Message, "declares the same schema object twice");
+        Assert.AreEqual(2, context.Model.GetEntityTypes().Single(e => e.ClrType == typeof(Order)).GetDeclarations<ProbeIndex>().Count);
+        Assert.IsNull(context.Collisions());
 
         using var named = Contexts.SqlServer<Sales.NamedLikeThePrimaryKeyInAnotherCase>();
-        Assert.AreEqual("SK1001", named.Collisions()?.Diagnostics.Single().Id);
+        Assert.IsNull(named.Collisions());
     }
 
     // ── A table without a schema ──

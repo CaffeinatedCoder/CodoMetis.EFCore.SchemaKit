@@ -330,10 +330,26 @@ public sealed class SqlServerIndexMigrationTests
         Assert.AreEqual("SK1001", Collision<Sales.NamedLikeAUniqueConstraint>()!.Diagnostics.Single().Id);
     }
 
-    /// <summary>The declaration says its names compare without regard to case, which is so under SQL Server's default collation.</summary>
+    /// <summary>
+    /// What is true until the dialect compares two names (issue 396): the kernel compares by code
+    /// point, so two names that differ in case are two declarations, and neither two such indexes
+    /// nor an index named like its table's key in another case is a collision at the diff. Under
+    /// SQL Server's default collation each pair is one name, and the server refuses the second
+    /// (<c>The_server_refuses_an_index_named_like</c>, its row in another case, and
+    /// <c>Two_names_the_collation_takes_for_one_pass_the_diff_and_fail_at_the_server</c>). While a
+    /// declaration said how its names compare, this one said "without regard to case" for every
+    /// database, and was refused here as it was for a database that tells the cases apart
+    /// (<c>Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_two_to_the_kernel</c>).
+    /// </summary>
     [TestMethod]
-    public void A_name_that_differs_from_the_keys_in_case_is_refused_too()
-        => Assert.AreEqual("SK1001", Collision<Sales.NamedLikeThePrimaryKeyInAnotherCase>()!.Diagnostics.Single().Id);
+    public void Names_that_differ_in_case_pass_the_diff_until_the_dialect_compares()
+    {
+        using (var context = Contexts.SqlServer<Sales.TwoIndexesThatDifferInCase>())
+            Assert.AreEqual(2, context.Model.GetEntityTypes().Single(e => e.ClrType == typeof(Order)).GetDeclarations<ProbeIndex>().Count);
+
+        Assert.IsNull(Collision<Sales.TwoIndexesThatDifferInCase>());
+        Assert.IsNull(Collision<Sales.NamedLikeThePrimaryKeyInAnotherCase>());
+    }
 
     /// <summary>A foreign key and a check constraint are objects of the schema and have no index: their names are free among the table's indexes.</summary>
     [TestMethod]

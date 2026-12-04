@@ -277,7 +277,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   "or update" overload: the draft's identity lost a unique index that way without an error.
 - **The kernel computes the key.** A declaration writes its properties through `SchemaJsonWriter`
   and marks what does not change the object with `writer.Operational`; the identity is the same
-  call without that part. A named declaration's key is over its kind and its name.
+  call without that part. A named declaration's key is over its kind and its name as written:
+  nothing folds a name, for any provider (#395, decided 2026-12-04 with #200), and
+  `FindDeclaration` and the refusal of a repeated name compare by code point. No database is
+  known where a declaration is written, so "the same declaration" is decided there and "the
+  same name in the database" at the diff, by the dialect (#396). No declaration says how its
+  names compare, and none may again: `Names_are_compared_as_they_are_written`.
 - **A string is written by `CanonicalJson`, never by a runtime encoder.** The encoders of
   `System.Text.Encodings.Web` escape what their runtime's Unicode tables do not know, so their text,
   and a key hashed over it, moves with the runtime (22 characters between .NET 9 and 10). The rule
@@ -551,8 +556,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`ISchemaDialect.Claims`), and two equal claims are a `SchemaDiagnostic.NameCollision`
   (`SK1001`) when at least one party is SchemaKit's. All of them arrive in one
   `SchemaValidationException`. Only the context's own model is held to it, wherever it stands:
-  a snapshot that holds a collision stays diffable, both ways. Names compare ordinally unless either declaration's `NameComparison` says
-  otherwise. A table without a schema of its own carries the model's default schema in the
+  a snapshot that holds a collision stays diffable, both ways. Names compare by code point,
+  for every provider, until the dialect compares two names (#396): two names a database
+  takes for one pass the diff and are refused by the server at apply, where nothing is replaced
+  (`Names_that_differ_in_case_pass_the_diff_until_the_dialect_compares` on SQL Server,
+  `Two_names_that_differ_in_the_case_of_an_ASCII_letter_are_one_to_the_database_and_two_to_the_kernel`
+  on SQLite). A table without a schema of its own carries the model's default schema in the
   relational model already; where the model sets none, the claims are compared under the
   dialect's `DefaultSchema`, the schema the database puts it in (#100). The kernel's dialect says
   null and does not guess: a table without a schema then shares a namespace only with another. The kernel's default

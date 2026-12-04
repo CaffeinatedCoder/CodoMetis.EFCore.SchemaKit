@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.6] — unreleased
 
-Nothing has changed since `11.0.0-preview.5` yet; the first change takes this line's place.
+### Breaking
+
+- In the contract, a declaration no longer says how its names compare: `SchemaNameComparison` and the member `NameComparison` of `ISchemaObject` are gone. A named declaration's key is over its kind and its name as it is written, for every provider, and `FindDeclaration` finds a declaration by its name as written. A declaration of your own that stated `IgnoreCase` takes the member out; its named declarations then have another key, and two of its names that differ in case are two declarations. Nothing in a snapshot made with a published package moves: `PgIndex` and `PgExclusion` never folded a name. Neither answer of the enum was a database's: SQL Server compares two names by the database's collation and SQLite folds ASCII letters alone, so the comparison that ignored case refused models those databases hold. Whether two names that differ are one name to the database is the dialect's to say when a migration is planned ([#396](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/396)); until it does, every name is compared code point by code point, and two names a database takes for one are refused by the database when the migration is applied ([#395](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/395)).
 
 ## [11.0.0-preview.5] — 2026-11-30
 

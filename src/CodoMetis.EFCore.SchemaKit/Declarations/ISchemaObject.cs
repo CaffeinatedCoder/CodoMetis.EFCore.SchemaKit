@@ -16,6 +16,12 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// same key cannot both be declared: the second is refused, never taken for a replacement.
 /// </para>
 /// <para>
+/// The name is hashed as it is written, for every provider: nothing folds its case. Two
+/// declarations are one by their names when the names are equal code point by code point. Whether
+/// two names that differ are one name to the database is not a declaration's to say: no database
+/// is known where one is written, and it is asked of the dialect when a migration is planned.
+/// </para>
+/// <para>
 /// Owner, kind, property names and the meaning of each written value end up in consumers' model
 /// snapshots and stay there. Treat them as a file format.
 /// </para>
@@ -38,11 +44,6 @@ public interface ISchemaObject
     /// did when it was scaffolded.
     /// </summary>
     int Epoch { get; }
-
-    /// <summary>
-    /// How the database compares names of this kind. It decides whether two explicit names are one.
-    /// </summary>
-    SchemaNameComparison NameComparison => SchemaNameComparison.Ordinal;
 
     /// <summary>
     /// Writes everything the declaration holds besides <see cref="Kind" />, <see cref="Name" /> and
@@ -81,14 +82,3 @@ public interface ISchemaDeclaration<TSelf> : ISchemaObject
 /// <param name="Epoch">The resolution epoch: <c>r</c>.</param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public sealed record SchemaDeclarationHeader(string Kind, string? Name, int Epoch);
-
-/// <summary>How a database compares the names of a kind of object.</summary>
-[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public enum SchemaNameComparison
-{
-    /// <summary>Character by character: PostgreSQL, where SchemaKit delimits every name.</summary>
-    Ordinal,
-
-    /// <summary>Without regard to case: SQL Server under its default collations.</summary>
-    IgnoreCase,
-}

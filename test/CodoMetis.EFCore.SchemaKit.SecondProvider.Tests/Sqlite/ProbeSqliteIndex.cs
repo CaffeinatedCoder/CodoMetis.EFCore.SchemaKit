@@ -28,13 +28,6 @@ public sealed record ProbeSqliteIndex(KeyTarget Key) : ISchemaDeclaration<ProbeS
 
     public bool IsUnique { get; init; }
 
-    /// <summary>
-    /// Audit: SQLite folds the case of ASCII letters only, so <c>IX_Ä</c> and <c>IX_ä</c> are two
-    /// names and <c>IX_A</c> and <c>ix_a</c> one. Neither case of the enum is that rule
-    /// (<c>SqliteExpressionIndexTests</c>).
-    /// </summary>
-    public SchemaNameComparison NameComparison => SchemaNameComparison.IgnoreCase;
-
     public void Write(SchemaJsonWriter writer)
     {
         writer.OptionalString("column", (Key as KeyTarget.Column)?.Path);
@@ -139,6 +132,10 @@ internal sealed class ProbeSqliteIndexContributor(SchemaContributorDependencies 
 
     // One namespace per database for tables and indexes alike. Audit: written as Relation with
     // no schema, PostgreSQL's word again.
+    // Audit: nothing in the contract says how two names compare. SQLite folds the case of ASCII
+    // letters only, so IX_Ä and IX_ä are two names and IX_A and ix_a one, and the kernel
+    // compares by code point until the dialect is asked (issue 396): the second pair passes the
+    // diff and the database refuses it (SqliteExpressionIndexTests).
     protected override IEnumerable<NameClaim> Claims(ProbeSqliteIndexDescriptor descriptor)
         => [new NameClaim.Relation(null, descriptor.Name.Name)];
 }

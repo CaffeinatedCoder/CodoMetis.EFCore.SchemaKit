@@ -155,7 +155,7 @@ public static class SchemaDeclarationExtensions
 
     /// <summary>The declaration of one union with this explicit name, or null.</summary>
     /// <param name="entityType">The entity type.</param>
-    /// <param name="name">The explicit name, compared as the database compares names of the kind.</param>
+    /// <param name="name">The explicit name, as it was written: it is compared code point by code point, as a declaration's key is made.</param>
     /// <typeparam name="TDeclaration">The contributor's declaration union.</typeparam>
     /// <exception cref="InvalidOperationException">More than one declaration has the name, which two cases of a union may.</exception>
     public static TDeclaration? FindDeclaration<TDeclaration>(this IReadOnlyEntityType entityType, string name)
@@ -165,7 +165,7 @@ public static class SchemaDeclarationExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
 
         var found = entityType.GetDeclarations<TDeclaration>()
-            .Where(d => d.Name is { } declared && DeclarationCodec.SameName(declared, name, d.NameComparison))
+            .Where(d => string.Equals(d.Name, name, StringComparison.Ordinal))
             .ToList();
 
         return found.Count switch

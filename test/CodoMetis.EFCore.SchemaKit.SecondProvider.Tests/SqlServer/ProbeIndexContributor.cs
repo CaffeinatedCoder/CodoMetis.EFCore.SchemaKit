@@ -170,6 +170,10 @@ internal sealed class ProbeIndexContributor(SchemaContributorDependencies depend
     }
 
     // An index is named within its table. Audit: the one case of NameClaim that is SQL Server's.
+    // Audit: nothing in the contract says how two names compare. SQL Server compares them by
+    // the database's collation, which no declaration knows, and the kernel by code point until
+    // the dialect is asked (issue 396): two names that differ in case pass the diff and are one
+    // to a database of the default collation (SqlServerNameLiveTests).
     protected override IEnumerable<NameClaim> Claims(ProbeIndexDescriptor descriptor)
         => ClaimedAs?.Invoke(descriptor) ?? [new NameClaim.TableIndex(descriptor.Table, descriptor.Name.Name)];
 }

@@ -69,7 +69,7 @@ internal static class DeclarationCodec
     {
         Validate(declaration);
         var identity = declaration.Name is { } name
-            ? $"name\n{declaration.Kind}\n{Fold(name, declaration.NameComparison)}"
+            ? $"name\n{declaration.Kind}\n{name}"
             : $"content\n{declaration.Kind}\n{Json(declaration, forIdentity: true, new TemplateWriting { Bind = bind })}";
 
         return KeyPrefix(declaration.Owner) + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
@@ -88,9 +88,6 @@ internal static class DeclarationCodec
         => declaration.Name is { } name
             ? $"{declaration.Owner} {declaration.Kind} '{name}'"
             : $"{declaration.Owner} {declaration.Kind} {Json(declaration, forIdentity: true, new TemplateWriting { AsWritten = true })}";
-
-    public static bool SameName(string left, string right, SchemaNameComparison comparison)
-        => string.Equals(Fold(left, comparison), Fold(right, comparison), StringComparison.Ordinal);
 
     public static TDeclaration Read<TDeclaration>(string key, string value)
         where TDeclaration : class, ISchemaDeclaration<TDeclaration>
@@ -223,10 +220,4 @@ internal static class DeclarationCodec
 
         return Encoding.UTF8.GetString(stream.ToArray());
     }
-
-    private static string Fold(string name, SchemaNameComparison comparison) => comparison switch
-    {
-        SchemaNameComparison.IgnoreCase => name.ToUpperInvariant(),
-        _                               => name,
-    };
 }
