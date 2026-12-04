@@ -48,6 +48,31 @@ public sealed class PublicContractTests
         => Assert.AreEqual(0, value.GetConstructors(BindingFlags.Public | BindingFlags.Instance).Length);
 
     /// <summary>
+    /// A dialect outside the repository says how its server writes a collation, through the
+    /// contract alone (issue 397): the probe's makes a bare name of it, by the method only a
+    /// class derived from the kernel's dialect can call, and every other name is delimited.
+    /// The control is the kernel's own dialect on the same provider, whose collation is a name
+    /// like any other. What the server says of the two is
+    /// <c>A_name_the_database_defines_is_taken_as_a_dialect_can_say_it</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_dialect_of_ones_own_says_that_a_collation_is_written_bare()
+    {
+        using var context = Contexts.SqlServer<Sales.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        Assert.AreEqual(nameof(ProbeSqlServerDialect), dialect.GetType().Name);
+
+        Assert.IsTrue(dialect.Collation("Latin1_General_100_CI_AS").IsBare);
+        Assert.AreEqual("Latin1_General_100_CI_AS", dialect.Delimit(dialect.Collation("Latin1_General_100_CI_AS")));
+        Assert.AreEqual("[primary]", dialect.Delimit(dialect.Name("primary")));
+        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation("[Latin1_General_100_CI_AS]"));
+
+        using var kernel = Contexts.SqlServer<Sales.Bare>(dialect: false);
+        var kernels = kernel.GetService<ISchemaDialect>();
+        Assert.AreEqual("[Latin1_General_100_CI_AS]", kernels.Delimit(kernels.Collation("Latin1_General_100_CI_AS")));
+    }
+
+    /// <summary>
     /// The operator grammar of every dialect is the base's, which is PostgreSQL's: neither probe
     /// overrides it, and on both providers PostgreSQL's operators get through and the operators
     /// that are words do not. An override could refuse more. It could accept nothing the base

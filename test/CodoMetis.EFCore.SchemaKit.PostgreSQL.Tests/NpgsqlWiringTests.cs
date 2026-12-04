@@ -225,12 +225,20 @@ public sealed class NpgsqlWiringTests
             .DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("C").Ops(BTreeOpClass.TextPatternOps)], name: "ix_collated")]);
     }
 
+    private sealed class ScalarUnderGist : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants")
+            .DeclarePostgres(pg => [pg.Gist([pg.Key(x => x.GranteeId)], fillFactor: 90, name: "gx_grantee")]);
+    }
+
     /// <summary>A dialect whose collation is written otherwise than its other names, as SQL Server's is, and that says what it was asked for.</summary>
     private sealed class BareCollations(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
     {
         public List<string> Collations { get; } = [];
 
         public List<string> Names { get; } = [];
+
+        public List<string> Extensions { get; } = [];
 
         public override SqlName Collation(string name)
         {
@@ -243,6 +251,34 @@ public sealed class NpgsqlWiringTests
             Names.Add(name);
             return base.Name(name);
         }
+
+        // The kernel's dialect refuses an extension; this one says which it was asked for.
+        public override void EnsureExtension(SqlName extension, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyModel model, SchemaSql sql)
+            => Extensions.Add(extension.Name);
+    }
+
+    /// <summary>What a migration from the bare model to this one is with that dialect in PostgreSQL's place, and what the dialect was asked for.</summary>
+    private static (List<string> Statements, BareCollations Dialect) WithBareCollations<TModel>()
+        where TModel : ITestModel
+    {
+        BareCollations? dialect = null;
+        var provider = new ServiceCollection().AddEntityFrameworkNpgsql().AddEntityFrameworkSchemaKitNpgsql()
+            .AddScoped<ISchemaDialect>(services => dialect = new BareCollations(new SchemaDialectDependencies(
+                services.GetRequiredService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+                services.GetRequiredService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>())))
+            .BuildServiceProvider();
+        Db<T> Context<T>() where T : ITestModel => new(new DbContextOptionsBuilder<Db<T>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseInternalServiceProvider(provider)
+            .UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())
+            .Options);
+
+        using var from = Context<Models.Bare>();
+        using var to = Context<TModel>();
+        var statements = to.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), to.Relational()).Sql();
+
+        Assert.IsNotNull(dialect);
+        return (statements, dialect);
     }
 
     /// <summary>
@@ -254,23 +290,8 @@ public sealed class NpgsqlWiringTests
     [TestMethod]
     public void A_keys_collation_is_asked_of_the_dialect_as_a_collation()
     {
-        BareCollations? dialect = null;
-        var provider = new ServiceCollection().AddEntityFrameworkNpgsql().AddEntityFrameworkSchemaKitNpgsql()
-            .AddScoped<ISchemaDialect>(services => dialect = new BareCollations(new SchemaDialectDependencies(
-                services.GetRequiredService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
-                services.GetRequiredService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>())))
-            .BuildServiceProvider();
-        Db<TModel> Context<TModel>() where TModel : ITestModel => new(new DbContextOptionsBuilder<Db<TModel>>()
-            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
-            .UseInternalServiceProvider(provider)
-            .UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())
-            .Options);
+        var (statements, dialect) = WithBareCollations<CollatedAndClassed>();
 
-        using var from = Context<Models.Bare>();
-        using var to = Context<CollatedAndClassed>();
-        var statements = to.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), to.Relational()).Sql();
-
-        Assert.IsNotNull(dialect);
         CollectionAssert.AreEqual(new[] { "CREATE INDEX ix_collated ON role_grants (\"Note\" COLLATE C text_pattern_ops);" }, statements);
         CollectionAssert.AreEqual(new[] { "C" }, dialect.Collations.Distinct().ToList());
         CollectionAssert.DoesNotContain(dialect.Names, "C");
@@ -280,6 +301,32 @@ public sealed class NpgsqlWiringTests
         CollectionAssert.AreEqual(
             new[] { "CREATE INDEX ix_collated ON role_grants (\"Note\" COLLATE \"C\" text_pattern_ops);" },
             Contexts.Diff<Models.Bare, CollatedAndClassed>().Sql());
+    }
+
+    /// <summary>
+    /// And nothing else is asked for as a collation: an access method, a storage parameter and
+    /// the extension an object needs are names like any other. Asked for as collations they
+    /// would be the same text on PostgreSQL, and a bare name on a dialect that writes a
+    /// collation otherwise. The same recording dialect, over an exclusion constraint and over
+    /// a GiST index on a scalar column, each of which needs <c>btree_gist</c>.
+    /// </summary>
+    [TestMethod]
+    public void Nothing_but_a_collation_is_asked_of_the_dialect_as_one()
+    {
+        var (constraint, asked) = WithBareCollations<Models.Scheduling>();
+        StringAssert.Contains(string.Join("\n", constraint), $"ADD CONSTRAINT {Models.Name} EXCLUDE USING gist");
+        Assert.AreEqual("", string.Join(", ", asked.Collations));
+        CollectionAssert.Contains(asked.Names, "gist");
+        CollectionAssert.Contains(asked.Names, "btree_gist");
+        CollectionAssert.AreEqual(new[] { "btree_gist" }, asked.Extensions, "The premise: the constraint needs the extension.");
+
+        var (index, askedForTheIndex) = WithBareCollations<ScalarUnderGist>();
+        CollectionAssert.AreEqual(new[] { "CREATE INDEX gx_grantee ON role_grants USING gist (\"GranteeId\") WITH (fillfactor = 90);" }, index);
+        Assert.AreEqual("", string.Join(", ", askedForTheIndex.Collations));
+        CollectionAssert.Contains(askedForTheIndex.Names, "gist");
+        CollectionAssert.Contains(askedForTheIndex.Names, "fillfactor");
+        CollectionAssert.Contains(askedForTheIndex.Names, "btree_gist");
+        CollectionAssert.AreEqual(new[] { "btree_gist" }, askedForTheIndex.Extensions, "The premise: the index needs the extension.");
     }
 
     private sealed class LongCollation : ITestModel

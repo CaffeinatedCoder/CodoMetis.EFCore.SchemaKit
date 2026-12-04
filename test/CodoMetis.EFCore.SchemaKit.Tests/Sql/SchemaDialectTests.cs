@@ -220,6 +220,49 @@ public sealed class SchemaDialectTests
         ]).Single().CommandText;
     }
 
+    /// <summary>A dialect that says a rule of its own for a name, and nothing for a collation.</summary>
+    private sealed class ShortNames(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
+    {
+        public override SqlName Name(string name)
+            => name.Length > 5 ? throw new InvalidOperationException($"'{name}' is longer than five.") : base.Name(name);
+    }
+
+    /// <summary>
+    /// The kernel's collation is what the dialect's own <c>Name</c> makes of it, and not what
+    /// the kernel's makes: a dialect that overrides <c>Name</c> alone, with a limit as
+    /// PostgreSQL's and SQL Server's have one, has said it for a collation too. Made past
+    /// <c>Name</c>, a collation longer than the database keeps would be written.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_dialect_that_overrides_Name_alone_has_said_it_for_a_collation_too(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = new ShortNames(new SchemaDialectDependencies(
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>()));
+
+        Assert.AreEqual(dialect.Name("abcde"), dialect.Collation("abcde"));
+        Assert.AreEqual(dialect.Delimit(dialect.Name("abcde")), dialect.Delimit(dialect.Collation("abcde")));
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Name("abcdef")).Message, "is longer than five");
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation("abcdef")).Message, "is longer than five");
+
+        // The control: the kernel's own dialect has no such limit.
+        Assert.AreEqual("abcdef", context.GetService<ISchemaDialect>().Collation("abcdef").Name);
+    }
+
+    /// <summary>A name the database defines has a text: an empty one would be written as an empty pair of delimiters.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_name_the_database_defines_is_not_empty(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = context.GetService<ISchemaDialect>();
+
+        Assert.ThrowsExactly<ArgumentException>(() => dialect.Name(""));
+        Assert.ThrowsExactly<ArgumentNullException>(() => dialect.Name(null!));
+        Assert.ThrowsExactly<ArgumentException>(() => dialect.Collation(""));
+        Assert.ThrowsExactly<ArgumentNullException>(() => dialect.Collation(null!));
+    }
+
     /// <summary>
     /// SQLite takes a collation as the kernel's dialect writes it, in an index's key, and uses
     /// it: under <c>NOCASE</c> a unique index refuses a second row that differs in case alone.
