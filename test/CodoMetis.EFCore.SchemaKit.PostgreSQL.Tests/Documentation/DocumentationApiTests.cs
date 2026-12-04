@@ -39,14 +39,14 @@ public sealed partial class DocumentationApiTests
         // EF Core
         "EnsureCreated", "Migrate", "GenerateCreateScript", "UseInternalServiceProvider", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
         "HasFillFactor", "IncludeProperties",
-        "HasConversion", "IsRequired",
+        "HasConversion", "IsRequired", "HasMaxLength",
         // Npgsql
         "UseNpgsql", "AddEntityFrameworkNpgsql", "HasPostgresExtension",
         "AreNullsDistinct", "WithoutOverlaps", "WithPeriod", "HasPostgresRange", "MapRange",
         // CodoMetis.ValueRanges, in the pages' section on its ranges (#4)
         "UseValueRanges",
         // SQL Server
-        "IsClustered", "IsCreatedOnline", "SortInTempDb", "UseDataCompression",
+        "IsClustered", "IsCreatedOnline", "UseDataCompression", "HasComputedColumnSql",
         "AddEntityFrameworkSqlServer",
         // The BCL
         "ToLower", "Trim",

@@ -1,9 +1,7 @@
 # CodoMetis.EFCore.SchemaKit.SqlServer
 
-SchemaKit for EF Core 11 on SQL Server. This package registers SchemaKit on a context that uses
-SQL Server. You cannot declare an object with it yet: the index, clustered and nonclustered, is
-the next step of this preview
-([#378](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/378)).
+SchemaKit for EF Core 11 on SQL Server. You declare clustered and nonclustered indexes in your
+model, and `dotnet ef migrations add` writes them into the migration as SQL.
 
 ```csharp
 services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString, o => o.UseSchemaKit()));
@@ -16,6 +14,97 @@ check.
 With a service provider of your own, add `AddEntityFrameworkSchemaKitSqlServer()` to its
 collection after `AddEntityFrameworkSqlServer()`. Call `UseInternalServiceProvider` before
 `UseSqlServer` on the options.
+
+## Declare an index
+
+```csharp
+var invoices = modelBuilder.Entity<Invoice>().ToTable("Invoices");
+invoices.HasKey(x => x.Id).IsClustered(false);
+
+invoices.DeclareSqlServer(ss =>
+[
+    ss.Clustered([ss.Key(x => x.IssuedOn).Desc(), ss.Key(x => x.Id)], name: "CX_invoices_issued"),
+    ss.Nonclustered(x => x.Number, unique: true, include: [x => x.Total], name: "UX_invoices_number"),
+]);
+```
+
+The migration contains one statement for each index:
+
+```sql
+CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]);
+CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);
+```
+
+`ss.Clustered(…)` and `ss.Nonclustered(…)` each take one property, or a list of keys made with
+`ss.Key(…)`. A key is ascending unless you call `Desc()` on it.
+
+- **`include:` carries columns in the index without making them keys.** Only a nonclustered
+  index has it. A clustered index holds every column already, so `ss.Clustered(…)` has no such
+  parameter.
+- **`unique: true` keeps two rows from having the same key.** SQL Server treats two nulls as the
+  same value, so a unique index takes one row without a value and rejects the second (Msg 2601).
+- **`name:` is the index's name.** Without it the index is named `IX_{table}_{columns}`, as EF
+  Core names its own.
+- **`fillFactor:` and `compression:` are part of the index.** A fill factor is from 1 to 100. A
+  compression is `Compression.None`, `Compression.Row` or `Compression.Page`.
+- **`online: true` and `sortInTempDb: true` say how SQL Server builds the index.** The statement
+  gets `ONLINE = ON` and `SORT_IN_TEMPDB = ON`. Changing either later writes no migration,
+  because the index in the database stays the same. Both were measured on the Developer
+  edition alone.
+
+What the factory hands out belongs to its entity type. A key or an index made for `Invoice` does
+not compile in another entity's `DeclareSqlServer`. A record you build yourself, such as
+`new SqlServerIndex.Nonclustered([new SqlServerKey("Number")])`, goes in through
+`DeclareSqlServerUnchecked`.
+
+## What a migration does when your model changes
+
+Each of these was applied on SQL Server 2022, and the indexes afterwards were the ones
+`EnsureCreated()` builds for the new model:
+
+- **You rename an index.** The migration renames it in place, through `sp_rename`.
+- **You change anything else about an index.** The migration drops it and creates it again. That
+  covers a key, its order, an included column, `unique:`, the fill factor, the compression, and
+  a change between clustered and nonclustered.
+- **You rename a column, the table or its schema.** SQL Server carries the index along, and the
+  migration contains nothing for it. An index without a name of its own has the column in its
+  name, so it is renamed after the column.
+- **You change a column's type, change whether it can be null, or drop it.** SQL Server rejects
+  those under an index that reads the column (Msg 5074). The migration drops the index first and
+  creates it again afterwards.
+- **You give a column a default.** The index stays as it is.
+
+## Good to know
+
+- **A table has one clustered index, and its primary key is that index unless you say
+  otherwise.** Call `HasKey(…).IsClustered(false)` on a table you declare `ss.Clustered(…)` for.
+  Nothing checks this when you run `migrations add` yet: the migration fails when it runs
+  (Msg 1902)
+  ([#400](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/400)).
+- **A key is one property.** SQL Server has no index on an expression. A lambda that is more
+  than a property throws in `OnModelCreating` (`NotSupportedException`). Give the expression a
+  computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that
+  column's property as the key. A member of a JSON document is no column either, and
+  `migrations add` fails for one.
+- **Give a string key a length.** A string property without one is `nvarchar(max)`, which SQL
+  Server rejects as a key (Msg 1919) and takes as an included column. EF Core gives the column
+  of its own `HasIndex` index a length; for an index you declare here it does not. Call
+  `HasMaxLength(…)` on the property
+  ([#405](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/405)).
+- **There is no `where:` yet.** A condition on a nonclustered index is the next step of this
+  preview
+  ([#379](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/379)).
+- **A project that comes from `EFCore.ComplexIndexes` 5.x stays on 5.x for now.** The package
+  does not read 5.x's indexes on SQL Server yet
+  ([#380](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/380)).
+- **A name EF Core's own index has is taken.** An index you declare under the name of a
+  `HasIndex` index or of the primary key on the same table is rejected when you run
+  `migrations add` (`SK1001`).
+- **A change of whether a column can be null always rebuilds the index.** SQL Server only needs
+  that when the column becomes required
+  ([#402](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/402)).
+- **`VerifySchemaKitAsync()` does not check these indexes.** It reports each as unverifiable.
+  The check reads PostgreSQL's catalog in this release.
 
 ## SQL Server's rules the package follows
 
@@ -47,7 +136,7 @@ Each of these was measured on SQL Server 2022:
 - **A script keeps a statement that runs outside a transaction.** That includes the script
   `dotnet ef migrations script --idempotent` writes.
 
-## Good to know
+## About the package
 
 - **Call `UseSchemaKit()` inside `UseSqlServer`.** `UseAzureSql` and `UseAzureSynapse` have
   builders of their own and no `UseSchemaKit()`. Nothing of this package is measured on either

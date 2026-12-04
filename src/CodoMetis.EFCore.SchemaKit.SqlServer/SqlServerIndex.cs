@@ -62,7 +62,10 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
     /// (<c>ONLINE = ON</c>). It says how the index is created and nothing about the index: two
     /// declarations that differ only here are one object, and a change of it is no migration.
     /// </summary>
-    /// <remarks>Not every edition of SQL Server builds an index online; one that does not refuses the statement.</remarks>
+    /// <remarks>
+    /// SQL Server takes it in a transaction, so the statement is in the migration's own. Measured
+    /// on the Developer edition; what an edition that builds no index online answers was not.
+    /// </remarks>
     public bool Online { get; init; }
 
     /// <summary>

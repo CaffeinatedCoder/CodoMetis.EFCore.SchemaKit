@@ -501,6 +501,15 @@ public sealed class SqlServerIndexLiveTests
         Assert.IsTrue(KeepsTheIndex<IndexModels.Clustered, IndexModels.ClusteredTableRenamed>(IndexModels.ByIssuedName));
     }
 
+    /// <summary>The table and the key's column renamed in one migration: the index follows both, and is the one it was.</summary>
+    [TestMethod]
+    public void Renaming_the_table_and_a_column_the_index_reads()
+    {
+        AssertMigratesTo<IndexModels.IndexedOnAHeap, IndexModels.TableAndKeyColumnRenamed>(
+            Leaves(ByNumber.Replace("dbo.Invoices", "dbo.Bills").Replace("(Number)", "(No)")));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.IndexedOnAHeap, IndexModels.TableAndKeyColumnRenamed>(IndexModels.ByNumberName));
+    }
+
     [TestMethod]
     public void Moving_the_table_to_another_schema_and_back()
     {
@@ -652,6 +661,46 @@ public sealed class SqlServerIndexLiveTests
 
         CollectionAssert.AreEqual(Created<IndexModels.Renumbered>(), migrated.Indexes());
         CollectionAssert.AreEqual(Last, migrated.Indexes());
+    }
+
+    /// <summary>
+    /// Why a compression that is not said is no <c>Compression.None</c> in a descriptor: a
+    /// clustered index made of a compressed heap takes the heap's compression when none is said,
+    /// and a nonclustered index of the same table takes none. What "none said" means is the
+    /// table's to say, which no declaration knows.
+    /// </summary>
+    [TestMethod]
+    public void A_clustered_index_takes_the_compression_of_the_heap_it_is_made_of_when_none_is_said()
+    {
+        using var database = new LiveDatabase();
+        database.Execute("CREATE TABLE [Heap] ([Id] int NOT NULL, [A] int NOT NULL) WITH (DATA_COMPRESSION = PAGE);");
+
+        database.Execute("CREATE CLUSTERED INDEX [CX_heap] ON [Heap] ([A]);");
+        database.Execute("CREATE NONCLUSTERED INDEX [IX_heap] ON [Heap] ([Id]);");
+
+        CollectionAssert.AreEqual(
+            new[] { "dbo.Heap | CX_heap | CLUSTERED (A) COMPRESSION PAGE", "dbo.Heap | IX_heap | NONCLUSTERED (Id)" },
+            database.Indexes());
+    }
+
+    // ── What the server refuses, and nothing here does ──
+
+    /// <summary>
+    /// A record (issue 405). A string that states no length is <c>nvarchar(max)</c>, which SQL
+    /// Server takes as a column an index carries and not as a key (Msg 1919). EF Core gives the
+    /// column of its own index a length; under a declared index nothing does, and nothing here
+    /// refuses it, so the migration fails where it is applied.
+    /// </summary>
+    [TestMethod]
+    public void A_key_without_a_length_is_the_servers_to_refuse()
+    {
+        using var database = new LiveDatabase();
+        using (var context = Contexts.Of<IndexModels.ByAStringWithoutALength>(database.ConnectionString))
+            Assert.AreEqual(1919, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
+
+        using var carried = new LiveDatabase();
+        carried.Create<IndexModels.CarryingAStringWithoutALength>();
+        CollectionAssert.AreEqual(new[] { "dbo.Customers | IX_customers_named | NONCLUSTERED (Id) INCLUDE (Name)" }, carried.Declared());
     }
 
     // ── What the server refuses, and nothing here does (issue 400) ──

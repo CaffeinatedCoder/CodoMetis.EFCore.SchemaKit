@@ -57,6 +57,21 @@ public sealed class SqlServerIndexMigrationTests
         Assert.IsFalse(script.Contains("DROP_EXISTING", StringComparison.Ordinal), script);
     }
 
+    /// <summary>The package's README shows a declaration and its two statements: this is that declaration, and these are the statements.</summary>
+    [TestMethod]
+    public void The_readmes_sample_is_these_two_statements()
+    {
+        using var context = Contexts.Of<IndexModels.AsInTheReadme>();
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]);",
+                "CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);",
+            },
+            context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql());
+    }
+
     /// <summary>One statement each, and nothing in EF Core's own index metadata: no <c>CreateIndexOperation</c>.</summary>
     [TestMethod]
     public void A_new_index_is_one_statement()
@@ -272,6 +287,22 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
+    /// The table and the key's column renamed in one migration. A change names its table as the
+    /// target has it and the index's descriptor names it as the source has it, so the impact
+    /// table finds the column by its name alone: looked up by table and name it is in no list,
+    /// no row answers, and the index is rebuilt around a rename it would have followed.
+    /// </summary>
+    [TestMethod]
+    public void A_renamed_column_is_followed_when_its_table_is_renamed_with_it()
+    {
+        var operations = Diff<IndexModels.IndexedOnAHeap, IndexModels.TableAndKeyColumnRenamed>();
+
+        CollectionAssert.Contains(operations, "RenameColumnOperation");
+        CollectionAssert.Contains(operations, "RenameTableOperation");
+        Assert.IsFalse(operations.Any(operation => operation.Contains("INDEX", StringComparison.Ordinal)), string.Join("\n", operations));
+    }
+
+    /// <summary>
     /// A default name has the column in it, so the renamed column renames the index: in place,
     /// after EF Core's rename, with the table and the index as they are by then.
     /// </summary>
@@ -478,6 +509,50 @@ public sealed class SqlServerIndexMigrationTests
         var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<IndexModels.Bare, IndexModels.ByAPropertyThatIsNotThere>());
 
         StringAssert.Contains(refusal.Message, "'Paid'");
+    }
+
+    /// <summary>
+    /// A record. EF Core gives a string under an index of its own the type <c>nvarchar(450)</c>,
+    /// since SQL Server takes no <c>nvarchar(max)</c> for a key. A declared index is none of EF
+    /// Core's, so the column keeps the type it has without one, the diff scaffolds, and the
+    /// server refuses the index (<c>A_key_without_a_length_is_the_servers_to_refuse</c>).
+    /// Whether the package refuses it first is issue 405's to decide.
+    /// </summary>
+    [TestMethod]
+    public void A_string_key_gets_no_length_from_a_declared_index()
+    {
+        static string TypeOfTheName<TModel>() where TModel : ITestModel
+        {
+            using var context = Contexts.Of<TModel>();
+            return context.Relational().Tables.Single().Columns.Single(column => column.Name == "Name").StoreType;
+        }
+
+        Assert.AreEqual("nvarchar(450)", TypeOfTheName<IndexModels.ByAStringWithoutALengthNatively>());
+        Assert.AreEqual("nvarchar(max)", TypeOfTheName<IndexModels.ByAStringWithoutALength>());
+
+        using var declared = Contexts.Of<IndexModels.ByAStringWithoutALength>();
+        StringAssert.Contains(declared.Database.GenerateCreateScript(), "CREATE NONCLUSTERED INDEX [IX_Customers_Name] ON [Customers] ([Name]);");
+    }
+
+    /// <summary>
+    /// The verifier is in <c>11.0.0</c> for the PostgreSQL kinds (decided with #29): this
+    /// package's contributor has no catalog probe, so each index is unverifiable and the report
+    /// is not clean. With no probe to ask no connection is opened: the server of this context's
+    /// connection string is not there.
+    /// </summary>
+    [TestMethod]
+    public async Task The_verifier_reports_an_index_as_unverifiable_and_opens_no_connection()
+    {
+        using var context = Contexts.Of<IndexModels.Both>();
+
+        var report = await context.Database.VerifySchemaKitAsync();
+
+        Assert.IsFalse(report.IsClean);
+        CollectionAssert.AreEquivalent(
+            new[] { "SqlServer.Index clustered CX_invoices_issued on Invoices", "SqlServer.Index nonclustered UX_invoices_customer_number on Invoices" },
+            report.Objects.Select(verified => $"{verified.Owner} {verified.Kind} {verified.Name} on {verified.Table}").ToList());
+        Assert.IsTrue(report.Objects.All(verified => verified.Finding is CatalogFinding.Unverifiable));
+        Assert.AreEqual(System.Data.ConnectionState.Closed, context.Database.GetDbConnection().State);
     }
 
     /// <summary>

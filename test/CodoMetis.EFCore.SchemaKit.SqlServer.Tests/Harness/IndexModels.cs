@@ -108,6 +108,31 @@ public static class IndexModels
         return invoices;
     }
 
+    /// <summary>
+    /// The sample of the package's README, to the character: the page's statements are this
+    /// model's (<c>The_readmes_sample_is_these_two_statements</c>).
+    /// </summary>
+    public sealed class AsInTheReadme : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = modelBuilder.Entity<Invoice>().ToTable("Invoices");
+            invoices.HasKey(x => x.Id).IsClustered(false);
+            invoices.Property(x => x.Number).HasMaxLength(20);
+            invoices.ComplexProperty(x => x.Billing, billing =>
+            {
+                billing.Property(x => x.City).HasMaxLength(80);
+                billing.Property(x => x.Zip).HasMaxLength(10);
+            });
+
+            invoices.DeclareSqlServer(ss =>
+            [
+                ss.Clustered([ss.Key(x => x.IssuedOn).Desc(), ss.Key(x => x.Id)], name: "CX_invoices_issued"),
+                ss.Nonclustered(x => x.Number, unique: true, include: [x => x.Total], name: "UX_invoices_number"),
+            ]);
+        }
+    }
+
     // ── The table and what is declared on it ──
 
     public sealed class Bare : ITestModel
@@ -328,6 +353,21 @@ public static class IndexModels
     public sealed class TableRenamed : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder, table: "Bills").DeclareSqlServer(_ => [ByNumber]);
+    }
+
+    /// <summary>
+    /// <see cref="IndexedOnAHeap" /> with its table and the key's column both renamed, in one
+    /// migration: the change of the column names the table as it is afterwards, and the index
+    /// names it as it was.
+    /// </summary>
+    public sealed class TableAndKeyColumnRenamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder, heap: true, table: "Bills");
+            invoices.Property(x => x.Number).HasColumnName("No");
+            invoices.DeclareSqlServer(_ => [ByNumber]);
+        }
     }
 
     public sealed class TableMoved : ITestModel
@@ -623,6 +663,29 @@ public static class IndexModels
     {
         public static void Build(ModelBuilder modelBuilder)
             => Invoices(modelBuilder).DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Paid")])]);
+    }
+
+    /// <summary>
+    /// A key on a string that states no length. EF Core gives the column of an index of its own
+    /// a length; a declared index is none of EF Core's, and the column stays <c>nvarchar(max)</c>.
+    /// </summary>
+    public sealed class ByAStringWithoutALength : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Customer>().ToTable("Customers").DeclareSqlServer(ss => [ss.Nonclustered(x => x.Name)]);
+    }
+
+    /// <summary>The same string under an index of EF Core's own.</summary>
+    public sealed class ByAStringWithoutALengthNatively : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Customer>().ToTable("Customers").HasIndex(x => x.Name);
+    }
+
+    /// <summary>The same string as a column the index carries, which the server takes.</summary>
+    public sealed class CarryingAStringWithoutALength : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Customer>().ToTable("Customers").DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, include: [x => x.Name], name: "IX_customers_named")]);
     }
 
     // ── What the server refuses, and nothing here does (issue 400) ──
