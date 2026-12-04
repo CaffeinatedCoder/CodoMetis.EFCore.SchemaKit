@@ -23,6 +23,17 @@ internal static class SqlServerStrings
 
     public const string IncludeNeedsAPath = "An included column is the path of a property, and none of them may be empty.";
 
+    public static string KeyTwice(string path)
+        => $"'{path}' is a key of the index twice. SQL Server takes a column once in an index (Msg 1909).";
+
+    public static string IncludedTwice(string path)
+        => $"'{path}' is carried by the index twice. SQL Server takes a column once in an index (Msg 1909).";
+
+    public static string KeyAlsoIncluded(string path)
+        => $"'{path}' is a key of the index and is also a column it carries. SQL Server takes a column once in an index (Msg 1909), " +
+           "and an index holds its keys already: take the property out of the included columns. " +
+           "In a `with` that changes both lists each is checked as it is set, so set first the list that gives the property up.";
+
     public static string OutOfRange(string name, int low, int high)
         => $"{name} is from {low} to {high} on SQL Server.";
 

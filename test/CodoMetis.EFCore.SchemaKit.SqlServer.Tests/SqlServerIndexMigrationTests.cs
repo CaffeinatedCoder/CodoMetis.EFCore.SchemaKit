@@ -19,7 +19,7 @@ public sealed class SqlServerIndexMigrationTests
 
     private const string DropByNumber = "DROP INDEX [IX_invoices_number] ON [Invoices];";
 
-    private const string CreateByIssued = "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]);";
+    private const string CreateByIssued = "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]) WITH (DATA_COMPRESSION = NONE);";
 
     private const string DropByIssued = "DROP INDEX [CX_invoices_issued] ON [Invoices];";
 
@@ -66,7 +66,7 @@ public sealed class SqlServerIndexMigrationTests
         CollectionAssert.AreEquivalent(
             new[]
             {
-                "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]);",
+                "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]) WITH (DATA_COMPRESSION = NONE);",
                 "CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);",
             },
             context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql());
@@ -121,7 +121,7 @@ public sealed class SqlServerIndexMigrationTests
             new[]
             {
                 "CREATE NONCLUSTERED INDEX [IX_Invoices_CustomerId_Number] ON [Invoices] ([CustomerId], [Number]);",
-                "CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]);",
+                "CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);",
             },
             Diff<IndexModels.BareHeap, IndexModels.Unnamed>());
 
@@ -242,7 +242,7 @@ public sealed class SqlServerIndexMigrationTests
 
         // Which of the two an index is: under one name, another index.
         CollectionAssert.AreEqual(
-            new[] { DropByNumber, "CREATE CLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]);" },
+            new[] { DropByNumber, "CREATE CLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) WITH (DATA_COMPRESSION = NONE);" },
             Diff<IndexModels.IndexedOnAHeap, IndexModels.IndexedAsTheClusteredOne>());
 
         static void Rebuilt<TTo>(string create) where TTo : ITestModel
@@ -338,7 +338,7 @@ public sealed class SqlServerIndexMigrationTests
             new[] { DropByNumber, "DropColumnOperation", "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([CustomerId]) INCLUDE ([Total]);" },
             Diff<IndexModels.Indexed, IndexModels.WithoutTheNumber>());
         CollectionAssert.AreEqual(
-            new[] { DropByIssued, "DropColumnOperation", "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([CustomerId], [Id]);" },
+            new[] { DropByIssued, "DropColumnOperation", "CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([CustomerId], [Id]) WITH (DATA_COMPRESSION = NONE);" },
             Diff<IndexModels.Clustered, IndexModels.ClusteredWithoutTheDate>());
 
         // The provider writes a column that becomes computed as a dropped column and an added one.
@@ -366,7 +366,7 @@ public sealed class SqlServerIndexMigrationTests
         CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>());
 
         const string DropByNote = "DROP INDEX [CX_invoices_note] ON [Invoices];";
-        const string CreateByNote = "CREATE CLUSTERED INDEX [CX_invoices_note] ON [Invoices] ([Note]);";
+        const string CreateByNote = "CREATE CLUSTERED INDEX [CX_invoices_note] ON [Invoices] ([Note]) WITH (DATA_COMPRESSION = NONE);";
         CollectionAssert.AreEqual(new[] { DropByNote, "AlterColumnOperation", CreateByNote }, Diff<IndexModels.ByNote, IndexModels.ByNoteRequired>());
         CollectionAssert.AreEqual(new[] { DropByNote, "AlterColumnOperation", CreateByNote }, Diff<IndexModels.ByNoteRequired, IndexModels.ByNote>());
     }
@@ -558,33 +558,97 @@ public sealed class SqlServerIndexMigrationTests
     // ── Records from the review of pull request 407: what is scaffolded, and what the server makes of it ──
 
     /// <summary>
-    /// A record. A compression is written where the declaration states one, and nowhere else: a
-    /// clustered index that stops stating one is dropped and created without the word, and one
-    /// that goes leaves its table to a drop alone. The server keeps the compression in both
-    /// (<c>A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves</c>),
-    /// so the migration applies and the table is not what <c>EnsureCreated()</c> builds. With
-    /// "none" said, the last line, the statement says it and the server follows.
+    /// A clustered index always says its compression, <c>NONE</c> where the declaration states
+    /// none: it is the table's rows, and SQL Server keeps their compression where a statement
+    /// names none, so the rebuild of an index that stops stating one would leave it compressed
+    /// (<c>A_clustered_index_that_stops_saying_its_compression_loses_it_and_the_heap_it_leaves_keeps_it</c>).
+    /// A nonclustered index says what is not <c>NONE</c>: the server takes none for it whatever
+    /// its table has (<c>A_nonclustered_index_is_uncompressed_unless_its_statement_says_otherwise</c>).
     /// </summary>
+    /// <remarks>
+    /// The fourth diff is the record of what stays: a clustered index that is no longer declared
+    /// is a drop alone, and the heap it leaves keeps its compression. No rebuild of the table is
+    /// written for it.
+    /// </remarks>
     [TestMethod]
-    public void A_clustered_index_that_stops_saying_its_compression_is_rebuilt_without_the_word()
+    public void A_clustered_index_always_says_its_compression_and_a_nonclustered_one_what_is_not_none()
     {
         const string Drop = "DROP INDEX [CX] ON [Invoices];";
+        const string Uncompressed = "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);";
 
         CollectionAssert.AreEqual(
             new[] { "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = PAGE);" },
             Diff<IndexModels.BareHeap, IndexModels.ClusteredWithPages>());
+        CollectionAssert.AreEqual(new[] { Uncompressed }, Diff<IndexModels.BareHeap, IndexModels.ClusteredWithNoCompressionSaid>());
+        CollectionAssert.AreEqual(new[] { Uncompressed }, Diff<IndexModels.BareHeap, IndexModels.ClusteredWithNoneSaid>());
 
-        CollectionAssert.AreEqual(
-            new[] { Drop, "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]);" },
-            Diff<IndexModels.ClusteredWithPages, IndexModels.ClusteredWithNoCompressionSaid>());
+        CollectionAssert.AreEqual(new[] { Drop, Uncompressed }, Diff<IndexModels.ClusteredWithPages, IndexModels.ClusteredWithNoCompressionSaid>());
+        CollectionAssert.AreEqual(new[] { Drop, Uncompressed }, Diff<IndexModels.ClusteredWithPages, IndexModels.ClusteredWithNoneSaid>());
         CollectionAssert.AreEqual(
             new[] { Drop, "CREATE NONCLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]);" },
             Diff<IndexModels.ClusteredWithPages, IndexModels.NonclusteredInItsPlace>());
         CollectionAssert.AreEqual(new[] { Drop }, Diff<IndexModels.ClusteredWithPages, IndexModels.BareHeap>());
 
+        const string ByNumber = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total])";
+        CollectionAssert.AreEqual(new[] { ByNumber + ";" }, Diff<IndexModels.Bare, IndexModels.Indexed>());
+        CollectionAssert.AreEqual(new[] { ByNumber + ";" }, Diff<IndexModels.Bare, IndexModels.IndexedUncompressed>());
+        CollectionAssert.AreEqual(new[] { ByNumber + " WITH (DATA_COMPRESSION = ROW);" }, Diff<IndexModels.Bare, IndexModels.IndexedCompressed>());
         CollectionAssert.AreEqual(
-            new[] { Drop, "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);" },
-            Diff<IndexModels.ClusteredWithPages, IndexModels.ClusteredWithNoneSaid>());
+            new[] { DropByNumber, ByNumber + ";" },
+            Diff<IndexModels.IndexedCompressed, IndexModels.Indexed>());
+    }
+
+    /// <summary>
+    /// No compression said and <c>Compression.None</c> are one index: the catalog has a
+    /// compression for every index, and <c>NONE</c> is what each of the two leaves
+    /// (<c>No_compression_said_and_none_said_leave_one_index</c>). A model that changes between
+    /// them changes nothing, both ways, for both kinds, from the model and from its snapshot.
+    /// With a name the two declarations have one key; without one they have two, and are one
+    /// object still, since what is compared is what the database holds. The stored form says
+    /// which of the two was written, and is not moved: the last lines.
+    /// </summary>
+    [TestMethod]
+    public void No_compression_said_and_none_said_are_no_migration()
+    {
+        Same<IndexModels.Indexed, IndexModels.IndexedUncompressed>();
+        Same<IndexModels.NonclusteredWithoutANameOrACompression, IndexModels.NonclusteredWithoutANameAndNoneSaid>();
+        Same<IndexModels.ClusteredWithNoCompressionSaid, IndexModels.ClusteredWithNoneSaid>();
+        Same<IndexModels.ClusteredWithoutANameOrACompression, IndexModels.ClusteredWithoutANameAndNoneSaid>();
+
+        // The control: another compression is another index.
+        Assert.AreEqual(2, Diff<IndexModels.Indexed, IndexModels.IndexedCompressed>().Count);
+        Assert.AreEqual(2, Diff<IndexModels.IndexedUncompressed, IndexModels.IndexedCompressed>().Count);
+        Assert.AreEqual(2, Diff<IndexModels.ClusteredWithNoneSaid, IndexModels.ClusteredWithPages>().Count);
+
+        Assert.AreNotEqual(StoredKey<IndexModels.NonclusteredWithoutANameOrACompression>(), StoredKey<IndexModels.NonclusteredWithoutANameAndNoneSaid>());
+        Assert.AreNotEqual(StoredKey<IndexModels.ClusteredWithoutANameOrACompression>(), StoredKey<IndexModels.ClusteredWithoutANameAndNoneSaid>());
+        Assert.IsFalse(StoredValue<IndexModels.ClusteredWithNoCompressionSaid>().Contains("compression", StringComparison.Ordinal));
+        StringAssert.Contains(StoredValue<IndexModels.ClusteredWithNoneSaid>(), "\"compression\":\"none\"");
+
+        static void Same<TUnsaid, TNone>()
+            where TUnsaid : ITestModel
+            where TNone : ITestModel
+        {
+            var models = $"{typeof(TUnsaid).Name}, {typeof(TNone).Name}";
+            Assert.AreEqual(0, Contexts.Diff<TUnsaid, TNone>().Count, models);
+            Assert.AreEqual(0, Contexts.Diff<TNone, TUnsaid>().Count, models);
+            Assert.AreEqual(0, Contexts.DiffFromSnapshot<TUnsaid, TNone>().Count, models);
+            Assert.AreEqual(0, Contexts.DiffFromSnapshot<TNone, TUnsaid>().Count, models);
+            Assert.AreEqual(0, Contexts.DiffToSnapshot<TUnsaid, TNone>().Count, models);
+            Assert.AreEqual(0, Contexts.DiffToSnapshot<TNone, TUnsaid>().Count, models);
+        }
+
+        static (string Key, string Value) Stored<TModel>() where TModel : ITestModel
+        {
+            using var context = Contexts.Of<TModel>();
+            var annotation = context.DesignTimeModel().FindEntityType(typeof(Invoice))!.GetAnnotations()
+                .Single(annotation => annotation.Name.StartsWith("CodoMetis:SqlServer.Index:", StringComparison.Ordinal));
+            return (annotation.Name, (string)annotation.Value!);
+        }
+
+        static string StoredKey<TModel>() where TModel : ITestModel => Stored<TModel>().Key;
+
+        static string StoredValue<TModel>() where TModel : ITestModel => Stored<TModel>().Value;
     }
 
     /// <summary>
@@ -615,25 +679,6 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// A record. A column named twice in an index is taken where it is written and scaffolded:
-    /// as two keys, as a key and a column the index carries, and carried twice. The server
-    /// refuses each statement (<c>A_column_named_twice_in_an_index_is_the_servers_to_refuse</c>).
-    /// </summary>
-    [TestMethod]
-    public void A_column_named_twice_in_an_index_is_scaffolded()
-    {
-        CollectionAssert.AreEqual(
-            new[] { "CREATE NONCLUSTERED INDEX [IX_twice] ON [Invoices] ([Number], [Number] DESC);" },
-            Diff<IndexModels.Bare, IndexModels.KeyTwice>());
-        CollectionAssert.AreEqual(
-            new[] { "CREATE NONCLUSTERED INDEX [IX_key_included] ON [Invoices] ([Number]) INCLUDE ([Number]);" },
-            Diff<IndexModels.Bare, IndexModels.KeyAlsoIncluded>());
-        CollectionAssert.AreEqual(
-            new[] { "CREATE NONCLUSTERED INDEX [IX_included_twice] ON [Invoices] ([Number]) INCLUDE ([Total], [Total]);" },
-            Diff<IndexModels.Bare, IndexModels.IncludedTwice>());
-    }
-
-    /// <summary>
     /// A record, and what nothing here refuses (issue 400; accepted for this slice on issue 378,
     /// 2026-12-04). SQL Server keeps one clustered index for a table, and the primary key is it
     /// unless the model says otherwise. The contract hands a contributor one declaration and no
@@ -647,7 +692,7 @@ public sealed class SqlServerIndexMigrationTests
     {
         CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>());
         CollectionAssert.AreEqual(
-            new[] { CreateByIssued, "CREATE CLUSTERED INDEX [CX_invoices_number] ON [Invoices] ([Number]);" },
+            new[] { CreateByIssued, "CREATE CLUSTERED INDEX [CX_invoices_number] ON [Invoices] ([Number]) WITH (DATA_COMPRESSION = NONE);" },
             Diff<IndexModels.BareHeap, IndexModels.TwoClustered>());
         CollectionAssert.AreEqual(
             new[] { "CreateIndexOperation", CreateByIssued },

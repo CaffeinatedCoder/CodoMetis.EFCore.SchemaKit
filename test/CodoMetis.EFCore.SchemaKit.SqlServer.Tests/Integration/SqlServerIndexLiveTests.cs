@@ -411,15 +411,32 @@ public sealed class SqlServerIndexLiveTests
     }
 
     /// <summary>
-    /// A compression that is said and none said are two declarations, also where the server
-    /// takes for the second what the first says: the catalog holds one index for both, and the
-    /// migration between them is a rebuild that was not needed, and no more.
+    /// No compression said and <c>Compression.None</c> leave one index, for both kinds: the
+    /// catalog holds <c>NONE</c> for each, and a migration between the two models changes
+    /// nothing, so the index that was there is there afterwards, by its storage.
     /// </summary>
     [TestMethod]
-    public void Saying_the_compression_the_server_takes_anyway_is_a_rebuild_that_was_not_needed()
+    public void No_compression_said_and_none_said_leave_one_index()
     {
-        AssertMigratesTo<IndexModels.Indexed, IndexModels.IndexedUncompressed>(Leaves(ByNumber));
-        Assert.IsFalse(KeepsTheIndex<IndexModels.Indexed, IndexModels.IndexedUncompressed>(IndexModels.ByNumberName));
+        CollectionAssert.AreEqual(Compressions<IndexModels.Indexed>(), Compressions<IndexModels.IndexedUncompressed>());
+        CollectionAssert.AreEqual(Compressions<IndexModels.ClusteredWithNoCompressionSaid>(), Compressions<IndexModels.ClusteredWithNoneSaid>());
+        CollectionAssert.AreEqual(
+            new[] { "dbo.Invoices | CX | CLUSTERED | NONE", "dbo.Invoices | PK_Invoices | NONCLUSTERED | NONE" },
+            Compressions<IndexModels.ClusteredWithNoCompressionSaid>());
+
+        Assert.IsTrue(KeepsTheIndex<IndexModels.Indexed, IndexModels.IndexedUncompressed>(IndexModels.ByNumberName));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.IndexedUncompressed, IndexModels.Indexed>(IndexModels.ByNumberName));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.ClusteredWithNoCompressionSaid, IndexModels.ClusteredWithNoneSaid>("CX"));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.ClusteredWithNoneSaid, IndexModels.ClusteredWithNoCompressionSaid>("CX"));
+    }
+
+    /// <summary>The compression of every index and heap <c>EnsureCreated()</c> builds for a model.</summary>
+    private static List<string> Compressions<TModel>() where TModel : ITestModel
+    {
+        using var created = new LiveDatabase();
+        using var context = Contexts.Of<TModel>(created.ConnectionString);
+        context.Database.EnsureCreated();
+        return created.Compressions();
     }
 
     /// <summary>
@@ -664,10 +681,10 @@ public sealed class SqlServerIndexLiveTests
     }
 
     /// <summary>
-    /// Why a compression that is not said is no <c>Compression.None</c> in a descriptor: a
-    /// clustered index made of a compressed heap takes the heap's compression when none is said,
-    /// and a nonclustered index of the same table takes none. What "none said" means is the
-    /// table's to say, which no declaration knows.
+    /// A record of the server's rule, in statements written by hand. Why a clustered index
+    /// always says its compression and a nonclustered one need not: a clustered index made of
+    /// a compressed heap takes the heap's compression when its statement names none, and a
+    /// nonclustered index of the same table takes none.
     /// </summary>
     [TestMethod]
     public void A_clustered_index_takes_the_compression_of_the_heap_it_is_made_of_when_none_is_said()
@@ -683,28 +700,25 @@ public sealed class SqlServerIndexLiveTests
             database.Indexes());
     }
 
-    // ── Records from the review of pull request 407 ──
+    // ── A clustered index's compression (the review of pull request 407) ──
 
     /// <summary>
-    /// A record, and a migration that applies and leaves another table than the model declares.
     /// A clustered index is the table's rows, and SQL Server keeps their compression where a
-    /// statement does not say another: a clustered index created without the word on a heap
-    /// that is compressed is compressed, and the heap a dropped clustered index leaves keeps
-    /// that index's compression. The package writes the word only where the declaration states
-    /// one. So for a clustered index that was declared with <c>Compression.Page</c>:
-    /// declared again without a compression it is rebuilt and is still <c>PAGE</c>; replaced
-    /// by a nonclustered index, or no longer declared, it leaves a <c>PAGE</c> heap. For the
-    /// same three models <c>EnsureCreated()</c> builds <c>NONE</c>.
+    /// statement names none. So the statement for a clustered index always names it: declared
+    /// with <c>Compression.Page</c> and then with none, or with <c>Compression.None</c>, the
+    /// index is rebuilt and is what <c>EnsureCreated()</c> builds, <c>NONE</c>. Without the
+    /// word in the statement the rebuilt index stayed <c>PAGE</c>, and the migration applied.
     /// </summary>
     /// <remarks>
+    /// The second half is a record, and the migration that applies and leaves another table
+    /// than the model declares: the heap a compressed clustered index leaves behind keeps the
+    /// compression, when a nonclustered index takes its place and when nothing does, where
+    /// <c>EnsureCreated()</c> builds an uncompressed heap. The package creates nothing on the
+    /// heap, so no statement of its own reaches it, and it writes no rebuild of a table.
     /// Nothing sees it but this test: <see cref="LiveDatabase.Indexes" /> has no row for a heap.
-    /// The control is the last block: with <c>Compression.None</c> said, the statement says
-    /// <c>DATA_COMPRESSION = NONE</c> and the migrated index is the one a new database gets.
-    /// What follows from it is not decided: written for every clustered index that states
-    /// none, the word would also take the compression off a table somebody compressed by hand.
     /// </remarks>
     [TestMethod]
-    public void A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves()
+    public void A_clustered_index_that_stops_saying_its_compression_loses_it_and_the_heap_it_leaves_keeps_it()
     {
         const string Key = "dbo.Invoices | PK_Invoices | NONCLUSTERED | NONE";
 
@@ -715,16 +729,18 @@ public sealed class SqlServerIndexLiveTests
             CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | PAGE", Key }, migrated.Compressions());
             migrated.Migrate<IndexModels.ClusteredWithPages, TTo>();
 
-            using var created = new LiveDatabase();
-            using var context = Contexts.Of<TTo>(created.ConnectionString);
-            context.Database.EnsureCreated();
-            return (migrated.Compressions(), created.Compressions());
+            return (migrated.Compressions(), Compressions<TTo>());
         }
 
         var (migrated, created) = To<IndexModels.ClusteredWithNoCompressionSaid>();
-        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | PAGE", Key }, migrated);
-        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, created);
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, migrated);
+        CollectionAssert.AreEqual(migrated, created);
 
+        (migrated, created) = To<IndexModels.ClusteredWithNoneSaid>();
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, migrated);
+        CollectionAssert.AreEqual(migrated, created);
+
+        // The record: the heap.
         (migrated, created) = To<IndexModels.NonclusteredInItsPlace>();
         CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | PAGE", "dbo.Invoices | CX | NONCLUSTERED | NONE", Key }, migrated);
         CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | NONE", "dbo.Invoices | CX | NONCLUSTERED | NONE", Key }, created);
@@ -733,11 +749,80 @@ public sealed class SqlServerIndexLiveTests
         CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | PAGE", Key }, migrated);
         CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | NONE", Key }, created);
 
-        // The control: "none" said.
-        (migrated, created) = To<IndexModels.ClusteredWithNoneSaid>();
-        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, migrated);
-        CollectionAssert.AreEqual(migrated, created);
+        // The way out the package's page names: a statement of the consumer's own.
+        using var byHand = new LiveDatabase();
+        byHand.Create<IndexModels.ClusteredWithPages>();
+        byHand.Migrate<IndexModels.ClusteredWithPages, IndexModels.BareHeap>();
+        byHand.Execute("ALTER TABLE [Invoices] REBUILD WITH (DATA_COMPRESSION = NONE);");
+        CollectionAssert.AreEqual(created, byHand.Compressions());
     }
+
+    /// <summary>
+    /// What the rule costs, and it is accepted (the maintainer's decision on pull request 407,
+    /// 2026-12-04): a clustered index declared without a compression, on a heap somebody
+    /// compressed by hand, takes the compression off. The model says the rows are not
+    /// compressed, and the statement says what the model says.
+    /// </summary>
+    [TestMethod]
+    public void A_clustered_index_that_says_no_compression_takes_off_what_a_heap_was_given_by_hand()
+    {
+        const string Key = "dbo.Invoices | PK_Invoices | NONCLUSTERED | NONE";
+
+        using var database = new LiveDatabase();
+        database.Create<IndexModels.BareHeap>();
+        database.Execute("ALTER TABLE [Invoices] REBUILD WITH (DATA_COMPRESSION = PAGE);");
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | PAGE", Key }, database.Compressions());
+
+        database.Migrate<IndexModels.BareHeap, IndexModels.ClusteredWithNoCompressionSaid>();
+
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, database.Compressions());
+        CollectionAssert.AreEqual(Compressions<IndexModels.ClusteredWithNoCompressionSaid>(), database.Compressions());
+    }
+
+    /// <summary>
+    /// A nonclustered index that says no compression gets none, whatever its table has, so its
+    /// statement names a compression only where it is not <c>NONE</c>: rebuilt from an index
+    /// that was compressed, on rows that are compressed, and on a heap somebody compressed by
+    /// hand. Each is what <c>EnsureCreated()</c> builds for the index.
+    /// </summary>
+    [TestMethod]
+    public void A_nonclustered_index_is_uncompressed_unless_its_statement_says_otherwise()
+    {
+        const string Key = "dbo.Invoices | PK_Invoices | NONCLUSTERED | NONE";
+
+        using (var rebuilt = new LiveDatabase())
+        {
+            rebuilt.Create<IndexModels.IndexedCompressed>();
+            StringAssert.Contains(string.Join("\n", rebuilt.Compressions()), "dbo.Invoices | IX_invoices_number | NONCLUSTERED | ROW");
+
+            rebuilt.Migrate<IndexModels.IndexedCompressed, IndexModels.Indexed>();
+
+            CollectionAssert.AreEqual(Compressions<IndexModels.Indexed>(), rebuilt.Compressions());
+            StringAssert.Contains(string.Join("\n", rebuilt.Compressions()), "dbo.Invoices | IX_invoices_number | NONCLUSTERED | NONE");
+        }
+
+        using (var compressed = new LiveDatabase())
+        {
+            compressed.Create<IndexModels.ClusteredWithPages>();
+            compressed.Migrate<IndexModels.ClusteredWithPages, IndexModels.ANonclusteredIndexOnCompressedRows>();
+
+            CollectionAssert.AreEqual(
+                new[] { "dbo.Invoices | CX | CLUSTERED | PAGE", "dbo.Invoices | IX | NONCLUSTERED | NONE", Key },
+                compressed.Compressions());
+            CollectionAssert.AreEqual(Compressions<IndexModels.ANonclusteredIndexOnCompressedRows>(), compressed.Compressions());
+        }
+
+        using var byHand = new LiveDatabase();
+        byHand.Create<IndexModels.BareHeap>();
+        byHand.Execute("ALTER TABLE [Invoices] REBUILD WITH (DATA_COMPRESSION = PAGE);");
+        byHand.Migrate<IndexModels.BareHeap, IndexModels.NonclusteredInItsPlace>();
+
+        CollectionAssert.AreEqual(
+            new[] { "dbo.Invoices | (heap) | HEAP | PAGE", "dbo.Invoices | CX | NONCLUSTERED | NONE", Key },
+            byHand.Compressions());
+    }
+
+    // ── Records from the review of pull request 407 ──
 
     /// <summary>
     /// A column made sparse under an index that reads it: by itself the change takes the index
@@ -784,31 +869,35 @@ public sealed class SqlServerIndexLiveTests
     }
 
     /// <summary>
-    /// A record. A column named twice in an index, as two keys, as a key and a column the index
-    /// carries, or carried twice, is taken where it is written and refused by the server
-    /// (Msg 1909), in a migration and from <c>EnsureCreated()</c>.
+    /// The record of why a property named twice is refused where it is written
+    /// (<c>A_property_named_twice_in_an_index_is_refused_where_it_is_written</c>): SQL Server
+    /// takes a column once in an index (Msg 1909), as two keys, as a key and a column the index
+    /// carries, or carried twice, for a nonclustered and a clustered index. The statements are
+    /// written by hand, as the package wrote them before it refused the declaration: no
+    /// declaration makes one any more.
     /// </summary>
     [TestMethod]
-    public void A_column_named_twice_in_an_index_is_the_servers_to_refuse()
+    public void A_column_named_twice_in_an_index_is_refused_by_the_server()
     {
-        Twice<IndexModels.KeyTwice>("Number");
-        Twice<IndexModels.KeyAlsoIncluded>("Number");
-        Twice<IndexModels.IncludedTwice>("Total");
+        using var database = new LiveDatabase();
+        database.Create<IndexModels.BareHeap>();
+        var before = database.Indexes();
 
-        static void Twice<TModel>(string column) where TModel : ITestModel
+        Twice("CREATE NONCLUSTERED INDEX [IX_twice] ON [Invoices] ([Number], [Number] DESC);", "Number");
+        Twice("CREATE NONCLUSTERED INDEX [IX_key_included] ON [Invoices] ([Number]) INCLUDE ([Number]);", "Number");
+        Twice("CREATE NONCLUSTERED INDEX [IX_included_twice] ON [Invoices] ([Number]) INCLUDE ([Total], [Total]);", "Total");
+        Twice("CREATE CLUSTERED INDEX [CX_twice] ON [Invoices] ([IssuedOn], [Id], [IssuedOn]) WITH (DATA_COMPRESSION = NONE);", "IssuedOn");
+
+        // The premise: each column once is taken.
+        database.Execute("CREATE NONCLUSTERED INDEX [IX_once] ON [Invoices] ([Number], [IssuedOn] DESC) INCLUDE ([Total]);");
+
+        void Twice(string statement, string column)
         {
-            using var database = new LiveDatabase();
-            database.Create<IndexModels.Bare>();
-
-            var refused = Assert.ThrowsExactly<SqlException>(() => database.Migrate<IndexModels.Bare, TModel>(), typeof(TModel).Name);
+            var refused = Assert.ThrowsExactly<SqlException>(() => database.Execute(statement), statement);
 
             Assert.AreEqual(1909, refused.Number, refused.Message);
             StringAssert.Contains(refused.Message, $"'{column}'");
-            CollectionAssert.AreEqual(new[] { Key }, database.Indexes());
-
-            using var created = new LiveDatabase();
-            using var context = Contexts.Of<TModel>(created.ConnectionString);
-            Assert.AreEqual(1909, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
+            CollectionAssert.AreEqual(before, database.Indexes());
         }
     }
 

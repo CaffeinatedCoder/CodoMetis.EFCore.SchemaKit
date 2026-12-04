@@ -83,10 +83,80 @@ public sealed class SqlServerIndexDeclarationTests
     [TestMethod]
     public void A_key_and_an_included_column_are_each_the_path_of_a_property()
     {
-        var index = Ss.Nonclustered([Ss.Key(x => x.Billing.City), Ss.Key(x => x.Billing.Zip).Desc()], include: [x => x.Total, x => x.Note, x => x.Billing.Zip]).Declaration;
+        var index = Ss.Nonclustered([Ss.Key(x => x.Billing.City), Ss.Key(x => x.Number).Desc()], include: [x => x.Total, x => x.Note, x => x.Billing.Zip]).Declaration;
 
-        CollectionAssert.AreEqual(new[] { Column("Billing.City"), Column("Billing.Zip").Desc() }, index.Keys.ToList());
+        CollectionAssert.AreEqual(new[] { Column("Billing.City"), Column("Number").Desc() }, index.Keys.ToList());
         CollectionAssert.AreEqual(new[] { "Total", "Note", "Billing.Zip" }, index.Include.ToList());
+    }
+
+    /// <summary>
+    /// SQL Server takes a column once in an index, as a key or as a column the index carries
+    /// (Msg 1909, <c>A_column_named_twice_in_an_index_is_refused_by_the_server</c>). A property
+    /// named twice is refused where it is written, with the property named: by the factory, by
+    /// a record's constructor and by a <c>with</c>, since the record checks in <c>init</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_property_named_twice_in_an_index_is_refused_where_it_is_written()
+    {
+        var number = new SqlServerIndex.Nonclustered([Column("Number")]) { Include = ["Total"] };
+
+        (string Expected, Action Write)[] refused =
+        [
+            // The factory.
+            ("'Number' is a key of the index twice", () => Ss.Nonclustered([Ss.Key(x => x.Number), Ss.Key(x => x.Number).Desc()])),
+            ("'IssuedOn' is a key of the index twice", () => Ss.Clustered([Ss.Key(x => x.IssuedOn), Ss.Key(x => x.Id), Ss.Key(x => x.IssuedOn)])),
+            ("'Billing.Zip' is a key of the index twice", () => Ss.Nonclustered([Ss.Key(x => x.Billing.Zip), Ss.Key(x => x.Billing.Zip)])),
+            ("'Number' is a key of the index and is also a column it carries", () => Ss.Nonclustered(x => x.Number, include: [x => x.Number])),
+            ("'Total' is a key of the index and is also a column it carries", () => Ss.Nonclustered([Ss.Key(x => x.Number), Ss.Key(x => x.Total).Desc()], include: [x => x.Note, x => x.Total])),
+            ("'Total' is carried by the index twice", () => Ss.Nonclustered(x => x.Number, include: [x => x.Total, x => x.Note, x => x.Total])),
+
+            // A record.
+            ("'Number' is a key of the index twice", () => _ = new SqlServerIndex.Nonclustered([Column("Number"), Column("Number").Desc()])),
+            ("'Number' is a key of the index twice", () => _ = new SqlServerIndex.Clustered([Column("Number"), Column("Number")])),
+            ("'Number' is a key of the index and is also a column it carries", () => _ = new SqlServerIndex.Nonclustered([Column("Number")]) { Include = ["Number"] }),
+            ("'Total' is carried by the index twice", () => _ = new SqlServerIndex.Nonclustered([Column("Number")]) { Include = ["Total", "Total"] }),
+
+            // A changed copy.
+            ("'Note' is a key of the index twice", () => _ = number with { Keys = [Column("Note"), Column("Number"), Column("Note")] }),
+            ("'Note' is a key of the index twice", () => _ = new SqlServerIndex.Clustered([Column("Number")]) with { Keys = [Column("Note"), Column("Note")] }),
+            ("'Total' is a key of the index and is also a column it carries", () => _ = number with { Keys = [Column("Number"), Column("Total")] }),
+            ("'Number' is a key of the index and is also a column it carries", () => _ = number with { Include = ["Total", "Number"] }),
+            ("'Note' is carried by the index twice", () => _ = number with { Include = ["Note", "Note"] }),
+            ("'Number' is a key of the index and is also a column it carries", () => Ss.Nonclustered(x => x.Number).Map(index => index with { Include = ["Number"] })),
+        ];
+
+        foreach (var (expected, write) in refused)
+        {
+            var refusal = Assert.ThrowsExactly<ArgumentException>(write, expected);
+            StringAssert.Contains(refusal.Message, expected);
+            StringAssert.Contains(refusal.Message, "Msg 1909");
+        }
+
+        // The premise: each property once is taken, also two members of one complex property,
+        // and a path is compared as it is written.
+        _ = Ss.Nonclustered([Ss.Key(x => x.Billing.City), Ss.Key(x => x.Billing.Zip)], include: [x => x.Total, x => x.Note]);
+        _ = number with { Keys = [Column("Number"), Column("Note")] };
+        _ = number with { Include = ["Total", "Note"] };
+        _ = new SqlServerIndex.Nonclustered([Column("Number"), Column("number")]) { Include = ["NUMBER"] };
+    }
+
+    /// <summary>
+    /// A record of what <c>init</c> costs. A key that is also carried is the one rule that reads
+    /// two properties of the record, and a <c>with</c> sets them one after the other: each is
+    /// checked as it is set, against the other as it is then. So a property that moves from the
+    /// carried columns to the keys moves in a <c>with</c> that gives it up first, and the other
+    /// order is refused, though what it ends in is an index SQL Server takes. The message says so.
+    /// </summary>
+    [TestMethod]
+    public void A_property_that_moves_between_the_keys_and_the_carried_columns_is_given_up_first()
+    {
+        var index = new SqlServerIndex.Nonclustered([Column("Number")]) { Include = ["Total"] };
+        var moved = new SqlServerIndex.Nonclustered([Column("Number"), Column("Total")]);
+
+        Assert.AreEqual(moved, index with { Include = [], Keys = [Column("Number"), Column("Total")] });
+
+        var refusal = Assert.ThrowsExactly<ArgumentException>(() => _ = index with { Keys = [Column("Number"), Column("Total")], Include = [] });
+        StringAssert.Contains(refusal.Message, "set first the list that gives the property up");
     }
 
     /// <summary>
@@ -403,7 +473,9 @@ public sealed class SqlServerIndexDeclarationTests
     /// <summary>
     /// What a newer version wrote and this one does not know is refused, never read as something
     /// else: a declaration that comes out of a snapshot as another one is a migration nobody asked
-    /// for. Nothing has a default: a flag that is not there is not false.
+    /// for. Nothing has a default: a flag that is not there is not false. The last four rows are
+    /// an index no version writes and SQL Server builds for nobody, a column named twice: the
+    /// reader makes a record, and the record refuses it as it does where it is written.
     /// </summary>
     [TestMethod]
     [DataRow("""{"$kind":"columnstore","v":3,"r":1,"keys":[{"column":"Number","desc":false}],"unique":false,"online":false,"sortInTempDb":false}""", "kind 'columnstore'")]
@@ -419,6 +491,10 @@ public sealed class SqlServerIndexDeclarationTests
     [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"Number","desc":false}],"unique":false,"include":[],"fillFactor":0,"online":false,"sortInTempDb":false}""", "from 1 to 100")]
     [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"Number","desc":false}],"unique":false,"include":[],"compression":"columnstore","online":false,"sortInTempDb":false}""", "'columnstore'")]
     [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[],"unique":false,"include":[],"online":false,"sortInTempDb":false}""", "at least one key")]
+    [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"Number","desc":false},{"column":"Number","desc":true}],"unique":false,"include":[],"online":false,"sortInTempDb":false}""", "'Number' is a key of the index twice")]
+    [DataRow("""{"$kind":"clustered","v":3,"r":1,"keys":[{"column":"Number","desc":false},{"column":"Number","desc":false}],"unique":false,"online":false,"sortInTempDb":false}""", "'Number' is a key of the index twice")]
+    [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"Number","desc":false}],"unique":false,"include":["Number"],"online":false,"sortInTempDb":false}""", "'Number' is a key of the index and is also a column it carries")]
+    [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"Number","desc":false}],"unique":false,"include":["Total","Total"],"online":false,"sortInTempDb":false}""", "'Total' is carried by the index twice")]
     [DataRow("""{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"Number","desc":false}],"unique":false,"include":[],"online":false,"sortInTempDb":false,"padIndex":true}""", "padIndex")]
     public void A_stored_form_this_version_does_not_know_is_refused(string value, string expected)
     {

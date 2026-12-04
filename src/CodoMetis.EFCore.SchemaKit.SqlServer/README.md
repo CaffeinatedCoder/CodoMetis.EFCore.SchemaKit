@@ -31,7 +31,7 @@ invoices.DeclareSqlServer(ss =>
 The migration contains one statement for each index:
 
 ```sql
-CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]);
+CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]) WITH (DATA_COMPRESSION = NONE);
 CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Total]);
 ```
 
@@ -46,7 +46,9 @@ CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_number] ON [Invoices] ([Number]) I
 - **`name:` is the index's name.** Without it the index is named `IX_{table}_{columns}`, as EF
   Core names its own.
 - **`fillFactor:` and `compression:` are part of the index.** A fill factor is from 1 to 100. A
-  compression is `Compression.None`, `Compression.Row` or `Compression.Page`.
+  compression is `Compression.None`, `Compression.Row` or `Compression.Page`. Leaving
+  `compression:` out is the same as `Compression.None`, and changing between the two writes no
+  migration.
 - **`online: true` and `sortInTempDb: true` say how SQL Server builds the index.** The statement
   gets `ONLINE = ON` and `SORT_IN_TEMPDB = ON`. Changing either later writes no migration,
   because the index in the database stays the same. Both were measured on the Developer
@@ -60,8 +62,8 @@ not compile in another entity's `DeclareSqlServer`. A record you build yourself,
 ## What a migration does when your model changes
 
 Each of these was applied on SQL Server 2022. The indexes afterwards were the ones
-`EnsureCreated()` builds for the new model, with one exception for a clustered index's
-compression, under "Good to know":
+`EnsureCreated()` builds for the new model. The one exception is a table that loses a
+compressed clustered index, under "Good to know":
 
 - **You rename an index.** The migration renames it in place, through `sp_rename`.
 - **You change anything else about an index.** The migration drops it and creates it again. That
@@ -100,15 +102,26 @@ compression, under "Good to know":
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that
   column's property as the key. A member of a JSON document is no column either, and
   `migrations add` fails for one.
-- **Taking `compression:` off a clustered index does not decompress it.** SQL Server keeps the
-  compression of a table's rows unless a statement names another. The migration rebuilds the
-  index without naming one, so it stays compressed, and a clustered index you stop declaring
-  leaves a compressed table behind. `EnsureCreated()` builds the same model without compression.
-  Say `compression: Compression.None` to take it off
-  (`A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves`).
-  A nonclustered index is not affected.
-- **Name a column once in an index.** A column that is a key twice, or a key and also in
-  `include:`, fails when the migration runs (Msg 1909).
+- **A clustered index sets the compression of its table.** A clustered index is the table's
+  rows, and SQL Server keeps their compression unless a statement names another. So the
+  statement for `ss.Clustered(…)` always names one, and it is `DATA_COMPRESSION = NONE` when
+  you state none. Taking `compression:` off a clustered index therefore decompresses it. It
+  also means that a clustered index you declare without `compression:`, on a table somebody
+  compressed by hand, takes that compression off
+  (`A_clustered_index_that_says_no_compression_takes_off_what_a_heap_was_given_by_hand`). State
+  the compression the table should have.
+- **A table stays compressed when its compressed clustered index goes.** You stop declaring the
+  index, or you declare a nonclustered index in its place. The migration drops the index, and
+  the table keeps the compression, where `EnsureCreated()` builds the same model without one.
+  The package writes no rebuild of a table. Add
+  `ALTER TABLE … REBUILD WITH (DATA_COMPRESSION = NONE)` to the migration yourself to take it
+  off
+  (`A_clustered_index_that_stops_saying_its_compression_loses_it_and_the_heap_it_leaves_keeps_it`).
+- **A nonclustered index is not compressed unless you say so.** That holds whatever compression
+  its table has.
+- **Name a property once in an index.** A property that is a key twice, a key and also in
+  `include:`, or in `include:` twice throws in `OnModelCreating` (`ArgumentException`). SQL
+  Server takes a column once in an index (Msg 1909).
 - **Give a string key a length.** A string property without one is `nvarchar(max)`, which SQL
   Server rejects as a key (Msg 1919) and takes as an included column. EF Core gives the column
   of its own `HasIndex` index a length; for an index you declare here it does not. Call

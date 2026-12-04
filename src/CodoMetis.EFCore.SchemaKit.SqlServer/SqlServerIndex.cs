@@ -54,7 +54,16 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
             : throw new ArgumentOutOfRangeException(nameof(FillFactor), value, SqlServerStrings.OutOfRange(nameof(FillFactor), 1, 100));
     }
 
-    /// <summary><c>DATA_COMPRESSION</c>, or null for what the server takes when none is said.</summary>
+    /// <summary>
+    /// <c>DATA_COMPRESSION</c>. Null is <see cref="SqlServer.Compression.None" />: the two are
+    /// one index, and a change between them is no migration.
+    /// </summary>
+    /// <remarks>
+    /// A clustered index is its table's rows, and SQL Server keeps their compression where a
+    /// statement names none. So the statement for a clustered index always names it,
+    /// <c>NONE</c> too: created on a table somebody compressed by hand, a clustered index that
+    /// states no compression takes that compression off.
+    /// </remarks>
     public Compression? Compression { get; init; }
 
     /// <summary>
@@ -137,17 +146,38 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
         };
     }
 
+    // SQL Server takes a column once in an index, as a key or as a column it carries (Msg 1909),
+    // so a property named twice is refused where the list is written. A path is compared as it
+    // is written: nothing here knows a model.
     private static ValueList<SqlServerKey> RequireKeys(ValueList<SqlServerKey> keys, string name)
     {
         ArgumentNullException.ThrowIfNull(keys, name);
         if (keys.Count == 0 || keys.Any(key => key is null)) throw new ArgumentException(SqlServerStrings.IndexNeedsAKey, name);
+        if (Repeated(keys.Select(key => key.Path)) is { } twice) throw new ArgumentException(SqlServerStrings.KeyTwice(twice), name);
         return keys;
     }
 
     private static ValueList<string> RequirePaths(ValueList<string> paths, string name)
     {
         ArgumentNullException.ThrowIfNull(paths, name);
-        return paths.All(path => !string.IsNullOrWhiteSpace(path)) ? paths : throw new ArgumentException(SqlServerStrings.IncludeNeedsAPath, name);
+        if (paths.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException(SqlServerStrings.IncludeNeedsAPath, name);
+        if (Repeated(paths) is { } twice) throw new ArgumentException(SqlServerStrings.IncludedTwice(twice), name);
+        return paths;
+    }
+
+    // The one rule that reads two properties of a record. Each of the two asks it as it is set,
+    // of the other as the record holds it then. The constructor does not ask: a new record
+    // carries nothing, and what it is given to carry asks the keys.
+    private static void RequireApart(ValueList<SqlServerKey> keys, ValueList<string> include, string name)
+    {
+        if (keys.Select(key => key.Path).FirstOrDefault(include.Contains) is { } both)
+            throw new ArgumentException(SqlServerStrings.KeyAlsoIncluded(both), name);
+    }
+
+    private static string? Repeated(IEnumerable<string> paths)
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        return paths.FirstOrDefault(path => !seen.Add(path));
     }
 
     /// <summary>
@@ -157,7 +187,7 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
     /// <param name="Keys">The keys, in their order. At least one.</param>
     public sealed record Clustered(ValueList<SqlServerKey> Keys) : SqlServerIndex
     {
-        /// <summary>The keys, in their order. At least one.</summary>
+        /// <summary>The keys, in their order. At least one, and each property once.</summary>
         public ValueList<SqlServerKey> Keys
         {
             get;
@@ -169,21 +199,34 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
     /// <param name="Keys">The keys, in their order. At least one.</param>
     public sealed record Nonclustered(ValueList<SqlServerKey> Keys) : SqlServerIndex
     {
-        /// <summary>The keys, in their order. At least one.</summary>
+        /// <summary>The keys, in their order. At least one, and each property once.</summary>
+        /// <remarks>
+        /// A key that is also in <see cref="Include" /> is refused. In a <c>with</c> that changes
+        /// both lists each is checked as it is set, against the other as it is then: set first
+        /// the list that gives the property up.
+        /// </remarks>
         public ValueList<SqlServerKey> Keys
         {
             get;
-            init => field = RequireKeys(value, nameof(Keys));
+            init
+            {
+                RequireApart(RequireKeys(value, nameof(Keys)), Include, nameof(Keys));
+                field = value;
+            }
         } = RequireKeys(Keys, nameof(Keys));
 
         /// <summary>
         /// The properties whose columns the index carries without their being keys
-        /// (<c>INCLUDE</c>), by their paths.
+        /// (<c>INCLUDE</c>), by their paths. Each once, and none that is a key.
         /// </summary>
         public ValueList<string> Include
         {
             get;
-            init => field = RequirePaths(value, nameof(Include));
+            init
+            {
+                RequireApart(this.Keys, RequirePaths(value, nameof(Include)), nameof(Include));
+                field = value;
+            }
         } = [];
     }
 }

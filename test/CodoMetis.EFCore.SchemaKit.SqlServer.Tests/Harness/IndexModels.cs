@@ -711,6 +711,43 @@ public static class IndexModels
             => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Clustered(x => x.IssuedOn, compression: Compression.None, name: "CX")]);
     }
 
+    /// <summary>The clustered index without a name and with no compression said.</summary>
+    public sealed class ClusteredWithoutANameOrACompression : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Clustered(x => x.IssuedOn)]);
+    }
+
+    /// <summary>The same with "none" said: another stored key, and the same index.</summary>
+    public sealed class ClusteredWithoutANameAndNoneSaid : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Clustered(x => x.IssuedOn, compression: Compression.None)]);
+    }
+
+    /// <summary>A nonclustered index without a name and with no compression said.</summary>
+    public sealed class NonclusteredWithoutANameOrACompression : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number)]);
+    }
+
+    /// <summary>The same with "none" said: another stored key, and the same index.</summary>
+    public sealed class NonclusteredWithoutANameAndNoneSaid : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder).DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, compression: Compression.None)]);
+    }
+
+    /// <summary><see cref="ClusteredWithPages" /> and a nonclustered index that says no compression, on rows that are compressed.</summary>
+    public sealed class ANonclusteredIndexOnCompressedRows : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss =>
+        [
+            ss.Clustered(x => x.IssuedOn, compression: Compression.Page, name: "CX"),
+            ss.Nonclustered(x => x.Number, name: "IX"),
+        ]);
+    }
+
     /// <summary>A nonclustered index in the clustered one's place, under its name.</summary>
     public sealed class NonclusteredInItsPlace : ITestModel
     {
@@ -766,27 +803,6 @@ public static class IndexModels
             invoices.Property(x => x.Note).HasDefaultValue("n");
             invoices.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, include: [x => x.Note], name: ByNumberName)]);
         }
-    }
-
-    /// <summary>One column as two keys of an index.</summary>
-    public sealed class KeyTwice : ITestModel
-    {
-        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
-            [ss.Nonclustered([ss.Key(x => x.Number), ss.Key(x => x.Number).Desc()], name: "IX_twice")]);
-    }
-
-    /// <summary>A key that the index also carries.</summary>
-    public sealed class KeyAlsoIncluded : ITestModel
-    {
-        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
-            [ss.Nonclustered(x => x.Number, include: [x => x.Number], name: "IX_key_included")]);
-    }
-
-    /// <summary>One column carried twice.</summary>
-    public sealed class IncludedTwice : ITestModel
-    {
-        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
-            [ss.Nonclustered(x => x.Number, include: [x => x.Total, x => x.Total], name: "IX_included_twice")]);
     }
 
     // ── What the server refuses, and nothing here does (issue 400) ──

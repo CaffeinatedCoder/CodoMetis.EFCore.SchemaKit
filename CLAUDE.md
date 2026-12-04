@@ -1955,23 +1955,36 @@ the release and the pages #381.
   are in the catalog and are part of the index. SQL Server takes `ONLINE = ON` in a
   transaction, so no statement of the package is outside the migration's
   (`Every_statement_is_in_the_migrations_transaction`). Measured on the Developer edition alone.
-- **A compression that is said and none said are two descriptors,** also for
-  `Compression.None`, which is what the server takes for a new index of a table that has none:
-  a clustered index made of a heap inherits the heap's, so "none said" is not "none"
-  everywhere. For a nonclustered index the diff between the two is a rebuild that was not
-  needed, and no more
-  (`Saying_the_compression_the_server_takes_anyway_is_a_rebuild_that_was_not_needed`). The
-  same holds for a fill factor of 100 beside none.
-- **A clustered index that stops stating its compression keeps it, and that is a migration
-  that applies and leaves another table than the model declares** (found by the review of
-  #407, measured, not fixed: what follows is the maintainer's). The word is written only where
-  the declaration states a compression. Declared with `Compression.Page` and then without one,
-  the index is rebuilt and is still `PAGE`; replaced by a nonclustered index or no longer
-  declared, it leaves a `PAGE` heap; `EnsureCreated()` builds `NONE` for each
-  (`A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves`,
-  with `Compression.None` said as the control). `LiveDatabase.Indexes` has no row for a heap,
-  so only `LiveDatabase.Compressions` sees it. Writing `DATA_COMPRESSION = NONE` for every
-  clustered index that states none would also decompress a table somebody compressed by hand.
+- **No compression said and `Compression.None` are one descriptor, for both kinds** (the
+  maintainer's decision on the review of #407, 2026-12-04). The catalog has a compression for
+  every index, so the descriptor holds `NONE` where the declaration states none, and a model
+  that changes between the two diffs to nothing, both ways, from the model and from its
+  snapshot: with a name the two are one key, without one two keys and one object
+  (`No_compression_said_and_none_said_are_no_migration`, and on the server
+  `No_compression_said_and_none_said_leave_one_index`). The stored form did not move: it says
+  which of the two was written. A fill factor of 100 beside none is still two descriptors, and
+  the diff between them a rebuild that was not needed.
+- **A clustered index always writes its compression, `DATA_COMPRESSION = NONE` where none is
+  stated, and a nonclustered one writes what is not `NONE`**
+  (`A_clustered_index_always_says_its_compression_and_a_nonclustered_one_what_is_not_none`). A
+  clustered index is the table's rows, and SQL Server keeps their compression where a
+  statement names none
+  (`A_clustered_index_takes_the_compression_of_the_heap_it_is_made_of_when_none_is_said`):
+  written only where the declaration stated one, an index declared with `Compression.Page`
+  and then with none was rebuilt and stayed `PAGE`, in a migration that applied. A
+  nonclustered index gets none whatever its table has, rebuilt from a compressed one, on
+  compressed rows and on a heap compressed by hand
+  (`A_nonclustered_index_is_uncompressed_unless_its_statement_says_otherwise`). The cost is
+  accepted with the decision: a clustered index declared without a compression on a heap
+  somebody compressed by hand takes the compression off
+  (`A_clustered_index_that_says_no_compression_takes_off_what_a_heap_was_given_by_hand`).
+- **The heap a compressed clustered index leaves behind keeps the compression, and that is a
+  record:** replaced by a nonclustered index or no longer declared, the index leaves a `PAGE`
+  heap where `EnsureCreated()` builds `NONE`, in a migration that applies (the second half of
+  `A_clustered_index_that_stops_saying_its_compression_loses_it_and_the_heap_it_leaves_keeps_it`).
+  The package creates nothing on the heap and writes no rebuild of a table; its page names
+  `ALTER TABLE … REBUILD` as a statement of the consumer's own, which the test runs.
+  `LiveDatabase.Indexes` has no row for a heap, so only `LiveDatabase.Compressions` sees it.
 - **A change of `SPARSE` is refused under an index (Msg 5074), and is answered only by
   itself** (a record from the same review). The kernel says such an alteration is of another
   kind, no row fits and the index is out of the way
@@ -1979,10 +1992,21 @@ the release and the pages #381.
   change says a default alone, the row for a default leaves the index, and the server refuses
   the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). Whether the
   rule is this dialect's `EffectOf` or the kernel's reading of the operation is not decided.
-- **A column named twice in an index is the server's to refuse** (Msg 1909, a record): two
-  keys, a key that is also carried, a column carried twice
-  (`A_column_named_twice_in_an_index_is_the_servers_to_refuse`). A refusal where it is written
-  is not built.
+- **A property named twice in an index is refused where it is written, in `init`** (decided
+  with the review of #407): two keys, a key that is also carried, a column carried twice, by
+  the factory, a record's constructor, a `with` and the reader of a snapshot
+  (`A_property_named_twice_in_an_index_is_refused_where_it_is_written`, and four rows of
+  `A_stored_form_this_version_does_not_know_is_refused`). The reason is the server's, Msg 1909,
+  held in statements written by hand, since no declaration makes one any more
+  (`A_column_named_twice_in_an_index_is_refused_by_the_server`). A path is compared as it is
+  written: nothing in a record knows a model, so two paths that are one column are still the
+  server's to refuse.
+- **A key that is also carried is the one rule that reads two properties of the record, and a
+  `with` sets them one after the other.** Each list is checked as it is set, against the other
+  as it is then, so a property that moves from `Include` to the keys moves in a `with` that
+  gives it up first, and the other order is refused though it ends in an index the server takes
+  (`A_property_that_moves_between_the_keys_and_the_carried_columns_is_given_up_first`, a
+  record of what `init` costs). The message says so.
 - **A plain `CREATE INDEX`, with which of the two it is always written, a drop that names the
   table, a rename through `sp_rename`.** No `IF EXISTS`, no `DROP_EXISTING`: a name that is
   taken fails (Msg 1913) and replaces nothing, and a drop of an index that is gone fails

@@ -13,7 +13,10 @@ internal sealed record SqlServerIndexKey(SqlFragment Column, bool Descending);
 /// <param name="Keys">The keys, in their order.</param>
 /// <param name="Include">The columns carried without being keys. Of a nonclustered index only.</param>
 /// <param name="FillFactor">The fill factor, where one was stated.</param>
-/// <param name="Compression">The compression, where one was stated.</param>
+/// <param name="Compression">
+/// The compression, and <c>NONE</c> where none was stated: the catalog has a compression for
+/// every index, so the two are one index.
+/// </param>
 /// <param name="Online">
 /// Whether the index is built with <c>ONLINE = ON</c>. Not compared: an index built either way
 /// is the same index.
@@ -29,7 +32,7 @@ internal sealed record SqlServerIndexDescriptor(
     ValueList<SqlServerIndexKey> Keys,
     ValueList<SqlFragment> Include,
     int? FillFactor,
-    Compression? Compression,
+    Compression Compression,
     Operational<bool> Online,
     Operational<bool> SortInTempDb) : ISchemaDescriptor
 {
@@ -92,7 +95,7 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
             [.. declaration.KeyList.Select((key, index) => new SqlServerIndexKey(keys[index], key.Descending))],
             [.. declaration is SqlServerIndex.Nonclustered { Include: var include } ? include.Select(path => resolver.Column(path).As(ColumnRole.Included)) : []],
             declaration.FillFactor,
-            declaration.Compression,
+            declaration.Compression ?? Compression.None,
             new Operational<bool>(declaration.Online),
             new Operational<bool>(declaration.SortInTempDb));
     }
@@ -120,7 +123,15 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
         if (descriptor.FillFactor is { } fillFactor) options.Add(sql.Fragment($"FILLFACTOR = {fillFactor}"));
         if (descriptor.Online.Value) options.Add(sql.Fragment($"ONLINE = ON"));
         if (descriptor.SortInTempDb.Value) options.Add(sql.Fragment($"SORT_IN_TEMPDB = ON"));
-        if (descriptor.Compression is { } compression)
+
+        // A clustered index is the table's rows, and the server keeps their compression where
+        // the statement names none: made of a compressed heap, or in the place of a compressed
+        // clustered index that was dropped just before, it would stay compressed while the
+        // model says it is not. So a clustered index always says its compression, NONE too. A
+        // nonclustered index is NONE unless the statement says otherwise, whatever its table
+        // has, and says only what is not NONE.
+        var compression = descriptor.Compression;
+        if (descriptor.IsClustered || compression != Compression.None)
         {
             options.Add(
                 compression == Compression.Page ? sql.Fragment($"DATA_COMPRESSION = PAGE")
