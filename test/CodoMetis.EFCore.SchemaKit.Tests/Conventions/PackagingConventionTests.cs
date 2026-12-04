@@ -68,11 +68,11 @@ public sealed class PackagingConventionTests
             Directory.Delete(temporary, recursive: true);
     }
 
-    [TestMethod(DisplayName = "Both shipping projects are found under src/ and each has its package")]
+    [TestMethod(DisplayName = "The three shipping projects are found under src/ and each has its package")]
     public void Every_shipping_project_is_packed()
     {
         // The discovery itself: restructure src/ and every test below would pass on an empty list.
-        CollectionAssert.AreEqual(new[] { Kernel, $"{Kernel}.PostgreSQL" }, PackageIds.ToList());
+        CollectionAssert.AreEqual(new[] { Kernel, $"{Kernel}.PostgreSQL", $"{Kernel}.SqlServer" }, PackageIds.ToList());
 
         foreach (var id in PackageIds)
             Assert.IsTrue(File.Exists(PackagePath(id, ".nupkg")), $"No {Path.GetFileName(PackagePath(id, ".nupkg"))} in {Output.Value.Folder}.");
@@ -94,9 +94,10 @@ public sealed class PackagingConventionTests
                 $"{id} depends on {dependency.Id} as '{dependency.Version}'. A version without brackets is a lower bound: "
                 + "a newer kernel restores and builds, and the contract this package calls is not there at run time "
                 + "(MissingMethodException). See the target ExactKernelVersion in the PostgreSQL package's project file.");
+            Assert.AreEqual(Kernel, dependency.Id, $"{id} depends on {dependency.Id}: a provider's package depends on the kernel and on no other package of SchemaKit.");
         }
 
-        Assert.AreEqual(1, found, "Expected one dependency between SchemaKit's packages, the PostgreSQL package's on the kernel.");
+        Assert.AreEqual(2, found, "Expected two dependencies between SchemaKit's packages: each provider's package on the kernel.");
     }
 
     [TestMethod(DisplayName = "The kernel's package carries the analyzer, and no other package does")]

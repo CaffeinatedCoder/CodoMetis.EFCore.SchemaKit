@@ -47,6 +47,7 @@ public sealed partial class DocumentationApiTests
         "UseValueRanges",
         // SQL Server
         "IsClustered", "IsCreatedOnline", "SortInTempDb", "UseDataCompression",
+        "AddEntityFrameworkSqlServer",
         // The BCL
         "ToLower", "Trim",
     };

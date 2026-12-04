@@ -19,7 +19,9 @@ with no operations, and a migration 5.x scaffolded with an index on an expressio
 as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has its first
 three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
 the catalog, an expression and a condition through a shadow the server writes, and the live
-tests and the consumer smoke test ask it of every database they leave. `preview.5` is published and
+tests and the consumer smoke test ask it of every database they leave. The SQL Server package
+has its first slice of five (#377 of #29): the registration and SQL Server's dialect, and no
+object yet. `preview.5` is published and
 `preview.6` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -29,6 +31,8 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
 | `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
+| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, its first slice (#377): `UseSchemaKit()` on SQL Server's builder and `SqlServerSchemaDialect`. It declares no object and adds no contributor yet (#378). Written against the kernel's public contract alone, as the PostgreSQL package is |
+| `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, and the dialect's answers asked of a live SQL Server 2022 (`Integration/SqlServerDialectLiveTests.cs`) |
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
@@ -68,6 +72,9 @@ SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgr
 # One class, one method
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "ClassName~WiringConditionTests"
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "FullyQualifiedName~C05_replace_service_before"
+
+# The SQL Server package's tests; the live ones when SCHEMAKIT_TEST_MSSQL is a SqlClient connection string
+dotnet test test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests/CodoMetis.EFCore.SchemaKit.SqlServer.Tests.csproj
 
 # The second provider's contributors: SQLite always, SQL Server when SCHEMAKIT_TEST_MSSQL is a SqlClient connection string
 dotnet test test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.csproj
@@ -201,8 +208,8 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   `ISchemaDialect.WhyNotOutsideTransaction` for such an operation alone. PostgreSQL's dialect
   says an idempotent script does not carry it. The kernel's own dialect says the same of a
   provider without a package (#214): what nobody measured is not written, as an operation
-  nobody describes is refused. SQL Server carries the statement (spike D), and its dialect
-  will say so (#29). A consumer's own `migrationBuilder.Sql(…)` carries no annotation and is not judged.
+  nobody describes is refused. SQL Server carries the statement (spike D), and its package's
+  dialect says so (#377). A consumer's own `migrationBuilder.Sql(…)` carries no annotation and is not judged.
   A statement in a transaction carries none either: what every statement says of itself is
   #115's to decide. `OutsideTransactionTests` holds it on the three providers.
 
@@ -243,7 +250,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   delimits a collation, which that server refuses (Msg 102), and neither SQL Server's nor
   SQLite's says which words are reserved. On SQL Server no one rule serves a filegroup and a
   collation, which `A_name_the_database_defines_is_delimited_by_PostgreSQLs_rule` holds on the
-  server; its dialect comes with #29.
+  server for the kernel's dialect. SQL Server's own writes every such name in brackets, which
+  serves every name but a collation (below); a method of its own for a collation is decided
+  with #200 and is #397's to build.
 - **A store type becomes SQL through `ISchemaDialect.TypeName`, which checks its form** (#208):
   words, one list of numbers or `max` in parentheses, brackets for an array. It is how a cast
   to a member's type is written, and it is no hole for a string: a type that needs delimiters
@@ -566,18 +575,25 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   dialect's `DefaultSchema`, the schema the database puts it in (#100). The kernel's dialect says
   null and does not guess: a table without a schema then shares a namespace only with another. The kernel's default
   scopes (an index within its table, a constraint within its table) are a guess for a provider
-  without a package; SQL Server's, where a constraint is an object of the schema, come with #29.
+  without a package; SQL Server's, where a constraint is an object of the schema, are its
+  package's dialect's (#377).
 - **Nothing is resolved until a declaration is met.** A context that declares nothing never builds
   the dialect.
 - **EF Core's operations are read, never changed, and what each does is the dialect's to say**
   (#116, #198). `ISchemaDialect.EffectOf` answers an operation with an `OperationEffect`: the
   `BaseChange`s it stands for (none for one that touches nothing an object depends on), that the
   provider writes nothing for it, or that nobody knows it. The kernel's `SchemaDialect` answers
-  EF Core Relational's operations, and for now SQL Server's and SQLite's, which have no dialect
-  to move to (#29); `SchemaImpactTests` fails when one of those assemblies has a type the table
-  lacks. A provider's dialect overrides it for what its generator does otherwise, and holds each
-  such rule against the generator in a test. An operation nobody describes is refused when a
-  model declares an object.
+  EF Core Relational's operations and no provider's; `SchemaImpactTests` fails when EF Core
+  Relational's assembly or SQLite's has a type the table lacks. A provider's dialect overrides it
+  for what its generator does otherwise and for its own operation types, and holds each such
+  rule against the generator in a test: `NpgsqlOperationEffectTests`,
+  `SqlServerOperationEffectTests`. An operation nobody describes is refused when a model
+  declares an object.
+- **The kernel names no operation type of a provider that has a package** (#377, the rest of
+  #116 for SQL Server; `ProviderOperationConventionTests`, which reads the types from Npgsql's
+  and SQL Server's assemblies). What is left of a provider in the kernel is SQLite's: the
+  rebuild of a table and the provider's name it is told by, until SQLite has a dialect to move
+  to. The test that the kernel names no provider at all comes with that.
 - **An operation the provider writes nothing for is refused under an object of its table**
   (`OperationEffect.NotWritten`, #105). The database would stay as it was while the model and
   the migration say otherwise. The effect carries the way out as a sentence of the provider's
@@ -593,13 +609,29 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   is what is matched. So a renamed table or column leaves what reads it alone. A default name is
   still built from the source's own table and columns, which makes it a name-only change: one
   `InPlace` rename. A drop names the object as it is before EF Core's operations (`Before`).
-- **An `AlterColumnOperation` the provider writes as drop and add is a `ColumnDropped`** (#80).
-  Npgsql and SQL Server both do that when a column's computation changes. PostgreSQL drops an
-  index and an exclusion constraint with the column in silence, so as an alteration the
-  migration applied and the object was gone for good. `BaseChanges.DroppedAndAdded` is a copy of
-  the two providers' rule, held against both generators by a test. What only Npgsql does, for
-  a generated `tsvector`, is `NpgsqlSchemaDialect`'s to say. What the provider writes decides,
-  not what the operation is called.
+- **An `AlterColumnOperation` the provider writes as drop and add is a `ColumnDropped`, and
+  the provider's dialect says so** (#80, #377). Npgsql and SQL Server both write it that way
+  when a column's computation changes. PostgreSQL drops an index and an exclusion constraint
+  with the column in silence, so as an alteration the migration applied and the object was gone
+  for good. `NpgsqlSchemaDialect` and `SqlServerSchemaDialect` each say their generator's whole
+  rule, held against the generator. What the provider writes decides, not what the operation is
+  called.
+- **The kernel's own dialect reads a changed computation as a dropped column too, and that is
+  a default and no provider's rule** (`BaseChanges.ComputationChanged`; decided 2026-12-04 with
+  #377). It is the cautious reading for a provider nobody measured: said as dropped where the
+  provider alters in place, a migration fails or rebuilds an object that did not need it; said
+  as altered where the provider drops, a contributor that takes an alteration as harmless
+  leaves a migration that applies and no object. It is measured against Npgsql's and SQL
+  Server's generators on a context wired with the kernel alone
+  (`The_kernels_reading_of_a_changed_computation_is_what_the_measured_generators_write`,
+  `An_alter_written_as_drop_and_add_is_a_dropped_column_to_what_reads_it`), and it is not
+  their whole rule: a generated `tsvector` and a `json` column that becomes another type are
+  altered columns to it.
+- **A package's rule for an alter does not rest on that default.** With it in the kernel, a
+  dialect that lost its own clause for a computation would answer the same, so each package's
+  rule is a function its test asks by itself, before the generator has seen the operation:
+  `NpgsqlSchemaDialect.DroppedAndAdded`, `SqlServerSchemaDialect.DroppedAndAdded`. A rule
+  added to either goes into that function.
 - **A `TableRebuilt` names its table as the target has it,** like every other change (#193). Its
   operation may stand before the table's rename and name it as the source has it: EF Core drops
   keys and constraints first. Taken as written, the objects on a table renamed and rebuilt in
@@ -1176,9 +1208,10 @@ what is still missing).
   `NameClaimTests` has its row there, refused with 42P07 or 42710 or taken. A change to
   `NpgsqlSchemaDialect.Claims` needs the server's word first.
 - **`NpgsqlSchemaDialect.EffectOf` holds Npgsql's own rules** (#198), each against the generator
-  in `NpgsqlOperationEffectTests`: a change of a generated `tsvector` is a dropped column, its
-  database operations touch nothing, and a table moved back to the default schema is not
-  written. Npgsql 11.0.0 writes `SET SCHEMA` only for a schema the operation names, so
+  in `NpgsqlOperationEffectTests`: a change of a column's computation is a dropped column
+  (the package's own rule, though the kernel's default reads it the same way), and so is a
+  change of a generated `tsvector`, its database operations touch nothing, and a table moved back to the default
+  schema is not written. Npgsql 11.0.0 writes `SET SCHEMA` only for a schema the operation names, so
   `ToTable("x", "grants")` to `ToTable("x")` leaves the table in `grants` (#105). With an
   object on the table the migration is refused, and the way out is to name the schema,
   `ToTable("x", "public")`, which Npgsql writes
@@ -1629,6 +1662,114 @@ what is still missing).
 Locally the integration tests go inconclusive without `SCHEMAKIT_TEST_PG`. When `CI` is set they
 fail instead: an unreachable server must not retire them while the build reports green.
 
+## The SQL Server package
+
+`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices; #377 is the first and the only
+one built). It has its registration and its dialect, declares no object and adds no contributor:
+`SqlServerIndex` is #378, `where:` with a spelling #379, the readers for 5.x #380, the smoke
+test, the release and the pages #381.
+
+- **`o.UseSchemaKit()` inside `UseSqlServer` is the whole registration,** and
+  `AddEntityFrameworkSchemaKitSqlServer()` the same for a caller-owned provider, each built as
+  the PostgreSQL package's: `SchemaKitPackages.RequireKernel` first, the rest in a `NoInlining`
+  method, the dialect registered with `Replace`. `SqlServerWiringTests` holds each, with the
+  kernel's own call as the control: after `UseSqlServer` instead of inside it, the dialect is
+  the kernel's.
+- **It is on the builder of `UseSqlServer` alone.** `UseAzureSql` and `UseAzureSynapse` have
+  builders of their own, and nothing of the package is measured on either service (#393).
+- **`SqlServerSchemaDialect` is what the second provider's probe measured (#119), as the
+  package's own, and each answer is asked of SQL Server 2022 again**
+  (`Integration/SqlServerDialectLiveTests.cs`).
+- **A table without a schema is in `dbo`,** the default schema of a database's owner
+  (`What_a_model_without_a_schema_creates_is_in_dbo`). A user with another default schema is a
+  database the model does not describe.
+- **An index is named within its table, and everything else in its schema** (SQL Server's
+  scopes of #44): a table, a sequence and every constraint are objects of the schema, and a
+  primary key and a unique constraint take their name among their table's indexes as well.
+  `Each_claim_is_refused_or_taken_by_the_server_as_the_dialect_says` creates every kind of
+  object EF Core names under a name another kind holds, on the same table, on another table and
+  in another schema: 127 cases, each refused (Msg 2714 for an object of the schema, Msg 1913
+  for an index of the table) or taken as the claims of the two say. A change to `Claims` needs
+  the server's word first.
+- **"An object of the schema" is written as `NameClaim.Relation`,** PostgreSQL's word and the
+  one case scoped to a schema; `NameClaim.Constraint` and `NameClaim.Trigger` have no reading
+  on SQL Server. One record of a kind, a scope and a name in place of the four cases is
+  decided (#200, 2026-12-04) and is #396's to build; nothing of it is here.
+- **A default constraint with a name is an object of the schema too, and nothing claims it**
+  (#392): EF Core 11 names every default under `UseNamedDefaultConstraints()`, the kernel does
+  not ask the dialect about it, and `SchemaModelObject` has no kind for it
+  (`A_named_default_constraint_is_an_object_of_the_schema_and_the_contract_has_no_kind_for_it`,
+  a record that fails when the contract gains the kind).
+- **A name is at most 128 long, counted in UTF-16 code units,** as `sysname` holds it: the
+  server takes 128 and refuses 129 (Msg 103), and a character outside the Basic Multilingual
+  Plane is two (`The_server_keeps_128_of_a_name_as_the_dialect_counts_them`, on a model that
+  states a longer limit: EF Core's convention writes 128 into a model, and with that the test
+  would hold the convention's number and not the dialect's). A model may state a shorter limit
+  and not a longer one, as on PostgreSQL.
+- **A name the database defines is written in brackets, in any case.** Bare, as the kernel
+  writes a lower-case one, the filegroup `primary` is the keyword (Msg 156). In brackets every
+  name that is an identifier is taken, and a collation, which is none, is refused (Msg 102):
+  `A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation`. Nothing tells
+  `Delimit(SqlName)` which kind it is asked for, and the package writes no collation;
+  a method of the dialect's own for a collation is decided with #200 and is #397's to build.
+- **A statement outside a transaction is carried on every path,** so
+  `WhyNotOutsideTransaction` answers null: `ALTER DATABASE … SET ALLOW_SNAPSHOT_ISOLATION ON`,
+  which the server refuses in a transaction (Msg 226), applies from the migrator's plain
+  script, from its idempotent one, twice, and by its commands
+  (`A_script_carries_a_statement_outside_a_transaction`, with
+  `Inside_the_transaction_the_server_refuses_the_statement` as the control; spike D measured it
+  first). A statement that has to begin its batch, such as `CREATE TRIGGER`, is another
+  matter: its form and not its transaction (#156).
+- **`EffectOf` holds SQL Server's own rules** (the rest of #116 for SQL Server), each against
+  the generator in `SqlServerOperationEffectTests`: an alter the generator writes as a dropped
+  column and an added one is a `ColumnDropped`, and the provider's two operations on a
+  database touch nothing. The generator drops the column for a computation that changes, for a
+  computed column that becomes persisted or stops being it, and, read from its source at
+  11.0.0 and not known to the kernel's default, for a column of the type `json` that becomes
+  another type, which it writes as rename, add, copy and drop
+  (`The_kernels_own_dialect_says_a_dropped_column_for_a_computation_and_not_for_json`). The server refuses the drop
+  under an index that reads the column (Msg 5074,
+  `A_column_dropped_for_an_alter_is_refused_under_an_index_that_reads_it`).
+- **A computed column whose computation stays is not altered by the generator at all,** and
+  the dialect leaves the kernel's answer, an altered column: the stronger one, which costs an
+  object a rebuild it did not need and never the object
+  (`A_computed_column_whose_computation_stays_is_not_altered_by_the_generator`, a record).
+- **A table moved back to the default schema is written by this generator,** with
+  `SCHEMA_NAME()`, so the dialect has no rule for it where Npgsql's has one (#105):
+  `A_move_back_to_the_default_schema_is_written` fails when the provider stops writing it, and
+  `A_move_back_to_the_default_schema_lands_in_dbo` holds where the table lands. That is the
+  case of a migration with its designer file, whose target model says which EF Core
+  scaffolded it.
+- **Without a target model the move back is not written, and that is a record, not a rule.**
+  EF Core's generator reads an operation without a new schema as "the schema stays" unless
+  the target model carries a product version (`HasLegacyRenameOperations`), which a migration
+  whose designer file was deleted does not have
+  (`Without_a_target_model_the_move_back_is_not_written`). On the server the table stays in
+  its schema, the next statement that names it in the default schema is refused (Msg 1088),
+  and the migration is rolled back
+  (`Without_its_designer_a_move_back_leaves_the_table_and_the_migration_fails`, with the
+  designer as the control). Nothing is lost and it is EF Core's rule without SchemaKit too,
+  so the dialect says a moved table both times.
+- **How two names compare is not the dialect's to say yet,** and no comparison of the contract
+  is SQL Server's: the server compares by the database's collation.
+  `What_the_server_takes_for_one_name_under_each_collation` records seven pairs of names under
+  five collations beside what three comparisons without a database say of them: of 35 rows the
+  server takes 19 for one name; ordinal misses all 19, ignoring case misses 14 and takes 5 for
+  one that the server keeps apart, and the strictest reading (case, accents, width and trailing
+  blanks passed over) misses none and takes 11 for one. A trailing blank is one name under
+  every collation, the binary one too. The model knows the collation only where it says
+  `UseCollation`
+  (`A_model_that_states_a_collation_gets_a_database_whose_names_compare_by_it`). #200 was
+  decided on these rows on 2026-12-04: the dialect compares, with three answers, and two
+  names only a collation can tell apart are refused with a diagnostic of their own. That is
+  #396's to build; until then claims compare by code point (#395), and no union was changed
+  here.
+- **No pin of `System.Security.Cryptography.Pkcs`** (#67): the provider's 11.0.0 names the
+  package itself at 10.0.13, the first version without the two advisories.
+- **`Harness/SqlServerInstance.cs` of the second provider's tests finds the server for both
+  projects,** linked into this one. Locally the integration tests go inconclusive without
+  `SCHEMAKIT_TEST_MSSQL`, and fail when `CI` is set.
+
 ## The second provider
 
 `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` (#119; its epic is #111). Evidence for the
@@ -1756,8 +1897,9 @@ CaffeinatedCoder/CodoMetis.ValueRanges#333.
 test project that hold them, ported from 5.x (#35). The guards of 5.x whose subject does not exist
 here yet are listed in #152, each with what has to exist first.
 
-- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.6]`.
-  Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in the
+- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.6]`,
+  and so does the SQL Server package.
+  Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in each
   package's project file brackets it. It hooks `_GetProjectReferenceVersions`, a name of NuGet's
   that is no contract, so the test reads the packed `.nuspec` and not the project file.
 - **The pack checks open the `.nupkg`.** They pack every project under `src/` into a temporary
@@ -1851,7 +1993,9 @@ here yet are listed in #152, each with what has to exist first.
 
 `README.md`, `docs/moving-from-complexindexes-5x.md` (#73), `CHANGELOG.md` and a README per package
 under `src/*/README.md`, which is what nuget.org shows. Held by
-`test/…PostgreSQL.Tests/Documentation`:
+`test/…PostgreSQL.Tests/Documentation`, for every package: that project references the SQL
+Server package for these tests alone, and a sample is compiled with both providers' namespaces
+in scope:
 
 - **Every ` ```csharp ` block compiles against the shipped assemblies with nothing suppressed.** A
   block with a type declaration is a file of its own; any other is statements, compiled in a method
@@ -1889,13 +2033,19 @@ A guard is not done until it has been shown to fail without what it guards.
 
 ## Upstream pins
 
-Npgsql EF 11.0.0 depends on EF Core `[11.0.0, 12.0.0)`, and the two packages reference their
+Npgsql EF 11.0.0 depends on EF Core `[11.0.0, 12.0.0)`, and the three packages reference their
 upstream by the same range: the kernel `Microsoft.EntityFrameworkCore.Relational`, the PostgreSQL
-package `Npgsql.EntityFrameworkCore.PostgreSQL` (#174). Every test project, the probes and the
+package `Npgsql.EntityFrameworkCore.PostgreSQL` (#174), the SQL Server package
+`Microsoft.EntityFrameworkCore.SqlServer` (#377). Every test project, the probes and the
 spikes reference 11.0.0, the floor: what is tested is the lowest version the packages promise.
 Nothing upstream is a prerelease any more, so nothing upstream keeps SchemaKit one.
 
 Npgsql EF 11.0.0 brings the driver Npgsql 11.0.0; rc.3 ran on 10.0.3.
+
+`Microsoft.EntityFrameworkCore.SqlServer` 11.0.0 brings `Microsoft.Data.SqlClient` 7.1.1 and names
+`System.Security.Cryptography.Pkcs` 10.0.13 itself, the first version without the two advisories
+of #67 (read 2026-12-03 from its nuspec and GitHub's advisory database), so the SQL Server
+package pins nothing beside the provider.
 
 The published `11.0.0-preview.1` depends on rc.3. A consumer that references Npgsql EF 11.0.0
 beside it restores 11.0.0 of everything without a warning (measured 2026-11-24, restore and build

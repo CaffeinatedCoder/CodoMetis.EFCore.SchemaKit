@@ -23,6 +23,7 @@ updates:
       - /test/CodoMetis.EFCore.SchemaKit.Tests
       - /test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests
       - /test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests
+      - /test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests
       - /test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests
     schedule:
       interval: monthly

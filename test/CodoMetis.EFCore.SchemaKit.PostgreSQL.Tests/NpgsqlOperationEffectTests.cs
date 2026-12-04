@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -50,20 +51,40 @@ public sealed class NpgsqlOperationEffectTests
         ["a tsvector over other columns", Alter(now: a => Vector(a, "Id"), before: a => Vector(a, "RoleId"))],
         ["a tsvector as it was", Alter(now: a => { Vector(a, "Id"); a.IsNullable = true; }, before: a => Vector(a, "Id"))],
         ["becomes computed", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
+        ["stops being computed", Alter(before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
+        ["computed otherwise", Alter(now: a => { a.ComputedColumnSql = "'y'"; a.IsStored = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
+        ["computed the same", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; a.IsNullable = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; })],
         ["another type", Alter(now: a => a.ColumnType = "character varying(50)")],
         ["nullable", Alter(now: a => a.IsNullable = true)],
+        ["a default", Alter(now: a => a.DefaultValue = "x")],
+        ["a default by SQL", Alter(now: a => a.DefaultValueSql = "'x'")],
+        ["a comment", Alter(now: a => a.Comment = "c")],
+        ["a collation", Alter(now: a => a.Collation = "C")],
     ];
 
     /// <summary>
     /// Which alterations Npgsql writes as <c>DROP COLUMN</c> and <c>ADD COLUMN</c>: where it drops
     /// the column, PostgreSQL drops an index and an exclusion constraint with it without a word,
-    /// and the dialect has to have said a dropped column. The generated <c>tsvector</c> is
-    /// Npgsql's own rule; the computed column is the kernel's, which the dialect hands on.
+    /// and the dialect has to have said a dropped column. Both rules are the dialect's: the
+    /// generated <c>tsvector</c>, and the computed column (#116, #377).
     /// </summary>
+    /// <remarks>
+    /// The rule is asked by itself as well, <c>NpgsqlSchemaDialect.DroppedAndAdded</c>. The
+    /// kernel's own dialect reads a changed computation as a dropped column too, as its default
+    /// for a provider nobody measured
+    /// (<c>The_kernels_reading_of_a_changed_computation_is_what_the_measured_generators_write</c>),
+    /// so the dialect's answer for those rows would be the same without the package's rule.
+    /// Asked by itself, the rule fails here when it loses the computation, and the package does
+    /// not rest on a default the kernel may change.
+    /// </remarks>
     [TestMethod, DynamicData(nameof(Alterations))]
     public void The_dialect_says_a_dropped_column_where_the_generator_drops_one(string what, AlterColumnOperation operation)
     {
+        // Before the generator has seen the operation, which it rewrites.
+        var own = NpgsqlSchemaDialect.DroppedAndAdded(operation);
+
         var (effect, sql) = Asked(operation);
+        Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), own, $"The package's rule by itself, {what}:\n{sql}");
 
         var change = ((OperationEffect.Changes)effect).List.Single();
         Assert.AreEqual(sql.Contains("DROP COLUMN", StringComparison.Ordinal), change is BaseChange.ColumnDropped, $"{what}:\n{sql}");

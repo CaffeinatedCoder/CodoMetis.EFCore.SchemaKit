@@ -9,11 +9,12 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every <see cref="MigrationOperation" /> type of EF Core Relational and of the providers is in
-/// <see cref="Known" />: mapped to a <see cref="BaseChange" /> here, or harmless to an object
-/// attached to a table. A type that is not in it is reported in <see cref="Unknown" />, and the
-/// planner refuses it: what it does to a declared object is not known. A convention test fails
-/// when an assembly gains a type the table lacks.
+/// Every <see cref="MigrationOperation" /> type of EF Core Relational is in <see cref="Known" />:
+/// mapped to a <see cref="BaseChange" /> here, or harmless to an object attached to a table. A
+/// type that is not in it, a provider's own among them, is its provider's dialect's to answer
+/// (issue 116); one nobody answers is reported in <see cref="Unknown" />, and the planner refuses
+/// it: what it does to a declared object is not known. A convention test fails when an assembly
+/// gains a type the table lacks.
 /// </para>
 /// <para>
 /// EF Core names a column operation's table as the target model has it, and renames a table before
@@ -58,10 +59,8 @@ internal sealed class BaseChanges : ISchemaRenames
         // refusing it would refuse every migration that carries one.
         typeof(SqlOperation).FullName!,
 
-        // SQL Server's own, by name: the kernel references no provider, and SQL Server has no
-        // dialect to say them yet (#29). Npgsql's are its package's dialect's to say.
-        "Microsoft.EntityFrameworkCore.Migrations.Operations.SqlServerCreateDatabaseOperation",
-        "Microsoft.EntityFrameworkCore.Migrations.Operations.SqlServerDropDatabaseOperation",
+        // No provider's own type is here: the kernel references no provider, and what a
+        // provider's operation does is its package's dialect's to say (#116).
     };
 
     /// <summary>The operation types that become a <see cref="BaseChange" />.</summary>
@@ -106,6 +105,11 @@ internal sealed class BaseChanges : ISchemaRenames
     /// The kernel's own answer for an operation, which <see cref="SchemaDialect" /> gives and a
     /// provider's dialect overrides: EF Core Relational's operations.
     /// </summary>
+    /// <remarks>
+    /// What a provider's generator writes for an operation decides, and that is not the kernel's
+    /// to know: a provider's dialect says it, held against its generator there (#116). One answer
+    /// here is a reading and no fact of EF Core Relational's, <see cref="ComputationChanged" />.
+    /// </remarks>
     internal static OperationEffect EffectOf(MigrationOperation operation, ISchemaDialect dialect)
     {
         switch (operation)
@@ -113,10 +117,8 @@ internal sealed class BaseChanges : ISchemaRenames
             case RenameColumnOperation rename:
                 return One(new BaseChange.ColumnRenamed(Table(rename.Schema, rename.Table), dialect.Identifier(rename.Name), dialect.Identifier(rename.NewName)));
 
-            // What the provider writes decides, not what the operation is called: an alter that
-            // is written as a drop and an add takes with it whatever the database drops with a
-            // column, and the objects that read it have to hear of a drop.
-            case AlterColumnOperation alter when DroppedAndAdded(alter):
+            // The kernel's cautious reading, for a provider nobody measured: see ComputationChanged.
+            case AlterColumnOperation alter when ComputationChanged(alter):
                 return One(new BaseChange.ColumnDropped(Table(alter.Schema, alter.Table), dialect.Identifier(alter.Name)));
 
             case AlterColumnOperation alter:
@@ -238,6 +240,33 @@ internal sealed class BaseChanges : ISchemaRenames
     }
 
     /// <summary>
+    /// Whether the alter changes the column's computation, or whether a computed column is
+    /// stored. The kernel's own dialect says a dropped column for it: its cautious reading for a
+    /// provider nobody measured, and no provider's rule (decided 2026-12-04 with #377).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Both answers are a guess about such a provider, and they differ in how they fail. Said as
+    /// a dropped column where the provider alters the column in place, a contributor answers
+    /// that its object is lost or has to be out of the way, and the migration fails on a name
+    /// that is taken or rebuilds an object that did not need it. Said as an alteration where the
+    /// provider drops the column, a contributor that takes an alteration as harmless leaves a
+    /// migration that applies and a database without the object: PostgreSQL drops an index and
+    /// an exclusion constraint with a column without a word (#80; 5.x's issue 184). So the
+    /// answer that fails loudly is the one given.
+    /// </para>
+    /// <para>
+    /// It is measured against the three providers the kernel's tests have, which all replace
+    /// the column: Npgsql and SQL Server write <c>DROP COLUMN</c> and <c>ADD</c>, SQLite
+    /// rebuilds the table. Npgsql's and SQL Server's packages do not rest on it: each dialect
+    /// says its generator's whole rule itself, and is held against the generator there.
+    /// </para>
+    /// </remarks>
+    internal static bool ComputationChanged(AlterColumnOperation alter)
+        => alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql
+           || alter.IsStored != alter.OldColumn.IsStored;
+
+    /// <summary>
     /// The table SQLite's provider rebuilds for the operation, or null when it does not. Held
     /// against the provider's own generator by a test: this is the kernel's copy of a rule that is
     /// not its own.
@@ -260,21 +289,6 @@ internal sealed class BaseChanges : ISchemaRenames
 
         _ => null,
     };
-
-    /// <summary>
-    /// Whether the providers write the alter as <c>DROP COLUMN</c> and <c>ADD COLUMN</c>. Npgsql and
-    /// SQL Server both do when the column's computation changes: neither database can alter one.
-    /// Held against both generators by a test: this is the kernel's copy of a rule that is not its
-    /// own. What only Npgsql does, for a generated <c>tsvector</c>, is its dialect's to say.
-    /// </summary>
-    /// <remarks>
-    /// PostgreSQL drops an index and an exclusion constraint with a column without a word. Taken
-    /// for an alteration, such an operation applied cleanly and left the database without the
-    /// constraint, and no later diff saw it missing (#80; 5.x's issue 184).
-    /// </remarks>
-    internal static bool DroppedAndAdded(AlterColumnOperation alter)
-        => alter.ComputedColumnSql != alter.OldColumn.ComputedColumnSql
-           || alter.IsStored != alter.OldColumn.IsStored;
 
     /// <summary>The changes that touch what a descriptor of the source side depends on.</summary>
     public IEnumerable<BaseChange> Touching(ISchemaDescriptor descriptor) => Changes.Where(change => change switch

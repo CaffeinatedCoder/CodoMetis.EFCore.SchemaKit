@@ -384,8 +384,14 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
 
     /// <inheritdoc />
     /// <remarks>
-    /// EF Core Relational's own operations, and for now the rules of the providers that have no
-    /// dialect of their own to say them (issue 116).
+    /// EF Core Relational's own operations, and no provider's: what a provider's generator
+    /// writes otherwise, and its own operation types, are its package's dialect's to say
+    /// (issue 116). SQLite's rebuild of a table is not said here either: the planner adds it,
+    /// until SQLite has a dialect to say it. One answer is a reading and no fact of EF Core
+    /// Relational's: an alter that changes a column's computation, or whether a computed column
+    /// is stored, is a dropped column. A provider nobody measured may alter such a column in
+    /// place; said as dropped, a migration fails or rebuilds an object that did not need it,
+    /// where said as altered an object could be gone without an error.
     /// </remarks>
     public virtual OperationEffect EffectOf(Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation operation)
     {

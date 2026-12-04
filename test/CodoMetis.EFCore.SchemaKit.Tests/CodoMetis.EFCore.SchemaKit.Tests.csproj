@@ -16,6 +16,10 @@
         <!-- For the translator's tests and the parity sweep: the kernel holds no spelling, and they
              translate with the PostgreSQL package's, read through its public member. -->
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
+        <!-- For the convention tests that read every package's assembly (KernelCheckConventionTests).
+             Its dialect is used by no test here: a context of these tests on SQL Server is wired
+             with the kernel alone. -->
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
         <!-- The analyzer (#31), held to the translator over the sweep's rows: run here as a library. -->
         <ProjectReference Include="../../analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/CodoMetis.EFCore.SchemaKit.Analyzers.csproj" />
     </ItemGroup>
