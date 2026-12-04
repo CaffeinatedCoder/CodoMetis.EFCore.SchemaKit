@@ -123,8 +123,12 @@ public sealed class KernelProbeTests
                 /*REBUILT-ARM*/BaseChange.TableRebuilt => new Impact.Lost(),/*END-REBUILT-ARM*/
             };/*END-IMPACT*/
 
+            // A trigger is a kind of this package's own, made once; a constraint is claimed under the
+            // kind the dialect in use claims EF Core's constraints under.
+            public static NameClaimKind Triggers { get; } = new("triggers");
+
             protected override IEnumerable<NameClaim> Claims(LtreeDescriptor d) =>
-                d.IsTrigger ? [new NameClaim.Trigger(d.Table, d.Name.Name)] : [new NameClaim.Constraint(d.Table, d.Name.Name)];
+                [new NameClaim(d.IsTrigger ? Triggers : DefaultNameKinds.Constraint, new SchemaScope.Table(d.Table), d.Name.Name)];
         }
 
         public static class LtreeUse
@@ -269,9 +273,9 @@ public sealed class KernelProbeTests
             "public sealed record Function(QualifiedName Name) : Dependency;",
             "CS9382"),
         new("P9.no-foreign-claim", "P9", ProbeShape.TopLevel,
-            "public static class Uses { public static NameClaim Of(TableRef table, Identifier name) => new NameClaim.Trigger(table, name); }",
+            "public static class Uses { public static NameClaim Of(TableRef table, Identifier name) => new NameClaim(DefaultNameKinds.Constraint, new SchemaScope.Table(table), name); }",
             "public sealed record Policy(TableRef Table, Identifier Name) : NameClaim;",
-            "CS9382"),
+            "CS0509"),
         new("P9.no-foreign-placement", "P9", ProbeShape.TopLevel,
             "public static class Uses { public static SchemaPlacement Last() => SchemaPlacement.AfterTables(order: 99); }",
             "public sealed record AfterEverything : SchemaPlacement;",

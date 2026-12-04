@@ -21,6 +21,16 @@ public static class RenameModels
         }
     }
 
+    /// <summary>As <see cref="RenamedAndItsOldNameATable" />, with the table's name in another case than the name given up.</summary>
+    public sealed class RenamedAndItsOldNameInAnotherCaseATable : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([Name with { Name = "ux_name2" }]);
+            modelBuilder.Entity<Gadget>().ToTable("UX_NAME");
+        }
+    }
+
     public sealed class GuardedBesideATableNamedLikeItsNextName : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
@@ -153,6 +163,19 @@ public sealed class RenameInPlaceTests
             new[] { "DROP INDEX", "CreateTableOperation", "CREATE UNIQUE" },
             Diff<PlanModels.Guarded, RenameModels.RenamedAndItsOldNameATable>(provider));
 
+    /// <summary>
+    /// A name that may be held is taken for held (#396). EF Core creates a table whose name is
+    /// the one the rename gives up but for its case, before the rename runs: a database that
+    /// takes the two for one name refuses the table, and whether this one does is not known
+    /// without it. A rebuild is right either way, and the target model itself is no finding:
+    /// its two names differ by more than case.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_rename_whose_old_name_EF_Core_may_take_is_a_drop_before_and_a_create_after(Provider provider)
+        => CollectionAssert.AreEqual(
+            new[] { "DROP INDEX", "CreateTableOperation", "CREATE UNIQUE" },
+            Diff<PlanModels.Guarded, RenameModels.RenamedAndItsOldNameInAnotherCaseATable>(provider));
+
     /// <summary>EF Core's drop runs before the rename: the name is free by then.</summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void A_rename_into_a_name_EF_Core_gives_up_stays_in_place(Provider provider)
@@ -197,7 +220,7 @@ public sealed class RenameInPlaceTests
     {
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<PlanModels.Domain, RenameModels.DomainRenamedAndItsOldNameATable>(provider, to =>
             ((TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ClaimsOverride =
-                descriptor => [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)]));
+                descriptor => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)]));
 
         StringAssert.Contains(error.Message, "TestDomainContributor'.Plan answered InPlace for 'dom' becoming 'dom2'");
     }
@@ -212,7 +235,7 @@ public sealed class RenameInPlaceTests
     {
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<RenameModels.DomainsInTwoSchemas, RenameModels.DomainRenamedIntoTheNameOfADroppedOne>(provider, to =>
             ((TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ClaimsOverride =
-                descriptor => [new NameClaim.Relation(null, descriptor.Name.Name)]));
+                descriptor => [SampleClaims.Relation(null, descriptor.Name.Name)]));
 
         StringAssert.Contains(error.Message, "TestDomainContributor'.Plan answered InPlace for 'dom' becoming 'dom2'");
     }

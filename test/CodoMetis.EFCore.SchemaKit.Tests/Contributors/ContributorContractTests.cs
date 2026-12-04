@@ -95,7 +95,7 @@ public sealed class ContributorContractTests
             new Dependency[] { new Dependency.Column(resolver.Table, dialect.Identifier("Email")), new Dependency.Column(resolver.Table, dialect.Identifier("Name")) },
             descriptor.Dependencies.ToList());
         CollectionAssert.AreEqual(
-            new NameClaim[] { new NameClaim.Relation(dialect.Identifier("app"), dialect.Identifier("ux_people_email")) },
+            new[] { SampleClaims.Relation(dialect.Identifier("app"), dialect.Identifier("ux_people_email")) },
             contributor.Claims(descriptor).ToList());
     }
 

@@ -92,6 +92,37 @@ public interface ISchemaDialect
     IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name);
 
     /// <summary>
+    /// Whether two names are one name to this database: one, two, or not decided without the
+    /// database. Asked of every two names that are claimed in one namespace when a model is
+    /// diffed, of EF Core's own objects too, and of the schemas and the tables the claims are
+    /// scoped to.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The answer is the database's rule and not .NET's: PostgreSQL compares a delimited name code
+    /// point by code point, SQLite folds the letters of ASCII, and SQL Server compares by the
+    /// collation of the database, which a model does not state. Where the rule is not known
+    /// offline the answer is <see cref="NameComparison.NotDecided" />, and never a guess: two
+    /// names said to be two that the database takes for one are a migration that is refused when
+    /// it is applied.
+    /// </para>
+    /// <para>
+    /// A rule of the dialect's own, never a culture's comparison: that one moves with the runtime
+    /// and the machine, and under invariant globalization it compares by case alone.
+    /// </para>
+    /// </remarks>
+    /// <param name="first">One name.</param>
+    /// <param name="second">The other.</param>
+    NameComparison Compare(Identifier first, Identifier second);
+
+    /// <summary>
+    /// The namespace a claim's name is taken in, in the words of this database, as a finding
+    /// names it: <c>the relations of schema 'public'</c>, <c>the indexes of table 'dbo.Orders'</c>.
+    /// </summary>
+    /// <param name="claim">The claim.</param>
+    string Describe(NameClaim claim);
+
+    /// <summary>
     /// What an operation of EF Core's does to the database: the changes it stands for, that the
     /// provider writes nothing for it, or that nobody knows. The planner asks it of every
     /// operation of a migration, in their order, when a model declares an object.
@@ -195,6 +226,24 @@ public enum SchemaModelObject
 
     /// <summary>A sequence.</summary>
     Sequence,
+}
+
+/// <summary>What a dialect says of two names: <see cref="ISchemaDialect.Compare" />.</summary>
+[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+public enum NameComparison
+{
+    /// <summary>The database takes the two for one name: claimed in one namespace, they collide.</summary>
+    OneName,
+
+    /// <summary>The database keeps the two apart, however it is set up.</summary>
+    TwoNames,
+
+    /// <summary>
+    /// Not decided without the database: it takes the two for one name or for two by a rule the
+    /// model does not state, such as a collation. Claimed in one namespace, the two are refused
+    /// as names that may be one.
+    /// </summary>
+    NotDecided,
 }
 
 /// <summary>What <see cref="SchemaDialect" /> is built from. A record, so adding a member breaks no derived dialect.</summary>
@@ -344,8 +393,10 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
 
     /// <summary>
     /// The scopes most databases share: a table and a sequence are named within their schema, an
-    /// index within its table, a constraint within its table. A provider whose rule differs
-    /// overrides this; PostgreSQL's index is a relation of the schema.
+    /// index within its table, a constraint within its table, under the kinds of
+    /// <see cref="DefaultNameKinds" />. A provider whose rule differs overrides this, with kinds
+    /// of its own; PostgreSQL's index is a relation of the schema, and SQL Server's constraint an
+    /// object of it.
     /// </summary>
     public virtual IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name)
     {
@@ -354,9 +405,60 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
 
         return kind switch
         {
-            SchemaModelObject.Table or SchemaModelObject.Sequence => [new NameClaim.Relation(table.Schema, name)],
-            SchemaModelObject.Index                               => [new NameClaim.TableIndex(table, name)],
-            _                                                     => [new NameClaim.Constraint(table, name)],
+            SchemaModelObject.Table or SchemaModelObject.Sequence => [new NameClaim(DefaultNameKinds.Relation, new SchemaScope.Schema(table.Schema), name)],
+            SchemaModelObject.Index                               => [new NameClaim(DefaultNameKinds.Index, new SchemaScope.Table(table), name)],
+            _                                                     => [new NameClaim(DefaultNameKinds.Constraint, new SchemaScope.Table(table), name)],
+        };
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// The strictest reading, for a provider nobody measured: two names that are equal code unit
+    /// by code unit are one, two that still differ once everything a collation may pass over is
+    /// off them are two, and the rest is not decided. What is passed over is trailing blanks,
+    /// case, accents, the width of a character and the kana type, by a table of this assembly's
+    /// own (<c>Sql/Tables/NameFold.txt</c>): the Latin, Greek, Cyrillic and Armenian letters, the
+    /// two kana and the half-width and full-width forms. A character the table does not have is
+    /// compared as it is.
+    /// </para>
+    /// <para>
+    /// A provider's dialect overrides this with its database's rule, and holds it against the
+    /// database: PostgreSQL's decides every pair by code point.
+    /// </para>
+    /// </remarks>
+    public virtual NameComparison Compare(Identifier first, Identifier second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+
+        if (string.Equals(first.Name, second.Name, StringComparison.Ordinal)) return NameComparison.OneName;
+        return NameFold.Differ(first.Name, second.Name) ? NameComparison.TwoNames : NameComparison.NotDecided;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The kind's own words and the scope: <c>the indexes of table 'app.things'</c>,
+    /// <c>the tables and sequences of the default schema</c>. A provider's dialect overrides this
+    /// for a kind it has more to say of, such as what else is in the namespace.
+    /// </remarks>
+    public virtual string Describe(NameClaim claim)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+        return $"the {claim.Kind.Names} of {Describe(claim.Scope)}";
+    }
+
+    /// <summary>A scope in words: <c>table 'app.things'</c>, <c>schema 'app'</c>, <c>the default schema</c>, <c>the database</c>.</summary>
+    /// <param name="scope">The scope.</param>
+    protected static string Describe(SchemaScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return scope switch
+        {
+            SchemaScope.Table table                   => $"table '{table.Ref}'",
+            SchemaScope.Schema { Name: { } schema }   => $"schema '{schema.Name}'",
+            SchemaScope.Schema                        => "the default schema",
+            SchemaScope.Database                      => "the database",
         };
     }
 

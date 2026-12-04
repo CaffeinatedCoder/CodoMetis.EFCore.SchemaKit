@@ -41,7 +41,6 @@ public sealed class ContractValueTests
     [DataRow(typeof(Impact), "Follows,Lost,RebuildAround,Unaffected")]
     [DataRow(typeof(BaseChange), "ColumnAltered,ColumnDropped,ColumnRenamed,TableDropped,TableMoved,TableRebuilt,TableRenamed")]
     [DataRow(typeof(Dependency), "Column,Extension,SchemaObject,WholeTable")]
-    [DataRow(typeof(NameClaim), "Constraint,Relation,TableIndex,Trigger")]
     [DataRow(typeof(OperationEffect), "Changes,NotWritten,Unknown")]
     [DataRow(typeof(SchemaScope), "Database,Schema,Table")]
     public void A_closed_union_has_the_cases_it_was_decided_with(Type union, string cases)
@@ -50,6 +49,55 @@ public sealed class ContractValueTests
 
         Assert.AreEqual(cases, string.Join(",", found));
     }
+
+    /// <summary>
+    /// <see cref="NameClaim" /> is one record of a kind, a scope and a name, and no union
+    /// (#396; decided with #200 on 2026-12-04, past the plan's "one extensible case each"): its
+    /// four cases were all namespaces, PostgreSQL's by name, and kept beside a fifth they would
+    /// have been a second way to claim a namespace that never collides with the first.
+    /// </summary>
+    [TestMethod]
+    public void A_name_claim_is_one_record_of_a_kind_a_scope_and_a_name()
+    {
+        var claim = typeof(NameClaim);
+
+        Assert.IsTrue(claim.IsSealed);
+        Assert.AreEqual(0, claim.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic).Count(claim.IsAssignableFrom), "A case of its own.");
+        CollectionAssert.AreEqual(
+            new[] { "Kind:NameClaimKind", "Scope:SchemaScope", "Name:Identifier" },
+            claim.GetConstructors().Single().GetParameters().Select(p => $"{char.ToUpperInvariant(p.Name![0])}{p.Name[1..]}:{p.ParameterType.Name}").ToList());
+        CollectionAssert.AreEquivalent(
+            new[] { "Kind", "Scope", "Name" },
+            claim.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).ToList());
+    }
+
+    /// <summary>
+    /// A kind is the value a package hands out, and no text: two kinds made with the same words
+    /// are two kinds, so a claim written with a kind of its own, where the package's was meant,
+    /// cannot pass for it by its spelling. Two claims under one kind, in one scope and of one
+    /// name are equal.
+    /// </summary>
+    [TestMethod]
+    public void A_kind_of_name_is_the_value_it_was_made_as()
+    {
+        NameClaimKind one = new("indexes");
+        NameClaimKind other = new("indexes");
+
+        Assert.AreNotEqual(one, other);
+        Assert.AreEqual("indexes", one.Names);
+        Assert.AreEqual("indexes", one.ToString());
+        Assert.ThrowsExactly<ArgumentException>(() => new NameClaimKind(" "));
+        var (asked, askedAgain) = (DefaultNameKinds.Relation, DefaultNameKinds.Relation);
+        Assert.AreSame(asked, askedAgain, "A kind is made once, and handed out.");
+        Assert.HasCount(3, new[] { DefaultNameKinds.Relation, DefaultNameKinds.Index, DefaultNameKinds.Constraint }.Distinct());
+
+        Assert.IsNull(typeof(NameClaimKind).GetMethod(nameof(Equals), BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly), "A kind compares as the value it is.");
+    }
+
+    /// <summary>The three answers a dialect has for two names. A fourth is a decision, as a case of a union is.</summary>
+    [TestMethod]
+    public void A_dialect_has_three_answers_for_two_names()
+        => CollectionAssert.AreEqual(new[] { "OneName", "TwoNames", "NotDecided" }, Enum.GetNames<NameComparison>());
 
     [TestMethod]
     public void Before_tables_comes_before_every_placement_after_them()

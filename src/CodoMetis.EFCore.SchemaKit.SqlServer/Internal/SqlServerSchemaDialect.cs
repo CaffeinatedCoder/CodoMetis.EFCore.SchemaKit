@@ -75,25 +75,60 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     // An index is named within its table, and nothing else is. A table, a sequence and every
     // constraint are objects of the schema: one name, one object, whatever its kind and whatever
     // table it is on (Msg 2714). A primary key and a unique constraint are built on an index of
-    // their name, so they take that name among their table's indexes as well (Msg 1913).
-    //
-    // "An object of the schema" is written as NameClaim.Relation, PostgreSQL's word for it and
-    // the one case of the union that is scoped to a schema. NameClaim.Constraint and
-    // NameClaim.Trigger are named within a table and have no reading on SQL Server. One record
-    // of a kind, a scope and a name in place of the four cases is decided (issue 200, on
-    // 2026-12-04) and is issue 396's to build.
+    // their name, so they take that name among their table's indexes as well (Msg 1913). The
+    // kinds are this package's own (SqlServerNameKinds), and each row is held against the server
+    // (SqlServerDialectLiveTests).
     public override IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(name);
 
+        NameClaim ofTheSchema = new(SqlServerNameKinds.SchemaObject, new SchemaScope.Schema(table.Schema), name);
+        NameClaim ofTheTable = new(SqlServerNameKinds.Index, new SchemaScope.Table(table), name);
+
         return kind switch
         {
-            SchemaModelObject.Index => [new NameClaim.TableIndex(table, name)],
-            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint =>
-                [new NameClaim.Relation(table.Schema, name), new NameClaim.TableIndex(table, name)],
-            _ => [new NameClaim.Relation(table.Schema, name)],
+            SchemaModelObject.Index                                            => [ofTheTable],
+            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint => [ofTheSchema, ofTheTable],
+            _                                                                  => [ofTheSchema],
         };
+    }
+
+    // SQL Server compares two names by the collation of the database, or on Azure SQL Database by
+    // a catalog collation of its own, and the model says neither: UseCollation states the
+    // collation of a database EF Core creates, and nothing says it of the one a migration is
+    // applied to. So three answers (issue 200, decided 2026-12-04; issue 396):
+    //
+    // - one name, for two that are equal code unit by code unit once trailing blanks are off. A
+    //   trailing blank is passed over under every collation asked, the binary one too.
+    // - two names, for two that differ under the strictest reading, which is the kernel's: once
+    //   case, accents, the width of a character and the kana type are off them, by the kernel's
+    //   own table and no culture's comparison.
+    // - not decided, for the rest: one name under one collation and two under another.
+    //
+    // Held against SQL Server 2022 under five collations by the 35 rows of
+    // SqlServerNameComparisonLiveTests: no row the server takes for one name is answered "two".
+    // That is a claim about those rows. The strictest reading is inherited and not repeated
+    // here; the rows are asked of this dialect, so a kernel that changes its reading fails them.
+    public override NameComparison Compare(Identifier first, Identifier second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+
+        return first.Name.AsSpan().TrimEnd(' ').SequenceEqual(second.Name.AsSpan().TrimEnd(' '))
+            ? NameComparison.OneName
+            : base.Compare(first, second);
+    }
+
+    // The schema's namespace in SQL Server's words: what a consumer who named an index's
+    // constraint like a table reads.
+    public override string Describe(NameClaim claim)
+    {
+        ArgumentNullException.ThrowIfNull(claim);
+
+        return ReferenceEquals(claim.Kind, SqlServerNameKinds.SchemaObject)
+            ? $"{base.Describe(claim)} (tables, sequences and constraints)"
+            : base.Describe(claim);
     }
 
     // What SQL Server's generator does otherwise than the kernel says for EF Core Relational's

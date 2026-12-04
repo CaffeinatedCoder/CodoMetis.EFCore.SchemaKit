@@ -108,7 +108,9 @@ public sealed class SqlServerDialectLiveTests
 
             var identifier = dialect.Identifier(name);
             var shared = dialect.Claims(first, before.Table, identifier).Intersect(dialect.Claims(second, after.Table, identifier)).ToList();
-            int? said = shared.OfType<NameClaim.Relation>().Any() ? 2714 : shared.OfType<NameClaim.TableIndex>().Any() ? 1913 : null;
+            int? said = shared.Any(claim => ReferenceEquals(claim.Kind, SqlServerNameKinds.SchemaObject)) ? 2714
+                : shared.Any(claim => ReferenceEquals(claim.Kind, SqlServerNameKinds.Index)) ? 1913
+                : null;
 
             var refused = database.Refused(after.Sql);
 

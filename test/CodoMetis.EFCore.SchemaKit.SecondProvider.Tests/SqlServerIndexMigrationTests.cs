@@ -331,24 +331,27 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// What is true until the dialect compares two names (issue 396): the kernel compares by code
-    /// point, so two names that differ in case are two declarations, and neither two such indexes
-    /// nor an index named like its table's key in another case is a collision at the diff. Under
-    /// SQL Server's default collation each pair is one name, and the server refuses the second
-    /// (<c>The_server_refuses_an_index_named_like</c>, its row in another case, and
-    /// <c>Two_names_the_collation_takes_for_one_pass_the_diff_and_fail_at_the_server</c>). While a
-    /// declaration said how its names compare, this one said "without regard to case" for every
-    /// database, and was refused here as it was for a database that tells the cases apart
-    /// (<c>Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_two_to_the_kernel</c>).
+    /// The dialect compares two names (#396), and for SQL Server it cannot decide two that differ
+    /// in case: they are one name under the server's default collation and two under one that
+    /// tells the cases apart, and the model states neither. Two such indexes are still two
+    /// declarations, since a key folds nothing (#395), and at the diff they are refused as names
+    /// that may be one, and so is an index named like its table's key in another case. The
+    /// server has both words: <c>Two_names_the_collation_takes_for_one_are_refused_at_the_diff_and_by_the_server</c>
+    /// and <c>Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_not_decided_at_the_diff</c>.
     /// </summary>
     [TestMethod]
-    public void Names_that_differ_in_case_pass_the_diff_until_the_dialect_compares()
+    public void Names_that_differ_in_case_are_refused_at_the_diff_as_names_that_may_be_one()
     {
         using (var context = Contexts.SqlServer<Sales.TwoIndexesThatDifferInCase>())
             Assert.AreEqual(2, context.Model.GetEntityTypes().Single(e => e.ClrType == typeof(Order)).GetDeclarations<ProbeIndex>().Count);
 
-        Assert.IsNull(Collision<Sales.TwoIndexesThatDifferInCase>());
-        Assert.IsNull(Collision<Sales.NamedLikeThePrimaryKeyInAnotherCase>());
+        var declared = (SchemaDiagnostic.PossibleNameCollision)Collision<Sales.TwoIndexesThatDifferInCase>()!.Diagnostics.Single();
+        Assert.AreEqual("SK1002", declared.Id);
+        CollectionAssert.AreEquivalent(new[] { "IX_orders", "IX_ORDERS" }, new[] { declared.FirstName, declared.SecondName });
+        Assert.AreEqual("the indexes of table 'Orders'", declared.FirstNamespace);
+
+        var withTheKey = (SchemaDiagnostic.PossibleNameCollision)Collision<Sales.NamedLikeThePrimaryKeyInAnotherCase>()!.Diagnostics.Single();
+        Assert.AreEqual(("pk_orders", "PK_Orders", "the primary key 'PK_Orders' of 'Orders'"), (withTheKey.FirstName, withTheKey.SecondName, withTheKey.Second));
     }
 
     /// <summary>A foreign key and a check constraint are objects of the schema and have no index: their names are free among the table's indexes.</summary>
@@ -373,8 +376,8 @@ public sealed class SqlServerIndexMigrationTests
         using var context = Contexts.SqlServer<Sales.Bare>();
         var dialect = context.GetService<ISchemaDialect>();
         var (table, name) = (new TableRef(dialect.Identifier("sales"), dialect.Identifier("Orders")), dialect.Identifier("N"));
-        NameClaim inTheSchema = new NameClaim.Relation(table.Schema, name);
-        NameClaim amongTheTablesIndexes = new NameClaim.TableIndex(table, name);
+        NameClaim inTheSchema = new(ProbeSqlServerDialect.SchemaObjects, new SchemaScope.Schema(table.Schema), name);
+        NameClaim amongTheTablesIndexes = new(DefaultNameKinds.Index, new SchemaScope.Table(table), name);
 
         void Claims(SchemaModelObject kind, params NameClaim[] expected)
             => CollectionAssert.AreEqual(expected, dialect.Claims(kind, table, name).ToList(), kind.ToString());
@@ -401,7 +404,10 @@ public sealed class SqlServerIndexMigrationTests
     {
         using var context = Contexts.SqlServer<TModel>(dialect: dialect);
         var identifier = context.GetService<ISchemaDialect>().Identifier(name);
-        context.Contributor<ProbeIndexContributor>().ClaimedAs = index => [new NameClaim.Relation(index.Table.Schema, identifier)];
+        // Under the kind the dialect in use claims a table under: SQL Server's objects of a
+        // schema, or the kernel's own kind where the kernel's dialect is asked.
+        var kind = dialect ? ProbeSqlServerDialect.SchemaObjects : DefaultNameKinds.Relation;
+        context.Contributor<ProbeIndexContributor>().ClaimedAs = index => [new NameClaim(kind, new SchemaScope.Schema(index.Table.Schema), identifier)];
         return context.Collisions();
     }
 
@@ -451,15 +457,15 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// What the consumer is told then (#119): SQL Server's objects of a schema, in PostgreSQL's
-    /// words. On SQL Server no index is among them, and no constraint has an index the schema
-    /// knows of.
+    /// What the consumer is told then: SQL Server's objects of a schema, in the dialect's own
+    /// words (#396). The audit of #119 found them described as PostgreSQL's relations, among
+    /// them indexes, which on SQL Server are the one kind that is not in the schema's namespace.
     /// </summary>
     [TestMethod]
-    public void A_collision_in_the_schema_is_described_as_PostgreSQL_would()
+    public void A_collision_in_the_schema_is_described_in_the_dialects_own_words()
         => StringAssert.Contains(
             CollisionOfAnObjectOfTheSchemaNamed("Numbers")!.Diagnostics.Single().Message,
-            "both claim the name 'Numbers' among the relations of the default schema (tables, indexes, sequences, and the indexes behind constraints)");
+            "both claim the name 'Numbers' among the objects of the default schema (tables, sequences and constraints)");
 
     /// <summary>
     /// The kernel's own dialect, which a provider without a package gets, names a constraint

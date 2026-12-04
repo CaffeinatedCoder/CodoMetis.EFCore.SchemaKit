@@ -40,26 +40,50 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
     // a database the model does not describe, as a search_path is on PostgreSQL.
     public override Identifier? DefaultSchema => field ??= Identifier("dbo");
 
+    /// <summary>
+    /// The kind of name SQL Server keeps once in a schema: a table, a sequence and every
+    /// constraint. A kind of this dialect's own, made once and handed out, as a package's is
+    /// (#396): the kernel has no kind for it, and needs none.
+    /// </summary>
+    public static NameClaimKind SchemaObjects { get; } = new("objects");
+
     // An index is named within its table, and nothing else is. A table, a sequence and every
     // constraint are objects of the schema: one name, one object, whatever its kind. A primary key
     // and a unique constraint are built on an index of their name, so they take that name among
     // their table's indexes as well.
     //
-    // Audit: "an object of the schema" is written as NameClaim.Relation, which is PostgreSQL's
-    // word and is described to the consumer in PostgreSQL's words (SK1001). NameClaim.Constraint
-    // and NameClaim.Trigger are named within a table and have no reading here.
+    // An index within its table is the kernel's own kind for one, which this dialect keeps: the
+    // probe's contributor claims under it, and so collides with what the kernel's own dialect
+    // claims for an index where that one is asked. An object of the schema is a kind of this
+    // dialect's. The audit of #119 found neither sayable: the union had PostgreSQL's cases alone.
     public override IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name)
     {
         Asked.Add((kind, name.Name));
 
+        NameClaim ofTheSchema = new(SchemaObjects, new SchemaScope.Schema(table.Schema), name);
+        NameClaim ofTheTable = new(DefaultNameKinds.Index, new SchemaScope.Table(table), name);
+
         return kind switch
         {
-            SchemaModelObject.Index => [new NameClaim.TableIndex(table, name)],
-            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint =>
-                [new NameClaim.Relation(table.Schema, name), new NameClaim.TableIndex(table, name)],
-            _ => [new NameClaim.Relation(table.Schema, name)],
+            SchemaModelObject.Index                                            => [ofTheTable],
+            SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint => [ofTheSchema, ofTheTable],
+            _                                                                  => [ofTheSchema],
         };
     }
+
+    // The schema's namespace in SQL Server's words. A kind this dialect does not describe is
+    // described by its own words, by the kernel.
+    public override string Describe(NameClaim claim)
+        => ReferenceEquals(claim.Kind, SchemaObjects)
+            ? $"{base.Describe(claim)} (tables, sequences and constraints)"
+            : base.Describe(claim);
+
+    // How two names compare is not overridden: the kernel's own answer for a provider nobody
+    // measured is the one for a database that compares by a collation the model does not state.
+    // Two names that differ in case, or as a sharp s and two s do, are not decided, and are
+    // refused at the diff as names that may be one (SqlServerNameLiveTests has the server's word
+    // under two collations). The package's dialect adds what was measured for SQL Server alone:
+    // a trailing blank is passed over under every collation.
 }
 
 /// <summary>What the probe adds to a context's services beside the kernel's.</summary>

@@ -1,4 +1,3 @@
-using System.Globalization;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,15 +5,16 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Integration;
 
 /// <summary>
 /// How SQL Server compares two names: by the collation of the database, which a model states
-/// only when it calls <c>UseCollation</c>. The measurements #200 was decided on: what the
-/// server takes for one name under five collations, beside what three comparisons that need
-/// no database say of the same pair.
+/// only when it calls <c>UseCollation</c>. What the server takes for one name under five
+/// collations, beside what the package's dialect answers for the same pair without a database
+/// (#396), and beside the two comparisons the contract had before it.
 /// </summary>
 /// <remarks>
-/// Records, not rules: the dialect compares nothing yet. Since #395 no declaration says how
-/// its names compare, and two claims are compared by code point until the dialect says whether
-/// two names are one (#396, decided 2026-12-04 with #200). A row that changes is a server
-/// whose collation tables changed.
+/// The rows are the oracle for the dialect's answer: one name where the server says so under
+/// every collation asked, two names where it says so under every one, and not decided where the
+/// collations disagree. No row the server takes for one name is answered "two". That is a claim
+/// about these 35 rows, of five collations among the thousands the server has. A row that
+/// changes is a server whose collation tables changed, or a dialect whose rule did.
 /// </remarks>
 [TestClass]
 [TestCategory("Integration")]
@@ -50,17 +50,11 @@ public sealed class SqlServerNameComparisonLiveTests
     /// </summary>
     private static bool IgnoreCase(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// The strictest reading: one name when any collation could take the two for one. Case,
-    /// accents, width and kana type are passed over, and so are trailing blanks.
-    /// </summary>
-    private static bool Strictest(string first, string second)
-        => CultureInfo.InvariantCulture.CompareInfo.Compare(
-            first.TrimEnd(' '), second.TrimEnd(' '),
-            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace | CompareOptions.IgnoreKanaType | CompareOptions.IgnoreWidth) == 0;
-
     private static List<string> Measured()
     {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+
         List<string> rows = [];
         foreach (var collation in Collations)
         {
@@ -76,8 +70,15 @@ public sealed class SqlServerNameComparisonLiveTests
                 var refused = database.Refused($"CREATE INDEX [{second}] ON T{number} (Id)");
                 Assert.IsTrue(refused is null or 1913, $"{name}, {what}: Msg {refused}");
 
+                var answered = dialect.Compare(dialect.Identifier(first), dialect.Identifier(second)) switch
+                {
+                    NameComparison.OneName  => "one",
+                    NameComparison.TwoNames => "two",
+                    _                       => "not decided",
+                };
+
                 string Says(bool one) => one ? "one" : "two";
-                rows.Add($"{name} | {what} | server {Says(refused is 1913)} | ordinal {Says(Ordinal(first, second))} | ignoring case {Says(IgnoreCase(first, second))} | strictest {Says(Strictest(first, second))}");
+                rows.Add($"{name} | {what} | server {Says(refused is 1913)} | ordinal {Says(Ordinal(first, second))} | ignoring case {Says(IgnoreCase(first, second))} | dialect {answered}");
             }
         }
 
@@ -85,13 +86,14 @@ public sealed class SqlServerNameComparisonLiveTests
     }
 
     /// <summary>
-    /// The table. Neither comparison of the contract is the server's: ignoring case misses the
+    /// The table. Neither comparison the contract had is the server's: ignoring case misses the
     /// names a collation takes for one otherwise (a sharp s, an accent, a width, a trailing
-    /// blank) and takes two names for one where the collation tells cases apart. The strictest
-    /// reading misses none of the rows, and takes for one what some database keeps as two.
+    /// blank) and takes two names for one where the collation tells cases apart. The dialect
+    /// says "one" and "two" only where every collation asked agrees with it, and does not
+    /// decide the rest.
     /// </summary>
     [TestMethod]
-    public void What_the_server_takes_for_one_name_under_each_collation()
+    public void What_the_server_takes_for_one_name_under_each_collation_and_what_the_dialect_answers()
     {
         var rows = Measured();
 
@@ -99,6 +101,7 @@ public sealed class SqlServerNameComparisonLiveTests
 
         static bool Server(string row) => row.Contains("| server one |", StringComparison.Ordinal);
         static bool Said(string row, string comparison) => row.Contains($"| {comparison} one", StringComparison.Ordinal);
+        static bool Dialect(string row, string answer) => row.EndsWith($"| dialect {answer}", StringComparison.Ordinal);
 
         // A collision a comparison misses is a migration that scaffolds and fails at the server;
         // one it invents is a model refused that the database would take.
@@ -108,47 +111,55 @@ public sealed class SqlServerNameComparisonLiveTests
         Assert.AreEqual(19, rows.Count(Server), "Of the 35 rows the server takes another number for one name.");
         Assert.AreEqual((19, 0), (Missed("ordinal"), Invented("ordinal")));
         Assert.AreEqual((14, 5), (Missed("ignoring case"), Invented("ignoring case")));
-        Assert.AreEqual((0, 11), (Missed("strictest"), Invented("strictest")));
+
+        // The dialect: no row the server takes for one name is answered "two", and none it keeps
+        // as two is answered "one". What it does not decide is refused at the diff as two names
+        // that may be one: the 14 rows that would have failed at the server, and the 11 the
+        // server would have taken, which is the price of not knowing the collation.
+        Assert.AreEqual(0, rows.Count(row => Server(row) && Dialect(row, "two")), "A row the server takes for one name is answered two.");
+        Assert.AreEqual(0, rows.Count(row => !Server(row) && Dialect(row, "one")), "A row the server keeps as two names is answered one.");
+        Assert.AreEqual((5, 5, 25), (rows.Count(row => Dialect(row, "one")), rows.Count(row => Dialect(row, "two")), rows.Count(row => Dialect(row, "not decided"))));
+        Assert.AreEqual((14, 11), (rows.Count(row => Server(row) && Dialect(row, "not decided")), rows.Count(row => !Server(row) && Dialect(row, "not decided"))));
     }
 
     /// <summary>Measured on SQL Server 2022 (16.0.4305.5), whose own collation is the installation's default.</summary>
     private static readonly string[] Expected =
     [
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | case | server one | ordinal two | ignoring case one | strictest one",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | sharp s | server one | ordinal two | ignoring case two | strictest one",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | accent | server two | ordinal two | ignoring case two | strictest one",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | dotted and dotless i | server one | ordinal two | ignoring case one | strictest one",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | width | server one | ordinal two | ignoring case two | strictest one",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a trailing blank | server one | ordinal two | ignoring case two | strictest one",
-        "SQL_Latin1_General_CP1_CI_AS (the server's own) | nothing in common | server two | ordinal two | ignoring case two | strictest two",
-        "Latin1_General_100_CI_AI | case | server one | ordinal two | ignoring case one | strictest one",
-        "Latin1_General_100_CI_AI | sharp s | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CI_AI | accent | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CI_AI | dotted and dotless i | server one | ordinal two | ignoring case one | strictest one",
-        "Latin1_General_100_CI_AI | width | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CI_AI | a trailing blank | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CI_AI | nothing in common | server two | ordinal two | ignoring case two | strictest two",
-        "Latin1_General_100_CS_AS | case | server two | ordinal two | ignoring case one | strictest one",
-        "Latin1_General_100_CS_AS | sharp s | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CS_AS | accent | server two | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CS_AS | dotted and dotless i | server two | ordinal two | ignoring case one | strictest one",
-        "Latin1_General_100_CS_AS | width | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CS_AS | a trailing blank | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_CS_AS | nothing in common | server two | ordinal two | ignoring case two | strictest two",
-        "Latin1_General_100_BIN2 | case | server two | ordinal two | ignoring case one | strictest one",
-        "Latin1_General_100_BIN2 | sharp s | server two | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_BIN2 | accent | server two | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_BIN2 | dotted and dotless i | server two | ordinal two | ignoring case one | strictest one",
-        "Latin1_General_100_BIN2 | width | server two | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_BIN2 | a trailing blank | server one | ordinal two | ignoring case two | strictest one",
-        "Latin1_General_100_BIN2 | nothing in common | server two | ordinal two | ignoring case two | strictest two",
-        "Turkish_100_CI_AS | case | server one | ordinal two | ignoring case one | strictest one",
-        "Turkish_100_CI_AS | sharp s | server one | ordinal two | ignoring case two | strictest one",
-        "Turkish_100_CI_AS | accent | server two | ordinal two | ignoring case two | strictest one",
-        "Turkish_100_CI_AS | dotted and dotless i | server two | ordinal two | ignoring case one | strictest one",
-        "Turkish_100_CI_AS | width | server one | ordinal two | ignoring case two | strictest one",
-        "Turkish_100_CI_AS | a trailing blank | server one | ordinal two | ignoring case two | strictest one",
-        "Turkish_100_CI_AS | nothing in common | server two | ordinal two | ignoring case two | strictest two",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | case | server one | ordinal two | ignoring case one | dialect not decided",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | sharp s | server one | ordinal two | ignoring case two | dialect not decided",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | accent | server two | ordinal two | ignoring case two | dialect not decided",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | dotted and dotless i | server one | ordinal two | ignoring case one | dialect not decided",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | width | server one | ordinal two | ignoring case two | dialect not decided",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | a trailing blank | server one | ordinal two | ignoring case two | dialect one",
+        "SQL_Latin1_General_CP1_CI_AS (the server's own) | nothing in common | server two | ordinal two | ignoring case two | dialect two",
+        "Latin1_General_100_CI_AI | case | server one | ordinal two | ignoring case one | dialect not decided",
+        "Latin1_General_100_CI_AI | sharp s | server one | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_CI_AI | accent | server one | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_CI_AI | dotted and dotless i | server one | ordinal two | ignoring case one | dialect not decided",
+        "Latin1_General_100_CI_AI | width | server one | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_CI_AI | a trailing blank | server one | ordinal two | ignoring case two | dialect one",
+        "Latin1_General_100_CI_AI | nothing in common | server two | ordinal two | ignoring case two | dialect two",
+        "Latin1_General_100_CS_AS | case | server two | ordinal two | ignoring case one | dialect not decided",
+        "Latin1_General_100_CS_AS | sharp s | server one | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_CS_AS | accent | server two | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_CS_AS | dotted and dotless i | server two | ordinal two | ignoring case one | dialect not decided",
+        "Latin1_General_100_CS_AS | width | server one | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_CS_AS | a trailing blank | server one | ordinal two | ignoring case two | dialect one",
+        "Latin1_General_100_CS_AS | nothing in common | server two | ordinal two | ignoring case two | dialect two",
+        "Latin1_General_100_BIN2 | case | server two | ordinal two | ignoring case one | dialect not decided",
+        "Latin1_General_100_BIN2 | sharp s | server two | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_BIN2 | accent | server two | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_BIN2 | dotted and dotless i | server two | ordinal two | ignoring case one | dialect not decided",
+        "Latin1_General_100_BIN2 | width | server two | ordinal two | ignoring case two | dialect not decided",
+        "Latin1_General_100_BIN2 | a trailing blank | server one | ordinal two | ignoring case two | dialect one",
+        "Latin1_General_100_BIN2 | nothing in common | server two | ordinal two | ignoring case two | dialect two",
+        "Turkish_100_CI_AS | case | server one | ordinal two | ignoring case one | dialect not decided",
+        "Turkish_100_CI_AS | sharp s | server one | ordinal two | ignoring case two | dialect not decided",
+        "Turkish_100_CI_AS | accent | server two | ordinal two | ignoring case two | dialect not decided",
+        "Turkish_100_CI_AS | dotted and dotless i | server two | ordinal two | ignoring case one | dialect not decided",
+        "Turkish_100_CI_AS | width | server one | ordinal two | ignoring case two | dialect not decided",
+        "Turkish_100_CI_AS | a trailing blank | server one | ordinal two | ignoring case two | dialect one",
+        "Turkish_100_CI_AS | nothing in common | server two | ordinal two | ignoring case two | dialect two",
     ];
 
     private sealed class Collated : ITestModel

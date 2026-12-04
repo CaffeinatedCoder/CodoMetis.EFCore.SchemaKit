@@ -315,7 +315,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     // An index is a relation: its name is unique within its schema, among tables, views,
     // sequences and every other index.
     protected override IEnumerable<NameClaim> Claims(PgIndexDescriptor descriptor)
-        => [new NameClaim.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
+        => [new NameClaim(PgNameKinds.Relation, new SchemaScope.Schema(descriptor.Name.Schema), descriptor.Name.Name)];
 }
 
 /// <summary>

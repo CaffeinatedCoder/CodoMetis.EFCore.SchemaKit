@@ -26,6 +26,12 @@
         <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="[11.0.0, 12.0.0)" />
     </ItemGroup>
 
+    <!-- What a collation may pass over in a name, read by NameFold: SchemaDialect.Compare answers
+         by it, and by no table of the runtime's or the machine's (#396). -->
+    <ItemGroup>
+        <EmbeddedResource Include="Sql/Tables/*.txt" LogicalName="%(Filename)%(Extension)" />
+    </ItemGroup>
+
     <!-- The package's own README, which is what nuget.org shows. Its links are absolute: nuget.org
          resolves none against the repository. -->
     <ItemGroup>

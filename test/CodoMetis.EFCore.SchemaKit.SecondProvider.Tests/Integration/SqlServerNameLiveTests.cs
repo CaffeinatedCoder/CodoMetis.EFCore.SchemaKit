@@ -71,9 +71,9 @@ public sealed class SqlServerNameLiveTests
     /// <summary>
     /// What the dialect says of EF Core's own objects
     /// (<c>SqlServerIndexMigrationTests.The_dialect_says_where_SQL_Server_keeps_each_name</c>), and
-    /// why <c>NameClaim.Constraint</c> and <c>NameClaim.Trigger</c> have no reading on SQL Server:
-    /// a constraint and a trigger are objects of the schema, as a table and a sequence are. One
-    /// name, one object, whatever table it is on (Msg 2714).
+    /// why a constraint and a trigger named within their table have no reading on SQL Server:
+    /// both are objects of the schema, as a table and a sequence are. One name, one object,
+    /// whatever table it is on (Msg 2714). The union's cases for the two went with #396.
     /// </summary>
     [TestMethod]
     [DataRow("ALTER TABLE Orders ADD CONSTRAINT CK_other CHECK (Total >= 0)", DisplayName = "a check constraint named like one of another table")]
@@ -115,37 +115,40 @@ public sealed class SqlServerNameLiveTests
 
     /// <summary>
     /// Under the server's default collation <c>ß</c> and <c>ss</c> are one, and so are two names
-    /// that differ in case. The kernel compares by code point until the dialect compares two
-    /// names (issue 396): each model passes the diff, and the server refuses the second index.
-    /// It refuses and replaces nothing.
+    /// that differ in case: the server refuses the second index, and replaces nothing. The
+    /// dialect cannot know the collation, so each model is refused at the diff as two names that
+    /// may be one (#396). Until the dialect compared, each passed the diff and failed here.
     /// </summary>
     [TestMethod]
-    public void Two_names_the_collation_takes_for_one_pass_the_diff_and_fail_at_the_server()
+    public void Two_names_the_collation_takes_for_one_are_refused_at_the_diff_and_by_the_server()
     {
-        PassesTheDiffAndFailsAtTheServer<Sales.TwoIndexesTheCollationTakesForOne>();
-        PassesTheDiffAndFailsAtTheServer<Sales.TwoIndexesThatDifferInCase>();
+        RefusedAtTheDiffAndByTheServer<Sales.TwoIndexesTheCollationTakesForOne>("IX_Straße", "IX_Strasse");
+        RefusedAtTheDiffAndByTheServer<Sales.TwoIndexesThatDifferInCase>("IX_orders", "IX_ORDERS");
 
-        static void PassesTheDiffAndFailsAtTheServer<TModel>() where TModel : ITestModel
+        static void RefusedAtTheDiffAndByTheServer<TModel>(string first, string second) where TModel : ITestModel
         {
             using (var offline = Contexts.SqlServer<TModel>())
-                Assert.IsNull(offline.Collisions(), typeof(TModel).Name);
+                Assert.AreEqual("SK1002", offline.Collisions()?.Diagnostics.Single().Id, typeof(TModel).Name);
 
             using var database = new SqlServerDatabase();
-            var refused = Assert.ThrowsExactly<SqlException>(() => database.Create<TModel>(), typeof(TModel).Name);
+            database.Execute(Tables);
+            database.Execute(Add(first));
+            var refused = Assert.ThrowsExactly<SqlException>(() => database.Execute(Add(second)), typeof(TModel).Name);
 
             Assert.AreEqual(1913, refused.Number, refused.Message);
         }
     }
 
     /// <summary>
-    /// And the other way: in a database whose collation tells the cases apart, the two names are
-    /// two indexes, and two to the kernel, which folds nothing: two declarations where they are
-    /// written, and no collision at the diff. While a declaration said how its names compare,
-    /// this one said "without regard to case" for every database, and the kernel refused the
-    /// model this database holds (issue 395).
+    /// And the other way, which is why the finding is not a collision: in a database whose
+    /// collation tells the cases apart, the two names are two indexes. The model is refused at
+    /// the diff all the same, as names that may be one, since nothing offline says which
+    /// database a migration is applied to; the way out is a name that differs in more. While a
+    /// declaration said how its names compare, this one said "without regard to case" for every
+    /// database, and the two were refused where they were written, as one declaration (#395).
     /// </summary>
     [TestMethod]
-    public void Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_two_to_the_kernel()
+    public void Two_names_that_differ_in_case_are_two_in_a_case_sensitive_database_and_not_decided_at_the_diff()
     {
         using var database = new SqlServerDatabase(collation: "Latin1_General_100_CS_AS");
         database.Execute(Tables);
@@ -155,10 +158,10 @@ public sealed class SqlServerNameLiveTests
 
         using var context = Contexts.SqlServer<Sales.TwoIndexesThatDifferInCase>();
         Assert.AreEqual(2, context.Model.GetEntityTypes().Single(e => e.ClrType == typeof(Order)).GetDeclarations<ProbeIndex>().Count);
-        Assert.IsNull(context.Collisions());
+        Assert.IsInstanceOfType<SchemaDiagnostic.PossibleNameCollision>(context.Collisions()?.Diagnostics.Single());
 
         using var named = Contexts.SqlServer<Sales.NamedLikeThePrimaryKeyInAnotherCase>();
-        Assert.IsNull(named.Collisions());
+        Assert.IsInstanceOfType<SchemaDiagnostic.PossibleNameCollision>(named.Collisions()?.Diagnostics.Single());
     }
 
     // ── A table without a schema ──

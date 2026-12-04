@@ -171,7 +171,7 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
     // name is unique within the schema.
     protected override IEnumerable<NameClaim> Claims(PgExclusionDescriptor descriptor) =>
     [
-        new NameClaim.Constraint(descriptor.Table, descriptor.Name.Name),
-        new NameClaim.Relation(descriptor.Table.Schema, descriptor.Name.Name),
+        new NameClaim(PgNameKinds.Constraint, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name),
+        new NameClaim(PgNameKinds.Relation, new SchemaScope.Schema(descriptor.Table.Schema), descriptor.Name.Name),
     ];
 }

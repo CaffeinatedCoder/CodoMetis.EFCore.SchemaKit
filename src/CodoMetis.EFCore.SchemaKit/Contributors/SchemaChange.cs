@@ -210,33 +210,82 @@ public closed record Dependency
 }
 
 /// <summary>
-/// A namespace a name occupies. Which names collide is the database's rule: on PostgreSQL an index
-/// name is unique within its schema and a constraint name within its table, and an exclusion
-/// constraint claims both, since its backing index is a relation.
+/// A kind of name a database keeps apart from its other kinds: the relations of a PostgreSQL
+/// schema, the indexes of a SQL Server table. Two names of two kinds never collide.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A kind is a value and no text: it is made once, by the package whose database has it, and
+/// handed out, and two kinds are the same when they are the same value. A contributor claims
+/// under the kinds of its provider's package, which are the ones that package's dialect claims
+/// EF Core's own objects under. A kind written anew where a claim is made would be a second
+/// namespace nothing else is in, and a collision nobody sees before the database refuses the
+/// migration.
+/// </para>
+/// <para>
+/// <see cref="DefaultNameKinds" /> has the kinds of the dialect of a provider without a package.
+/// </para>
+/// </remarks>
+[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+public sealed class NameClaimKind
+{
+    /// <summary>A kind of name.</summary>
+    /// <param name="names">
+    /// What the names of this kind are called in a message, in the plural and in lower case:
+    /// <c>triggers</c>. A dialect that knows the kind may describe it in more words
+    /// (<see cref="ISchemaDialect.Describe" />).
+    /// </param>
+    public NameClaimKind(string names)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(names);
+        Names = names;
+    }
+
+    /// <summary>What the names of this kind are called in a message: <c>triggers</c>.</summary>
+    public string Names { get; }
+
+    /// <inheritdoc />
+    public override string ToString() => Names;
+}
+
+/// <summary>
+/// The kinds of name the dialect of a provider without a package claims EF Core's own objects
+/// under (<see cref="SchemaDialect.Claims" />): a guess at what most databases share. A
+/// contributor for such a provider claims under them. A provider's package has kinds of its own,
+/// which are its database's.
 /// </summary>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public closed record NameClaim
+public static class DefaultNameKinds
 {
-    /// <summary>A relation's name, unique within a schema: a PostgreSQL index.</summary>
-    /// <param name="Schema">The schema, or null for the default one.</param>
-    /// <param name="Name">The name.</param>
-    public sealed record Relation(Identifier? Schema, Identifier Name) : NameClaim;
+    /// <summary>What is named within a schema: a table, a sequence.</summary>
+    public static NameClaimKind Relation { get; } = new("tables and sequences");
 
-    /// <summary>An index name unique within its table: SQL Server's rule.</summary>
-    /// <param name="Table">The table.</param>
-    /// <param name="Name">The name.</param>
-    public sealed record TableIndex(TableRef Table, Identifier Name) : NameClaim;
+    /// <summary>An index, named within its table.</summary>
+    public static NameClaimKind Index { get; } = new("indexes");
 
-    /// <summary>A constraint name, unique within its table.</summary>
-    /// <param name="Table">The table.</param>
-    /// <param name="Name">The name.</param>
-    public sealed record Constraint(TableRef Table, Identifier Name) : NameClaim;
-
-    /// <summary>A trigger name, unique within its table.</summary>
-    /// <param name="Table">The table.</param>
-    /// <param name="Name">The name.</param>
-    public sealed record Trigger(TableRef Table, Identifier Name) : NameClaim;
+    /// <summary>A constraint, named within its table: a key, a foreign key, a check constraint.</summary>
+    public static NameClaimKind Constraint { get; } = new("constraints");
 }
+
+/// <summary>
+/// A name an object takes, and the namespace it takes it in: a kind of name, and where names of
+/// that kind are kept once. Which names collide is the database's rule: on PostgreSQL an index
+/// name is unique within its schema and a constraint name within its table, and an exclusion
+/// constraint claims both, since its backing index is a relation; on SQL Server an index is named
+/// within its table and a constraint within its schema; on SQLite a table and an index share the
+/// whole database.
+/// </summary>
+/// <remarks>
+/// Two claims are in one namespace when their kinds are the same value and their scopes are the
+/// same table, the same schema, or both the database. Whether two names in one namespace are one
+/// name is the dialect's to say (<see cref="ISchemaDialect.Compare" />), and so is whether two
+/// schemas or two tables are.
+/// </remarks>
+/// <param name="Kind">The kind of name, as the provider's package hands it out.</param>
+/// <param name="Scope">Where a name of that kind is kept once: a table, a schema, or the database.</param>
+/// <param name="Name">The name.</param>
+[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+public sealed record NameClaim(NameClaimKind Kind, SchemaScope Scope, Identifier Name);
 
 /// <summary>Where a contributor's operations go relative to EF Core's own.</summary>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]

@@ -122,11 +122,13 @@ public sealed class SqlServerDialectTests
             var orders = new TableRef(dialect.Identifier("sales"), dialect.Identifier("Orders"));
             var name = dialect.Identifier("N");
 
-            string Claimed(SchemaModelObject kind) => string.Join(" + ", dialect.Claims(kind, orders, name).Select(claim => claim switch
+            // Under the kinds the package hands out, each with its scope: what a contributor of
+            // another package claims under to be in the same namespace.
+            string Claimed(SchemaModelObject kind) => string.Join(" + ", dialect.Claims(kind, orders, name).Select(claim => (claim.Kind, claim.Scope) switch
             {
-                NameClaim.Relation relation => $"schema {relation.Schema}: {relation.Name}",
-                NameClaim.TableIndex index  => $"indexes of {index.Table}: {index.Name}",
-                _                           => claim.ToString(),
+                (var of, SchemaScope.Schema schema) when ReferenceEquals(of, SqlServerNameKinds.SchemaObject) => $"schema {schema.Name}: {claim.Name}",
+                (var of, SchemaScope.Table table) when ReferenceEquals(of, SqlServerNameKinds.Index)          => $"indexes of {table.Ref}: {claim.Name}",
+                _                                                                                             => claim.ToString(),
             }));
 
             CollectionAssert.AreEqual(
@@ -142,6 +144,68 @@ public sealed class SqlServerDialectTests
                 },
                 Kinds.Select(kind => $"{kind}: {Claimed(kind)}").ToList());
         }
+    }
+
+    /// <summary>
+    /// The two namespaces in SQL Server's own words, as a finding names them (#396): the objects
+    /// of a schema are tables, sequences and constraints, and no index is among them. Described
+    /// as PostgreSQL's relations, which was all the contract could say, the one kind that is not
+    /// in the schema's namespace was named as being in it.
+    /// </summary>
+    [TestMethod]
+    public void The_dialect_describes_a_namespace_in_SQL_Servers_words()
+    {
+        var dialect = Dialect<Models.Bare>(out var context);
+        using (context)
+        {
+            var orders = new TableRef(dialect.Identifier("sales"), dialect.Identifier("Orders"));
+            var name = dialect.Identifier("N");
+
+            CollectionAssert.AreEqual(
+                new[] { "the objects of schema 'sales' (tables, sequences and constraints)", "the indexes of table 'sales.Orders'" },
+                dialect.Claims(SchemaModelObject.PrimaryKey, orders, name).Select(dialect.Describe).ToList());
+            Assert.AreEqual(
+                "the objects of the default schema (tables, sequences and constraints)",
+                dialect.Describe(dialect.Claims(SchemaModelObject.Table, new TableRef(null, orders.Name), name).Single()));
+        }
+    }
+
+    /// <summary>
+    /// How SQL Server's dialect answers the seven pairs the server was asked about under five
+    /// collations (#396; decided with #200 on 2026-12-04): one name for two that are equal once
+    /// trailing blanks are off, two names for two that differ under the strictest reading, and
+    /// not decided for the rest, which one collation takes for one name and another for two.
+    /// The server's word for each pair under each collation, and that no pair it takes for one
+    /// is answered "two" here, is <c>SqlServerNameComparisonLiveTests</c>.
+    /// </summary>
+    [TestMethod]
+    [DataRow("IX_orders", "IX_ORDERS", NameComparison.NotDecided, DisplayName = "case")]
+    [DataRow("IX_Straße", "IX_Strasse", NameComparison.NotDecided, DisplayName = "sharp s")]
+    [DataRow("IX_cafe", "IX_café", NameComparison.NotDecided, DisplayName = "accent")]
+    [DataRow("IX_i", "IX_I", NameComparison.NotDecided, DisplayName = "dotted and dotless i")]
+    [DataRow("IX_a", "IX_ａ", NameComparison.NotDecided, DisplayName = "width")]
+    [DataRow("IX_a", "IX_a ", NameComparison.OneName, DisplayName = "a trailing blank")]
+    [DataRow("IX_a", "IX_b", NameComparison.TwoNames, DisplayName = "nothing in common")]
+    [DataRow("IX_a", "IX_a", NameComparison.OneName, DisplayName = "the same name")]
+    [DataRow("IX_a   ", "IX_a ", NameComparison.OneName, DisplayName = "trailing blanks on both")]
+    [DataRow("IX_a ", "IX_A", NameComparison.NotDecided, DisplayName = "a trailing blank and a case")]
+    [DataRow(" IX_a", "IX_a", NameComparison.TwoNames, DisplayName = "a leading blank")]
+    [DataRow("IX_a\t", "IX_a", NameComparison.TwoNames, DisplayName = "a trailing tab")]
+    public void The_dialect_says_whether_two_names_are_one(string first, string second, NameComparison expected)
+    {
+        var dialect = Dialect<Models.Bare>(out var context);
+        using (context)
+        {
+            Assert.AreEqual(expected, dialect.Compare(dialect.Identifier(first), dialect.Identifier(second)));
+            Assert.AreEqual(expected, dialect.Compare(dialect.Identifier(second), dialect.Identifier(first)));
+        }
+
+        // The control for the one answer that is SQL Server's alone: the kernel's own dialect does
+        // not know that a trailing blank is passed over, and does not decide it.
+        using var alone = Contexts.KernelAlone<Models.Bare>();
+        Assert.AreEqual(
+            expected == NameComparison.OneName && first != second ? NameComparison.NotDecided : expected,
+            alone.Dialect().Compare(alone.Dialect().Identifier(first), alone.Dialect().Identifier(second)));
     }
 
     private const string Stamp = "CodoMetis:SchemaKit:Object";
