@@ -1958,9 +1958,31 @@ the release and the pages #381.
 - **A compression that is said and none said are two descriptors,** also for
   `Compression.None`, which is what the server takes for a new index of a table that has none:
   a clustered index made of a heap inherits the heap's, so "none said" is not "none"
-  everywhere. The diff between the two is a rebuild that was not needed, and no more
+  everywhere. For a nonclustered index the diff between the two is a rebuild that was not
+  needed, and no more
   (`Saying_the_compression_the_server_takes_anyway_is_a_rebuild_that_was_not_needed`). The
   same holds for a fill factor of 100 beside none.
+- **A clustered index that stops stating its compression keeps it, and that is a migration
+  that applies and leaves another table than the model declares** (found by the review of
+  #407, measured, not fixed: what follows is the maintainer's). The word is written only where
+  the declaration states a compression. Declared with `Compression.Page` and then without one,
+  the index is rebuilt and is still `PAGE`; replaced by a nonclustered index or no longer
+  declared, it leaves a `PAGE` heap; `EnsureCreated()` builds `NONE` for each
+  (`A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves`,
+  with `Compression.None` said as the control). `LiveDatabase.Indexes` has no row for a heap,
+  so only `LiveDatabase.Compressions` sees it. Writing `DATA_COMPRESSION = NONE` for every
+  clustered index that states none would also decompress a table somebody compressed by hand.
+- **A change of `SPARSE` is refused under an index (Msg 5074), and is answered only by
+  itself** (a record from the same review). The kernel says such an alteration is of another
+  kind, no row fits and the index is out of the way
+  (`Making_a_column_the_index_reads_sparse`). In one migration with a default the kernel's
+  change says a default alone, the row for a default leaves the index, and the server refuses
+  the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). Whether the
+  rule is this dialect's `EffectOf` or the kernel's reading of the operation is not decided.
+- **A column named twice in an index is the server's to refuse** (Msg 1909, a record): two
+  keys, a key that is also carried, a column carried twice
+  (`A_column_named_twice_in_an_index_is_the_servers_to_refuse`). A refusal where it is written
+  is not built.
 - **A plain `CREATE INDEX`, with which of the two it is always written, a drop that names the
   table, a rename through `sp_rename`.** No `IF EXISTS`, no `DROP_EXISTING`: a name that is
   taken fails (Msg 1913) and replaces nothing, and a drop of an index that is gone fails

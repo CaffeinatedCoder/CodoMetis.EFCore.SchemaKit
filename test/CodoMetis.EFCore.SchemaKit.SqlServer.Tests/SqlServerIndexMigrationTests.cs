@@ -555,6 +555,84 @@ public sealed class SqlServerIndexMigrationTests
         Assert.AreEqual(System.Data.ConnectionState.Closed, context.Database.GetDbConnection().State);
     }
 
+    // ── Records from the review of pull request 407: what is scaffolded, and what the server makes of it ──
+
+    /// <summary>
+    /// A record. A compression is written where the declaration states one, and nowhere else: a
+    /// clustered index that stops stating one is dropped and created without the word, and one
+    /// that goes leaves its table to a drop alone. The server keeps the compression in both
+    /// (<c>A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves</c>),
+    /// so the migration applies and the table is not what <c>EnsureCreated()</c> builds. With
+    /// "none" said, the last line, the statement says it and the server follows.
+    /// </summary>
+    [TestMethod]
+    public void A_clustered_index_that_stops_saying_its_compression_is_rebuilt_without_the_word()
+    {
+        const string Drop = "DROP INDEX [CX] ON [Invoices];";
+
+        CollectionAssert.AreEqual(
+            new[] { "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = PAGE);" },
+            Diff<IndexModels.BareHeap, IndexModels.ClusteredWithPages>());
+
+        CollectionAssert.AreEqual(
+            new[] { Drop, "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]);" },
+            Diff<IndexModels.ClusteredWithPages, IndexModels.ClusteredWithNoCompressionSaid>());
+        CollectionAssert.AreEqual(
+            new[] { Drop, "CREATE NONCLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]);" },
+            Diff<IndexModels.ClusteredWithPages, IndexModels.NonclusteredInItsPlace>());
+        CollectionAssert.AreEqual(new[] { Drop }, Diff<IndexModels.ClusteredWithPages, IndexModels.BareHeap>());
+
+        CollectionAssert.AreEqual(
+            new[] { Drop, "CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);" },
+            Diff<IndexModels.ClusteredWithPages, IndexModels.ClusteredWithNoneSaid>());
+    }
+
+    /// <summary>
+    /// A record. SQL Server refuses a column made sparse, or plain again, under an index that
+    /// reads it (<c>A_column_made_sparse_or_plain_again_is_refused_while_an_index_reads_it</c>).
+    /// By itself the change is answered: the kernel calls it an alteration of another kind, no
+    /// row of the table fits, and the index is out of the way. Together with a default it is
+    /// not: the kernel's change then says a default alone, the table's row for a default answers
+    /// that the index stays, and the server refuses the migration
+    /// (<c>A_change_of_sparse_beside_a_default_is_refused_by_the_server</c>). Where the rule
+    /// goes, this package's dialect or the kernel's reading of the operation, is not decided.
+    /// </summary>
+    [TestMethod]
+    public void A_change_of_sparse_is_answered_by_itself_and_not_beside_a_default()
+    {
+        const string Drop = "DROP INDEX [IX_invoices_number] ON [Invoices];";
+        const string Create = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Note]);";
+
+        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparse>());
+        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncluded>());
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX [IX_invoices_note] ON [Invoices];", "AlterColumnOperation", "CREATE NONCLUSTERED INDEX [IX_invoices_note] ON [Invoices] ([Note]);" },
+            Diff<IndexModels.ByNoteNonclustered, IndexModels.KeyColumnSparse>());
+
+        // Beside a default, in one migration: the index is left where it is.
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparseWithADefault>());
+    }
+
+    /// <summary>
+    /// A record. A column named twice in an index is taken where it is written and scaffolded:
+    /// as two keys, as a key and a column the index carries, and carried twice. The server
+    /// refuses each statement (<c>A_column_named_twice_in_an_index_is_the_servers_to_refuse</c>).
+    /// </summary>
+    [TestMethod]
+    public void A_column_named_twice_in_an_index_is_scaffolded()
+    {
+        CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_twice] ON [Invoices] ([Number], [Number] DESC);" },
+            Diff<IndexModels.Bare, IndexModels.KeyTwice>());
+        CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_key_included] ON [Invoices] ([Number]) INCLUDE ([Number]);" },
+            Diff<IndexModels.Bare, IndexModels.KeyAlsoIncluded>());
+        CollectionAssert.AreEqual(
+            new[] { "CREATE NONCLUSTERED INDEX [IX_included_twice] ON [Invoices] ([Number]) INCLUDE ([Total], [Total]);" },
+            Diff<IndexModels.Bare, IndexModels.IncludedTwice>());
+    }
+
     /// <summary>
     /// A record, and what nothing here refuses (issue 400; accepted for this slice on issue 378,
     /// 2026-12-04). SQL Server keeps one clustered index for a table, and the primary key is it

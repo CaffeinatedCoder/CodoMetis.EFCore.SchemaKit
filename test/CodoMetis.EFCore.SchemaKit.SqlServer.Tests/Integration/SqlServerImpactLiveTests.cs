@@ -142,6 +142,36 @@ public sealed class SqlServerImpactLiveTests
         TakenAndTheIndexesAreTheOnesTheyWere(database, "ALTER TABLE [Invoices] DROP CONSTRAINT [DF_measured];");
     }
 
+    /// <summary>
+    /// A column made sparse, and one made plain again, is refused while an index reads it, as a
+    /// key and as a column the index carries. EF Core's own generator drops and creates its own
+    /// indexes around the change for that reason. The kernel says the change is of another kind
+    /// than a type, a nullability, a default or a collation, no row fits, and the index is out
+    /// of the way, unless a default changes in the same migration: then the change says a
+    /// default alone (<c>A_change_of_sparse_beside_a_default_is_refused_by_the_server</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("CREATE NONCLUSTERED INDEX [IX_read] ON [Invoices] ([Note]);", DisplayName = "a key of a nonclustered index")]
+    [DataRow("CREATE NONCLUSTERED INDEX [IX_read] ON [Invoices] ([CustomerId]) INCLUDE ([Note]);", DisplayName = "a column a nonclustered index carries")]
+    public void A_column_made_sparse_or_plain_again_is_refused_while_an_index_reads_it(string index)
+    {
+        const string Sparse = "ALTER TABLE [Invoices] ALTER COLUMN [Note] nvarchar(200) SPARSE NULL;";
+        const string Plain = "ALTER TABLE [Invoices] ALTER COLUMN [Note] nvarchar(200) NULL;";
+
+        using var database = new LiveDatabase();
+        database.Create<IndexModels.Bare>();
+        database.Execute(index);
+
+        CollectionAssert.AreEqual(Dependent, database.Messages(Sparse));
+
+        // The control, and the way back: with the index out of the way the column is made
+        // sparse, and under the index again it is not made plain.
+        database.Execute("DROP INDEX [IX_read] ON [Invoices];");
+        CollectionAssert.AreEqual(Array.Empty<int>(), database.Messages(Sparse));
+        database.Execute(index);
+        CollectionAssert.AreEqual(Dependent, database.Messages(Plain));
+    }
+
     // ── ColumnRenamed, TableRenamed, TableMoved: Follows ──
 
     /// <summary>

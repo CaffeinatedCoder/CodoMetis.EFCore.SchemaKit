@@ -156,6 +156,32 @@ internal sealed class LiveDatabase : IDisposable
         return indexes;
     }
 
+    /// <summary>
+    /// How every table's rows are compressed, a table without a clustered index among them: its
+    /// heap is a row of the catalog like an index, and <see cref="Indexes" /> leaves it out.
+    /// </summary>
+    public List<string> Compressions()
+    {
+        using var connection = Open();
+        using var command = new SqlCommand(
+            """
+            SELECT s.name, t.name, i.name, i.type_desc, p.data_compression_desc
+            FROM sys.indexes i
+            JOIN sys.tables t ON t.object_id = i.object_id
+            JOIN sys.schemas s ON s.schema_id = t.schema_id
+            JOIN sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id AND p.partition_number = 1
+            WHERE t.is_ms_shipped = 0 AND t.name <> N'__EFMigrationsHistory'
+            """, connection);
+        using var reader = command.ExecuteReader();
+
+        List<string> rows = [];
+        while (reader.Read())
+            rows.Add($"{reader.GetString(0)}.{reader.GetString(1)} | {(reader.IsDBNull(2) ? "(heap)" : reader.GetString(2))} | {reader.GetString(3)} | {reader.GetString(4)}");
+
+        rows.Sort(StringComparer.Ordinal);
+        return rows;
+    }
+
     /// <summary>The declared indexes alone: every index that backs no key of EF Core's.</summary>
     public List<string> Declared() => [.. Indexes().Where(index => !index.Contains(" PRIMARY KEY (", StringComparison.Ordinal))];
 

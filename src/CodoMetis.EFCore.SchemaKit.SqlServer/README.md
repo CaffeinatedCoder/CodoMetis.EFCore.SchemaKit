@@ -59,8 +59,9 @@ not compile in another entity's `DeclareSqlServer`. A record you build yourself,
 
 ## What a migration does when your model changes
 
-Each of these was applied on SQL Server 2022, and the indexes afterwards were the ones
-`EnsureCreated()` builds for the new model:
+Each of these was applied on SQL Server 2022. The indexes afterwards were the ones
+`EnsureCreated()` builds for the new model, with one exception for a clustered index's
+compression, under "Good to know":
 
 - **You rename an index.** The migration renames it in place, through `sp_rename`.
 - **You change anything else about an index.** The migration drops it and creates it again. That
@@ -69,9 +70,11 @@ Each of these was applied on SQL Server 2022, and the indexes afterwards were th
 - **You rename a column, the table or its schema.** SQL Server carries the index along, and the
   migration contains nothing for it. An index without a name of its own has the column in its
   name, so it is renamed after the column.
-- **You change a column's type, change whether it can be null, or drop it.** SQL Server rejects
-  those under an index that reads the column (Msg 5074). The migration drops the index first and
-  creates it again afterwards.
+- **You drop a column, or change its type or whether it can be null.** The migration drops the
+  index first and creates it again afterwards. SQL Server rejects a dropped column, a column
+  that becomes required and most changes of type under an index that reads the column
+  (Msg 5074). It takes a column that becomes optional and a wider `nvarchar`, and the migration
+  rebuilds the index for those too.
 - **You give a column a default.** The index stays as it is.
 
 ## Good to know
@@ -97,6 +100,15 @@ Each of these was applied on SQL Server 2022, and the indexes afterwards were th
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that
   column's property as the key. A member of a JSON document is no column either, and
   `migrations add` fails for one.
+- **Taking `compression:` off a clustered index does not decompress it.** SQL Server keeps the
+  compression of a table's rows unless a statement names another. The migration rebuilds the
+  index without naming one, so it stays compressed, and a clustered index you stop declaring
+  leaves a compressed table behind. `EnsureCreated()` builds the same model without compression.
+  Say `compression: Compression.None` to take it off
+  (`A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves`).
+  A nonclustered index is not affected.
+- **Name a column once in an index.** A column that is a key twice, or a key and also in
+  `include:`, fails when the migration runs (Msg 1909).
 - **Give a string key a length.** A string property without one is `nvarchar(max)`, which SQL
   Server rejects as a key (Msg 1919) and takes as an included column. EF Core gives the column
   of its own `HasIndex` index a length; for an index you declare here it does not. Call

@@ -683,6 +683,135 @@ public sealed class SqlServerIndexLiveTests
             database.Indexes());
     }
 
+    // ── Records from the review of pull request 407 ──
+
+    /// <summary>
+    /// A record, and a migration that applies and leaves another table than the model declares.
+    /// A clustered index is the table's rows, and SQL Server keeps their compression where a
+    /// statement does not say another: a clustered index created without the word on a heap
+    /// that is compressed is compressed, and the heap a dropped clustered index leaves keeps
+    /// that index's compression. The package writes the word only where the declaration states
+    /// one. So for a clustered index that was declared with <c>Compression.Page</c>:
+    /// declared again without a compression it is rebuilt and is still <c>PAGE</c>; replaced
+    /// by a nonclustered index, or no longer declared, it leaves a <c>PAGE</c> heap. For the
+    /// same three models <c>EnsureCreated()</c> builds <c>NONE</c>.
+    /// </summary>
+    /// <remarks>
+    /// Nothing sees it but this test: <see cref="LiveDatabase.Indexes" /> has no row for a heap.
+    /// The control is the last block: with <c>Compression.None</c> said, the statement says
+    /// <c>DATA_COMPRESSION = NONE</c> and the migrated index is the one a new database gets.
+    /// What follows from it is not decided: written for every clustered index that states
+    /// none, the word would also take the compression off a table somebody compressed by hand.
+    /// </remarks>
+    [TestMethod]
+    public void A_clustered_index_that_stops_saying_its_compression_keeps_it_and_so_does_the_heap_it_leaves()
+    {
+        const string Key = "dbo.Invoices | PK_Invoices | NONCLUSTERED | NONE";
+
+        static (List<string> Migrated, List<string> Created) To<TTo>() where TTo : ITestModel
+        {
+            using var migrated = new LiveDatabase();
+            migrated.Create<IndexModels.ClusteredWithPages>();
+            CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | PAGE", Key }, migrated.Compressions());
+            migrated.Migrate<IndexModels.ClusteredWithPages, TTo>();
+
+            using var created = new LiveDatabase();
+            using var context = Contexts.Of<TTo>(created.ConnectionString);
+            context.Database.EnsureCreated();
+            return (migrated.Compressions(), created.Compressions());
+        }
+
+        var (migrated, created) = To<IndexModels.ClusteredWithNoCompressionSaid>();
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | PAGE", Key }, migrated);
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, created);
+
+        (migrated, created) = To<IndexModels.NonclusteredInItsPlace>();
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | PAGE", "dbo.Invoices | CX | NONCLUSTERED | NONE", Key }, migrated);
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | NONE", "dbo.Invoices | CX | NONCLUSTERED | NONE", Key }, created);
+
+        (migrated, created) = To<IndexModels.BareHeap>();
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | PAGE", Key }, migrated);
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | (heap) | HEAP | NONE", Key }, created);
+
+        // The control: "none" said.
+        (migrated, created) = To<IndexModels.ClusteredWithNoneSaid>();
+        CollectionAssert.AreEqual(new[] { "dbo.Invoices | CX | CLUSTERED | NONE", Key }, migrated);
+        CollectionAssert.AreEqual(migrated, created);
+    }
+
+    /// <summary>
+    /// A column made sparse under an index that reads it: by itself the change takes the index
+    /// out of the way, and the migration leaves what <c>EnsureCreated()</c> builds.
+    /// </summary>
+    [TestMethod]
+    public void Making_a_column_the_index_reads_sparse()
+    {
+        const string WithTheNote = "dbo.Invoices | IX_invoices_number | NONCLUSTERED (Number) INCLUDE (Note)";
+        AssertMigratesTo<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparse>(Leaves(WithTheNote));
+        AssertMigratesTo<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncluded>(Leaves(WithTheNote));
+        AssertMigratesTo<IndexModels.ByNoteNonclustered, IndexModels.KeyColumnSparse>(Leaves("dbo.Invoices | IX_invoices_note | NONCLUSTERED (Note)"));
+    }
+
+    /// <summary>
+    /// A record. The same change in one migration with a default: the kernel's change says a
+    /// default alone, the index is left where it is, and the server refuses the alteration
+    /// under it (Msg 5074, Msg 4922). Loud, and against the table's own rule that an index is
+    /// never left under a change the server refuses. A column that stops being sparse and gets
+    /// a default is a model SQL Server builds; the other way round it is none (Msg 1791: a
+    /// sparse column has no default), and the migration is refused before that is met.
+    /// </summary>
+    [TestMethod]
+    public void A_change_of_sparse_beside_a_default_is_refused_by_the_server()
+    {
+        using (var plain = new LiveDatabase())
+        {
+            plain.Create<IndexModels.IncludedColumnSparse>();
+            var refused = Assert.ThrowsExactly<SqlException>(() => plain.Migrate<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>());
+            CollectionAssert.AreEqual(new[] { 5074, 4922 }, refused.Errors.Cast<SqlError>().Select(error => error.Number).ToList());
+            StringAssert.Contains(refused.Message, IndexModels.ByNumberName);
+        }
+
+        using (var sparse = new LiveDatabase())
+        {
+            sparse.Create<IndexModels.WithTheNoteIncluded>();
+            var refused = Assert.ThrowsExactly<SqlException>(() => sparse.Migrate<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparseWithADefault>());
+            CollectionAssert.AreEqual(new[] { 5074, 4922 }, refused.Errors.Cast<SqlError>().Select(error => error.Number).ToList());
+        }
+
+        using var created = new LiveDatabase();
+        using var context = Contexts.Of<IndexModels.IncludedColumnSparseWithADefault>(created.ConnectionString);
+        Assert.AreEqual(1791, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
+    }
+
+    /// <summary>
+    /// A record. A column named twice in an index, as two keys, as a key and a column the index
+    /// carries, or carried twice, is taken where it is written and refused by the server
+    /// (Msg 1909), in a migration and from <c>EnsureCreated()</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_column_named_twice_in_an_index_is_the_servers_to_refuse()
+    {
+        Twice<IndexModels.KeyTwice>("Number");
+        Twice<IndexModels.KeyAlsoIncluded>("Number");
+        Twice<IndexModels.IncludedTwice>("Total");
+
+        static void Twice<TModel>(string column) where TModel : ITestModel
+        {
+            using var database = new LiveDatabase();
+            database.Create<IndexModels.Bare>();
+
+            var refused = Assert.ThrowsExactly<SqlException>(() => database.Migrate<IndexModels.Bare, TModel>(), typeof(TModel).Name);
+
+            Assert.AreEqual(1909, refused.Number, refused.Message);
+            StringAssert.Contains(refused.Message, $"'{column}'");
+            CollectionAssert.AreEqual(new[] { Key }, database.Indexes());
+
+            using var created = new LiveDatabase();
+            using var context = Contexts.Of<TModel>(created.ConnectionString);
+            Assert.AreEqual(1909, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
+        }
+    }
+
     // ── What the server refuses, and nothing here does ──
 
     /// <summary>

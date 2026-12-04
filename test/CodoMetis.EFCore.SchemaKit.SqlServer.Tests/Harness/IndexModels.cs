@@ -688,6 +688,107 @@ public static class IndexModels
             => modelBuilder.Entity<Customer>().ToTable("Customers").DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, include: [x => x.Name], name: "IX_customers_named")]);
     }
 
+    // ── What the review of the slice asked the server (pull request 407) ──
+
+    /// <summary>A clustered index that is compressed, on a table whose primary key is not clustered.</summary>
+    public sealed class ClusteredWithPages : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Clustered(x => x.IssuedOn, compression: Compression.Page, name: "CX")]);
+    }
+
+    /// <summary>The same index with no compression said.</summary>
+    public sealed class ClusteredWithNoCompressionSaid : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Clustered(x => x.IssuedOn, name: "CX")]);
+    }
+
+    /// <summary>The same index with "none" said, which is what the server takes for a new index of a table that has none.</summary>
+    public sealed class ClusteredWithNoneSaid : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Clustered(x => x.IssuedOn, compression: Compression.None, name: "CX")]);
+    }
+
+    /// <summary>A nonclustered index in the clustered one's place, under its name.</summary>
+    public sealed class NonclusteredInItsPlace : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss => [ss.Nonclustered(x => x.IssuedOn, name: "CX")]);
+    }
+
+    /// <summary>The note as a key of a nonclustered index, for <see cref="KeyColumnSparse" /> to start from.</summary>
+    public sealed class ByNoteNonclustered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder).DeclareSqlServer(ss => [ss.Nonclustered(x => x.Note, name: "IX_invoices_note")]);
+    }
+
+    public sealed class KeyColumnSparse : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Note).IsSparse();
+            invoices.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Note, name: "IX_invoices_note")]);
+        }
+    }
+
+    /// <summary>The column the index carries becomes sparse, and nothing else about it changes.</summary>
+    public sealed class IncludedColumnSparse : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Note).IsSparse();
+            invoices.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, include: [x => x.Note], name: ByNumberName)]);
+        }
+    }
+
+    /// <summary>The column the index carries becomes sparse and gets a default, in one migration.</summary>
+    public sealed class IncludedColumnSparseWithADefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Note).IsSparse().HasDefaultValue("n");
+            invoices.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, include: [x => x.Note], name: ByNumberName)]);
+        }
+    }
+
+    /// <summary>The column the index carries has a default and is not sparse: what <see cref="IncludedColumnSparse" /> can become in one migration.</summary>
+    public sealed class WithTheNoteIncludedAndADefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Note).HasDefaultValue("n");
+            invoices.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Number, include: [x => x.Note], name: ByNumberName)]);
+        }
+    }
+
+    /// <summary>One column as two keys of an index.</summary>
+    public sealed class KeyTwice : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
+            [ss.Nonclustered([ss.Key(x => x.Number), ss.Key(x => x.Number).Desc()], name: "IX_twice")]);
+    }
+
+    /// <summary>A key that the index also carries.</summary>
+    public sealed class KeyAlsoIncluded : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
+            [ss.Nonclustered(x => x.Number, include: [x => x.Number], name: "IX_key_included")]);
+    }
+
+    /// <summary>One column carried twice.</summary>
+    public sealed class IncludedTwice : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
+            [ss.Nonclustered(x => x.Number, include: [x => x.Total, x => x.Total], name: "IX_included_twice")]);
+    }
+
     // ── What the server refuses, and nothing here does (issue 400) ──
 
     /// <summary>A clustered index on a table whose primary key is the clustered one, as it is unless the model says otherwise.</summary>
