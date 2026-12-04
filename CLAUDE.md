@@ -251,7 +251,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   SQLite's says which words are reserved. On SQL Server no one rule serves a filegroup and a
   collation, which `A_name_the_database_defines_is_delimited_by_PostgreSQLs_rule` holds on the
   server for the kernel's dialect. SQL Server's own writes every such name in brackets, which
-  serves every name but a collation (below); a rule that serves both is #200's.
+  serves every name but a collation (below); a method of its own for a collation is decided
+  with #200 and is #397's to build.
 - **A store type becomes SQL through `ISchemaDialect.TypeName`, which checks its form** (#208):
   words, one list of numbers or `max` in parentheses, brackets for an array. It is how a cast
   to a member's type is written, and it is no hole for a string: a type that needs delimiters
@@ -1692,7 +1693,8 @@ test, the release and the pages #381.
   the server's word first.
 - **"An object of the schema" is written as `NameClaim.Relation`,** PostgreSQL's word and the
   one case scoped to a schema; `NameClaim.Constraint` and `NameClaim.Trigger` have no reading
-  on SQL Server. What the union should say instead is proposed on #200.
+  on SQL Server. One record of a kind, a scope and a name in place of the four cases is
+  decided (#200, 2026-12-04) and is #396's to build; nothing of it is here.
 - **A default constraint with a name is an object of the schema too, and nothing claims it**
   (#392): EF Core 11 names every default under `UseNamedDefaultConstraints()`, the kernel does
   not ask the dialect about it, and `SchemaModelObject` has no kind for it
@@ -1708,7 +1710,8 @@ test, the release and the pages #381.
   writes a lower-case one, the filegroup `primary` is the keyword (Msg 156). In brackets every
   name that is an identifier is taken, and a collation, which is none, is refused (Msg 102):
   `A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation`. Nothing tells
-  `Delimit(SqlName)` which kind it is asked for, and the package writes no collation; #200.
+  `Delimit(SqlName)` which kind it is asked for, and the package writes no collation;
+  a method of the dialect's own for a collation is decided with #200 and is #397's to build.
 - **A statement outside a transaction is carried on every path,** so
   `WhyNotOutsideTransaction` answers null: `ALTER DATABASE … SET ALLOW_SNAPSHOT_ISOLATION ON`,
   which the server refuses in a transaction (Msg 226), applies from the migrator's plain
@@ -1756,8 +1759,11 @@ test, the release and the pages #381.
   blanks passed over) misses none and takes 11 for one. A trailing blank is one name under
   every collation, the binary one too. The model knows the collation only where it says
   `UseCollation`
-  (`A_model_that_states_a_collation_gets_a_database_whose_names_compare_by_it`). The proposal
-  that rests on it is on #200, for the maintainer to decide; no union was changed for it.
+  (`A_model_that_states_a_collation_gets_a_database_whose_names_compare_by_it`). #200 was
+  decided on these rows on 2026-12-04: the dialect compares, with three answers, and two
+  names only a collation can tell apart are refused with a diagnostic of their own. That is
+  #396's to build; until then claims compare by code point (#395), and no union was changed
+  here.
 - **No pin of `System.Security.Cryptography.Pkcs`** (#67): the provider's 11.0.0 names the
   package itself at 10.0.13, the first version without the two advisories.
 - **`Harness/SqlServerInstance.cs` of the second provider's tests finds the server for both

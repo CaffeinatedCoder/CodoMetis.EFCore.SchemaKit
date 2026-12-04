@@ -317,7 +317,8 @@ public sealed class SqlServerDialectLiveTests
     /// A name the database defines is taken in brackets where it is an identifier: a filegroup,
     /// whose name <c>primary</c> is refused bare, as the kernel's own dialect writes it (Msg 156).
     /// A collation is no identifier, and in brackets it is refused (Msg 102). Nothing tells the
-    /// dialect which of the two it is asked for (#200); the package writes no collation.
+    /// dialect which of the two it is asked for, until a collation has a method of its own
+    /// (#397, decided with #200); the package writes no collation.
     /// </summary>
     [TestMethod]
     public void A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation()

@@ -6,14 +6,15 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Integration;
 
 /// <summary>
 /// How SQL Server compares two names: by the collation of the database, which a model states
-/// only when it calls <c>UseCollation</c>. The measurements behind the proposal on #200: what
-/// the server takes for one name under five collations, beside what three comparisons that need
+/// only when it calls <c>UseCollation</c>. The measurements #200 was decided on: what the
+/// server takes for one name under five collations, beside what three comparisons that need
 /// no database say of the same pair.
 /// </summary>
 /// <remarks>
-/// Records, not rules: the dialect compares nothing yet, since how two claims compare is the
-/// declaration's to say in the contract as it is (<see cref="SchemaNameComparison" />). A row
-/// that changes is a server whose collation tables changed.
+/// Records, not rules: the dialect compares nothing yet. Since #395 no declaration says how
+/// its names compare, and two claims are compared by code point until the dialect says whether
+/// two names are one (#396, decided 2026-12-04 with #200). A row that changes is a server
+/// whose collation tables changed.
 /// </remarks>
 [TestClass]
 [TestCategory("Integration")]
@@ -43,7 +44,10 @@ public sealed class SqlServerNameComparisonLiveTests
 
     private static bool Ordinal(string first, string second) => string.Equals(first, second, StringComparison.Ordinal);
 
-    /// <summary>What <see cref="SchemaNameComparison.IgnoreCase" /> is today.</summary>
+    /// <summary>
+    /// Case passed over and nothing else: the comparison the contract had for a declaration
+    /// that said its names ignore case, until #395 took it out.
+    /// </summary>
     private static bool IgnoreCase(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

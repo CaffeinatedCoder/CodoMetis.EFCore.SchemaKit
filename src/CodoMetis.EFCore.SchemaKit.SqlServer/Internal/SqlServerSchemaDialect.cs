@@ -41,8 +41,8 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     // in them, by the provider's helper, which doubles a closing bracket.
     //
     // One kind of name is none: a collation in brackets is refused (Msg 102). Nothing tells this
-    // method which kind it is asked for, and the package writes no collation; what a dialect
-    // needs to say both is issue 200.
+    // method which kind it is asked for, and the package writes no collation. A method of its
+    // own for a collation is decided (issue 200, on 2026-12-04) and is issue 397's to build.
     public override string Delimit(SqlName name)
     {
         ArgumentNullException.ThrowIfNull(name);
@@ -79,7 +79,9 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     //
     // "An object of the schema" is written as NameClaim.Relation, PostgreSQL's word for it and
     // the one case of the union that is scoped to a schema. NameClaim.Constraint and
-    // NameClaim.Trigger are named within a table and have no reading on SQL Server (issue 200).
+    // NameClaim.Trigger are named within a table and have no reading on SQL Server. One record
+    // of a kind, a scope and a name in place of the four cases is decided (issue 200, on
+    // 2026-12-04) and is issue 396's to build.
     public override IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name)
     {
         ArgumentNullException.ThrowIfNull(table);
