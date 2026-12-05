@@ -136,6 +136,86 @@ public sealed class NpgsqlWiringTests
     }
 
     /// <summary>
+    /// Issue 397: a collation is asked for by a member of its own, since SQL Server writes one
+    /// otherwise than its other names. PostgreSQL does not: the dialect makes a collation the
+    /// name it makes of any other, with the server's limit, and writes it by the same rule,
+    /// which is how Npgsql's generator writes a column's collation.
+    /// </summary>
+    /// <remarks>
+    /// The last assertions are a record of Npgsql 11.0.0, whose helper leaves three words bare
+    /// that the server reserves: for those the dialect and the generator differ, and the
+    /// dialect's is the form the server takes (issue 284).
+    /// </remarks>
+    [TestMethod]
+    public void A_collation_is_written_as_Npgsqls_generator_writes_one()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        string Generated(string collation) => context.GetService<IMigrationsSqlGenerator>().Generate(
+        [
+            new Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation
+            {
+                Table = "t", Name = "c", ClrType = typeof(string), ColumnType = "text", IsNullable = true, Collation = collation,
+            },
+        ]).Single().CommandText;
+
+        foreach (var collation in new[] { "C", "POSIX", "en-US-x-icu", "und-x-icu", "default", "ucs_basic", "unicode", "pg_c_utf8" })
+        {
+            Assert.IsFalse(dialect.Collation(collation).IsBare, collation);
+            Assert.AreEqual(dialect.Name(collation), dialect.Collation(collation));
+            StringAssert.Contains(Generated(collation), $" COLLATE {dialect.Delimit(dialect.Collation(collation))}");
+        }
+
+        Assert.AreEqual("\"C\"", dialect.Delimit(dialect.Collation("C")));
+        Assert.AreEqual("\"default\"", dialect.Delimit(dialect.Collation("default")));
+        Assert.AreEqual("ucs_basic", dialect.Delimit(dialect.Collation("ucs_basic")));
+        Assert.AreEqual(63, dialect.Collation(new string('c', 63)).Name.Length);
+        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(new string('c', 64)));
+
+        foreach (var word in new[] { "collation", "system_user", "tablesample" })
+        {
+            Assert.AreEqual($"\"{word}\"", dialect.Delimit(dialect.Collation(word)));
+            StringAssert.Contains(Generated(word), $" COLLATE {word}");
+        }
+    }
+
+    /// <summary>
+    /// Decided with issue 397: a name that was made bare is written bare by PostgreSQL's
+    /// dialect too, also when it is a word the server reserves. Bare is the word of the
+    /// dialect that made the name that it must not be delimited, and the rule for the
+    /// reserved words is for a name made with <c>Name</c>. PostgreSQL's dialect makes no bare
+    /// name, so the names here are made by another dialect, and nothing the package writes
+    /// is one of them.
+    /// </summary>
+    [TestMethod]
+    public void A_bare_name_is_written_as_it_says_also_when_the_server_reserves_the_word()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        var other = new BareCollations(new SchemaDialectDependencies(
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>()));
+        string Bare(string name) => dialect.Delimit(other.Collation(name));
+        string Named(string name) => dialect.Delimit(dialect.Name(name));
+
+        Assert.AreEqual("NpgsqlSchemaDialect", dialect.GetType().Name, "The premise: the dialect that writes is PostgreSQL's.");
+        Assert.IsTrue(other.Collation("C").IsBare && other.Collation("desc").IsBare, "The premise: both names are bare.");
+
+        Assert.AreEqual("C", Bare("C"));
+        Assert.AreEqual("desc", Bare("desc"));
+        Assert.AreEqual("", string.Join(" ", Internal.PgReservedWords.All.Where(word => Bare(word) != word).Order(StringComparer.Ordinal)));
+
+        // Nor is it handed to Npgsql's helper, which delimits a word of its own list and a name with an upper-case letter.
+        Assert.AreEqual("over", Bare("over"));
+        Assert.AreEqual("Latin1_General_100_CI_AS", Bare("Latin1_General_100_CI_AS"));
+
+        // The control: the same words made with Name, which is what this dialect makes of every name.
+        Assert.AreEqual("\"C\"", Named("C"));
+        Assert.AreEqual("\"desc\"", Named("desc"));
+        Assert.IsFalse(dialect.Name("desc").IsBare || dialect.Collation("desc").IsBare);
+    }
+
+    /// <summary>
     /// Issue 304: an identifier goes through the provider's helper, and Npgsql's delimits a
     /// reserved word by a list of its own. Three words the server reserves are not on it, so
     /// the dialect delimits every word of <see cref="Internal.PgReservedWords" /> itself, in
@@ -173,6 +253,116 @@ public sealed class NpgsqlWiringTests
                 pg.Gin(x => x.Note!, new GinOpClass("gin_trgm_ops_x"), name: "ix_b"),
             ]);
         }
+    }
+
+    private sealed class CollatedAndClassed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants")
+            .DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("C").Ops(BTreeOpClass.TextPatternOps)], name: "ix_collated")]);
+    }
+
+    private sealed class ScalarUnderGist : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants")
+            .DeclarePostgres(pg => [pg.Gist([pg.Key(x => x.GranteeId)], fillFactor: 90, name: "gx_grantee")]);
+    }
+
+    /// <summary>A dialect whose collation is written otherwise than its other names, as SQL Server's is, and that says what it was asked for.</summary>
+    private sealed class BareCollations(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
+    {
+        public List<string> Collations { get; } = [];
+
+        public List<string> Names { get; } = [];
+
+        public List<string> Extensions { get; } = [];
+
+        public override SqlName Collation(string name)
+        {
+            Collations.Add(name);
+            return BareName(name);
+        }
+
+        public override SqlName Name(string name)
+        {
+            Names.Add(name);
+            return base.Name(name);
+        }
+
+        // The kernel's dialect refuses an extension; this one says which it was asked for.
+        public override void EnsureExtension(SqlName extension, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyModel model, SchemaSql sql)
+            => Extensions.Add(extension.Name);
+    }
+
+    /// <summary>What a migration from the bare model to this one is with that dialect in PostgreSQL's place, and what the dialect was asked for.</summary>
+    private static (List<string> Statements, BareCollations Dialect) WithBareCollations<TModel>()
+        where TModel : ITestModel
+    {
+        BareCollations? dialect = null;
+        var provider = new ServiceCollection().AddEntityFrameworkNpgsql().AddEntityFrameworkSchemaKitNpgsql()
+            .AddScoped<ISchemaDialect>(services => dialect = new BareCollations(new SchemaDialectDependencies(
+                services.GetRequiredService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+                services.GetRequiredService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>())))
+            .BuildServiceProvider();
+        Db<T> Context<T>() where T : ITestModel => new(new DbContextOptionsBuilder<Db<T>>()
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseInternalServiceProvider(provider)
+            .UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())
+            .Options);
+
+        using var from = Context<Models.Bare>();
+        using var to = Context<TModel>();
+        var statements = to.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), to.Relational()).Sql();
+
+        Assert.IsNotNull(dialect);
+        return (statements, dialect);
+    }
+
+    /// <summary>
+    /// The index's contributor asks the dialect for a key's collation by the member for one
+    /// (issue 397), and for every other name by <c>Name</c>. PostgreSQL's dialect makes the two
+    /// alike, so the dialect here is one that does not: with it the statement has the
+    /// collation as that dialect writes one, bare, where PostgreSQL's has <c>"C"</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_keys_collation_is_asked_of_the_dialect_as_a_collation()
+    {
+        var (statements, dialect) = WithBareCollations<CollatedAndClassed>();
+
+        CollectionAssert.AreEqual(new[] { "CREATE INDEX ix_collated ON role_grants (\"Note\" COLLATE C text_pattern_ops);" }, statements);
+        CollectionAssert.AreEqual(new[] { "C" }, dialect.Collations.Distinct().ToList());
+        CollectionAssert.DoesNotContain(dialect.Names, "C");
+        CollectionAssert.Contains(dialect.Names, "text_pattern_ops");
+
+        // The control: PostgreSQL's own dialect, whose collation is a name like any other.
+        CollectionAssert.AreEqual(
+            new[] { "CREATE INDEX ix_collated ON role_grants (\"Note\" COLLATE \"C\" text_pattern_ops);" },
+            Contexts.Diff<Models.Bare, CollatedAndClassed>().Sql());
+    }
+
+    /// <summary>
+    /// And nothing else is asked for as a collation: an access method, a storage parameter and
+    /// the extension an object needs are names like any other. Asked for as collations they
+    /// would be the same text on PostgreSQL, and a bare name on a dialect that writes a
+    /// collation otherwise. The same recording dialect, over an exclusion constraint and over
+    /// a GiST index on a scalar column, each of which needs <c>btree_gist</c>.
+    /// </summary>
+    [TestMethod]
+    public void Nothing_but_a_collation_is_asked_of_the_dialect_as_one()
+    {
+        var (constraint, asked) = WithBareCollations<Models.Scheduling>();
+        StringAssert.Contains(string.Join("\n", constraint), $"ADD CONSTRAINT {Models.Name} EXCLUDE USING gist");
+        Assert.AreEqual("", string.Join(", ", asked.Collations));
+        CollectionAssert.Contains(asked.Names, "gist");
+        CollectionAssert.Contains(asked.Names, "btree_gist");
+        CollectionAssert.AreEqual(new[] { "btree_gist" }, asked.Extensions, "The premise: the constraint needs the extension.");
+
+        var (index, askedForTheIndex) = WithBareCollations<ScalarUnderGist>();
+        CollectionAssert.AreEqual(new[] { "CREATE INDEX gx_grantee ON role_grants USING gist (\"GranteeId\") WITH (fillfactor = 90);" }, index);
+        Assert.AreEqual("", string.Join(", ", askedForTheIndex.Collations));
+        CollectionAssert.Contains(askedForTheIndex.Names, "gist");
+        CollectionAssert.Contains(askedForTheIndex.Names, "fillfactor");
+        CollectionAssert.Contains(askedForTheIndex.Names, "btree_gist");
+        CollectionAssert.AreEqual(new[] { "btree_gist" }, askedForTheIndex.Extensions, "The premise: the index needs the extension.");
     }
 
     private sealed class LongCollation : ITestModel

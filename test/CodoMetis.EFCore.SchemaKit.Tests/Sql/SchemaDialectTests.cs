@@ -101,17 +101,197 @@ public sealed class SchemaDialectTests
         Assert.ThrowsExactly<ArgumentException>(() => context.GetService<ISchemaDialect>().Operator(token));
     }
 
-    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
-    public void A_database_name_is_bare_when_it_can_be_and_delimited_otherwise(Provider provider)
+    /// <summary>
+    /// A name the database defines is written as the provider delimits an identifier, whatever
+    /// it holds: no rule of the kernel's own says which name is safe bare, since a word a
+    /// database reserves looks like any other (issue 284, and <c>primary</c> on SQL Server,
+    /// Msg 156). Npgsql's helper leaves a lower-case name bare, which is its rule and not the
+    /// kernel's.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "jsonb_path_ops", "\"C\"", "\"primary\"", "\"a\"\"b]\"")]
+    [DataRow(Provider.SqlServer, "[jsonb_path_ops]", "[C]", "[primary]", "[a\"b]]]")]
+    [DataRow(Provider.Sqlite, "\"jsonb_path_ops\"", "\"C\"", "\"primary\"", "\"a\"\"b]\"")]
+    public void A_name_the_database_defines_is_written_as_the_provider_delimits_an_identifier(Provider provider, string lower, string upper, string reserved, string delimiters)
     {
         using var context = Context(provider);
         var dialect = context.GetService<ISchemaDialect>();
-        var (open, close) = provider == Provider.SqlServer ? ("[", "]") : ("\"", "\"");
+        var helper = context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>();
+        string Written(string name) => dialect.Delimit(dialect.Name(name));
 
-        Assert.AreEqual("jsonb_path_ops", dialect.Delimit(dialect.Name("jsonb_path_ops")));
-        Assert.AreEqual($"{open}C{close}", dialect.Delimit(dialect.Name("C")));
-        Assert.AreEqual($"{open}en-US-x-icu{close}", dialect.Delimit(dialect.Name("en-US-x-icu")));
-        Assert.AreEqual($"{open}x; DROP TABLE t{close}", dialect.Delimit(dialect.Name("x; DROP TABLE t")));
+        Assert.AreEqual(lower, Written("jsonb_path_ops"));
+        Assert.AreEqual(upper, Written("C"));
+        Assert.AreEqual(reserved, Written("primary"));
+        Assert.AreEqual(delimiters, Written("a\"b]"));
+
+        foreach (var name in new[] { "jsonb_path_ops", "C", "en-US-x-icu", "primary", "x; DROP TABLE t", "a\"b]", "line\nbreak" })
+        {
+            Assert.IsFalse(dialect.Name(name).IsBare, name);
+            Assert.AreEqual(helper.DelimitIdentifier(name), Written(name), name);
+        }
+    }
+
+    /// <summary>A dialect that writes a collation bare, as a package's does: the one way to the kernel's bare name from outside it.</summary>
+    private sealed class BareCollations(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
+    {
+        public override SqlName Collation(string name) => BareName(name);
+    }
+
+    private static BareCollations Bare(Plain context) => new(new SchemaDialectDependencies(
+        context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+        context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>()));
+
+    /// <summary>
+    /// A bare name is written as it is, on every provider, and is made only of what can be
+    /// nothing but one word: ASCII letters, digits and underscores, the first no digit. Nothing
+    /// stands between a bare name and the statement, so everything else is refused where the
+    /// name is made.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_bare_name_is_written_as_it_is_and_is_one_word_or_refused(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = Bare(context);
+
+        foreach (var name in new[] { "Latin1_General_100_CI_AS_SC_UTF8", "NOCASE", "C", "_x1", "primary" })
+        {
+            Assert.IsTrue(dialect.Collation(name).IsBare, name);
+            Assert.AreEqual(name, dialect.Collation(name).Name);
+            Assert.AreEqual(name, dialect.Delimit(dialect.Collation(name)), name);
+        }
+
+        foreach (var name in new[]
+                 {
+                     "en-US-x-icu", "x; DROP TABLE t", "C;", "a b", " C", "C ", "C\n", "C\r\n", "\nC", "1abc", "a]b", "[C]", "\"C\"", "a.b", "a$b", "a--b",
+                     "a/*b", "C'", "ä", "Ｃ", "a\u0661", "a\0b",
+                 })
+        {
+            var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(name), $"'{name}' was made a bare name.");
+            StringAssert.Contains(refusal.Message, "cannot be written into a statement without delimiters");
+        }
+
+        Assert.ThrowsExactly<ArgumentException>(() => dialect.Collation(""));
+        Assert.ThrowsExactly<ArgumentNullException>(() => dialect.Collation(null!));
+
+        // In a statement, through the hole, it is the same text.
+        var sql = new SchemaSql(dialect);
+        sql.Statement($"X COLLATE {dialect.Collation("Latin1_General_100_CI_AS")}");
+        Assert.AreEqual("X COLLATE Latin1_General_100_CI_AS;", sql.Operations.Single().Sql);
+    }
+
+    /// <summary>
+    /// The kernel's own dialect makes a collation the name it makes of any other, delimited:
+    /// it is how EF Core Relational's generator writes a column's collation, asked here by
+    /// itself with each provider's services. SQLite's and Npgsql's own generators write it the
+    /// same way. SQL Server's writes it bare, and so its package's dialect does and not this
+    /// one.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Sqlite, true), DataRow(Provider.Npgsql, true), DataRow(Provider.SqlServer, false)]
+    public void The_kernels_collation_is_written_as_EF_Core_Relationals_generator_writes_one(Provider provider, bool providersToo)
+    {
+        using var context = Context(provider);
+        var dialect = context.GetService<ISchemaDialect>();
+        var relational = new Microsoft.EntityFrameworkCore.Migrations.MigrationsSqlGenerator(
+            context.GetService<Microsoft.EntityFrameworkCore.Migrations.MigrationsSqlGeneratorDependencies>());
+        var providers = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsSqlGenerator>();
+
+        // SQL Server's generator refuses a name that is not letters, digits and underscores.
+        foreach (var collation in providersToo ? ["Some_Collation_100_CI", "en-US-x-icu", "C"] : new[] { "Some_Collation_100_CI", "C" })
+        {
+            Assert.IsFalse(dialect.Collation(collation).IsBare);
+            Assert.AreEqual(dialect.Name(collation), dialect.Collation(collation));
+            var ours = dialect.Delimit(dialect.Collation(collation));
+
+            StringAssert.Contains(Written(relational, collation), $" COLLATE {ours}");
+
+            var written = Written(providers, collation);
+            StringAssert.Contains(written, "COLLATE ", "The premise: the provider's generator writes the collation.");
+            Assert.AreEqual(providersToo, written.Contains($"COLLATE {ours}", StringComparison.Ordinal), written);
+            if (!providersToo) StringAssert.Contains(written, $"COLLATE {collation}");
+        }
+
+        static string Written(Microsoft.EntityFrameworkCore.Migrations.IMigrationsSqlGenerator generator, string collation) => generator.Generate(
+        [
+            new Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation
+            {
+                Table = "t", Name = "c", ClrType = typeof(string), ColumnType = "text", IsNullable = true, Collation = collation,
+            },
+        ]).Single().CommandText;
+    }
+
+    /// <summary>A dialect that says a rule of its own for a name, and nothing for a collation.</summary>
+    private sealed class ShortNames(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
+    {
+        public override SqlName Name(string name)
+            => name.Length > 5 ? throw new InvalidOperationException($"'{name}' is longer than five.") : base.Name(name);
+    }
+
+    /// <summary>
+    /// The kernel's collation is what the dialect's own <c>Name</c> makes of it, and not what
+    /// the kernel's makes: a dialect that overrides <c>Name</c> alone, with a limit as
+    /// PostgreSQL's and SQL Server's have one, has said it for a collation too. Made past
+    /// <c>Name</c>, a collation longer than the database keeps would be written.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_dialect_that_overrides_Name_alone_has_said_it_for_a_collation_too(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = new ShortNames(new SchemaDialectDependencies(
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper>(),
+            context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>()));
+
+        Assert.AreEqual(dialect.Name("abcde"), dialect.Collation("abcde"));
+        Assert.AreEqual(dialect.Delimit(dialect.Name("abcde")), dialect.Delimit(dialect.Collation("abcde")));
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Name("abcdef")).Message, "is longer than five");
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation("abcdef")).Message, "is longer than five");
+
+        // The control: the kernel's own dialect has no such limit.
+        Assert.AreEqual("abcdef", context.GetService<ISchemaDialect>().Collation("abcdef").Name);
+    }
+
+    /// <summary>A name the database defines has a text: an empty one would be written as an empty pair of delimiters.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_name_the_database_defines_is_not_empty(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = context.GetService<ISchemaDialect>();
+
+        Assert.ThrowsExactly<ArgumentException>(() => dialect.Name(""));
+        Assert.ThrowsExactly<ArgumentNullException>(() => dialect.Name(null!));
+        Assert.ThrowsExactly<ArgumentException>(() => dialect.Collation(""));
+        Assert.ThrowsExactly<ArgumentNullException>(() => dialect.Collation(null!));
+    }
+
+    /// <summary>
+    /// SQLite takes a collation as the kernel's dialect writes it, in an index's key, and uses
+    /// it: under <c>NOCASE</c> a unique index refuses a second row that differs in case alone.
+    /// The control is the same index without the collation, which takes the row.
+    /// </summary>
+    [TestMethod]
+    public void SQLite_takes_a_collation_as_the_kernels_dialect_writes_it()
+    {
+        using var context = Context(Provider.Sqlite);
+        var dialect = context.GetService<ISchemaDialect>();
+        var sql = new SchemaSql(dialect);
+        sql.Statement($"CREATE UNIQUE INDEX {dialect.Identifier("ix")} ON {dialect.Identifier("t")} ({dialect.Identifier("a")} COLLATE {dialect.Collation("NOCASE")})");
+        Assert.AreEqual("CREATE UNIQUE INDEX \"ix\" ON \"t\" (\"a\" COLLATE \"NOCASE\");", sql.Operations.Single().Sql);
+
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        Run("CREATE TABLE t (a TEXT); CREATE TABLE plain (a TEXT); CREATE UNIQUE INDEX ix_plain ON plain (a)");
+        Run(sql.Operations.Single().Sql);
+        Run("INSERT INTO t VALUES ('a'); INSERT INTO plain VALUES ('a'); INSERT INTO plain VALUES ('A')");
+
+        var refused = Assert.ThrowsExactly<Microsoft.Data.Sqlite.SqliteException>(() => Run("INSERT INTO t VALUES ('A')"));
+        Assert.AreEqual(19, refused.SqliteErrorCode, refused.Message);
+
+        void Run(string statement)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = statement;
+            command.ExecuteNonQuery();
+        }
     }
 
     /// <summary>

@@ -57,17 +57,34 @@ public sealed record QualifiedName(Identifier? Schema, Identifier Name)
 }
 
 /// <summary>
-/// A name the database defines, not the model: an operator class, a collation, a function. Written
-/// bare when it can be (<c>jsonb_path_ops</c>), delimited otherwise (<c>"C"</c>, <c>"en-US-x-icu"</c>).
-/// Made by <see cref="ISchemaDialect.Name" /> only.
+/// A name the database defines, not the model: an operator class, a collation, a filegroup, a
+/// function. It says how it is written, and the dialect that made it decided that: delimited as
+/// the provider delimits an identifier (<c>"C"</c>, <c>[PRIMARY]</c>), or bare, as it is
+/// (<c>Latin1_General_100_CI_AS</c>). Made by <see cref="ISchemaDialect.Name" /> and
+/// <see cref="ISchemaDialect.Collation" /> only.
 /// </summary>
+/// <remarks>
+/// Which of the two a name is cannot be changed once it is made, and nothing but a dialect
+/// makes one: a bare name is held to letters, digits and underscores where it is made
+/// (<see cref="SchemaDialect.BareName" />), so that it carries nothing else into a statement.
+/// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public sealed record SqlName
 {
-    internal SqlName(string name) => Name = name;
+    internal SqlName(string name, bool isBare)
+    {
+        Name = name;
+        IsBare = isBare;
+    }
 
     /// <summary>The name as given, not delimited.</summary>
     public string Name { get; }
+
+    /// <summary>
+    /// Whether the name is written as it is, with no delimiters. False for a name that is written
+    /// as the provider delimits an identifier.
+    /// </summary>
+    public bool IsBare { get; }
 
     /// <inheritdoc />
     public override string ToString() => Name;

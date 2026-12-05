@@ -179,7 +179,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             declaration is PgIndex.BTree { Unique.NullsDistinct: false },
             [.. keys.Select((key, index) => new PgIndexKey(
                 targets[index],
-                key.Collation is { } collation ? resolver.Dialect.Name(collation) : null,
+                key.Collation is { } collation ? resolver.Dialect.Collation(collation) : null,
                 key.OpClass is { } opClass ? resolver.Dialect.Name(opClass) : null,
                 key.Descending,
                 // What PostgreSQL does unasked is not kept apart from what was stated: an

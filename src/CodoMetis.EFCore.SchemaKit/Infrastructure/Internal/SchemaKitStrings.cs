@@ -47,6 +47,10 @@ internal static class SchemaKitStrings
         => $"The name '{name}' is {length} long and this database keeps {limit}. A longer name is refused or, on " +
            "PostgreSQL, shortened without an error, so that two names can become one. Give the object a shorter name.";
 
+    public static string NotABareName(string name)
+        => $"'{name}' cannot be written into a statement without delimiters: only a name of ASCII letters, digits and " +
+           "underscores that begins with no digit is written bare.";
+
     public static string NotAnOperator(string token)
         => $"'{token}' is not an operator: an operator is one to 63 of + - * / < > = ~ ! @ # % ^ & | ` ? and contains no comment start.";
 

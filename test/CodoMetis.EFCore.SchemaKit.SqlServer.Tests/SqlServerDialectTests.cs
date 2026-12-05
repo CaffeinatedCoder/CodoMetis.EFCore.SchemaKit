@@ -84,9 +84,9 @@ public sealed class SqlServerDialectTests
     }
 
     /// <summary>
-    /// A name the database defines is written in brackets, in any case: the kernel writes a
-    /// lower-case one bare, and <c>primary</c>, the filegroup every database has, is then the
-    /// keyword (Msg 156, <c>A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation</c>).
+    /// A name the database defines is written in brackets, in any case: written bare,
+    /// <c>primary</c>, the filegroup every database has, is the keyword (Msg 156,
+    /// <c>A_name_the_database_defines_is_taken_in_brackets_unless_it_is_a_collation</c>).
     /// </summary>
     [TestMethod]
     public void A_name_the_database_defines_is_written_in_brackets()
@@ -98,11 +98,76 @@ public sealed class SqlServerDialectTests
             Assert.AreEqual("[PRIMARY]", dialect.Delimit(dialect.Name("PRIMARY")));
             Assert.AreEqual("[archive_2026]", dialect.Delimit(dialect.Name("archive_2026")));
             Assert.AreEqual("[a]]b]", dialect.Delimit(dialect.Name("a]b")));
+            Assert.IsFalse(dialect.Name("primary").IsBare);
         }
+    }
 
-        // The control: the kernel's own rule, which the package's dialect replaces.
-        using var alone = Contexts.KernelAlone<Models.Bare>();
-        Assert.AreEqual("primary", alone.Dialect().Delimit(alone.Dialect().Name("primary")));
+    /// <summary>
+    /// A collation is written bare, since the server refuses one in brackets (Msg 102, the same
+    /// live test), and is made only of letters, digits and underscores, so that nothing but a
+    /// word reaches the statement. It is a <c>sysname</c> like every other name.
+    /// </summary>
+    [TestMethod]
+    public void A_collation_is_written_bare_and_is_one_word_or_refused()
+    {
+        var dialect = Dialect<Models.Bare>(out var context);
+        using (context)
+        {
+            foreach (var name in new[] { "Latin1_General_100_CI_AS", "SQL_Latin1_General_CP1_CI_AS", "Japanese_XJIS_140_CI_AS_KS_WS_VSS_UTF8", "database_default" })
+            {
+                Assert.IsTrue(dialect.Collation(name).IsBare, name);
+                Assert.AreEqual(name, dialect.Delimit(dialect.Collation(name)));
+            }
+
+            foreach (var name in new[] { "[Latin1_General_100_CI_AS]", "Latin1_General_100_CI_AS; DROP TABLE Orders", "Latin1 General", "Latin1_General_100_CI_AS\n", "a]b", "a-b", "1_CI_AS" })
+            {
+                var refused = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(name), $"'{name}' was made a bare name.");
+                StringAssert.Contains(refused.Message, "cannot be written into a statement without delimiters");
+            }
+
+            Assert.AreEqual(128, dialect.Collation(new string('c', 128)).Name.Length);
+            var longer = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(new string('c', 129)));
+            StringAssert.Contains(longer.Message, "is 129 long and SQL Server keeps 128");
+        }
+    }
+
+    /// <summary>
+    /// The rule is the provider's own: its generator writes a column's collation bare, where EF
+    /// Core Relational's writes it as an identifier, which is what the kernel's dialect repeats.
+    /// The control is that dialect, whose text is not in the statement. And the generator
+    /// refuses a collation that is anything but letters, digits and underscores, as a bare
+    /// name is refused here: nothing the dialect makes is a name the provider would not write.
+    /// </summary>
+    [TestMethod]
+    public void A_collation_is_written_as_the_providers_generator_writes_one()
+    {
+        const string collation = "Latin1_General_100_CS_AS";
+        var dialect = Dialect<Models.Bare>(out var context);
+        using (context)
+        {
+            var written = context.GetService<IMigrationsSqlGenerator>().Generate(
+            [
+                new AddColumnOperation { Table = "Orders", Name = "Note", ClrType = typeof(string), ColumnType = "nvarchar(40)", IsNullable = true, Collation = collation },
+            ]).Single().CommandText;
+
+            StringAssert.Contains(written, "COLLATE ", "The premise: the generator writes the collation.");
+            StringAssert.Contains(written, $"COLLATE {dialect.Delimit(dialect.Collation(collation))} ");
+
+            using var alone = Contexts.KernelAlone<Models.Bare>();
+            var kernels = alone.Dialect().Delimit(alone.Dialect().Collation(collation));
+            Assert.AreEqual($"[{collation}]", kernels);
+            Assert.IsFalse(written.Contains(kernels, StringComparison.Ordinal), written);
+
+            foreach (var name in new[] { "Latin1-General", "Latin1 General", "[Latin1_General_100_CS_AS]", "a]b", "x; DROP TABLE Orders", "a.b" })
+            {
+                Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(name), name);
+                var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsSqlGenerator>().Generate(
+                [
+                    new AddColumnOperation { Table = "Orders", Name = "Note", ClrType = typeof(string), ColumnType = "nvarchar(40)", IsNullable = true, Collation = name },
+                ]), name);
+                StringAssert.Contains(refused.Message, "collation names may only contain alphanumeric characters and underscores");
+            }
+        }
     }
 
     private static readonly SchemaModelObject[] Kinds = Enum.GetValues<SchemaModelObject>();

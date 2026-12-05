@@ -34,30 +34,35 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     // a database the model does not describe, as a search_path is on PostgreSQL.
     public override Identifier? DefaultSchema => field ??= Identifier("dbo");
 
-    // The kernel writes a name the database defines bare when it is lower-case letters, digits
-    // and underscores, and knows no database's reserved words: a filegroup named primary, which
-    // every database has, is then the keyword, and the statement is refused (Msg 156). In
-    // brackets every name that is an identifier is taken, in any case, so every name is written
-    // in them, by the provider's helper, which doubles a closing bracket.
-    //
-    // One kind of name is none: a collation in brackets is refused (Msg 102). Nothing tells this
-    // method which kind it is asked for, and the package writes no collation. A method of its
-    // own for a collation is decided (issue 200, on 2026-12-04) and is issue 397's to build.
-    public override string Delimit(SqlName name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        return Dependencies.SqlGenerationHelper.DelimitIdentifier(name.Name);
-    }
-
-    // A name the database defines is a sysname as well, and the limit is the server's and not
-    // the model's, which may state a shorter one for its own names.
+    // A name the database defines is a sysname, and the limit is the server's and not the
+    // model's, which may state a shorter one for its own names. It is written in brackets, in
+    // any case, by the provider's helper, which doubles a closing bracket: a filegroup named
+    // primary, which every database has, is the keyword when it is written bare, and the
+    // statement is refused (Msg 156). In brackets every name that is an identifier is taken.
     public override SqlName Name(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
             throw new InvalidOperationException(SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
 
-        return base.Name(name);
+        return DelimitedName(name);
+    }
+
+    // A collation is no identifier: in brackets the server refuses it (Msg 102), so it is
+    // written bare, as the provider's generator writes a column's
+    // (A_collation_is_written_as_the_providers_generator_writes_one), and that is why it has a
+    // member of its own (issue 397, decided with issue 200). The kernel's dialect makes it a
+    // name like any other, as EF Core Relational's generator does. A bare name is letters,
+    // digits and underscores, which every collation of the server is
+    // (Every_collation_of_the_server_is_a_name_the_dialect_writes_bare), and anything else is
+    // refused where the name is made. It is a sysname like every other name.
+    public override SqlName Collation(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
+            throw new InvalidOperationException(SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
+
+        return BareName(name);
     }
 
     // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …

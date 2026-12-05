@@ -19,8 +19,20 @@ public interface ISchemaDialect
     /// </summary>
     Identifier Identifier(string name);
 
-    /// <summary>Wraps a name the database defines (an operator class, a collation, a function).</summary>
+    /// <summary>
+    /// Wraps a name the database defines and writes where an identifier stands: an operator
+    /// class, an access method, a filegroup, a function. A collation is asked for by
+    /// <see cref="Collation" />.
+    /// </summary>
     SqlName Name(string name);
+
+    /// <summary>
+    /// Wraps the name of a collation, as it is written behind <c>COLLATE</c>. A member of its
+    /// own, since a database may write a collation otherwise than its other names: SQL Server
+    /// refuses one in brackets (Msg 102) and takes a filegroup in brackets alone (Msg 156).
+    /// </summary>
+    /// <param name="name">The collation's name, as the database has it.</param>
+    SqlName Collation(string name);
 
     /// <summary>Checks an operator against the dialect's operator grammar and wraps it.</summary>
     SqlOperator Operator(string token);
@@ -40,7 +52,10 @@ public interface ISchemaDialect
     /// <summary>The identifier as it is written into a statement.</summary>
     string Delimit(Identifier identifier);
 
-    /// <summary>The name as it is written into a statement: bare when it can be, delimited otherwise.</summary>
+    /// <summary>
+    /// The name as it is written into a statement, which is what the name says of itself
+    /// (<see cref="SqlName.IsBare" />): as it is, or delimited.
+    /// </summary>
     string Delimit(SqlName name);
 
     /// <summary>
@@ -297,10 +312,46 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     }
 
     /// <inheritdoc />
-    public virtual SqlName Name(string name)
+    /// <remarks>A name that is delimited (<see cref="DelimitedName" />), in any case and whatever it holds.</remarks>
+    public virtual SqlName Name(string name) => DelimitedName(name);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// What <see cref="Name" /> makes of it, here: EF Core Relational's own generator writes a
+    /// column's collation as the provider delimits an identifier, and so do SQLite's and
+    /// Npgsql's. A provider whose generator writes it otherwise says so in its dialect, as SQL
+    /// Server's does with a bare name (<see cref="BareName" />), and holds the rule against the
+    /// generator in a test.
+    /// </remarks>
+    public virtual SqlName Collation(string name) => Name(name);
+
+    /// <summary>
+    /// A name that is written as the provider delimits an identifier, by
+    /// <see cref="Delimit(SqlName)" />. It may hold anything: the delimiters are what keeps it a
+    /// name.
+    /// </summary>
+    /// <param name="name">The name, as the database has it.</param>
+    protected SqlName DelimitedName(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return new SqlName(name);
+        return new SqlName(name, isBare: false);
+    }
+
+    /// <summary>
+    /// A name that is written as it is, for where the database takes no delimiters. Held to
+    /// ASCII letters, digits and underscores, the first no digit, and refused otherwise: nothing
+    /// stands between a bare name and the statement, so it must not be able to carry anything
+    /// but a word into one. Only a dialect can call this, which is what keeps a bare name from
+    /// being a hole for a string.
+    /// </summary>
+    /// <param name="name">The name, as the database has it.</param>
+    protected SqlName BareName(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (!BareNameForm().IsMatch(name))
+            throw new InvalidOperationException(SchemaKitStrings.NotABareName(name));
+
+        return new SqlName(name, isBare: true);
     }
 
     /// <inheritdoc />
@@ -345,17 +396,16 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
 
     /// <inheritdoc />
     /// <remarks>
-    /// Bare when the name is lower-case letters, digits and underscores, and through the
-    /// provider's helper otherwise. No database's reserved words are known here: a word a
-    /// database reserves is such a name and is written bare, which the database refuses or
-    /// reads as something else. A provider's dialect overrides this for the words of its own
-    /// server (issue 284); the helper cannot be asked, since it says of no word that it is
-    /// reserved, and on SQL Server it delimits a collation, which that server refuses.
+    /// A bare name as it is, which was checked where it was made, and every other name through
+    /// the provider's helper, as an identifier is. No database's reserved words are known here
+    /// and none has to be: a delimited name is delimited whatever it is. A provider whose
+    /// helper leaves a name bare that its server reserves, or whose statements were always
+    /// written otherwise, overrides this, as PostgreSQL's dialect does (issue 284).
     /// </remarks>
     public virtual string Delimit(SqlName name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return BareName().IsMatch(name.Name) ? name.Name : Dependencies.SqlGenerationHelper.DelimitIdentifier(name.Name);
+        return name.IsBare ? name.Name : Dependencies.SqlGenerationHelper.DelimitIdentifier(name.Name);
     }
 
     /// <inheritdoc />
@@ -524,8 +574,9 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     /// <param name="name">The table.</param>
     protected TableRef TableOf(string? schema, string name) => new(schema is null ? null : Identifier(schema), Identifier(name));
 
-    [GeneratedRegex("^[a-z_][a-z0-9_$]*$")]
-    private static partial Regex BareName();
+    // To the end of the text, \z: a dollar sign also matches ahead of a line break that ends it.
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex BareNameForm();
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\((?:\d+(?:, ?\d+)?|max)\))?(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\[\])?$", RegexOptions.CultureInvariant)]
     private static partial Regex StoreTypeForm();
