@@ -165,9 +165,13 @@ public sealed partial class DocumentationSampleTests
         public sealed class Invoice
         {
             public int Id { get; set; }
+            public int CustomerId { get; set; }
             public string Number { get; set; } = "";
+            public string? Reference { get; set; }
             public decimal Total { get; set; }
             public DateTime IssuedOn { get; set; }
+            public DateTime? PaidOn { get; set; }
+            public DateTime? DeletedOn { get; set; }
         }
 
         public sealed class Member
