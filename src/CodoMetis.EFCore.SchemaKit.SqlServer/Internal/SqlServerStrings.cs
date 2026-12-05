@@ -15,9 +15,8 @@ internal static class SqlServerStrings
 
     public static string NoIndexOnAMember(string container, string member)
         => $"'{member}' is a member of the JSON document in the column '{container}', and an index of SQL Server is made of columns. " +
-           "Give the member a computed column that is persisted, and name that column's property in the index.";
-
-    public const string ColumnsOnly = "An index of SQL Server is made of columns: nothing but a property is written for one.";
+           "Give the member a computed column that is persisted, and name that column's property as a key or as a column the index carries. " +
+           "The condition of an index reads no member either: SQL Server compares a column there, and takes no computed one (Msg 10609).";
 
     public const string IndexNeedsAKey = "An index needs at least one key, and none of them may be null.";
 
@@ -47,4 +46,74 @@ internal static class SqlServerStrings
         => $"The {declaration} was made over an interface and reads '{member}', which '{entityType}' implements explicitly. " +
            "A declaration names a property of the entity type, so it would read another property of that name or none. " +
            $"Make the declaration over '{entityType}' itself, or implement the member as a public property.";
+
+    // ── The filter of an index ──
+
+    private const string WhatAFilterTakes =
+        "SQL Server takes in the filter of an index a property compared with a value, with the property first, and a test for null, joined by &&.";
+
+    private const string ByHand =
+        "What SQL Server takes otherwise, such as IN with a list of values, is written by hand: where: x => Sql.Raw<bool>(\"…\"), with a column as {Property}.";
+
+    public static string FilterTakesNoOr(string lambda, string part)
+        => $"'{part}' in '{lambda}' is an OR, and SQL Server takes none in the filter of an index (Msg 156). {WhatAFilterTakes} " +
+           "Rows of two kinds are two indexes, each with its own condition.";
+
+    public static string FilterComparesAColumn(string lambda, string part)
+        => $"'{part}' in '{lambda}' compares something computed from a property, and the filter of an index compares the column as it is (Msg 10735). " +
+           $"{WhatAFilterTakes} A computed column is no way round it: SQL Server takes none in a filter (Msg 10609).";
+
+    public static string FilterComparesWithAValue(string lambda, string part)
+        => $"'{part}' in '{lambda}' compares two properties, and the filter of an index compares a column with a value (Msg 10735). {WhatAFilterTakes}";
+
+    public static string FilterHasTheColumnFirst(string lambda, string part)
+        => $"'{part}' in '{lambda}' has the value first, and SQL Server takes the column first in the filter of an index (Msg 10735). Write the comparison the other way round.";
+
+    public static string FilterNotTaken(string entityType, string index, string filter, string reason)
+        => $"The condition of the index '{index}' on '{entityType}' is '{filter}', and SQL Server takes no such filter: {reason} {WhatAFilterTakes} {ByHand}";
+
+    public static string FilterReadsAMember(string entityType, string index, string path, string document)
+        => $"The condition of the index '{index}' on '{entityType}' reads '{path}', a member of the JSON document '{document}'. " +
+           "SQL Server compares a column in the filter of an index and nothing computed from one (Msg 10735), and takes no computed column there either (Msg 10609).";
+
+    public static string FilterReadsAComputedColumn(string entityType, string index, string path)
+        => $"The condition of the index '{index}' on '{entityType}' reads '{path}', whose column is computed. " +
+           "SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
+
+    public const string FilterEndsEarly = "it ends where a comparison is not finished.";
+
+    public const string FilterHasAnOr =
+        "it has an OR (Msg 156). A comparison with a property that can be null keeps the rows where it is null, as C# does, and that is written with an OR: " +
+        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. A filter that leaves those rows out is SQL written by hand, Sql.Raw<bool>(\"{Tag} <> N'a'\").";
+
+    public const string FilterHasANot =
+        "it has a NOT (Msg 156). Write the comparison that holds instead of the negation of the one that does not: x.Rank <= 1 for !(x.Rank > 1), x.Tag != null for !(x.Tag == null).";
+
+    public const string FilterHasACase =
+        "it has a CASE (Msg 10735), which is how the negation of a comparison keeps the rows where the property is null. " +
+        "Write the comparison that holds instead, and what is to become of the null rows as a test of its own.";
+
+    public const string FilterCastsAColumn =
+        "it casts where a column has to stand as it is (Msg 10735). A property compared with a value of a wider type is cast to that type: compare it with a value of its own type, x.Count == 5 and not x.Count == 5L.";
+
+    public static string FilterHasAColumnThere(string path)
+        => $"'{path}' stands where a value has to (Msg 10735): a column is compared with a value, not with another column.";
+
+    public const string FilterHasSqlByHandThere = "SQL written by hand stands where a value has to.";
+
+    public static string FilterHasAValueFirst(string literal)
+        => $"the value {literal} stands first, and the column has to (Msg 10735).";
+
+    public static string FilterHasSomethingElse(string token)
+        => $"'{token}' is nothing a filter has there.";
+
+    public const string FilterHasAValueOfMax =
+        "it compares with a value of a type with max, which SQL Server compares no column with in a filter (Msg 10612).";
+
+    public static string FilterNotOneConstant(string index, string statement)
+        => $"The index '{index}' has a condition, so its statement is written inside EXEC, as one string constant, and this one cannot be: '{statement}'. " +
+           "It has a line break, or is longer than 4000 characters, and SQL Server's EXEC takes a constant alone (Msg 102). Write SQL by hand on one line.";
+
+    public static string NotFinite(object value)
+        => $"SQL Server has no number for {value}: its float is finite.";
 }

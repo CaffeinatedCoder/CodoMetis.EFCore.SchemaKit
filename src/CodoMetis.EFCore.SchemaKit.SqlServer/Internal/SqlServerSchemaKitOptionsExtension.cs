@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -8,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 
 /// <summary>
-/// What the SQL Server package adds to a context's services beside the kernel's: its dialect and
-/// its contributor. It touches neither of the two EF Core services the kernel decorates.
+/// What the SQL Server package adds to a context's services beside the kernel's: its dialect, its
+/// contributor and the convention that holds a filter to what the server takes. It touches neither of the two EF Core services the kernel decorates.
 /// </summary>
 internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExtension
 {
@@ -36,6 +37,10 @@ internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExte
             provider.GetRequiredService<IDesignTimeModel>().Model.GetMaxIdentifierLength())));
 
         services.AddSchemaContributor<SqlServerIndexContributor>();
+
+        // What a filter is held to when a model is finalized. Beside the kernel's own plugin, and
+        // once, however often the services are added.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConventionSetPlugin, SqlServerConventionSetPlugin>());
     }
 
     private sealed class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)
