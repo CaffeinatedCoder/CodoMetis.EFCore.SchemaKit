@@ -6,7 +6,7 @@
         <RootNamespace>CodoMetis.EFCore.SchemaKit.SqlServer</RootNamespace>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageId>CodoMetis.EFCore.SchemaKit.SqlServer</PackageId>
-        <Description>SchemaKit for EF Core 11 on SQL Server: the registration and SQL Server's dialect, which says where SQL Server keeps a name and what its provider writes for a migration's operations. It declares no object yet.</Description>
+        <Description>Indexes of SQL Server declared in the model of EF Core 11 and carried by migrations: clustered and nonclustered, typed by what SQL Server accepts for each, with included columns, an order for each key, a fill factor and a compression.</Description>
         <!-- CS1591 polices the public surface: the .xml in the package is what a consumer sees. -->
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <!-- SK9001 marks the kernel's contributor contract as experimental. This package is written

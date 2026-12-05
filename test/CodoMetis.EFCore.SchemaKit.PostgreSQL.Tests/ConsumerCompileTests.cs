@@ -185,6 +185,10 @@ public sealed class ConsumerCompileTests
 
     /// <summary>The same, with the warnings named made errors, as a consumer that builds with warnings as errors has them.</summary>
     internal static List<Diagnostic> Compile(IReadOnlyCollection<string> warningsAsErrors, params string[] sources)
+        => CompileBeside([], warningsAsErrors, sources);
+
+    /// <summary>The same for a consumer that references more than this package: the assemblies named, beside the shipped ones.</summary>
+    internal static List<Diagnostic> CompileBeside(IReadOnlyCollection<string> assemblies, IReadOnlyCollection<string> warningsAsErrors, params string[] sources)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat(AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location.Length > 0).Select(a => a.Location))
@@ -193,6 +197,7 @@ public sealed class ConsumerCompileTests
             .Append(typeof(KeyTarget).Assembly.Location)
             .Append(typeof(NpgsqlTypes.NpgsqlRange<>).Assembly.Location)
             .Append(typeof(Microsoft.EntityFrameworkCore.NpgsqlDbContextOptionsBuilderExtensions).Assembly.Location)
+            .Concat(assemblies)
             .Where(path => !path.EndsWith("CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.dll", StringComparison.Ordinal))
             .Distinct()
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path));

@@ -23,9 +23,11 @@
         <PackageReference Include="MSTest" Version="4.5.3" />
     </ItemGroup>
 
-    <!-- One copy: what finds the server, which the second provider's tests (#119) run on too. -->
+    <!-- One copy of each: what finds the server, which the second provider's tests (#119) run on
+         too, and what scaffolds and compiles a model snapshot. -->
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/Harness/SqlServerInstance.cs" Link="Harness/SqlServerInstance.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -162,6 +162,14 @@ public sealed partial class DocumentationSampleTests
 
         public sealed record EmailAddress(string Value);
 
+        public sealed class Invoice
+        {
+            public int Id { get; set; }
+            public string Number { get; set; } = "";
+            public decimal Total { get; set; }
+            public DateTime IssuedOn { get; set; }
+        }
+
         public sealed class Member
         {
             public int Id { get; set; }
@@ -212,7 +220,7 @@ public sealed partial class DocumentationSampleTests
     {
         var compiled = CompiledSamples().Select(row => Markdown.Relative(((Markdown.CodeBlock)row[0]).File)).ToHashSet();
 
-        foreach (var page in new[] { "README.md", "src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md", "docs/moving-from-complexindexes-5x.md" })
+        foreach (var page in new[] { "README.md", "src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md", "src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md", "docs/moving-from-complexindexes-5x.md" })
             Assert.Contains(page, compiled);
     }
 
