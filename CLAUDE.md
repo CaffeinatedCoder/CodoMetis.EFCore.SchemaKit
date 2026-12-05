@@ -20,9 +20,10 @@ as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has
 three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
 the catalog, an expression and a condition through a shadow the server writes, and the live
 tests and the consumer smoke test ask it of every database they leave. The SQL Server package
-has two of its five slices (#377 and #378 of #29): the registration, SQL Server's dialect, and
-`SqlServerIndex`, clustered and nonclustered, which reaches the database through every path on
-SQL Server 2022 and has no condition yet. `preview.5` is published and
+has three of its five slices (#377, #378 and #379 of #29): the registration, SQL Server's
+dialect, `SqlServerIndex`, clustered and nonclustered, which reaches the database through every
+path on SQL Server 2022, and a condition on a nonclustered index, spelled as the provider's
+queries spell it and held to the forms SQL Server takes in a filter. `preview.5` is published and
 `preview.6` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -32,8 +33,8 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
 | `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
-| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, two slices of five (#377, #378): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, and `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table. Written against the kernel's public contract alone, as the PostgreSQL package is |
-| `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`) and the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`) |
+| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, three slices of five (#377, #378, #379): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes. Written against the kernel's public contract alone, as the PostgreSQL package is |
+| `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`) and the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) |
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
@@ -1099,10 +1100,11 @@ refusal stays, for a compiler that runs no analyzer.
   need `System.Index`. Dependabot leaves the floor alone.
 - **A lambda is a declaration's when its parameter carries an attribute named
   `DeclarationLambdaAttribute` in a SchemaKit namespace,** with the spelling's provider as its
-  argument. The PostgreSQL package's is internal, so the public surface gains nothing, and the
-  analyzer reads it from the compiled assembly. `ShippedMarkerTests` holds that every lambda
-  parameter of the shipped assembly has it, and compiles a consumer against the shipped
-  assemblies with the analyzer through each entry point. A parameter over
+  argument. Each package's is internal and its own, the PostgreSQL package's and the SQL Server
+  package's (#379), so the public surface gains nothing, and the analyzer reads it from the
+  compiled assembly. `ShippedMarkerTests` holds for each package that every lambda parameter
+  of the shipped assembly has it, a key's and a carried column's too, and compiles a consumer
+  against the shipped assemblies with the analyzer through each entry point. A parameter over
   `Expression<Func<…, bool>>` in its declared form is a condition; one over a type parameter is
   a key, also when it is `bool`.
 - **The tables are text the kernel's tests write from the runtime tables:**
@@ -1111,6 +1113,11 @@ refusal stays, for a compiler that runs no analyzer.
   `Methods`, `Members` and `LiteralTypes` by documentation-comment id. `AnalyzerTablesTests`
   fails on a difference and prints the file. A spelling the analyzer has no table of passes over
   the rules that read one. A construct added to a spelling's table goes into the text with it.
+  A provider's name is for a message and a file's has no blank: `SQL Server` is
+  `Tables/Spelling.SqlServer.txt`, matched without blanks and case. The two tables are two:
+  SQL Server's spelling writes no literal of the unsigned types and the signed byte, so a
+  `ushort` that is the fallback of a `??` is `SK2010` under its marker and nothing under
+  PostgreSQL's (`Under_SQL_Servers_spelling_a_row_is_reported_exactly_when_the_translator_refuses_it`).
 - **Exact agreement with the translator at the call is the test** (`DeclarationLambdaAnalyzerTests`):
   over every row of the parity sweep and over rows of conversions, enums and the other shapes,
   with and without overflow checks, a row is reported exactly when `LambdaTranslator` refuses it
@@ -1123,8 +1130,13 @@ refusal stays, for a compiler that runs no analyzer.
   built.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
   them until the release that ships them moves them to `Shipped`.
-- **Waiting for their subjects:** an expression key on SQL Server (#29) and a function not marked
-  immutable (`[SchemaFunction]`, #349) get their rules with them.
+- **Waiting for their subjects:** a function not marked immutable (`[SchemaFunction]`, #349)
+  gets its rule with it. What the SQL Server package refuses beyond the translator, a key that
+  is more than a property and a condition in a form no filter has, has no rule yet (#409): it
+  throws where the lambda is written.
+- **Two rows the translator refuses are not reported** (#410, found under SQL Server's
+  spelling and true under both): a value boxed into a concatenation, `x.Str + c` with a `Guid`,
+  and an enum as the fallback of a `??`. Neither is in `DeclarationLambdaAnalyzerTests`' rows.
 
 ## The resolver
 
@@ -1796,10 +1808,10 @@ fail instead: an unreachable server must not retire them while the build reports
 
 ## The SQL Server package
 
-`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices; #377 and #378 are built). It
-has its registration, its dialect and its one object, `SqlServerIndex`, with a contributor and
-an impact table: `where:` with a spelling is #379, the readers for 5.x #380, the smoke test,
-the release and the pages #381.
+`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices; #377, #378 and #379 are
+built). It has its registration, its dialect, its one object, `SqlServerIndex`, with a
+contributor and an impact table, and `where:` on a nonclustered index with the package's
+spelling: the readers for 5.x are #380, the smoke test, the release and the pages #381.
 
 - **`o.UseSchemaKit()` inside `UseSqlServer` is the whole registration,** and
   `AddEntityFrameworkSchemaKitSqlServer()` the same for a caller-owned provider, each built as
@@ -1922,32 +1934,36 @@ the release and the pages #381.
   (`SqlServerIndex.OwnerId`), the kind
   is the case, `keys` (each a `column` with `desc`, always), `unique` always, `include` always
   on a nonclustered index and never on a clustered one, `fillFactor` and `compression` where
-  they were given, then `online` and `sortInTempDb`. `SqlServerIndexDeclarationTests` holds five
-  keys and six values verbatim, and a row for each property a reader must not default.
+  they were given, `where` on a nonclustered index that has a condition, then `online` and
+  `sortInTempDb`. `SqlServerIndexDeclarationTests` holds five keys and six values verbatim,
+  and a row for each property a reader must not default.
 - **A key is a property's path and nothing else.** `SqlServerKey` holds a path, so an
   expression has no place in the record; `ss.Key(…)` makes a `SqlServerKey<TEntity>`, which has
   `Desc()` and no order of nulls. A lambda that is more than one property is refused where it
   is written, by `SqlServerPaths`, and the message names a computed column that is persisted,
   as 5.x's did (`A_key_that_is_more_than_one_property_is_refused_where_it_is_written`). The
   path is the kernel's own walk, `KeyTarget.Of`, which takes a spelling also for a declaration
-  that keeps no SQL: the package hands it one that spells nothing, with an `Audit:` comment.
-  SQL Server's spelling comes with the filter (#379), and so does the analyzer's marker on a
-  lambda parameter.
+  that keeps no SQL: the package hands it `SqlServerSpelling`, so a lambda that is more than a
+  path is spelled like any other and then refused for being more.
 - **A member of a JSON document as a key is refused at the diff, by the dialect**
   (`A_key_that_is_a_member_of_a_document_is_refused_at_the_diff`): only the model says that a
-  path is one. `SqlServerSchemaDialect.JsonMember` says so in the index's words, since the
-  index is all that reads a path today. When the filter brings what SQL Server's queries write
-  for a member (#379), that test fails and the refusal becomes the contributor's, for its keys.
+  path is one. `SqlServerSchemaDialect.JsonMember` says so in the index's words, for whatever
+  of an index reads the path. The filter did not change that (#379): SQL Server's queries
+  write a member as a function of its column, which a filter takes none of (Msg 10735), so a
+  condition on a member is refused too, when the model is built
+  (`A_computed_column_and_a_member_of_a_document_are_refused_when_the_model_is_built`).
 - **What the factory hands out carries its entity type** (#316), as `PgSchema<TEntity>`'s
   does: `SqlServerDeclaration<TEntity, TDeclaration>` with `Map`, taken by `DeclareSqlServer`
   through `ISqlServerDeclaration<TEntity>`, and keys through `ISqlServerKey<TEntity>`. A record
   goes in by `DeclareSqlServerUnchecked`. A member an entity type implements explicitly is
-  refused through an interface, for a key and for an included column. `AndWhere` is not here:
-  it comes typed with #385. `SqlServerIndexProbeTests` compiles P4's two probes that need this
+  refused through an interface, for a key and for an included column; a condition's members
+  are the kernel's binding to ask. `AndWhere` on what the factory hands out is not here: it
+  comes typed with #385. `SqlServerIndexProbeTests` compiles P4's three probes that need this
   package alone and the shapes of P5, P6, P8, P9 and #316 against the shipped assembly, each
-  beside a twin that compiles. `P4.sqlserver-clustered-filter` waits for `where:` (#379), and
-  `P4.postgres-declaration-on-sqlserver` is in the PostgreSQL package's tests, the project that
-  references both (`CrossProviderProbeTests`).
+  beside a twin that compiles: `P4.sqlserver-clustered-filter` for the factory's two methods,
+  for the record's `Where` and for its `AndWhere`. `P4.postgres-declaration-on-sqlserver` is in
+  the PostgreSQL package's tests, the project that references both
+  (`CrossProviderProbeTests`).
 - **`online:` and `sortInTempDb:` are how an index is built, not what it is** (decided with
   #29). They are stored through `writer.Operational` and sit in the descriptor as
   `Operational<bool>`: a declaration that differs only in them has the same key and diffs to
@@ -2021,7 +2037,7 @@ the release and the pages #381.
   in one migration apply from the migrations script and from the idempotent one
   (`The_migrations_script_leaves_what_EnsureCreated_builds`, on `Harness/Stepped.cs`, a context
   whose three migrations hold what the differ scaffolds for their steps). A filter's columns
-  are bound when the batch is compiled, which is #379's to deal with.
+  are bound when the batch is compiled, and an index with one is created inside `EXEC`, below.
 - **An index is named within its table,** so its descriptor's name has no schema, in whatever
   schema the table is (`An_index_is_named_without_its_tables_schema`), and it claims its name
   as `SqlServerNameKinds.Index` with the table as the scope, the kind the dialect claims a
@@ -2064,7 +2080,22 @@ the release and the pages #381.
   table (#119 found the same). And since the server answers a key and a carried column alike
   in every row, nothing yet tells the two roles apart in a test: `As(ColumnRole.Included)` in
   the contributor says what is true and is held by no test until a row differs by it, as in
-  the PostgreSQL package. The first such row is the filter's (#379).
+  the PostgreSQL package. `As(ColumnRole.Condition)` is held: the filter's rows differ by it.
+- **A column a filter reads is the filter's to answer for, and its rows come first** (#379):
+  the rows of a change are read in order, and a column that is a key and is read by the filter
+  has both roles. The rename of such a column is `RebuildAround`, since `sp_rename` is refused
+  while the index is there (Msg 5074, Msg 4922;
+  `A_renamed_column_is_refused_while_a_filter_reads_it`), and so is every alteration but a
+  default: the server refuses each `ALTER COLUMN` of it, to required, to optional, which it
+  takes under a key, and to the definition the column has
+  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). A default alone is
+  `Unaffected`: the server takes one on a column a filter reads, and the index is the one it
+  was (`A_default_is_taken_on_a_column_a_filter_reads`). #379 expected a rebuild there; the
+  row is the server's word. A filter with SQL written by hand depends on the whole table, so
+  it is taken to read whichever column changes: rebuilt around every rename and alteration,
+  also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`).
+  `A_migration_over_what_a_filter_reads_leaves_what_EnsureCreated_builds` applies each, and
+  tells by the index's storage whether it stayed.
 - **A change of nullability is a rebuild either way, and one of the two is not needed**
   (#402). The server takes `ALTER COLUMN … NULL` under an index and refuses `… NOT NULL`
   (Msg 5074), for a key, a carried column and a clustered key alike
@@ -2082,6 +2113,96 @@ the release and the pages #381.
   server** (#406): the planner orders a contributor's creates by their stored keys, and a
   contributor cannot say that one of its objects comes first. The catalog is the same either
   way.
+- **`where:` is a nonclustered index's alone** (#379): a parameter of `ss.Nonclustered(…)`
+  and the property `Where` of `SqlServerIndex.Nonclustered`, a `Predicate`. It is stored as
+  `where`, segments, between `compression` and `online`, and left out where there is none, so
+  what #378 stored for an index without a condition has not moved
+  (`An_index_without_a_condition_is_stored_as_it_was_before_an_index_had_one`, with #378's own
+  key and value; `SqlServerFilterTests` holds two more keys and values verbatim). A condition
+  several declarations share is `SqlServerSchema.Where<T>(…)`, also over an interface, added
+  to the record with `AndWhere` through `Redeclare`, which is the route a convention's loop
+  takes (decided with #29; `A_condition_added_to_the_record_is_joined_to_the_one_it_has`).
+- **Nothing adds a condition** (decided with #29). A unique index over a column that can be
+  null takes two nulls for one value, and the declaration says `where: x => x.… != null` or
+  has no filter (`A_unique_filtered_index_holds_among_the_rows_it_covers_and_no_others`).
+- **`SqlServerSpelling` is how the provider's queries spell a lambda,** with its tables in
+  full: `LOWER`, `UPPER`, `LTRIM(RTRIM(…))`, `REPLACE`, `SUBSTRING(…, start + 1, …)` with the
+  sum not folded, `CAST(LEN(…) AS int)`, `+` with a `CAST` to `nvarchar(max)` for an operand
+  that is no string, `ISNULL` for a `??` and for an operand that can be null, a bit compared
+  with `CAST(1 AS bit)`, and the `CASE` of a negated comparison that can be null. It is
+  `SqlServerSchema.Spelling` for a package that adds SQL Server declarations of its own. The
+  second provider's `ProbeSqlServerSpelling` was the evidence it started from, not its code.
+- **The sweep is what says the spelling is right** (`SqlServerSpellingParityTests`,
+  `Harness/SpellingSweep.cs`): every method and member of its tables over a column that cannot
+  be null and one that can, every literal type, and each form the kernel asks of it, compared
+  with `ToQueryString()` of EF Core's SQL Server provider as one expression
+  (`Harness/TSqlShape.cs` writes both with every group in parentheses). A construct added to a
+  table is swept with no edit. Five rows are waived and two refused, each with its reason, and
+  none is the spelling's: the kernel keeps `NOT (…)` over a comparison that cannot be null
+  (#412), keeps `<> CAST(1 AS bit)` where the query compares with what false is, and hands the
+  spelling the `int` the compiler made of a value beside a `short`; and a `char` is stored
+  through a converter on this provider, so a value beside one is refused (#338).
+  `SqlServerSpellingLiveTests` runs every row both sides write on SQL Server 2022 and holds
+  that the two select the same rows, the waived ones among them.
+- **Each literal is the one the provider's mapping writes**
+  (`Each_literal_is_the_one_the_providers_mapping_writes`): a `long` as
+  `CAST(5 AS bigint)`, a decimal with its fraction, a double with seventeen digits and an
+  exponent, a float as a `real`. No literal for the unsigned types and the signed byte, which
+  the provider stores through a converter, and none for a NaN or an infinity, which SQL
+  Server's float does not have: refused where the lambda is written. A text with a line break
+  is one constant to the spelling and a `CONCAT` to the mapping, a record.
+- **What a filter of SQL Server takes was measured first, and is `SqlServerFilters`' to say**
+  (#379): a column compared with a constant, with the column first, a null test, `IN` with
+  constants, and those joined by `AND`, with parentheses anywhere and a constant in a `CAST`.
+  Refused by the server: `OR`, `NOT`, `BETWEEN`, `LIKE` (Msg 156), `NOT IN` (Msg 102), a
+  function or an operator over a column, a cast of a column, two columns, a constant on the
+  left, a `CASE`, a `COLLATE` (Msg 10735), a comparison with `NULL` (Msg 10620), a constant of
+  a type that ranks above the column's (Msg 10611) or with `max` (Msg 10612), and a computed
+  column, persisted or not (Msg 10609).
+  `The_servers_grammar_for_a_filter_and_the_packages_reading_of_it` holds each form to the
+  server and to the package's reading. A rule is added with the server's word.
+- **A lambda outside those forms is refused at one of two moments, never at apply.** Where it
+  is written, `SqlServerFilters.RequireForm` refuses what no model makes a filter of: an
+  `||`, an `&&` under a negation, anything computed from a property, two properties, a value
+  on the left (`A_form_no_model_makes_a_filter_of_is_refused_where_it_is_written`). When the
+  model is finalized, `SqlServerFilterConvention` reads each condition as it was bound and
+  refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
+  comparison that keeps its null rows, the `CASE` or the `NOT` of a negation, the cast of a
+  column the compiler widened, and a column that is computed or a member of a document
+  (`A_form_only_the_model_knows_is_refused_when_the_model_is_built`). The second is the rule
+  and the first the same rule earlier:
+  `What_is_refused_where_it_is_written_is_refused_when_the_model_is_built_too`.
+  `SqlServerFilterLiveTests` sends the SQL of every refused lambda to the server and holds the
+  message it is refused with, and creates an index for every lambda that is taken.
+- **The convention is the package's own, and an `Audit:`** (#411): the kernel binds through
+  the declaration's `Write`, which sees no segment, and `Resolve` is asked for a snapshot too.
+  A snapshot's model is finalized without conventions, so
+  a condition in it that no lambda is now is read
+  (`A_snapshot_that_holds_a_condition_no_lambda_is_now_is_read_and_not_judged`).
+- **SQL written by hand is not judged:** alone or as a part, `Sql.Raw<bool>("{Rank} IN (1, 2)")`
+  is the server's to take or refuse (`SQL_written_by_hand_is_not_judged`). Only a lambda is
+  promised a refusal before a migration exists.
+- **A filtered index is created inside `EXEC`, always** (#379, from #119's audit). The server
+  binds a filter's columns when it compiles the batch, and a statement is rendered before
+  anyone has said whether it is applied as a script:
+  `A_filter_on_a_column_the_same_migration_renames_applies_as_a_script` on
+  `Harness/FilterStepped.cs`, the idempotent script on a database at any migration, and
+  `Migrate()`. The same script with the statement taken out of its `EXEC` is refused, Msg 207
+  (`Written_as_a_plain_statement_the_same_script_is_refused`). The way to the constant is
+  `SqlFragment.ToString()` and the dialect's literal, an `Audit:` (#156); that literal is a
+  `CONCAT` for a text with a line break, which `EXEC` does not take (Msg 102,
+  `EXEC_takes_a_constant_and_no_CONCAT`), so SQL by hand with a line break is refused at the
+  diff (`A_condition_by_hand_with_a_line_break_is_refused_at_the_diff`).
+- **The planner's word that a filtered index is used is a test**
+  (`The_planner_uses_the_index_for_the_query_EF_Core_writes_with_the_same_lambda`): the plan
+  of the query EF Core writes for the filter's lambda reads the index, for a flag, a null
+  test, a string, an enum stored as its name, an order and two joined by `AND`, and the plan
+  of a query without the condition does not. Two records of the server's beside it. A filter
+  that tests a column for null serves a query only when the index carries the column, as a
+  key or in `include:`
+  (`A_filter_that_tests_for_null_serves_a_query_only_when_the_index_carries_the_column`). And
+  a query whose value is a parameter is not served
+  (`A_query_whose_value_is_a_parameter_is_not_served`). The package's page says both.
 - **No `ICatalogProbe`:** the verifier is in `11.0.0` for the PostgreSQL kinds, and reports an
   index of SQL Server as `Unverifiable`, without a connection
   (`The_verifier_reports_an_index_as_unverifiable_and_opens_no_connection`).

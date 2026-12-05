@@ -1,0 +1,371 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
+
+/// <summary>
+/// The condition of a nonclustered index (#379): what the factory takes for <c>where:</c>, what
+/// is stored of it, and what is refused before a migration exists because SQL Server takes no
+/// such filter. Without a server; <c>SqlServerFilterLiveTests</c> holds every form here against
+/// SQL Server 2022, the taken ones and the refused ones alike.
+/// </summary>
+[TestClass]
+public sealed class SqlServerFilterTests
+{
+    private static readonly SqlServerSchema<Ticket> Ss = Tickets.Ss;
+
+    private static List<IAnnotation> Stored(IEntityType entity)
+        => [.. entity.GetAnnotations().Where(a => a.Name.StartsWith("CodoMetis:SqlServer.Index:", StringComparison.Ordinal)).OrderBy(a => a.Name, StringComparer.Ordinal)];
+
+    private static IAnnotation StoredOf(Func<SqlServerSchema<Ticket>, ISqlServerDeclaration<Ticket>> declare)
+    {
+        using var context = Tickets.Declaring(ss => [declare(ss)]);
+        return Stored(context.Entity()).Single();
+    }
+
+    /// <summary>The filter of the one index a model declares, as its first migration writes it.</summary>
+    private static string FilterOf(Expression<Func<Ticket, bool>> where, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Ticket>>? configure = null)
+    {
+        using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: where, name: "IX_filtered")], configure);
+        var statement = Tickets.Unwrapped(context.First().Sql().Single());
+
+        const string prefix = "CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE ";
+        StringAssert.StartsWith(statement, prefix);
+        return statement[prefix.Length..];
+    }
+
+    // ── What the factory builds ──
+
+    [TestMethod]
+    public void A_condition_is_held_as_it_was_written_until_the_model_is_built()
+    {
+        var index = Ss.Nonclustered(x => x.QueueId, where: x => x.Open && x.ClosedOn == null).Declaration;
+
+        Assert.IsNotNull(index.Where);
+        Assert.IsFalse(index.Where.Template.IsBound);
+        StringAssert.Contains(index.Where.ToString(), "x.Open");
+
+        Assert.IsNull(Ss.Nonclustered(x => x.QueueId).Declaration.Where);
+        Assert.IsNull(Ss.Nonclustered([Ss.Key(x => x.QueueId)], where: null).Declaration.Where);
+        Assert.AreEqual(index, Ss.Nonclustered([Ss.Key(x => x.QueueId)], where: x => x.Open && x.ClosedOn == null).Declaration);
+
+        // The condition is part of what the index is: with it, another value.
+        Assert.AreNotEqual(Ss.Nonclustered(x => x.QueueId).Declaration, index);
+    }
+
+    // ── What is stored ──
+
+    /// <summary>
+    /// The key and the value as they are written into a snapshot: the condition as segments,
+    /// between the compression and how the index is built. A change that moves either is a
+    /// change of the format.
+    /// </summary>
+    [TestMethod]
+    public void A_named_index_with_a_condition_is_stored_as_this()
+    {
+        var annotation = StoredOf(ss => ss.Nonclustered(x => x.QueueId, unique: true, where: x => x.Open && x.ClosedOn == null, include: [x => x.Title], name: "UX_tickets_open"));
+
+        Assert.AreEqual("CodoMetis:SqlServer.Index:d5e89191a568b1bf", annotation.Name);
+        Assert.AreEqual(
+            """{"$kind":"nonclustered","v":3,"r":1,"name":"UX_tickets_open","keys":[{"column":"QueueId","desc":false}],"unique":true,"include":["Title"],"where":["(",{"col":"Open"}," = CAST(1 AS bit) AND ",{"col":"ClosedOn"}," IS NULL)"],"online":false,"sortInTempDb":false}""",
+            annotation.Value);
+    }
+
+    /// <summary>SQL written by hand is another kind of segment, and a column it names by a path is a column.</summary>
+    [TestMethod]
+    public void An_index_without_a_name_and_with_a_condition_by_hand_is_stored_as_this()
+    {
+        var annotation = StoredOf(ss => ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} IN (1, 2)"), compression: Compression.Row));
+
+        Assert.AreEqual("CodoMetis:SqlServer.Index:9beecac37227479e", annotation.Name);
+        Assert.AreEqual(
+            """{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"QueueId","desc":false}],"unique":false,"include":[],"compression":"row","where":[{"col":"Rank"},{"raw":" IN (1, 2)"}],"online":false,"sortInTempDb":false}""",
+            annotation.Value);
+    }
+
+    /// <summary>
+    /// What slice B stored for an index without a condition has not moved. The key and the
+    /// value below are the ones <c>A_named_nonclustered_index_is_stored_as_this</c> has held
+    /// since #378 (<c>SqlServerIndexDeclarationTests</c>, which passes as it was written), and
+    /// here they are also what <c>where: null</c> and a record that says it has no condition
+    /// store: the property is left out, as every null is, and is in no key.
+    /// </summary>
+    [TestMethod]
+    public void An_index_without_a_condition_is_stored_as_it_was_before_an_index_had_one()
+    {
+        const string key = "CodoMetis:SqlServer.Index:150b0198382481cf";
+        const string value = """{"$kind":"nonclustered","v":3,"r":1,"name":"IX_invoices_number","keys":[{"column":"Number","desc":false}],"unique":false,"include":["Total"],"online":false,"sortInTempDb":false}""";
+
+        ISqlServerDeclaration<Invoice>[] ways =
+        [
+            IndexModels.ByNumber,
+            IndexModels.Ss.Nonclustered(x => x.Number, where: null, include: [x => x.Total], name: IndexModels.ByNumberName),
+            IndexModels.ByNumber.Map(index => index with { Where = null }),
+        ];
+
+        foreach (var way in ways)
+        {
+            using var context = Tickets.Of(modelBuilder => IndexModels.Invoices(modelBuilder).DeclareSqlServer(_ => [way]));
+            var annotation = Stored(context.DesignTimeModel().FindEntityType(typeof(Invoice))!).Single();
+
+            Assert.AreEqual(key, annotation.Name);
+            Assert.AreEqual(value, annotation.Value);
+        }
+    }
+
+    /// <summary>The condition is what the index is: without a name, an index with one has another key, and each condition its own.</summary>
+    [TestMethod]
+    public void Of_an_index_without_a_name_the_key_holds_the_condition()
+    {
+        var plain = StoredOf(ss => ss.Nonclustered(x => x.QueueId)).Name;
+        var open = StoredOf(ss => ss.Nonclustered(x => x.QueueId, where: x => x.Open)).Name;
+        var closed = StoredOf(ss => ss.Nonclustered(x => x.QueueId, where: x => !x.Open)).Name;
+
+        Assert.AreNotEqual(plain, open);
+        Assert.AreNotEqual(open, closed);
+        Assert.AreEqual(open, StoredOf(ss => ss.Nonclustered(x => x.QueueId, where: x => x.Open == true)).Name, "Two lambdas that become one condition are one index.");
+    }
+
+    [TestMethod]
+    public void The_stored_condition_is_read_back_as_the_declaration()
+    {
+        using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Open && x.ClosedOn == null, name: "IX_open")]);
+        var read = context.Entity().GetDeclarations<SqlServerIndex>().OfType<SqlServerIndex.Nonclustered>().Single();
+
+        Assert.IsTrue(read.Where!.Template.IsBound);
+        Assert.AreEqual("({Open} = CAST(1 AS bit) AND {ClosedOn} IS NULL)", read.Where.Template.ToString());
+        Assert.AreEqual(read, context.Entity().FindDeclaration<SqlServerIndex>("IX_open"));
+    }
+
+    // ── A condition several declarations share ──
+
+    public static readonly Predicate NotDeleted = SqlServerSchema.Where<IArchived>(x => x.DeletedOn == null);
+
+    /// <summary>
+    /// The route a convention's loop takes (decided with #29): a condition made once, over an
+    /// interface, and added to the record of each index with <c>AndWhere</c> through
+    /// <c>Redeclare</c>. Added to an index that has none it is the condition; added to one that
+    /// has one it is joined to it; added a second time it changes nothing.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_added_to_the_record_is_joined_to_the_one_it_has()
+    {
+        using var context = Tickets.Of(modelBuilder =>
+        {
+            var tickets = Tickets.Table(modelBuilder);
+            tickets.DeclareSqlServer(ss =>
+            [
+                ss.Nonclustered(x => x.QueueId, name: "IX_queue"),
+                ss.Nonclustered(x => x.Rank, where: x => x.Open, name: "IX_rank"),
+            ]);
+
+            // The loop of a convention, over the entity types of a model: here the one, twice.
+            for (var pass = 0; pass < 2; pass++)
+                tickets.Metadata.Redeclare<SqlServerIndex>(index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhere(NotDeleted) : index);
+        });
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "EXEC(N'CREATE NONCLUSTERED INDEX [IX_queue] ON [Tickets] ([QueueId]) WHERE [DeletedOn] IS NULL');",
+                "EXEC(N'CREATE NONCLUSTERED INDEX [IX_rank] ON [Tickets] ([Rank]) WHERE ([Open] = CAST(1 AS bit)) AND ([DeletedOn] IS NULL)');",
+            },
+            context.First().Sql().Order(StringComparer.Ordinal).ToList());
+    }
+
+    // ── What a filter of SQL Server takes ──
+
+    /// <summary>
+    /// Each condition as the first migration writes it: the text EF Core's query has for the
+    /// same lambda (<c>SqlServerSpellingParityTests</c>), in the forms SQL Server takes in a
+    /// filter (<c>SqlServerFilterLiveTests</c> creates each on the server).
+    /// </summary>
+    [TestMethod]
+    public void A_condition_SQL_Server_takes_is_written_as_the_providers_query_writes_it()
+    {
+        foreach (var (where, sql, _) in SqlServerFilterForms.Taken)
+            Assert.AreEqual(sql, FilterOf(where), where.ToString());
+    }
+
+    /// <summary>
+    /// What no model can make a filter of is refused where the lambda is written, by the
+    /// factory and by <c>SqlServerSchema.Where</c>, with the part named: on the consumer's line.
+    /// </summary>
+    [TestMethod]
+    public void A_form_no_model_makes_a_filter_of_is_refused_where_it_is_written()
+    {
+        foreach (var (where, expected, _, _) in SqlServerFilterForms.RefusedWhereWritten)
+        {
+            var byTheFactory = Assert.ThrowsExactly<NotSupportedException>(() => Ss.Nonclustered(x => x.QueueId, where: where), where.ToString());
+            StringAssert.Contains(byTheFactory.Message, expected, where.ToString());
+            StringAssert.Contains(byTheFactory.Message, where.ToString());
+
+            var asAValue = Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where(where), where.ToString());
+            Assert.AreEqual(byTheFactory.Message, asAValue.Message);
+        }
+    }
+
+    /// <summary>
+    /// What only the model says is refused when the model is built: a comparison that keeps its
+    /// null rows with an <c>OR</c>, a column cast to a wider type, a negation that stays a
+    /// <c>NOT</c>. The application's own model is refused too, not only <c>migrations add</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_form_only_the_model_knows_is_refused_when_the_model_is_built()
+    {
+        foreach (var (where, expected, _, _) in SqlServerFilterForms.RefusedWhenBuilt)
+        {
+            using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: where, name: "IX_filtered")]);
+
+            var refusal = Assert.ThrowsExactly<NotSupportedException>(() => context.Model, where.ToString());
+            StringAssert.Contains(refusal.Message, "The condition of the index 'IX_filtered' on 'Ticket' is", where.ToString());
+            StringAssert.Contains(refusal.Message, expected, where.ToString());
+        }
+    }
+
+    /// <summary>
+    /// The second line: what is refused where it is written is refused when the model is built
+    /// too, for a condition that reaches a record around the factory, through
+    /// <c>Predicate.Of</c>. So the rule is the stored condition's, and the refusal at the call is
+    /// the same rule earlier.
+    /// </summary>
+    [TestMethod]
+    public void What_is_refused_where_it_is_written_is_refused_when_the_model_is_built_too()
+    {
+        foreach (var (where, _, _, _) in SqlServerFilterForms.RefusedWhereWritten)
+        {
+            using var context = Tickets.Of(modelBuilder => Tickets.Table(modelBuilder).DeclareSqlServerUnchecked(
+            [
+                new SqlServerIndex.Nonclustered([new SqlServerKey("QueueId")]) { Name = "IX_filtered", Where = Predicate.Of(where, SqlServerSchema.Spelling) },
+            ]));
+
+            var refusal = Assert.ThrowsExactly<NotSupportedException>(() => context.Model, where.ToString());
+            StringAssert.Contains(refusal.Message, "SQL Server takes no such filter", where.ToString());
+        }
+    }
+
+    /// <summary>
+    /// The package's reading of the server's grammar, form by form, without a server: each row
+    /// of the table is read as the table says, and no row the package takes is one the server
+    /// refuses. <c>The_servers_grammar_for_a_filter_and_the_packages_reading_of_it</c> holds the
+    /// same rows to SQL Server 2022.
+    /// </summary>
+    [TestMethod]
+    public void What_the_package_reads_as_a_filter_is_one_the_server_takes()
+    {
+        Assert.IsGreaterThan(30, SqlServerFilterForms.Grammar.Length);
+
+        foreach (var (filter, message, taken, shows) in SqlServerFilterForms.Grammar)
+        {
+            var reason = Internal.SqlServerFilters.RequireTaken(SqlTemplate.FromPlaceholders(filter));
+
+            Assert.AreEqual(taken, reason is null, $"{shows}: {filter}: {reason}");
+            if (taken) Assert.AreEqual(0, message, $"{shows}: the package takes {filter}, and the server refuses it.");
+        }
+
+        // The rows the server takes and the package does not read: written by hand.
+        CollectionAssert.AreEqual(
+            new[] { "{Rank} IN (1, 2)" },
+            SqlServerFilterForms.Grammar.Where(row => row is { Message: 0, Taken: false }).Select(row => row.Filter).ToList());
+    }
+
+    /// <summary>
+    /// The same lambda is a filter on one model and none on another: a property the model says
+    /// is required keeps no null rows, so its comparison has no <c>OR</c>.
+    /// </summary>
+    [TestMethod]
+    public void The_models_facts_decide_and_not_the_annotations()
+    {
+        Assert.AreEqual("[Tag] <> N'spam'", FilterOf(x => x.Tag != "spam", tickets => tickets.Property(x => x.Tag).IsRequired()));
+
+        using var optional = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Title != "spam", name: "IX_filtered")], tickets => tickets.Property(x => x.Title).IsRequired(false));
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => optional.Model).Message, "it has an OR (Msg 156)");
+
+        // An int compared with a long is cast to bigint, unless its column is one.
+        Assert.AreEqual("[Rank] = CAST(5 AS bigint)", FilterOf(x => x.Rank == 5L, tickets => tickets.Property(x => x.Rank).HasColumnType("bigint")));
+    }
+
+    // ── SQL written by hand ──
+
+    /// <summary>
+    /// SQL written by hand is the consumer's own and the server's to judge: alone, as a part,
+    /// and with the columns it names by a path. Nothing in it is read.
+    /// </summary>
+    [TestMethod]
+    public void SQL_written_by_hand_is_not_judged()
+    {
+        Assert.AreEqual("[Rank] IN (1, 2)", FilterOf(x => Sql.Raw<bool>("{Rank} IN (1, 2)")));
+        Assert.AreEqual("[Tag] <> N'spam' OR [Tag] LIKE N'a%'", FilterOf(x => Sql.Raw<bool>("[Tag] <> N'spam' OR [Tag] LIKE N'a%'")));
+        Assert.AreEqual("([Open] = CAST(1 AS bit) AND ([Rank] IN (1, 2)))", FilterOf(x => x.Open && Sql.Raw<bool>("{Rank} IN (1, 2)")));
+        Assert.AreEqual("([Rank]) > 5", FilterOf(x => Sql.Raw<int>("{Rank}") > 5));
+    }
+
+    /// <summary>
+    /// A filtered index is created inside <c>EXEC</c>, as one string constant, and the
+    /// provider's literal for a text with a line break is a <c>CONCAT</c>, which <c>EXEC</c>
+    /// does not take (Msg 102, <c>EXEC_takes_a_constant_and_no_CONCAT</c>). Refused where the
+    /// migration is scaffolded, with what to do: the contract's own way to a constant is #156.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_with_a_line_break_is_refused_at_the_diff()
+    {
+        using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1\n AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
+
+        _ = context.Model;
+        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => context.First());
+        StringAssert.Contains(refusal.Message, "The index 'IX_filtered' has a condition, so its statement is written inside EXEC");
+        StringAssert.Contains(refusal.Message, "Write SQL by hand on one line");
+
+        // The same on one line is a statement.
+        using var oneLine = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
+        Assert.AreEqual("EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 AND [Tag] IS NOT NULL');", oneLine.First().Sql().Single());
+    }
+
+    // ── What the column is ──
+
+    /// <summary>
+    /// SQL Server takes no computed column in a filter, persisted or not (Msg 10609), and no
+    /// member of a JSON document, which is a function of its column (Msg 10735). Both are the
+    /// model's facts, refused when the model is built.
+    /// </summary>
+    [TestMethod]
+    public void A_computed_column_and_a_member_of_a_document_are_refused_when_the_model_is_built()
+    {
+        using var computed = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")], computed: true);
+        var refusal = Assert.ThrowsExactly<NotSupportedException>(() => computed.Model);
+        StringAssert.Contains(refusal.Message, "The condition of the index 'IX_filtered' on 'Ticket' reads 'Doubled', whose column is computed");
+        StringAssert.Contains(refusal.Message, "(Msg 10609)");
+
+        // The control: the same column, not computed.
+        using var stored = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")]);
+        Assert.AreEqual("EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Doubled] > 4');", stored.First().Sql().Single());
+
+        using var member = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Settings.Level > 4, name: "IX_filtered")], document: true);
+        refusal = Assert.ThrowsExactly<NotSupportedException>(() => member.Model);
+        StringAssert.Contains(refusal.Message, "The condition of the index 'IX_filtered' on 'Ticket' reads 'Settings.Level', a member of the JSON document 'Settings'");
+    }
+
+    // ── A snapshot ──
+
+    /// <summary>
+    /// A snapshot is read as it is: a condition in it that no lambda could be now describes an
+    /// index that exists, and the migration away from it drops that index. Only the context's
+    /// own model is held to the forms.
+    /// </summary>
+    [TestMethod]
+    public void A_snapshot_that_holds_a_condition_no_lambda_is_now_is_read_and_not_judged()
+    {
+        var entity = (IMutableEntityType)new ModelBuilder().Entity<Ticket>().Metadata;
+        entity.SetAnnotation(
+            "CodoMetis:SqlServer.Index:0000000000000000",
+            """{"$kind":"nonclustered","v":3,"r":1,"name":"IX_old","keys":[{"column":"QueueId","desc":false}],"unique":false,"include":[],"where":["(",{"col":"Tag"}," <> N'spam' OR ",{"col":"Tag"}," IS NULL)"],"online":false,"sortInTempDb":false}""");
+
+        var read = entity.GetDeclarations<SqlServerIndex>().OfType<SqlServerIndex.Nonclustered>().Single();
+
+        Assert.AreEqual("({Tag} <> N'spam' OR {Tag} IS NULL)", read.Where!.Template.ToString());
+        Assert.IsNotNull(Internal.SqlServerFilters.RequireTaken(read.Where.Template), "The premise: the condition is one the package refuses in a model of its own.");
+    }
+}

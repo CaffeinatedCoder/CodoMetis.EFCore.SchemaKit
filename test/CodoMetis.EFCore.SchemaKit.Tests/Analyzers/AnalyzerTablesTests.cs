@@ -33,20 +33,53 @@ public sealed class AnalyzerTablesTests
         CollectionAssert.AreEqual(lines, TypeRules.SilentConversions.Select(c => $"{c.From} {c.To}").ToList());
     }
 
-    [TestMethod]
-    public void The_analyzers_spelling_tables_are_the_PostgreSQL_spellings()
+    /// <summary>Each package's spelling, as it ships, by the provider its marker names.</summary>
+    private static SqlSpelling SpellingOf(string provider) => provider switch
     {
-        var spelling = Shipped.Spelling;
+        "PostgreSQL" => Shipped.Spelling,
+        "SQL Server" => CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling,
+        _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "No package ships a spelling of this provider."),
+    };
+
+    [TestMethod]
+    [DataRow("PostgreSQL", "Spelling.PostgreSQL.txt")]
+    [DataRow("SQL Server", "Spelling.SqlServer.txt")]
+    public void The_analyzers_spelling_table_is_the_packages_spelling(string provider, string file)
+    {
+        var spelling = SpellingOf(provider);
+        Assert.AreEqual(provider, spelling.Provider, "The marker names the spelling by its provider.");
+
         var expected = spelling.Methods.Keys.Select(Id)
             .Concat(spelling.Members.Keys.Select(Id))
             .Concat(spelling.LiteralTypes.Select(type => "T:" + type.FullName))
             .Order(StringComparer.Ordinal).ToList();
         var carried = Spelling.Of(spelling.Provider)?.Ids.ToList();
 
-        Assert.IsNotNull(carried, $"The analyzer has no table Spelling.{spelling.Provider}.txt.");
+        Assert.IsNotNull(carried, $"The analyzer has no table {file}.");
         CollectionAssert.AreEqual(expected, carried,
-            $"analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/Tables/Spelling.{spelling.Provider}.txt differs from the spelling's tables. Its lines should be:\n"
+            $"analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/Tables/{file} differs from the spelling's tables. Its lines should be:\n"
             + string.Join("\n", expected));
+
+        // The file is the one the analyzer read: tracked, under the name the provider's has without its blanks.
+        var tracked = Path.Combine(RepositoryLayout.Root, "analyzers", "CodoMetis.EFCore.SchemaKit.Analyzers", "Tables", file);
+        CollectionAssert.AreEqual(expected, File.ReadAllLines(tracked).Where(line => line.Length > 0 && line[0] != '#').ToList());
+    }
+
+    /// <summary>
+    /// The two tables are two: a value of a type one spelling writes a literal of and the other
+    /// does not is reported under the one marker alone. Without this a table copied from the
+    /// other provider's would pass the test above for neither.
+    /// </summary>
+    [TestMethod]
+    public void The_spellings_of_two_providers_differ_and_so_do_their_tables()
+    {
+        var postgres = Spelling.Of("PostgreSQL")!;
+        var sqlServer = Spelling.Of("SQL Server")!;
+
+        CollectionAssert.Contains(postgres.LiteralTypes.ToList(), "T:System.UInt16");
+        CollectionAssert.DoesNotContain(sqlServer.LiteralTypes.ToList(), "T:System.UInt16");
+        CollectionAssert.AreEquivalent(postgres.Methods.ToList(), sqlServer.Methods.ToList(), "The two spell the same methods today; this line goes when one of them spells another.");
+        Assert.IsNull(Spelling.Of("SQLite"), "A provider nobody ships a spelling for has no table.");
     }
 
     [TestMethod]

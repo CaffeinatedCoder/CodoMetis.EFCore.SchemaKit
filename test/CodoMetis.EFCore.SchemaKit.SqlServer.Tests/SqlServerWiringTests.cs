@@ -249,9 +249,19 @@ public sealed class SqlServerWiringTests
             .SelectMany(type => type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
             .ToList();
         CollectionAssert.IsSubsetOf(
-            new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer", "DeclareSqlServer", "DeclareSqlServerUnchecked", "For", "Key", "Clustered", "Nonclustered", "Desc", "Map" },
+            new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer", "DeclareSqlServer", "DeclareSqlServerUnchecked", "For", "Key", "Clustered", "Nonclustered", "Desc", "Map", "Where", "AndWhere" },
             methods.Select(method => method.Name).ToList());
         Assert.IsFalse(methods.Any(Marked), string.Join(", ", methods.Where(Marked).Select(method => method.Name)));
+
+        // One member of an unmarked type is the contract's: the spelling, for a package that adds
+        // SQL Server declarations of its own. A consumer writes a lambda into the factory and
+        // never names it, so the mark is on the member.
+        var spelling = typeof(SqlServerSchema).GetProperty(nameof(SqlServerSchema.Spelling))!;
+        Assert.IsTrue(Marked(spelling), "SqlServerSchema.Spelling carries no experimental mark.");
+        CollectionAssert.AreEqual(
+            new[] { nameof(SqlServerSchema.Spelling) },
+            exported.Where(type => !Marked(type)).SelectMany(type => type.GetProperties()).Where(Marked).Select(property => property.Name).ToList());
+        methods.Remove(spelling.GetMethod!);
 
         // What a consumer calls shows no type of the marked contract. The two methods a
         // declaration is stored and read by are the contract's own, which the kernel calls.

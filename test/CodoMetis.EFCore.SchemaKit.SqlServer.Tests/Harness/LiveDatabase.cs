@@ -102,7 +102,7 @@ internal sealed class LiveDatabase : IDisposable
     /// Every index the database holds but the heaps and EF Core's history table, as the catalog
     /// has it: its table, its name, which of the two it is and whether it is unique, its keys with
     /// their order, the columns it carries, and its fill factor and compression where the catalog
-    /// holds one that is not the server's own.
+    /// holds one that is not the server's own, and its filter as the catalog writes it.
     /// </summary>
     public List<string> Indexes()
     {
@@ -130,7 +130,7 @@ internal sealed class LiveDatabase : IDisposable
         List<string> indexes = [];
         using (var command = new SqlCommand(
                    """
-                   SELECT s.name, t.name, i.name, i.type_desc, i.is_unique, i.is_primary_key, i.is_unique_constraint, i.fill_factor, p.data_compression_desc, i.object_id, i.index_id
+                   SELECT s.name, t.name, i.name, i.type_desc, i.is_unique, i.is_primary_key, i.is_unique_constraint, i.fill_factor, p.data_compression_desc, i.object_id, i.index_id, i.filter_definition
                    FROM sys.indexes i
                    JOIN sys.tables t ON t.object_id = i.object_id
                    JOIN sys.schemas s ON s.schema_id = t.schema_id
@@ -148,7 +148,8 @@ internal sealed class LiveDatabase : IDisposable
                     $"{reader.GetString(0)}.{reader.GetString(1)} | {reader.GetString(2)} | {what} ({string.Join(", ", keys)})"
                     + (included.Count > 0 ? $" INCLUDE ({string.Join(", ", included)})" : "")
                     + (reader.GetByte(7) is var fillFactor and > 0 ? $" FILLFACTOR {fillFactor}" : "")
-                    + (reader.GetString(8) is var compression and not "NONE" ? $" COMPRESSION {compression}" : ""));
+                    + (reader.GetString(8) is var compression and not "NONE" ? $" COMPRESSION {compression}" : "")
+                    + (reader.IsDBNull(11) ? "" : $" WHERE {reader.GetString(11)}"));
             }
         }
 
@@ -216,7 +217,12 @@ internal sealed class LiveDatabase : IDisposable
     private void Apply<TTo>(IRelationalModel? source) where TTo : ITestModel
     {
         using var context = Contexts.Of<TTo>(ConnectionString);
+        Apply(context, source);
+    }
 
+    /// <summary>The same for a context a test built itself, on this database: from <paramref name="source" />, or from nothing.</summary>
+    public void Apply(Microsoft.EntityFrameworkCore.DbContext context, IRelationalModel? source)
+    {
         var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(source, context.Relational());
         var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.DesignTimeModel());
         context.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(commands, context.GetService<IRelationalConnection>());
