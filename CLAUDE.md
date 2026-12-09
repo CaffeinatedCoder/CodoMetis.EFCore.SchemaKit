@@ -20,11 +20,12 @@ as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has
 three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
 the catalog, an expression and a condition through a shadow the server writes, and the live
 tests and the consumer smoke test ask it of every database they leave. The SQL Server package
-has four of its five slices (#377, #378, #379 and #380 of #29): the registration, SQL Server's
+has all five of its slices (#377, #378, #379, #380 and #381 of #29): the registration, SQL Server's
 dialect, `SqlServerIndex`, clustered and nonclustered, which reaches the database through every
 path on SQL Server 2022, a condition on a nonclustered index, spelled as the provider's
-queries spell it and held to the forms SQL Server takes in a filter, and the readers for 5.x's
-indexes, whose snapshot moves to the same model declared here with no operations. `preview.5` is published and
+queries spell it and held to the forms SQL Server takes in a filter, the readers for 5.x's
+indexes, whose snapshot moves to the same model declared here with no operations, and a
+consumer smoke test of its own, which the release runs on the folder it pushes. `preview.5` is published and
 `preview.6` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -44,7 +45,7 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
-| `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113) |
+| `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`; the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
 | `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with Roslyn and its diagnostic asserted, beside an allowed twin |
@@ -95,6 +96,9 @@ SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgr
 
 # The same with the consumer on a later EF Core than the packages' floor
 SMOKE_EF_VERSION=<version> SCHEMAKIT_TEST_PG="…" test/ConsumerSmokeTest/run.sh
+
+# The SQL Server package's consumer smoke test, on the server SCHEMAKIT_TEST_MSSQL names; SMOKE_BREAK and a folder as above
+SCHEMAKIT_TEST_MSSQL="Server=localhost,1433;User Id=sa;Password=…;TrustServerCertificate=True" test/ConsumerSmokeTest/SqlServer/run.sh
 
 # Spike B, the first version of the consumer smoke test; SPIKE_PG turns on the PostgreSQL paths
 spikes/B.DesignTime/run.sh
@@ -1813,10 +1817,10 @@ fail instead: an unreachable server must not retire them while the build reports
 
 ## The SQL Server package
 
-`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices; #377, #378, #379 and #380
-are built). It has its registration, its dialect, its one object, `SqlServerIndex`, with a
+`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices, all built: #377, #378, #379,
+#380 and #381). It has its registration, its dialect, its one object, `SqlServerIndex`, with a
 contributor and an impact table, `where:` on a nonclustered index with the package's
-spelling, and the readers for 5.x's indexes: the smoke test, the release and the pages are #381.
+spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in the release.
 
 - **`o.UseSchemaKit()` inside `UseSqlServer` is the whole registration,** and
   `AddEntityFrameworkSchemaKitSqlServer()` the same for a caller-owned provider, each built as
@@ -2240,6 +2244,24 @@ spelling, and the readers for 5.x's indexes: the smoke test, the release and the
   (`The_verifier_reports_an_index_as_unverifiable_and_opens_no_connection`).
 - **No pin of `System.Security.Cryptography.Pkcs`** (#67): the provider's 11.0.0 names the
   package itself at 10.0.13, the first version without the two advisories.
+- **The consumer smoke test has a script of its own, `test/ConsumerSmokeTest/SqlServer/run.sh`**
+  (#381). It packs every package under `src/`, restores the SQL Server package into consumers
+  outside the repository and drives the paths the PostgreSQL script drives, on SQL Server
+  2022: `migrations add` (whose migration has the filtered index inside `EXEC`), `remove`,
+  `has-pending-model-changes`, `database update` up, to 0 and up again, the plain script, the
+  idempotent one applied twice, a bundle, the runtime through a context, a pool and a factory
+  with `Migrate()` and `EnsureCreated()`, a compiled model, and a design-time factory with a
+  migrations assembly of its own. `Judge/` is a program on SqlClient alone that reads the
+  indexes and the primary key from `sys.*` and inserts rows a unique index must reject
+  (Msg 2601) and rows its condition leaves out, in a transaction it rolls back. `Mixed/` and
+  `Refused/` are the PostgreSQL script's two, for this package. `SMOKE_BREAK` has the same
+  three values, and each fails the run at `migrations add`; the control with the user's own
+  differ builds a database with no index and takes both duplicates.
+- **The script applied with `QUOTED_IDENTIFIER` off is rejected with Msg 1934, and that is a
+  record:** it is how `sqlcmd` starts without `-I`, and the page says to pass `-I`. The rule is
+  SQL Server's for every filtered index, EF Core's own too; the second provider found it first.
+- **`VerifySchemaKitAsync()` in the smoke test is four `Unverifiable` and a connection that
+  stays closed,** since the package has no probe. When it gets one, that row is where it shows.
 - **`Harness/SqlServerInstance.cs` of the second provider's tests finds the server for both
   projects,** linked into this one. Locally the integration tests go inconclusive without
   `SCHEMAKIT_TEST_MSSQL`, and fail when `CI` is set.
@@ -2311,7 +2333,9 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   compiled snapshot of its target model. They are applied batch by batch on SqlClient, whose
   session has `QUOTED_IDENTIFIER` on. With it off, which is how `sqlcmd` starts without `-I`,
   SQL Server refuses to create a filtered index, EF Core's own too (Msg 1934): the script tests
-  say the batches compile, not that `sqlcmd` applies them.
+  say the batches compile, not that `sqlcmd` applies them. The SQL Server package's smoke test
+  holds both from a packed package since #381: the script applied with the setting on, and
+  rejected with Msg 1934 with it off.
 - **The live tests take a database each** (`SqlServerDatabase`, also with a collation of its own)
   and compare the indexes a migration leaves with what `EnsureCreated()` builds. An index that
   was renamed is told from one that was rebuilt by its storage (`hobt_id`); a change of
@@ -2419,8 +2443,13 @@ here yet are listed in #152, each with what has to exist first.
   `release` attaches them once the release exists. A reference with `PrivateAssets="all"` is named in the
   step's `--exclude-filter`, and nothing else is; the references are read as MSBuild evaluates
   a project, since `Directory.Build.props` can give every project one.
-- **`verify` runs the consumer smoke test on the folder `publish` pushes** (#230), `dist`, on a
-  PostgreSQL 18 of its own. `ci` runs the script on packages it packs itself, on both servers;
+- **`verify` runs both consumer smoke tests on the folder `publish` pushes** (#230, #381),
+  `dist`, the PostgreSQL one on a PostgreSQL 18 service and the SQL Server one on a SQL Server
+  2022 the step `Start SQL Server` starts, with a password it makes there and writes into the
+  job's environment as `SCHEMAKIT_TEST_MSSQL`: a service's environment would have to be in the
+  file. A server that does not answer within two minutes fails the release
+  (`A_sql_server_that_does_not_answer_stops_the_release`). `dotnet.yml` runs the SQL Server
+  script in the lane `smoke-sqlserver`, packed by the script and packed beforehand. `ci` runs the script on packages it packs itself, on both servers;
   a package that differed from those by how `verify` builds or packs was restored by no
   consumer before it was on nuget.org. The step stands after the pack checks, since the script
   packs the kernel a second time under another version and builds over its `bin`, and before

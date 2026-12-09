@@ -312,6 +312,90 @@ jobs:
           path: ${{ runner.temp }}/schemakit-smoke.*/logs
           if-no-files-found: ignore
 
+  # The consumer smoke test of the SQL Server package (#381, test/ConsumerSmokeTest/SqlServer/run.sh):
+  # the packages restored into a consumer of SQL Server outside the checkout, every path a consumer
+  # has, each judged by sys.indexes and by rows the indexes must refuse, on a live SQL Server 2022.
+  # In the script's two invocation modes, as the PostgreSQL lane above runs them, on one server
+  # each. The server is started by a step and checked as in the integration lane, so that its
+  # password is made here and is in no file.
+  smoke-sqlserver:
+    name: Consumer smoke test (SQL Server 2022, ${{ matrix.packages }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [ packed by the script, packed beforehand ]
+
+    env:
+      IMAGE: mcr.microsoft.com/mssql/server:2022-latest
+      # SERVERPROPERTY('ProductMajorVersion') of SQL Server 2022.
+      MAJOR: 16
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+
+      - name: Start SQL Server
+        run: |
+          password="Sk$(openssl rand -hex 16)x9"
+          echo "::add-mask::$password"
+          docker run -d --name sqlserver -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" -p 1433:1433 "$IMAGE"
+          echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "SCHEMAKIT_TEST_MSSQL=Server=localhost,1433;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+
+          for attempt in $(seq 1 60); do
+            if docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -b -Q 'SELECT 1' > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::SQL Server did not accept a connection within two minutes."
+          docker logs sqlserver | tail -n 50
+          exit 1
+
+      - name: Image digest
+        run: |
+          version="$(docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -h -1 -W \
+            -Q "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(32))" | tr -d '[:space:]')"
+          {
+            echo "| Image | Digest | ProductVersion |"
+            echo "|---|---|---|"
+            echo "| \`$IMAGE\` | \`$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')\` | $version |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${version%%.*}" != "$MAJOR" ]]; then
+            echo "::error::The server answers as version $version, and this lane is for SQL Server 2022 ($MAJOR.x)."
+            exit 1
+          fi
+
+      # As release.yml packs: Release, every project under src/, into one folder.
+      - name: Pack
+        if: matrix.packages == 'packed beforehand'
+        run: |
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" -c Release -o "$RUNNER_TEMP/dist"
+          done
+
+      # The work folder is under RUNNER_TEMP, and kept when a path fails, for the upload below.
+      - name: Smoke test
+        env:
+          FEED: ${{ matrix.packages == 'packed beforehand' && 'dist' || '' }}
+        run: |
+          export TMPDIR="$RUNNER_TEMP"
+          test/ConsumerSmokeTest/SqlServer/run.sh ${FEED:+"$RUNNER_TEMP/$FEED"}
+
+      - name: Logs of the failed run
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: smoke-logs-sqlserver-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/schemakit-smoke-sqlserver.*/logs
+          if-no-files-found: ignore
+
   # The consumer smoke test with the consumer on the newest EF Core the packages say they take
   # (#230): a consumer that references EF Core itself, at the newest release within the range the
   # kernel states, over the floor the packages are built and tested on. SMOKE_EF_VERSION is the
@@ -547,7 +631,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [ test, integration, integration-sqlserver, smoke, smoke-newest-ef, probes, spikes ]
+    needs: [ test, integration, integration-sqlserver, smoke, smoke-sqlserver, smoke-newest-ef, probes, spikes ]
     if: always()
 
     steps:

@@ -10,8 +10,9 @@ A declaration reaches the database through every path EF Core turns a model into
 `migrations add`, `EnsureCreated()`, `GenerateCreateScript()` and the pending-changes check.
 The successor of `EFCore.ComplexIndexes` 5.x, with a new API.
 
-> **`11.0.0-preview.5` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
-> constraints and indexes, and checks whether a database has them. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
+> **`11.0.0-preview.6` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
+> constraints and indexes, and checks whether a database has them. On SQL Server it declares
+> clustered and nonclustered indexes. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
 > your model snapshot, is not final either: a later preview may ask you to scaffold your migrations
 > again. Scaffolding again does not change a database you already built, so try a preview on a
 > database you can build again. The permanent promise for the snapshot starts at `11.0.0`.
@@ -444,6 +445,42 @@ Good to know:
 The consumer smoke test calls the check from the packed packages after every way of applying a
 migration.
 
+## SQL Server
+
+The SQL Server package declares clustered and nonclustered indexes, with a condition where you
+want one. You call `UseSchemaKit()` inside `UseSqlServer`, and `DeclareSqlServer` in your model:
+
+```csharp
+services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString, o => o.UseSchemaKit()));
+```
+
+```csharp
+var invoices = modelBuilder.Entity<Invoice>().ToTable("Invoices");
+invoices.HasKey(x => x.Id).IsClustered(false);
+
+invoices.DeclareSqlServer(ss =>
+[
+    ss.Clustered([ss.Key(x => x.IssuedOn).Desc(), ss.Key(x => x.Id)], name: "CX_invoices_issued"),
+    ss.Nonclustered(x => x.CustomerId, where: x => x.PaidOn == null, include: [x => x.Total, x => x.PaidOn], name: "IX_invoices_unpaid"),
+]);
+```
+
+`migrations add` writes each index into the migration as SQL. The package's
+[README](src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md) has every option, the forms a
+condition can take, and what a migration does when your model changes.
+
+Good to know:
+
+- **`VerifySchemaKitAsync()` does not check SQL Server's indexes yet.** It reports each one as
+  `Unverifiable` and opens no connection for it, so `IsClean` is false for a model with such an
+  index. The check reads PostgreSQL's catalog in this release.
+- **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
+  off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database
+  update`, a bundle and `Migrate()` need nothing.
+- **Every migration path,** on SQL Server 2022. The consumer smoke test restores the packed
+  package and checks each path against the server's catalog, and with rows the indexes have to
+  reject.
+
 ## What this preview does
 
 - **Exclusion constraints on PostgreSQL,** declared with `DeclarePostgres`: elements compared by
@@ -465,6 +502,9 @@ migration.
   creates what you still declare.
 - **Columns of CodoMetis.ValueRanges** as elements of a constraint and as keys of a GiST index
   ([above](#ranges-of-codometisvalueranges)).
+- **Indexes on SQL Server,** declared with `DeclareSqlServer`: clustered and nonclustered, keys
+  in either order, included columns, a condition on a nonclustered index, a fill factor and a
+  compression ([above](#sql-server)).
 - **A check of the database,** `VerifySchemaKitAsync` ([above](#check-what-the-database-holds)).
 - **Every migration path,** on PostgreSQL 16 and 18. The live tests apply each diff to a server in CI
   and compare the catalog it leaves with what `EnsureCreated()` builds for the same model.
@@ -497,7 +537,7 @@ migration.
 | | Issue |
 |---|---|
 | A 5.x project whose snapshot holds temporal constraints, or indexes on SQL Server or SQLite: the snapshot is refused, so the project stays on 5.x for now | [#18](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/18), [#29](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/29) |
-| SQL Server | [#29](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/29) |
+| A check of SQL Server's indexes with `VerifySchemaKitAsync`: each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
 | SQLite: no contributor yet. A create on a table the same migration rebuilds is refused until it is placed after the rebuild | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
 | A table with a constraint that moves back to the default schema, `ToTable("x", "grants")` to `ToTable("x")`: refused, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and it is written | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
 | A declaration on a column only a derived type has, while the type shares its table: refused | [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85) |
@@ -537,10 +577,11 @@ Known limits of this preview, each with what it costs:
 | EF Core | Package | Repository |
 |---|---|---|
 | 10 (LTS, to November 2028) | `EFCore.ComplexIndexes` 5.x | [CaffeinatedCoder/EFCore.ComplexIndexes](https://github.com/CaffeinatedCoder/EFCore.ComplexIndexes) |
-| 11 | `CodoMetis.EFCore.SchemaKit.PostgreSQL` 11.x | this one |
+| 11 | `CodoMetis.EFCore.SchemaKit.PostgreSQL` 11.x, `CodoMetis.EFCore.SchemaKit.SqlServer` 11.x | this one |
 
-Reference `CodoMetis.EFCore.SchemaKit.PostgreSQL`; it brings the kernel, `CodoMetis.EFCore.SchemaKit`,
-at exactly its own version.
+Reference the package for your database, `CodoMetis.EFCore.SchemaKit.PostgreSQL` or
+`CodoMetis.EFCore.SchemaKit.SqlServer`. Each brings the kernel, `CodoMetis.EFCore.SchemaKit`, at
+exactly its own version.
 
 SchemaKit is a new package with a new API, not a rename. EF Core 11 and Npgsql 11 do some of what
 5.x was built for themselves (temporal keys with `WithoutOverlaps()`, indexes over complex-type
@@ -554,7 +595,8 @@ members), and SchemaKit leaves those to them.
 - `11.0.0-preview.1` was built against Npgsql's `11.0.0-rc.3`, and that is what it restores by
   itself. A project that references `Npgsql.EntityFrameworkCore.PostgreSQL` 11.0.0 beside it
   restores EF Core 11.0.0 and Npgsql 11.0.0 without a warning.
-- PostgreSQL 16 and 18, the two versions CI runs on.
+- `Microsoft.EntityFrameworkCore.SqlServer` 11, from 11.0.0, for the SQL Server package.
+- PostgreSQL 16 and 18, the two versions CI runs on, and SQL Server 2022.
 
 ## Build
 
@@ -568,7 +610,8 @@ dotnet test test/SchemaKit.ApiProbes/SchemaKit.ApiProbes.csproj
 ```
 
 The tests that need a PostgreSQL server run when `SCHEMAKIT_TEST_PG` holds an Npgsql connection
-string, and are inconclusive without it. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+string, and those that need SQL Server when `SCHEMAKIT_TEST_MSSQL` holds a SqlClient one. Without
+it they are inconclusive. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## The design
 
