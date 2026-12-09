@@ -508,10 +508,16 @@ migration.
 Known limits of this preview, each with what it costs:
 
 - **A lambda is written as EF Core's query writes it, and EF Core compares what is stored.**
-  That is what lets PostgreSQL use the index for the query. It differs from C# where a value
-  converter changes the order of values: with `HasConversion(v => -v, v => -v)`, the condition
-  `x.Score > 5` is `"Score" > -5`, in the index and in EF Core's own query alike. `Trim()` trims
-  the four characters Npgsql's query trims, not every character C# calls white space.
+  That is what lets PostgreSQL use the index for the query. Where a value converter may store
+  values in another order, an order comparison would differ from C#. So `<`, `<=`, `>` and `>=`
+  on such a property fail when the model is built (`NotSupportedException`). With
+  `HasConversion(v => -v, v => -v)`, `x.Score > 5` would be `"Score" > -5`. Compare the property
+  with `==` or `!=`, or write the order of what is stored as SQL,
+  `Sql.Raw<bool>("{Score} < -5")`. A converter that stores a wider number, such as
+  `HasConversion<long>()`, keeps the order and is taken. The guide lists
+  [the rest](docs/moving-from-complexindexes-5x.md#conditions)
+  ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)). `Trim()`
+  trims the four characters Npgsql's query trims, not every character C# calls white space.
 - **`DROP INDEX` and `ALTER INDEX` name the index without a schema when its table has none,** as
   Npgsql does for EF Core's own indexes. On a connection whose `search_path` has another schema
   in front, with an index of the same name in it, PostgreSQL takes that one
