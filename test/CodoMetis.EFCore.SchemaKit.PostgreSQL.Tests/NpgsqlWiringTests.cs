@@ -133,6 +133,12 @@ public sealed class NpgsqlWiringTests
         Assert.AreEqual("\"C\"", Written("C"));
         Assert.AreEqual("\"en-US-x-icu\"", Written("en-US-x-icu"));
         Assert.AreEqual("\"DEFAULT\"", Written("DEFAULT"));
+
+        // Issue 401: a name that ends with a line break is no lower-case name, and goes to the
+        // helper. Written bare, the server read `c` for `c\n`.
+        Assert.AreEqual("\"c\n\"", Written("c\n"));
+        Assert.AreEqual("\"c\r\n\"", Written("c\r\n"));
+        Assert.AreEqual("\"c\n\"", dialect.Delimit(dialect.Collation("c\n")));
     }
 
     /// <summary>

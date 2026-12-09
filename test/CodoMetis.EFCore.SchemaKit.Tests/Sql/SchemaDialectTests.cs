@@ -53,6 +53,7 @@ public sealed class SchemaDialectTests
     [TestMethod]
     [DataRow("integer); DROP TABLE t; --"), DataRow("\"Mood\""), DataRow("app.mood"), DataRow("numeric(10,2,3)"), DataRow("integer "), DataRow(" integer")]
     [DataRow("numeric(a)"), DataRow("text'"), DataRow("int4range(1)(2)"), DataRow("a--b"), DataRow("varchar()")]
+    [DataRow("integer\n"), DataRow("integer\r\n"), DataRow("numeric(10,2)\n")] // Issue 401: a dollar sign matches ahead of a line break that ends the text.
     public void Anything_else_is_no_store_type(string storeType)
     {
         using var context = Context(Provider.Npgsql);
@@ -95,6 +96,7 @@ public sealed class SchemaDialectTests
 
     [TestMethod]
     [DataRow("= 1; DROP TABLE t"), DataRow("LIKE"), DataRow("=--"), DataRow("/*"), DataRow("= "), DataRow("(")]
+    [DataRow("&&\n"), DataRow("&&\r\n")] // Issue 401: a dollar sign matches ahead of a line break that ends the text.
     public void Anything_else_is_not_an_operator(string token)
     {
         using var context = Context(Provider.Npgsql);
