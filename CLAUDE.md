@@ -1136,9 +1136,12 @@ refusal stays, for a compiler that runs no analyzer.
   gets its rule with it. What the SQL Server package refuses beyond the translator, a key that
   is more than a property and a condition in a form no filter has, has no rule yet (#409): it
   throws where the lambda is written.
-- **Two rows the translator refuses are not reported** (#410, found under SQL Server's
-  spelling and true under both): a value boxed into a concatenation, `x.Str + c` with a `Guid`,
-  and an enum as the fallback of a `??`. Neither is in `DeclarationLambdaAnalyzerTests`' rows.
+- **A value beside no column is judged as the translator writes it** (#410): a struct the
+  compiler boxed, as into a concatenation (`x.Str + c` with a `Guid`, or a `ushort` under SQL
+  Server's spelling), as the struct, since the translator evaluates the box; and an enum like
+  any struct, since no spelling has a literal of one. An enum compared with a property is the
+  mapping's to write and is passed over. Both rows are in `DeclarationLambdaAnalyzerTests`'
+  rows of a value beside no column, under each spelling.
 
 ## The resolver
 

@@ -175,11 +175,21 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Expression, "x => x.NSByte ?? c", "sbyte c = 5;"),
         new(ParityKind.Expression, "x => x.NGuid ?? c", "Guid c = Guid.Empty;"),
         new(ParityKind.Expression, "x => x.NDate ?? c", "DateTime c = new DateTime(2026, 1, 1);"),
+        // #410: a value boxed into a concatenation is judged as the value it is, and an enum
+        // beside no column has no literal; compared with a property, the mapping writes it.
+        new(ParityKind.Expression, "x => x.Str + c", "Guid c = Guid.Empty;"),
+        new(ParityKind.Expression, "x => x.Str + c", "ushort c = 5;"),
+        new(ParityKind.Expression, "x => x.Str + c", "int c = 5;"),
+        new(ParityKind.Expression, "x => x.Str + c", "int? c = 5;"),
+        new(ParityKind.Expression, "x => x.NEnum ?? d", "DayOfWeek d = DayOfWeek.Monday;"),
+        new(ParityKind.Filter, "x => x.NEnum == d", "DayOfWeek d = DayOfWeek.Monday;"),
+        new(ParityKind.Filter, "x => x.Day == d", "DayOfWeek d = DayOfWeek.Monday;"),
     ];
 
     private const string LiteralModel =
         "public sealed class Valued { public int? NInt { get; set; } public long? NLong { get; set; } public ushort? NUShort { get; set; } public uint? NUInt { get; set; } "
-        + "public ulong? NULong { get; set; } public sbyte? NSByte { get; set; } public Guid? NGuid { get; set; } public DateTime? NDate { get; set; } }";
+        + "public ulong? NULong { get; set; } public sbyte? NSByte { get; set; } public Guid? NGuid { get; set; } public DateTime? NDate { get; set; } "
+        + "public string Str { get; set; } = \"\"; public DayOfWeek? NEnum { get; set; } public DayOfWeek Day { get; set; } }";
 
     /// <summary>
     /// The same agreement under SQL Server's spelling (#379), whose tables the analyzer carries
@@ -208,7 +218,7 @@ public sealed class DeclarationLambdaAnalyzerTests
 
         Assert.IsEmpty(none, string.Join("\n", none));
         CollectionAssert.AreEqual(
-            new[] { "ushort c = 5;", "uint c = 5u;", "ulong c = 5ul;", "sbyte c = 5;" },
+            new[] { "ushort c = 5;", "uint c = 5u;", "ulong c = 5ul;", "sbyte c = 5;", "ushort c = 5;" },
             underSqlServer.Zip(underPostgres).Where(pair => pair.First.Refused && !pair.Second.Refused).Select(pair => pair.First.Row.Captures).ToList(),
             "The rows SQL Server's spelling refuses and PostgreSQL's takes.");
     }
