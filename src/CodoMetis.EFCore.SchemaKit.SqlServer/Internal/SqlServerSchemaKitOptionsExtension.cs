@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.SqlServer.Legacy.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -37,6 +38,11 @@ internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExte
             provider.GetRequiredService<IDesignTimeModel>().Model.GetMaxIdentifierLength())));
 
         services.AddSchemaContributor<SqlServerIndexContributor>();
+
+        // 5.x's indexes, on an entity type and on a property. Its migrations need no rewriter:
+        // 5.x on SQL Server scaffolded EF Core's own operations, which EF Core's generator writes.
+        services.AddLegacyDeclarationReader<ComplexIndexes5xIndexReader>();
+        services.AddLegacyDeclarationReader<ComplexIndexes5xPropertyIndexReader>();
 
         // What a filter is held to when a model is finalized. Beside the kernel's own plugin, and
         // once, however often the services are added.
