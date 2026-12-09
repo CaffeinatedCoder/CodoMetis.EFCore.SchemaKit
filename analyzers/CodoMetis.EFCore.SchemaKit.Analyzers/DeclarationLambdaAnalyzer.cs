@@ -196,9 +196,16 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 if (ReferenceEquals(child, compared) || Reads(value) || IsNull(value))
                     continue;
 
-                // A struct that is no Nullable<T> and no enum: a reference or a Nullable<T> can
-                // hold null, which every spelling writes.
-                if (value.Type is { IsValueType: true, TypeKind: not TypeKind.Enum } type && !TypeRules.IsNullable(type)
+                // A struct the compiler boxed, as into a concatenation, `x.Str + c`, is the struct
+                // to the translator: it evaluates the box and writes what is in it (#410).
+                if (value is IConversionOperation { Type.IsReferenceType: true, Operand: { Type.IsValueType: true } boxed })
+                    value = boxed;
+
+                // A struct that is no Nullable<T>: a reference or a Nullable<T> can hold null,
+                // which every spelling writes. An enum too: no spelling has a literal of one, and
+                // where it is compared with a property the mapping writes it and it is passed
+                // over above (#410).
+                if (value.Type is { IsValueType: true } type && !TypeRules.IsNullable(type)
                     && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
                     report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
             }
