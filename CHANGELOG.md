@@ -31,6 +31,10 @@ One section per version, newest first, in the form
 
 - The analyzer reports two lambdas that SchemaKit rejects where you write them, as `SK2010`, which it passed over until now: a value of a type with no SQL literal that is joined to a string, `x => x.Code + id` with a `Guid` (or a `ushort` in `DeclareSqlServer`), and an enum as the fallback of a `??`, `x => x.Day ?? fallback`. Both still threw when the model was built, so nothing was stored wrongly; now the build says so first ([#410](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/410)).
 
+### Fixed
+
+- An operator, a store type, and a name PostgreSQL's dialect writes, that end with a line break, are no longer taken. In .NET a pattern that ends with `$` also matches ahead of a line break that ends the text, so `"&&\n"` was an operator, another one than `&&`, `"integer\n"` a store type, and a collation or an operator class declared as `"c\n"` was written bare, line break and all, where the server read the name `c`. The operator and the store type are refused now, and such a name is written in quotes, as the name it is. No name without a line break is written otherwise ([#401](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/401)).
+
 ## [11.0.0-preview.5] — 2026-11-30
 
 ### Breaking

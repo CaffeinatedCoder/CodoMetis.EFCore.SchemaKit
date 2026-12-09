@@ -294,6 +294,8 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     }
 
     // What the kernel's dialect wrote bare until issue 397, and what this one goes on writing so.
-    [GeneratedRegex("^[a-z_][a-z0-9_$]*$")]
+    // To the end of the text, \z (issue 401): with a dollar sign, `c\n` was written bare, line
+    // break and all, and the server read the name `c`.
+    [GeneratedRegex(@"\A[a-z_][a-z0-9_$]*\z")]
     private static partial Regex LowerCaseName();
 }
