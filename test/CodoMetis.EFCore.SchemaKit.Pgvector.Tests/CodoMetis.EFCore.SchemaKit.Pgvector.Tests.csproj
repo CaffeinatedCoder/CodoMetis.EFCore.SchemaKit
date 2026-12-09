@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>CodoMetis.EFCore.SchemaKit.Pgvector.Tests</RootNamespace>
+        <!-- The snapshot harness drives EF's design-time services, which are EF-internal.
+             SK9001 is the kernel's experimental contract, which this project is written against. -->
+        <NoWarn>$(NoWarn);EF1001;SK9001;1591</NoWarn>
+    </PropertyGroup>
+
+    <!--
+        A satellite of the PostgreSQL package (#391): a contributor for pgvector's hnsw index,
+        written the way a package outside the repository has to write one. The kernel and the
+        PostgreSQL package grant this assembly no InternalsVisibleTo, and PublicContractTests
+        holds the absence. Where the contributor needs something the PostgreSQL package keeps
+        internal, the place is marked "Audit:" and the list is on #391.
+
+        Nothing here ships. It is evidence for the contract's shape before rc.1 freezes it, as
+        the second provider (#119) is for SQL Server and SQLite.
+    -->
+    <ItemGroup>
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- pgvector's own EF Core plugin, which maps Vector, HalfVector and SparseVector. Its
+             0.3.0 names Npgsql EF from 9.0.1 with no upper bound, and is what a consumer of
+             pgvector on EF Core 11 references. -->
+        <PackageReference Include="Pgvector.EntityFrameworkCore" Version="0.3.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
+        <PackageReference Include="MSTest" Version="4.5.3" />
+    </ItemGroup>
+
+    <!-- One copy of each: what scaffolds and compiles a model snapshot, and what finds the server. -->
+    <ItemGroup>
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Integration/PostgresServer.cs" Link="Integration/PostgresServer.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    </ItemGroup>
+
+</Project>

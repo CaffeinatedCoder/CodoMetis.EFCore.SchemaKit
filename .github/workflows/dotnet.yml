@@ -52,7 +52,7 @@ jobs:
       # A project that ran no test fails the step, so one added here cannot pass on nothing.
       - name: Test
         run: |
-          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests; do
+          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests CodoMetis.EFCore.SchemaKit.Pgvector.Tests; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
               -c Release --no-build \
@@ -74,6 +74,11 @@ jobs:
   #
   # One job with a matrix: the gate reads the job's one result, which is `success` only when both
   # servers passed. fail-fast is off, so that a failure on one server still shows what the other says.
+  #
+  # The image is pgvector's, which is PostgreSQL's own image of that major with the extension
+  # installed and not created: the pgvector satellite (#391,
+  # test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests) needs it, and every other test sees a server
+  # whose catalog has nothing more until a migration creates the extension.
   integration:
     name: Integration (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
@@ -85,7 +90,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:${{ matrix.postgres }}
+        image: pgvector/pgvector:pg${{ matrix.postgres }}
         env:
           POSTGRES_PASSWORD: schemakit
         ports:
@@ -111,7 +116,7 @@ jobs:
       # major's server would be green and measure nothing new.
       - name: Image digest
         env:
-          IMAGE: postgres:${{ matrix.postgres }}
+          IMAGE: pgvector/pgvector:pg${{ matrix.postgres }}
           MAJOR: ${{ matrix.postgres }}
         run: |
           version="$(docker exec "${{ job.services.postgres.id }}" psql -U postgres -At -c 'SHOW server_version')"
@@ -129,7 +134,7 @@ jobs:
       # category cannot retire a project's live tests while the lane reports green.
       - name: Integration tests
         run: |
-          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests; do
+          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests CodoMetis.EFCore.SchemaKit.Pgvector.Tests; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
               -c Release \

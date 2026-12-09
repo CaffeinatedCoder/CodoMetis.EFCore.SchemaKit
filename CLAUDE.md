@@ -42,6 +42,7 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
 | `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
+| `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
@@ -87,6 +88,9 @@ SCHEMAKIT_TEST_MSSQL="Server=localhost,1433;User Id=sa;Password=…;TrustServerC
 
 # The cross-tests with CodoMetis.ValueRanges, whose packages come from nuget.org; the live ones when SCHEMAKIT_TEST_PG is set
 dotnet test test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests.csproj
+
+# The pgvector satellite; the live ones when SCHEMAKIT_TEST_PG is a server with pgvector (the image pgvector/pgvector)
+dotnet test test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests/CodoMetis.EFCore.SchemaKit.Pgvector.Tests.csproj
 
 # The probes and the prototype's behaviour tests (outside the solution: they pin their own compiler)
 dotnet test test/SchemaKit.ApiProbes/SchemaKit.ApiProbes.csproj
@@ -2403,6 +2407,40 @@ CaffeinatedCoder/CodoMetis.ValueRanges#333.
   the page's entity has Npgsql's range, and the test here holds the statements the page shows.
 - **Dependabot raises ValueRanges here on purpose:** the pull request that brings its next
   preview is where the cross-tests meet it.
+
+## The pgvector satellite
+
+`test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` (#391): what a package for an index of an
+extension's access method needs, measured before the contract freezes. `PgIndex` is closed for
+the major, so pgvector's `hnsw`, `ivfflat`, `bloom` or `rum` is an owner of its own with a
+contributor of its own, and what the built-in index has is internal to the PostgreSQL package.
+
+- **Nothing under `src/` was changed for it.** The kernel and the PostgreSQL package grant the
+  assembly no internals (`PublicContractTests`). Where the contributor needs something internal,
+  it copies the rule or goes without, and a comment that begins `Audit:` says which. The list,
+  with a proposed decision for each, is on #391; the decisions are the maintainer's.
+- **What the server takes for `hnsw` was measured first** (pgvector 1.0.0 on PostgreSQL 18.7): one
+  key column, an operator class always (none is a type's default), no order, no `INCLUDE`, no
+  `UNIQUE`; `m` 2 to 100, `ef_construction` 4 to 1000 and at least twice `m`. `HnswIndex`
+  refuses the rest where it is written, the pair of the two parameters in the factory and in
+  `Resolve`, since an object initializer sets one before the other.
+- **It goes through `DeclarePostgres`:** `HnswIndex` is an `IPostgresObject`, the factory method
+  `Hnsw` is an extension on `PgSchema<TEntity>`, and `HnswDeclaration<TEntity>` is an
+  `IPgDeclaration<TEntity>`. Its claim is `PgNameKinds.Relation`, the package's own kind, so a
+  native index under its name is `SK1001` (#200 asked for this to be shown).
+- **`DeclarePostgres` does not check a satellite's declaration made over an interface** (#316):
+  `A_key_made_over_an_interface_is_not_checked_by_DeclarePostgres` is a record of the key
+  landing on another column.
+- **`ImpactOf` has the rows `PgImpact` has for an index, each with the server's word in
+  `HnswImpactLiveTests`.** A type the class does not take is refused under the index, and the
+  contributor refuses such a model at the diff.
+- **The probe compares what the catalog holds in columns and says `Unverifiable` for a
+  condition,** which the package compares through `PgShadow`. It reads a storage parameter as a
+  decimal number: `A_parameter_written_with_a_zero_in_front_is_read_as_a_decimal_number` is a
+  record of the false `Present` that leaves.
+- **The integration lane runs `pgvector/pgvector`,** PostgreSQL's own image of the major with
+  the extension installed and not created. A server without pgvector leaves the live tests
+  inconclusive, and fails them when `CI` is set.
 
 ## Packaging and the release
 
