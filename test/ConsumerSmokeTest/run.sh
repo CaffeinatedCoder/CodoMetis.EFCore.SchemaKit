@@ -230,7 +230,8 @@ export NUGET_PACKAGES=$work/packages
 export DOTNET_CLI_HOME=$work/home
 
 cp -R "$here"/. "$work/"
-rm -f "$work/run.sh"
+# The SQL Server package's consumers are SqlServer/run.sh's.
+rm -rf "$work/run.sh" "$work/SqlServer"
 cp "$root/global.json" "$work/global.json"
 cat > "$work/nuget.config" <<EOF
 <?xml version="1.0" encoding="utf-8"?>

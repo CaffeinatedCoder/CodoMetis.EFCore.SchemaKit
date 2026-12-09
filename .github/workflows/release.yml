@@ -84,8 +84,10 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
 
-    # For the smoke test of the packed folder. One server, the newest: `ci` ran the smoke test on
-    # the oldest and the newest on this commit, and what is new in this job is the packages.
+    # For the smoke test of the packed folder. One PostgreSQL, the newest: `ci` ran the smoke test
+    # on the oldest and the newest on this commit, and what is new in this job is the packages. The
+    # SQL Server the SQL Server package's smoke test is judged by is started by a step below, so
+    # that its password is made there and is in no file.
     services:
       postgres:
         image: postgres:18
@@ -106,6 +108,27 @@ jobs:
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           global-json-file: global.json
+
+      # For the SQL Server package's smoke test, as dotnet.yml's `smoke-sqlserver` lane starts it.
+      # Upper case, lower case and a digit are what the image asks of a password; the hex gives the
+      # length. The connection string goes into the job's environment, which is how the smoke
+      # test's step gets it; ReleaseWiringConventionTests runs both steps.
+      - name: Start SQL Server
+        run: |
+          password="Sk$(openssl rand -hex 16)x9"
+          echo "::add-mask::$password"
+          docker run -d --name sqlserver -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+
+          for attempt in $(seq 1 60); do
+            if docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -b -Q 'SELECT 1' > /dev/null 2>&1; then
+              echo "SCHEMAKIT_TEST_MSSQL=Server=localhost,1433;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::SQL Server did not accept a connection within two minutes."
+          docker logs sqlserver | tail -n 50
+          exit 1
 
       # MSBuild's evaluation and not the XML's text, so the value is what the build stamps onto
       # the packages.
@@ -187,8 +210,8 @@ jobs:
         run: dotnet pack CodoMetis.EFCore.SchemaKit.slnx -c Release --no-build -o dist
 
       # One CycloneDX SBOM per package, saying what a consumer of it takes on: the package's own
-      # dependencies, and for the PostgreSQL package the kernel at this version, as its nuspec
-      # states it (--include-project-references). The tool is pinned in .config/dotnet-tools.json.
+      # dependencies, and for the PostgreSQL and SQL Server packages the kernel at this version, as
+      # their nuspecs state it (--include-project-references). The tool is pinned in .config/dotnet-tools.json.
       #
       # No project under src/ has a reference with PrivateAssets=all today. One that gets such a
       # reference names it in an --exclude-filter here: it never reaches a consumer, and left in
@@ -238,20 +261,21 @@ jobs:
             exit 1
           fi
 
-      # The consumer smoke test (test/ConsumerSmokeTest/run.sh, dotnet.yml's `smoke` lane) on the
-      # folder `publish` pushes, and not on a second pack of the same commit (issue 230): these
-      # packages restored into a consumer outside the checkout, every path a consumer has driven
-      # through the real dotnet-ef and the real runtime, each judged by the server's catalog and
-      # by a row it must refuse. `ci` ran the script on packages it packed itself; a package that
-      # differs from those, by how this job builds or packs, was tested by nothing but the pack
-      # checks.
+      # The consumer smoke tests (test/ConsumerSmokeTest/run.sh and SqlServer/run.sh, dotnet.yml's
+      # `smoke` and `smoke-sqlserver` lanes) on the folder `publish` pushes, and not on a second
+      # pack of the same commit (issue 230): these packages restored into a consumer outside the
+      # checkout, every path a consumer has driven through the real dotnet-ef and the real runtime,
+      # each judged by the server's catalog and by a row it must refuse. One script for each
+      # provider package. `ci` ran the scripts on packages it packed itself; a package that differs
+      # from those, by how this job builds or packs, was tested by nothing but the pack checks.
       #
-      # After the pack checks: the script packs the kernel a second time under another version,
+      # After the pack checks: each script packs the kernel a second time under another version,
       # for its consumer of two versions, and that builds over the kernel's bin/. Into a folder of
       # its own, and nothing else of it writes into the folder it is handed. That is held here and
-      # not only read from the script: the folder's files and their hashes are compared around the
-      # run, so a file added, changed or taken away fails the step, and dist/ is uploaded as it
-      # was checked. ReleaseWiringConventionTests runs these lines with a script of its own.
+      # not only read from the scripts: the folder's files and their hashes are compared around the
+      # runs, so a file added, changed or taken away fails the step, and dist/ is uploaded as it
+      # was checked. ReleaseWiringConventionTests runs these lines with scripts of its own. The
+      # SQL Server is the one `Start SQL Server` put into the job's environment.
       - name: Smoke test of the packed folder
         env:
           SCHEMAKIT_TEST_PG: Host=localhost;Port=5432;Username=postgres;Password=schemakit;Database=postgres
@@ -262,6 +286,7 @@ jobs:
 
           before="$(listing)"
           test/ConsumerSmokeTest/run.sh "$dist"
+          test/ConsumerSmokeTest/SqlServer/run.sh "$dist"
           after="$(listing)"
 
           if [[ "$after" != "$before" ]]; then
@@ -276,7 +301,9 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: smoke-logs-release
-          path: ${{ runner.temp }}/schemakit-smoke.*/logs
+          path: |
+            ${{ runner.temp }}/schemakit-smoke.*/logs
+            ${{ runner.temp }}/schemakit-smoke-sqlserver.*/logs
           if-no-files-found: ignore
 
       # One package and one symbols package per project under src/, at the version, and nothing
@@ -372,7 +399,7 @@ jobs:
           user: ${{ secrets.NUGET_USER }}
 
       # Only .nupkg is named: `dotnet nuget push` uploads the .snupkg beside it. The kernel goes
-      # first, since the PostgreSQL package depends on exactly this version of it.
+      # first, since the PostgreSQL and SQL Server packages depend on exactly this version of it.
       #
       # --skip-duplicate makes a second run after a partial failure safe: what is published
       # already is reported and passed over. The key expires an hour after the login, so a run

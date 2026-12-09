@@ -25,6 +25,7 @@ updates:
       - /test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests
       - /test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests
       - /test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests
+      - /test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests
     schedule:
       interval: monthly
     groups:

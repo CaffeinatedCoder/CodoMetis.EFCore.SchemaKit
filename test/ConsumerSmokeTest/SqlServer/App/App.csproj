@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        The SQL Server consumer of the smoke test. SqlServer/run.sh copies test/ConsumerSmokeTest/SqlServer
+        to a directory OUTSIDE the repository, where none of its Directory.Build.props, global.json or
+        project references apply, and writes a Directory.Build.props of its own with the versions:
+        SchemaKit's from the packages under test, EF Core's from the kernel's dependency. It is never
+        built in place.
+    -->
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="../Shared/Wiring.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="CodoMetis.EFCore.SchemaKit.SqlServer" Version="$(SchemaKitVersion)" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(EfVersion)" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="$(EfVersion)" PrivateAssets="all" />
+        <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(EfVersion)" />
+    </ItemGroup>
+
+</Project>

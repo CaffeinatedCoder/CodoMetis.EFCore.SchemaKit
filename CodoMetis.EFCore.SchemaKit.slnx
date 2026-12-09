@@ -8,6 +8,7 @@
     <Project Path="src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests/CodoMetis.EFCore.SchemaKit.Pgvector.Tests.csproj" />
     <Project Path="test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj" />
     <Project Path="test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.csproj" />
     <Project Path="test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests/CodoMetis.EFCore.SchemaKit.SqlServer.Tests.csproj" />

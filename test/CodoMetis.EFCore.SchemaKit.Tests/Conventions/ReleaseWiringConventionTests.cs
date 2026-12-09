@@ -49,6 +49,15 @@ public sealed class ReleaseWiringConventionTests
     /// <summary>The step of <c>verify</c> that runs the consumer smoke test on what was packed.</summary>
     private const string SmokeStep = "Smoke test of the packed folder";
 
+    /// <summary>The step of <c>verify</c> that starts the SQL Server the SQL Server package's smoke test is judged by.</summary>
+    private const string StartSqlServerStep = "Start SQL Server";
+
+    /// <summary>The PostgreSQL package's consumer smoke test, from the repository's root.</summary>
+    private const string PostgresScript = "test/ConsumerSmokeTest/run.sh";
+
+    /// <summary>The SQL Server package's consumer smoke test, from the repository's root.</summary>
+    private const string SqlServerScript = "test/ConsumerSmokeTest/SqlServer/run.sh";
+
     // The functions that, in a job's `if:`, take the place of the implicit success() of its needs.
     private static readonly Regex StatusFunction = new(@"\b(always|failure|cancelled)\s*\(\s*\)", RegexOptions.Compiled);
 
@@ -495,18 +504,19 @@ public sealed class ReleaseWiringConventionTests
     }
 
     /// <summary>
-    /// <c>verify</c> runs the consumer smoke test on the folder it packed, which is the folder it
-    /// uploads and <c>publish</c> pushes (#230). <c>ci</c> runs the same script on packages it
-    /// packs itself: a package that differs from those by how <c>verify</c> builds or packs was
-    /// restored by no consumer before it was on nuget.org.
+    /// <c>verify</c> runs the consumer smoke tests on the folder it packed, which is the folder it
+    /// uploads and <c>publish</c> pushes (#230): the PostgreSQL package's script and the SQL
+    /// Server package's (#381). <c>ci</c> runs the same scripts on packages it packs itself: a
+    /// package that differs from those by how <c>verify</c> builds or packs was restored by no
+    /// consumer before it was on nuget.org.
     /// </summary>
     /// <remarks>
     /// The steps are run: <c>Pack</c> with a command in <c>dotnet</c>'s place that says where it
-    /// packs, and the smoke test's with a script in <c>run.sh</c>'s place that says what it was
-    /// handed. A step that calls the script with no folder passes every reading of its text and
-    /// tests a second pack.
+    /// packs, <c>Start SQL Server</c> with a <c>docker</c> that answers at once, and the smoke
+    /// test's with scripts in the two <c>run.sh</c>'s places that say what they were handed. A step
+    /// that calls a script with no folder passes every reading of its text and tests a second pack.
     /// </remarks>
-    [TestMethod(DisplayName = "The release runs the consumer smoke test on the folder it packed and publishes")]
+    [TestMethod(DisplayName = "The release runs the consumer smoke tests on the folder it packed and publishes")]
     public void The_release_runs_the_consumer_smoke_test_on_the_folder_it_packed()
     {
         var release = Release;
@@ -517,6 +527,9 @@ public sealed class ReleaseWiringConventionTests
             $"The steps of `verify` run as: {string.Join(", ", verifying)}. The smoke test runs on what was packed, after the "
             + "pack checks, since its script builds over the kernel's bin/, and before the upload, so that a failure stops "
             + "the release before `publish` asks for its approval.");
+        Assert.IsTrue(
+            InOrder(verifying, StartSqlServerStep, SmokeStep),
+            $"The steps of `verify` run as: {string.Join(", ", verifying)}. The SQL Server the smoke test is judged by is started before it.");
 
         InScratch(folder =>
         {
@@ -532,25 +545,35 @@ public sealed class ReleaseWiringConventionTests
             Assert.IsTrue(packed.Success, $"The step 'Pack' did not run `dotnet pack … -o <folder>`:\n{File.ReadAllText(calls)}");
 
             var name = packed.Groups["folder"].Value;
-            var (result, handed) = Smoke(folder, name, "exit 0");
+            var sqlServer = StartedSqlServer(folder, answers: true);
+
+            Assert.AreEqual(0, sqlServer.Result.ExitCode, sqlServer.Result.ToString());
+            Assert.IsNotNull(sqlServer.Connection, $"The step '{StartSqlServerStep}' put no SCHEMAKIT_TEST_MSSQL into the job's environment:\n{sqlServer.Result}");
+
+            var (result, handed) = Smoke(folder, name, "exit 0", environment: new Dictionary<string, string> { ["SCHEMAKIT_TEST_MSSQL"] = sqlServer.Connection });
 
             Assert.AreEqual(
                 0, result.ExitCode,
-                $"The step '{SmokeStep}' fails on {name}/, the folder `dotnet {packed.Value.Trim()}` packs into, with a smoke test that passes:\n{result}");
-            Assert.AreEqual(1, handed.Count, $"The step '{SmokeStep}' ran the smoke test {handed.Count} times:\n{result}");
-            Assert.AreEqual(
-                Resolved(Path.Combine(folder, name)), handed[0].Folder,
-                $"The step '{SmokeStep}' handed the smoke test {(handed[0].Folder.Length == 0 ? "no folder" : handed[0].Folder)}, and "
-                + $"`dotnet {packed.Value.Trim()}` packs into {name}/. With no folder the script packs for itself, and with another "
-                + "one it tests packages nobody publishes.");
+                $"The step '{SmokeStep}' fails on {name}/, the folder `dotnet {packed.Value.Trim()}` packs into, with smoke tests that pass:\n{result}");
+            CollectionAssert.AreEqual(
+                new[] { PostgresScript, SqlServerScript }, handed.Select(call => call.Script).ToList(),
+                $"The step '{SmokeStep}' did not run each package's smoke test once:\n{result}");
+
+            foreach (var call in handed)
+                Assert.AreEqual(
+                    Resolved(Path.Combine(folder, name)), call.Folder,
+                    $"The step '{SmokeStep}' handed {call.Script} {(call.Folder.Length == 0 ? "no folder" : call.Folder)}, and "
+                    + $"`dotnet {packed.Value.Trim()}` packs into {name}/. With no folder the script packs for itself, and with another "
+                    + "one it tests packages nobody publishes.");
 
             // The same folder is what is uploaded, which is all `publish` has.
             StringAssert.Matches(
                 release.Step(VerifyJob, "Upload packages"), new Regex($@"(?m)^            {Regex.Escape(name)}/\*\.nupkg\s*$"),
                 $"The artifact of `verify` does not hold {name}/*.nupkg, the packages that were smoke-tested.");
 
-            // The script is judged by a server, and says so with exit 2 when it is given none: the
-            // connection string the step hands it has to be the service's of this job.
+            // The scripts are judged by a server each, and say so with exit 2 when they are given
+            // none: the PostgreSQL script's connection string has to be the service's of this job,
+            // and the SQL Server script's the one the job's own step started.
             var service = Regex.Match(
                 release.Jobs[VerifyJob],
                 @"(?m)^    services:[ \t]*\n(?:      .*\n)*?        image:[ \t]*postgres:\d+[ \t]*\n(?:        .*\n)*?          POSTGRES_PASSWORD:[ \t]*(?<password>\S+)[ \t]*\n(?:        .*\n)*?          - (?<port>\d+):5432[ \t]*$");
@@ -559,48 +582,71 @@ public sealed class ReleaseWiringConventionTests
             Assert.AreEqual(
                 $"Host=localhost;Port={service.Groups["port"].Value};Username=postgres;Password={service.Groups["password"].Value};Database=postgres",
                 handed[0].Server,
-                $"The step '{SmokeStep}' does not hand the smoke test the server `verify` starts as its service.");
+                $"The step '{SmokeStep}' does not hand the PostgreSQL smoke test the server `verify` starts as its service.");
+            Assert.AreEqual(
+                sqlServer.Connection, handed[1].Server,
+                $"The step '{SmokeStep}' does not hand the SQL Server smoke test the server '{StartSqlServerStep}' started.");
 
             return 0;
         });
     }
 
     /// <summary>
-    /// A smoke test that fails stops <c>verify</c>, and with it the release: <c>publish</c> needs
-    /// the job (<see cref="The_release_cannot_publish_without_the_whole_of_ci" />).
+    /// A SQL Server that does not answer stops <c>verify</c> where it is started, and puts no
+    /// connection string into the job's environment: the SQL Server smoke test would otherwise
+    /// stop on its own refusal to run without one, later and with less to say.
     /// </summary>
-    [TestMethod(DisplayName = "A consumer smoke test that fails stops the release")]
-    public void A_consumer_smoke_test_that_fails_stops_the_release()
+    [TestMethod(DisplayName = "A SQL Server that does not answer stops the release where it is started")]
+    public void A_sql_server_that_does_not_answer_stops_the_release()
     {
-        var (result, handed) = InScratch(folder => Smoke(folder, "dist", "exit 1"));
+        var (result, connection) = InScratch(folder => StartedSqlServer(folder, answers: false));
 
-        Assert.AreEqual(1, handed.Count, $"The smoke test was not run once:\n{result}");
-        Assert.AreNotEqual(0, result.ExitCode, $"The smoke test failed, and the step '{SmokeStep}' went on:\n{result}");
+        Assert.AreNotEqual(0, result.ExitCode, $"The step '{StartSqlServerStep}' passed with a server that never answered:\n{result}");
+        Assert.IsNull(connection, $"The step '{StartSqlServerStep}' put a connection string into the job's environment for a server that never answered.");
+        StringAssert.Contains(result.Output, "::error::SQL Server did not accept a connection", result.ToString());
     }
 
     /// <summary>
-    /// What is uploaded is what was checked: the smoke test's script is handed the folder
-    /// <c>publish</c> pushes, so a file it adds there, changes or takes away stops the release.
+    /// A smoke test that fails stops <c>verify</c>, and with it the release: <c>publish</c> needs
+    /// the job (<see cref="The_release_cannot_publish_without_the_whole_of_ci" />). Each package's
+    /// script on its own.
+    /// </summary>
+    [TestMethod(DisplayName = "A consumer smoke test that fails stops the release")]
+    [DataRow(PostgresScript)]
+    [DataRow(SqlServerScript)]
+    public void A_consumer_smoke_test_that_fails_stops_the_release(string failing)
+    {
+        var (result, handed) = InScratch(folder => Smoke(folder, "dist", "exit 1", failing));
+
+        Assert.AreEqual(failing, handed.LastOrDefault().Script, $"The smoke test {failing} was not run:\n{result}");
+        Assert.AreNotEqual(0, result.ExitCode, $"The smoke test {failing} failed, and the step '{SmokeStep}' went on:\n{result}");
+    }
+
+    /// <summary>
+    /// What is uploaded is what was checked: the smoke tests' scripts are handed the folder
+    /// <c>publish</c> pushes, so a file either adds there, changes or takes away stops the release.
     /// </summary>
     /// <remarks>
-    /// The script writes nothing into a folder it is handed today, which was read from it and
-    /// measured (#230). The step does not rest on that: the script changes with every path a
-    /// consumer gets. The last row is a file of the same length, which a listing of names and
-    /// sizes would pass. Each row names the folder as <c>${1:?}</c>: handed none, a script that
-    /// wrote to <c>$1/…</c> would write to the root of the machine.
+    /// The scripts write nothing into a folder they are handed today, which was read from them and
+    /// measured (#230, #381). The step does not rest on that: the scripts change with every path a
+    /// consumer gets. One row is a file of the same length, which a listing of names and sizes
+    /// would pass. Each row names the folder as <c>${1:?}</c>: handed none, a script that wrote to
+    /// <c>$1/…</c> would write to the root of the machine.
     /// </remarks>
     [TestMethod(DisplayName = "A consumer smoke test that changes the packed folder stops the release")]
-    [DataRow("echo more > \"${1:?}/Another.1.0.0.nupkg\"")]
-    [DataRow("mkdir \"${1:?}/obj\"")]
-    [DataRow("rm \"${1:?}/Kernel.1.0.0.snupkg\"")]
-    [DataRow("echo more >> \"${1:?}/Kernel.1.0.0.nupkg\"")]
-    [DataRow("printf 'the kernel, changed' > \"${1:?}/Kernel.1.0.0.nupkg\"")]
-    public void A_consumer_smoke_test_that_changes_the_packed_folder_stops_the_release(string change)
+    [DataRow("echo more > \"${1:?}/Another.1.0.0.nupkg\"", PostgresScript)]
+    [DataRow("mkdir \"${1:?}/obj\"", PostgresScript)]
+    [DataRow("rm \"${1:?}/Kernel.1.0.0.snupkg\"", PostgresScript)]
+    [DataRow("echo more >> \"${1:?}/Kernel.1.0.0.nupkg\"", PostgresScript)]
+    [DataRow("printf 'the kernel, changed' > \"${1:?}/Kernel.1.0.0.nupkg\"", PostgresScript)]
+    [DataRow("echo more > \"${1:?}/Another.1.0.0.nupkg\"", SqlServerScript)]
+    [DataRow("printf 'the kernel, changed' > \"${1:?}/Kernel.1.0.0.nupkg\"", SqlServerScript)]
+    public void A_consumer_smoke_test_that_changes_the_packed_folder_stops_the_release(string change, string changing)
     {
-        var (result, handed) = InScratch(folder => Smoke(folder, "dist", change));
+        var (result, handed) = InScratch(folder => Smoke(folder, "dist", change, changing));
 
-        Assert.AreEqual(1, handed.Count, $"The smoke test was not run once:\n{result}");
-        Assert.AreEqual(1, result.ExitCode, $"The smoke test ran `{change}` in the folder that is published, and the step '{SmokeStep}' passed:\n{result}");
+        CollectionAssert.AreEqual(new[] { PostgresScript, SqlServerScript }, handed.Select(call => call.Script).ToList(), $"The smoke tests were not run once each:\n{result}");
+        Assert.AreEqual(1, result.ExitCode, $"The smoke test {changing} ran `{change}` in the folder that is published, and the step '{SmokeStep}' passed:\n{result}");
         StringAssert.Contains(result.Output, "::error::The smoke test changed dist/", result.ToString());
     }
 
@@ -913,11 +959,12 @@ public sealed class ReleaseWiringConventionTests
 
     /// <summary>
     /// Runs the smoke test's step of <c>verify</c> in a folder that holds a packed folder of that
-    /// name and, where the checkout has the consumer smoke test, a script of the test's own: it
-    /// writes down the folder it was handed and the server it was given, and then does what the
-    /// test says.
+    /// name and, in the places of the two consumer smoke tests, scripts of the test's own: each
+    /// writes down which it is, the folder it was handed and the server it was given, and then
+    /// does what the test says, if it is the one named, or passes.
     /// </summary>
-    private static (Bash.Result Result, List<(string Folder, string Server)> Handed) Smoke(string folder, string packed, string then)
+    private static (Bash.Result Result, List<(string Script, string Folder, string Server)> Handed) Smoke(
+        string folder, string packed, string then, string which = PostgresScript, IReadOnlyDictionary<string, string>? environment = null)
     {
         var dist = Directory.CreateDirectory(Path.Combine(folder, packed)).FullName;
 
@@ -926,29 +973,59 @@ public sealed class ReleaseWiringConventionTests
         File.WriteAllText(Path.Combine(dist, "Kernel.1.0.0.cdx.json"), "{}");
         File.WriteAllText(Path.Combine(dist, "release-notes.md"), "The notes.");
 
-        var script = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "test", "ConsumerSmokeTest")).FullName, "run.sh");
         var handed = Path.Combine(folder, "handed.txt");
 
-        // One line per run: the folder as the system names it, or nothing, then the server.
-        File.WriteAllText(script, string.Join("\n",
-            "#!/usr/bin/env bash",
-            "printf '%s\\t%s\\n' \"$([[ -d ${1:-} ]] && cd \"$1\" && pwd -P)\" \"${SCHEMAKIT_TEST_PG:-}\" >> \"$HANDED\"",
-            then,
-            ""));
-        Assert.AreEqual(0, Bash.Run("chmod +x \"$SCRIPT\"", folder, new Dictionary<string, string> { ["SCRIPT"] = script }, pipefail: true).ExitCode);
+        foreach (var (script, server) in new[] { (PostgresScript, "SCHEMAKIT_TEST_PG"), (SqlServerScript, "SCHEMAKIT_TEST_MSSQL") })
+        {
+            var path = Path.Combine(folder, script);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        var result = Release.RunStep(
-            VerifyJob, SmokeStep, folder,
-            new Dictionary<string, string>
-            {
-                ["HANDED"] = handed,
-                ["RUNNER_TEMP"] = Directory.CreateDirectory(Path.Combine(folder, "runner-temp")).FullName,
-                ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md"),
-            });
+            // One line per run: which script, the folder as the system names it, or nothing, then the server.
+            File.WriteAllText(path, string.Join("\n",
+                "#!/usr/bin/env bash",
+                $"printf '%s\\t%s\\t%s\\n' '{script}' \"$([[ -d ${{1:-}} ]] && cd \"$1\" && pwd -P)\" \"${{{server}:-}}\" >> \"$HANDED\"",
+                script == which ? then : "exit 0",
+                ""));
+            Assert.AreEqual(0, Bash.Run("chmod +x \"$SCRIPT\"", folder, new Dictionary<string, string> { ["SCRIPT"] = path }, pipefail: true).ExitCode);
+        }
+
+        var given = new Dictionary<string, string>
+        {
+            ["HANDED"] = handed,
+            ["RUNNER_TEMP"] = Directory.CreateDirectory(Path.Combine(folder, "runner-temp")).FullName,
+            ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md"),
+        };
+        foreach (var (variable, value) in environment ?? new Dictionary<string, string>())
+            given[variable] = value;
+
+        var result = Release.RunStep(VerifyJob, SmokeStep, folder, given);
 
         return (result, File.Exists(handed)
-            ? [.. File.ReadAllLines(handed).Select(line => line.Split('\t')).Select(parts => (parts[0], parts[1]))]
+            ? [.. File.ReadAllLines(handed).Select(line => line.Split('\t')).Select(parts => (parts[0], parts[1], parts[2]))]
             : []);
+    }
+
+    /// <summary>
+    /// Runs <c>Start SQL Server</c> with a <c>docker</c> whose <c>exec</c> succeeds, or never does,
+    /// and a <c>sleep</c> that returns at once, and reads what the step put into the job's
+    /// environment.
+    /// </summary>
+    private static (Bash.Result Result, string? Connection) StartedSqlServer(string folder, bool answers)
+    {
+        var environment = Path.Combine(folder, "github-env");
+        File.WriteAllText(environment, "");
+
+        var result = Release.RunStep(
+            VerifyJob, StartSqlServerStep, folder,
+            new Dictionary<string, string> { ["GITHUB_ENV"] = environment, ["ANSWERS"] = answers ? "1" : "0" },
+            before: "docker() { case $1 in exec) [[ $ANSWERS == 1 ]] ;; *) return 0 ;; esac; }\nsleep() { :; }\n");
+
+        var connection = File.ReadAllLines(environment)
+            .Where(line => line.StartsWith("SCHEMAKIT_TEST_MSSQL=", StringComparison.Ordinal))
+            .Select(line => line["SCHEMAKIT_TEST_MSSQL=".Length..])
+            .SingleOrDefault();
+
+        return (result, connection);
     }
 
     /// <summary>A folder as the system names it, with every link on its way followed, as <c>pwd -P</c> says it.</summary>

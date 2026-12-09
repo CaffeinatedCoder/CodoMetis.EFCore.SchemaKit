@@ -578,9 +578,11 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex BareNameForm();
 
-    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\((?:\d+(?:, ?\d+)?|max)\))?(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\[\])?$", RegexOptions.CultureInvariant)]
+    // To the end of the text too (issue 401): with a dollar sign, `integer\n` was a store type.
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\((?:\d+(?:, ?\d+)?|max)\))?(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\[\])?\z", RegexOptions.CultureInvariant)]
     private static partial Regex StoreTypeForm();
 
-    [GeneratedRegex(@"^[+\-*/<>=~!@#%^&|`?]{1,63}$")]
+    // And here (issue 401): with a dollar sign, `&&\n` was an operator, and another one than `&&`.
+    [GeneratedRegex(@"\A[+\-*/<>=~!@#%^&|`?]{1,63}\z")]
     private static partial Regex OperatorToken();
 }

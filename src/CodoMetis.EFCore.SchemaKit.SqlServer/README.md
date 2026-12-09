@@ -227,6 +227,10 @@ compressed clustered index, under "Good to know":
   and creates the index again would fail as a script (Msg 207). Inside `EXEC` it runs as a
   script and through `Migrate()`
   (`A_filter_on_a_column_the_same_migration_renames_applies_as_a_script`).
+- **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
+  off, and SQL Server rejects an index with a condition there (Msg 1934), EF Core's own too.
+  `dotnet ef database update`, a bundle and `Migrate()` need nothing. The consumer smoke test
+  applies the script both ways.
 - **Keep SQL in `Sql.Raw` on one line.** A condition with a line break cannot be written inside
   `EXEC`, and `migrations add` fails for it
   ([#156](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/156)).
