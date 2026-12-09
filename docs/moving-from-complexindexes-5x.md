@@ -349,9 +349,12 @@ fixture, in both directions. `LegacyIndexHandoverLiveTests` builds a database wi
   lambda for the same expression in a query. When the lambda becomes the SQL you wrote, the
   migration stays empty (`SQL_of_5x_declared_as_the_lambda_that_becomes_it_is_no_operations`).
   When it becomes other SQL for the same thing, the next migration rebuilds that index once.
-- **Applying 5.x's migrations to a new database** works for an index on columns. A migration with
-  an index on an expression, or with `NULLS FIRST` or `NULLS LAST`, is rejected
-  ([below](#migrations-5x-scaffolded)).
+- **Applying 5.x's migrations to a new database** works for an index on columns, and from
+  `preview.3` for an index on an expression or with `NULLS FIRST` or `NULLS LAST` too. SchemaKit
+  creates such an index with the statement 5.x's own SQL generator wrote for it, and you change
+  nothing in the migration (`LegacyIndexReplayLiveTests`).
+  [Migrations 5.x scaffolded](#migrations-5x-scaffolded) says what is still rejected, such as an
+  index built `CONCURRENTLY` in an idempotent script.
 
 ### What a declaration here cannot say
 
