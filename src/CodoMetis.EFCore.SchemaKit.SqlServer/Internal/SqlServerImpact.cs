@@ -32,28 +32,40 @@ internal static class SqlServerImpact
 
     private static readonly Row[] Rows =
     [
+        // A column the filter reads comes first: the rows of a change are read in order, and a
+        // column that is a key and is read by the filter is the filter's to answer for.
+        //
+        // sp_rename of a column the filter reads is refused while the index is there (Msg 4922,
+        // with Msg 5074 in front of it): out of the way and back, on the column's new name.
+        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnRenamed), ColumnRole.Condition, null, new Impact.RebuildAround()),
+
         // sp_rename of a column, of the table, and ALTER SCHEMA … TRANSFER carry the index along:
-        // it is the one it was, and the catalog names the new column. A column a filter reads
-        // is another matter (Msg 5074), and comes with the filter (issue 379).
+        // it is the one it was, and the catalog names the new column.
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnRenamed), ColumnRole.Key, null, new Impact.Follows()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnRenamed), ColumnRole.Included, null, new Impact.Follows()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.TableRenamed), null, null, new Impact.Follows()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.TableMoved), null, null, new Impact.Follows()),
 
         // A default is a constraint of its own, for which the provider writes no ALTER COLUMN:
-        // the index is the one it was.
+        // the index is the one it was, also where its filter reads the column (measured; issue
+        // 379 expected a rebuild there).
         //
         // Every other alteration has no row, and the index is out of its way. A change of type
         // is refused while the index is there (Msg 5074, Msg 4922); the server takes a wider
         // nvarchar alone, and the change does not say that it is one. A column that has to be
         // there from now on is refused the same way, and one that may be null from now on is
         // taken: the change says that the nullability was altered and not which way (issue 402),
-        // so both are a rebuild, of which one was not needed.
+        // so both are a rebuild, of which one was not needed. Under a filter that reads the
+        // column the server refuses every ALTER COLUMN, either way and to the type the column
+        // has (Msg 4922), so there the rebuild is needed for each, and no row says so either:
+        // the filter's one row is the default's, in front of the key's.
+        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, ColumnAlteration.Default, new Impact.Unaffected()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Key, ColumnAlteration.Default, new Impact.Unaffected()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Included, ColumnAlteration.Default, new Impact.Unaffected()),
 
-        // DROP COLUMN is refused while an index reads the column, as a key or as a column it
-        // carries (Msg 5074, Msg 4922). PostgreSQL drops the index with the column in silence;
+        // DROP COLUMN is refused while an index reads the column, as a key, as a column it
+        // carries or in its filter (Msg 5074, Msg 4922). The filter has no row here: a change
+        // no row answers is a rebuild around it, which is this answer. PostgreSQL drops the index with the column in silence;
         // that answer is Lost.
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnDropped), ColumnRole.Key, null, new Impact.RebuildAround()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnDropped), ColumnRole.Included, null, new Impact.RebuildAround()),
@@ -83,7 +95,12 @@ internal static class SqlServerImpact
             _                                => (null, null),
         };
 
-        var roles = column is null ? [] : reads.OfType<Dependency.Column>().Where(read => read.Name.Equals(column)).Select(read => read.Role).ToHashSet();
+        var all = reads as IReadOnlyCollection<Dependency> ?? [.. reads];
+        var roles = column is null ? [] : all.OfType<Dependency.Column>().Where(read => read.Name.Equals(column)).Select(read => read.Role).ToHashSet();
+
+        // A filter with SQL written by hand reads the whole table: which columns it names is in
+        // text nobody reads, so it is taken to read the one that changes.
+        if (column is not null && all.OfType<Dependency.WholeTable>().Any()) roles.Add(ColumnRole.Condition);
 
         foreach (var row in Rows)
         {

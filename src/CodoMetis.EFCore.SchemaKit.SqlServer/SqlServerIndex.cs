@@ -10,7 +10,7 @@ public interface ISqlServerObject : ISchemaObject;
 
 /// <summary>
 /// A SQL Server index. Clustered and nonclustered are two cases, since SQL Server has included
-/// columns on a nonclustered index alone. A value: compare it, keep it in a field, change it
+/// columns and a condition on a nonclustered index alone. A value: compare it, keep it in a field, change it
 /// with <c>with</c>.
 /// </summary>
 /// <remarks>
@@ -114,6 +114,10 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
         writer.OptionalInt32("fillFactor", FillFactor);
         writer.OptionalString("compression", Compression?.Token);
 
+        // Left out where there is none, as every null is: an index without a condition is stored
+        // as it was before an index had one.
+        if (this is Nonclustered filtered) writer.OptionalTemplate("where", filtered.Where?.Template);
+
         // How the index is built, not what it is: stored, and left out of the identity.
         writer.Operational.Boolean("online", Online);
         writer.Operational.Boolean("sortInTempDb", SortInTempDb);
@@ -130,7 +134,11 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
         SqlServerIndex index = header.Kind switch
         {
             "clustered"    => new Clustered(keys),
-            "nonclustered" => new Nonclustered(keys) { Include = reader.Strings("include") },
+            "nonclustered" => new Nonclustered(keys)
+            {
+                Include = reader.Strings("include"),
+                Where = reader.OptionalTemplate("where") is { } where ? new Predicate(where) : null,
+            },
             var kind       => throw new InvalidOperationException(SqlServerStrings.UnknownKind(OwnerId, kind)),
         };
 
@@ -195,7 +203,7 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
         } = RequireKeys(Keys, nameof(Keys));
     }
 
-    /// <summary>A nonclustered index: keys, and columns it carries without their being keys.</summary>
+    /// <summary>A nonclustered index: keys, columns it carries without their being keys, and a condition for the rows it covers.</summary>
     /// <param name="Keys">The keys, in their order. At least one.</param>
     public sealed record Nonclustered(ValueList<SqlServerKey> Keys) : SqlServerIndex
     {
@@ -228,6 +236,36 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
                 field = value;
             }
         } = [];
+
+        /// <summary>
+        /// The rows the index covers, or null for all of them: SQL Server's filtered index. A
+        /// clustered index has none, since it is the table's rows.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// SQL Server takes few forms in a filter: a column compared with a value, a test for
+        /// null, and those joined by <c>AND</c>. A condition from a lambda that is anything else
+        /// is refused where the lambda is written or when the model is built, never when the
+        /// migration is applied. SQL written by hand is the server's to judge.
+        /// </para>
+        /// <para>
+        /// Nothing adds a condition. A unique index over a column that can be null takes two
+        /// nulls for the same value, on SQL Server, and EF Core's own <c>HasIndex</c> gives such
+        /// an index the filter <c>IS NOT NULL</c>; here the declaration says it or does not have it.
+        /// </para>
+        /// </remarks>
+        public Predicate? Where { get; init; }
+
+        /// <summary>
+        /// The same index over fewer rows: its condition and <paramref name="predicate" />. One
+        /// that is already the condition, or its last conjunct, is not added again.
+        /// </summary>
+        /// <param name="predicate">The condition to add, as <see cref="SqlServerSchema.Where{TEntity}" /> makes one.</param>
+        public Nonclustered AndWhere(Predicate predicate)
+        {
+            ArgumentNullException.ThrowIfNull(predicate);
+            return this with { Where = Where?.And(predicate) ?? predicate };
+        }
     }
 }
 

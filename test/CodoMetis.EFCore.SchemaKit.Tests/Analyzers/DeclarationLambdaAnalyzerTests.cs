@@ -160,14 +160,68 @@ public sealed class DeclarationLambdaAnalyzerTests
         Assert.IsEmpty(disagreements, string.Join("\n", disagreements));
     }
 
+    /// <summary>
+    /// A value beside no column: the spelling writes it, of the types it has a literal of, and
+    /// the two spellings do not have the same. SQL Server's has none for the unsigned types and
+    /// the signed byte, whose columns its provider stores through a converter.
+    /// </summary>
+    private static readonly Row[] LiteralRows =
+    [
+        new(ParityKind.Expression, "x => x.NInt ?? c", "int c = 5;"),
+        new(ParityKind.Expression, "x => x.NLong ?? c", "long c = 5L;"),
+        new(ParityKind.Expression, "x => x.NUShort ?? c", "ushort c = 5;"),
+        new(ParityKind.Expression, "x => x.NUInt ?? c", "uint c = 5u;"),
+        new(ParityKind.Expression, "x => x.NULong ?? c", "ulong c = 5ul;"),
+        new(ParityKind.Expression, "x => x.NSByte ?? c", "sbyte c = 5;"),
+        new(ParityKind.Expression, "x => x.NGuid ?? c", "Guid c = Guid.Empty;"),
+        new(ParityKind.Expression, "x => x.NDate ?? c", "DateTime c = new DateTime(2026, 1, 1);"),
+    ];
+
+    private const string LiteralModel =
+        "public sealed class Valued { public int? NInt { get; set; } public long? NLong { get; set; } public ushort? NUShort { get; set; } public uint? NUInt { get; set; } "
+        + "public ulong? NULong { get; set; } public sbyte? NSByte { get; set; } public Guid? NGuid { get; set; } public DateTime? NDate { get; set; } }";
+
+    /// <summary>
+    /// The same agreement under SQL Server's spelling (#379), whose tables the analyzer carries
+    /// as <c>Tables/Spelling.SqlServer.txt</c>: every row set above, reported exactly when the
+    /// translator refuses the row with that spelling. And the two spellings are two: the rows of
+    /// a value beside no column are not refused alike under both.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Under SQL Server's spelling, without overflow checks")]
+    [DataRow(true, DisplayName = "Under SQL Server's spelling, with overflow checks")]
+    public async Task Under_SQL_Servers_spelling_a_row_is_reported_exactly_when_the_translator_refuses_it(bool overflowChecks)
+    {
+        var sqlServer = CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling;
+
+        foreach (var (rows, entity, model) in new[] { (ShapeRows, "Thing", ShapeModel), (ConversionRows, "Doc", ConversionModel), (LiteralRows, "Valued", LiteralModel) })
+        {
+            var (verdicts, disagreements) = await Compare(rows, entity, model, overflowChecks, sqlServer);
+
+            Assert.IsGreaterThan(2, verdicts.Count(v => v.Refused), "Too few rows are refused for the comparison to say anything.");
+            Assert.IsGreaterThan(1, verdicts.Count(v => !v.Refused), "Too few rows are taken for the comparison to say anything.");
+            Assert.IsEmpty(disagreements, string.Join("\n", disagreements));
+        }
+
+        var (underSqlServer, _) = await Compare(LiteralRows, "Valued", LiteralModel, overflowChecks, sqlServer);
+        var (underPostgres, none) = await Compare(LiteralRows, "Valued", LiteralModel, overflowChecks, Shipped.Spelling);
+
+        Assert.IsEmpty(none, string.Join("\n", none));
+        CollectionAssert.AreEqual(
+            new[] { "ushort c = 5;", "uint c = 5u;", "ulong c = 5ul;", "sbyte c = 5;" },
+            underSqlServer.Zip(underPostgres).Where(pair => pair.First.Refused && !pair.Second.Refused).Select(pair => pair.First.Row.Captures).ToList(),
+            "The rows SQL Server's spelling refuses and PostgreSQL's takes.");
+    }
+
     private sealed record Verdict(Row Row, bool Refused);
 
     // Each row on its own line, through helpers whose parameter carries the marker the analyzer
     // looks for, declared here as a package declares it.
     private static async Task<(List<Verdict> Verdicts, List<string> Disagreements)> Compare(
-        IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks)
+        IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, SqlSpelling? spelling = null)
     {
-        const string marker = "[CodoMetis.EFCore.SchemaKit.DeclarationLambda(\"PostgreSQL\")]";
+        spelling ??= Shipped.Spelling;
+        var marker = $"[CodoMetis.EFCore.SchemaKit.DeclarationLambda(\"{spelling.Provider}\")]";
         var source = new StringBuilder();
         source.AppendLine("#nullable enable");
         source.AppendLine("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;");
@@ -201,7 +255,7 @@ public sealed class DeclarationLambdaAnalyzerTests
         for (var i = 0; i < rows.Count; i++)
         {
             var lambda = (LambdaExpression)type.GetMethod($"R{i}")!.Invoke(null, null)!;
-            var refusal = Refusal(rows[i].Kind, lambda);
+            var refusal = Refusal(rows[i].Kind, lambda, spelling);
             verdicts.Add(new Verdict(rows[i], refusal is not null));
 
             var row = $"{rows[i].Lambda}{(rows[i].Captures.Length == 0 ? "" : "  with " + rows[i].Captures)}";
@@ -214,13 +268,13 @@ public sealed class DeclarationLambdaAnalyzerTests
         return (verdicts, disagreements);
     }
 
-    private static string? Refusal(ParityKind kind, LambdaExpression lambda)
+    private static string? Refusal(ParityKind kind, LambdaExpression lambda, SqlSpelling spelling)
     {
         try
         {
             _ = kind == ParityKind.Filter
-                    ? LambdaTranslator.Predicate(lambda, Shipped.Spelling)
-                    : LambdaTranslator.Expression(lambda, Shipped.Spelling);
+                    ? LambdaTranslator.Predicate(lambda, spelling)
+                    : LambdaTranslator.Expression(lambda, spelling);
             return null;
         }
         catch (NotSupportedException e)

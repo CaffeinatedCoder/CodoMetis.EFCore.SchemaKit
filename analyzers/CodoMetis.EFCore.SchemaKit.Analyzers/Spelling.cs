@@ -7,8 +7,9 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 
 /// <summary>
 /// A spelling's tables, by documentation-comment id: the methods and members it translates and the
-/// types it writes a literal of. The text is <c>Tables/Spelling.{Provider}.txt</c>, which the
-/// kernel's tests write from the spelling itself, so the two cannot hold different entries.
+/// types it writes a literal of. The text is <c>Tables/Spelling.{Provider}.txt</c>, the provider's
+/// name without its blanks, which the kernel's tests write from the spelling itself, so the two
+/// cannot hold different entries.
 /// </summary>
 internal sealed class Spelling
 {
@@ -47,10 +48,12 @@ internal sealed class Spelling
         {
             if (!Known.TryGetValue(provider, out var spelling))
             {
-                var table = $"Spelling.{provider}.txt";
-                spelling = typeof(Spelling).Assembly.GetManifestResourceNames().Contains(table)
-                    ? new Spelling(provider, TypeRules.Read(table).ToList())
-                    : null;
+                // A provider's name is for a message, "SQL Server", and a file's has no blank and
+                // its own case, Spelling.SqlServer.txt: the two are matched without either.
+                var wanted = $"Spelling.{provider.Replace(" ", "")}.txt";
+                var table = typeof(Spelling).Assembly.GetManifestResourceNames()
+                    .FirstOrDefault(name => string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase));
+                spelling = table is not null ? new Spelling(provider, TypeRules.Read(table).ToList()) : null;
                 Known[provider] = spelling;
             }
 

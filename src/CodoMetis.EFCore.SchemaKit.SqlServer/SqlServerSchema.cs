@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -11,7 +12,9 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer;
 /// </summary>
 /// <remarks>
 /// A key and an included column are each one property. A lambda that is more is refused where it
-/// is written, in <c>OnModelCreating</c>: SQL Server indexes no expression.
+/// is written, in <c>OnModelCreating</c>: SQL Server indexes no expression. A condition is spelled
+/// as the provider's queries spell the same lambda, and held to the forms SQL Server takes in a
+/// filter.
 /// </remarks>
 /// <typeparam name="TEntity">The entity type being configured. Every lambda is over it.</typeparam>
 public readonly struct SqlServerSchema<TEntity>
@@ -28,7 +31,7 @@ public readonly struct SqlServerSchema<TEntity>
     /// expression goes into a computed column that is persisted, and that column's property is
     /// the key.
     /// </exception>
-    public SqlServerKey<TEntity> Key<TValue>(Expression<Func<TEntity, TValue>> key)
+    public SqlServerKey<TEntity> Key<TValue>([DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
     {
         ArgumentNullException.ThrowIfNull(key);
         return new SqlServerKey<TEntity>(new SqlServerKey(SqlServerPaths.Of(
@@ -50,7 +53,7 @@ public readonly struct SqlServerSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The property's type.</typeparam>
     public SqlServerDeclaration<TEntity, SqlServerIndex.Clustered> Clustered<TValue>(
-        Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         bool unique = false,
         int? fillFactor = null,
         bool online = false,
@@ -88,7 +91,12 @@ public readonly struct SqlServerSchema<TEntity>
 
     /// <summary>A nonclustered index on one key.</summary>
     /// <param name="key">A property. Its column is the key.</param>
-    /// <param name="unique">Whether no two rows may have the same key.</param>
+    /// <param name="unique">Whether no two rows may have the same key. SQL Server takes two nulls for the same value: say <c>where: x => x.… != null</c> to leave them out.</param>
+    /// <param name="where">
+    /// The rows the index covers; all of them when null. A property compared with a value, a test
+    /// for null, and those joined by <c>&amp;&amp;</c>, which is what SQL Server takes in a filter, or
+    /// SQL written by hand, <c>x => Sql.Raw&lt;bool&gt;("…")</c>.
+    /// </param>
     /// <param name="include">Properties whose columns the index carries without their being keys.</param>
     /// <param name="fillFactor"><c>FILLFACTOR</c>, 1 to 100; the server's own when null.</param>
     /// <param name="online">True to build the index without keeping the table from being written to (<c>ONLINE = ON</c>).</param>
@@ -97,19 +105,25 @@ public readonly struct SqlServerSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The property's type.</typeparam>
     public SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> Nonclustered<TValue>(
-        Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         bool unique = false,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool online = false,
         bool sortInTempDb = false,
         Compression? compression = null,
         string? name = null)
-        => Nonclustered([Key(key)], unique, include, fillFactor, online, sortInTempDb, compression, name);
+        => Nonclustered([Key(key)], unique, where, include, fillFactor, online, sortInTempDb, compression, name);
 
     /// <summary>A nonclustered index on several keys, or on keys with an order.</summary>
     /// <param name="keys">The keys in their order, as <c>[ss.Key(…), ss.Key(…).Desc()]</c>.</param>
     /// <param name="unique">Whether no two rows may agree in every key.</param>
+    /// <param name="where">
+    /// The rows the index covers; all of them when null. A property compared with a value, a test
+    /// for null, and those joined by <c>&amp;&amp;</c>, which is what SQL Server takes in a filter, or
+    /// SQL written by hand, <c>x => Sql.Raw&lt;bool&gt;("…")</c>.
+    /// </param>
     /// <param name="include">Properties whose columns the index carries without their being keys.</param>
     /// <param name="fillFactor"><c>FILLFACTOR</c>, 1 to 100; the server's own when null.</param>
     /// <param name="online">True to build the index without keeping the table from being written to (<c>ONLINE = ON</c>).</param>
@@ -119,7 +133,8 @@ public readonly struct SqlServerSchema<TEntity>
     public SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> Nonclustered(
         ValueList<ISqlServerKey<TEntity>> keys,
         bool unique = false,
-        IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool online = false,
         bool sortInTempDb = false,
@@ -128,6 +143,7 @@ public readonly struct SqlServerSchema<TEntity>
         => new(new SqlServerIndex.Nonclustered(Indexes.Keys(keys))
         {
             Unique = unique,
+            Where = where is null ? null : SqlServerSchema.Where(where),
             Include = Indexes.Paths(include),
             FillFactor = fillFactor,
             Online = online,
@@ -145,6 +161,47 @@ public static class SqlServerSchema
     public static SqlServerSchema<TEntity> For<TEntity>()
         where TEntity : class
         => default;
+
+    /// <summary>
+    /// A condition as a value, spelled for SQL Server where it is written: for one that several
+    /// declarations share, or that a convention adds to each of them with
+    /// <see cref="SqlServerIndex.Nonclustered.AndWhere" />.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <typeparamref name="TEntity" /> may be an interface, so that one condition serves every
+    /// entity type that implements it. Its paths are resolved against each entity type it is
+    /// declared on.
+    /// </para>
+    /// <para>
+    /// The condition is a filter of an index, and SQL Server takes few forms in one: a property
+    /// compared with a value, a null test, and those joined by <c>&amp;&amp;</c>. Anything else is
+    /// refused here, or when the model is built where only the model says what the condition
+    /// becomes. SQL written by hand, <c>Sql.Raw&lt;bool&gt;("…")</c>, is the server's to judge.
+    /// </para>
+    /// </remarks>
+    /// <param name="condition">The condition.</param>
+    /// <typeparam name="TEntity">The entity type, or an interface of it.</typeparam>
+    /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for, or a form SQL Server takes in no filter.</exception>
+    public static Predicate Where<TEntity>([DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        // The translator first: what it has no SQL for is refused in its words, which are the
+        // analyzer's too. Then the form, of a lambda it took.
+        var predicate = Predicate.Of(condition, Spelling);
+        SqlServerFilters.RequireForm(condition);
+        return predicate;
+    }
+
+    /// <summary>
+    /// How this package spells a lambda: as the query translation of EF Core's SQL Server provider
+    /// does, character for character. For a package that adds SQL Server declarations of its own
+    /// and takes lambdas for them; a consumer writes a lambda into a factory and never names a
+    /// spelling.
+    /// </summary>
+    [Experimental("SK9001")]
+    public static SqlSpelling Spelling => SqlServerSpelling.Instance;
 }
 
 internal static class Indexes

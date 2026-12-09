@@ -11,10 +11,9 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 /// references.
 /// </summary>
 /// <remarks>
-/// Two of the design's four P4 probes are elsewhere. <c>P4.sqlserver-clustered-filter</c> needs a
-/// twin with <c>where:</c>, which a nonclustered index gets with its filter (issue 379).
-/// <c>P4.postgres-declaration-on-sqlserver</c> needs both packages, and is in the PostgreSQL
-/// package's tests, which reference both (<c>CrossProviderProbeTests</c>).
+/// One of the design's four P4 probes is elsewhere: <c>P4.postgres-declaration-on-sqlserver</c>
+/// needs both packages, and is in the PostgreSQL package's tests, which reference both
+/// (<c>CrossProviderProbeTests</c>).
 /// </remarks>
 [TestClass]
 public sealed class SqlServerIndexProbeTests
@@ -97,6 +96,28 @@ public sealed class SqlServerIndexProbeTests
         """people.DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Name")]) { Include = ["Rank"] }]);""",
         """people.DeclareSqlServerUnchecked([new SqlServerIndex.Clustered([new SqlServerKey("Name")]) { Include = ["Rank"] }]);""",
         "CS0117")]
+    // P4: a clustered index is the table's rows and has no condition; a nonclustered one has (issue 379).
+    [DataRow("P4.sqlserver-clustered-filter",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code, where: x => x.ArchivedOn == null)]);",
+        "orders.DeclareSqlServer(ss => [ss.Clustered(x => x.Code, where: x => x.ArchivedOn == null)]);",
+        "CS1739")]
+    [DataRow("P4.sqlserver-clustered-filter.keys",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered([ss.Key(x => x.Code)], where: x => x.ArchivedOn == null)]);",
+        "orders.DeclareSqlServer(ss => [ss.Clustered([ss.Key(x => x.Code)], where: x => x.ArchivedOn == null)]);",
+        "CS1739")]
+    [DataRow("P4.sqlserver-clustered-filter.record",
+        """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null) }]);""",
+        """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Clustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null) }]);""",
+        "CS0117")]
+    [DataRow("P4.sqlserver-clustered-filter.added",
+        """var filtered = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null));""",
+        """var filtered = new SqlServerIndex.Clustered([new SqlServerKey("Code")]).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null));""",
+        "CS1061")]
+    // A condition is a lambda or a predicate made of one, never a string passed in its place.
+    [DataRow("P5.string-filter",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code, where: x => Sql.Raw<bool>(\"[ArchivedOn] IS NULL\"))]);",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code, where: \"[ArchivedOn] IS NULL\")]);",
+        "CS1503")]
     // What PostgreSQL's index has and SQL Server's has not: no parameter of that name.
     [DataRow("no-nulls-distinct",
         "people.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Name, unique: true)]);",

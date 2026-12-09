@@ -12,6 +12,7 @@ internal sealed record SqlServerIndexKey(SqlFragment Column, bool Descending);
 /// <param name="IsUnique">Whether no two rows may share a key.</param>
 /// <param name="Keys">The keys, in their order.</param>
 /// <param name="Include">The columns carried without being keys. Of a nonclustered index only.</param>
+/// <param name="Where">The condition for the rows the index covers, or the empty fragment. Of a nonclustered index only.</param>
 /// <param name="FillFactor">The fill factor, where one was stated.</param>
 /// <param name="Compression">
 /// The compression, and <c>NONE</c> where none was stated: the catalog has a compression for
@@ -31,6 +32,7 @@ internal sealed record SqlServerIndexDescriptor(
     bool IsUnique,
     ValueList<SqlServerIndexKey> Keys,
     ValueList<SqlFragment> Include,
+    SqlFragment Where,
     int? FillFactor,
     Compression Compression,
     Operational<bool> Online,
@@ -39,7 +41,7 @@ internal sealed record SqlServerIndexDescriptor(
     public SchemaScope Scope => new SchemaScope.Table(Table);
 
     public ValueList<Dependency> Dependencies =>
-        [.. Keys.Select(key => key.Column).Concat(Include).SelectMany(part => part.Dependencies).Distinct()];
+        [.. Keys.Select(key => key.Column).Concat(Include).Append(Where).SelectMany(part => part.Dependencies).Distinct()];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
@@ -94,26 +96,59 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
             declaration.Unique,
             [.. declaration.KeyList.Select((key, index) => new SqlServerIndexKey(keys[index], key.Descending))],
             [.. declaration is SqlServerIndex.Nonclustered { Include: var include } ? include.Select(path => resolver.Column(path).As(ColumnRole.Included)) : []],
+            declaration is SqlServerIndex.Nonclustered { Where: { } where } ? resolver.Template(where.Template).As(ColumnRole.Condition) : SqlFragment.Empty,
             declaration.FillFactor,
             declaration.Compression ?? Compression.None,
             new Operational<bool>(declaration.Online),
             new Operational<bool>(declaration.SortInTempDb));
     }
 
-    // A plain statement: an index without a filter binds nothing the batch it is in may have
-    // renamed. No DROP_EXISTING and no IF NOT EXISTS: a name that is taken fails (Msg 1913) and
-    // nothing is replaced or passed over. Which of the two an index is, is always written, so
-    // the statement says what the declaration says.
+    // No DROP_EXISTING and no IF NOT EXISTS: a name that is taken fails (Msg 1913) and nothing is
+    // replaced or passed over. Which of the two an index is, is always written, so the statement
+    // says what the declaration says.
     protected override void Create(SqlServerIndexDescriptor descriptor, SchemaSql sql)
     {
         var unique = descriptor.IsUnique ? sql.Fragment($"UNIQUE ") : SqlFragment.Empty;
         var kind = descriptor.IsClustered ? sql.Fragment($"CLUSTERED") : sql.Fragment($"NONCLUSTERED");
         var keys = sql.List(descriptor.Keys.Select(key => key.Descending ? sql.Fragment($"{key.Column} DESC") : key.Column));
         var include = descriptor.Include.Count > 0 ? sql.Fragment($" INCLUDE ({sql.List(descriptor.Include)})") : SqlFragment.Empty;
+        var where = descriptor.Where.IsEmpty ? SqlFragment.Empty : sql.Fragment($" WHERE {descriptor.Where}");
         var options = Options(descriptor, sql);
         var with = options.Count > 0 ? sql.Fragment($" WITH ({sql.List(options)})") : SqlFragment.Empty;
+        var create = sql.Fragment($"CREATE {unique}{kind} INDEX {descriptor.Name.Name} ON {descriptor.Table} ({keys}){include}{where}{with}");
 
-        sql.Statement($"CREATE {unique}{kind} INDEX {descriptor.Name.Name} ON {descriptor.Table} ({keys}){include}{with}");
+        // A plain statement for an index without a filter: it binds nothing the batch it is in
+        // may have renamed (The_migrations_script_leaves_what_EnsureCreated_builds).
+        if (descriptor.Where.IsEmpty)
+        {
+            sql.Statement($"{create}");
+            return;
+        }
+
+        // EF Core writes a migration into a script as one batch, and SQL Server binds the columns
+        // of a filter when it compiles the batch, before any statement of it has run. After a
+        // rename of the filter's column in the same migration the batch does not compile
+        // (Msg 207), and in an idempotent script neither does the batch of a migration that is
+        // skipped, on a database a later migration took the column from. Inside EXEC the
+        // statement is compiled when it runs. EF Core writes its own filtered index that way in
+        // an idempotent script and in no other; here it is written so always, since a statement
+        // is rendered where the migration is scaffolded, before anyone has said whether it is
+        // applied by commands or as a script
+        // (A_filter_on_a_column_the_same_migration_renames_applies_as_a_script).
+        //
+        // Audit: the contract has no way from a composed statement to a string constant but
+        // SqlFragment.ToString(), the text "for messages and tests", and the dialect's literal
+        // (issue 156, from the audit of issue 119). That literal is the provider's for a value,
+        // and for a text with a line break or of more than 4000 characters it is a CONCAT or a
+        // CAST, which EXEC does not take (Msg 102). Such a statement is refused here, where the
+        // migration is scaffolded: SQL written by hand goes on one line until the contract
+        // writes a constant itself.
+        var text = create.ToString();
+        var constant = sql.Literal(text);
+        if (constant.ToString() != "N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'")
+            throw new InvalidOperationException(SqlServerStrings.FilterNotOneConstant(descriptor.Name.Name.Name, text));
+
+        sql.Statement($"EXEC({constant})");
     }
 
     // Each option where it was given, in the order EF Core's generator writes its own.

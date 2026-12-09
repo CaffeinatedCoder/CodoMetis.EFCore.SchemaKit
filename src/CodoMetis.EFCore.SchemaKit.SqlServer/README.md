@@ -1,7 +1,8 @@
 # CodoMetis.EFCore.SchemaKit.SqlServer
 
 SchemaKit for EF Core 11 on SQL Server. You declare clustered and nonclustered indexes in your
-model, and `dotnet ef migrations add` writes them into the migration as SQL.
+model, with a typed condition where you want one, and `dotnet ef migrations add` writes them
+into the migration as SQL.
 
 ```csharp
 services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString, o => o.UseSchemaKit()));
@@ -59,6 +60,77 @@ not compile in another entity's `DeclareSqlServer`. A record you build yourself,
 `new SqlServerIndex.Nonclustered([new SqlServerKey("Number")])`, goes in through
 `DeclareSqlServerUnchecked`.
 
+## Index only some of the rows
+
+```csharp
+modelBuilder.Entity<Invoice>().DeclareSqlServer(ss =>
+[
+    ss.Nonclustered(x => x.CustomerId, where: x => x.PaidOn == null, include: [x => x.Total, x => x.PaidOn], name: "IX_invoices_unpaid"),
+    ss.Nonclustered(x => x.Reference, unique: true, where: x => x.Reference != null, name: "UX_invoices_reference"),
+]);
+```
+
+The migration contains one statement for each index:
+
+```sql
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_invoices_unpaid] ON [Invoices] ([CustomerId]) INCLUDE ([Total], [PaidOn]) WHERE [PaidOn] IS NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_reference] ON [Invoices] ([Reference]) WHERE [Reference] IS NOT NULL');
+```
+
+`where:` gives a nonclustered index a condition, and the index holds only the rows that meet
+it. SQL Server calls this a filtered index. A clustered index is the table's rows, so
+`ss.Clustered(…)` has no `where:`.
+
+The condition is written the way EF Core's SQL Server provider writes the same lambda in a
+query. SQL Server uses the index for `Where(x => x.Reference != null)`
+(`The_planner_uses_the_index_for_the_query_EF_Core_writes_with_the_same_lambda`).
+
+SQL Server accepts few forms in such a condition, and so does `where:`:
+
+- **A property compared with a value, with the property first.** `x.Rank > 1`,
+  `x.State == State.Closed`, `x.Open` and `!x.Open` all work. A variable is read once, where the
+  lambda is written.
+- **A test for null.** `x.PaidOn == null`, `x.Reference != null` and `x.Score.HasValue`.
+- **Several of those joined by `&&`.**
+
+Anything else throws before a migration exists (`NotSupportedException`). Some forms throw in
+`OnModelCreating`, on the line of the lambda:
+
+- **`||`.** SQL Server takes no `OR` in a filtered index (Msg 156).
+- **Anything computed from a property.** That covers a method such as `x.Number.ToLower()`,
+  `x.Number.Length`, `+` and `??` (Msg 10735).
+- **Two properties compared with each other, or the value written first** (Msg 10735).
+
+The other forms depend on your model, so they throw when the model is built, which is the first
+time your application or `dotnet ef` uses the context:
+
+- **`!=` on a property that can be null.** In C#, `x.Reference != "none"` is true for a row
+  without a reference. EF Core keeps those rows with `OR [Reference] IS NULL`, and SQL Server
+  takes no `OR`. Write the SQL yourself to leave those rows out:
+  `where: x => Sql.Raw<bool>("{Reference} <> N'none'")`.
+- **`!(…)` around a comparison.** Write the comparison that holds instead: `x.Rank <= 1` for
+  `!(x.Rank > 1)`
+  ([#412](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/412)).
+- **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
+  to `bigint` (Msg 10735). Compare with a value of the property's own type.
+- **A computed column, or a member of a JSON document** (Msg 10609, Msg 10735).
+
+For what SQL Server accepts and a lambda cannot say, write the condition as SQL:
+`where: x => Sql.Raw<bool>("{CustomerId} IN (1, 2)")`. `{CustomerId}` stands for the property's
+column. SchemaKit does not check this SQL. SQL Server checks it when the migration runs.
+
+To give several indexes one more condition, make it once and add it to each index:
+
+```csharp
+var notDeleted = SqlServerSchema.Where<Invoice>(x => x.DeletedOn == null);
+
+modelBuilder.Entity<Invoice>().Metadata.Redeclare<SqlServerIndex>(
+    index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhere(notDeleted) : index);
+```
+
+The type in `SqlServerSchema.Where<…>` can be an interface that several of your entity types
+implement. Adding the same condition twice changes nothing.
+
 ## What a migration does when your model changes
 
 Each of these was applied on SQL Server 2022. The indexes afterwards were the ones
@@ -72,12 +144,22 @@ compressed clustered index, under "Good to know":
 - **You rename a column, the table or its schema.** SQL Server carries the index along, and the
   migration contains nothing for it. An index without a name of its own has the column in its
   name, so it is renamed after the column.
+- **You add, change or remove a condition.** The migration drops the index and creates it
+  again.
+- **You rename a column a condition reads.** The migration drops the index, renames the column
+  and creates the index again. SQL Server rejects the rename while the index is there
+  (Msg 4922). The same happens when you change the type of such a column or whether it can be
+  null: SQL Server rejects every such change under a condition that reads the column.
+- **You rename or change any column of a table whose index has a condition written with
+  `Sql.Raw`.** The migration drops that index first and creates it again afterwards. SchemaKit
+  does not read your SQL, so it treats the index as if it read every column.
 - **You drop a column, or change its type or whether it can be null.** The migration drops the
   index first and creates it again afterwards. SQL Server rejects a dropped column, a column
   that becomes required and most changes of type under an index that reads the column
   (Msg 5074). It takes a column that becomes optional and a wider `nvarchar`, and the migration
   rebuilds the index for those too.
-- **You give a column a default.** The index stays as it is.
+- **You give a column a default.** The index stays as it is, also when its condition reads the
+  column.
 
 ## Good to know
 
@@ -127,9 +209,31 @@ compressed clustered index, under "Good to know":
   of its own `HasIndex` index a length; for an index you declare here it does not. Call
   `HasMaxLength(…)` on the property
   ([#405](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/405)).
-- **There is no `where:` yet.** A condition on a nonclustered index is the next step of this
-  preview
-  ([#379](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/379)).
+- **A unique index has no condition unless you write one.** SQL Server treats two nulls as the
+  same value. EF Core's own `HasIndex(…).IsUnique()` adds `IS NOT NULL` for a column that can be
+  null. Here you write it: `where: x => x.Reference != null`
+  (`A_unique_filtered_index_holds_among_the_rows_it_covers_and_no_others`).
+- **Carry the column of a test for null.** SQL Server uses an index whose condition is
+  `IS NULL` only when the index has that column, as a key or in `include:`. Without it SQL
+  Server reads the table instead
+  (`A_filter_that_tests_for_null_serves_a_query_only_when_the_index_carries_the_column`). A test
+  for `!= null` needs nothing.
+- **Write the value into the query.** SQL Server uses an index with a condition for a query
+  that has the value as a constant, as in `Where(x => x.Rank > 3)`. A value from a variable
+  reaches SQL Server as a parameter, and SQL Server does not use the index for that query
+  (`A_query_whose_value_is_a_parameter_is_not_served`).
+- **An index with a condition is created inside `EXEC`.** SQL Server looks up the columns of a
+  condition before it runs anything of a script's batch. A migration that renames such a column
+  and creates the index again would fail as a script (Msg 207). Inside `EXEC` it runs as a
+  script and through `Migrate()`
+  (`A_filter_on_a_column_the_same_migration_renames_applies_as_a_script`).
+- **Keep SQL in `Sql.Raw` on one line.** A condition with a line break cannot be written inside
+  `EXEC`, and `migrations add` fails for it
+  ([#156](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/156)).
+- **The analyzer does not know SQL Server's forms yet.** It reports what no provider can
+  translate (`SK2001` to `SK2011`). A key that is more than a property, or a condition SQL
+  Server rejects, still throws when your code runs
+  ([#409](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/409)).
 - **A project that comes from `EFCore.ComplexIndexes` 5.x stays on 5.x for now.** The package
   does not read 5.x's indexes on SQL Server yet
   ([#380](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/380)).
