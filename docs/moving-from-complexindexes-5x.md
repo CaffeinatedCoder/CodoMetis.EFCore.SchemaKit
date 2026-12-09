@@ -6,8 +6,9 @@ call that has to change, and this page says what each one becomes.
 
 **This covers `11.0.0-preview.3`.** That preview declares exclusion constraints and indexes on
 PostgreSQL. A project can move when its 5.x model declares those and no temporal constraints, and
-runs on PostgreSQL. A project with temporal constraints, or on SQL Server or SQLite, keeps 5.x for
-now: SchemaKit refuses its snapshot ([below](#what-cannot-move-yet)). From this preview the
+runs on PostgreSQL. From `11.0.0-preview.6` a project with indexes on SQL Server can move too
+([Indexes on SQL Server](#indexes-on-sql-server)). A project with temporal constraints, or on
+SQLite, keeps 5.x for now: SchemaKit rejects its model snapshot ([below](#what-cannot-move-yet)). From this preview the
 [migrations 5.x scaffolded](#migrations-5x-scaffolded) apply to a new database, and you can
 [check the database after the move](#check-the-database-after-the-move). Each later preview fills in
 the entries of what it adds ([#73](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/73)).
@@ -370,6 +371,136 @@ way is given, remove the index from the model and add a migration while the proj
 - **A snapshot from before 5.5.0 with an index on a TPC type that has derived types.** The index
   was in that type's table alone. Move to 5.6.0 first, as above.
 
+## Indexes on SQL Server
+
+A project on `EFCore.ComplexIndexes.SqlServer` moves to the SQL Server package. Swap the packages
+and the registration:
+
+| Remove | Add |
+|---|---|
+| `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.SqlServer` | `CodoMetis.EFCore.SchemaKit.SqlServer` `11.0.0-preview.6` |
+
+```csharp 5.x
+options.UseSqlServer(connectionString).UseSqlServerComplexIndexes();
+```
+
+```csharp
+options.UseSqlServer(connectionString, o => o.UseSchemaKit());
+```
+
+With a service provider of your own, add `AddEntityFrameworkSchemaKitSqlServer()` after
+`AddEntityFrameworkSqlServer()`, in place of `AddSqlServerComplexIndexes()`, and call
+`UseInternalServiceProvider` before `UseSqlServer`.
+
+### Each index, before and after
+
+The 5.x calls below come from the fixture's model,
+`test/Fixtures/ComplexIndexes5xSqlServer/Generator/Indexes.cs`, which holds 29 indexes. The
+published 5.6.0 scaffolded its model snapshot and its migration. A clustered index there,
+`cx_ledger`, becomes `ss.Clustered(…)` with the same options.
+
+```csharp 5.x
+account.ComplexProperty(x => x.Contact, contact =>
+{
+    contact.Property(x => x.City).HasComplexIndex();
+    contact.Property(x => x.Phone).HasComplexIndex(isUnique: true, filter: "{DeletedOn} IS NULL", indexName: "ux_account_phone");
+});
+
+account.HasComplexIndex(x => x.Email, isUnique: true, filter: "[DeletedOn] IS NULL", indexName: "ux_account_email_active");
+account.HasComplexCompositeIndex(x => new { x.Kind, Rank = DbOrder.Desc(x.Rank) });
+account.HasComplexIndex(x => x.Nick, isUnique: true, indexName: "ux_account_nick");
+account.HasComplexCompositeIndex(x => new { x.Kind, x.Nick, x.Score }, isUnique: true);
+account.HasComplexCompositeIndex(x => new { x.Title, x.Nick }, idx => idx
+    .IncludeProperties("Rank", "Contact.City")
+    .HasFillFactor(70)
+    .UseDataCompression(DataCompressionType.Page)
+    .IsCreatedOnline()
+    .SortInTempDb());
+```
+
+```csharp
+modelBuilder.Entity<Account>().DeclareSqlServer(ss =>
+[
+    ss.Nonclustered(x => x.Contact.City),
+    ss.Nonclustered(x => x.Contact.Phone, unique: true, where: x => Sql.Raw<bool>("{DeletedOn} IS NULL"), name: "ux_account_phone"),
+
+    ss.Nonclustered(x => x.Email, unique: true, where: x => Sql.Raw<bool>("[DeletedOn] IS NULL"), name: "ux_account_email_active"),
+    ss.Nonclustered([ss.Key(x => x.Kind), ss.Key(x => x.Rank).Desc()]),
+    ss.Nonclustered(x => x.Nick, unique: true, where: x => x.Nick != null, name: "ux_account_nick"),
+    ss.Nonclustered([ss.Key(x => x.Kind), ss.Key(x => x.Nick), ss.Key(x => x.Score)], unique: true, where: x => x.Nick != null && x.Score != null),
+    ss.Nonclustered(
+        [ss.Key(x => x.Title), ss.Key(x => x.Nick)],
+        include: [x => x.Rank, x => x.Contact.City],
+        fillFactor: 70,
+        compression: Compression.Page,
+        online: true,
+        sortInTempDb: true),
+]);
+```
+
+With the model declared this way, `migrations add` writes a migration with no operations, and the
+model snapshot changes to SchemaKit's format. `LegacyIndexHandoverTests` of the SQL Server package
+holds that for all 29 indexes of the fixture, in both directions. `LegacyIndexHandoverLiveTests`
+builds one database with the script 5.6.0 scaffolded and one with `EnsureCreated()` for the model
+above, on SQL Server 2022, and compares their indexes.
+
+### The condition 5.x added for you
+
+From 5.5.0 on, 5.x gave a unique, nonclustered index without a condition of its own one more
+condition: `IS NOT NULL` for each key whose column can be null. SQL Server then compares only the
+rows that have a value, as EF Core does for its own unique indexes. The SQL Server package adds
+no condition, so declare it:
+
+- **One key:** `where: x => x.Nick != null`.
+- **Several keys:** join them with `&&`, in the order of the keys: `where: x => x.Nick != null && x.Score != null`.
+- **No key that can be null, a condition of its own, or a clustered index:** no condition. 5.x
+  gave none either.
+
+Without the condition, the first migration after the move drops each such index and creates it
+again without the condition (`Without_the_filter_IS_NOT_NULL_the_indexes_5x_gave_it_are_rebuilt`),
+and then two rows with the same value in a nullable key collide. A model snapshot from before
+5.5.0 has indexes without the condition, and SchemaKit reads them that way.
+
+### Call by call, on SQL Server
+
+| 5.x | SchemaKit |
+|---|---|
+| `HasComplexIndex(…)`, `HasComplexCompositeIndex(…)` | `ss.Nonclustered(…)`, or `ss.Clustered(…)` with `IsClustered()` |
+| `isUnique: true`, `IsUnique()` | `unique: true` |
+| `DbOrder.Desc(x.A)` | `ss.Key(x => x.A).Desc()` |
+| `indexName:`, `HasName(…)` | `name:` |
+| `filter:` with SQL, `HasFilter(string)` | `where: x => Sql.Raw<bool>("…")` with the SQL as it was, or the condition as a lambda the package takes |
+| `IncludeProperties("Rank")` | `include: [x => x.Rank]`, on a nonclustered index |
+| `HasFillFactor(70)` | `fillFactor: 70` |
+| `UseDataCompression(DataCompressionType.Page)` | `compression: Compression.Page` |
+| `IsCreatedOnline()`, `SortInTempDb()` | `online: true`, `sortInTempDb: true` |
+| `AddComplexIndexFilter("{LeftOn} IS NULL", index => index.IsUnique)` | `Redeclare<SqlServerIndex>` with `AndWhere(SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{LeftOn} IS NULL")))`, as in [a condition a convention adds](#a-condition-a-convention-adds) |
+
+### Good to know on SQL Server
+
+- **The migrations 5.x scaffolded stay as they are.** 5.x wrote EF Core's own `CreateIndex` with
+  SQL Server's annotations, so EF Core's SQL generator applies them with SchemaKit too
+  (`The_migration_5x_scaffolded_applies_through_SchemaKit_as_5xs_script_does`).
+- **A default name stays the same.** 5.x named an index `IX_{table}_{columns}`, and so does the
+  SQL Server package. An index on a TPC type keeps its stated name in each table, as with 5.x.
+- **5.x's SQL stays SQL.** A filter of 5.x goes into `Sql.Raw<bool>` as it was. A lambda that
+  SQL Server writes the same way is the same index, since SQL Server keeps a filter in one form.
+
+`migrations add` fails and names the index when the model snapshot holds one of these. Remove the
+index from the model and add a migration while the project is still on 5.x, then declare its
+replacement here.
+
+- **An index on an expression.** SQL Server indexes no expression. Index a computed column that
+  is persisted instead.
+- **A null order** (`DbOrder.NullsFirst`, `DbOrder.NullsLast`). SQL Server has none.
+- **An option that is not SQL Server's,** or one of Npgsql's.
+- **A fill factor outside 1 to 100, or a compression other than none, row and page.**
+- **An included entry that is no property and no column.**
+- **A clustered index with included columns or a condition.**
+- **A property named twice:** as two keys, or as a key that is also included.
+- **A snapshot from before 5.5.0 with an index on a TPC type that has derived types.** 5.x had
+  the index in that type's table alone. Move to 5.6.0 first and apply the migration it writes.
+
 ## Conditions
 
 A condition is a lambda over the entity, translated where it is written: a lambda with no
@@ -629,7 +760,8 @@ preview that reads it:
 
 | The snapshot holds | Comes with |
 |---|---|
-| Indexes, on SQL Server or SQLite: `CustomIndex:CompositeIndexes`, or `CustomIndex:IsIndexed` on a property | [#29](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/29) |
+| Indexes, on SQLite: `CustomIndex:CompositeIndexes`, or `CustomIndex:IsIndexed` on a property | No SchemaKit package for SQLite yet |
+| Indexes on SQL Server, with a context wired without the SQL Server package | Wire it as [above](#indexes-on-sql-server) |
 | Temporal constraints and temporal foreign keys: `CustomTemporal:Constraints`, `CustomTemporal:ForeignKeys` | [#18](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/18) |
 | Exclusion constraints, with a context wired without the PostgreSQL package | Wire it as [above](#the-wiring) |
 
@@ -707,17 +839,15 @@ measured yet.
 
 ### `EFCore.ComplexIndexes.SqlServer`
 
-All of it comes with SQL Server support, [#29](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/29).
-
-| 5.x | Native |
+| 5.x | Goes to |
 |---|---|
-| `IsClustered()` | `IsClustered()` |
-| `IncludeProperties(…)` | `IncludeProperties(…)` |
-| `IsCreatedOnline()` | `IsCreatedOnline()` |
-| `HasFillFactor(int)` | `HasFillFactor(…)` |
-| `SortInTempDb()` | `SortInTempDb()` |
-| `UseDataCompression(…)` | `UseDataCompression(…)` |
-| `UseSqlServerComplexIndexes()`, `<TContext>`, `AddSqlServerComplexIndexes()` | None yet: SchemaKit has no SQL Server package |
+| `IsClustered()` | `ss.Clustered(…)`, [above](#call-by-call-on-sql-server) |
+| `IncludeProperties(…)` | `include:` |
+| `IsCreatedOnline()` | `online: true` |
+| `HasFillFactor(int)` | `fillFactor:` |
+| `SortInTempDb()` | `sortInTempDb: true` |
+| `UseDataCompression(…)` | `compression:` |
+| `UseSqlServerComplexIndexes()`, `<TContext>`, `AddSqlServerComplexIndexes()` | `UseSqlServer(…, o => o.UseSchemaKit())`, `AddEntityFrameworkSchemaKitSqlServer()`, [above](#indexes-on-sql-server) |
 | `SqlServerComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexDesignTimeServices` | Dropped |
 
 ## Known limits of this preview

@@ -234,9 +234,12 @@ compressed clustered index, under "Good to know":
   translate (`SK2001` to `SK2011`). A key that is more than a property, or a condition SQL
   Server rejects, still throws when your code runs
   ([#409](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/409)).
-- **A project that comes from `EFCore.ComplexIndexes` 5.x stays on 5.x for now.** The package
-  does not read 5.x's indexes on SQL Server yet
-  ([#380](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/380)).
+- **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
+  indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
+  where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no
+  operations. The
+  [guide](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/moving-from-complexindexes-5x.md#indexes-on-sql-server)
+  has each 5.x call and its new form.
 - **A name EF Core's own index has is taken.** An index you declare under the name of a
   `HasIndex` index or of the primary key on the same table is rejected when you run
   `migrations add` (`SK1001`). A name that differs from one of those only in its case is

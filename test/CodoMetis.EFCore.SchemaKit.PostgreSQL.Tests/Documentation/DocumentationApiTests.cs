@@ -38,7 +38,7 @@ public sealed partial class DocumentationApiTests
     {
         // EF Core
         "EnsureCreated", "Migrate", "GenerateCreateScript", "UseInternalServiceProvider", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
-        "HasFillFactor", "IncludeProperties", "HasIndex", "IsUnique",
+        "HasIndex", "IsUnique",
         "HasConversion", "IsRequired", "HasMaxLength",
         // Npgsql
         "UseNpgsql", "AddEntityFrameworkNpgsql", "HasPostgresExtension",
@@ -46,8 +46,8 @@ public sealed partial class DocumentationApiTests
         // CodoMetis.ValueRanges, in the pages' section on its ranges (#4)
         "UseValueRanges",
         // SQL Server
-        "IsClustered", "IsCreatedOnline", "UseDataCompression", "HasComputedColumnSql", "IsSparse",
-        "AddEntityFrameworkSqlServer",
+        "IsClustered", "HasComputedColumnSql", "IsSparse",
+        "UseSqlServer", "AddEntityFrameworkSqlServer",
         // The BCL
         "ToLower", "Trim",
     };
@@ -58,7 +58,7 @@ public sealed partial class DocumentationApiTests
     /// (<see cref="Mentions" />). Nothing here has 5.x's assemblies, so these names are held by
     /// review alone: add one only for a sentence about 5.x.
     /// </summary>
-    private static readonly HashSet<string> ComplexIndexes5x = new(StringComparer.Ordinal) { "AddNpgsqlComplexIndexes", "WithExpression", "HasExpressionIndex" };
+    private static readonly HashSet<string> ComplexIndexes5x = new(StringComparer.Ordinal) { "AddNpgsqlComplexIndexes", "AddSqlServerComplexIndexes", "WithExpression", "HasExpressionIndex" };
 
     /// <summary>A call as a sentence writes it: <c>UseSchemaKit()</c>, <c>GetDeclarations&lt;T&gt;()</c>.</summary>
     [GeneratedRegex(@"\b([A-Z][A-Za-z0-9]*)(?:<[^<>()]*>)?\(")]

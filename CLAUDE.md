@@ -20,10 +20,11 @@ as the statement 5.x wrote (#28, the PostgreSQL slice). The catalog verifier has
 three slices (#256, #259 and #268 of #30): `VerifySchemaKitAsync` reports each declared object from
 the catalog, an expression and a condition through a shadow the server writes, and the live
 tests and the consumer smoke test ask it of every database they leave. The SQL Server package
-has three of its five slices (#377, #378 and #379 of #29): the registration, SQL Server's
+has four of its five slices (#377, #378, #379 and #380 of #29): the registration, SQL Server's
 dialect, `SqlServerIndex`, clustered and nonclustered, which reaches the database through every
-path on SQL Server 2022, and a condition on a nonclustered index, spelled as the provider's
-queries spell it and held to the forms SQL Server takes in a filter. `preview.5` is published and
+path on SQL Server 2022, a condition on a nonclustered index, spelled as the provider's
+queries spell it and held to the forms SQL Server takes in a filter, and the readers for 5.x's
+indexes, whose snapshot moves to the same model declared here with no operations. `preview.5` is published and
 `preview.6` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -33,9 +34,10 @@ a factory for SP-GiST, the compile probes). The repository holds:
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
 | `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
-| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, three slices of five (#377, #378, #379): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes. Written against the kernel's public contract alone, as the PostgreSQL package is |
-| `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`) and the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) |
+| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`). Written against the kernel's public contract alone, as the PostgreSQL package is |
+| `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
+| `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
 | `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
@@ -1808,10 +1810,10 @@ fail instead: an unreachable server must not retire them while the build reports
 
 ## The SQL Server package
 
-`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices; #377, #378 and #379 are
-built). It has its registration, its dialect, its one object, `SqlServerIndex`, with a
-contributor and an impact table, and `where:` on a nonclustered index with the package's
-spelling: the readers for 5.x are #380, the smoke test, the release and the pages #381.
+`src/CodoMetis.EFCore.SchemaKit.SqlServer` (#29, in five slices; #377, #378, #379 and #380
+are built). It has its registration, its dialect, its one object, `SqlServerIndex`, with a
+contributor and an impact table, `where:` on a nonclustered index with the package's
+spelling, and the readers for 5.x's indexes: the smoke test, the release and the pages are #381.
 
 - **`o.UseSchemaKit()` inside `UseSqlServer` is the whole registration,** and
   `AddEntityFrameworkSchemaKitSqlServer()` the same for a caller-owned provider, each built as
@@ -2203,6 +2205,33 @@ spelling: the readers for 5.x are #380, the smoke test, the release and the page
   (`A_filter_that_tests_for_null_serves_a_query_only_when_the_index_carries_the_column`). And
   a query whose value is a parameter is not served
   (`A_query_whose_value_is_a_parameter_is_not_served`). The package's page says both.
+- **`Legacy/Internal/ComplexIndexes5xIndexReader` and `ComplexIndexes5xPropertyIndexReader` read
+  5.x's indexes on SQL Server into `SqlServerIndex`** (#380): `CustomIndex:CompositeIndexes` and
+  the marker `CustomIndex:IsIndexed`, with the six options of SQL Server's 5.x stored beside
+  them. `UseSchemaKit()` registers both. Their builder, `ComplexIndexes5xIndexes`, is the
+  PostgreSQL package's copied and not moved into the contract (decided with #380): the format
+  is finished, the PostgreSQL one is Npgsql's, and a member of the contract would be public
+  API frozen at `rc.1`.
+- **5.x had a differ and no generator on SQL Server,** so its migrations are EF Core's own
+  `CreateIndex` with `SqlServer:*` annotations and need no rewriter
+  (`The_migration_5x_scaffolded_carries_only_what_EF_Cores_generator_writes`). EF Core's
+  generator needs the migration's target model for them: without one it writes `IS NOT NULL`
+  for every key of a unique index, which the designer file's model prevents.
+- **The filter `IS NOT NULL` is read as 5.x gave it:** from the third rendering version
+  (5.5.0) on, for a unique, nonclustered index without a condition of its own, over each key
+  whose column can be null, in the keys' order, written as the translator writes the lambda
+  `x.A != null && x.B != null` (`A_unique_index_over_keys_that_can_be_null_has_the_filter_5x_gave_it`).
+  The package adds no condition to a declaration, so the model declares it; without it the
+  indexes are rebuilt (`Without_the_filter_IS_NOT_NULL_the_indexes_5x_gave_it_are_rebuilt`).
+- **The oracle is 5.x's own script:** `LegacyIndexHandoverLiveTests` builds a database with the
+  fixture's `Initial.sql` and one with `EnsureCreated()` for the model declared here, and
+  compares every index, its filter as the catalog writes it and the compressions. The server
+  keeps a filter in one form, so 5.x's text and the translator's parentheses are one there.
+- **What `SqlServerIndex` cannot say is refused by name, with the way off it**
+  (`ComplexIndexes5xIndexReaderTests`): an expression, an order of nulls, an option that is not
+  SQL Server's, a fill factor outside 1 to 100, a compression other than none, row and page, an
+  included entry that names nothing, a clustered index with included columns or a condition,
+  a property named twice, and before 5.5.0 an index on a TPC type with derived types.
 - **No `ICatalogProbe`:** the verifier is in `11.0.0` for the PostgreSQL kinds, and reports an
   index of SQL Server as `Unverifiable`, without a connection
   (`The_verifier_reports_an_index_as_unverifiable_and_opens_no_connection`).

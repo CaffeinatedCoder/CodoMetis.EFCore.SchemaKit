@@ -114,6 +114,29 @@ internal static class SqlServerStrings
         => $"The index '{index}' has a condition, so its statement is written inside EXEC, as one string constant, and this one cannot be: '{statement}'. " +
            "It has a line break, or is longer than 4000 characters, and SQL Server's EXEC takes a constant alone (Msg 102). Write SQL by hand on one line.";
 
+    // ── The indexes of EFCore.ComplexIndexes 5.x ──
+
+    public static string LegacyIndexUnreadable(string entity, string why)
+        => $"The model snapshot holds indexes of {entity} as EFCore.ComplexIndexes 5.x stored them ('CustomIndex:CompositeIndexes' " +
+           $"or 'CustomIndex:IsIndexed'), and what it holds is not what 5.x wrote: {why}. The indexes are in the database, so they " +
+           "are not passed over.";
+
+    public static string LegacyIndexCannotSay(string entity, string index, string what, string wayOff)
+        => $"The model snapshot holds the index '{index}' of {entity} as EFCore.ComplexIndexes 5.x stored it, and the index {what}. " +
+           "It is in the database, so it is not passed over: read as something else, the next migration would rebuild it, or " +
+           $"never would. {(wayOff.Length > 0 ? wayOff : RemoveOn5x)}";
+
+    public const string RemoveOn5x =
+        "Remove it from the model and add a migration while the project is on 5.x; declare what replaces it here afterwards.";
+
+    public const string MoveTo56First =
+        "Move the project to EFCore.ComplexIndexes 5.6.0 first and apply the migration it scaffolds, which brings the database " +
+        "to what a declaration here describes.";
+
+    public const string ComputedColumnInstead =
+        "SQL Server indexes no expression: remove the index from the model and add a migration while the project is on 5.x, " +
+        "then give the expression a computed column that is persisted, HasComputedColumnSql(…, stored: true), and declare an index on its property here.";
+
     public static string NotFinite(object value)
         => $"SQL Server has no number for {value}: its float is finite.";
 }

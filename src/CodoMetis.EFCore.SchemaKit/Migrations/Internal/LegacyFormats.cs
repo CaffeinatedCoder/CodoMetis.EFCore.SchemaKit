@@ -36,7 +36,8 @@ internal static class LegacyFormats
 
     private const string IndexAdvice =
         "CodoMetis.EFCore.SchemaKit.PostgreSQL reads them on PostgreSQL: call UseSchemaKit() on the options builder of UseNpgsql. " +
-        "On another provider, keep the project on EFCore.ComplexIndexes 5.x until a version of SchemaKit can take it over. " + TakeOver + "29";
+        "CodoMetis.EFCore.SchemaKit.SqlServer reads them on SQL Server: call UseSchemaKit() on the options builder of UseSqlServer. " +
+        "On another provider, keep the project on EFCore.ComplexIndexes 5.x until a version of SchemaKit can take it over.";
 
     /// <summary>An annotation of an entity type, what it holds, and what to do about it.</summary>
     private static readonly (string Annotation, string What, string Advice)[] OnEntityTypes =
