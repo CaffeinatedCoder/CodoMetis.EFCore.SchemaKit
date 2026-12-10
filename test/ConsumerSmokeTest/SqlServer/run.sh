@@ -21,6 +21,10 @@
 # same start, which must not. A generated script is applied to an empty database batch by batch, as
 # sqlcmd sends it, and the idempotent one twice.
 #
+# A project that comes from 5.x (#419) starts from the snapshot and the migration the published
+# EFCore.ComplexIndexes.SqlServer 5.6.0 scaffolded (test/Fixtures/ComplexIndexes5xSqlServer), with
+# the same indexes declared with SchemaKit: the packed package has to read 5.x's annotations.
+#
 # The verifier has no probe for SQL Server in 11.0.0: `App verify` has to report every declared
 # index as unverifiable, and open no connection for it.
 #
@@ -532,6 +536,97 @@ else
   fail "control: the consumer's own differ" "the check did not see the indexes missing"
 fi
 unset SMOKE_USER_DIFFER
+
+# ---- a project that comes from 5.x --------------------------------------------------------------------------------
+
+# The snapshot and the migration the published EFCore.ComplexIndexes.SqlServer 5.6.0 scaffolded for a
+# model with 29 indexes (test/Fixtures/ComplexIndexes5xSqlServer/ScaffoldedIndexes), copied as they
+# are, under the model declared here with SchemaKit (#419). The packed package has to read 5.x's
+# annotations out of the snapshot (#380): without its readers the first diff is refused. The
+# database 5.x's migration builds is held to the one 5.x's own script builds and to the one the
+# model declared here creates, index by index from sys.indexes. 5.x had no SQL generator on SQL
+# Server, so the migration is EF Core's own operations and needs no rewriter.
+echo "==> A project that comes from EFCore.ComplexIndexes.SqlServer 5.x"
+legacy=$work/LegacyIndexes
+legacy_fixture=$root/test/Fixtures/ComplexIndexes5xSqlServer/ScaffoldedIndexes
+legacy_snapshot=$legacy/Migrations/IndexesContextModelSnapshot.cs
+mkdir -p "$legacy/Migrations"
+cp "$legacy_fixture"/*.cs "$legacy/Migrations/"
+build "$legacy"
+use_db legacy
+
+ef "$legacy" migrations has-pending-model-changes
+if [[ $code == 0 ]] && has "$log" 'No changes have been made'; then
+  ok "5.x: has-pending-model-changes on 5.x's snapshot" "no changes: the declarations are the indexes 5.x created"
+else
+  fail "5.x: has-pending-model-changes on 5.x's snapshot" "exit $code"
+fi
+
+ef "$legacy" migrations add Moved
+if [[ $code == 0 ]] && empty "$(migration "$legacy/Migrations" Moved)" && has "$legacy_snapshot" 'CodoMetis:SqlServer.Index' \
+    && lacks "$legacy_snapshot" 'CustomIndex:'; then
+  ok "5.x: migrations add" "an empty migration; the snapshot now holds SchemaKit's declarations"
+else
+  fail "5.x: migrations add" "the first migration after the move is not empty"
+fi
+build "$legacy"
+ef "$legacy" migrations remove
+# EF Core writes the snapshot back from the target model of 5.x's migration: 5.x's annotations again.
+if [[ $code == 0 && -z $(migration "$legacy/Migrations" Moved) ]] && has "$legacy_snapshot" 'CustomIndex:CompositeIndexes' 'CustomIndex:IsIndexed' \
+    && lacks "$legacy_snapshot" 'CodoMetis:SqlServer.Index'; then
+  ok "5.x: migrations remove" "the migration is gone, the snapshot holds 5.x's annotations again"
+else
+  fail "5.x: migrations remove" "exit $code"
+fi
+build "$legacy"
+ef "$legacy" migrations add Moved
+if [[ $code == 0 ]] && empty "$(migration "$legacy/Migrations" Moved)"; then
+  ok "5.x: migrations add after the remove" "empty again: the snapshot the remove wrote back is read"
+else
+  fail "5.x: migrations add after the remove" "the migration is not empty"
+fi
+build "$legacy"
+
+# The three databases: 5.x's migration and the empty one after it, applied through the packed
+# package; 5.x's own script; and EnsureCreated() of the model declared here.
+legacy_indexes() { grep -E '^(INDEX|KEY) ' "$log" > "$work/$1.indexes"; }
+ef "$legacy" database update
+[[ $code == 0 ]] || fail "5.x: database update" "exit $code: 5.x's migration did not apply"
+judge check "$(db legacy)" legacy
+legacy_indexes legacy
+legacy_check=$log
+judge apply "$(db legacy_5x)" "$legacy_fixture/Initial.sql" 1
+[[ $code == 0 ]] || fail "5.x: the script 5.x's migration was written as" "the script does not run"
+judge check "$(db legacy_5x)" legacy
+legacy_indexes legacy_5x
+use_db legacy_created
+in_dir "$legacy" legacy-ensure-created dotnet bin/Debug/net11.0/LegacyIndexes.dll ensure-created
+[[ $code == 0 ]] || fail "5.x: EnsureCreated() of the model declared here" "exit $code"
+judge check "$(db legacy_created)" legacy
+legacy_indexes legacy_created
+log=$legacy_check
+if [[ $(grep -c '^INDEX ' "$work/legacy.indexes") == 29 ]] && cmp -s "$work/legacy.indexes" "$work/legacy_5x.indexes" \
+    && cmp -s "$work/legacy.indexes" "$work/legacy_created.indexes" \
+    && has "$log" 'INDEX dbo.accounts ux_account_nick: NONCLUSTERED UNIQUE (Nick) WHERE ([Nick] IS NOT NULL)' \
+      'INDEX fin.ledgers cx_ledger: CLUSTERED UNIQUE (BookedAt, Number DESC) FILLFACTOR 90 COMPRESSION PAGE' \
+      'INDEX dbo.members IX_members_Handle: NONCLUSTERED UNIQUE (Handle) WHERE ([LeftOn] IS NULL)' \
+      'MEMBER: accepted' 'MEMBER-AGAIN: Msg 2601 IX_members_Handle' 'MEMBER-LEFT-AGAIN: accepted' \
+      'NO-NICK: accepted' 'NO-NICK-AGAIN: accepted' 'NICK: accepted' 'NICK-AGAIN: Msg 2601 ux_account_nick'; then
+  ok "5.x: database update, 5.x's migration as scaffolded" "the 29 indexes in sys.indexes, as 5.x's script and EnsureCreated() build them; a second handle and nick are refused (Msg 2601), a handle of a member who left and two accounts without a nick are not"
+else
+  diff "$work/legacy.indexes" "$work/legacy_5x.indexes" >> "$log"
+  diff "$work/legacy.indexes" "$work/legacy_created.indexes" >> "$log"
+  fail "5.x: database update, 5.x's migration as scaffolded" "the database does not hold the 29 indexes 5.x's script and the model build, or does not enforce them"
+fi
+
+use_db legacy
+ef "$legacy" database update 0
+judge check "$(db legacy)" legacy
+if [[ $code == 0 ]] && has "$log" 'INDEXES: none' 'TABLE: members missing'; then
+  ok "5.x: database update 0" "the way back: the tables are gone"
+else
+  fail "5.x: database update 0" "the Down of 5.x's migration did not apply"
+fi
 
 # ---- the outcome ------------------------------------------------------------------------------------------------
 
