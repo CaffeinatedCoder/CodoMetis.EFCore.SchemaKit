@@ -28,6 +28,16 @@ public sealed class CiInputConventionTests
 
     private const string NewestEfStep = "Newest EF Core the packages take";
 
+    /// <summary>
+    /// The lane's smoke tests, each step with the script it runs (#418): the PostgreSQL package's
+    /// and the SQL Server package's, each on the version the step before them found.
+    /// </summary>
+    private static readonly (string Step, string Script)[] NewestEfSmokeTests =
+    [
+        ("Smoke test (PostgreSQL)", "test/ConsumerSmokeTest/run.sh"),
+        ("Smoke test (SQL Server)", "test/ConsumerSmokeTest/SqlServer/run.sh"),
+    ];
+
     /// <summary>The package the kernel references EF Core by.</summary>
     private const string EfPackage = "Microsoft.EntityFrameworkCore.Relational";
 
@@ -231,8 +241,9 @@ public sealed class CiInputConventionTests
     /// Both steps are run. The first with the kernel's own project, and a list of the test's in
     /// nuget.org's place that is made from the range the project states, so that a floor that
     /// moves moves the rows with it. The second with what the first put into the job's
-    /// environment, as a runner hands it on, and a script in <c>run.sh</c>'s place that says
-    /// which version it was given.
+    /// environment, as a runner hands it on, for each smoke test of the lane, PostgreSQL's and SQL
+    /// Server's (#418), with a script in its <c>run.sh</c>'s place that says which version it was
+    /// given.
     /// </para>
     /// <para>
     /// The rows are what a reading of the list gets wrong without a sign: the tenth patch after
@@ -278,12 +289,15 @@ public sealed class CiInputConventionTests
             newest.ToString(), environment.GetValueOrDefault("SMOKE_EF_VERSION"),
             $"Of {string.Join(", ", listed)}, the newest release in [{floor}, {ceiling}) is {newest}.\n{resolved}");
 
-        var (smoke, given) = Smoke(environment, "exit 0");
+        foreach (var (step, script) in NewestEfSmokeTests)
+        {
+            var (smoke, given) = Smoke(step, script, environment, "exit 0");
 
-        Assert.AreEqual(0, smoke.ExitCode, smoke.ToString());
-        CollectionAssert.AreEqual(
-            new[] { newest.ToString() }, given,
-            $"The smoke test of `{NewestEfJob}` was not run once with SMOKE_EF_VERSION={newest}, the version the step before it found:\n{smoke}");
+            Assert.AreEqual(0, smoke.ExitCode, smoke.ToString());
+            CollectionAssert.AreEqual(
+                new[] { newest.ToString() }, given,
+                $"The step '{step}' of `{NewestEfJob}` did not run {script} once with SMOKE_EF_VERSION={newest}, the version the step before it found:\n{smoke}");
+        }
     }
 
     /// <summary>
@@ -301,15 +315,18 @@ public sealed class CiInputConventionTests
         Assert.AreEqual(1, none.ExitCode, $"nuget.org listed no release in [{floor}, {ceiling}), and the step '{NewestEfStep}' went on:\n{none}");
         Assert.IsFalse(environment.ContainsKey("SMOKE_EF_VERSION"), $"A version was handed on with no release in the range:\n{none}");
 
-        var (without, given) = Smoke(new Dictionary<string, string>(), "exit 0");
+        foreach (var (step, script) in NewestEfSmokeTests)
+        {
+            var (without, given) = Smoke(step, script, new Dictionary<string, string>(), "exit 0");
 
-        Assert.AreEqual(1, without.ExitCode, $"The smoke test of `{NewestEfJob}` ran without a version:\n{without}");
-        Assert.AreEqual(0, given.Count, $"The script was run although no version was handed to it:\n{without}");
+            Assert.AreEqual(1, without.ExitCode, $"The step '{step}' of `{NewestEfJob}` ran without a version:\n{without}");
+            Assert.AreEqual(0, given.Count, $"{script} was run although no version was handed to it:\n{without}");
 
-        var (failing, ran) = Smoke(new Dictionary<string, string> { ["SMOKE_EF_VERSION"] = floor.ToString() }, "exit 1");
+            var (failing, ran) = Smoke(step, script, new Dictionary<string, string> { ["SMOKE_EF_VERSION"] = floor.ToString() }, "exit 1");
 
-        Assert.AreEqual(1, ran.Count, $"The smoke test was not run once:\n{failing}");
-        Assert.AreNotEqual(0, failing.ExitCode, $"The smoke test failed, and the lane went on:\n{failing}");
+            Assert.AreEqual(1, ran.Count, $"The step '{step}' did not run {script} once:\n{failing}");
+            Assert.AreNotEqual(0, failing.ExitCode, $"{script} failed, and the step '{step}' went on:\n{failing}");
+        }
     }
 
     /// <summary>The build workflow, once it is known to have the lane: without it there is no step to run.</summary>
@@ -404,23 +421,26 @@ public sealed class CiInputConventionTests
     }
 
     /// <summary>
-    /// Runs the lane's smoke test in a folder with a script of the test's in <c>run.sh</c>'s place,
-    /// which writes down the EF Core version it was given and then does what the test says.
+    /// Runs one of the lane's smoke tests in a folder with a script of the test's in the place of
+    /// the one the step is to run, which writes down the EF Core version it was given and then
+    /// does what the test says. A step that runs another script finds none there and fails.
     /// </summary>
-    private static (Bash.Result Result, List<string> Given) Smoke(IReadOnlyDictionary<string, string> environment, string then)
+    private static (Bash.Result Result, List<string> Given) Smoke(
+        string step, string scriptPath, IReadOnlyDictionary<string, string> environment, string then)
     {
         var folder = Directory.CreateTempSubdirectory("schemakit-newest-ef-").FullName;
 
         try
         {
-            var script = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "test", "ConsumerSmokeTest")).FullName, "run.sh");
+            var script = Path.Combine(folder, scriptPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(script)!);
             var given = Path.Combine(folder, "given.txt");
 
             File.WriteAllText(script, string.Join("\n", "#!/usr/bin/env bash", "echo \"${SMOKE_EF_VERSION:-}\" >> \"$GIVEN\"", then, ""));
             Assert.AreEqual(0, Bash.Run("chmod +x \"$SCRIPT\"", folder, new Dictionary<string, string> { ["SCRIPT"] = script }, pipefail: true).ExitCode);
 
             var result = WithTheNewestEfLane().RunStep(
-                NewestEfJob, "Smoke test", folder,
+                NewestEfJob, step, folder,
                 new Dictionary<string, string>(environment)
                 {
                     ["GIVEN"] = given,
