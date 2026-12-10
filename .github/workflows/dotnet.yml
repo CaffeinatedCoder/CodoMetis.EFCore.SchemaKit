@@ -401,10 +401,12 @@ jobs:
           path: ${{ runner.temp }}/schemakit-smoke-sqlserver.*/logs
           if-no-files-found: ignore
 
-  # The consumer smoke test with the consumer on the newest EF Core the packages say they take
-  # (#230): a consumer that references EF Core itself, at the newest release within the range the
-  # kernel states, over the floor the packages are built and tested on. SMOKE_EF_VERSION is the
-  # script's switch for it; the script packs from this checkout.
+  # The consumer smoke tests with the consumer on the newest EF Core the packages say they take
+  # (#230, #418): a consumer that references EF Core itself, at the newest release within the
+  # range the kernel states, over the floor the packages are built and tested on, on PostgreSQL
+  # and on SQL Server. SMOKE_EF_VERSION is each script's switch for it; each packs from this
+  # checkout. The SQL Server script references the SQL Server provider at the same version, which
+  # ships with EF Core.
   #
   # The version is nuget.org's answer on the day and stands in no file, where nothing would raise
   # it: Dependabot reads no value of a workflow. The range is read from the kernel's project, so
@@ -419,7 +421,7 @@ jobs:
   # until the packages work on it or their range leaves it out, and nightly.yml reports it the
   # night it appears, not in the middle of an unrelated fix.
   smoke-newest-ef:
-    name: Consumer smoke test (newest EF Core)
+    name: Consumer smoke tests (newest EF Core, PostgreSQL and SQL Server)
     runs-on: ubuntu-latest
 
     services:
@@ -437,6 +439,9 @@ jobs:
 
     env:
       SCHEMAKIT_TEST_PG: Host=localhost;Port=5432;Username=postgres;Password=schemakit;Database=postgres
+      IMAGE: mcr.microsoft.com/mssql/server:2022-latest
+      # SERVERPROPERTY('ProductMajorVersion') of SQL Server 2022.
+      MAJOR: 16
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -445,6 +450,39 @@ jobs:
         uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           global-json-file: global.json
+
+      # As smoke-sqlserver starts it: the password is made here and is in no file.
+      - name: Start SQL Server
+        run: |
+          password="Sk$(openssl rand -hex 16)x9"
+          echo "::add-mask::$password"
+          docker run -d --name sqlserver -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" -p 1433:1433 "$IMAGE"
+          echo "MSSQL_SA_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "SCHEMAKIT_TEST_MSSQL=Server=localhost,1433;User Id=sa;Password=$password;TrustServerCertificate=True" >> "$GITHUB_ENV"
+
+          for attempt in $(seq 1 60); do
+            if docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -b -Q 'SELECT 1' > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::SQL Server did not accept a connection within two minutes."
+          docker logs sqlserver | tail -n 50
+          exit 1
+
+      - name: Image digest
+        run: |
+          version="$(docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -h -1 -W \
+            -Q "SET NOCOUNT ON; SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(32))" | tr -d '[:space:]')"
+          {
+            echo "| Image | Digest | ProductVersion |"
+            echo "|---|---|---|"
+            echo "| \`$IMAGE\` | \`$(docker image inspect "$IMAGE" --format '{{index .RepoDigests 0}}')\` | $version |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${version%%.*}" != "$MAJOR" ]]; then
+            echo "::error::The server answers as version $version, and this lane is for SQL Server 2022 ($MAJOR.x)."
+            exit 1
+          fi
 
       # The newest release nuget.org lists within the range, compared number by number: 11.0.10 is
       # above 11.0.9. A version with a suffix is a prerelease and is not taken, and neither is the
@@ -490,7 +528,8 @@ jobs:
 
       # Without a version this would be the smoke test on the floor under this lane's name. The
       # work folder is under RUNNER_TEMP, and kept when a path fails, for the upload below.
-      - name: Smoke test
+      - name: Smoke test (PostgreSQL)
+        id: postgres
         run: |
           if [[ -z "${SMOKE_EF_VERSION:-}" ]]; then
             echo "::error::No EF Core version reached this step: the step before it did not put SMOKE_EF_VERSION into the job's environment."
@@ -499,12 +538,27 @@ jobs:
           export TMPDIR="$RUNNER_TEMP"
           test/ConsumerSmokeTest/run.sh
 
+      # Run also when the PostgreSQL one failed, so that one red run says for both providers
+      # whether a path breaks on this EF Core. Not when an earlier step failed: then there is no
+      # version or no server, and the run would say nothing.
+      - name: Smoke test (SQL Server)
+        if: ${{ !cancelled() && (steps.postgres.outcome == 'success' || steps.postgres.outcome == 'failure') }}
+        run: |
+          if [[ -z "${SMOKE_EF_VERSION:-}" ]]; then
+            echo "::error::No EF Core version reached this step: the step before it did not put SMOKE_EF_VERSION into the job's environment."
+            exit 1
+          fi
+          export TMPDIR="$RUNNER_TEMP"
+          test/ConsumerSmokeTest/SqlServer/run.sh
+
       - name: Logs of the failed run
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: smoke-logs-newest-ef
-          path: ${{ runner.temp }}/schemakit-smoke.*/logs
+          path: |
+            ${{ runner.temp }}/schemakit-smoke.*/logs
+            ${{ runner.temp }}/schemakit-smoke-sqlserver.*/logs
           if-no-files-found: ignore
 
   # Compile probes for design/schemakit-api.md: each "does not compile" claim of the design,

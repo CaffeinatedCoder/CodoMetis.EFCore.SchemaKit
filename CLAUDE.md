@@ -2506,11 +2506,14 @@ here yet are listed in #152, each with what has to exist first.
   behave. It is in the gate (decided 2026-11-29 with #230): such a release stops every pull
   request and a tag until the packages work on it or their range leaves it out, and the
   nightly run reports it the night it appears. While no release is newer than the floor the
-  lane runs on the floor and says so. `CiInputConventionTests` runs both steps, the first with
-  a list of its own in nuget.org's place: the tenth patch is above the ninth, a prerelease
-  and the range's upper end are not taken, and without a version the smoke test does not run.
-  Npgsql EF stays at the version the PostgreSQL package references: the script has no switch
-  for it.
+  lane runs on the floor and says so. The lane runs both consumer smoke tests on that version
+  (#418): PostgreSQL's on a service, then SQL Server's on a SQL Server 2022 started as
+  `smoke-sqlserver` starts one, also when the first failed. `CiInputConventionTests` runs the
+  steps, the first with a list of its own in nuget.org's place: the tenth patch is above the
+  ninth, a prerelease and the range's upper end are not taken, and each smoke test step runs
+  its own script once with the version and does not run without one. Npgsql EF stays at the
+  version the PostgreSQL package references: the script has no switch for it. The SQL Server
+  script takes the SQL Server provider at the version it takes EF Core at.
 - **A rule about what a step does is held by running the step.** `WorkflowFile.RunStep` takes a
   step's `run:` block, or the command on the line of its `run:`, out of the workflow and
   `Harness/Bash.cs` runs it as a runner does, in a folder of the test's and with what the
