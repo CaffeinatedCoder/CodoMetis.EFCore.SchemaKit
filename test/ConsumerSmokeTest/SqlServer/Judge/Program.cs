@@ -12,7 +12,9 @@ using Microsoft.Data.SqlClient;
 //   apply <db> <file> <times> [off]         a generated script, run as sqlcmd runs it, batch by batch
 //                                           at each line `GO`, into a new database; `off` runs it with
 //                                           QUOTED_IDENTIFIER off, as sqlcmd does without -I
-//   check <db>                              what the database holds, and what it refuses
+//   check <db>                              what the shop's database holds, and what it refuses
+//   check <db> legacy                       the same of the project that comes from 5.x (#419):
+//                                           every table's indexes, and what they refuse
 var server = Environment.GetEnvironmentVariable("SCHEMAKIT_TEST_MSSQL")
     ?? throw new InvalidOperationException("SCHEMAKIT_TEST_MSSQL is not set.");
 
@@ -122,10 +124,11 @@ switch (args[0])
 
     case "check":
     {
+        var legacy = args.Length > 2 && args[2] == "legacy";
         using var connection = new SqlConnection(Of(args[1]));
         connection.Open();
-        Indexes(connection);
-        return Behaviour(connection);
+        Indexes(connection, legacy);
+        return legacy ? LegacyBehaviour(connection) : Behaviour(connection);
     }
 
     default:
@@ -135,8 +138,9 @@ switch (args[0])
 
 // Every index of the shop's two tables as the catalog states it: which of the two it is, whether it
 // is unique, its keys with their order, the columns it carries, its fill factor, its compression
-// and its filter as the server writes it. A key's index is a line of its own, by kind alone.
-static void Indexes(SqlConnection connection)
+// and its filter as the server writes it. A key's index is a line of its own, by kind alone. For
+// the project that comes from 5.x, every table's but the migrations history's.
+static void Indexes(SqlConnection connection, bool legacy)
 {
     Dictionary<(int Object, int Index), (List<string> Keys, List<string> Included)> columns = [];
     using (var command = new SqlCommand(
@@ -165,8 +169,8 @@ static void Indexes(SqlConnection connection)
                JOIN sys.tables t ON t.object_id = i.object_id
                JOIN sys.schemas s ON s.schema_id = t.schema_id
                JOIN sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id AND p.partition_number = 1
-               WHERE i.type > 0 AND t.name IN (N'bookings', N'rooms')
-               """, connection))
+               WHERE i.type > 0 AND (@legacy = 1 AND t.name <> N'__EFMigrationsHistory' OR t.name IN (N'bookings', N'rooms'))
+               """, connection) { Parameters = { new SqlParameter("@legacy", legacy) } })
     using (var reader = command.ExecuteReader())
     {
         while (reader.Read())
@@ -231,6 +235,54 @@ static int Behaviour(SqlConnection connection)
     Console.WriteLine($"FIRST: {Try(string.Format(booking, "NULL"))}");
     Console.WriteLine($"DOUBLE: {Try(string.Format(booking, "NULL"))}");
     Console.WriteLine($"CANCELLED-DOUBLE: {Try(string.Format(booking, "'2025-12-20T00:00:00'"))}");
+    transaction.Rollback();
+    return 0;
+}
+
+// What the indexes of the project that comes from 5.x are for, a row each for three of them: a
+// member's handle is taken once among the members who stayed, which is the convention's condition
+// 5.x added; and a nick is taken once, while two accounts without one are not refused, which is
+// the filter IS NOT NULL 5.x gave a unique index over a column that can be null. Rolled back.
+static int LegacyBehaviour(SqlConnection connection)
+{
+    using (var exists = new SqlCommand("SELECT OBJECT_ID(N'dbo.members')", connection))
+        if (exists.ExecuteScalar() is DBNull)
+        {
+            Console.WriteLine("TABLE: members missing");
+            return 0;
+        }
+
+    using var transaction = connection.BeginTransaction();
+
+    string Try(string sql)
+    {
+        transaction.Save("probe");
+        try
+        {
+            using var insert = new SqlCommand(sql, connection, transaction);
+            insert.ExecuteNonQuery();
+            return "accepted";
+        }
+        catch (SqlException e)
+        {
+            transaction.Rollback("probe");
+            var index = Regex.Match(e.Message, @"unique index '([^']+)'");
+            return $"Msg {e.Number}" + (index.Success ? " " + index.Groups[1].Value : "");
+        }
+    }
+
+    const string member = "INSERT INTO dbo.members (Handle, TeamId, LeftOn) VALUES (N'h', 0, {0})";
+    const string account =
+        "INSERT INTO dbo.accounts (Email, Nick, Kind, Title, GranteeId, Rank, CreatedAt, Contact_City, Contact_Phone) "
+        + "VALUES (N'a{0}', {1}, N'k', N't', {0}, 0, '2026-01-01T00:00:00', N'c', N'p{0}')";
+
+    Console.WriteLine($"MEMBER: {Try(string.Format(member, "NULL"))}");
+    Console.WriteLine($"MEMBER-AGAIN: {Try(string.Format(member, "NULL"))}");
+    Console.WriteLine($"MEMBER-LEFT-AGAIN: {Try(string.Format(member, "'2026-01-01'"))}");
+    Console.WriteLine($"NO-NICK: {Try(string.Format(account, 1, "NULL"))}");
+    Console.WriteLine($"NO-NICK-AGAIN: {Try(string.Format(account, 2, "NULL"))}");
+    Console.WriteLine($"NICK: {Try(string.Format(account, 3, "N'n'"))}");
+    Console.WriteLine($"NICK-AGAIN: {Try(string.Format(account, 4, "N'n'"))}");
     transaction.Rollback();
     return 0;
 }
