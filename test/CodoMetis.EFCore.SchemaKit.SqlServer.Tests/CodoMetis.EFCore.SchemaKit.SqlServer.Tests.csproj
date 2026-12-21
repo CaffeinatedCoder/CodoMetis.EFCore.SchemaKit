@@ -13,6 +13,10 @@
 
     <ItemGroup>
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
+        <!-- The analyzer, run here as a library over a consumer of the package (SqlServerAnalyzerTests):
+             what the factory refuses at the call for a parameter's role is reported where it is
+             compiled (#409). A consumer gets it from the kernel's package. -->
+        <ProjectReference Include="../../analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/CodoMetis.EFCore.SchemaKit.Analyzers.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -44,7 +44,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.BTree> BTree<TValue>(
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool? deduplicateItems = null,
         bool concurrently = false,
@@ -65,7 +65,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.BTree> BTree(
         ValueList<IBTreeKey<TEntity>> keys,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool? deduplicateItems = null,
         bool concurrently = false,
@@ -101,7 +101,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.BTree> Unique<TValue>(
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         bool nullsDistinct = true,
         int? fillFactor = null,
         bool concurrently = false,
@@ -125,7 +125,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.BTree> Unique(
         ValueList<IBTreeKey<TEntity>> keys,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         bool nullsDistinct = true,
         int? fillFactor = null,
         bool concurrently = false,
@@ -182,7 +182,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.Gist> Gist<TValue>(
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         GistBuffering? buffering = null,
         bool concurrently = false,
@@ -209,7 +209,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.Gist> Gist(
         ValueList<IGistKey<TEntity>> keys,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         GistBuffering? buffering = null,
         bool concurrently = false,
@@ -238,7 +238,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.SpGist> SpGist<TValue>(
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
@@ -257,7 +257,7 @@ public readonly struct PgSchema<TEntity>
     public PgDeclaration<TEntity, PgIndex.SpGist> SpGist(
         ISpGistKey<TEntity> key,
         [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(NpgsqlSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool concurrently = false,
         string? name = null)
@@ -503,7 +503,10 @@ public static class PgSchema
     /// own named <c>DeclarationLambdaAttribute</c>, in any namespace, with this spelling's
     /// provider as its one argument, <c>[DeclarationLambda("PostgreSQL")]</c>: the kernel's
     /// analyzer then reports what the translator refuses there where it is compiled, as on this
-    /// package's factory. <see cref="SqlSpelling" /> says what the marker is.
+    /// package's factory. A parameter that takes one property and nothing else states it,
+    /// <c>[DeclarationLambda("PostgreSQL", Role = "Path")]</c>, as this package's <c>include:</c>
+    /// does, and a lambda that is more is reported there too. <see cref="SqlSpelling" /> says what
+    /// the marker is and which roles there are.
     /// </remarks>
     [Experimental("SK9001")]
     public static SqlSpelling Spelling => NpgsqlSpelling.Instance;

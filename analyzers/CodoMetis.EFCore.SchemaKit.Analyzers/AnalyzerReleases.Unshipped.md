@@ -16,3 +16,8 @@ SK2008 | SchemaKit.Declaration | Error | SQL written by hand that the template s
 SK2009 | SchemaKit.Declaration | Error | A char compared with a number no char has
 SK2010 | SchemaKit.Declaration | Error | A value of a type the spelling writes no literal of, outside a comparison with a property
 SK2011 | SchemaKit.Declaration | Error | A ?? that stands where a condition does
+SK2012 | SchemaKit.Declaration | Error | A lambda under the role Path that is more than one property
+SK2013 | SchemaKit.Declaration | Error | An OR in a condition under the role SqlServerFilter
+SK2014 | SchemaKit.Declaration | Error | Something computed from a property, compared in a condition under the role SqlServerFilter
+SK2015 | SchemaKit.Declaration | Error | Two properties compared in a condition under the role SqlServerFilter
+SK2016 | SchemaKit.Declaration | Error | A value before the property in a condition under the role SqlServerFilter

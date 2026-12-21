@@ -14,7 +14,9 @@ namespace CodoMetis.EFCore.SchemaKit.Pgvector.Tests;
 /// key and its condition with an attribute of its own, in a namespace that is not SchemaKit's,
 /// and what the translator refuses there is reported where it is compiled, exactly when the
 /// factory method refuses it. Until #426 nothing was reported, and a refused condition threw in
-/// <c>OnModelCreating</c>.
+/// <c>OnModelCreating</c>. The key's marker states the role <c>Path</c> (#409), so a key the
+/// translator takes and that is more than one property, which the factory method refuses, is
+/// reported too: a package outside this repository gets the rule by stating the role.
 /// </summary>
 [TestClass]
 public sealed class HnswAnalyzerTests
@@ -40,6 +42,13 @@ public sealed class HnswAnalyzerTests
             .Select(p => $"{p.Method.Name}({p.Parameter.Name})")
             .ToList();
         Assert.IsEmpty(unmarked, $"Not marked with [{MarkerName}(\"{PgSchema.Spelling.Provider}\")]: " + string.Join(", ", unmarked));
+
+        // The role: the key is one property, which Hnsw refuses more than at the call; the
+        // condition takes every lambda the translator takes.
+        string? Role(ParameterInfo parameter)
+            => parameter.CustomAttributes.Single(a => a.AttributeType.Name == MarkerName).NamedArguments.SingleOrDefault(a => a.MemberName == "Role").TypedValue.Value as string;
+        var roles = parameters.Select(p => $"{p.Parameter.Name}: {Role(p.Parameter) ?? "none"}").Distinct().Order(StringComparer.Ordinal).ToList();
+        CollectionAssert.AreEqual(new[] { "key: Path", "where: none" }, roles);
 
         // What the test is about: a marker of the satellite's own, outside SchemaKit's namespaces.
         var attribute = parameters[0].Parameter.CustomAttributes.Single(a => a.AttributeType.Name == MarkerName).AttributeType;
@@ -72,6 +81,11 @@ public sealed class HnswAnalyzerTests
         new("x => x.Embedding", IsKey: true),
         new("x => (int)x.Amount", IsKey: true),
         new("x => x.Count", IsKey: true),
+        new("x => CodoMetis.EFCore.SchemaKit.Sql.Raw<Pgvector.Vector>(\"{Embedding}\")", IsKey: true),
+        new("x => x.Title.ToLower()", IsKey: true),
+        new("x => x.Title + \"-\"", IsKey: true),
+        new("x => x.Count > 2", IsKey: true),
+        new("x => CodoMetis.EFCore.SchemaKit.Sql.Raw<Pgvector.Vector>(\"({Embedding})\")", IsKey: true),
     ];
 
     [TestMethod]
@@ -129,8 +143,8 @@ public sealed class HnswAnalyzerTests
         Assert.IsEmpty(disagreements, string.Join("\n", disagreements));
     }
 
-    // What the translator refuses where the lambda is written; the satellite's own refusal of a
-    // key that is more than a property is no translator's and is not looked for.
+    // What the factory method refuses where the lambda is written: the translator's refusal, and
+    // the satellite's own of a key that is more than a property, which the role reports (#409).
     private static string? Refusal(MethodInfo row)
     {
         try
@@ -138,9 +152,9 @@ public sealed class HnswAnalyzerTests
             row.Invoke(null, null);
             return null;
         }
-        catch (TargetInvocationException e) when (e.InnerException is NotSupportedException refused)
+        catch (TargetInvocationException e) when (e.InnerException is NotSupportedException or ArgumentException)
         {
-            return refused.Message;
+            return e.InnerException.Message;
         }
     }
 

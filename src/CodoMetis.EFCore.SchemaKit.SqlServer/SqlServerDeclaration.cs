@@ -116,7 +116,7 @@ public static class SqlServerIndexDeclarationExtensions
     /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for, or a form SQL Server takes in no filter.</exception>
     public static SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> AndWhere<TEntity>(
         this SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> declaration,
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>> where)
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.SqlServerFilter)] Expression<Func<TEntity, bool>> where)
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(where);

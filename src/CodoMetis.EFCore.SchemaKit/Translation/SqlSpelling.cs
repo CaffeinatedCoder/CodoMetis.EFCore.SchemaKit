@@ -47,6 +47,19 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// the PostgreSQL and the SQL Server packages'; a lambda of another provider is held to the rest.
 /// </para>
 /// <para>
+/// Where the parameter takes fewer lambdas than the translator takes, and the package refuses the
+/// others where the lambda is written, the marker states the role of the parameter in a named
+/// argument <c>Role</c>, a string, which its attribute has as a property:
+/// <c>[DeclarationLambda("PostgreSQL", Role = "Path")]</c>. The analyzer knows two roles and
+/// reports what each refuses where the lambda is compiled. <c>"Path"</c> is a parameter that
+/// takes one property and nothing else, as <see cref="KeyTarget.Of" /> makes a
+/// <see cref="KeyTarget.Column" /> of it (<c>SK2012</c>). <c>"SqlServerFilter"</c> is the
+/// condition of a filtered index of SQL Server, in the forms SQL Server takes there: a property
+/// compared with a value, the property first, a test for null, and those joined by <c>&amp;&amp;</c>
+/// (<c>SK2013</c> to <c>SK2016</c>). A marker without a role holds a lambda to what the translator
+/// takes, as before, and a role the analyzer does not know has no rule.
+/// </para>
+/// <para>
 /// The kernel walks the lambda and keeps what is C#'s: which conversions keep a value, where a
 /// comparison can be null and how that is compensated, the comparison and boolean operators,
 /// which are the same on every database. Everything it writes besides those it asks of the
