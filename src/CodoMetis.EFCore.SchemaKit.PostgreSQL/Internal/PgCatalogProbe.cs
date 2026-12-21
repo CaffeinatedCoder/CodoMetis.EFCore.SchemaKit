@@ -94,7 +94,7 @@ internal static class PgCatalogProbe
         for (var index = 0; index < open.Count; index++)
         {
             var (at, shadow) = (open[index], shadows[index]);
-            findings[at] = shadow.Index is { } written
+            findings[at] = shadow.Written is { } written
                 ? Text(written, compared[at].Found!)
                 : new CatalogFinding.Unverifiable(PgStrings.ShadowRefused(Parts(compared[at].Text), shadow.Step, shadow.SqlState ?? "", shadow.Refusal ?? ""));
         }

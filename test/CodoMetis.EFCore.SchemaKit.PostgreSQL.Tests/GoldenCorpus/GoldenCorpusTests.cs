@@ -36,7 +36,7 @@ public sealed class GoldenCorpusTests
 
     private static string FileOf(int epoch) => Path.Combine(Folder, $"epoch-{epoch}.txt");
 
-    /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, and an exclusion constraint.</summary>
+    /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, exclusion constraints, the row guard's function and delete guards.</summary>
     private static IEnumerable<(string Name, DbContext Context)> Models()
     {
         yield return (nameof(JsonModels.EveryMember), Contexts.Of<JsonModels.EveryMember>());
@@ -45,6 +45,13 @@ public sealed class GoldenCorpusTests
         yield return (nameof(Harness.Models) + "." + nameof(Harness.Models.WithAnExpressionOverTheNote), Contexts.Of<Harness.Models.WithAnExpressionOverTheNote>());
         // The row guard's function (#446): its body is part of its statement, and permanent.
         yield return (nameof(RowConstraintModels) + "." + nameof(RowConstraintModels.TwoSchemas), Contexts.Of<RowConstraintModels.TwoSchemas>());
+        // The delete guard (#47): its trigger, with a condition and without, over every kind of
+        // member of a document, on each table of a hierarchy.
+        yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.OnClosedDossiers), Contexts.Of<DeleteGuardModels.OnClosedDossiers>());
+        yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.Always), Contexts.Of<DeleteGuardModels.Always>());
+        yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.UnlessDraft), Contexts.Of<DeleteGuardModels.UnlessDraft>());
+        yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.OnATpcRoot), Contexts.Of<DeleteGuardModels.OnATpcRoot>());
+        yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.OnEveryMember), Contexts.Of<DeleteGuardModels.OnEveryMember>());
         // A path that names a derived type that shares the table (#85): its form is permanent.
         yield return (nameof(DerivedTypeModels) + "." + nameof(DerivedTypeModels.Declared), Contexts.Of<DerivedTypeModels.Declared>());
     }
