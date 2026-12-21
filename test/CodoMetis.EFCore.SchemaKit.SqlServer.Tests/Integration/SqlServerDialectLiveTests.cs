@@ -495,4 +495,59 @@ public sealed class SqlServerDialectLiveTests
         bare.ExecuteScript(statements);
         CollectionAssert.AreEqual(new[] { "True" }, bare.Column("SELECT is_computed FROM sys.columns WHERE object_id = OBJECT_ID(N'Orders') AND name = N'Number'"));
     }
+
+    // ── A statement as one string constant (issue 156) ──
+
+    /// <summary>
+    /// What <c>EXEC</c> runs is the statement the dialect was handed: a trigger whose name has a
+    /// quote and a bracket, whose body is several lines and has a literal with a quote of its
+    /// own, created inside <c>EXEC</c> anywhere in a batch, where the statement by itself has
+    /// to begin one (Msg 111). And a statement longer than 4000 characters, which the server
+    /// types as <c>nvarchar(max)</c>. The provider's literal of the same text is a
+    /// <c>CONCAT</c>, which <c>EXEC</c> refuses (Msg 102): the control.
+    /// </summary>
+    [TestMethod]
+    public void A_statement_written_as_one_constant_is_the_one_EXEC_runs()
+    {
+        using var database = new LiveDatabase();
+        database.Execute("CREATE TABLE Orders (Id int NOT NULL, Number nvarchar(max) NOT NULL)");
+
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+        var name = dialect.Delimit(dialect.Identifier("TR_it's]guard"));
+        var trigger = $"CREATE TRIGGER {name} ON Orders AFTER INSERT AS\nBEGIN\r\n    IF EXISTS (SELECT 1 FROM inserted WHERE Number = N'it''s')\n        THROW 50000, N'it''s refused', 1;\nEND";
+
+        Assert.AreEqual(111, database.Refused($"SELECT 1;\n{trigger}"));
+        Assert.AreEqual(102, database.Refused($"SELECT 1;\nEXEC({dialect.Literal(trigger)});"));
+        Assert.IsNull(database.Refused($"SELECT 1;\nEXEC({dialect.StatementConstant(trigger)});"));
+
+        CollectionAssert.AreEqual(new[] { "TR_it's]guard" }, database.Column("SELECT name FROM sys.triggers"));
+        CollectionAssert.AreEqual(
+            new[] { trigger },
+            database.Column("SELECT OBJECT_DEFINITION(object_id) FROM sys.triggers"),
+            "The server keeps the statement it ran, line breaks and all.");
+        var refused = Assert.ThrowsExactly<SqlException>(() => database.Execute("INSERT INTO Orders (Id, Number) VALUES (1, N'it''s')"));
+        Assert.AreEqual(50000, refused.Number, refused.Message);
+        Assert.AreEqual("it's refused", refused.Errors[0].Message);
+
+        var longer = $"INSERT INTO Orders (Id, Number) VALUES (2, N'{new string('x', 5000)}')";
+        Assert.IsNull(database.Refused($"EXEC({dialect.StatementConstant(longer)});"));
+        CollectionAssert.AreEqual(new[] { "5000" }, database.Column("SELECT LEN(Number) FROM Orders WHERE Id = 2"));
+    }
+
+    /// <summary>
+    /// Why the dialect refuses a backslash at the end of a line: the server reads it in a
+    /// constant as a line that goes on, and takes it out with the line break
+    /// (<c>A_text_the_constant_cannot_carry_as_it_is_is_refused</c>). A record: when the server
+    /// keeps the two, the refusal can go.
+    /// </summary>
+    [TestMethod]
+    public void A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant()
+    {
+        using var database = new LiveDatabase();
+
+        CollectionAssert.AreEqual(new[] { "ab" }, database.Column("SELECT N'a\\\nb'"));
+        CollectionAssert.AreEqual(new[] { "ab" }, database.Column("SELECT N'a\\\r\nb'"));
+        CollectionAssert.AreEqual(new[] { "a\\b" }, database.Column("SELECT N'a\\b'"));
+    }
 }

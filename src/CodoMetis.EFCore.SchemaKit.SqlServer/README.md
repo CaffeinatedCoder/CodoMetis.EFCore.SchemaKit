@@ -268,9 +268,13 @@ compressed clustered index, under "Good to know":
   off, and SQL Server rejects an index with a condition there (Msg 1934), EF Core's own too.
   `dotnet ef database update`, a bundle and `Migrate()` need nothing. The consumer smoke test
   applies the script both ways.
-- **Keep SQL in `Sql.Raw` on one line.** A condition with a line break cannot be written inside
-  `EXEC`, and `migrations add` fails for it
-  ([#156](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/156)).
+- **SQL in `Sql.Raw` may span lines, but a string in it may not.** The statement goes into
+  `EXEC` as one constant, line breaks and all
+  (`A_condition_by_hand_with_a_line_break_creates_the_index`). `migrations add` fails for a line
+  break inside a string or a bracketed name, a backslash at the end of a line, a line that is
+  `GO`, and a `;` at the end: each would reach SQL Server as another statement
+  (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`,
+  `A_text_the_constant_cannot_carry_as_it_is_is_refused`).
 - **The analyzer does not know SQL Server's forms yet.** It reports what no provider can
   translate (`SK2001` to `SK2011`). A key that is more than a property, or a condition SQL
   Server rejects, still throws when your code runs

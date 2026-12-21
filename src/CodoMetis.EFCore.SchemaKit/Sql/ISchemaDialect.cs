@@ -49,6 +49,24 @@ public interface ISchemaDialect
     /// <param name="unicode">False for the provider's non-Unicode string type.</param>
     SqlFragment Literal(string value, bool unicode) => Literal(value);
 
+    /// <summary>
+    /// A statement as one string constant of the provider's, for a database that runs a statement
+    /// it is handed as a string, such as SQL Server's <c>EXEC</c>: every character the constant
+    /// would end at escaped, and the line breaks inside it. <see cref="SchemaSql.StatementConstant" />
+    /// asks it, of a statement it has checked, and hands the answer on as a fragment that reads
+    /// what the statement reads.
+    /// </summary>
+    /// <remarks>
+    /// The answer is the database's rule for a constant, and holds whatever the statement holds:
+    /// a constant the database reads otherwise than it was written runs another statement, or
+    /// none. A dialect that does not know it refuses, as the kernel's own does. Text the
+    /// provider's constant cannot carry as it is, the dialect refuses with the reason, and
+    /// never writes as something else.
+    /// </remarks>
+    /// <param name="statement">The statement's text, without a terminator.</param>
+    /// <returns>The constant, as it is written into a statement.</returns>
+    string StatementConstant(string statement);
+
     /// <summary>The identifier as it is written into a statement.</summary>
     string Delimit(Identifier identifier);
 
@@ -385,6 +403,21 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
         var mapping = Dependencies.TypeMappingSource.FindMapping(typeof(string), storeTypeName: null, unicode: unicode)
                       ?? throw new InvalidOperationException(SchemaKitStrings.NoStringMapping);
         return new SqlFragment(mapping.GenerateSqlLiteral(value));
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Refused here, as an idempotent script is for a statement outside a transaction: how a
+    /// database reads a string constant, and whether it runs a statement from one, is a fact about
+    /// that database, and nobody has said it of a provider without a package. A provider's dialect
+    /// that knows says so, and holds its answer against the server. <see cref="Literal(string)" />
+    /// is no answer: it writes a value as the provider's queries write one, which SQL Server's
+    /// <c>EXEC</c> refuses for a text with a line break (Msg 102).
+    /// </remarks>
+    public virtual string StatementConstant(string statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        throw new InvalidOperationException(SchemaKitStrings.NoStatementConstant);
     }
 
     /// <inheritdoc />

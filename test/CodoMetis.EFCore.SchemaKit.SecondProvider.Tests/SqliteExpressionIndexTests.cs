@@ -508,6 +508,25 @@ public sealed class SqliteExpressionIndexTests
         Assert.AreEqual(expected, dialect.Compare(dialect.Identifier(second), dialect.Identifier(first)));
     }
 
+    // ── A statement as a string constant ──
+
+    /// <summary>
+    /// SQLite runs no statement it is handed as a string: it has no <c>EXEC</c> and no
+    /// <c>EXECUTE</c>, so nothing of a migration would read a statement written as a constant
+    /// (issue 156). Its dialect answers with the kernel's refusal, and a contributor writes the
+    /// statement as it is.
+    /// </summary>
+    [TestMethod]
+    public void SQLite_runs_no_statement_from_a_string_and_its_dialect_writes_no_constant()
+    {
+        using var context = Contexts.Sqlite<People.Indexed>();
+        var dialect = context.GetService<ISchemaDialect>();
+        Assert.AreEqual("ProbeSqliteDialect", dialect.GetType().Name);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.StatementConstant("CREATE INDEX x ON t (a)"));
+        StringAssert.Contains(refused.Message, "No SchemaKit package for this provider says how its database reads a statement written as a string constant");
+    }
+
     // ── A snapshot ──
 
     /// <summary>The model against its own compiled snapshot is nothing, both ways, and the snapshot holds the declaration.</summary>

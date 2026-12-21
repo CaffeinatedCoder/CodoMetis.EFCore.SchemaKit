@@ -267,6 +267,16 @@ public sealed class KernelProbeTests
             "public static class Ddl { public static SqlName Make(ISchemaDialect dialect, string name) => dialect.Name(name) with { }; }",
             "public static class Ddl { public static SqlName Make(ISchemaDialect dialect, string name) => dialect.Name(name) with { IsBare = true }; }",
             "CS0200"),
+        // A statement as one string constant (#156): made from a fragment composed through the
+        // holes, never from text, and the dialect's own answer is text, which no hole takes.
+        new("E15.constant-from-a-string", "E", ProbeShape.TopLevel,
+            "public static class Ddl { public static void Exec(SchemaSql sql, Identifier name) { var create = sql.Fragment($\"CREATE TRIGGER {name} ON t AFTER INSERT AS\\nBEGIN\\nSELECT 1;\\nEND\"); sql.Statement($\"EXEC({sql.StatementConstant(create)})\"); } }",
+            "public static class Ddl { public static void Exec(SchemaSql sql, string name) { var create = \"CREATE TRIGGER \" + name + \" ON t AFTER INSERT AS\\nBEGIN\\nSELECT 1;\\nEND\"; sql.Statement($\"EXEC({sql.StatementConstant(create)})\"); } }",
+            "CS1503"),
+        new("E16.dialects-constant-in-a-statement", "E", ProbeShape.TopLevel,
+            "public static class Ddl { public static void Exec(SchemaSql sql, SqlFragment create) => sql.Statement($\"EXEC({sql.StatementConstant(create)})\"); }",
+            "public static class Ddl { public static void Exec(SchemaSql sql, string create) => sql.Statement($\"EXEC({sql.Dialect.StatementConstant(create)})\"); }",
+            "CS1503"),
 
         // ── S: the scope is a closed union ────────────────────────────────────────────────
         new("S1.scope-missing-arm", "S", ProbeShape.TopLevel,

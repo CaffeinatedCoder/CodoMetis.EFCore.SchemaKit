@@ -477,24 +477,41 @@ public sealed class SqlServerFilterTests
     }
 
     /// <summary>
-    /// A filtered index is created inside <c>EXEC</c>, as one string constant, and the
-    /// provider's literal for a text with a line break is a <c>CONCAT</c>, which <c>EXEC</c>
-    /// does not take (Msg 102, <c>EXEC_takes_a_constant_and_no_CONCAT</c>). Refused where the
-    /// migration is scaffolded, with what to do: the contract's own way to a constant is #156.
+    /// A filtered index is created inside <c>EXEC</c>, as one string constant, and the constant
+    /// is the dialect's (issue 156): a line break of SQL written by hand stays inside it. Until
+    /// then the way to it was the provider's literal, a <c>CONCAT</c> for such a text, which
+    /// <c>EXEC</c> refuses (Msg 102, <c>EXEC_takes_a_constant_and_no_CONCAT</c>), and the index
+    /// was refused at the diff. On one line the statement is the one it was.
     /// </summary>
     [TestMethod]
-    public void A_condition_by_hand_with_a_line_break_is_refused_at_the_diff()
+    public void A_condition_by_hand_with_a_line_break_is_written_into_one_constant()
     {
-        using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1\n AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
+        using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1\n AND {Tag} <> N'it''s'"), name: "IX_filtered")]);
+        Assert.AreEqual("EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Rank] > 1\n AND [Tag] <> N''it''''s''');", context.First().Sql().Single());
 
-        _ = context.Model;
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => context.First());
-        StringAssert.Contains(refusal.Message, "The index 'IX_filtered' has a condition, so its statement is written inside EXEC");
-        StringAssert.Contains(refusal.Message, "Write SQL by hand on one line");
-
-        // The same on one line is a statement.
         using var oneLine = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
         Assert.AreEqual("EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 AND [Tag] IS NOT NULL');", oneLine.First().Sql().Single());
+    }
+
+    /// <summary>
+    /// What one constant cannot carry as it is, SQL written by hand is refused for at the diff,
+    /// in the dialect's words: a backslash at the end of a line, and a line break inside a string,
+    /// which EF Core writes anew by commands and as it is into a script. And a condition by hand that
+    /// ends with a terminator, which the statement inside the constant is held to as every
+    /// statement is; inside <c>EXEC</c> the server took it until issue 156, so a model that
+    /// diffed before is refused now.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff()
+    {
+        using var continued = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 \\\n AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => continued.First()).Message, "backslash at the end of a line");
+
+        using var broken = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Tag} <> N'a\r\nb'"), name: "IX_filtered")]);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => broken.First()).Message, "line break inside a string");
+
+        using var terminated = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1;"), name: "IX_filtered")]);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => terminated.First()).Message, "appends the provider's statement terminator");
     }
 
     // ── What the column is ──

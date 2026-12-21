@@ -429,6 +429,47 @@ public sealed class PublicSurfaceTests
         Assert.AreEqual(0, typeof(SqlName).GetFields(BindingFlags.Public | BindingFlags.Instance).Length);
     }
 
+    /// <summary>
+    /// Text becomes a fragment through the dialect alone, which escapes or checks it: a literal,
+    /// a store type. A statement becomes a constant from a fragment, never from text (#156):
+    /// <c>SchemaSql.StatementConstant</c> takes what was composed through the holes, and the
+    /// dialect's member it asks hands back text, which no hole takes. Every public way from a
+    /// string to a fragment is listed here, so one added later is a decision and not a
+    /// convenience.
+    /// </summary>
+    [TestMethod]
+    public void A_fragment_is_made_from_text_by_the_dialect_alone()
+    {
+        const BindingFlags declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+        var fromText = Exported
+            .SelectMany(type => type.GetMethods(declared))
+            .Where(method => method.ReturnType == typeof(SqlFragment) && (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly))
+            .Where(method => method.GetParameters().Any(p => p.ParameterType == typeof(string)))
+            .Select(method => $"{method.DeclaringType!.Name}.{method.Name}({string.Join(", ", method.GetParameters().Select(p => p.ParameterType.Name))})")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "ISchemaDialect.Literal(String)",
+                "ISchemaDialect.Literal(String, Boolean)",
+                "ISchemaDialect.TypeName(String)",
+                "SchemaDialect.Literal(String)",
+                "SchemaDialect.Literal(String, Boolean)",
+                "SchemaDialect.TypeName(String)",
+                "SchemaSql.Literal(String)",
+                "TableResolver.Column(String)",
+            },
+            fromText,
+            string.Join("\n", fromText));
+
+        var constant = typeof(SchemaSql).GetMethod(nameof(SchemaSql.StatementConstant))!;
+        Assert.AreEqual(typeof(SqlFragment), constant.GetParameters().Single().ParameterType);
+        Assert.AreEqual(typeof(string), typeof(ISchemaDialect).GetMethod(nameof(ISchemaDialect.StatementConstant))!.ReturnType);
+    }
+
     /// <summary>The handler has an overload per safe kind and none that would take a string, an object or a format.</summary>
     [TestMethod]
     public void The_handler_has_no_hole_for_text()
