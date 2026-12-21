@@ -30,6 +30,21 @@ public sealed class SnapshotContext(DbContextOptions<SnapshotContext> options) :
         => modelBuilder.Entity<Thing>().Metadata.Declare(Declared);
 }
 
+public sealed class SequenceSnapshotContext(DbContextOptions<SequenceSnapshotContext> options) : DbContext(options)
+{
+    /// <summary>Each end of a <c>long</c>, zero, the first number past each end of an <c>int</c>, and bounds that are not said.</summary>
+    public static readonly TestSequence[] Declared =
+    [
+        new(long.MinValue, long.MaxValue) { Name = "seq_ends", MinValue = long.MinValue, MaxValue = long.MaxValue },
+        new(0, 0) { Name = "seq_zero", MinValue = 0, MaxValue = 0 },
+        new(int.MaxValue + 1L, int.MinValue - 1L) { Name = "seq_past_int", MinValue = int.MinValue - 1L, MaxValue = int.MaxValue + 1L },
+        new(1, 1) { Name = "seq_unbounded" },
+    ];
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        => modelBuilder.Entity<Thing>().Metadata.Declare(Declared);
+}
+
 /// <summary>
 /// What a consumer's next diff reads is not the model but the model snapshot. So the round trip
 /// that counts goes through one (<see cref="Snapshots" />), and the declarations are read from the
@@ -62,5 +77,43 @@ public sealed class SnapshotRoundTripTests
             Assert.AreEqual(annotation.Value, snapshot.FindAnnotation(annotation.Name)?.Value);
         }
         Assert.AreEqual(3, snapshot.GetAnnotations().Count(a => a.Name.StartsWith("CodoMetis:Test.Guard:", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// A whole number of 64 bits goes into the snapshot's C# inside a string literal and comes
+    /// out of the compiled snapshot as the number it was, at each end of the type too.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Numbers_of_64_bits_read_from_a_compiled_snapshot_are_the_numbers_that_were_declared(Provider provider)
+    {
+        var builder = new DbContextOptionsBuilder<SequenceSnapshotContext>().UseProvider(provider);
+        ServicesExtension.Add(builder, "sequences", services => services.AddSchemaContributor<TestSequenceContributor>());
+        using var context = new SequenceSnapshotContext(builder.UseSchemaKit().Options);
+        var declared = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Thing))!;
+
+        var (model, code) = Snapshots.Of(context);
+        var snapshot = model.FindEntityType(typeof(Thing).FullName!)!;
+
+        CollectionAssert.AreEquivalent(SequenceSnapshotContext.Declared, declared.GetDeclarations<TestSequence>().ToList());
+        CollectionAssert.AreEqual(declared.GetDeclarations<TestSequence>().ToList(), snapshot.GetDeclarations<TestSequence>().ToList(), code);
+
+        var ends = snapshot.FindDeclaration<TestSequence>("seq_ends")!;
+        Assert.AreEqual(long.MinValue, ends.Start);
+        Assert.AreEqual(long.MaxValue, ends.Increment);
+        Assert.AreEqual(long.MinValue, ends.MinValue);
+        Assert.AreEqual(long.MaxValue, ends.MaxValue);
+        Assert.IsNull(snapshot.FindDeclaration<TestSequence>("seq_unbounded")!.MaxValue);
+
+        // The digits are in the snapshot's code as they are in the stored value.
+        StringAssert.Contains(code, "-9223372036854775808", code);
+        StringAssert.Contains(code, "9223372036854775807", code);
+        StringAssert.Contains(code, "-2147483649", code);
+
+        foreach (var annotation in declared.GetAnnotations().Where(a => a.Name.StartsWith("CodoMetis:Test.Sequence:", StringComparison.Ordinal)))
+        {
+            StringAssert.Contains(code, $"HasAnnotation(\"{annotation.Name}\"", code);
+            Assert.AreEqual(annotation.Value, snapshot.FindAnnotation(annotation.Name)?.Value);
+        }
+        Assert.AreEqual(4, snapshot.GetAnnotations().Count(a => a.Name.StartsWith("CodoMetis:Test.Sequence:", StringComparison.Ordinal)));
     }
 }
