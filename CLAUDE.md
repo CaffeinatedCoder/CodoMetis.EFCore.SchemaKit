@@ -2007,9 +2007,19 @@ what is still missing).
   operator, GiST only), in an `Operational<>` field: it says how the constraint comes to be, not
   what it is, so a column whose type changes does not rebuild the constraint for it. The dialect
   writes `CREATE EXTENSION IF NOT EXISTS btree_gist`, and nothing when the model declares the
-  extension with `HasPostgresExtension` or calls `SuppressBtreeGistInjection()`, which sets 5.x's
+  extension with `HasPostgresExtension` or calls `SuppressExtensionCreation()`, which sets 5.x's
   annotation `CustomTemporal:SuppressAutoExtension`. The test models declare no extension, so
   every live test that creates a constraint measures it.
+- **`SuppressExtensionCreation()` turns off every extension, not `btree_gist` alone** (#388,
+  decided by the maintainer on 2026-12-21). `EnsureExtension` reads the annotation before each
+  extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
+  second extension, `pg_trgm`, which an index of a contributor written in the tests against the
+  public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
+  `ExtensionSuppressionLiveTests` that the server refuses the index without it. The former
+  name, `SuppressBtreeGistInjection()`, is an `[Obsolete]` alias for `preview.7` alone and is
+  removed at `rc.1`; every warning is an error here, so the model that is its test calls it
+  under `#pragma warning disable CS0618`, and `ConsumerCompileTests` holds the message a
+  consumer gets.
 - **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
