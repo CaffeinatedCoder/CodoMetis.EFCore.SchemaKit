@@ -39,8 +39,9 @@ public sealed class TemporalHandoverLiveTests
         return
         [
             .. connection.Column("""
-                SELECT c.conrelid::regclass::text || ' ' || c.conname || ' ' || c.contype || ' ' || pg_get_constraintdef(c.oid)
-                FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+                SELECT c.conrelid::pg_catalog.regclass::pg_catalog.text || ' ' || c.conname::pg_catalog.text || ' '
+                       || c.contype::pg_catalog.text || ' ' || pg_catalog.pg_get_constraintdef(c.oid)
+                FROM pg_catalog.pg_constraint c JOIN pg_catalog.pg_namespace n ON n.oid = c.connamespace
                 WHERE n.nspname = 'public' AND c.contype IN ('p', 'u', 'x')
                 ORDER BY 1
                 """),
@@ -51,7 +52,7 @@ public sealed class TemporalHandoverLiveTests
     private static int Major(LiveDatabase database)
     {
         using var connection = database.Open();
-        return int.Parse(connection.Column("SELECT current_setting('server_version_num')")[0]) / 10000;
+        return int.Parse(connection.Column("SELECT pg_catalog.current_setting('server_version_num')")[0]) / 10000;
     }
 
     /// <summary>Refuses a second period of product 7 that overlaps the first, under the constraint's name.</summary>
