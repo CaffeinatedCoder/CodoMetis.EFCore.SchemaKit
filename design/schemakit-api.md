@@ -335,7 +335,11 @@ contravariant through `IPgPredicate<in TEntity>` and `ISqlServerPredicate<in TEn
 `AndWhere` on what a factory hands out takes one made for that entity type, an interface it
 implements, a base type or `object`. For a convention over an interface
 ([section 7](#conventions-are-functions)) the stored `Predicate` is its `.Predicate`, added to a
-record with `AndWhereUnchecked`; its paths are checked against each entity it is applied to.
+record with `AndWhereUnchecked`; its paths are checked against each entity it is applied to. A
+`Predicate` held where the declaration is known goes onto what a factory hands out by
+`AndWhereUnchecked` too (#457), offered for the kinds `AndWhere` is: it joins, as the record's
+does, and returns the declaration in its own type, where `Map` needed a cast on PostgreSQL and
+`with { Where = … }` replaced the declaration's condition.
 
 ### P8. Declarations are values
 
@@ -401,7 +405,7 @@ types an operator takes, which provider a declaration belongs to. These stay che
 | Factory | `PgSchema<TEntity>`, `SqlServerSchema<TEntity>` | Stateless struct of pure functions; `PgSchema.For<T>()` outside a configuration |
 | Apply | `DeclarePostgres`, `DeclareSqlServer` (on `EntityTypeBuilder<T>`); `Declare` (on `IMutableEntityType`) | Stores each declaration as one annotation |
 | Read model | `GetDeclarations<T>()`, `FindDeclaration<T>(name)` | Returns the values that were declared; the differ reads the same |
-| Amend | `Redeclare<T>(Func<T, T>)`; `AndWhereUnchecked(Predicate)` on a record; `AndWhere(…)` with a lambda or a typed condition, and `Map`, on what a factory hands out | Replace declarations with a function of themselves |
+| Amend | `Redeclare<T>(Func<T, T>)`; `AndWhereUnchecked(Predicate)` on a record; `AndWhere(…)` with a lambda or a typed condition, `AndWhereUnchecked(Predicate)` and `Map`, on what a factory hands out | Replace declarations with a function of themselves |
 | Store identity | `ISchemaObject.Identity` | Same identity on an entity replaces; hashed into the annotation key |
 | Descriptor | `ISchemaDescriptor`; `PgIndexDescriptor`, … | A resolved declaration; its value equality is the diff identity, `WithName` detects renames |
 | Operational flag | `Operational<T>` | A descriptor field never compared (`CONCURRENTLY`) |
