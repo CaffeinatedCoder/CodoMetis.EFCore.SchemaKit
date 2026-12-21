@@ -446,20 +446,34 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **A `LegacyOperationRewriter` replays an operation of a migration an earlier package
   scaffolded** (`AddLegacyOperationRewriter`, marked like the rest of the contract; #28). It
   names every annotation it replays (`Annotations`, #311), is asked for an operation that
-  carries one of them, and what it returns is generated in that operation's place. The
-  operation itself is not changed: a migration's operations are compiled code, generated from
-  again each time. The base class refuses an answer that is empty or still carries one of the
-  rewriter's annotations, since either is an object the database does not get, and a rewriter
-  that took one off the operation it was asked for: generated a second time, that operation
-  went to the provider alone. A rewriter that took an annotation off is refused and the
-  annotation is put back, also when the rewriter threw: left off, the next `Generate` of the
-  same operation was the provider's alone
+  carries one of them, and what it returns is generated in that operation's place. The base
+  class refuses an answer that is empty or still carries one of the rewriter's annotations,
+  since either is an object the database does not get
+  (`An_answer_that_still_carries_the_annotation_is_refused`, also where the operation that
+  carries it stands behind a statement in the answer). A statement it writes with the
+  transaction suppressed is stamped as SchemaKit's own are, so `StatementStamp.RequireCarried`
+  asks the dialect about it. It takes no model and no dialect. `LegacyOperationRewriterTests`
+  holds the rules of #288 and #311 and an answer that still carries an annotation on the
+  three providers; `An_answer_that_is_nothing_is_refused` and
+  `The_same_rewriter_added_twice_is_one` run on Npgsql alone.
+- **A rewriter leaves the operation's annotations as they came, every one and not its own
+  alone** (#288, #311). A migration's operations are compiled code, generated from again each
+  time. With an annotation of the rewriter's taken off, the next `Generate` of the same
+  operation was the provider's alone
   (`An_operation_whose_annotation_a_rewriter_took_off_is_refused_the_second_time_too`, and for
   the second of two
-  `A_rewriter_that_takes_its_second_annotation_off_the_operation_is_refused_and_the_annotation_is_put_back`).
-  A statement it writes with the transaction suppressed is stamped as SchemaKit's own are, so
-  `StatementStamp.RequireCarried` asks the dialect about it. It takes no model and no dialect.
-  `LegacyOperationRewriterTests` holds each rule on the three providers.
+  `A_rewriter_that_takes_its_second_annotation_off_the_operation_is_refused_and_the_annotation_is_put_back`);
+  with any other taken off, given another value or added, the operation was read the next
+  time as the rewriter left it. The base class takes the annotations as names and values
+  before the rewriter is asked, and afterwards puts back each one that is missing, has
+  another value or was added, also when the rewriter threw, and refuses the rewriter
+  (`A_rewriter_that_changes_an_annotation_of_the_operation_is_refused_and_the_annotations_are_put_back`).
+  Not held: a value changed in place, an array or a list, which is the object it was to
+  `Equals`, and anything of the operation that is no annotation, its name or its columns
+  (`A_property_of_the_operation_a_rewriter_changes_is_not_put_back`, a record). The
+  provider's generators set no annotation on an operation while they generate, measured once
+  for eight kinds of operation on the three providers, and the check is around the rewriter
+  alone.
 - **A rewriter names every annotation it replays, and an operation has one rewriter** (#311,
   decided 2026-12-21). `Annotations` is the one member that says it, a list, abstract like
   `Rewrite`: the contract has no optional hook, and a member for one annotation beside the
