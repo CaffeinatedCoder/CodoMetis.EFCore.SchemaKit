@@ -13,7 +13,7 @@ public sealed class ReplaysMarked : LegacyOperationRewriter
 {
     public const string Mark = "Earlier:Marked";
 
-    public override string Annotation => Mark;
+    public override IReadOnlyList<string> Annotations => [Mark];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation)
     {
@@ -26,7 +26,7 @@ public sealed class ReplaysMarked : LegacyOperationRewriter
 /// <summary>A second class for the same annotation.</summary>
 public sealed class ReplaysMarkedToo : LegacyOperationRewriter
 {
-    public override string Annotation => ReplaysMarked.Mark;
+    public override IReadOnlyList<string> Annotations => [ReplaysMarked.Mark];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'too'" }];
 }
@@ -36,7 +36,7 @@ public sealed class ReplaysOther : LegacyOperationRewriter
 {
     public const string Mark = "Earlier:Other";
 
-    public override string Annotation => Mark;
+    public override IReadOnlyList<string> Annotations => [Mark];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'other'" }];
 }
@@ -46,7 +46,7 @@ public sealed class ReplaysTheDependentPeriod : LegacyOperationRewriter
 {
     public const string Mark = "CustomTemporal:ForeignKeyDependentPeriod";
 
-    public override string Annotation => Mark;
+    public override IReadOnlyList<string> Annotations => [Mark];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'dependent period'" }];
 }
@@ -56,9 +56,141 @@ public sealed class ReplaysThePrincipalPeriod : LegacyOperationRewriter
 {
     public const string Mark = "CustomTemporal:ForeignKeyPrincipalPeriod";
 
-    public override string Annotation => Mark;
+    public override IReadOnlyList<string> Annotations => [Mark];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'principal period'" }];
+}
+
+/// <summary>A name a test rewriter is given by its type, since a rewriter is registered by its type.</summary>
+public interface IAnnotationName
+{
+    static abstract string Name { get; }
+}
+
+public sealed class TheDependentPeriod : IAnnotationName
+{
+    public static string Name => ReplaysTheDependentPeriod.Mark;
+}
+
+public sealed class ThePrincipalPeriod : IAnnotationName
+{
+    public static string Name => ReplaysThePrincipalPeriod.Mark;
+}
+
+/// <summary>
+/// One rewriter for the two annotations 5.x stamped on a temporal foreign key (#311), which names
+/// them in the order of its type arguments and writes what both hold. 5.x rendered the temporal
+/// one only with both, so an operation with one of them is thrown.
+/// </summary>
+public sealed class ReplaysATemporalForeignKey<TFirst, TSecond> : LegacyOperationRewriter
+    where TFirst : IAnnotationName
+    where TSecond : IAnnotationName
+{
+    public override IReadOnlyList<string> Annotations => [TFirst.Name, TSecond.Name];
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation)
+    {
+        if (operation[TheDependentPeriod.Name] is not string dependent || operation[ThePrincipalPeriod.Name] is not string principal)
+            throw new NotSupportedException("5.x wrote a temporal foreign key for an operation with both periods alone.");
+
+        return [new SqlOperation { Sql = $"SELECT 'FOREIGN KEY (PERIOD {dependent}) REFERENCES (PERIOD {principal})'" }];
+    }
+}
+
+/// <summary>One package's rewriter, for the one annotation its type argument names.</summary>
+public sealed class OnePackages<TName> : LegacyOperationRewriter
+    where TName : IAnnotationName
+{
+    public override IReadOnlyList<string> Annotations => [TName.Name];
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'one package'" }];
+}
+
+/// <summary>Another package's, which took another annotation of the same operation for its own.</summary>
+public sealed class AnotherPackages<TName> : LegacyOperationRewriter
+    where TName : IAnnotationName
+{
+    public override IReadOnlyList<string> Annotations => [TName.Name];
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'another package'" }];
+}
+
+/// <summary>What a test rewriter answers for its annotations, by its type, as its name is.</summary>
+public interface IAnnotationNames
+{
+    static abstract IReadOnlyList<string>? Names { get; }
+}
+
+public sealed class NoList : IAnnotationNames
+{
+    public static IReadOnlyList<string>? Names => null;
+}
+
+public sealed class AnEmptyList : IAnnotationNames
+{
+    public static IReadOnlyList<string>? Names => [];
+}
+
+public sealed class ANullName : IAnnotationNames
+{
+    public static IReadOnlyList<string>? Names => [ReplaysMarked.Mark, null!];
+}
+
+public sealed class AnEmptyName : IAnnotationNames
+{
+    public static IReadOnlyList<string>? Names => [ReplaysMarked.Mark, ""];
+}
+
+public sealed class MarkedOtherAndMarkedAgain : IAnnotationNames
+{
+    public static IReadOnlyList<string>? Names => [ReplaysMarked.Mark, ReplaysOther.Mark, ReplaysMarked.Mark];
+}
+
+/// <summary>A rewriter that answers whatever its type argument says for its annotations, and counts how often it was asked.</summary>
+public sealed class Names<TNames> : LegacyOperationRewriter
+    where TNames : IAnnotationNames
+{
+    public static int Asked { get; set; }
+
+    public override IReadOnlyList<string> Annotations
+    {
+        get
+        {
+            Asked++;
+            return TNames.Names!;
+        }
+    }
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => [new SqlOperation { Sql = "SELECT 'named'" }];
+}
+
+/// <summary>What a rewriter of two annotations must not do with the second, each in turn, by the value of the first.</summary>
+public sealed class AnswersWronglyForTwo : LegacyOperationRewriter
+{
+    public const string First = "Earlier:Two:First";
+    public const string Second = "Earlier:Two:Second";
+
+    public override IReadOnlyList<string> Annotations => [First, Second];
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => operation[First] switch
+    {
+        "stripped"            => [new SqlOperation { Sql = "SELECT 'extra'" }, Stripped(operation)],
+        "stripped and thrown" => throw new NotSupportedException($"Nothing for {Stripped(operation).GetType().Name}."),
+        "passed on"           => [Marked(new DropIndexOperation { Name = "IX" })],
+        _                     => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
+
+    private static MigrationOperation Stripped(MigrationOperation operation)
+    {
+        operation.RemoveAnnotation(Second);
+        return operation;
+    }
+
+    private static MigrationOperation Marked(MigrationOperation operation)
+    {
+        operation.AddAnnotation(Second, "passed on");
+        return operation;
+    }
 }
 
 /// <summary>What a rewriter must not answer, each in turn, by the value of the operation's annotation.</summary>
@@ -66,7 +198,34 @@ public sealed class AnswersWrongly : LegacyOperationRewriter
 {
     public const string Mark = "Earlier:Wrong";
 
-    public override string Annotation => Mark;
+    /// <summary>An annotation beside the rewriter's, which it does not name.</summary>
+    public const string Beside = "Earlier:Wrong:Beside";
+
+    /// <summary>One beside it that has no value.</summary>
+    public const string Nothing = "Earlier:Wrong:Nothing";
+
+    /// <summary>One the operation does not come with.</summary>
+    public const string Added = "Earlier:Wrong:Added";
+
+    /// <summary>What a rewriter must not do to the operation it was asked for, by what the test calls it.</summary>
+    private static readonly Dictionary<string, Action<MigrationOperation>> Changes = new()
+    {
+        ["revalued"]           = o => o.SetAnnotation(Mark, "another value"),
+        ["another revalued"]   = o => o.SetAnnotation(Beside, "another value"),
+        ["revalued to null"]   = o => o.SetAnnotation(Beside, null),
+        ["a null revalued"]    = o => o.SetAnnotation(Nothing, 1),
+        ["another taken off"]  = o => o.RemoveAnnotation(Beside),
+        ["one added"]          = o => o.AddAnnotation(Added, true),
+        ["everything at once"] = o =>
+        {
+            o.AddAnnotation(Added, true);
+            o.SetAnnotation(Nothing, 1);
+            o.RemoveAnnotation(Beside);
+        },
+        ["renamed"]            = o => ((CreateIndexOperation)o).Name = "IX_Renamed",
+    };
+
+    public override IReadOnlyList<string> Annotations => [Mark];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) => operation[Mark] switch
     {
@@ -75,10 +234,18 @@ public sealed class AnswersWrongly : LegacyOperationRewriter
         "a null"     => [new SqlOperation { Sql = "SELECT 1" }, null!],
         "itself"     => [operation],
         "another"    => [Marked(new DropIndexOperation { Name = "IX" })],
+        "another behind a statement" => [new SqlOperation { Sql = "SELECT 1" }, Marked(new DropIndexOperation { Name = "IX" })],
         "stripped"   => [new SqlOperation { Sql = "SELECT 'extra'" }, Stripped(operation)],
         "stripped and thrown" => throw new NotSupportedException($"Nothing for {Stripped(operation).GetType().Name}."),
-        _            => throw new ArgumentOutOfRangeException(nameof(operation)),
+        string answer when Changes.TryGetValue(answer.Replace(" and thrown", ""), out var change) => Changed(operation, change, answer.EndsWith(" and thrown", StringComparison.Ordinal)),
+        _            => throw new ArgumentOutOfRangeException(nameof(operation), operation[Mark], "No such answer."),
     };
+
+    private static IReadOnlyList<MigrationOperation> Changed(MigrationOperation operation, Action<MigrationOperation> change, bool thrown)
+    {
+        change(operation);
+        return thrown ? throw new NotSupportedException("Nothing for it.") : [new SqlOperation { Sql = "SELECT 'replayed'" }];
+    }
 
     private static MigrationOperation Stripped(MigrationOperation operation)
     {
@@ -97,8 +264,9 @@ public sealed class AnswersWrongly : LegacyOperationRewriter
 public sealed class ReplaysOutside : LegacyOperationRewriter
 {
     public const string Mark = "Earlier:Outside";
+    public const string Beside = "Earlier:Outside:Beside";
 
-    public override string Annotation => Mark;
+    public override IReadOnlyList<string> Annotations => [Mark, Beside];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation) =>
     [
@@ -141,10 +309,46 @@ public sealed class LegacyOperationRewriterTests
 
     private static void PrincipalPeriod(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysThePrincipalPeriod>();
 
-    private static void BothPeriods(IServiceCollection services)
-        => services.AddLegacyOperationRewriter<ReplaysThePrincipalPeriod>().AddLegacyOperationRewriter<ReplaysTheDependentPeriod>();
+    private static void TemporalForeignKeys(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<ReplaysATemporalForeignKey<TheDependentPeriod, ThePrincipalPeriod>>();
+
+    private static void TemporalForeignKeysNamedTheOtherWay(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<ReplaysATemporalForeignKey<ThePrincipalPeriod, TheDependentPeriod>>();
+
+    private static void BothForThePrincipalPeriod(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<ReplaysATemporalForeignKey<TheDependentPeriod, ThePrincipalPeriod>>().AddLegacyOperationRewriter<ReplaysThePrincipalPeriod>();
+
+    // Two packages that each took one annotation of a temporal foreign key for theirs: with the
+    // one package's annotation the first by name and the second, each registered first and last.
+    private static void OneForTheFirstByName(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<OnePackages<TheDependentPeriod>>().AddLegacyOperationRewriter<AnotherPackages<ThePrincipalPeriod>>();
+
+    private static void OneForTheFirstByNameRegisteredLast(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<AnotherPackages<ThePrincipalPeriod>>().AddLegacyOperationRewriter<OnePackages<TheDependentPeriod>>();
+
+    private static void OneForTheSecondByName(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<OnePackages<ThePrincipalPeriod>>().AddLegacyOperationRewriter<AnotherPackages<TheDependentPeriod>>();
+
+    private static void OneForTheSecondByNameRegisteredLast(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<AnotherPackages<TheDependentPeriod>>().AddLegacyOperationRewriter<OnePackages<ThePrincipalPeriod>>();
 
     private static void Outside(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysOutside>();
+
+    private static void MarkedAndOther(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysMarked>().AddLegacyOperationRewriter<ReplaysOther>();
+
+    private static void OtherAndMarked(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysOther>().AddLegacyOperationRewriter<ReplaysMarked>();
+
+    private static void WrongForTwo(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWronglyForTwo>();
+
+    private static void NamesNoList(IServiceCollection services) => services.AddLegacyOperationRewriter<Names<NoList>>();
+
+    private static void NamesAnEmptyList(IServiceCollection services) => services.AddLegacyOperationRewriter<Names<AnEmptyList>>();
+
+    private static void NamesANullName(IServiceCollection services) => services.AddLegacyOperationRewriter<Names<ANullName>>();
+
+    private static void NamesAnEmptyName(IServiceCollection services) => services.AddLegacyOperationRewriter<Names<AnEmptyName>>();
+
+    private static void NamesMarkedOtherAndMarkedAgain(IServiceCollection services) => services.AddLegacyOperationRewriter<Names<MarkedOtherAndMarkedAgain>>();
 
     private static CreateIndexOperation Index(string annotation, object? value = null, string name = "IX_Thing_Name")
     {
@@ -155,6 +359,10 @@ public sealed class LegacyOperationRewriterTests
 
     private static List<string> Sql(DbContext context, params MigrationOperation[] operations)
         => [.. context.GetService<IMigrationsSqlGenerator>().Generate(operations).Select(c => c.CommandText.Trim())];
+
+    /// <summary>An operation's annotations as they stand, one with no value told from one that is not there.</summary>
+    private static List<string> Annotations(MigrationOperation operation)
+        => [.. operation.GetAnnotations().Select(a => $"{a.Name} = {a.Value ?? "no value"}")];
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void A_marked_operation_is_replaced_in_its_place(Provider provider)
@@ -245,11 +453,17 @@ public sealed class LegacyOperationRewriterTests
         StringAssert.Contains(refused.Message, $"'{typeof(AnswersWrongly).FullName}'.Rewrite returned null, an empty list, or a list that holds a null");
     }
 
-    /// <summary>Handed back with the annotation, by itself or on another operation, the provider would write it as if it were not there.</summary>
-    [TestMethod, DataRow("itself"), DataRow("another")]
-    public void An_answer_that_still_carries_the_annotation_is_refused(string answer)
+    /// <summary>
+    /// Handed back with the annotation, by itself or on another operation, the provider would write
+    /// it as if it were not there: wherever in the answer it stands, the first operation or behind one.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "itself"), DataRow(Provider.SqlServer, "itself"), DataRow(Provider.Sqlite, "itself")]
+    [DataRow(Provider.Npgsql, "another"), DataRow(Provider.SqlServer, "another"), DataRow(Provider.Sqlite, "another")]
+    [DataRow(Provider.Npgsql, "another behind a statement"), DataRow(Provider.SqlServer, "another behind a statement"), DataRow(Provider.Sqlite, "another behind a statement")]
+    public void An_answer_that_still_carries_the_annotation_is_refused(Provider provider, string answer)
     {
-        using var context = Context(Provider.Npgsql, Wrong);
+        using var context = Context(provider, Wrong);
 
         var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, Index(AnswersWrongly.Mark, answer)));
 
@@ -271,21 +485,37 @@ public sealed class LegacyOperationRewriterTests
         StringAssert.Contains(refused.Message, $"'{typeof(AnswersWrongly).FullName}'.Rewrite took the annotation 'Earlier:Wrong' off the operation it was asked for");
     }
 
-    /// <summary>Which rewriter answers an operation with two annotations is the operation's to say, not the order of two registrations.</summary>
-    [TestMethod]
-    public void The_first_annotation_the_operation_holds_decides()
+    /// <summary>
+    /// The kernel knows nothing of these two annotations but that each has a rewriter, and that is
+    /// enough (#311): the first the operation holds decided, which is the one whose name sorts
+    /// first, and the other package's rewriter was passed over without a word. Refused with both
+    /// named, the same whichever was registered first.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_operation_with_annotations_of_two_rewriters_is_refused_with_both_named(Provider provider)
     {
         var both = Index(ReplaysOther.Mark);
         both.AddAnnotation(ReplaysMarked.Mark, null);
-        LegacyOperationRewriter[] oneWay = [new ReplaysMarked(), new ReplaysOther()];
-        LegacyOperationRewriter[] theOther = [new ReplaysOther(), new ReplaysMarked()];
+        using var oneWay = Context(provider, MarkedAndOther);
+        using var theOther = Context(provider, OtherAndMarked);
 
-        var first = new LegacyOperationRewriters(oneWay).Rewrite([both], model: null);
-        var second = new LegacyOperationRewriters(theOther).Rewrite([both], model: null);
+        var first = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(oneWay, both));
+        var second = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(theOther, both));
 
-        // An operation holds its annotations by name, and 'Earlier:Marked' is before 'Earlier:Other'.
-        Assert.HasCount(2, first);
-        CollectionAssert.AreEqual(first.Cast<SqlOperation>().Select(o => o.Sql).ToList(), second.Cast<SqlOperation>().Select(o => o.Sql).ToList());
+        StringAssert.StartsWith(first.Message,
+            $"Two rewriters replay CreateIndexOperation 'IX_Thing_Name' on table 'Thing': '{typeof(ReplaysMarked).FullName}' for its annotation " +
+            $"'{ReplaysMarked.Mark}' and '{typeof(ReplaysOther).FullName}' for its annotation '{ReplaysOther.Mark}'.");
+        Assert.AreEqual(first.Message, second.Message);
+    }
+
+    /// <summary>The premise of the test above and its control: with one of the two alone, the operation is that rewriter's.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_operation_with_one_rewriters_annotation_beside_two_rewriters_is_that_rewriters(Provider provider)
+    {
+        using var context = Context(provider, MarkedAndOther);
+
+        CollectionAssert.AreEqual(new[] { "SELECT 'first of IX_Thing_Name'", "SELECT 'second of IX_Thing_Name'" }, Sql(context, Index(ReplaysMarked.Mark)));
+        CollectionAssert.AreEqual(new[] { "SELECT 'other'" }, Sql(context, Index(ReplaysOther.Mark)));
     }
 
     /// <summary>What 5.0.1 scaffolded for a temporal foreign key: one operation, two annotations.</summary>
@@ -343,30 +573,209 @@ public sealed class LegacyOperationRewriterTests
     }
 
     /// <summary>
-    /// An annotation that has a rewriter is not refused beside another: the first the operation
-    /// holds answers for the operation, both annotations included, and the second's rewriter is
-    /// not asked. A package that replays both registers a rewriter for each.
+    /// The operation of 5.x that has two annotations has one rewriter, which names both (#311):
+    /// it is asked, handed the operation with both, and nothing is refused beside it. The same
+    /// whichever of the two it names first.
     /// </summary>
-    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
-    public void Of_two_annotations_of_5x_that_each_have_a_rewriter_the_first_answers_and_the_second_is_not_asked(Provider provider)
+    [TestMethod]
+    [DataRow(Provider.Npgsql, true), DataRow(Provider.SqlServer, true), DataRow(Provider.Sqlite, true)]
+    [DataRow(Provider.Npgsql, false), DataRow(Provider.SqlServer, false), DataRow(Provider.Sqlite, false)]
+    public void One_rewriter_that_names_both_annotations_of_a_temporal_foreign_key_replays_it(Provider provider, bool theDependentFirst)
     {
-        using var context = Context(provider, BothPeriods);
+        using var context = Context(provider, theDependentFirst ? TemporalForeignKeys : TemporalForeignKeysNamedTheOtherWay);
+        var foreignKey = TemporalForeignKey();
 
-        CollectionAssert.AreEqual(new[] { "SELECT 'dependent period'" }, Sql(context, TemporalForeignKey()));
+        var sql = Sql(context, new SqlOperation { Sql = "SELECT 'before'" }, foreignKey, new SqlOperation { Sql = "SELECT 'after'" });
+
+        CollectionAssert.AreEqual(new[] { "SELECT 'before'", "SELECT 'FOREIGN KEY (PERIOD During) REFERENCES (PERIOD Valid)'", "SELECT 'after'" }, sql);
+        Assert.AreEqual("During", foreignKey[TheDependentPeriod.Name]);
+        Assert.AreEqual("Valid", foreignKey[ThePrincipalPeriod.Name]);
     }
 
-    /// <summary>The same for two annotations that are not on 5.x's list, of which the kernel knows nothing.</summary>
+    /// <summary>
+    /// Two packages that each took one of the two annotations for theirs (#311). The first the
+    /// operation holds decided, so which package wrote the database was how two names sort, and
+    /// the other was passed over on every such operation without a word. The rows have the one
+    /// package's annotation the first by name and the second, each registered first and last:
+    /// before, the one package answered in the first two rows and the other in the last two.
+    /// Refused in all four, with both named, in the same words whichever was registered first.
+    /// </summary>
     [TestMethod]
-    public void The_second_annotations_rewriter_is_not_asked()
+    [DataRow(Provider.Npgsql, true, true), DataRow(Provider.SqlServer, true, true), DataRow(Provider.Sqlite, true, true)]
+    [DataRow(Provider.Npgsql, true, false), DataRow(Provider.SqlServer, true, false), DataRow(Provider.Sqlite, true, false)]
+    [DataRow(Provider.Npgsql, false, true), DataRow(Provider.SqlServer, false, true), DataRow(Provider.Sqlite, false, true)]
+    [DataRow(Provider.Npgsql, false, false), DataRow(Provider.SqlServer, false, false), DataRow(Provider.Sqlite, false, false)]
+    public void Two_rewriters_that_each_name_one_annotation_of_a_temporal_foreign_key_are_refused_with_both_named(
+        Provider provider, bool oneNamesTheFirst, bool oneIsRegisteredFirst)
     {
-        var both = Index(ReplaysOther.Mark);
-        both.AddAnnotation(ReplaysMarked.Mark, null);
+        using var context = Context(provider, (oneNamesTheFirst, oneIsRegisteredFirst) switch
+        {
+            (true, true)   => OneForTheFirstByName,
+            (true, false)  => OneForTheFirstByNameRegisteredLast,
+            (false, true)  => OneForTheSecondByName,
+            (false, false) => OneForTheSecondByNameRegisteredLast,
+        });
+        var (forTheDependent, forThePrincipal) = oneNamesTheFirst
+            ? (typeof(OnePackages<TheDependentPeriod>), typeof(AnotherPackages<ThePrincipalPeriod>))
+            : (typeof(AnotherPackages<TheDependentPeriod>), typeof(OnePackages<ThePrincipalPeriod>));
 
-        var rewritten = new LegacyOperationRewriters([new ReplaysOther(), new ReplaysMarked()]).Rewrite([both], model: null);
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, new SqlOperation { Sql = "SELECT 'before'" }, TemporalForeignKey()));
 
-        CollectionAssert.AreEqual(
-            new[] { "SELECT 'first of IX_Thing_Name'", "SELECT 'second of IX_Thing_Name'" },
-            rewritten.Cast<SqlOperation>().Select(o => o.Sql).ToList());
+        StringAssert.StartsWith(refused.Message,
+            $"Two rewriters replay AddForeignKeyOperation 'FK_Price_Tariff' on table 'Price': '{forTheDependent.FullName}' for its annotation " +
+            $"'{TheDependentPeriod.Name}' and '{forThePrincipal.FullName}' for its annotation '{ThePrincipalPeriod.Name}'.");
+    }
+
+    /// <summary>The control of the test above: an operation with one of the two annotations is its package's, whatever else is registered.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void With_two_rewriters_registered_an_operation_with_one_annotation_is_its_rewriters(Provider provider)
+    {
+        using var context = Context(provider, OneForTheSecondByName);
+        var foreignKey = new AddForeignKeyOperation { Table = "Price", Name = "FK_Price_Tariff", Columns = ["ProductId"], PrincipalTable = "Tariff", PrincipalColumns = ["ProductId"] };
+        foreignKey.AddAnnotation(TheDependentPeriod.Name, "During");
+
+        CollectionAssert.AreEqual(new[] { "SELECT 'another package'" }, Sql(context, foreignKey));
+    }
+
+    /// <summary>
+    /// A rewriter that names two annotations is asked for an operation with one of them: which of
+    /// them make the object 5.x wrote is the rewriter's to say, and this one throws. Passed on,
+    /// the operation would be the provider's plain foreign key.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, true), DataRow(Provider.SqlServer, true), DataRow(Provider.Sqlite, true)]
+    [DataRow(Provider.Npgsql, false), DataRow(Provider.SqlServer, false), DataRow(Provider.Sqlite, false)]
+    public void A_rewriter_that_names_two_annotations_is_asked_for_an_operation_with_one_of_them(Provider provider, bool theDependent)
+    {
+        using var context = Context(provider, TemporalForeignKeys);
+        var foreignKey = new AddForeignKeyOperation { Table = "Price", Name = "FK_Price_Tariff", Columns = ["ProductId"], PrincipalTable = "Tariff", PrincipalColumns = ["ProductId"] };
+        foreignKey.AddAnnotation(theDependent ? TheDependentPeriod.Name : ThePrincipalPeriod.Name, "During");
+
+        var refused = Assert.ThrowsExactly<NotSupportedException>(() => Sql(context, foreignKey));
+
+        StringAssert.Contains(refused.Message, "with both periods alone");
+    }
+
+    /// <summary>
+    /// A rewriter that names two annotations of 5.x has not named a third (#288, #311): the
+    /// operation is refused before it is replaced, with what the rewriter does replay it for.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_annotation_of_5x_beside_the_two_a_rewriter_names_is_refused_before_the_operation_is_replaced(Provider provider)
+    {
+        using var context = Context(provider, TemporalForeignKeysNamedTheOtherWay);
+        var foreignKey = TemporalForeignKey();
+        foreignKey.AddAnnotation("CustomTemporal:WithoutOverlaps", "During");
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, foreignKey));
+
+        StringAssert.Contains(refused.Message, "AddForeignKeyOperation 'FK_Price_Tariff' on table 'Price' with the annotation 'CustomTemporal:WithoutOverlaps' of EFCore.ComplexIndexes 5.x.");
+        StringAssert.Contains(refused.Message,
+            $"replays the operation for its annotations '{ThePrincipalPeriod.Name}' and '{TheDependentPeriod.Name}' and does not name 'CustomTemporal:WithoutOverlaps'");
+    }
+
+    /// <summary>
+    /// One annotation has one rewriter, also where one of the two names more than that one. Refused
+    /// when a migration is generated, with or without such an operation in it.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Two_rewriters_that_name_one_annotation_among_others_are_refused(Provider provider)
+    {
+        using var context = Context(provider, BothForThePrincipalPeriod);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, new SqlOperation { Sql = "SELECT 1" }));
+
+        StringAssert.Contains(refused.Message, $"Two rewriters replay the annotation '{ThePrincipalPeriod.Name}'");
+        StringAssert.Contains(refused.Message, typeof(ReplaysATemporalForeignKey<TheDependentPeriod, ThePrincipalPeriod>).FullName);
+        StringAssert.Contains(refused.Message, typeof(ReplaysThePrincipalPeriod).FullName);
+    }
+
+    /// <summary>
+    /// A rewriter that names nothing is asked for nothing: a registration that replays no operation
+    /// and says so nowhere. Refused when a migration is generated, whatever the migration holds.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "null"), DataRow(Provider.SqlServer, "null"), DataRow(Provider.Sqlite, "null")]
+    [DataRow(Provider.Npgsql, "empty"), DataRow(Provider.SqlServer, "empty"), DataRow(Provider.Sqlite, "empty")]
+    [DataRow(Provider.Npgsql, "a null name"), DataRow(Provider.SqlServer, "a null name"), DataRow(Provider.Sqlite, "a null name")]
+    [DataRow(Provider.Npgsql, "an empty name"), DataRow(Provider.SqlServer, "an empty name"), DataRow(Provider.Sqlite, "an empty name")]
+    public void A_rewriter_that_names_no_annotation_is_refused(Provider provider, string names)
+    {
+        var (registration, rewriter) = names switch
+        {
+            "null"        => ((Action<IServiceCollection>)NamesNoList, typeof(Names<NoList>)),
+            "empty"       => (NamesAnEmptyList, typeof(Names<AnEmptyList>)),
+            "a null name" => (NamesANullName, typeof(Names<ANullName>)),
+            _             => (NamesAnEmptyName, typeof(Names<AnEmptyName>)),
+        };
+        using var context = Context(provider, registration);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, new SqlOperation { Sql = "SELECT 1" }));
+
+        StringAssert.StartsWith(refused.Message, $"'{rewriter.FullName}'.Annotations is null or empty, or holds a name that is");
+    }
+
+    /// <summary>What a rewriter names is asked once and holds: a name said twice is one, and nothing is asked again for each operation.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_rewriters_annotations_are_asked_once(Provider provider)
+    {
+        Names<MarkedOtherAndMarkedAgain>.Asked = 0;
+        using var context = Context(provider, NamesMarkedOtherAndMarkedAgain);
+        var both = Index(ReplaysMarked.Mark);
+        both.AddAnnotation(ReplaysOther.Mark, null);
+
+        var sql = Sql(context, Index(ReplaysMarked.Mark), Index(ReplaysOther.Mark), both, Index("Another:Annotation"));
+        Sql(context, both);
+
+        Assert.HasCount(4, sql);
+        CollectionAssert.AreEqual(new[] { "SELECT 'named'", "SELECT 'named'", "SELECT 'named'" }, sql[..3]);
+        StringAssert.StartsWith(sql[3], "CREATE INDEX");
+        Assert.AreEqual(1, Names<MarkedOtherAndMarkedAgain>.Asked);
+    }
+
+    /// <summary>
+    /// What the base class holds for a rewriter's annotation it holds for each one the rewriter
+    /// names (#311), since each alone has the operation replayed: the second taken off the
+    /// operation is refused and put back, also when the rewriter threw, twice in a row.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "stripped"), DataRow(Provider.SqlServer, "stripped"), DataRow(Provider.Sqlite, "stripped")]
+    [DataRow(Provider.Npgsql, "stripped and thrown"), DataRow(Provider.SqlServer, "stripped and thrown"), DataRow(Provider.Sqlite, "stripped and thrown")]
+    public void A_rewriter_that_takes_its_second_annotation_off_the_operation_is_refused_and_the_annotation_is_put_back(Provider provider, string answer)
+    {
+        using var context = Context(provider, WrongForTwo);
+        var index = Index(AnswersWronglyForTwo.First, answer);
+        index.AddAnnotation(AnswersWronglyForTwo.Second, "as it came");
+
+        var first = Assert.Throws<Exception>(() => Sql(context, index));
+        var second = Assert.Throws<Exception>(() => Sql(context, index));
+
+        Assert.AreEqual("as it came", index[AnswersWronglyForTwo.Second], "The operation holds its annotation, with the value it came with.");
+        Assert.AreEqual(answer, index[AnswersWronglyForTwo.First]);
+        Assert.AreEqual(first.Message, second.Message);
+        if (answer == "stripped")
+            StringAssert.Contains(second.Message, $"'{typeof(AnswersWronglyForTwo).FullName}'.Rewrite took the annotation '{AnswersWronglyForTwo.Second}' off the operation it was asked for");
+        else
+            Assert.IsInstanceOfType<NotSupportedException>(second);
+    }
+
+    /// <summary>
+    /// And an answer that carries the second is an operation passed on, also where the operation
+    /// that came carried the first alone: the rewriter says of both that only the earlier
+    /// package's generator read them.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, true), DataRow(Provider.SqlServer, true), DataRow(Provider.Sqlite, true)]
+    [DataRow(Provider.Npgsql, false), DataRow(Provider.SqlServer, false), DataRow(Provider.Sqlite, false)]
+    public void An_answer_that_carries_another_annotation_the_rewriter_names_is_refused(Provider provider, bool theOperationCarriesIt)
+    {
+        using var context = Context(provider, WrongForTwo);
+        var index = Index(AnswersWronglyForTwo.First, "passed on");
+        if (theOperationCarriesIt) index.AddAnnotation(AnswersWronglyForTwo.Second, null);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, index));
+
+        StringAssert.Contains(refused.Message, $"returned an operation that still carries the annotation '{AnswersWronglyForTwo.Second}'");
     }
 
     /// <summary>An annotation of 5.x by itself, with its rewriter, is replayed as any other: nothing beside it, nothing to refuse.</summary>
@@ -402,6 +811,69 @@ public sealed class LegacyOperationRewriterTests
         Assert.AreEqual(answer == "stripped" ? typeof(InvalidOperationException) : typeof(NotSupportedException), second.GetType());
     }
 
+    public static IEnumerable<object[]> ChangesToTheOperation =>
+        from provider in new[] { Provider.Npgsql, Provider.SqlServer, Provider.Sqlite }
+        from change in new[]
+        {
+            ("revalued", $"gave the annotation '{AnswersWrongly.Mark}' another value on"),
+            ("another revalued", $"gave the annotation '{AnswersWrongly.Beside}' another value on"),
+            ("revalued to null", $"gave the annotation '{AnswersWrongly.Beside}' another value on"),
+            ("a null revalued", $"gave the annotation '{AnswersWrongly.Nothing}' another value on"),
+            ("another taken off", $"took the annotation '{AnswersWrongly.Beside}' off"),
+            ("one added", $"put the annotation '{AnswersWrongly.Added}' on"),
+            ("everything at once", $"took the annotation '{AnswersWrongly.Beside}' off"),
+        }
+        from thrown in new[] { false, true }
+        select new object[] { provider, change.Item1, change.Item2, thrown };
+
+    /// <summary>
+    /// What holds for the rewriter's own annotation taken off holds for every annotation of the
+    /// operation (#311, from the review of its pull request): one that got another value, one of
+    /// another package's taken off, and one that was added leave the migration's operation another
+    /// one, and the next <c>Generate</c> of the same compiled migration reads it so. Each is
+    /// refused, and the annotations are as they came, with their values and the one without a
+    /// value, also when the rewriter threw something of its own, twice in a row.
+    /// </summary>
+    [TestMethod, DynamicData(nameof(ChangesToTheOperation))]
+    public void A_rewriter_that_changes_an_annotation_of_the_operation_is_refused_and_the_annotations_are_put_back(
+        Provider provider, string change, string says, bool thrown)
+    {
+        using var context = Context(provider, Wrong);
+        var index = Index(AnswersWrongly.Mark, thrown ? $"{change} and thrown" : change);
+        index.AddAnnotation(AnswersWrongly.Beside, "as it came");
+        index.AddAnnotation(AnswersWrongly.Nothing, null);
+        var came = Annotations(index);
+
+        var first = Assert.Throws<Exception>(() => Sql(context, index));
+        CollectionAssert.AreEqual(came, Annotations(index), "After the first time.");
+        var second = Assert.Throws<Exception>(() => Sql(context, index));
+
+        CollectionAssert.AreEqual(came, Annotations(index));
+        Assert.AreEqual(first.Message, second.Message);
+        if (thrown)
+            Assert.AreEqual("Nothing for it.", Assert.IsInstanceOfType<NotSupportedException>(second).Message);
+        else
+            StringAssert.StartsWith(Assert.IsInstanceOfType<InvalidOperationException>(second).Message,
+                $"'{typeof(AnswersWrongly).FullName}'.Rewrite {says} the operation it was asked for.");
+    }
+
+    /// <summary>
+    /// A record of what the base class does not hold: anything of the operation that is no
+    /// annotation. No rule says of an operation's type what it is made of, so a name a rewriter
+    /// set stays set, and the next time the operation is generated the rewriter is handed it so.
+    /// The test fails when the base class holds it, and the sentence in the class's remarks goes then.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_property_of_the_operation_a_rewriter_changes_is_not_put_back(Provider provider)
+    {
+        using var context = Context(provider, Wrong);
+        var index = Index(AnswersWrongly.Mark, "renamed");
+
+        CollectionAssert.AreEqual(new[] { "SELECT 'replayed'" }, Sql(context, index));
+
+        Assert.AreEqual("IX_Renamed", index.Name);
+    }
+
     /// <summary>
     /// A replayed statement that runs outside a transaction says what it is for, as SchemaKit's own
     /// does (#155), and one inside says nothing.
@@ -415,6 +887,38 @@ public sealed class LegacyOperationRewriterTests
         Assert.AreEqual(
             "CreateIndexOperation 'IX_Thing_Name' on table 'Thing', which the migration holds with the annotation 'Earlier:Outside' of an earlier package",
             rewritten[1].FindAnnotation(StatementStamp.Annotation)?.Value);
+    }
+
+    /// <summary>The stamp names what the operation carries of the rewriter's annotations, in the order the rewriter names them.</summary>
+    [TestMethod]
+    public void A_statement_outside_a_transaction_is_stamped_with_each_annotation_the_operation_carries()
+    {
+        var both = Index(ReplaysOutside.Beside);
+        both.AddAnnotation(ReplaysOutside.Mark, null);
+
+        var rewritten = new LegacyOperationRewriters([new ReplaysOutside()]).Rewrite([both, Index(ReplaysOutside.Beside)], model: null);
+
+        Assert.AreEqual(
+            "CreateIndexOperation 'IX_Thing_Name' on table 'Thing', which the migration holds with the annotations 'Earlier:Outside' and 'Earlier:Outside:Beside' of an earlier package",
+            rewritten[1].FindAnnotation(StatementStamp.Annotation)?.Value);
+        Assert.AreEqual(
+            "CreateIndexOperation 'IX_Thing_Name' on table 'Thing', which the migration holds with the annotation 'Earlier:Outside:Beside' of an earlier package",
+            rewritten[3].FindAnnotation(StatementStamp.Annotation)?.Value);
+    }
+
+    /// <summary>The same where the statement is refused: the message names each annotation the operation carries.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_replayed_statement_that_is_refused_names_each_annotation_the_operation_carries(Provider provider)
+    {
+        using var context = Context(provider, Outside);
+        var both = Index(ReplaysOutside.Beside);
+        both.AddAnnotation(ReplaysOutside.Mark, null);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsSqlGenerator>()
+            .Generate([both], model: null, MigrationsSqlGenerationOptions.Idempotent | MigrationsSqlGenerationOptions.Script));
+
+        StringAssert.Contains(refused.Message,
+            "The statement for CreateIndexOperation 'IX_Thing_Name' on table 'Thing', which the migration holds with the annotations 'Earlier:Outside' and 'Earlier:Outside:Beside'");
     }
 
     /// <summary>

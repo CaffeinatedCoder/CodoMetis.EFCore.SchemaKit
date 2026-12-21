@@ -187,26 +187,26 @@ internal static class LegacyFormats
     }
 
     /// <summary>
-    /// Throws when an operation that <paramref name="rewriter" /> is about to replace carries, beside
-    /// the annotation it is asked for, an annotation of the list that no registered rewriter
-    /// replays (#288). Replaced, the operation would take it along: the guard after the
-    /// rewriters reads the list they hand back, and would never meet it.
+    /// Throws when an operation that <paramref name="rewriter" /> is about to replace carries an
+    /// annotation of the list that the rewriter does not name (#288, #311). Replaced, the
+    /// operation would take it along: the guard after the rewriters reads the list they hand
+    /// back, and would never meet it.
     /// </summary>
     /// <remarks>
-    /// An annotation that has a rewriter is not refused here, though that rewriter is not asked:
-    /// the first annotation the operation holds decides, and its rewriter is handed the whole
-    /// operation, the second annotation included. Throwing what it does not write is that
-    /// rewriter's part (<see cref="LegacyOperationRewriter" />).
+    /// A rewriter names every annotation it replays, so what it does not name it has not read.
+    /// One that another registered rewriter names never comes here: such an operation is refused
+    /// as two rewriters for one operation, where its rewriter is looked for
+    /// (<see cref="LegacyOperationRewriters" />). What is met here is named by nobody.
     /// </remarks>
-    public static void RequireReplayable(MigrationOperation operation, LegacyOperationRewriter rewriter, Func<string, bool> replayed)
+    public static void RequireReplayable(MigrationOperation operation, LegacyOperationRewriter rewriter)
     {
         foreach (var (annotation, rendered, advice) in OnOperations)
         {
-            if (operation.FindAnnotation(annotation) is null || replayed(annotation)) continue;
+            if (operation.FindAnnotation(annotation) is null || rewriter.Named.Contains(annotation, StringComparer.Ordinal)) continue;
 
             throw new InvalidOperationException(
                 SchemaKitStrings.UnreplayedLegacyOperation(Describe(operation), annotation, rendered, advice, Replay) + " " +
-                SchemaKitStrings.UnreplayedBesideReplayed(rewriter.GetType(), rewriter.Annotation, annotation));
+                SchemaKitStrings.UnreplayedBesideReplayed(rewriter.GetType(), rewriter.CarriedBy(operation), annotation));
         }
     }
 

@@ -563,13 +563,24 @@ internal static class SchemaKitStrings
            "nobody wrote. Apply the migration with EFCore.ComplexIndexes 5.x, or replace the operation in the migration " +
            $"with migrationBuilder.Sql(…) of the statement 5.x wrote for it. {issue}";
 
-    public static string UnreplayedBesideReplayed(Type rewriter, string replayed, string annotation)
-        => $"'{rewriter.FullName}' replays the operation for its annotation '{replayed}', and no rewriter replays " +
-           $"'{annotation}' beside it: replaced, the operation would take that annotation along unread.";
+    public static string UnreplayedBesideReplayed(Type rewriter, IReadOnlyList<string> replayed, string annotation)
+        => $"'{rewriter.FullName}' replays the operation for its {Annotations(replayed)} and does not name " +
+           $"'{annotation}', which no other rewriter names either: replaced, the operation would take that annotation " +
+           "along unread.";
 
-    public static string LegacyRewriterReturnedNothing(Type rewriter, string annotation)
+    public static string TwoRewritersForOneOperation(string operation, string firstAnnotation, Type first, string secondAnnotation, Type second)
+        => $"Two rewriters replay {operation}: '{first.FullName}' for its annotation '{firstAnnotation}' and " +
+           $"'{second.FullName}' for its annotation '{secondAnnotation}'. A rewriter is handed the whole operation, so " +
+           "one of the two would write the statement and the other would be passed over without a word. An operation " +
+           "has one rewriter, which names every annotation it replays: register the one that replays both.";
+
+    public static string LegacyRewriterNamesNothing(Type rewriter)
+        => $"'{rewriter.FullName}'.Annotations is null or empty, or holds a name that is: a rewriter names every " +
+           "annotation it replays, and one that names none is asked for no operation.";
+
+    public static string LegacyRewriterReturnedNothing(Type rewriter, IReadOnlyList<string> annotations)
         => $"'{rewriter.FullName}'.Rewrite returned null, an empty list, or a list that holds a null, for an operation with " +
-           $"the annotation '{annotation}'. The operation stands for an object the migration builds: it is replaced by " +
+           $"the {Annotations(annotations)}. The operation stands for an object the migration builds: it is replaced by " +
            "what writes that object, or Rewrite throws.";
 
     public static string LegacyRewriterPassedOn(Type rewriter, string annotation)
@@ -582,12 +593,31 @@ internal static class SchemaKitStrings
            "script, and the next time this one would be the provider's to write, as if nothing had been stamped on it. " +
            "Return new operations and leave the one that came as it is.";
 
+    public static string LegacyRewriterTookOffAnother(Type rewriter, string annotation)
+        => $"'{rewriter.FullName}'.Rewrite took the annotation '{annotation}' off the operation it was asked for. " + ReadAsItWasLeft;
+
+    public static string LegacyRewriterRevalued(Type rewriter, string annotation)
+        => $"'{rewriter.FullName}'.Rewrite gave the annotation '{annotation}' another value on the operation it was asked for. " + ReadAsItWasLeft;
+
+    public static string LegacyRewriterAdded(Type rewriter, string annotation)
+        => $"'{rewriter.FullName}'.Rewrite put the annotation '{annotation}' on the operation it was asked for. " + ReadAsItWasLeft;
+
+    private const string ReadAsItWasLeft =
+        "A migration's operations are generated from again, each time the migration is applied or written into a script, " +
+        "and the next time this one would be read as the rewriter left it and not as the migration holds it. Return new " +
+        "operations and leave the one that came as it is.";
+
     public static string TwoRewritersForOneAnnotation(string annotation, Type first, Type second)
         => $"Two rewriters replay the annotation '{annotation}': '{first.FullName}' and '{second.FullName}'. Each has a " +
            "statement for the same operation of a migration, and which of them the database got would be the order of two " +
            "registrations. One annotation has one rewriter: register one of them.";
 
     /// <summary>What a replayed statement is for, where a message names it.</summary>
-    public static string ReplayedOperation(string operation, string annotation)
-        => $"{operation}, which the migration holds with the annotation '{annotation}' of an earlier package";
+    public static string ReplayedOperation(string operation, IReadOnlyList<string> annotations)
+        => $"{operation}, which the migration holds with the {Annotations(annotations)} of an earlier package";
+
+    /// <summary>One annotation or several, as a sentence names them.</summary>
+    private static string Annotations(IReadOnlyList<string> names) => names.Count == 1
+        ? $"annotation '{names[0]}'"
+        : $"annotations {string.Join(", ", names.Take(names.Count - 1).Select(name => $"'{name}'"))} and '{names[^1]}'";
 }
