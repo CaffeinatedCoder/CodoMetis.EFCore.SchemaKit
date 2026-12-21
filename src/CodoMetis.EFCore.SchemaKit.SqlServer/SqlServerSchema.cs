@@ -31,7 +31,7 @@ public readonly struct SqlServerSchema<TEntity>
     /// expression goes into a computed column that is persisted, and that column's property is
     /// the key.
     /// </exception>
-    public SqlServerKey<TEntity> Key<TValue>([DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
+    public SqlServerKey<TEntity> Key<TValue>([DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] Expression<Func<TEntity, TValue>> key)
     {
         ArgumentNullException.ThrowIfNull(key);
         return new SqlServerKey<TEntity>(new SqlServerKey(SqlServerPaths.Of(
@@ -53,7 +53,7 @@ public readonly struct SqlServerSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The property's type.</typeparam>
     public SqlServerDeclaration<TEntity, SqlServerIndex.Clustered> Clustered<TValue>(
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] Expression<Func<TEntity, TValue>> key,
         bool unique = false,
         int? fillFactor = null,
         bool online = false,
@@ -105,10 +105,10 @@ public readonly struct SqlServerSchema<TEntity>
     /// <param name="name">The index's name; <c>IX_{table}_{keys}</c> when null.</param>
     /// <typeparam name="TValue">The property's type.</typeparam>
     public SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> Nonclustered<TValue>(
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] Expression<Func<TEntity, TValue>> key,
         bool unique = false,
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.SqlServerFilter)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool online = false,
         bool sortInTempDb = false,
@@ -133,8 +133,8 @@ public readonly struct SqlServerSchema<TEntity>
     public SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> Nonclustered(
         ValueList<ISqlServerKey<TEntity>> keys,
         bool unique = false,
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
-        [DeclarationLambda(SqlServerSpelling.ProviderName)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.SqlServerFilter)] Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.Path)] IEnumerable<Expression<Func<TEntity, object?>>>? include = null,
         int? fillFactor = null,
         bool online = false,
         bool sortInTempDb = false,
@@ -191,7 +191,7 @@ public static class SqlServerSchema
     /// <param name="condition">The condition.</param>
     /// <typeparam name="TEntity">The entity type, or an interface or a base type of it.</typeparam>
     /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for, or a form SQL Server takes in no filter.</exception>
-    public static SqlServerPredicate<TEntity> Where<TEntity>([DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
+    public static SqlServerPredicate<TEntity> Where<TEntity>([DeclarationLambda(SqlServerSpelling.ProviderName, Role = DeclarationLambdaAttribute.SqlServerFilter)] Expression<Func<TEntity, bool>> condition)
         where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -213,9 +213,11 @@ public static class SqlServerSchema
     /// Such a package marks each parameter that takes a lambda with an internal attribute of its
     /// own named <c>DeclarationLambdaAttribute</c>, in any namespace, with this spelling's
     /// provider as its one argument, <c>[DeclarationLambda("SQL Server")]</c>: the kernel's
-    /// analyzer then reports what the translator refuses there where it is compiled.
-    /// What a filter of SQL Server takes beyond the translator is not reported yet (#409).
-    /// <see cref="SqlSpelling" /> says what the marker is.
+    /// analyzer then reports what the translator refuses there where it is compiled. A parameter
+    /// that takes less states its role, as this package's do: <c>Role = "Path"</c> for a key and
+    /// a carried column, and <c>Role = "SqlServerFilter"</c> for the condition of a filtered
+    /// index, whose forms the analyzer then holds a lambda to as well.
+    /// <see cref="SqlSpelling" /> says what the marker is and which roles there are.
     /// </remarks>
     [Experimental("SK9001")]
     public static SqlSpelling Spelling => SqlServerSpelling.Instance;

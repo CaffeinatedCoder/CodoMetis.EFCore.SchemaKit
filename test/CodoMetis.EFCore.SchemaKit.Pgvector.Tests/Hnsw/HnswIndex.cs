@@ -233,11 +233,13 @@ public static class PgSchemaHnswExtensions
     /// The key and the condition carry the satellite's own <c>DeclarationLambdaAttribute</c>, in a
     /// namespace that is not SchemaKit's, which the analyzer takes by its name (#426): what the
     /// translator refuses in either is reported where it is compiled
-    /// (<c>HnswAnalyzerTests</c>), as on the PostgreSQL package's own factory methods.
+    /// (<c>HnswAnalyzerTests</c>), as on the PostgreSQL package's own factory methods. The key's
+    /// marker states the role <c>Path</c> (#409), so a key that is more than one property, which
+    /// this method refuses, is reported there too.
     /// </remarks>
     public static HnswDeclaration<TEntity> Hnsw<TEntity, TValue>(
         this PgSchema<TEntity> pg,
-        [DeclarationLambda(Provider)] Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(Provider, Role = DeclarationLambdaAttribute.Path)] Expression<Func<TEntity, TValue>> key,
         HnswOps ops,
         int? m = null,
         int? efConstruction = null,

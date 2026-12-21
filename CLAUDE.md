@@ -1336,8 +1336,8 @@ refusal stays, for a compiler that runs no analyzer.
   is passed over as a lambda nobody declared, and the analyzer does not throw: the value of an
   array's constant throws, and did, as `AD0001`
   (`An_attribute_named_like_the_marker_in_another_shape_is_no_marker`). A null string is a
-  marker of a provider without a table. A second argument (#409's role) is read by the
-  analyzer that comes with it. `DeclarationLambdaAnalyzerTests` holds the agreement with the
+  marker of a provider without a table. What the parameter takes is a named argument, below
+  (#409), which leaves the shape as it is. `DeclarationLambdaAnalyzerTests` holds the agreement with the
   translator under a marker in a namespace that is not SchemaKit's too
   (`Under_a_marker_in_another_packages_namespace_a_row_is_reported_exactly_when_the_translator_refuses_it`),
   and the satellite's `HnswAnalyzerTests` over a consumer of `pg.Hnsw(…)`.
@@ -1364,10 +1364,41 @@ refusal stays, for a compiler that runs no analyzer.
   built.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
   them until the release that ships them moves them to `Shipped`.
-- **Waiting for their subjects:** a function not marked immutable (`[SchemaFunction]`, #349)
-  gets its rule with it. What the SQL Server package refuses beyond the translator, a key that
-  is more than a property and a condition in a form no filter has, has no rule yet (#409): it
-  throws where the lambda is written.
+- **Waiting for its subject:** a function not marked immutable (`[SchemaFunction]`, #349)
+  gets its rule with it.
+- **A marker states a role where its parameter takes fewer lambdas than the translator takes**
+  (#409, decided by the maintainer on 2026-12-21: the rules key on a role the marker states,
+  not on its provider). The role is the named argument `Role`, a string, which the package's
+  attribute has as a property: `[DeclarationLambda("SQL Server", Role = "Path")]`. Named and
+  not a second positional argument, so the constructor keeps #426's shape and every marker
+  written for it, a third party's included, means what it meant; a string and not an enum, so
+  it is read from a compiled assembly without a shared type. A role that is no string, or one
+  the analyzer does not know, has no rule and takes no other rule away
+  (`An_attribute_named_like_the_marker_in_another_shape_is_no_marker`). The rules are in
+  `RoleRules`.
+- **Two roles, each a refusal of a factory at the call:** `Path`, one property and nothing
+  else, what `KeyTarget.Of` makes a `Column` of (`SK2012`): SQL Server's key and carried
+  column (`SqlServerPaths`), PostgreSQL's `include:` (`Indexes.Paths`) and the pgvector
+  satellite's key. Conversions and a nullable's `Value` are passed over, `Sql.Raw` is a path
+  when its constant is a placeholder alone, and SQL that is no constant is not judged.
+  `SqlServerFilter`, the forms of `SqlServerFilters.RequireForm`, which are SQL Server's
+  grammar and no other database's, which is why the name says so: an OR (`SK2013`),
+  something computed from a property (`SK2014`), two properties (`SK2015`), a value first
+  (`SK2016`), ids in the order #409 lists them. A comparison with a value that may be null is
+  not judged, since the package passes a null over and only a constant or a value type is
+  known at compile time; neither is SQL written by hand. What `RequireTaken` refuses when the
+  model is built is no rule.
+- **The agreement is with the package's factory, in both directions:** `SqlServerAnalyzerTests`
+  reads the rows of `SqlServerFilterForms` and the refused declarations of
+  `SqlServerIndexDeclarationTests` from their source and runs each through the shipped
+  factory; `Under_a_role_a_row_is_reported_exactly_when_the_package_refuses_it_at_the_call`
+  holds both roles under a third party's marker, with `KeyTarget.Of` and
+  `SqlServerSchema.Where` as the oracle; `HnswAnalyzerTests` the satellite's key. Each with
+  and without overflow checks. `ShippedMarkerTests` holds that every lambda parameter of the
+  SQL Server package states the role its factory enforces, a condition `SqlServerFilter` and
+  any other `Path`, and that PostgreSQL's `include:` states `Path` and nothing else of it a
+  role. Under SQL Server's markers a `??` compared is `SK2014` beside `SK2010`, since the
+  package refuses it at the call for its form.
 - **A value beside no column is judged as the translator writes it** (#410): a struct the
   compiler boxed, as into a concatenation (`x.Str + c` with a `Guid`, or a `ushort` under SQL
   Server's spelling), as the struct, since the translator evaluates the box; and an enum like
@@ -2332,7 +2363,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   expression has no place in the record; `ss.Key(…)` makes a `SqlServerKey<TEntity>`, which has
   `Desc()` and no order of nulls. A lambda that is more than one property is refused where it
   is written, by `SqlServerPaths`, and the message names a computed column that is persisted,
-  as 5.x's did (`A_key_that_is_more_than_one_property_is_refused_where_it_is_written`). The
+  as 5.x's did (`A_key_that_is_more_than_one_property_is_refused_where_it_is_written`), and
+  where it is compiled as `SK2012`, the analyzer's rule for the role `Path` (#409). The
   path is the kernel's own walk, `KeyTarget.Of`, which takes a spelling also for a declaration
   that keeps no SQL: the package hands it `SqlServerSpelling`, so a lambda that is more than a
   path is spelled like any other and then refused for being more.
@@ -2580,7 +2612,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **A lambda outside those forms is refused at one of two moments, never at apply.** Where it
   is written, `SqlServerFilters.RequireForm` refuses what no model makes a filter of: an
   `||`, an `&&` under a negation, anything computed from a property, two properties, a value
-  on the left (`A_form_no_model_makes_a_filter_of_is_refused_where_it_is_written`). When the
+  on the left (`A_form_no_model_makes_a_filter_of_is_refused_where_it_is_written`), and the
+  analyzer reports each where it is compiled, `SK2013` to `SK2016`, under the role
+  `SqlServerFilter` (#409, `SqlServerAnalyzerTests`). When the
   model is finalized, `SqlServerFilterConvention` reads each condition as it was bound and
   refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
   comparison that keeps its null rows, the `CASE` or the `NOT` of a negation, the cast of a
@@ -2843,9 +2877,11 @@ contributor of its own, and what the built-in index has is internal to the Postg
   native index under its name is `SK1001` (#200 asked for this to be shown).
 - **Its lambdas are marked for the analyzer with an attribute of its own** (#426):
   `HnswSatellite.Internal.DeclarationLambdaAttribute`, internal and outside SchemaKit's
-  namespaces, on the key and the condition of `Hnsw`. `HnswAnalyzerTests` compiles a consumer
-  against the satellite and holds each row reported exactly when the factory method refuses
-  it; the project references the analyzer for that test alone.
+  namespaces, on the key and the condition of `Hnsw`. The key's states the role `Path`
+  (#409), since `Hnsw` refuses a key that is more than one property. `HnswAnalyzerTests`
+  compiles a consumer against the satellite and holds each row reported exactly when the
+  factory method refuses it, the key's refusal included; the project references the analyzer
+  for that test alone.
 - **`AndWhere` is not offered on the satellite's kind** (#387): it is an extension for the
   PostgreSQL package's own two unions, so `HnswDeclaration<TEntity>` has a `Map` of its own
   and no `AndWhere`, and the record in a `PgDeclaration<TEntity, TDeclaration>` would have

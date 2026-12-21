@@ -19,15 +19,14 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 /// package defines that attribute internally, a package outside this repository in a namespace of
 /// its own, so nothing is added to the public surface. The rules mirror
 /// <c>Conversions</c> and the translator's <c>ConversionCheck</c> over <see cref="IOperation" />,
-/// and the kernel's tests hold them to the translator over every row of the parity sweep.
+/// and the kernel's tests hold them to the translator over every row of the parity sweep. A
+/// marker may also state a role, the named argument <c>Role</c>: what the parameter takes beyond
+/// what the translator takes, whose rules are <see cref="RoleRules" /> (#409).
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 {
     private const string MarkerName = "DeclarationLambdaAttribute";
-
-    // The kernel's namespace, where Sql.Raw is. The marker is looked for in any namespace.
-    private const string Namespace = "CodoMetis.EFCore.SchemaKit";
 
     // RawSql's dollar quote.
     private static readonly System.Text.RegularExpressions.Regex DollarQuote = new(@"\$([A-Za-z_][A-Za-z0-9_]*)?\$");
@@ -35,7 +34,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [Descriptors.Conversion, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
-         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition];
+         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition,
+         Descriptors.PathAlone, Descriptors.FilterOr, Descriptors.FilterComputed, Descriptors.FilterTwoProperties, Descriptors.FilterValueFirst];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -54,6 +54,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // The spelling the marker names; the rules that read a spelling's tables pass over a
         // lambda whose spelling the analyzer has no table of.
         var spelling = Spelling.Of(marker.ConstructorArguments[0].Value as string);
+
+        // What the parameter takes beyond what the translator takes, if the marker says (#409).
+        var role = RoleRules.Of(marker);
 
         // A condition's parameter is declared over Func<TEntity, bool>, a key's over a type
         // parameter: pg.Key(x => x.Flag) is a key, not a condition.
@@ -74,6 +77,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (condition)
                 check.Condition(body);
             check.Visit(body);
+            RoleRules.Check(role, lambda.Symbol.Parameters[0], body, context.ReportDiagnostic);
         }
     }
 
@@ -82,9 +86,10 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
     // shipped packages' markers have is one: a single constructor argument, a string, which names
     // the spelling. An attribute of the name in any other shape, without an argument, with an
     // argument that is no string, with more than one, is no marker, and the lambda is passed over
-    // as one nobody declared: whatever it says is not known here. A second argument the marker
-    // gains later (#409) is read by the analyzer that comes with it. The value of a string
-    // constant is never asked of an array, which throws.
+    // as one nobody declared: whatever it says is not known here. What the parameter takes beyond
+    // that is a named argument, Role, which leaves the constructor's shape as it is (#409): a
+    // marker without it, a third party's of #426's shape among them, means what it meant. The
+    // value of a string constant is never asked of an array, which throws.
     private static AttributeData? Marker(IParameterSymbol parameter)
     {
         foreach (var attribute in parameter.GetAttributes())
@@ -115,7 +120,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (node is null || !Reads(node))
                 return;
 
-            if (node is IInvocationOperation raw && IsRaw(raw))
+            if (node is IInvocationOperation raw && Operations.IsRaw(raw))
             {
                 RawText(raw);
                 return;
@@ -125,7 +130,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
             switch (node)
             {
-                case IBinaryOperation comparison when IsComparison(comparison.OperatorKind):
+                case IBinaryOperation comparison when Operations.IsComparison(comparison.OperatorKind):
                     // An enum compared with a value is written by the property's mapping, which
                     // knows how the enum is stored. Only a conversion that keeps its value is taken.
                     if (ValueComparison(comparison) is var (side, value) && TypeRules.IsEnum(Operations.Unconverted(side).Type))
@@ -181,7 +186,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                                              call.TargetMethod.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), spelling.Provider, spelling.Translated));
                     break;
 
-                case IBinaryOperation binary when !IsComparison(binary.OperatorKind)
+                case IBinaryOperation binary when !Operations.IsComparison(binary.OperatorKind)
                                                   && binary.OperatorKind is not (BinaryOperatorKind.ConditionalAnd or BinaryOperatorKind.ConditionalOr)
                                                   && !(binary.OperatorKind == BinaryOperatorKind.Add && binary.Type?.SpecialType == SpecialType.System_String):
                     report(Diagnostic.Create(Descriptors.Operator, binary.Syntax.GetLocation(), binary.OperatorKind.ToString()));
@@ -208,7 +213,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
             // A value beside what reads the entity is written as a literal, unless it is compared
             // with a property, whose mapping writes it.
-            var compared = node is IBinaryOperation comparison && IsComparison(comparison.OperatorKind) ? ValueComparison(comparison)?.Value : null;
+            var compared = node is IBinaryOperation comparison && Operations.IsComparison(comparison.OperatorKind) ? ValueComparison(comparison)?.Value : null;
             foreach (var child in node.ChildOperations)
             {
                 var value = child is IArgumentOperation argument ? argument.Value : child;
@@ -282,9 +287,6 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
         }
 
-        private static bool IsRaw(IInvocationOperation call)
-            => call.TargetMethod is { Name: "Raw", ContainingType: { Name: "Sql" } sql } && sql.ContainingNamespace.ToDisplayString() == Namespace;
-
         private void RefuseEnum(IOperation side)
         {
             if (TypeRules.IsEnum(Operations.Unconverted(side).Type))
@@ -326,19 +328,26 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             => node switch
             {
                 IParameterReferenceOperation reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, entity),
-                IInvocationOperation call when IsRaw(call) => true,
+                IInvocationOperation call when Operations.IsRaw(call) => true,
                 _ => node.ChildOperations.Any(Reads),
             };
-
-        private static bool IsComparison(BinaryOperatorKind kind)
-            => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or BinaryOperatorKind.LessThan
-                    or BinaryOperatorKind.LessThanOrEqual or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
     }
 }
 
 /// <summary>The walks of <c>Conversions</c>, over operations.</summary>
 internal static class Operations
 {
+    // The kernel's namespace, where Sql.Raw is. The marker is looked for in any namespace.
+    private const string Namespace = "CodoMetis.EFCore.SchemaKit";
+
+    /// <summary>Whether a call is the kernel's <c>Sql.Raw</c>, SQL written by hand.</summary>
+    public static bool IsRaw(IInvocationOperation call)
+        => call.TargetMethod is { Name: "Raw", ContainingType: { Name: "Sql" } sql } && sql.ContainingNamespace.ToDisplayString() == Namespace;
+
+    public static bool IsComparison(BinaryOperatorKind kind)
+        => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or BinaryOperatorKind.LessThan
+                or BinaryOperatorKind.LessThanOrEqual or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
+
     public static IOperation Unconverted(IOperation node)
     {
         while (node is IConversionOperation conversion)

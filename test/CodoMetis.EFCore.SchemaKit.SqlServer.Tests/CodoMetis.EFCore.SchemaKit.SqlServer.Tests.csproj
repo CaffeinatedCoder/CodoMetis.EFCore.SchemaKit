@@ -13,6 +13,10 @@
 
     <ItemGroup>
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
+        <!-- The analyzer, run here as a library over a consumer of the package (SqlServerAnalyzerTests):
+             what the factory refuses at the call for a parameter's role is reported where it is
+             compiled (#409). A consumer gets it from the kernel's package. -->
+        <ProjectReference Include="../../analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/CodoMetis.EFCore.SchemaKit.Analyzers.csproj" />
     </ItemGroup>
 
     <ItemGroup>
@@ -24,10 +28,13 @@
     </ItemGroup>
 
     <!-- One copy of each: what finds the server, which the second provider's tests (#119) run on
-         too, and what scaffolds and compiles a model snapshot. -->
+         too, what scaffolds and compiles a model snapshot, and what finds the checkout and its
+         files (with the version type it reads), from which SqlServerAnalyzerTests reads its rows. -->
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/Harness/SqlServerInstance.cs" Link="Harness/SqlServerInstance.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
     </ItemGroup>
 
     <ItemGroup>
