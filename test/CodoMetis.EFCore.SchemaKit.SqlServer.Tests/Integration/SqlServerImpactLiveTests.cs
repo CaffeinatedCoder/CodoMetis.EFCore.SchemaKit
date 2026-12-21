@@ -108,9 +108,8 @@ public sealed class SqlServerImpactLiveTests
 
     /// <summary>
     /// A column that may be null from now on is taken under an index, and the index is the one
-    /// it was. The same column made required again is refused. The change says that the
-    /// nullability was altered and not which way (issue 402), so the table has no row for
-    /// either and both are a rebuild.
+    /// it was: <c>Unaffected</c>. The same column made required again is refused, for which the
+    /// table has no row: <c>RebuildAround</c>. The change says which way it went (issue 402).
     /// </summary>
     [TestMethod]
     [DataRow("[Number] nvarchar(20)", DisplayName = "a key of a nonclustered index")]
@@ -146,9 +145,8 @@ public sealed class SqlServerImpactLiveTests
     /// A column made sparse, and one made plain again, is refused while an index reads it, as a
     /// key and as a column the index carries. EF Core's own generator drops and creates its own
     /// indexes around the change for that reason. The kernel says the change is of another kind
-    /// than a type, a nullability, a default or a collation, no row fits, and the index is out
-    /// of the way, unless a default changes in the same migration: then the change says a
-    /// default alone (<c>A_change_of_sparse_beside_a_default_is_refused_by_the_server</c>).
+    /// than a type, a nullability, a default or a collation, also beside one of them (issue
+    /// 408), no row fits, and the index is out of the way.
     /// </summary>
     [TestMethod]
     [DataRow("CREATE NONCLUSTERED INDEX [IX_read] ON [Invoices] ([Note]);", DisplayName = "a key of a nonclustered index")]

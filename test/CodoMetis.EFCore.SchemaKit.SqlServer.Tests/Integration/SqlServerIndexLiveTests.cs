@@ -565,8 +565,9 @@ public sealed class SqlServerIndexLiveTests
 
     /// <summary>
     /// A column that has to be there from now on is refused under an index, and one that may be
-    /// null from now on is taken. The change says neither which (issue 402), so both ways have
-    /// the index out of the way, and both apply.
+    /// null from now on is taken. The change says which (issue 402): the first has the index out
+    /// of the way, the second leaves it the one it was, by its storage, also with a default that
+    /// comes or goes in the same migration.
     /// </summary>
     [TestMethod]
     public void Changing_whether_a_column_the_index_reads_may_be_null()
@@ -581,6 +582,42 @@ public sealed class SqlServerIndexLiveTests
         const string ByNote = "dbo.Invoices | CX_invoices_note | CLUSTERED (Note)";
         AssertMigratesTo<IndexModels.ByNote, IndexModels.ByNoteRequired>(Leaves(ByNote));
         AssertMigratesTo<IndexModels.ByNoteRequired, IndexModels.ByNote>(Leaves(ByNote));
+
+        AssertMigratesTo<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>(Leaves(ByNumber));
+        AssertMigratesTo<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>(Leaves(ByNumber));
+
+        Assert.IsTrue(KeepsTheIndex<IndexModels.Indexed, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>(IndexModels.ByNumberName));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.ByNoteRequired, IndexModels.ByNote>("CX_invoices_note"));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>(IndexModels.ByNumberName));
+        Assert.IsTrue(KeepsTheIndex<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
+
+        Assert.IsFalse(KeepsTheIndex<IndexModels.KeyColumnOptional, IndexModels.Indexed>(IndexModels.ByNumberName));
+        Assert.IsFalse(KeepsTheIndex<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnRequired>(IndexModels.ByNumberName));
+        Assert.IsFalse(KeepsTheIndex<IndexModels.ByNote, IndexModels.ByNoteRequired>("CX_invoices_note"));
+    }
+
+    /// <summary>The same two migrations from the snapshot of the first model, which is what a consumer's next migration starts from.</summary>
+    [TestMethod]
+    public void Changing_whether_a_column_may_be_null_from_the_snapshot()
+    {
+        AssertMigratesFromSnapshotTo<IndexModels.Indexed, IndexModels.KeyColumnOptional>(stays: true);
+        AssertMigratesFromSnapshotTo<IndexModels.KeyColumnOptional, IndexModels.Indexed>(stays: false);
+        AssertMigratesFromSnapshotTo<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>(stays: false);
+    }
+
+    private static void AssertMigratesFromSnapshotTo<TFrom, TTo>(bool stays)
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var database = new LiveDatabase();
+        database.Create<TFrom>();
+        var storage = database.StorageOf(IndexModels.ByNumberName);
+
+        database.MigrateFromSnapshot<TFrom, TTo>();
+
+        CollectionAssert.AreEqual(Created<TTo>(), database.Indexes());
+        Assert.AreEqual(stays, storage == database.StorageOf(IndexModels.ByNumberName));
     }
 
     /// <summary>
@@ -593,6 +630,13 @@ public sealed class SqlServerIndexLiveTests
         AssertMigratesTo<IndexModels.Indexed, IndexModels.KeyColumnWithADefault>(Leaves(ByNumber));
         AssertMigratesTo<IndexModels.KeyColumnWithADefault, IndexModels.Indexed>(Leaves(ByNumber));
         Assert.IsTrue(KeepsTheIndex<IndexModels.Indexed, IndexModels.KeyColumnWithADefault>(IndexModels.ByNumberName));
+
+        // With a name for its constraint the provider writes an ALTER COLUMN, and the index is rebuilt.
+        AssertMigratesTo<IndexModels.Indexed, IndexModels.KeyColumnWithANamedDefault>(Leaves(ByNumber));
+        AssertMigratesTo<IndexModels.KeyColumnWithANamedDefault, IndexModels.Indexed>(Leaves(ByNumber));
+
+        // And so it is with a comment, for which the rebuild was not needed.
+        AssertMigratesTo<IndexModels.Indexed, IndexModels.KeyColumnWithACommentAndADefault>(Leaves(ByNumber));
     }
 
     [TestMethod]
@@ -838,30 +882,19 @@ public sealed class SqlServerIndexLiveTests
     }
 
     /// <summary>
-    /// A record (issue 408). The same change in one migration with a default: the kernel's
-    /// change says a default alone, the index is left where it is, and the server refuses the
-    /// alteration under it (Msg 5074, Msg 4922). Loud, and against the table's own rule that an
-    /// index is never left under a change the server refuses. A column that stops being sparse and gets
-    /// a default is a model SQL Server builds; the other way round it is none (Msg 1791: a
-    /// sparse column has no default), and the migration is refused before that is met.
+    /// The same change in one migration with a default (issue 408): the change says something
+    /// else beside the default, the index is out of the way, and the migration leaves what
+    /// <c>EnsureCreated()</c> builds. Said as a default alone, as it was, the index was left where
+    /// it is and the server refused the alteration under it (Msg 5074, Msg 4922). The other way
+    /// round, a column that becomes sparse and gets a default, leads to a model SQL Server builds
+    /// on no path (Msg 1791: a sparse column has no default).
     /// </summary>
     [TestMethod]
-    public void A_change_of_sparse_beside_a_default_is_refused_by_the_server()
+    public void A_change_of_sparse_beside_a_default_has_the_index_out_of_its_way()
     {
-        using (var plain = new LiveDatabase())
-        {
-            plain.Create<IndexModels.IncludedColumnSparse>();
-            var refused = Assert.ThrowsExactly<SqlException>(() => plain.Migrate<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>());
-            CollectionAssert.AreEqual(new[] { 5074, 4922 }, refused.Errors.Cast<SqlError>().Select(error => error.Number).ToList());
-            StringAssert.Contains(refused.Message, IndexModels.ByNumberName);
-        }
-
-        using (var sparse = new LiveDatabase())
-        {
-            sparse.Create<IndexModels.WithTheNoteIncluded>();
-            var refused = Assert.ThrowsExactly<SqlException>(() => sparse.Migrate<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparseWithADefault>());
-            CollectionAssert.AreEqual(new[] { 5074, 4922 }, refused.Errors.Cast<SqlError>().Select(error => error.Number).ToList());
-        }
+        const string WithTheNote = "dbo.Invoices | IX_invoices_number | NONCLUSTERED (Number) INCLUDE (Note)";
+        AssertMigratesTo<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>(Leaves(WithTheNote));
+        AssertMigratesTo<IndexModels.WithTheNoteIncludedAndADefault, IndexModels.IncludedColumnSparse>(Leaves(WithTheNote));
 
         using var created = new LiveDatabase();
         using var context = Contexts.Of<IndexModels.IncludedColumnSparseWithADefault>(created.ConnectionString);

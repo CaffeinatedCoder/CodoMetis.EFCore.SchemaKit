@@ -50,18 +50,23 @@ internal static class SqlServerImpact
         // the index is the one it was, also where its filter reads the column (measured; issue
         // 379 expected a rebuild there).
         //
-        // Every other alteration has no row, and the index is out of its way. A change of type
-        // is refused while the index is there (Msg 5074, Msg 4922); the server takes a wider
-        // nvarchar alone, and the change does not say that it is one. A column that has to be
-        // there from now on is refused the same way, and one that may be null from now on is
-        // taken: the change says that the nullability was altered and not which way (issue 402),
-        // so both are a rebuild, of which one was not needed. Under a filter that reads the
-        // column the server refuses every ALTER COLUMN, either way and to the type the column
-        // has (Msg 4922), so there the rebuild is needed for each, and no row says so either:
-        // the filter's one row is the default's, in front of the key's.
+        // A column that may be null from now on is taken under a key and under a column the index
+        // carries, and the index is the one it was, also with a default that comes or goes in
+        // the same migration. Under a filter that reads the column the server refuses every
+        // ALTER COLUMN, either way and to the type the column has (Msg 4922), so the filter says
+        // so in a row of its own, in front of the key's: without it, a column that is a key and
+        // is read by the filter would be answered as the key.
+        //
+        // Every other alteration has no row, and the index is out of its way. A column that has
+        // to be there from now on is refused while the index is there (Msg 5074, Msg 4922), and
+        // so is a change of type; the server takes a wider nvarchar alone, and the change does
+        // not say that it is one. SPARSE is refused as well and is Other to the kernel, beside a
+        // default too (issue 408), as is the name of a default's constraint, for which the
+        // provider writes an ALTER COLUMN that a filter does not stand.
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, ColumnAlteration.Default, new Impact.Unaffected()),
-        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Key, ColumnAlteration.Default, new Impact.Unaffected()),
-        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Included, ColumnAlteration.Default, new Impact.Unaffected()),
+        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, null, new Impact.RebuildAround()),
+        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Key, ColumnAlteration.BecomesNullable | ColumnAlteration.Default, new Impact.Unaffected()),
+        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Included, ColumnAlteration.BecomesNullable | ColumnAlteration.Default, new Impact.Unaffected()),
 
         // DROP COLUMN is refused while an index reads the column, as a key, as a column it
         // carries or in its filter (Msg 5074, Msg 4922). The filter has no row here: a change

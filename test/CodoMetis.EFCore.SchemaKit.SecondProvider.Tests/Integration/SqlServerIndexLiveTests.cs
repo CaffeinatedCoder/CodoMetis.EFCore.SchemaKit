@@ -425,25 +425,35 @@ public sealed class SqlServerIndexLiveTests
     [TestMethod]
     public void Making_a_key_column_optional() => AssertMigratesTo<Sales.IndexedByNumber, Sales.IndexedByAnOptionalNumber>(Leaves(ByNumber));
 
+    /// <summary>The refused way (#402): the index is out of the way of a column that has to be there from now on, and left alone the server refuses it.</summary>
+    [TestMethod]
+    public void Making_a_key_column_required()
+    {
+        AssertMigratesTo<Sales.IndexedByAnOptionalNumber, Sales.IndexedByNumber>(Leaves(ByNumber));
+        CollectionAssert.IsSubsetOf(new[] { 5074, 4922 }, Refusal<Sales.IndexedByAnOptionalNumber, Sales.IndexedByNumber>(LeftAlone));
+    }
+
     [TestMethod]
     public void Giving_a_key_column_a_default() => AssertMigratesTo<Sales.IndexedByNumber, Sales.IndexedByANumberWithADefault>(Leaves(ByNumber));
 
     /// <summary>
-    /// The server takes a change of nullability under an index that has no filter on the column:
+    /// The server takes a column made optional under an index that has no filter on the column:
     /// the contributor leaves the index where it is, the migration applies, and the catalog is
     /// the one <c>EnsureCreated()</c> builds. The column the filter reads is another matter: left
     /// alone there, the server refuses the alteration, so the index is taken out of its way.
     /// </summary>
     [TestMethod]
-    public void A_change_of_nullability_leaves_the_index_unless_its_filter_reads_the_column()
+    public void A_column_made_optional_leaves_the_index_the_one_it_was_and_a_filters_column_does_not()
     {
         using var database = new SqlServerDatabase();
         using var created = new SqlServerDatabase();
         using (var context = Contexts.SqlServer<Sales.IndexedByAnOptionalNumber>(created.ConnectionString)) context.Database.EnsureCreated();
         database.Create<Sales.IndexedByNumber>();
+        var storage = database.StorageOf("IX_orders_number");
 
         database.Migrate<Sales.IndexedByNumber, Sales.IndexedByAnOptionalNumber>();
 
+        Assert.AreEqual(storage, database.StorageOf("IX_orders_number"));
         CollectionAssert.AreEqual(created.Indexes(), database.Indexes());
         CollectionAssert.AreEqual(new[] { ByNumber }, database.Declared());
 

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -237,6 +238,42 @@ public sealed class SqlServerFilterMigrationTests
         CollectionAssert.AreEqual(
             new[] { around[0], around[1], "EXEC(N'CREATE NONCLUSTERED INDEX [IX_tickets_scored] ON [Tickets] ([QueueId]) WHERE [Score] > CAST(5 AS bigint)');" },
             Up(Closed(), Closed(tickets => tickets.Property(x => x.Score).HasColumnType("bigint"))));
+
+        // A key that the filter reads too, and one beside a filter that is SQL by hand, which is
+        // taken to read every column: optional from now on it is the filter's to answer for,
+        // though the server takes it under a key that no filter reads (issue 402).
+        TicketDb Keyed(Expression<Func<Ticket, bool>> where, Action<EntityTypeBuilder<Ticket>>? configure = null)
+            => Tickets.Declaring(ss => [ss.Nonclustered(x => x.Score, where: where, name: "IX_tickets_scored")], configure);
+
+        foreach (var where in new Expression<Func<Ticket, bool>>[] { x => x.Score > 5, x => Sql.Raw<bool>("[Rank] IN (1, 2)") })
+        {
+            var optional = Up(Keyed(where, tickets => tickets.Property(x => x.Score).IsRequired()), Keyed(where));
+            Assert.AreEqual(3, optional.Count, string.Join(" | ", optional));
+            CollectionAssert.AreEqual(new[] { around[0], around[1] }, optional.Take(2).ToList(), where.ToString());
+        }
+
+        // The control: under a filter on another column the key becomes optional and the index stays.
+        CollectionAssert.AreEqual(
+            new[] { "AlterColumnOperation" },
+            Up(Keyed(x => x.Rank > 1, tickets => tickets.Property(x => x.Score).IsRequired()), Keyed(x => x.Rank > 1)));
+    }
+
+    /// <summary>
+    /// A default whose constraint has a name: the provider writes an <c>ALTER COLUMN</c> with it,
+    /// which the server refuses while a filter reads the column, so the index is out of the way
+    /// (issue 408). Read as a default alone, the migration was refused where it was applied.
+    /// </summary>
+    [TestMethod]
+    public void A_default_with_a_named_constraint_on_a_column_the_filter_reads_is_a_rebuild_around_it()
+    {
+        TicketDb Named() => Tagged(tickets => tickets.Property(x => x.Tag).HasDefaultValue("none", "DF_tickets_tag"));
+
+        foreach (var shape in new[] { Up(Tagged(), Named()), Up(Named(), Tagged()) })
+        {
+            Assert.AreEqual(3, shape.Count, string.Join(" | ", shape));
+            Assert.AreEqual($"DROP INDEX [{Name}] ON [Tickets];", shape[0]);
+            Assert.AreEqual("AlterColumnOperation", shape[1]);
+        }
     }
 
     /// <summary>

@@ -602,6 +602,9 @@ public sealed class SqlServerFilterLiveTests
     private static TicketDb ScoredModel(string connection, Action<EntityTypeBuilder<Ticket>>? configure)
         => Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Score > 5, name: FilterModels.TaggedName)], configure, connection);
 
+    private static TicketDb ScoreKeyModel(string connection, Action<EntityTypeBuilder<Ticket>>? configure)
+        => Tickets.Declaring(ss => [ss.Nonclustered(x => x.Score, where: x => x.Score > 5, name: FilterModels.TaggedName)], configure, connection);
+
     private static TicketDb RankedModel(string connection, Action<EntityTypeBuilder<Ticket>>? configure)
         => Tickets.Declaring(ss => [ss.Nonclustered(x => x.Rank, where: x => x.Rank > 1, name: FilterModels.TaggedName)], configure, connection);
 
@@ -633,6 +636,14 @@ public sealed class SqlServerFilterLiveTests
         // Unaffected: a default on the filter's column, added and taken away.
         Assert.IsTrue(Migrates(TaggedModel, null, tickets => tickets.Property(x => x.Tag).HasDefaultValue("none"), FilterModels.TaggedName));
         Assert.IsTrue(Migrates(TaggedModel, tickets => tickets.Property(x => x.Tag).HasDefaultValue("none"), null, FilterModels.TaggedName));
+
+        // RebuildAround: the filter's column optional from now on, where it is the key as well,
+        // which by itself would leave the index.
+        Assert.IsFalse(Migrates(ScoreKeyModel, tickets => tickets.Property(x => x.Score).IsRequired(), null, FilterModels.TaggedName));
+
+        // RebuildAround: a default whose constraint has a name, for which the provider writes an ALTER COLUMN.
+        Assert.IsFalse(Migrates(TaggedModel, null, tickets => tickets.Property(x => x.Tag).HasDefaultValue("none", "DF_tickets_tag"), FilterModels.TaggedName));
+        Assert.IsFalse(Migrates(TaggedModel, tickets => tickets.Property(x => x.Tag).HasDefaultValue("none", "DF_tickets_tag"), null, FilterModels.TaggedName));
 
         // Follows: the table moved to another schema.
         Assert.IsTrue(Migrates(TaggedModel, null, tickets => tickets.ToTable("Tickets", "support"), FilterModels.TaggedName));

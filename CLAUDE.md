@@ -584,8 +584,22 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   and `Expression` for one in a template, and `SqlFragment.As` says `Condition` and `Included`
   where a contributor puts a fragment. Read in two ways, a column is two dependencies.
   `BaseChange.ColumnAltered` has a `ColumnAlteration`, read from the operation's two sides: the
-  type (a length is part of it), the nullability, the default, the collation, or `Other`, which
-  is never nothing. A fragment still compares by its text alone.
+  type (a length is part of it), a column that takes NULL from now on (`BecomesNullable`) or has
+  to have a value from now on (`BecomesRequired`), the default, the collation, and `Other`. A
+  fragment still compares by its text alone.
+- **The nullability says which way it went, and `Other` stands beside the other flags** (#402,
+  #408, decided by the maintainer on 2026-12-21). SQL Server takes the one way under an index and
+  refuses the other. And whatever the list has no flag for (an annotation, the comment, a row
+  version, a computation) sets `Other` also where a listed flag is set: said as a default alone,
+  a change of SQL Server's `SPARSE` with a default was answered by the default's row, and the
+  server refused the migration. One rule for every provider, whose cost is a rebuild for a
+  default beside a comment. The name of a default's constraint is `Other` too, on purpose: SQL
+  Server's generator writes an `ALTER COLUMN` for it, which a filter does not stand. EF Core
+  gives a column that becomes required a default for its rows, so that change mostly says
+  `Default` as well. `Nothing_an_operation_says_of_a_column_is_passed_over` reads the
+  properties from EF Core's type and fails for one `BaseChanges.Altered` does not compare; an
+  array, as a default of `byte[]` is, is compared by what it holds. Not taken: both sides of the
+  column on the change, and a rule per annotation in a dialect's `EffectOf`.
 - **A descriptor that names itself among its dependencies is refused by the base class** (#319),
   where `Resolve` answers, unless the contributor overrides `MayNeedItself`, as one for a
   recursive function does. The kernel's order and its check that a dependency is declared pass
@@ -2662,14 +2676,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   The package creates nothing on the heap and writes no rebuild of a table; its page names
   `ALTER TABLE … REBUILD` as a statement of the consumer's own, which the test runs.
   `LiveDatabase.Indexes` has no row for a heap, so only `LiveDatabase.Compressions` sees it.
-- **A change of `SPARSE` is refused under an index (Msg 5074), and is answered only by
-  itself** (a record from the same review). The kernel says such an alteration is of another
-  kind, no row fits and the index is out of the way
-  (`Making_a_column_the_index_reads_sparse`). In one migration with a default the kernel's
-  change says a default alone, the row for a default leaves the index, and the server refuses
-  the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). It is the
-  kernel's reading of the operation, which says a default alone where more changed than its
-  list knows, and is #408's to change, beside #402; nothing of it is in this package.
+- **A change of `SPARSE` is refused under an index (Msg 5074), and has the index out of its way
+  by itself and beside a default** (#408). The kernel says such an alteration is of another kind,
+  `Other`, beside the default's flag too, and no row fits
+  (`Making_a_column_the_index_reads_sparse`,
+  `A_change_of_sparse_beside_a_default_has_the_index_out_of_its_way`). Nothing in this package
+  names the annotation.
 - **A property named twice in an index is refused where it is written, in `init`** (decided
   with the review of #407): two keys, a key that is also carried, a column carried twice, by
   the factory, a record's constructor, a `with` and the reader of a snapshot
@@ -2736,7 +2748,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   object's kind, the role the column is read in, the change and, for an altered column, what at
   most was altered. A renamed key or included column, a renamed table and a moved one follow;
   a dropped column is `RebuildAround`, since the server refuses the drop under an index
-  (Msg 5074, Msg 4922); a dropped table is `Lost`; a default alone is `Unaffected`. A change no
+  (Msg 5074, Msg 4922); a dropped table is `Lost`; a column that becomes optional, a default, and
+  the two together are `Unaffected`. A change no
   row answers is `RebuildAround`: every other alteration of a column. Each row has the
   server's word in `SqlServerImpactLiveTests`, for a nonclustered key, a column a nonclustered
   index carries and a clustered key, and the migration that rests on it in
@@ -2754,7 +2767,10 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `A_renamed_column_is_refused_while_a_filter_reads_it`), and so is every alteration but a
   default: the server refuses each `ALTER COLUMN` of it, to required, to optional, which it
   takes under a key, and to the definition the column has
-  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). A default alone is
+  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). That has a row of its own
+  in front of the key's (#402): without it a key the filter reads too, or a key beside a filter
+  that is SQL by hand, would be answered as the key when it becomes optional
+  (`An_altered_column_the_filter_reads_is_a_rebuild_around_it`). A default alone is
   `Unaffected`: the server takes one on a column a filter reads, and the index is the one it
   was (`A_default_is_taken_on_a_column_a_filter_reads`). #379 expected a rebuild there; the
   row is the server's word. A filter with SQL written by hand depends on the whole table, so
@@ -2762,13 +2778,13 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`).
   `A_migration_over_what_a_filter_reads_leaves_what_EnsureCreated_builds` applies each, and
   tells by the index's storage whether it stayed.
-- **A change of nullability is a rebuild either way, and one of the two is not needed**
-  (#402). The server takes `ALTER COLUMN … NULL` under an index and refuses `… NOT NULL`
-  (Msg 5074), for a key, a carried column and a clustered key alike
-  (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`),
-  and `ColumnAlteration.Nullability` does not say which way it went. The second provider's
-  probe answered `Unaffected` and measured the taken way alone. A wider `nvarchar` is the one
-  change of type the server takes under an index, and the change does not say that either
+- **A column that becomes optional leaves the index the one it was, and one that becomes
+  required is a rebuild** (#402). The server takes `ALTER COLUMN … NULL` under an index and
+  refuses `… NOT NULL` (Msg 5074), for a key, a carried column and a clustered key alike
+  (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`,
+  and the migrations, by the index's storage,
+  `Changing_whether_a_column_the_index_reads_may_be_null`). A wider `nvarchar` is the one
+  change of type the server takes under an index, and the change does not say that it is one
   (`A_wider_nvarchar_is_taken_under_an_index_and_the_change_does_not_say_that_it_is_one`).
 - **A string key without a length is the server's to refuse** (#405, a record). EF Core makes
   the column of its own index `nvarchar(450)`; a declared index is none of EF Core's, the
@@ -3012,11 +3028,10 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   constraints and sequences are compared with something.
 - **SQL Server's impact table is not PostgreSQL's.** A dropped column and a change of a column's
   type are refused under an index (Msg 5074, Msg 4922), so both are `RebuildAround`; `Lost` is
-  for a dropped table alone. A change of nullability alone and a default leave the index where
+  for a dropped table alone. A column that becomes optional and a default leave the index where
   it is, unless its filter reads the column: the change says what was altered, and the column's
-  role says whether the filter reads it (#117). For the nullability that was measured one way
-  alone, a column that becomes optional; one that becomes required is refused under an index,
-  and the SQL Server package answers a rebuild for both (#402).
+  role says whether the filter reads it (#117). One that becomes required is refused under an
+  index and is `RebuildAround` (#402, `Making_a_key_column_required`).
   The rename of a key or an included column follows, the rename of a column the filter reads is
   refused. The contributor finds a changed column by its name, never as
   `new Dependency.Column(change.Table, change.From)`: the change names the table as the target
