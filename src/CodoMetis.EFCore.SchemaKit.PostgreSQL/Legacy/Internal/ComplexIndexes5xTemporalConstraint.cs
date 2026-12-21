@@ -70,14 +70,14 @@ internal sealed record ComplexIndexes5xTemporalDescriptor(
     QualifiedName Name,
     ValueList<SqlFragment> Keys,
     SqlFragment Period,
-    Operational<SqlName?> Extension) : ISchemaDescriptor
+    Operational<BaseObject?> Extension) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
 
     public ValueList<Dependency> Dependencies =>
     [
         .. Keys.Append(Period).SelectMany(column => column.Dependencies).Distinct(),
-        .. Extension.Value is { } extension ? new Dependency[] { new Dependency.Extension(extension) } : [],
+        .. Extension.Value is { } extension ? new Dependency[] { new Dependency.OnBaseObject(extension) } : [],
     ];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
@@ -114,7 +114,7 @@ internal sealed class ComplexIndexes5xTemporalContributor(SchemaContributorDepen
             new QualifiedName(null, name),
             [.. keys],
             period,
-            new Operational<SqlName?>(needsBtreeGist ? resolver.Dialect.Name(PgExclusionContributor.BtreeGist) : null));
+            new Operational<BaseObject?>(needsBtreeGist ? PgExclusionContributor.BtreeGistOf(resolver.Dialect) : null));
     }
 
     // What 5.x wrote, clause for clause: the statement of its differ's BuildAddTemporalConstraintSql

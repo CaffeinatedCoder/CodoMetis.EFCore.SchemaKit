@@ -120,6 +120,7 @@ public sealed class KernelProbeTests
                 BaseChange.TableRenamed => new Impact.Follows(),
                 BaseChange.TableMoved => new Impact.Follows(),
                 BaseChange.TableDropped => new Impact.Lost(),
+                BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
                 /*REBUILT-ARM*/BaseChange.TableRebuilt => new Impact.Lost(),/*END-REBUILT-ARM*/
             };/*END-IMPACT*/
 

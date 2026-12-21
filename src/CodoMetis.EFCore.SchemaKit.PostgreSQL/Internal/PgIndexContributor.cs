@@ -48,7 +48,7 @@ internal sealed record PgIndexDescriptor(
     ValueList<SqlFragment> Include,
     ValueList<PgStorageParameter> Parameters,
     SqlFragment Where,
-    Operational<SqlName?> Extension,
+    Operational<BaseObject?> Extension,
     Operational<bool> Concurrently) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
@@ -56,7 +56,7 @@ internal sealed record PgIndexDescriptor(
     public ValueList<Dependency> Dependencies =>
     [
         .. Keys.Select(key => key.Target).Concat(Include).Append(Where).SelectMany(part => part.Dependencies).Distinct(),
-        .. Extension.Value is { } extension ? new Dependency[] { new Dependency.Extension(extension) } : [],
+        .. Extension.Value is { } extension ? new Dependency[] { new Dependency.OnBaseObject(extension) } : [],
     ];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
@@ -214,7 +214,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 : throw new InvalidOperationException(PgStrings.IncludeNeedsAColumn(name.Name, path)))],
             [.. ParametersOf(declaration, sql)],
             declaration.Where is { } where ? resolver.Template(where.Template).As(ColumnRole.Condition) : SqlFragment.Empty,
-            new Operational<SqlName?>(NeedsBtreeGist(declaration, resolver) ? resolver.Dialect.Name(PgExclusionContributor.BtreeGist) : null),
+            new Operational<BaseObject?>(NeedsBtreeGist(declaration, resolver) ? PgExclusionContributor.BtreeGistOf(resolver.Dialect) : null),
             new Operational<bool>(declaration.Concurrently));
     }
 

@@ -35,8 +35,11 @@ public sealed class OutsideTransactionTests
         public override string? WhyNotOutsideTransaction(MigrationsSqlGenerationOptions options)
             => options.HasFlag(MigrationsSqlGenerationOptions.Idempotent) ? Why : null;
 
-        public override void EnsureExtension(SqlName extension, IReadOnlyModel model, SchemaSql sql)
-            => sql.Statement($"CREATE EXTENSION {extension}", suppressTransaction: true);
+        public override BaseObjectSource SourceOf(BaseObject needed, IRelationalModel model)
+            => ReferenceEquals(needed.Kind, SampleBaseObjects.Extension) ? BaseObjectSource.Ensured : base.SourceOf(needed, model);
+
+        public override void Ensure(BaseObject needed, IReadOnlyModel model, SchemaSql sql)
+            => sql.Statement($"CREATE EXTENSION {needed.Name}", suppressTransaction: true);
     }
 
     /// <summary>A dialect that must not be asked.</summary>

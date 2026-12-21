@@ -193,6 +193,9 @@ internal sealed class ProbeIndexContributor(SchemaContributorDependencies depend
 
             // Not something SQL Server's provider does.
             BaseChange.TableRebuilt => new Impact.Lost(),
+
+            // The index needs no object but its table and its columns.
+            BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
         };
     }
 

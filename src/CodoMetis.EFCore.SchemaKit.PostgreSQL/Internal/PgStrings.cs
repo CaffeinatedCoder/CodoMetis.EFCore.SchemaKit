@@ -166,6 +166,10 @@ internal static class PgStrings
         => $"Npgsql writes ALTER TABLE … SET SCHEMA only for a schema the model names, and none for a table that moves from '{from}' "
            + $"back to the default schema. Name the schema in the model, ToTable(\"…\", \"{defaultSchema}\"), and the move is written.";
 
+    public static string SequenceMoveToTheDefaultSchemaNotWritten(string from, string defaultSchema)
+        => $"Npgsql writes ALTER SEQUENCE … SET SCHEMA only for a schema the model names, and none for a sequence that moves from '{from}' "
+           + $"back to the default schema. Name the schema in the model, HasSequence(\"…\", \"{defaultSchema}\"), and the move is written.";
+
     private const string Legacy = "EFCore.ComplexIndexes 5.x";
 
     public static string LegacyExclusionUnreadable(string entity, string why)

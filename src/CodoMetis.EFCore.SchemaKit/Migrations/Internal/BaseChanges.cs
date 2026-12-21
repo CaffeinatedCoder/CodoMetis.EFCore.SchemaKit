@@ -26,7 +26,11 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// </remarks>
 internal sealed class BaseChanges : ISchemaRenames
 {
-    /// <summary>The operation types that change nothing a schema object attached to a table depends on.</summary>
+    /// <summary>
+    /// The operation types that change nothing a declared object can depend on. A kind of object
+    /// whose operations are here has no <see cref="BaseObjectKind" />, or its operations only
+    /// create one.
+    /// </summary>
     private static readonly HashSet<string> Harmless = new(StringComparer.Ordinal)
     {
         typeof(AddCheckConstraintOperation).FullName!,
@@ -36,7 +40,6 @@ internal sealed class BaseChanges : ISchemaRenames
         typeof(AddUniqueConstraintOperation).FullName!,
         typeof(AlterDatabaseOperation).FullName!,
         "Microsoft.EntityFrameworkCore.Migrations.Operations.AlterDatabaseOperation+CreateDatabaseOperation",
-        typeof(AlterSequenceOperation).FullName!,
         typeof(AlterTableOperation).FullName!,
         typeof(CreateIndexOperation).FullName!,
         typeof(CreateSequenceOperation).FullName!,
@@ -46,14 +49,10 @@ internal sealed class BaseChanges : ISchemaRenames
         typeof(DropForeignKeyOperation).FullName!,
         typeof(DropIndexOperation).FullName!,
         typeof(DropPrimaryKeyOperation).FullName!,
-        typeof(DropSchemaOperation).FullName!,
-        typeof(DropSequenceOperation).FullName!,
         typeof(DropUniqueConstraintOperation).FullName!,
         typeof(EnsureSchemaOperation).FullName!,
         typeof(InsertDataOperation).FullName!,
         typeof(RenameIndexOperation).FullName!,
-        typeof(RenameSequenceOperation).FullName!,
-        typeof(RestartSequenceOperation).FullName!,
         typeof(UpdateDataOperation).FullName!,
 
         // Raw SQL of the consumer's or of another package: what it does cannot be known, and
@@ -72,6 +71,11 @@ internal sealed class BaseChanges : ISchemaRenames
         typeof(DropColumnOperation).FullName!,
         typeof(RenameTableOperation).FullName!,
         typeof(DropTableOperation).FullName!,
+        typeof(DropSequenceOperation).FullName!,
+        typeof(RenameSequenceOperation).FullName!,
+        typeof(AlterSequenceOperation).FullName!,
+        typeof(RestartSequenceOperation).FullName!,
+        typeof(DropSchemaOperation).FullName!,
     };
 
     /// <summary>Every operation type the kernel has an answer for.</summary>
@@ -79,9 +83,15 @@ internal sealed class BaseChanges : ISchemaRenames
 
     private readonly Dictionary<TableRef, TableRef> _renamed = [];
     private readonly Dictionary<(TableRef Table, Identifier Column), Identifier> _renamedColumns = [];
+    private readonly Dictionary<BaseObject, BaseObject> _moved = [];
 
-    private BaseChanges(List<BaseChange> changes, List<Type> unknown)
+    // An operation names a schema only where the model has one, so one it leaves unsaid is the
+    // schema the database puts an object without one in.
+    private readonly Identifier? _unsaid;
+
+    private BaseChanges(List<BaseChange> changes, List<Type> unknown, Identifier? unsaid)
     {
+        _unsaid = unsaid;
         Changes = changes;
         Unknown = unknown;
     }
@@ -140,6 +150,24 @@ internal sealed class BaseChanges : ISchemaRenames
             case DropTableOperation drop:
                 return One(new BaseChange.TableDropped(Table(drop.Schema, drop.Name)));
 
+            // Another name and another type are both a drop and a create in EF Core: the create is
+            // harmless, and the drop is one whatever takes the name after it.
+            case DropSequenceOperation drop:
+                return One(new BaseChange.BaseObjectChanged(Sequence(drop.Schema, drop.Name), null));
+
+            case RenameSequenceOperation rename:
+                return One(new BaseChange.BaseObjectChanged(Sequence(rename.Schema, rename.Name), Sequence(rename.NewSchema, rename.NewName ?? rename.Name)));
+
+            case AlterSequenceOperation alter:
+                return One(new BaseChange.BaseObjectChanged(Sequence(alter.Schema, alter.Name), Sequence(alter.Schema, alter.Name)));
+
+            case RestartSequenceOperation restart:
+                return One(new BaseChange.BaseObjectChanged(Sequence(restart.Schema, restart.Name), Sequence(restart.Schema, restart.Name)));
+
+            // EF Core's differ writes none, and another package's may.
+            case DropSchemaOperation drop:
+                return One(new BaseChange.BaseObjectChanged(new BaseObject(BaseObjectKinds.Schema, new SchemaScope.Database(), dialect.Identifier(drop.Name)), null));
+
             default:
                 return Harmless.Contains(operation.GetType().FullName!) ? new OperationEffect.Changes([]) : new OperationEffect.Unknown();
         }
@@ -147,13 +175,15 @@ internal sealed class BaseChanges : ISchemaRenames
         OperationEffect One(BaseChange change) => new OperationEffect.Changes([change]);
 
         TableRef Table(string? schema, string name) => new(schema is null ? null : dialect.Identifier(schema), dialect.Identifier(name));
+
+        BaseObject Sequence(string? schema, string name) => new(BaseObjectKinds.Sequence, new SchemaScope.Schema(schema is null ? null : dialect.Identifier(schema)), dialect.Identifier(name));
     }
 
     public static BaseChanges Of(IReadOnlyList<MigrationOperation> operations, ISchemaDialect dialect, bool sqlite)
     {
         List<BaseChange> changes = [];
         List<Type> unknown = [];
-        var result = new BaseChanges(changes, unknown);
+        var result = new BaseChanges(changes, unknown, dialect.DefaultSchema);
 
         foreach (var operation in operations)
         {
@@ -174,6 +204,9 @@ internal sealed class BaseChanges : ISchemaRenames
                                 break;
                             case BaseChange.TableMoved moved:
                                 result._renamed[moved.From] = moved.To;
+                                break;
+                            case BaseChange.BaseObjectChanged { To: { } to } moved when !to.Equals(moved.From):
+                                result._moved[moved.From.In(result._unsaid)] = to.In(result._unsaid);
                                 break;
                         }
 
@@ -310,7 +343,9 @@ internal sealed class BaseChanges : ISchemaRenames
     };
 
     /// <summary>The changes that touch what a descriptor of the source side depends on.</summary>
-    public IEnumerable<BaseChange> Touching(ISchemaDescriptor descriptor) => Changes.Where(change => change switch
+    /// <param name="descriptor">The descriptor.</param>
+    /// <param name="unsaid">The schema an object without one is in, in the source's model.</param>
+    public IEnumerable<BaseChange> Touching(ISchemaDescriptor descriptor, Identifier? unsaid) => Changes.Where(change => change switch
     {
         BaseChange.ColumnRenamed renamed => Reads(descriptor, renamed.Table, renamed.From),
         BaseChange.ColumnAltered altered => ReadsAsRenamed(descriptor, altered.Table, altered.Column),
@@ -319,14 +354,32 @@ internal sealed class BaseChanges : ISchemaRenames
         BaseChange.TableMoved moved      => IsOn(descriptor, moved.To),
         BaseChange.TableDropped dropped  => IsOn(descriptor, dropped.Table),
         BaseChange.TableRebuilt rebuilt  => IsOn(descriptor, rebuilt.Table),
+
+        // EF Core moves a sequence first and names it as the target has it in what follows, an
+        // alteration or a restart. A drop and a move name it as the source has it.
+        BaseChange.BaseObjectChanged changed => Needs(descriptor, unsaid).Any(needed
+            => (changed.From.Equals(changed.To) ? _moved.GetValueOrDefault(needed, needed) : needed).Equals(changed.From.In(_unsaid))),
     });
+
+    private static IEnumerable<BaseObject> Needs(ISchemaDescriptor descriptor, Identifier? unsaid)
+        => DeclaredObjects.NeededBaseObjects(descriptor).Select(needed => needed.In(unsaid));
+
+    /// <summary>The object of those an operation is about that a descriptor needs, or null.</summary>
+    /// <param name="descriptor">A descriptor of either side.</param>
+    /// <param name="objects">What the operation is about, as it names it.</param>
+    /// <param name="unsaid">The schema an object without one is in, in the descriptor's model.</param>
+    public BaseObject? NeededOf(ISchemaDescriptor descriptor, IEnumerable<BaseObject> objects, Identifier? unsaid)
+    {
+        var about = objects.Select(item => item.In(_unsaid)).ToHashSet();
+        return Needs(descriptor, unsaid).FirstOrDefault(about.Contains);
+    }
 
     private bool Reads(ISchemaDescriptor descriptor, TableRef table, Identifier column) => descriptor.Dependencies.Any(dependency => dependency switch
     {
         Dependency.Column read      => Forward(read.Table).Equals(table) && read.Name.Equals(column),
         Dependency.WholeTable whole => Forward(whole.Ref).Equals(table),
         Dependency.SchemaObject     => false,
-        Dependency.Extension        => false,
+        Dependency.OnBaseObject     => false,
     });
 
     /// <summary>For an operation that comes after a rename of the column and names it as the target has it.</summary>
@@ -335,7 +388,7 @@ internal sealed class BaseChanges : ISchemaRenames
         Dependency.Column read      => Forward(read.Table).Equals(table) && Forward(table, read.Name).Equals(column),
         Dependency.WholeTable whole => Forward(whole.Ref).Equals(table),
         Dependency.SchemaObject     => false,
-        Dependency.Extension        => false,
+        Dependency.OnBaseObject     => false,
     });
 
     private bool IsOn(ISchemaDescriptor descriptor, TableRef table) => TablesOf(descriptor).Any(on => Forward(on).Equals(table));
@@ -354,7 +407,7 @@ internal sealed class BaseChanges : ISchemaRenames
                 Dependency.Column read      => read.Table,
                 Dependency.WholeTable whole => whole.Ref,
                 Dependency.SchemaObject     => null,
-                Dependency.Extension        => null,
+                Dependency.OnBaseObject     => null,
             }).OfType<TableRef>())
             .Distinct();
 }

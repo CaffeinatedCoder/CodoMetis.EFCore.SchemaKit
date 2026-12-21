@@ -507,14 +507,14 @@ public sealed class SchemaImpactTests
         CollectionAssert.AreEqual(new[] { nameof(AlterColumnOperation) }, nothing.Operations);
 
         var notWritten = Described((dialect, operation) => operation is AlterColumnOperation
-            ? new OperationEffect.NotWritten([((DescribingDialect)dialect).Thing], "Write it another way.")
+            ? new OperationEffect.NotWritten([((DescribingDialect)dialect).Thing], [], "Write it another way.")
             : null);
         StringAssert.Contains(notWritten.Refusal, "Test.Guard unique 'ux_name' on Thing is on the table 'Thing', and this migration holds a AlterColumnOperation");
         StringAssert.Contains(notWritten.Refusal, "Write it another way.");
 
         // Another table's: nothing declared is on it.
         var elsewhere = Described((dialect, operation) => operation is AlterColumnOperation
-            ? new OperationEffect.NotWritten([new TableRef(null, dialect.Identifier("Other"))], "Write it another way.")
+            ? new OperationEffect.NotWritten([new TableRef(null, dialect.Identifier("Other"))], [], "Write it another way.")
             : null);
         Assert.IsNull(elsewhere.Refusal);
 

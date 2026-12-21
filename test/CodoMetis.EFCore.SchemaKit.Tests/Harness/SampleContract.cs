@@ -217,6 +217,7 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
         BaseChange.TableMoved    => new Impact.Follows(),
         BaseChange.TableDropped  => new Impact.Lost(),
         BaseChange.TableRebuilt  => new Impact.Lost(),
+        BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
     };
 
     /// <summary>What <see cref="Claims" /> answers in place of its own, for the tests of what a claim's scope decides.</summary>
@@ -370,15 +371,26 @@ public sealed record TestDomain(string Type) : ISchemaDeclaration<TestDomain>, I
 
 /// <param name="Extension">Not compared: it says how the domain comes to be, not what it is.</param>
 /// <param name="Reads">The table it says it reads, as written: a table without a schema is EF Core's table without one.</param>
-public sealed record TestDomainDescriptor(QualifiedName Name, SqlName Type, Operational<SqlName?> Extension = default, TableRef? Reads = null) : ISchemaDescriptor
+public sealed record TestDomainDescriptor(QualifiedName Name, SqlName Type, Operational<BaseObject?> Extension = default, TableRef? Reads = null) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
 
     public ValueList<Dependency> Dependencies
         => [.. Reads is { } table ? [new Dependency.WholeTable(table)] : Array.Empty<Dependency>(),
-            .. Extension.Value is { } extension ? [new Dependency.Extension(extension)] : Array.Empty<Dependency>()];
+            .. Extension.Value is { } extension ? [new Dependency.OnBaseObject(extension)] : Array.Empty<Dependency>()];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+}
+
+/// <summary>
+/// The samples' own kind of object of the provider's, made once and handed out, as a package's is.
+/// The kernel's dialect does not know it.
+/// </summary>
+public static class SampleBaseObjects
+{
+    public static BaseObjectKind Extension { get; } = new("extension");
+
+    public static BaseObject Named(ISchemaDialect dialect, string extension) => new(Extension, new SchemaScope.Database(), dialect.Identifier(extension));
 }
 
 /// <summary>A contributor of the model whose objects are created before the tables and dropped after them.</summary>
@@ -391,7 +403,7 @@ public sealed class TestDomainContributor(SchemaContributorDependencies dependen
         => new(
             SampleNames.Of(declaration.Schema, declaration.Name ?? "dom", resolver),
             resolver.Dialect.Name(declaration.Type),
-            new Operational<SqlName?>(declaration.Extension is { } extension ? resolver.Dialect.Name(extension) : null),
+            new Operational<BaseObject?>(declaration.Extension is { } extension ? SampleBaseObjects.Named(resolver.Dialect, extension) : null),
             declaration.Reads is { } reads
                 ? reads.IndexOf('.') is var dot and >= 0
                     ? new TableRef(resolver.Dialect.Identifier(reads[..dot]), resolver.Dialect.Identifier(reads[(dot + 1)..]))

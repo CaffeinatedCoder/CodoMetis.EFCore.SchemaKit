@@ -94,6 +94,10 @@ internal static class Contexts
         if (typeof(ITrigramModel).IsAssignableFrom(typeof(TModel)))
             ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new TrigramIndexExtension());
 
+        // The same for a model with an object that needs one of EF Core's sequences (#383).
+        if (typeof(ISequenceModel).IsAssignableFrom(typeof(TModel)))
+            ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new SequenceViewExtension());
+
         return new(builder.Options);
     }
 

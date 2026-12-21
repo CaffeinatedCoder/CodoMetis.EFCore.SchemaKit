@@ -109,6 +109,28 @@ public closed record BaseChange
     /// </summary>
     /// <param name="Table">The table.</param>
     public sealed record TableRebuilt(TableRef Table) : BaseChange;
+
+    /// <summary>
+    /// Something happened to an object of EF Core's or of the provider's that is no table and no
+    /// column: it was dropped, moved, or altered where it is.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The two sides say which. Without <paramref name="To" /> it was dropped, also when the
+    /// migration creates one under the same name again: EF Core writes a sequence whose type
+    /// changes that way, and what read the old one does not read the new one by itself. With
+    /// another scope or name it was moved or renamed. With the same it was altered in place, or
+    /// restarted.
+    /// </para>
+    /// <para>
+    /// What an alteration changed is not said. A contributor whose object stays through one
+    /// alteration and not through another answers for both, and the cautious answer rebuilds an
+    /// object that did not need it.
+    /// </para>
+    /// </remarks>
+    /// <param name="From">The object before.</param>
+    /// <param name="To">The object after, or null when it was dropped.</param>
+    public sealed record BaseObjectChanged(BaseObject From, BaseObject? To) : BaseChange;
 }
 
 /// <summary>
@@ -125,11 +147,12 @@ public closed record OperationEffect
     /// <summary>
     /// The provider's generator writes no statement for the operation, so the database is left as
     /// it was while the model says otherwise. A migration that holds one is refused when a model
-    /// declares an object on one of its tables.
+    /// declares an object on one of its tables, or one that needs one of its objects.
     /// </summary>
     /// <param name="Tables">The tables the operation is about, as it names them before and after.</param>
+    /// <param name="Objects">The other objects it is about, a sequence for one, as it names them before and after.</param>
     /// <param name="WayOut">What the consumer can write so that the change is written, in a sentence for the refusal.</param>
-    public sealed record NotWritten(ValueList<TableRef> Tables, string WayOut) : OperationEffect;
+    public sealed record NotWritten(ValueList<TableRef> Tables, ValueList<BaseObject> Objects, string WayOut) : OperationEffect;
 
     /// <summary>Nobody has said what an operation of this type does. It is refused when a model declares an object.</summary>
     public sealed record Unknown : OperationEffect;
@@ -221,9 +244,17 @@ public closed record Dependency
     /// <param name="Name">Its name, as its descriptor says.</param>
     public sealed record SchemaObject(string Owner, SchemaScope Scope, QualifiedName Name) : Dependency;
 
-    /// <summary>A database extension that must be installed, such as <c>btree_gist</c>.</summary>
-    /// <param name="Name">The extension.</param>
-    public sealed record Extension(SqlName Name) : Dependency;
+    /// <summary>
+    /// An object of EF Core's or of the provider's that is no table and no column: a sequence, a
+    /// schema, an extension of the database such as <c>btree_gist</c>.
+    /// </summary>
+    /// <remarks>
+    /// The dialect says where it comes from (<see cref="ISchemaDialect.SourceOf" />). One that
+    /// comes from nowhere, or whose kind the dialect does not know, is refused in the context's own
+    /// model: a dependency nobody follows is one the kernel cannot protect.
+    /// </remarks>
+    /// <param name="Object">The object.</param>
+    public sealed record OnBaseObject(BaseObject Object) : Dependency;
 }
 
 /// <summary>

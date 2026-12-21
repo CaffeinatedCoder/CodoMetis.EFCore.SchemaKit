@@ -368,13 +368,13 @@ public sealed class NameClaimTests
     /// <summary>
     /// The kinds of name the package claims under are public, for a package that adds PostgreSQL
     /// objects of its own, and they are the contract's: the type carries the experimental mark,
-    /// and it is the one public type of the package that does. A consumer who names it is asked
+    /// and with the kinds of object a declared one can need (#383) it is what does. A consumer who names either is asked
     /// for the opt-in; unmarked, it would be a promise from <c>11.0.0</c> that the contract does
     /// not make before it freezes. The SQL Server package has the same guard for its kinds
     /// (<c>The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked</c>).
     /// </summary>
     [TestMethod]
-    public void The_kinds_of_name_are_the_packages_one_marked_type_and_three_kinds()
+    public void The_kinds_of_name_and_of_objects_are_the_packages_marked_types()
     {
         static string? Mark(System.Reflection.ICustomAttributeProvider member)
             => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), inherit: false)
@@ -383,7 +383,7 @@ public sealed class NameClaimTests
         var exported = typeof(PgNameKinds).Assembly.GetExportedTypes();
 
         Assert.AreEqual("SK9001", Mark(typeof(PgNameKinds)));
-        CollectionAssert.AreEqual(new[] { nameof(PgNameKinds) }, exported.Where(type => Mark(type) is not null).Select(type => type.Name).ToList(), "The public types that carry the experimental mark.");
+        CollectionAssert.AreEquivalent(new[] { nameof(PgBaseObjectKinds), nameof(PgNameKinds) }, exported.Where(type => Mark(type) is not null).Select(type => type.Name).ToList(), "The public types that carry the experimental mark.");
         CollectionAssert.AreEquivalent(
             new[] { nameof(PgNameKinds.Relation), nameof(PgNameKinds.Constraint), nameof(PgNameKinds.Routine) },
             typeof(PgNameKinds).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
@@ -394,5 +394,7 @@ public sealed class NameClaimTests
         Assert.AreNotSame(PgNameKinds.Relation, PgNameKinds.Routine);
         var (asked, askedAgain) = (PgNameKinds.Relation, PgNameKinds.Relation);
         Assert.AreSame(asked, askedAgain, "A kind is made once, and handed out.");
+        var (extension, extensionAgain) = (PgBaseObjectKinds.Extension, PgBaseObjectKinds.Extension);
+        Assert.AreSame(extension, extensionAgain, "A kind is made once, and handed out.");
     }
 }
