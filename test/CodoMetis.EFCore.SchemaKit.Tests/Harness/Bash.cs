@@ -16,6 +16,8 @@ internal static class Bash
         public override string ToString() => $"exit {ExitCode}\n{Output}\n{Error}";
     }
 
+    private static readonly string[] Given = ["GITHUB_", "SMOKE_", "SCHEMAKIT_TEST_"];
+
     public static Result Run(string script, string workingDirectory, IReadOnlyDictionary<string, string> environment, bool pipefail)
     {
         var start = new ProcessStartInfo("bash")
@@ -29,7 +31,9 @@ internal static class Bash
             start.ArgumentList.Add(argument);
 
         // What a runner sets and a step may read is given by the test, never taken from the machine.
-        foreach (var name in start.Environment.Keys.Where(name => name.StartsWith("GITHUB_", StringComparison.Ordinal)).ToList())
+        // That is also what a lane hands its own steps: these tests run in the lane `test-newest-ef`
+        // too, which has versions in its environment (#498).
+        foreach (var name in start.Environment.Keys.Where(name => Given.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal))).ToList())
             start.Environment.Remove(name);
         foreach (var (name, value) in environment)
             start.Environment[name] = value;

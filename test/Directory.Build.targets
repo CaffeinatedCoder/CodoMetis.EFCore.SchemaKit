@@ -1,0 +1,24 @@
+<Project>
+    <!--
+        The test projects on a later EF Core or Npgsql EF than the packages' floor (#498, #276), as
+        SMOKE_EF_VERSION and SMOKE_NPGSQL_EF_VERSION put the smoke test's consumers there. Each is
+        an environment variable, given from outside, by the lane `test-newest-ef` of dotnet.yml.
+        Without them nothing here applies, and every project references the versions its own file
+        states: the floor, which is what the packages promise.
+
+        A project that got one of these packages through a project under src/ alone would keep it at
+        the floor, since that project's range takes it: it references the package itself, as the
+        PostgreSQL package's tests do. The lane reads the built output for that, and
+        CiInputConventionTests evaluates the projects both ways.
+
+        The projects under src/ keep their range; this file is not above them.
+    -->
+    <ItemGroup Condition="'$(SCHEMAKIT_TEST_EF_VERSION)' != ''">
+        <PackageReference Update="Microsoft.EntityFrameworkCore.Design;Microsoft.EntityFrameworkCore.SqlServer;Microsoft.EntityFrameworkCore.Sqlite"
+                          Version="$(SCHEMAKIT_TEST_EF_VERSION)" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(SCHEMAKIT_TEST_NPGSQL_EF_VERSION)' != ''">
+        <PackageReference Update="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(SCHEMAKIT_TEST_NPGSQL_EF_VERSION)" />
+    </ItemGroup>
+</Project>

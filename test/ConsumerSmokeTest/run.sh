@@ -19,6 +19,7 @@
 #
 # The consumer takes the versions the packages reference: EF Core from the kernel's dependency,
 # Npgsql EF from the PostgreSQL package's, and dotnet-ef at EF Core's version as a local tool.
+# SMOKE_EF_VERSION and SMOKE_NPGSQL_EF_VERSION put it on another version of either (below).
 #
 # Every path is judged by the database, never by a script's text and never by an exit code alone:
 # Judge/ (Npgsql and nothing else) reads the constraint from pg_constraint and inserts a second,
@@ -215,6 +216,15 @@ npgsql_ef_version=$(dependency "$pg_package" Npgsql.EntityFrameworkCore.PostgreS
 [[ -n $ef_version && -n $npgsql_ef_version ]] || { log=; fail "the packages" "cannot read EF Core's and Npgsql EF's versions from the nuspecs"; }
 echo "    EF Core $ef_version, Npgsql EF $npgsql_ef_version"
 
+# SMOKE_NPGSQL_EF_VERSION: the consumer on another Npgsql EF than the PostgreSQL package was built
+# with (#276). Every consumer references Npgsql EF itself, so its version alone is changed, and the
+# Npgsql driver, the judge's too, is the one it brings. EF Core is SMOKE_EF_VERSION's: with both
+# set, a run that fails is told apart by a run with one of them.
+if [[ -n ${SMOKE_NPGSQL_EF_VERSION:-} && $SMOKE_NPGSQL_EF_VERSION != "$npgsql_ef_version" ]]; then
+  echo "    the consumer references Npgsql EF $SMOKE_NPGSQL_EF_VERSION, over the package's $npgsql_ef_version"
+  npgsql_ef_version=$SMOKE_NPGSQL_EF_VERSION
+fi
+
 # SMOKE_EF_VERSION: the consumer on another EF Core than the packages were built with, as one is
 # that references EF Core directly. Every consumer then references
 # Microsoft.EntityFrameworkCore.Relational at that version, and the design package, the host and
@@ -289,6 +299,14 @@ if [[ -n $ef_direct ]]; then
     ok "EF Core $ef_version" "the consumer resolved it, over the version the packages reference"
   else
     fail "EF Core $ef_version" "the consumer did not resolve EF Core $ef_version"
+  fi
+fi
+
+if [[ -n ${SMOKE_NPGSQL_EF_VERSION:-} ]]; then
+  if has "$work/App/obj/project.assets.json" "\"Npgsql.EntityFrameworkCore.PostgreSQL/$SMOKE_NPGSQL_EF_VERSION\""; then
+    ok "Npgsql EF $SMOKE_NPGSQL_EF_VERSION" "the consumer resolved it"
+  else
+    fail "Npgsql EF $SMOKE_NPGSQL_EF_VERSION" "the consumer did not resolve Npgsql EF $SMOKE_NPGSQL_EF_VERSION"
   fi
 fi
 
