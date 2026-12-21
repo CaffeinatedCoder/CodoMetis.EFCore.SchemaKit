@@ -317,7 +317,7 @@ fixture, in both directions. `LegacyIndexHandoverLiveTests` builds a database wi
 | `filter:` with SQL, `HasFilter(string)` | `where: x => Sql.Raw<bool>("…")` with the SQL as it was, or the condition as a lambda |
 | a filter as a lambda, `HasFilter<TEntity>(…)` | `where:` |
 | `UseGin()`, `UseGist()`, `UseBrin()`, `UseHash()`, `UseSpGist()` | `pg.Gin(…)`, `pg.Gist(…)`, `pg.Brin(…)`, `pg.Hash(…)`, `pg.SpGist(…)` |
-| `HasOperators("text_pattern_ops")` | `pg.Key(…).Ops(BTreeOpClass.TextPatternOps)`, or `new BTreeOpClass("…")` for a class of an extension, with `{ Schema = "…" }` where the extension is in a schema of its own |
+| `HasOperators("text_pattern_ops")` | `pg.Key(…).Ops(BTreeOpClass.TextPatternOps)`, or `new BTreeOpClass("…")` for a class of an extension, with `{ Schema = "…" }` where the extension is in a schema of its own: for `"extensions.gin_trgm_ops"`, `new GinOpClass("gin_trgm_ops") { Schema = "extensions" }` |
 | `UseCollation("C", "")` | `pg.Key(…).Collate("C")` on the key it belongs to |
 | `IncludeProperties("Rank")` | `include: [x => x.Rank]` |
 | `AreNullsDistinct(false)` | `nullsDistinct: false` on `pg.Unique` |
