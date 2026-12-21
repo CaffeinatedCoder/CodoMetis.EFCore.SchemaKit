@@ -198,6 +198,105 @@ public sealed class WorkflowFileTests
         }
     }
 
+    /// <summary>A rule about every script is asked of a step without a name and of a folded script too, which <see cref="WorkflowFile.Run" /> does not find.</summary>
+    [TestMethod(DisplayName = "Every script of a job is read, with a name or without, in each form it takes")]
+    public void Every_script_of_a_job_is_read()
+    {
+        var workflow = Sample();
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                new WorkflowFile.ScriptStep("Told its shell", "echo three\n", true),
+                new WorkflowFile.ScriptStep("On one line", "echo \"$PLAIN|$QUOTED|${COMPUTED:-not given}\"\n", false),
+                new WorkflowFile.ScriptStep("Folded", "echo four five\n", false),
+            },
+            workflow.Scripts("second").ToList());
+        CollectionAssert.AreEqual(new[] { new WorkflowFile.ScriptStep("Build", "echo one | cat\n\necho two\n", false) }, workflow.Scripts("first").ToList());
+        CollectionAssert.AreEqual(new[] { new WorkflowFile.ScriptStep("run: exit 1", "exit 1\n", false) }, workflow.Scripts("third").ToList());
+    }
+
+    [TestMethod(DisplayName = "A script that stands where the reader does not look fails it, and is not passed over")]
+    [DataRow("      - { name: Flow, run: false | cat }")]
+    [DataRow("      -   name: Deeper\n          run: false | cat")]
+    [DataRow("      - name: In quotes\n        \"run\": false | cat")]
+    [DataRow("      - name: By an alias\n        run: *script")]
+    public void A_script_the_reader_does_not_read_fails_it(string step)
+        => Assert.ThrowsExactly<AssertFailedException>(() => Sample(Workflow + "\n" + step + "\n").Scripts("gate"));
+
+    /// <summary>
+    /// Each way a shell with <c>pipefail</c> is given or taken away. The nearest of the step, the
+    /// job and the workflow decides, and <c>bash</c> alone is what a runner starts with it.
+    /// </summary>
+    [TestMethod(DisplayName = "The nearest shell decides whether a script has pipefail")]
+    [DataRow("", "", "", false, DisplayName = "no shell")]
+    [DataRow("bash", "", "", true, DisplayName = "the workflow's")]
+    [DataRow("bash", "sh", "", false, DisplayName = "the job's takes it away")]
+    [DataRow("bash", "", "sh", false, DisplayName = "the step's takes it away")]
+    [DataRow("bash", "", "bash -e {0}", false, DisplayName = "a bash written out, without")]
+    [DataRow("sh", "", "bash --noprofile --norc -eo pipefail {0}", true, DisplayName = "a bash written out, with")]
+    [DataRow("sh", "bash", "", true, DisplayName = "the job's gives it")]
+    [DataRow("", "sh", "\"bash\"", true, DisplayName = "the step's gives it, in quotes")]
+    [DataRow("bash", "", "pwsh", false, DisplayName = "another shell")]
+    public void The_nearest_shell_decides(string ofWorkflow, string ofJob, string ofStep, bool expected)
+    {
+        static string Defaults(string shell, string indent)
+            => shell.Length == 0 ? "" : $"{indent}defaults:\n{indent}  run:\n{indent}    # why\n{indent}    shell: {shell} # this one\n";
+
+        var workflow = Sample(
+            $"name: Sample\n{Defaults(ofWorkflow, "")}jobs:\n  only:\n{Defaults(ofJob, "    ")}    steps:\n      - name: Piped\n"
+            + (ofStep.Length == 0 ? "" : $"        shell: {ofStep}\n") + "        run: false | cat\n");
+
+        Assert.AreEqual(expected, workflow.Scripts("only").Single().Pipefail);
+        Assert.AreEqual(expected, workflow.Pipefail("only", "Piped"));
+    }
+
+    [TestMethod(DisplayName = "Defaults written on one line fail the reader, and are not passed over")]
+    public void Defaults_written_on_one_line_fail_the_reader()
+        => Assert.ThrowsExactly<AssertFailedException>(
+            () => Sample("defaults:\n  run:\n    shell: bash\njobs:\n  only:\n    defaults: { run: { shell: sh } }\n    steps:\n      - run: false | cat\n").Scripts("only"));
+
+    /// <summary>
+    /// What a script says of itself, beside what bash makes of it: a script that is held is one in
+    /// which <c>false</c> ahead of the pipe is heard, run as a runner runs a step with no shell.
+    /// </summary>
+    [TestMethod(DisplayName = "A script that pipes is held when it sets pipefail ahead of its first pipe, as bash runs it")]
+    [DataRow("false | cat", false)]
+    [DataRow("set -o pipefail\nfalse | cat", true)]
+    [DataRow("set -euo pipefail; false | cat", true)]
+    [DataRow("set -e -u -o pipefail\necho \"$(false | cat)\" > /dev/null; false | cat", true)]
+    [DataRow("false | cat\nset -o pipefail", false)]
+    [DataRow("# set -o pipefail\nfalse | cat", false)]
+    [DataRow("(set -o pipefail)\nfalse | cat", false)]
+    [DataRow("if false; then\n  set -o pipefail\nfi\nfalse | cat", false)]
+    [DataRow("set -o pipefail\nset +o pipefail\nfalse | cat", false)]
+    [DataRow("set -e\nvalue=\"$(false | cat)\"", false)]
+    public void A_script_that_pipes_is_held_when_it_sets_pipefail(string script, bool held)
+    {
+        Assert.IsTrue(PipedScript.Pipes(script));
+        Assert.AreEqual(held, PipedScript.WhyNotHeld(script, pipefailFromTheShell: false) is null, script);
+
+        var folder = Directory.CreateTempSubdirectory("schemakit-pipe-").FullName;
+
+        try
+        {
+            Assert.AreEqual(held, Bash.Run(script, folder, new Dictionary<string, string>(), pipefail: false).ExitCode != 0, script);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod(DisplayName = "A script without a pipe is asked nothing, and one that turns pipefail off is not held")]
+    public void A_script_without_a_pipe_is_asked_nothing()
+    {
+        Assert.IsFalse(PipedScript.Pipes("# a | b\ntrue || false\n"));
+        Assert.IsNull(PipedScript.WhyNotHeld("# a | b\ntrue || false\n", pipefailFromTheShell: false));
+        Assert.IsNull(PipedScript.WhyNotHeld("false | cat\n", pipefailFromTheShell: true));
+        Assert.IsNotNull(PipedScript.WhyNotHeld("set +o pipefail\nfalse | cat\n", pipefailFromTheShell: true));
+    }
+
     [TestMethod(DisplayName = "Every workflow of the repository is read, and each of its jobs has a body")]
     public void Every_workflow_of_the_repository_is_read()
     {

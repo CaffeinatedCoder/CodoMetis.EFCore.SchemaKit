@@ -249,3 +249,11 @@ The first preview, for `net11.0`, EF Core 11 with `Npgsql.EntityFrameworkCore.Po
 - A declaration is refused where it is written when the context's options do not register the package that renders it, as with `UseNpgsql(…).UseSchemaKit()` in place of `UseNpgsql(…, o => o.UseSchemaKit())`; and the PostgreSQL package beside a kernel of another version is refused by `UseSchemaKit()` with both versions ([#113](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/113)).
 - The contributor contract other packages declare objects through, experimental (`SK9001`) until `rc.1` ([#7](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/7)).
 - Each GitHub release carries a CycloneDX SBOM per package, which lists what a consumer of the package takes on ([#35](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/35)).
+
+[11.0.0-preview.7]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.7
+[11.0.0-preview.6]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.6
+[11.0.0-preview.5]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.5
+[11.0.0-preview.4]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.4
+[11.0.0-preview.3]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.3
+[11.0.0-preview.2]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.2
+[11.0.0-preview.1]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.1

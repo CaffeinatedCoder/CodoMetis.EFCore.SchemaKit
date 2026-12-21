@@ -61,9 +61,11 @@ internal sealed class WorkflowFile
     /// <summary>Each job's id, with its body.</summary>
     public IReadOnlyDictionary<string, string> Jobs { get; }
 
-    /// <summary>The file names of every workflow of the repository.</summary>
+    /// <summary>The file names of every workflow of the repository, under either of the endings GitHub reads.</summary>
     public static IReadOnlyList<string> All()
-        => [.. Directory.EnumerateFiles(RepositoryLayout.Workflows, "*.yml").Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
+        => [.. Directory.EnumerateFiles(RepositoryLayout.Workflows)
+            .Where(path => Path.GetExtension(path) is ".yml" or ".yaml")
+            .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
 
     public static WorkflowFile Load(string fileName)
     {
@@ -247,7 +249,7 @@ internal sealed class WorkflowFile
 
             if (value.Contains("${{", StringComparison.Ordinal)) continue;
 
-            environment[entry.Groups["name"].Value] = value.Length > 1 && value[0] is '"' or '\'' && value[^1] == value[0] ? value[1..^1] : value;
+            environment[entry.Groups["name"].Value] = Unquoted(value);
         }
 
         return environment;
@@ -257,21 +259,129 @@ internal sealed class WorkflowFile
     /// Whether a step's script runs with <c>pipefail</c>, by the shell it is given. A step, a job or
     /// the workflow that says <c>shell: bash</c> gets <c>bash --noprofile --norc -eo pipefail</c>;
     /// with no shell stated a runner on Linux runs <c>bash -e</c>, in which a pipe's status is its
-    /// last command's. The nearest of the three decides, and a workflow that is called takes
+    /// last command's, and so does a shell written out (<c>bash -e {0}</c>) that does not say
+    /// <c>pipefail</c> itself. The nearest of the three decides, and a workflow that is called takes
     /// nothing from its caller.
     /// </summary>
-    public bool Pipefail(string job, string name)
+    public bool Pipefail(string job, string name) => ShellHasPipefail(Shell(job, Step(job, name)));
+
+    private static bool ShellHasPipefail(string? shell)
+        => shell == "bash" || (shell is not null && Regex.IsMatch(shell, @"^bash\s(?:.*\s)?-[A-Za-z]*o\s+pipefail\b"));
+
+    /// <summary>The shell a step is given, by the nearest of the step, its job and the workflow, or null when none states one.</summary>
+    private string? Shell(string job, string step)
+        => Regex.Match(step, @"(?m)^(?:        |      - )shell:[ \t]*(?<shell>.*?)[ \t]*$") is { Success: true } ofStep
+            ? Unquoted(WithoutTrailingComment(ofStep.Groups["shell"].Value))
+            : DefaultShell(Jobs[job], 4, $"the job `{job}`") ?? DefaultShell(Triggers, 0, "the workflow");
+
+    /// <summary>
+    /// The shell under <c>defaults:</c>, <c>run:</c>, at the given indentation. One written on the
+    /// key's line is refused: passed over, it would be a default that this reader says is not there.
+    /// </summary>
+    private string? DefaultShell(string text, int indentation, string whose)
     {
-        var shell = Regex.Match(Step(job, name), @"(?m)^        shell:[ \t]*(?<shell>\S+)") is { Success: true } ofStep ? ofStep.Groups["shell"].Value
-            : Regex.Match(Jobs[job], @"(?m)^    defaults:[ \t]*\n      run:[ \t]*\n(?:        .*\n)*?        shell:[ \t]*(?<shell>\S+)") is { Success: true } ofJob ? ofJob.Groups["shell"].Value
-            : Regex.Match(Triggers, @"(?m)^defaults:[ \t]*\n  run:[ \t]*\n(?:    .*\n)*?    shell:[ \t]*(?<shell>\S+)") is { Success: true } ofWorkflow ? ofWorkflow.Groups["shell"].Value
-            : null;
+        var lines = WithoutComments(text).Split('\n').ToList();
 
-        Assert.IsTrue(
-            shell is null or "bash",
-            $"The step '{name}' of the `{job}` job of {FileName} runs with the shell '{shell}', and these tests run a step with bash.");
+        foreach (var key in new[] { "defaults", "run", "shell" })
+        {
+            var indent = new string(' ', indentation);
+            var at = lines.FindIndex(line => Regex.IsMatch(line, $@"^{indent}{key}[ \t]*:"));
+            if (at < 0) return null;
 
-        return shell is not null;
+            var value = WithoutTrailingComment(lines[at][(lines[at].IndexOf(':') + 1)..].Trim());
+            if (key == "shell") return Unquoted(value);
+
+            Assert.AreEqual("", value, $"{FileName}: the `{key}:` of the defaults of {whose} has its value on its line, and this reader reads the lines below it.");
+
+            lines = [.. lines.Skip(at + 1).TakeWhile(line => line.Trim().Length == 0 || line.StartsWith(indent + "  ", StringComparison.Ordinal))];
+            indentation += 2;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A step of a job that has a script: by its name, or by the script's first line when it has
+    /// none; the script as bash gets it; and whether the shell it is given has <c>pipefail</c>.
+    /// </summary>
+    internal sealed record ScriptStep(string Name, string Script, bool Pipefail);
+
+    /// <summary>
+    /// Every script of a job, in each form <c>run:</c> takes: a block that is kept (<c>|</c>), one
+    /// that is folded (<c>&gt;</c>), and a command on the line. <see cref="Run" /> finds one by its
+    /// step's name and reads two of the three; a rule about every script has to be asked of a step
+    /// without a name as well.
+    /// </summary>
+    /// <remarks>
+    /// A <c>run:</c> that stands anywhere else than where this repository's steps have it fails the
+    /// reader, as a job it cannot read does: a script that is passed over is one no rule is asked of.
+    /// </remarks>
+    public IReadOnlyList<ScriptStep> Scripts(string job)
+    {
+        var lines = Jobs[job].Split('\n');
+        var steps = new List<ScriptStep>();
+        var others = new List<string>();
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var run = Regex.Match(lines[index], @"^(?:        |      - )run:(?:[ \t]+(?<value>.*?))?[ \t]*$");
+
+            if (!run.Success)
+            {
+                others.Add(lines[index]);
+                continue;
+            }
+
+            var first = Array.FindLastIndex(lines, index, line => line.StartsWith("      - ", StringComparison.Ordinal));
+            var next = Array.FindIndex(lines, index + 1, line => line.StartsWith("      - ", StringComparison.Ordinal));
+
+            Assert.IsTrue(first >= 0, $"{FileName}: the job `{job}` has a `run:` above its first step.");
+
+            var step = string.Join('\n', lines[first..(next < 0 ? lines.Length : next)]);
+            var below = lines.Skip(index + 1)
+                .TakeWhile(line => line.Trim().Length == 0 || line.StartsWith("         ", StringComparison.Ordinal))
+                .ToList();
+            var script = ScriptOf(run.Groups["value"].Value, below, $"{FileName}: `{lines[index].Trim()}` in the job `{job}`");
+            var name = Regex.Match(step, @"(?m)^(?:        |      - )name:[ \t]*(?<name>.*?)[ \t]*$") is { Success: true } named
+                ? WithoutTrailingComment(named.Groups["name"].Value)
+                : $"run: {script.Split('\n')[0]}";
+
+            steps.Add(new ScriptStep(name, script, ShellHasPipefail(Shell(job, step))));
+            index += below.Count;
+        }
+
+        // `defaults: run:` of the job stands at six spaces with no dash, and is the one other `run:`.
+        var unread = others.Where(line => !line.TrimStart().StartsWith('#') && Regex.IsMatch(line, @"(?:^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)[""']?run[""']?[ \t]*:"))
+            .Where(line => !Regex.IsMatch(line, @"^      run:[ \t]*(?:#.*)?$"))
+            .ToList();
+
+        Assert.AreEqual(0, unread.Count, $"{FileName}: the job `{job}` has a `run:` this reader does not read: '{string.Join("', '", unread.Select(line => line.Trim()))}'. Write it as the other steps are written.");
+
+        return steps;
+    }
+
+    /// <summary>The script a <c>run:</c> holds, from what stands behind the key and the lines below it.</summary>
+    private static string ScriptOf(string value, List<string> below, string where)
+    {
+        var indentation = below.Where(line => line.Trim().Length > 0).Select(line => line.Length - line.TrimStart().Length).DefaultIfEmpty(0).First();
+        var text = below.Select(line => line.Length > indentation ? line[indentation..] : "").ToList();
+
+        if (Regex.IsMatch(value, @"^\|[-+]?[ \t]*(?:#.*)?$"))
+        {
+            Assert.IsTrue(text.Any(line => line.Length > 0), $"{where} is empty.");
+            return string.Join('\n', text).TrimEnd('\n') + "\n";
+        }
+
+        // A folded block and a plain value over several lines are one line to bash, near enough for
+        // a rule that looks for what a script says and not for what it does.
+        var folded = Regex.IsMatch(value, @"^>[-+]?[ \t]*(?:#.*)?$");
+
+        Assert.IsTrue(folded || (value.Length > 0 && value[0] is not ('|' or '>' or '&' or '*' or '!' or '#')), $"{where} is in a form this reader does not read.");
+
+        var joined = string.Join(' ', (folded ? [] : new[] { WithoutTrailingComment(value) }).Concat(text.Select(line => line.Trim())).Where(line => line.Length > 0));
+
+        Assert.AreNotEqual("", joined, $"{where} is empty.");
+        return Unquoted(joined) + "\n";
     }
 
     /// <summary>
@@ -289,8 +399,17 @@ internal sealed class WorkflowFile
         foreach (var (variable, value) in environment)
             given[variable] = value;
 
-        return Bash.Run(before + Run(job, name), folder, given, Pipefail(job, name));
+        var shell = Shell(job, Step(job, name));
+
+        Assert.IsTrue(
+            shell is null or "bash",
+            $"The step '{name}' of the `{job}` job of {FileName} runs with the shell '{shell}', and these tests run a step with bash.");
+
+        return Bash.Run(before + Run(job, name), folder, given, ShellHasPipefail(shell));
     }
+
+    private static string Unquoted(string value)
+        => value.Length > 1 && value[0] is '"' or '\'' && value[^1] == value[0] ? value[1..^1] : value;
 
     private static string WithoutComments(string text)
         => string.Join('\n', text.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
