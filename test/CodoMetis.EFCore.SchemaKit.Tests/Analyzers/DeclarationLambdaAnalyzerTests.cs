@@ -248,6 +248,90 @@ public sealed class DeclarationLambdaAnalyzerTests
     private const string ForeignNamespace = "Elsewhere.Satellite.Internal";
 
     /// <summary>
+    /// A null handed to a method of the spelling (#228), in each form the code decides, beside
+    /// what is taken: a value that is no null, a concatenation and a <c>??</c> with a null, which
+    /// are no methods of the table, and a column that can be null.
+    /// </summary>
+    private static readonly Row[] NullRows =
+    [
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", null)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(null!, \"b\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", default(string))"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", default)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", (string?)null)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", n)", "const string? n = null;"),
+        new(ParityKind.Expression, "x => n!.Replace(x.Str, \"b\")", "const string? n = null;"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", null).ToLower()"),
+        new(ParityKind.Filter, "x => x.Str.Replace(\"a\", null) == \"b\""),
+        new(ParityKind.Filter, "x => x.Str.Replace(\"a\", null) == null"),
+        new(ParityKind.Filter, "x => !(x.Other!.Replace(\"a\", null) != \"b\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", \"\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", n)", "const string n = \"\";"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", null + \"\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other)"),
+        new(ParityKind.Expression, "x => x.Str.Substring(1, 2)"),
+        new(ParityKind.Expression, "x => x.Str + null"),
+        new(ParityKind.Expression, "x => x.Other ?? null"),
+        new(ParityKind.Filter, "x => x.Other == null"),
+    ];
+
+    /// <summary>A null the code does not decide: the translator refuses it where the lambda is written, and the analyzer cannot know it.</summary>
+    private static readonly Row[] CapturedNullRows =
+    [
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", n)", "string? n = null;"),
+        new(ParityKind.Filter, "x => x.Str.Replace(\"a\", n) == \"b\"", "string? n = null;"),
+    ];
+
+    private const string NullModel = "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } }";
+
+    /// <summary>
+    /// <c>SK2017</c> agrees with the translator's refusal of a null handed to a method of the
+    /// spelling (#228), under each spelling, with and without overflow checks: a row is reported
+    /// exactly when the translator refuses it, but for a captured variable that holds null, which
+    /// only the run says and which the translator refuses where the lambda is written.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "A null handed to a method, without overflow checks")]
+    [DataRow(true, DisplayName = "A null handed to a method, with overflow checks")]
+    public async Task A_null_handed_to_a_method_is_reported_exactly_when_the_code_decides_it_and_the_translator_refuses_it(bool overflowChecks)
+    {
+        foreach (var spelling in new[] { Shipped.Spelling, CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling })
+        {
+            var (verdicts, disagreements) = await Compare(NullRows, "Texts", NullModel, overflowChecks, spelling);
+
+            Assert.AreEqual(11, verdicts.Count(v => v.Refused), $"The rows with a null are not all refused under {spelling.Provider}'s spelling.");
+            Assert.AreEqual(8, verdicts.Count(v => !v.Refused), $"The rows without a null are not all taken under {spelling.Provider}'s spelling.");
+            Assert.IsEmpty(disagreements, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", disagreements));
+
+            var (captured, apart) = await Compare(CapturedNullRows, "Texts", NullModel, overflowChecks, spelling);
+            Assert.IsTrue(captured.All(v => v.Refused), "The translator refuses a captured null where the lambda is written.");
+            Assert.HasCount(CapturedNullRows.Length, apart, "A captured null is reported, which the code does not decide: " + string.Join("\n", apart));
+            Assert.IsTrue(apart.All(d => d.StartsWith("Refused at the call, and not reported", StringComparison.Ordinal)), string.Join("\n", apart));
+        }
+    }
+
+    /// <summary><c>SK2017</c> is reported once, on the null.</summary>
+    [TestMethod]
+    public async Task A_null_handed_to_a_method_is_SK2017_on_the_null()
+    {
+        var source = string.Join("\n",
+            "#nullable enable",
+            "using System; using System.Linq.Expressions;",
+            "namespace CodoMetis.EFCore.SchemaKit { [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute { } }",
+            $"namespace Consumer {{ using CodoMetis.EFCore.SchemaKit; {NullModel}",
+            "public static class Rows {",
+            "static LambdaExpression E<T>([DeclarationLambda(\"PostgreSQL\")] Expression<Func<Texts, T>> e) => e;",
+            "public static LambdaExpression Row() => E(x => x.Str.Replace(\"a\",",
+            "    null));",
+            "} }");
+
+        var diagnostics = await Analyzed(source);
+        Assert.AreEqual("SK2017", string.Join(",", diagnostics.Select(d => d.Id)));
+        Assert.AreEqual(7, diagnostics.Single().Location.GetLineSpan().StartLinePosition.Line, "Not reported on the null.");
+        StringAssert.Contains(diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture), "as its argument 'newValue'");
+    }
+
+    /// <summary>
     /// A parameter that takes one property and nothing else, a key or a carried column, under
     /// the role <c>Path</c> (#409): a lambda the translator takes and that is more than a path,
     /// beside the paths a column is made of, through a class, the value of a nullable, a

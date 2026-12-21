@@ -53,7 +53,7 @@ the compile probes). The repository holds:
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
-| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` where it is compiled |
+| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with Roslyn and its diagnostic asserted, beside an allowed twin |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
@@ -1297,6 +1297,22 @@ what is still missing: `[SchemaFunction]`).
 - **The class is named `Sql`, and a namespace `Sql` nearer to the caller hides it.** The kernel's
   tests have one, which is why `SqlRawTests` has an alias inside its namespace. Decided as
   drafted (plan, Q1); a rename is the maintainer's.
+- **A null handed to a function of the spelling is refused where the lambda is written** (#228,
+  `NullInputCheck`). The function is NULL when an input is, which the null compensation rests
+  on, so `x.Name.Replace("x", null)` was `replace("Name", 'x', NULL)`, NULL for every row; C#
+  takes a null newValue for an empty string and throws for a null oldValue. EF Core's query
+  writes the same SQL, so the sweep cannot see it. Asked are the inputs of a method of the
+  spelling's `Methods` that read nothing from the entity and whose type holds null: each
+  argument, and the value the method is called on where that is one. One pass over the whole
+  lambda ahead of the dispatch, since a null test of the call, which was `NULL IS NULL`, never
+  reaches the dispatch of the call. A value is a constant from the call on (`UnboundLambda`), so
+  none becomes null only when the model is finalized
+  (`A_null_handed_to_a_function_is_refused_at_the_call_and_none_becomes_null_when_the_model_is_finalized`).
+  Not refused, since they answer as C# does: a null in a concatenation, which is the empty
+  string, and in a `??`, which is NULL where C#'s is null, and a column that can be null, which
+  the null compensation writes. Of the shipped spellings' methods only `Replace`'s two
+  arguments take a type that holds null (`The_inputs_a_null_can_reach_are_Replaces_two`, which
+  fails for a method added with such a parameter).
 - **Refused where the lambda is written:** a comparison of two enum properties, a `DateTime` or
   `Guid` anywhere but in a comparison with a property, a member of a scalar, a method outside
   the tables.
@@ -1304,7 +1320,7 @@ what is still missing: `[SchemaFunction]`).
 ## The analyzer
 
 `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` (#31): what the translator refuses where a lambda
-is written, reported where it is compiled, as `SK2001` to `SK2011`, errors. The translator's
+is written, reported where it is compiled, as `SK2001` to `SK2011` and `SK2017`, errors. The translator's
 refusal stays, for a compiler that runs no analyzer.
 
 - **It is packed into the kernel's package as its C# analyzer, and is no package of its
@@ -1365,6 +1381,12 @@ refusal stays, for a compiler that runs no analyzer.
   built.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
   them until the release that ships them moves them to `Shipped`.
+- **A null handed to a method of the spelling's table is `SK2017`** (#228), on the null, for what
+  the code decides: the null literal, a constant that is null, and `default` of a reference type
+  or a `Nullable<T>`, under any conversion. A variable that holds null is the translator's to
+  refuse where the lambda is written, and the agreement test holds those rows apart on purpose
+  (`A_null_handed_to_a_method_is_reported_exactly_when_the_code_decides_it_and_the_translator_refuses_it`).
+  The translator's own refusal, under no role.
 - **Waiting for its subject:** a function not marked immutable (`[SchemaFunction]`, #349)
   gets its rule with it.
 - **A marker states a role where its parameter takes fewer lambdas than the translator takes**

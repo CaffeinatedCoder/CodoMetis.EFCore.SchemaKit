@@ -194,6 +194,94 @@ public sealed class LambdaTranslatorTests
     }
 
     /// <summary>
+    /// A null handed to a function the spelling writes is refused where the lambda is written
+    /// (#228). The function is NULL when an input is, so <c>x.Code.Replace("x", null)</c> was
+    /// <c>replace("Code", 'x', NULL)</c>, NULL for every row, and a condition over it held for
+    /// none; C# takes a null newValue for an empty string and throws for a null oldValue. EF
+    /// Core's query writes the same SQL, so the sweep cannot see it. Each input that reads nothing
+    /// from the entity is asked, in every form that says null: the literal, <c>default</c>, a
+    /// cast, a captured variable, and under a null test, where the call itself never reached the
+    /// dispatch and the condition was <c>NULL IS NULL</c>. Under both shipped spellings.
+    /// </summary>
+    [TestMethod]
+    public void A_null_handed_to_a_method_of_the_spelling_is_refused()
+    {
+        // The premise, in C#: a null newValue is an empty one, and a null oldValue throws, for every row.
+        var row = new Doc { Code = "axa" };
+        Assert.AreEqual("aa", ((Expression<Func<Doc, string>>)(x => x.Code.Replace("x", null))).Compile()(row));
+        Assert.ThrowsExactly<ArgumentNullException>(() => ((Expression<Func<Doc, string>>)(x => x.Code.Replace(null!, "b"))).Compile()(row));
+
+        // And in SQL: replace is NULL when an input is, for the row C# answers "aa" for. SQLite
+        // stands for the servers here, which say the same of their replace: a statement of the
+        // spelling with the column put in.
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT replace('axa', 'x', NULL) IS NULL AND replace('axa', NULL, 'b') IS NULL";
+            Assert.AreEqual(1L, command.ExecuteScalar());
+        }
+
+        string? none = null;
+        const string? Nothing = null;
+        (string Label, LambdaExpression Lambda, string Parameter)[] rows =
+        [
+            ("the newValue", (Expression<Func<Doc, string>>)(x => x.Code.Replace("x", null)), "its argument 'newValue'"),
+            ("the oldValue", (Expression<Func<Doc, string>>)(x => x.Code.Replace(null!, "b")), "its argument 'oldValue'"),
+            ("default", (Expression<Func<Doc, string>>)(x => x.Code.Replace("x", default(string))), "its argument 'newValue'"),
+            ("a cast", (Expression<Func<Doc, string>>)(x => x.Code.Replace("x", (string?)null)), "its argument 'newValue'"),
+            ("a constant", (Expression<Func<Doc, string>>)(x => x.Code.Replace("x", Nothing)), "its argument 'newValue'"),
+            ("a captured variable", (Expression<Func<Doc, string>>)(x => x.Code.Replace("x", none)), "its argument 'newValue'"),
+            ("under another method", (Expression<Func<Doc, string>>)(x => x.Code.Replace("x", null).ToLower()), "its argument 'newValue'"),
+            ("a column that can be null", (Expression<Func<Doc, string>>)(x => x.Name!.Replace("x", null)), "its argument 'newValue'"),
+            ("the value it is called on", (Expression<Func<Doc, string>>)(x => none!.Replace(x.Code, "b")), "the value it is called on"),
+            ("compared", (Expression<Func<Doc, bool>>)(x => x.Code.Replace("x", null) == "aa"), "its argument 'newValue'"),
+            ("compared with null", (Expression<Func<Doc, bool>>)(x => x.Code.Replace("x", null) == null), "its argument 'newValue'"),
+            ("negated", (Expression<Func<Doc, bool>>)(x => !(x.Name!.Replace("x", null) != "aa")), "its argument 'newValue'"),
+        ];
+
+        foreach (var spelling in new[] { Shipped.Spelling, CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling })
+        foreach (var (label, lambda, parameter) in rows)
+        {
+            var refused = Refused(() => lambda.ReturnType == typeof(bool) ? LambdaTranslator.Predicate(lambda, spelling) : LambdaTranslator.Expression(lambda, spelling));
+            StringAssert.Contains(refused, "hands null to String.Replace as " + parameter, $"{label} under {spelling.Provider}'s spelling");
+            StringAssert.Contains(refused, "an empty string (\"\")", $"{label}: the message says what to write.");
+        }
+
+        // Without a null, each is written as before.
+        var empty = "";
+        Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", "")));
+        Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", empty)));
+        Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", null + "")), "A concatenation with null is C#'s, and an empty string.");
+        Assert.AreEqual("replace({Code}, 'x', {Name})", E(x => x.Code.Replace("x", x.Name)), "A column that can be null is null for some rows, and no value.");
+        Assert.AreEqual("replace({Code}, 'x', '') = 'aa'", P(x => x.Code.Replace("x", "") == "aa"));
+        Assert.AreEqual("REPLACE({Code}, N'x', N'')", LambdaTranslator.Expression((Expression<Func<Doc, string>>)(x => x.Code.Replace("x", "")), CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling));
+    }
+
+    /// <summary>
+    /// Which inputs a null can reach: of the methods the shipped spellings translate, the two
+    /// arguments of <c>Replace</c> alone take a type that holds null. <c>Substring</c> takes an
+    /// int: a <c>Nullable&lt;int&gt;</c> needs a cast there, which throws in C# where the lambda
+    /// is written. A method added to a table with such a parameter fails here until it has its
+    /// row in the test above.
+    /// </summary>
+    [TestMethod]
+    public void The_inputs_a_null_can_reach_are_Replaces_two()
+    {
+        foreach (var spelling in new[] { Shipped.Spelling, CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling })
+        {
+            var nullable = spelling.Methods.Keys
+                .SelectMany(method => method.GetParameters().Select(parameter => (method, parameter)))
+                .Where(pair => !pair.parameter.ParameterType.IsValueType || Nullable.GetUnderlyingType(pair.parameter.ParameterType) is not null)
+                .Select(pair => $"{pair.method.Name}.{pair.parameter.Name}")
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            CollectionAssert.AreEqual(new[] { "Replace.newValue", "Replace.oldValue" }, nullable, spelling.Provider);
+        }
+    }
+
+    /// <summary>
     /// C# concatenates null as an empty string and PostgreSQL's <c>||</c> returns NULL. An index on
     /// <c>"Code" || "Name"</c> held NULL for every row without a name: it served no EF Core query
     /// and, unique, checked none of those rows.

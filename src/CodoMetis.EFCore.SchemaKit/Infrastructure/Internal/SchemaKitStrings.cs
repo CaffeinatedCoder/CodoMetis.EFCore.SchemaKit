@@ -477,6 +477,14 @@ internal static class SchemaKitStrings
         => $"The expression '{member}' reads {name} of a {owner.Name}, which is not a property the model maps and has no " +
            $"translation. {WriteItAsSql}";
 
+    public static string NullHandedToMethod(System.Linq.Expressions.MethodCallExpression call, string? parameter)
+        => $"'{call}' hands null to {call.Method.DeclaringType?.Name}.{call.Method.Name} as " +
+           $"{(parameter is null ? "the value it is called on" : $"its argument '{parameter}'")}. The function a declaration " +
+           "writes for the method is NULL when any of its inputs is, so the expression is NULL for every row and a condition " +
+           "over it holds for none, where C# answers otherwise: string.Replace takes a null newValue for an empty string, and " +
+           "throws for a null oldValue. Write the value that is meant: an empty string (\"\") where a text is to be taken out. " +
+           "A value that is null where the lambda is written is no input of a function in a declaration.";
+
     public static string LiteralNotTranslated(Type type)
         => $"A value of type '{type.Name}' cannot be written as a SQL literal in a declaration: only strings, booleans and " +
            $"numbers have a spelling that does not depend on the database's settings. {WriteItAsSql}";

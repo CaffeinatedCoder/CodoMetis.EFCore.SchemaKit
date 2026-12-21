@@ -76,6 +76,14 @@ internal static class Descriptors
         "A declaration's condition is a comparison, a boolean property, &&, || or !, and this ?? stands where a condition does. Compare its result with a value instead." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    // A null handed to a function of the spelling (#228): the function is NULL when an input is,
+    // so the expression is NULL for every row. The translator's own refusal, which needs no role.
+    public static readonly DiagnosticDescriptor NullInput = new(
+        "SK2017",
+        "A null handed to a method a declaration translates",
+        "The lambda hands null to {0} as {1}. The function a declaration writes for the method is NULL when any of its inputs is, so the expression is NULL for every row and a condition over it holds for none, where C# answers otherwise: string.Replace takes a null newValue for an empty string, and throws for a null oldValue. Write the value that is meant: an empty string (\"\") where a text is to be taken out.",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     // The rules of a role the marker states (#409): what the package refuses where the lambda is
     // written beyond the translator. A role says what the parameter takes; the rules read the
     // role, never the provider.

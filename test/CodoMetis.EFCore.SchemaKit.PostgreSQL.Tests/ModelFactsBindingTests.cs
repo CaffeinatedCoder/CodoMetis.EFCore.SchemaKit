@@ -132,6 +132,57 @@ public sealed class ModelFactsBindingTests
         }
     }
 
+    // ---- a null handed to a function of the spelling (#228) ------------------------------------------
+
+    private sealed class NullAtTheCall : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            string? fill = null;
+            Configured(modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Note!.Replace("x", fill) == "a", name: "filled")]));
+        }
+    }
+
+    private sealed class NullAfterTheCall : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            string? fill = "";
+            var ticket = modelBuilder.Entity<Ticket>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), where: x => x.Note!.Replace("x", fill) == "a", name: "filled")]);
+            fill = null;
+            Configured(ticket);
+        }
+    }
+
+    /// <summary>
+    /// A null handed to a function of the spelling is refused where the lambda is written, and no
+    /// value becomes null only when the model is finalized: the declaration holds every value its
+    /// lambda read as it was at the call. A variable that is null at the call is refused there;
+    /// one set to null after the call is bound as it was, the empty string, which is also what
+    /// EF Core writes for the lambda in a query.
+    /// </summary>
+    [TestMethod]
+    public void A_null_handed_to_a_function_is_refused_at_the_call_and_none_becomes_null_when_the_model_is_finalized()
+    {
+        using (var context = Contexts.Of<NullAtTheCall>())
+        {
+            var refused = Assert.ThrowsExactly<NotSupportedException>(() => context.GetService<IDesignTimeModel>().Model);
+            StringAssert.Contains(refused.Message, "hands null to String.Replace as its argument 'newValue'");
+            StringAssert.Contains(refused.StackTrace, nameof(PgSchema<Ticket>.Exclusion), "Refused at the call, not when the model is finalized.");
+        }
+
+        using (var context = Contexts.Of<NullAfterTheCall>())
+        {
+            var ticket = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Ticket))!;
+            var bound = ticket.FindDeclaration<PgExclusion>("filled")!.Where!.Template.ToString();
+            Assert.AreEqual("replace({Note}, 'x', '') = 'a'", bound);
+
+            var empty = "";
+            var query = context.Set<Ticket>().Where(x => x.Note!.Replace("x", empty) == "a").ToQueryString();
+            StringAssert.Contains(query, "WHERE replace(t.\"Note\", 'x', @empty) = 'a'", "EF Core's query of the same lambda, with the value as a parameter.");
+        }
+    }
+
     // ---- what the model cannot write is refused when it is finalized --------------------------------
 
     private sealed class OrderedByWhatIsStoredAsText : ITestModel
