@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+using CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -26,7 +27,9 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// <para>
 /// It names every annotation it replays (<see cref="Annotations" />), and is asked for an
 /// operation that carries one of them, in the place the operation has in its migration, and for
-/// no other. It is handed the whole operation and answers for the whole of it. So an operation has
+/// no other. It is not asked for an operation inside another, a foreign key inside a
+/// <see cref="CreateTableOperation" />, which has no place for its answer: such an operation that
+/// carries one of its annotations is refused. It is handed the whole operation and answers for the whole of it. So an operation has
 /// one rewriter, whatever its annotations are called and in whatever order the packages were
 /// registered: one that also carries an annotation another rewriter names is refused with both
 /// rewriters named, and so is one that carries an annotation of an earlier package this rewriter
@@ -57,8 +60,9 @@ public abstract class LegacyOperationRewriter
     /// <summary>
     /// The operations to generate in place of <paramref name="operation" />, in their order. None
     /// of them carries one of <see cref="Annotations" />, nor an annotation another registered
-    /// rewriter names: the answer is generated as it is, by the provider's generator, and is not
-    /// handed to the rewriters again. <paramref name="operation" /> is left as it came: it is
+    /// rewriter names, and neither does an operation one of them holds, such as a foreign key
+    /// inside a <see cref="CreateTableOperation" />: the answer is generated as it is, by the
+    /// provider's generator, and is not handed to the rewriters again. <paramref name="operation" /> is left as it came: it is
     /// generated from again.
     /// </summary>
     /// <remarks>
@@ -123,9 +127,14 @@ public abstract class LegacyOperationRewriter
             throw new InvalidOperationException(changed);
 
         // Any of them, also one the operation did not carry: it is an annotation this rewriter
-        // says only the earlier package's generator read.
-        if (Named.FirstOrDefault(name => replaced.Any(r => ((IAnnotatable)r).FindAnnotation(name) is not null)) is { } passedOn)
-            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterPassedOn(GetType(), passedOn));
+        // says only the earlier package's generator read. On an operation of the answer and on one
+        // it holds, a foreign key inside a created table, which the provider writes alike (#454).
+        foreach (var name in Named)
+        foreach (var held in replaced.SelectMany(HeldOperations.Of))
+        {
+            if (((IAnnotatable)held.Operation).FindAnnotation(name) is not null)
+                throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterPassedOn(GetType(), name, held.Container is null ? null : held.Describe()));
+        }
 
         return replaced;
     }
