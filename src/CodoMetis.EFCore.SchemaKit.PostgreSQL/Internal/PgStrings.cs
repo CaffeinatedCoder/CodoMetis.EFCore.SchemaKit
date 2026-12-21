@@ -143,6 +143,22 @@ internal static class PgStrings
     public static string UnknownKind(string owner, string kind)
         => $"{owner} has no kind '{kind}'. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 
+    public static string EmptySchema(string function)
+        => $"The schema of {function} is a name, or null for the model's default schema; an empty one is neither.";
+
+    public static string RowConstraintFunctionNamed(string? name)
+        => $"Pg.RowConstraintFunction is the function '{PgRowConstraintFunction.FunctionName}', and the stored declaration names "
+           + $"'{name ?? "(none)"}'. The declaration was not written by this package, or by a newer version of "
+           + "CodoMetis.EFCore.SchemaKit.PostgreSQL.";
+
+    public static string RowConstraintFunctionSignature(ValueList<string>? signature)
+        => $"Pg.RowConstraintFunction is the function '{PgRowConstraintFunction.FunctionName}()', without arguments, and the stored "
+           + $"declaration says {(signature is null ? "no signature" : $"the arguments ({string.Join(", ", signature)})")}. The "
+           + "declaration was not written by this package, or by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
+
+    public static string NoSchemaForTheFunction(string function)
+        => $"The dialect says no schema for {function}, which names none. The function is PostgreSQL's, and a schema is where it is.";
+
     public static string UnknownDeferral(string token)
         => $"'{token}' is no deferral of an exclusion constraint. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 

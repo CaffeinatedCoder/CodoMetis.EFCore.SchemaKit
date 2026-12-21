@@ -3,8 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 
 /// <summary>
-/// The kinds of name PostgreSQL keeps apart, as this package claims them: for its own indexes and
-/// exclusion constraints, and for EF Core's tables, indexes, keys, constraints and sequences. A
+/// The kinds of name PostgreSQL keeps apart, as this package claims them: for its own indexes,
+/// exclusion constraints and the row guard's function, and for EF Core's tables, indexes, keys,
+/// constraints and sequences. A
 /// package that adds PostgreSQL objects of its own claims under these, so that its names collide
 /// with the ones that are in the same namespace on the server.
 /// </summary>
@@ -28,4 +29,16 @@ public static class PgNameKinds
     /// exclusion constraint. Claimed with a <see cref="SchemaScope.Table" />.
     /// </summary>
     public static NameClaimKind Constraint { get; } = new("constraints");
+
+    /// <summary>
+    /// A routine, named within its schema: a function, a procedure, an aggregate. Claimed with a
+    /// <see cref="SchemaScope.Schema" />.
+    /// </summary>
+    /// <remarks>
+    /// PostgreSQL tells two routines of one name apart by the types of their arguments, and a
+    /// claim carries a name and no argument types: two routines of one name in one schema are one
+    /// claim here, which the server takes where their arguments differ. A routine and a relation
+    /// of one name are two namespaces to the server (<c>NameClaimLiveTests</c>).
+    /// </remarks>
+    public static NameClaimKind Routine { get; } = new("routines");
 }

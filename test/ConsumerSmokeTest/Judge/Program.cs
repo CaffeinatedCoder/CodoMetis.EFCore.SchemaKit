@@ -192,8 +192,54 @@ static void Constraints(NpgsqlConnection connection)
         while (reader.Read())
             Console.WriteLine($"INDEX {reader.GetString(0)} {reader.GetString(1)}: {reader.GetString(2)}");
 
-    using var extension = new NpgsqlCommand("SELECT count(*) FROM pg_extension WHERE extname = 'btree_gist'", connection);
-    Console.WriteLine((long)extension.ExecuteScalar()! == 1 ? "EXTENSION: btree_gist" : "EXTENSION: none");
+    using (var extension = new NpgsqlCommand("SELECT count(*) FROM pg_extension WHERE extname = 'btree_gist'", connection))
+        Console.WriteLine((long)extension.ExecuteScalar()! == 1 ? "EXTENSION: btree_gist" : "EXTENSION: none");
+
+    // The row guard's function, as the catalog states it: its schema, its arguments, what it
+    // returns, its language and its body. And what it is for: a trigger written here for the
+    // moment, in a transaction that is rolled back, refuses a delete with its own name.
+    var functions = new List<string>();
+    using (var command = new NpgsqlCommand(
+        """
+        SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') ' || pg_get_function_result(p.oid) || ' ' || l.lanname || ': ' || p.prosrc
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        JOIN pg_language l ON l.oid = p.prolang
+        WHERE p.proname = 'codometis_row_constraint'
+        ORDER BY 1
+        """, connection))
+    using (var reader = command.ExecuteReader())
+        while (reader.Read())
+            functions.Add(reader.GetString(0));
+
+    foreach (var function in functions) Console.WriteLine($"FUNCTION {function}");
+    if (functions.Count == 0)
+    {
+        Console.WriteLine("FUNCTIONS: none");
+        return;
+    }
+
+    using var transaction = connection.BeginTransaction();
+    using (var setUp = new NpgsqlCommand(
+        "CREATE TABLE smoke_guarded (id integer); INSERT INTO smoke_guarded VALUES (1); "
+        + "CREATE TRIGGER rc_smoke BEFORE DELETE ON smoke_guarded FOR EACH ROW EXECUTE FUNCTION public.codometis_row_constraint()",
+        connection, transaction))
+        setUp.ExecuteNonQuery();
+
+    using (var delete = new NpgsqlCommand("DELETE FROM smoke_guarded", connection, transaction))
+    {
+        try
+        {
+            delete.ExecuteNonQuery();
+            Console.WriteLine("GUARD: accepted");
+        }
+        catch (PostgresException refused)
+        {
+            Console.WriteLine($"GUARD: {refused.SqlState} {refused.ConstraintName}");
+        }
+    }
+
+    transaction.Rollback();
 }
 
 // What an index 5.x built on an expression is for: a second account whose title differs in case

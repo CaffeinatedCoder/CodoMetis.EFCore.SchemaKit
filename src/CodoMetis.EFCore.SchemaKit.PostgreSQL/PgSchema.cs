@@ -750,6 +750,39 @@ public static class PostgresDeclarationExtensions
     }
 
     /// <summary>
+    /// Declares PostgreSQL objects of the model: objects of a schema or of the database, on no
+    /// table, such as the function every row guard's trigger calls. One call, a list of values,
+    /// each made by the factory it is handed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each declaration is stored as its own annotation of the model and is one object in the
+    /// database, whatever the entity types and their mapping. A declaration never replaces
+    /// another: two that say the same are refused. The context's options need
+    /// <c>UseNpgsql(…, o => o.UseSchemaKit())</c>; without it this call throws.
+    /// </para>
+    /// <para>
+    /// A declaration of an entity type, such as an index, does not compile here: it goes on its
+    /// entity type's builder.
+    /// </para>
+    /// </remarks>
+    /// <param name="modelBuilder">The model's builder.</param>
+    /// <param name="declare">Builds the declarations from the factory it is handed.</param>
+    /// <returns>The same builder.</returns>
+    public static ModelBuilder DeclarePostgres(this ModelBuilder modelBuilder, Func<PgModelSchema, IEnumerable<IPgModelDeclaration>> declare)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+        ArgumentNullException.ThrowIfNull(declare);
+
+        List<IModelSchemaObject> declarations = [];
+        foreach (var made in declare(default) ?? throw new ArgumentNullException(nameof(declare)))
+            declarations.Add(made ?? throw new ArgumentNullException(nameof(declare)));
+
+        modelBuilder.Model.Declare(declarations);
+        return modelBuilder;
+    }
+
+    /// <summary>
     /// Declares PostgreSQL objects on the entity type from records that carry no entity type: what
     /// a reader or a convention builds, or a loop over the model's entity types. Nothing checks at
     /// compile time that their paths are this entity type's; each is resolved against it by name.

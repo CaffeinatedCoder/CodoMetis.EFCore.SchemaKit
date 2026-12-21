@@ -374,7 +374,7 @@ public sealed class NameClaimTests
     /// (<c>The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked</c>).
     /// </summary>
     [TestMethod]
-    public void The_kinds_of_name_are_the_packages_one_marked_type_and_two_kinds()
+    public void The_kinds_of_name_are_the_packages_one_marked_type_and_three_kinds()
     {
         static string? Mark(System.Reflection.ICustomAttributeProvider member)
             => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), inherit: false)
@@ -385,12 +385,13 @@ public sealed class NameClaimTests
         Assert.AreEqual("SK9001", Mark(typeof(PgNameKinds)));
         CollectionAssert.AreEqual(new[] { nameof(PgNameKinds) }, exported.Where(type => Mark(type) is not null).Select(type => type.Name).ToList(), "The public types that carry the experimental mark.");
         CollectionAssert.AreEquivalent(
-            new[] { nameof(PgNameKinds.Relation), nameof(PgNameKinds.Constraint) },
+            new[] { nameof(PgNameKinds.Relation), nameof(PgNameKinds.Constraint), nameof(PgNameKinds.Routine) },
             typeof(PgNameKinds).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
                 .Where(member => member is not System.Reflection.MethodInfo { IsSpecialName: true })
                 .Select(member => member.Name)
                 .ToList());
         Assert.AreNotSame(PgNameKinds.Relation, PgNameKinds.Constraint);
+        Assert.AreNotSame(PgNameKinds.Relation, PgNameKinds.Routine);
         var (asked, askedAgain) = (PgNameKinds.Relation, PgNameKinds.Relation);
         Assert.AreSame(asked, askedAgain, "A kind is made once, and handed out.");
     }

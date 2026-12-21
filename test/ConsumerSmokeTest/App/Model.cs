@@ -31,7 +31,12 @@ public sealed class ShopContext(DbContextOptions<ShopContext> options) : DbConte
     public DbSet<Booking> Bookings => Set<Booking>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
-        => modelBuilder.Entity<Booking>(booking =>
+    {
+        // The function a row guard's trigger calls, an object of the model in no table: on every
+        // path, from the packed package, as the indexes and the constraint are.
+        modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+
+        modelBuilder.Entity<Booking>(booking =>
         {
             booking.ToTable("bookings");
             booking.ComplexProperty(x => x.Details, details => details.ToJson("details"));
@@ -65,4 +70,5 @@ public sealed class ShopContext(DbContextOptions<ShopContext> options) : DbConte
                 pg.BTree(x => Sql.Raw<int>("abs({RoomId})"), name: "ix_bookings_room_abs"),
             ]);
         });
+    }
 }
