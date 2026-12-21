@@ -40,6 +40,34 @@ public static class GeneratedBadge
     public static DateOnly Unwrap(BadgeSince since) => since.Value;
 }
 
+/// <summary>A struct whose members are declared out of the order the model keeps them in: EF Core tests the first required one by that order.</summary>
+public struct StopPlace
+{
+    public string? Aa { get; set; }
+    public int Zeta { get; set; }
+    public string Beta { get; set; }
+}
+
+public sealed class StopNote
+{
+    public string Text { get; set; } = "";
+    public string? Remark { get; set; }
+}
+
+public struct StopLeg
+{
+    public StopPlace? To { get; set; }
+}
+
+/// <summary>Complex properties that can be null (issue 279): a struct, a class, and a struct inside another complex property.</summary>
+public sealed class Stop
+{
+    public int Id { get; set; }
+    public StopPlace? Place { get; set; }
+    public StopNote? Note { get; set; }
+    public StopLeg Leg { get; set; }
+}
+
 public sealed class Badge
 {
     public int Id { get; set; }
@@ -343,6 +371,137 @@ public sealed class RefusalAdviceTests
 
         // The premise: the cases that are refused are the ones this test is about.
         Assert.AreEqual(13, refusals, "The lambdas through a member written as the member are taken, and nothing else here is.");
+        Assert.AreEqual(0, failures.Count, string.Join("\n", failures));
+    }
+
+    // ── a null test on a complex property that can be null (issue 279) ──
+
+    private interface INullTest
+    {
+        static abstract void Declare(EntityTypeBuilder<Stop> stop);
+
+        /// <summary>The same condition in a query of EF Core's, whose text is what the index is to be.</summary>
+        static abstract IQueryable<Stop> Query(IQueryable<Stop> stops);
+    }
+
+    private sealed class StopModel<T> : ITestModel
+        where T : INullTest
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var stop = modelBuilder.Entity<Stop>();
+            stop.ComplexProperty(x => x.Place);
+            stop.ComplexProperty(x => x.Note);
+            stop.ComplexProperty(x => x.Leg, leg => leg.ComplexProperty(x => x.To));
+            T.Declare(stop);
+        }
+    }
+
+    // What a consumer writes.
+    private sealed class PlaceHasValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Place.HasValue); }
+    private sealed class PlaceIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Place != null); }
+    private sealed class PlaceIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Place == null); }
+    private sealed class PlaceHasNoValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => !x.Place.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => !x.Place.HasValue); }
+    private sealed class NoteIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Note != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Note != null); }
+    private sealed class NoteIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Note == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Note == null); }
+    private sealed class LegToHasValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Leg.To.HasValue); }
+    private sealed class LegToIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Leg.To == null); }
+
+    // What the message says to write, each compiled here as the message spells it.
+    private sealed class PlaceMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place!.Value.Beta != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class PlaceMemberIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place!.Value.Beta == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class NoteMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Note!.Text != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class NoteMemberIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Note!.Text == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class LegToMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To!.Value.Beta != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class LegToMemberIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To!.Value.Beta == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+
+    private static Outcome BindStop<T>()
+        where T : INullTest
+    {
+        using var context = Contexts.Of<StopModel<T>>();
+
+        try
+        {
+            return new Outcome(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql().Single(), null);
+        }
+        catch (Exception refused) when (refused is InvalidOperationException or NotSupportedException)
+        {
+            return new Outcome(null, refused.Message);
+        }
+    }
+
+    /// <summary>
+    /// The index EF Core's query for the lambda that was written means: its condition, without
+    /// the query's alias. Asked of the model with the form in its place, which is the same
+    /// model to EF Core and one that is built.
+    /// </summary>
+    private static string Meant<TWritten, TFollowed>()
+        where TWritten : INullTest
+        where TFollowed : INullTest
+    {
+        using var context = Contexts.Of<StopModel<TFollowed>>();
+        var query = TWritten.Query(context.Set<Stop>()).ToQueryString();
+        var condition = query[(query.IndexOf("WHERE ", StringComparison.Ordinal) + "WHERE ".Length)..].Trim().Replace("s.\"", "\"", StringComparison.Ordinal);
+        return $"""CREATE INDEX ix ON "Stop" ("Id") WHERE {condition};""";
+    }
+
+    private sealed record NullTestCase(string Name, Func<Outcome> Written, Func<string> Meant, string Form, Func<Outcome> Followed);
+
+    private static NullTestCase NullTestOf<TWritten, TFollowed>(string form)
+        where TWritten : INullTest
+        where TFollowed : INullTest
+        => new(typeof(TWritten).Name, BindStop<TWritten>, Meant<TWritten, TFollowed>, form, BindStop<TFollowed>);
+
+    private static readonly NullTestCase[] NullTests =
+    [
+        NullTestOf<PlaceHasValue, PlaceMemberIsNotNull>("x.Place!.Value.Beta != null"),
+        NullTestOf<PlaceIsNotNull, PlaceMemberIsNotNull>("x.Place!.Value.Beta != null"),
+        NullTestOf<PlaceIsNull, PlaceMemberIsNull>("x.Place!.Value.Beta == null"),
+        NullTestOf<PlaceHasNoValue, PlaceMemberIsNull>("x.Place!.Value.Beta == null"),
+        NullTestOf<NoteIsNotNull, NoteMemberIsNotNull>("x.Note!.Text != null"),
+        NullTestOf<NoteIsNull, NoteMemberIsNull>("x.Note!.Text == null"),
+        NullTestOf<LegToHasValue, LegToMemberIsNotNull>("x.Leg.To!.Value.Beta != null"),
+        NullTestOf<LegToIsNull, LegToMemberIsNull>("x.Leg.To!.Value.Beta == null"),
+    ];
+
+    /// <summary>
+    /// A null test on a complex property that can be null is refused, since the path ends on
+    /// several columns (issue 279), and the refusal names the null test on one member in its
+    /// place. That member has to be the one EF Core's query tests for the same lambda: a member
+    /// that can itself be null selects other rows, and another required one the same rows
+    /// under another condition, which serves no query. So the form the message names is
+    /// compiled as it is spelled, bound on the same model, and has to be the index whose
+    /// condition is EF Core's for the lambda the consumer wrote. The struct declares its
+    /// members out of the model's order, so the first by declaration is not the one.
+    /// </summary>
+    [TestMethod]
+    public void A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named()
+    {
+        var failures = new List<string>();
+
+        foreach (var @case in NullTests)
+        {
+            var written = @case.Written();
+            if (written.Taken)
+            {
+                failures.Add($"{@case.Name}: taken as {written.Statement}; the premise is that it is refused.");
+                continue;
+            }
+
+            if (!written.Refusal!.Contains(@case.Form, StringComparison.Ordinal))
+            {
+                failures.Add($"{@case.Name}: the refusal does not name {@case.Form}: {written.Refusal}");
+                continue;
+            }
+
+            var followed = @case.Followed();
+            var meant = @case.Meant();
+            if (!followed.Taken)
+                failures.Add($"{@case.Name}: the refusal names {@case.Form}, which is refused too: {followed.Refusal}");
+            else if (followed.Statement != meant)
+                failures.Add($"{@case.Name}: {@case.Form} is {followed.Statement}, and EF Core's query means {meant}.");
+        }
+
         Assert.AreEqual(0, failures.Count, string.Join("\n", failures));
     }
 }

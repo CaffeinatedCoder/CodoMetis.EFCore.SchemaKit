@@ -288,8 +288,11 @@ internal static class SchemaKitStrings
         => $"The path '{path}' on {entity} cannot be resolved: '{type}' has no property '{segment}'. A path goes through " +
            "complex properties to a mapped property; a navigation is another table and cannot be part of one.";
 
-    public static string PathEndsOnComplexProperty(string entity, string path)
-        => $"The path '{path}' on {entity} ends on a complex property, which is several columns. Name one of its properties.";
+    public static string PathEndsOnComplexProperty(string entity, string path, string? nullTest = null)
+        => $"The path '{path}' on {entity} ends on a complex property, which is several columns. Name one of its properties." +
+           (nullTest is null ? "" :
+               $" To ask whether it is null, test the member EF Core's own query tests for that: {nullTest} != null where it " +
+               $"has a value, and {nullTest} == null where it is null.");
 
     public static string PathPastScalar(string entity, string path, string property, string member)
         => $"The path '{path}' on {entity} goes past the property '{property}' to '{member}'. That resolves to the property's " +

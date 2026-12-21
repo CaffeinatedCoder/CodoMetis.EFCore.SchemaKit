@@ -1573,6 +1573,20 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **A path through a collection is refused,** and a path into an owned type mapped with
   `ToJson()` names no property: that one is a navigation, and stays out until its snapshot's
   paths are measured.
+- **A path that ends on a complex property spread over columns is refused, and where the
+  property can be null the refusal names the null test to write** (#279, decided by the
+  maintainer on 2026-12-21: parity with EF Core's query for `x.Place.HasValue` and
+  `x.Place != null` is 11.x's). EF Core's query tests the first property of the complex type
+  that has to have a value, in the model's order, which is by name: struct
+  `{string? Aa; int Zeta; string Beta}` is `"Place_Beta" IS NOT NULL`, measured on the three
+  providers. `PropertyPaths.NullTest` names that member from the model, as C# reaches it
+  (`x.Place!.Value.Beta`, `x.Note!.Text`, `x.Leg.To!.Value.Beta`). A member that can itself
+  be null selects other rows, and another required one the same rows under a condition no
+  query has. `RefusalAdviceTests`'
+  `A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named` binds
+  each form the message names and holds its statement to EF Core's `ToQueryString()` for the
+  lambda that was written. The refusal stays where the model is finalized: the C# types do
+  not tell a complex property from a converted scalar one, so the analyzer has no rule for it.
 - **A default name takes the container and the JSON names,** `IX_people_prefsRank`, 5.x's rule,
   never the SQL. Under a rename of the container column the SQL takes the new name and the
   name does not: a rename of the index in place

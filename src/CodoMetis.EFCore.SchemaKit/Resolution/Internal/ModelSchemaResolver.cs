@@ -415,7 +415,7 @@ internal static class PropertyPaths
                 }
 
                 throw new InvalidOperationException(complex is not null
-                    ? SchemaKitStrings.PathEndsOnComplexProperty(entityType.ShortName(), path)
+                    ? SchemaKitStrings.PathEndsOnComplexProperty(entityType.ShortName(), path, NullTest([.. through, complex]))
                     : SchemaKitStrings.PathNotFound(entityType.ShortName(), path, segment, current.ShortName()));
             }
 
@@ -452,6 +452,31 @@ internal static class PropertyPaths
         throw new InvalidOperationException(SchemaKitStrings.NotAPropertyPath(entityType.ShortName(), path));
 
         static bool IsJson(IReadOnlyComplexProperty complex) => complex.IsCollection || complex.ComplexType.GetContainerColumnName() is not null;
+    }
+
+    /// <summary>
+    /// What a consumer writes to ask whether a complex property spread over columns of its own
+    /// is null (#279): the null test on the member EF Core's own query tests for
+    /// <c>x.Place.HasValue</c> and <c>x.Place != null</c>, which is the first of the complex
+    /// type's properties that has to have a value, in the order the model keeps them. Null
+    /// where the property cannot be null, or where no member is that column: a complex type
+    /// with a discriminator, which EF Core tests in its place, or one without such a member.
+    /// </summary>
+    /// <param name="chain">The complex properties of the path, the one it ends on last.</param>
+    internal static string? NullTest(IReadOnlyList<IReadOnlyComplexProperty> chain)
+    {
+        var complex = chain[^1];
+        if (!complex.IsNullable || complex.ComplexType.FindDiscriminatorProperty() is not null)
+            return null;
+
+        if (complex.ComplexType.GetProperties().FirstOrDefault(p => !p.IsNullable && !p.IsShadowProperty()) is not { } member)
+            return null;
+
+        // The member as C# reaches it: past a struct that can be null through its Value, past a
+        // class that can be null with the operator that says it is not.
+        var access = string.Join('.', chain.Select(step => step.Name + (!step.IsNullable ? ""
+            : Nullable.GetUnderlyingType(step.ClrType) is not null ? "!.Value" : "!")));
+        return $"x.{access}.{member.Name}";
     }
 
     /// <summary>
