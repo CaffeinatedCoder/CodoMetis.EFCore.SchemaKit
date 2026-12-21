@@ -313,6 +313,11 @@ internal static class SchemaKitStrings
            "type there and rebuild the object each time. State the type through the member's own type, a value converter, " +
            "HasPrecision or HasMaxLength, which a snapshot keeps.";
 
+    public static string JsonMemberStatesACollation(string entity, string path, string collation)
+        => $"The path '{path}' on {entity} names a member of a JSON document whose collation is stated with UseCollation('{collation}'). " +
+           "A member has no column of its own, so the database holds no collation for it, and what the model states would not be " +
+           "what the database compares by. Take UseCollation off the member, or write the collation into SQL with the member's path.";
+
     public static string JsonMemberWithoutAMapping(string entity, string path)
         => $"The path '{path}' on {entity} names a member of a JSON document that has no type mapping in this model.";
 

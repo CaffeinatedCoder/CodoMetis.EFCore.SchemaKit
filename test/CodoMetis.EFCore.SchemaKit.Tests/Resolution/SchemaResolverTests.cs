@@ -355,6 +355,82 @@ public sealed class SchemaResolverTests
         }
     }
 
+    /// <summary>A member of a JSON document that states a collation, which no column holds.</summary>
+    public sealed class CollatedMemberContext(DbContextOptions<CollatedMemberContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Memo>(memo =>
+        {
+            memo.ComplexProperty(x => x.Label);
+            memo.ComplexProperty(x => x.Doc, doc =>
+            {
+                doc.ToJson();
+                doc.Property(x => x.Text).UseCollation("the_members");
+            });
+        });
+    }
+
+    /// <summary>
+    /// A member of a JSON document has no column, so the database holds no collation for it.
+    /// One the model states anyway is refused, on the model and on its snapshot, which both keep
+    /// it: answered null, the model would say one collation and the answer none.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_member_of_a_document_that_states_a_collation_is_refused_on_the_model_and_on_its_snapshot(Provider provider)
+    {
+        using var sides = Resolve(new CollatedMemberContext(new DbContextOptionsBuilder<CollatedMemberContext>().UseProvider(provider).UseSchemaKit().Options), typeof(Memo));
+
+        foreach (var (side, resolver) in sides.Both)
+        {
+            var refusal = Refused(() => resolver.Collation("Doc.Text"));
+            StringAssert.Contains(refusal, "The path 'Doc.Text' on Memo names a member of a JSON document", side);
+            StringAssert.Contains(refusal, "UseCollation('the_members')", side);
+            Assert.IsNull(resolver.Collation("Doc"), side);
+        }
+    }
+
+    /// <summary>
+    /// Asked in a table the property has no column in, the path is refused as for its column and
+    /// its type, with the refusal the planner tells apart on a split entity.
+    /// </summary>
+    [TestMethod]
+    public void A_collation_of_a_property_with_no_column_in_the_table_is_refused_as_its_column_is()
+    {
+        using var sides = Resolve(Provider.Npgsql, typeof(Memo));
+        var entity = sides.Context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Memo))!;
+        var elsewhere = sides.Context.GetService<SchemaResolverFactory>().Create(entity, StoreObjectIdentifier.Table("archive", null), Declaration);
+
+        foreach (var path in new[] { "Stated", "Plain", "Label.Text" })
+        {
+            var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => elsewhere.Collation(path));
+            StringAssert.Contains(refusal.Message, $"'{path}' on Memo has no column in the table 'archive'");
+            Assert.AreEqual(path, MissingColumn.PathOf(refusal));
+        }
+    }
+
+    private sealed class MemoRenames(ISchemaDialect dialect) : ISchemaRenames
+    {
+        public TableRef Forward(TableRef table) => table.Name.Name == "Memo" ? new TableRef(null, dialect.Identifier("notes")) : table;
+
+        public Identifier Forward(TableRef table, Identifier column)
+            => table.Name.Name == "notes" && column.Name == "Stated" ? dialect.Identifier("said") : column;
+    }
+
+    /// <summary>
+    /// Under EF Core's renames the column takes its new name and keeps what the source states of
+    /// it: the collation is the declared property's, which a rename does not change.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Under_renames_a_columns_collation_is_the_one_the_source_states(Provider provider)
+    {
+        using var sides = Resolve(provider, typeof(Memo));
+        var renamed = sides.Context.GetService<SchemaResolverFactory>().Create(sides.SnapshotEntity, Declaration, new MemoRenames(sides.Dialect));
+
+        Assert.AreEqual(sides.D("said"), renamed.Column("Stated").ToString(), "The premise: the rename is answered.");
+        Assert.AreEqual("the_columns", renamed.Collation("Stated"));
+        Assert.AreEqual("the_labels", renamed.Collation("Label.Text"));
+        Assert.IsNull(renamed.Collation("Plain"));
+    }
+
     /// <summary>
     /// The premise of the property-bag rule, so that the test above cannot pass for another reason:
     /// the snapshot has no CLR type and no converter to ask.

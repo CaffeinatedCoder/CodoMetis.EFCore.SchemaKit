@@ -1349,12 +1349,21 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **`StoreType(path)` is the column's type as the model states it,** asked of the declared
   property in the table like its column. A snapshot records it, so both sides answer alike.
 - **`Collation(path)` is the collation the column states, and null where it states none**
-  (#285): the property's own `UseCollation`, never the model's collation for the database,
-  which a column without its own does not name, and null for a member of a JSON document and
-  the document itself. A snapshot records the property's collation, so both sides answer
-  alike (`A_paths_collation_is_the_one_its_column_states_on_the_model_and_on_its_snapshot`,
-  with a model that states a collation for the database). Null is not a name: which
-  collation a column that states none has is the database's to say, by its type.
+  (#285): the property's own `UseCollation`, asked of the declared property in the table,
+  never the model's collation for the database, which a column without its own does not name.
+  A snapshot records the property's collation, so both sides answer alike, on the three
+  providers (`A_paths_collation_is_the_one_its_column_states_on_the_model_and_on_its_snapshot`,
+  with a model that states a collation for the database), and under a diff's renames, which
+  move the column and not what it states
+  (`Under_renames_a_columns_collation_is_the_one_the_source_states`). A path with no column in
+  the table is refused with `MissingColumn`, as for its column and its type
+  (`A_collation_of_a_property_with_no_column_in_the_table_is_refused_as_its_column_is`). A
+  member of a JSON document and the document itself have no column: null, and a member the
+  model gives a collation anyway is refused, since a snapshot keeps the annotation and the
+  database holds no such collation
+  (`A_member_of_a_document_that_states_a_collation_is_refused_on_the_model_and_on_its_snapshot`).
+  Null is not a name: which collation a column that states none has is the database's to
+  say, by its type.
 - **A default name is built from tokens, not from SQL:** a column's name, a template's letters and
   digits. Rendering a part differently must not rename the object.
 - **Under EF Core's renames (`ISchemaRenames`) the SQL takes the new names and a default name does

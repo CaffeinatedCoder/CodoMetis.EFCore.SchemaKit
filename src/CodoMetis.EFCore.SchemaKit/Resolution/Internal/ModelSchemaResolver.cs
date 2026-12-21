@@ -129,10 +129,18 @@ internal sealed class ModelSchemaResolver : SchemaResolver
         if (!IsPropertyPath(path))
             throw new InvalidOperationException(SchemaKitStrings.NotAPropertyPath(_entityType.ShortName(), path));
 
-        // A member of a JSON document, and the document itself, are no column a model can state a
-        // collation for. The path is still walked, so a path that names nothing is refused.
+        // A member of a JSON document, and the document itself, are no column of their own: the
+        // database holds no collation for either, and nothing states one. A member the model
+        // gives a collation anyway is refused, on the model and on its snapshot, which keeps
+        // the annotation: answered null, the model would say one thing and the answer another.
+        // The path is walked either way, so a path that names nothing is refused.
         var walked = PropertyPaths.Walk(_entityType, path);
-        if (walked.Document is not null) return null;
+        if (walked.Document is not null)
+        {
+            return walked.Property?.FindAnnotation(RelationalAnnotationNames.Collation)?.Value is string stated
+                ? throw new InvalidOperationException(SchemaKitStrings.JsonMemberStatesACollation(_entityType.ShortName(), path, stated))
+                : null;
+        }
 
         // Asked of the declared property in this table, as its type is. Only what the property
         // states: a collation the model states for the database is the database's, which a
