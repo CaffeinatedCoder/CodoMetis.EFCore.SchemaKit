@@ -199,11 +199,14 @@ public sealed record HnswIndex : IPostgresObject, ISchemaDeclaration<HnswIndex>
 /// <typeparam name="TEntity">The entity type it was made for.</typeparam>
 /// <remarks>
 /// Audit: <c>DeclarePostgres</c> checks a declaration made over an interface for a member the
-/// entity type implements explicitly (#316), and does so only for the PostgreSQL package's own
-/// <c>PgDeclaration&lt;,&gt;</c> and its own records (<c>InterfaceMembers</c>, internal). A
-/// satellite's declaration goes through unchecked, and its key is resolved by the member's name:
-/// <c>HnswMigrationTests</c>' record <c>A_key_made_over_an_interface_is_not_checked_by_DeclarePostgres</c> shows
-/// it landing on another column. <c>PgDeclaration&lt;,&gt;</c> cannot carry this record either: its
+/// entity type implements explicitly (#316), and can do so only for the PostgreSQL package's own
+/// records, whose paths it knows (<c>InterfaceMembers</c>, internal). A satellite's declaration
+/// made over an interface is refused (#424), so this index is declared for an entity type and
+/// never over an interface several types share:
+/// <c>HnswMigrationTests</c>' <c>A_key_made_over_an_interface_is_refused_by_DeclarePostgres</c>.
+/// Passed through, as it was, its key was resolved by the member's name and landed on another
+/// column. Nothing in the contract lets a declaration say which members it reads.
+/// <c>PgDeclaration&lt;,&gt;</c> cannot carry this record either: its
 /// <c>AndWhere</c> knows the package's two records and throws for any other.
 /// </remarks>
 public sealed record HnswDeclaration<TEntity>(HnswIndex Declaration) : IPgDeclaration<TEntity>

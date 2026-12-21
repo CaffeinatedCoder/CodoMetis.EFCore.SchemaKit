@@ -34,6 +34,12 @@ internal static class PgStrings
            + $"the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, "
            + "with PgSchema<" + entityType + "> or inside its DeclarePostgres.";
 
+    public static string MadeOverAnInterfaceByAnotherPackage(string declaration, string @interface, string entityType)
+        => $"{declaration} was made over the interface {@interface}, and it is a declaration of another package: DeclarePostgres does not know "
+           + $"which members it reads. Where {entityType} implements one of them otherwise than as its own public property of that name, "
+           + $"the declaration would read another property of {entityType}, or none. Make it for {entityType} itself, "
+           + "with PgSchema<" + entityType + "> or inside its DeclarePostgres.";
+
     public const string CollationNeedsAName = "A collation needs its name, such as 'C' or 'en-US-x-icu'.";
 
     public const string OperatorClassNeedsAName = "An operator class needs its name, such as 'jsonb_path_ops'.";

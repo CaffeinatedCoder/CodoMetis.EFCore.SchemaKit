@@ -1436,6 +1436,16 @@ what is still missing).
   kernel's binding asks the same of every member a lambda reads through an interface parameter
   (`Translation/Internal/InterfaceMembers.cs`), so a `PgSchema.Where` over an interface is held
   on either route. A base class needs no check.
+- **A declaration of another package made over an interface is refused, not passed through**
+  (#424). What a declaration was made over is read from the `IPgDeclaration<T>` its type
+  implements, whoever's type that is, and the paths are known for `PgIndex` and `PgExclusion`
+  alone. So this package's record in another package's type is checked as the factory's own
+  result is, and a kind of another package is refused whether the entity type implements the
+  member explicitly or not, in the factory's `PgDeclaration<,>` too: nothing says which
+  members it reads (`A_declaration_of_another_package_made_over_an_interface_is_refused`,
+  `This_packages_declaration_in_another_packages_type_is_checked_as_the_factorys_own`). Made
+  for the entity type itself it is not asked. A way for a declaration to say its paths, so
+  that it is checked and not refused, would be a member of the contract and is not built.
 - **A storage parameter's bounds are the server's,** checked in `init`, and each is held against
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and
@@ -1972,7 +1982,10 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   through `ISqlServerDeclaration<TEntity>`, and keys through `ISqlServerKey<TEntity>`. A record
   goes in by `DeclareSqlServerUnchecked`. A member an entity type implements explicitly is
   refused through an interface, for a key and for an included column; a condition's members
-  are the kernel's binding to ask. `AndWhere` on what the factory hands out is not here: it
+  are the kernel's binding to ask. A declaration of another package made over an interface is
+  refused, and this package's index in another package's type is checked, as in the PostgreSQL
+  package (#441, beside #424: `A_declaration_of_another_package_made_over_an_interface_is_refused`,
+  `This_packages_index_in_another_packages_type_is_checked_as_the_factorys_own`). `AndWhere` on what the factory hands out is not here: it
   comes typed with #385. `SqlServerIndexProbeTests` compiles P4's three probes that need this
   package alone and the shapes of P5, P6, P8, P9 and #316 against the shipped assembly, each
   beside a twin that compiles: `P4.sqlserver-clustered-filter` for the factory's two methods,
@@ -2440,9 +2453,11 @@ contributor of its own, and what the built-in index has is internal to the Postg
   `Hnsw` is an extension on `PgSchema<TEntity>`, and `HnswDeclaration<TEntity>` is an
   `IPgDeclaration<TEntity>`. Its claim is `PgNameKinds.Relation`, the package's own kind, so a
   native index under its name is `SK1001` (#200 asked for this to be shown).
-- **`DeclarePostgres` does not check a satellite's declaration made over an interface** (#316):
-  `A_key_made_over_an_interface_is_not_checked_by_DeclarePostgres` is a record of the key
-  landing on another column.
+- **`DeclarePostgres` refuses a satellite's declaration made over an interface** (#424): it
+  knows which members its own package's declarations read and not which this one does.
+  `A_key_made_over_an_interface_is_refused_by_DeclarePostgres` holds it; passed through, as it
+  was, the key landed on another column. So the index is declared for an entity type and never
+  over an interface several types share, and that is the satellite's `Audit:` now.
 - **`ImpactOf` has the rows `PgImpact` has for an index, each with the server's word in
   `HnswImpactLiveTests`.** A type the class does not take is refused under the index, and the
   contributor refuses such a model at the diff.

@@ -12,28 +12,46 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// its included columns; a lambda kept until the model is finalized is the kernel's binding's to
 /// check, by the same rule.
 /// </summary>
+/// <remarks>
+/// Which paths a declaration keeps is known for this package's own declarations alone. A
+/// declaration of another package made over an interface is refused, since nothing says which
+/// members it reads (#424): passed through, its key landed on another column of the member's
+/// name.
+/// </remarks>
 internal static class InterfaceMembers
 {
     public static void Require<TEntity>(IPgDeclaration<TEntity> made, IPostgresObject declaration, IReadOnlyEntityType entityType)
         where TEntity : class
     {
-        // Only the factory's own result says which type it was made over; a declaration a package
-        // wraps in its own type says nothing more than a record does.
-        var type = made.GetType();
-        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(PgDeclaration<,>)) return;
-
-        var through = type.GetGenericArguments()[0];
         var clrType = entityType.ClrType;
-        if (!through.IsInterface || !through.IsAssignableFrom(clrType)) return;
 
-        foreach (var path in Paths(declaration))
+        // What a declaration was made over is said by what it implements, whoever's type it is:
+        // the factory's own result and a package's own type are an IPgDeclaration<T> for it alike.
+        foreach (var through in MadeOver(made.GetType()))
         {
-            var first = path.Split('.')[0];
-            if (Member(through, first) is { } property && !IsPublicPropertyOf(clrType, property))
-                throw new InvalidOperationException(PgStrings.ReadThroughAnotherMember(
-                    $"{property.DeclaringType!.Name}.{property.Name}", entityType.DisplayName(), declaration.GetType().Name));
+            if (!through.IsInterface || !through.IsAssignableFrom(clrType)) continue;
+
+            // Asked by the type and not by what Paths returns: no path and a kind nobody here
+            // knows the paths of are two answers.
+            if (declaration is not (PgIndex or PgExclusion))
+                throw new InvalidOperationException(PgStrings.MadeOverAnInterfaceByAnotherPackage(
+                    declaration.GetType().Name, through.Name, entityType.DisplayName()));
+
+            foreach (var path in Paths(declaration))
+            {
+                var first = path.Split('.')[0];
+                if (Member(through, first) is { } property && !IsPublicPropertyOf(clrType, property))
+                    throw new InvalidOperationException(PgStrings.ReadThroughAnotherMember(
+                        $"{property.DeclaringType!.Name}.{property.Name}", entityType.DisplayName(), declaration.GetType().Name));
+            }
         }
     }
+
+    /// <summary>The entity types a declaration's type says it was made for: one for each <see cref="IPgDeclaration{TEntity}" /> it is.</summary>
+    private static IEnumerable<Type> MadeOver(Type made)
+        => made.GetInterfaces()
+            .Where(implemented => implemented.IsGenericType && implemented.GetGenericTypeDefinition() == typeof(IPgDeclaration<>))
+            .Select(implemented => implemented.GetGenericArguments()[0]);
 
     private static IEnumerable<string> Paths(IPostgresObject declaration)
     {

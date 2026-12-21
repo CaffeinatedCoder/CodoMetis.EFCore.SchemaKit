@@ -47,6 +47,11 @@ internal static class SqlServerStrings
            "A declaration names a property of the entity type, so it would read another property of that name or none. " +
            $"Make the declaration over '{entityType}' itself, or implement the member as a public property.";
 
+    public static string MadeOverAnInterfaceByAnotherPackage(string declaration, string @interface, string entityType)
+        => $"The {declaration} was made over the interface '{@interface}' and is a declaration of another package, so DeclareSqlServer " +
+           $"does not know which members it reads. Where '{entityType}' implements one of them explicitly, the declaration would read " +
+           $"another property of that name or none. Make the declaration over '{entityType}' itself.";
+
     // ── The filter of an index ──
 
     private const string WhatAFilterTakes =
