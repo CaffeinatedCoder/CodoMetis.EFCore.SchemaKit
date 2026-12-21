@@ -225,4 +225,14 @@ internal static class PgStrings
            + "constraint in every table of the hierarchy, as 5.x does from 5.5.0 on, and cannot say from this snapshot which tables "
            + "have it. Before moving to SchemaKit, update the project to EFCore.ComplexIndexes 5.6, add a migration, which creates "
            + "the constraints in the derived types' tables, and apply it.";
+    public static string LegacyTemporalUnreadable(string entity, string why)
+        => $"The model snapshot holds the temporal constraints of {entity} as {Legacy} stored them, and they cannot be read: {why}. "
+           + "They are in the database, so they are not left out. If the snapshot was not edited by hand, this is a defect of "
+           + "CodoMetis.EFCore.SchemaKit.PostgreSQL: please report it with the annotation 'CustomTemporal:Constraints'.";
+
+    public static string LegacyTemporalOnTpcRoot(string entity)
+        => $"The model snapshot holds temporal constraints from {Legacy} on {entity}, a type of a TPC hierarchy with derived types. "
+           + "Which tables of the hierarchy have them depends on the version of 5.x that created them, and SchemaKit does not read "
+           + "such a snapshot. Before moving to SchemaKit, with EFCore.ComplexIndexes 5.x still in the project, declare each constraint "
+           + "on the concrete types instead, or take it out, then add a migration and apply it.";
 }
