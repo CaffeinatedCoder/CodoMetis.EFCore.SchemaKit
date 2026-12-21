@@ -661,5 +661,5 @@ public sealed class PgIndexMigrationTests
     [DataRow("gist", "range_ops", "floatrange", false)]
     [DataRow("btree", "jsonb_path_ops", "integer", false)]
     public void The_table_of_operator_classes_answers_only_what_it_knows(string method, string opClass, string storeType, bool refused)
-        => Assert.AreEqual(refused, CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal.PgOperatorClasses.Refuses(method, opClass, storeType));
+        => Assert.AreEqual(refused, CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal.PgOperatorClasses.Refuses(method, opClass, schema: null, storeType));
 }

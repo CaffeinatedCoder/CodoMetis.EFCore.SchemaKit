@@ -38,6 +38,23 @@ modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg =>
 `pg.Hash`, `pg.Gist`, `pg.SpGist`, `pg.Gin` and `pg.Brin` declare the other access methods, each
 with the options PostgreSQL has for it.
 
+An extension created in a schema of its own, such as
+`CREATE EXTENSION pg_trgm WITH SCHEMA extensions`, puts its operator classes in that schema. If
+the search path does not include it, name the schema beside the class. A collation works the same
+way:
+
+```csharp
+modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg =>
+[
+    pg.Gin([pg.Key(x => x.Note!).Ops(new GinOpClass("gin_trgm_ops") { Schema = "extensions" })], name: "ix_note_trgm"),
+    pg.BTree([pg.Key(x => x.Note!).Collate("note_c", schema: "extensions")], name: "ix_note_c"),
+]);
+```
+
+The migration writes `extensions.gin_trgm_ops` and `COLLATE extensions.note_c`. Give the schema
+and the name separately: `new GinOpClass("extensions.gin_trgm_ops")` is one name with a dot in
+it, and the migration fails when it runs (42704).
+
 A key or a condition can read a member of a JSON document, `pg.BTree(x => x.Prefs.Rank)` for a
 complex property mapped with `ToJson()`. It is written as Npgsql writes the member in a query, so
 PostgreSQL can use the index for that query.

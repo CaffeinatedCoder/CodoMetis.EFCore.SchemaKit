@@ -108,6 +108,22 @@ public static class VerifiedModels
             => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg => [pg.Gist([pg.Key(x => Sql.Raw<string>("to_tsvector('simple', {Note})"))], name: "gx_words")]);
     }
 
+    /// <summary><see cref="Plain" />'s index on the note, with its collation and its class each named in the schema <c>other</c> (#212).</summary>
+    public sealed class InOtherSchemas : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+                [pg.BTree([pg.Key(x => x.Note!).Collate("C", schema: "other").Ops(new BTreeOpClass("text_pattern_ops") { Schema = "other" })], deduplicateItems: false, name: ByNote)]);
+    }
+
+    /// <summary>The same index with PostgreSQL's own collation and class named in <c>pg_catalog</c>, the schema they are in.</summary>
+    public sealed class InTheCatalog : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+                [pg.BTree([pg.Key(x => x.Note!).Collate("C", schema: "pg_catalog").Ops(BTreeOpClass.TextPatternOps with { Schema = "pg_catalog" })], deduplicateItems: false, name: ByNote)]);
+    }
+
     /// <summary><see cref="Plain" />'s unique index on a table in a schema of its own.</summary>
     public sealed class InASchema : ITestModel
     {
@@ -273,6 +289,46 @@ public sealed class PgCatalogProbeLiveTests
         Assert.AreEqual(expected, string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
         Assert.IsTrue(report.Objects.Where(o => o.Name != name).All(o => o.Finding is CatalogFinding.Present), "The other objects are as they were.");
         Assert.IsFalse(report.IsClean);
+    }
+
+    private const string OtherSchema =
+        """CREATE SCHEMA other; CREATE COLLATION other."C" (provider = libc, locale = 'C'); CREATE OPERATOR CLASS other.text_pattern_ops FOR TYPE text USING btree AS OPERATOR 1 ~<~, OPERATOR 2 ~<=~, OPERATOR 3 =, OPERATOR 4 ~>=~, OPERATOR 5 ~>~, FUNCTION 1 bttext_pattern_cmp(text, text); """;
+
+    /// <summary>
+    /// A collation and a class the model names with their schema are the ones in that schema,
+    /// whether the search path finds them under their name or not (#212): <c>other</c> is not on
+    /// it, and <c>pg_catalog</c> is searched first. The ones of the same name in another schema
+    /// are other objects. The model that names them without a schema is #293's rows above.
+    /// </summary>
+    [TestMethod]
+    [DataRow(nameof(VerifiedModels.InOtherSchemas), OtherSchema + """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE other."C" other.text_pattern_ops) WITH (deduplicate_items = off)""",
+        null)]
+    [DataRow(nameof(VerifiedModels.InOtherSchemas), OtherSchema + """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items = off)""",
+        "keys: Note COLLATE other.C other.text_pattern_ops / Note COLLATE C text_pattern_ops")]
+    [DataRow(nameof(VerifiedModels.InOtherSchemas), OtherSchema + """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE other."C" text_pattern_ops) WITH (deduplicate_items = off)""",
+        "keys: Note COLLATE other.C other.text_pattern_ops / Note COLLATE other.C text_pattern_ops")]
+    [DataRow(nameof(VerifiedModels.InOtherSchemas), OtherSchema + """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" other.text_pattern_ops) WITH (deduplicate_items = off)""",
+        "keys: Note COLLATE other.C other.text_pattern_ops / Note COLLATE C other.text_pattern_ops")]
+    [DataRow(nameof(VerifiedModels.InTheCatalog), """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE "C" text_pattern_ops) WITH (deduplicate_items = off)""",
+        null)]
+    [DataRow(nameof(VerifiedModels.InTheCatalog), OtherSchema + """CREATE INDEX ix_verify_note ON role_grants ("Note" COLLATE other."C" other.text_pattern_ops) WITH (deduplicate_items = off)""",
+        "keys: Note COLLATE pg_catalog.C pg_catalog.text_pattern_ops / Note COLLATE other.C other.text_pattern_ops")]
+    public void A_class_and_a_collation_named_with_their_schema_are_the_ones_in_that_schema(string model, string replacement, string? expected)
+    {
+        using var database = Created<VerifiedModels.Plain>();
+        database.Execute($"DROP INDEX {VerifiedModels.ByNote}");
+        database.Execute(replacement);
+
+        var found = Named(model == nameof(VerifiedModels.InOtherSchemas) ? Verify<VerifiedModels.InOtherSchemas>(database) : Verify<VerifiedModels.InTheCatalog>(database), VerifiedModels.ByNote);
+
+        if (expected is null)
+        {
+            Assert.IsInstanceOfType<CatalogFinding.Present>(found.Finding, found.ToString());
+            return;
+        }
+
+        var different = Assert.IsInstanceOfType<CatalogFinding.Different>(found.Finding, found.ToString());
+        Assert.AreEqual(expected, string.Join(" | ", different.Facets.Select(f => $"{f.Facet}: {f.Declared} / {f.Found}")));
     }
 
     private const string Elements = """("GranteeId" WITH =, "Period" WITH &&)""";

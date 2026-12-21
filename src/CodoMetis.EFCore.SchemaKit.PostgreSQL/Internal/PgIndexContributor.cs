@@ -8,10 +8,12 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// </summary>
 /// <param name="Target">The column, or the expression without parentheses of its own.</param>
 /// <param name="Collation">The collation, where one is stated and is not the column's own.</param>
+/// <param name="CollationSchema">The schema the collation was named in, where one was stated (#212).</param>
 /// <param name="OpClass">The operator class, where one is stated.</param>
+/// <param name="OpClassSchema">The schema the operator class was named in, where one was stated (#212).</param>
 /// <param name="Descending">Whether the key is ordered downwards. Of a B-tree key only.</param>
 /// <param name="NullsFirst">Whether nulls come first: stated, or what the direction brings.</param>
-internal sealed record PgIndexKey(SqlFragment Target, SqlName? Collation, SqlName? OpClass, bool Descending, bool NullsFirst);
+internal sealed record PgIndexKey(SqlFragment Target, SqlName? Collation, SqlName? CollationSchema, SqlName? OpClass, SqlName? OpClassSchema, bool Descending, bool NullsFirst);
 
 /// <summary>A storage parameter that was given.</summary>
 /// <param name="Name">PostgreSQL's name for it.</param>
@@ -85,16 +87,17 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
 
     // What every method's key has, and what a B-tree key has besides.
-    private readonly record struct Key(KeyTarget Target, string? Collation, string? OpClass, bool Descending = false, NullOrder? Nulls = null);
+    private readonly record struct Key(
+        KeyTarget Target, string? Collation, string? CollationSchema, string? OpClass, string? OpClassSchema, bool Descending = false, NullOrder? Nulls = null);
 
     private static List<Key> KeysOf(PgIndex declaration) => declaration switch
     {
-        PgIndex.BTree index  => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.OpClass?.Name, key.Descending, key.Nulls))],
-        PgIndex.Hash index   => [new Key(index.Key.Target, index.Key.Collation, index.Key.OpClass?.Name)],
-        PgIndex.Gist index   => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.OpClass?.Name))],
-        PgIndex.SpGist index => [new Key(index.Key.Target, index.Key.Collation, index.Key.OpClass?.Name)],
-        PgIndex.Gin index    => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.OpClass?.Name))],
-        PgIndex.Brin index   => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.OpClass?.Name))],
+        PgIndex.BTree index  => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.CollationSchema, key.OpClass?.Name, key.OpClass?.Schema, key.Descending, key.Nulls))],
+        PgIndex.Hash index   => [new Key(index.Key.Target, index.Key.Collation, index.Key.CollationSchema, index.Key.OpClass?.Name, index.Key.OpClass?.Schema)],
+        PgIndex.Gist index   => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.CollationSchema, key.OpClass?.Name, key.OpClass?.Schema))],
+        PgIndex.SpGist index => [new Key(index.Key.Target, index.Key.Collation, index.Key.CollationSchema, index.Key.OpClass?.Name, index.Key.OpClass?.Schema)],
+        PgIndex.Gin index    => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.CollationSchema, key.OpClass?.Name, key.OpClass?.Schema))],
+        PgIndex.Brin index   => [.. index.Keys.Select(key => new Key(key.Target, key.Collation, key.CollationSchema, key.OpClass?.Name, key.OpClass?.Schema))],
     };
 
     private static ValueList<string> IncludeOf(PgIndex declaration) => declaration switch
@@ -164,11 +167,12 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             // An operator class of PostgreSQL's own on a column whose type does not take it: the
             // server would refuse the index when the migration is applied, so it is refused here,
             // where the migration is scaffolded. A class or a type this package does not know is
-            // the server's to judge.
+            // the server's to judge, and so is a class named in a schema that is not the catalog's.
             if (key is { Target: KeyTarget.Column column, OpClass: { } named }
                 && resolver.StoreType(column.Path) is var storeType
-                && PgOperatorClasses.Refuses(declaration.Kind, named, storeType))
-                throw new InvalidOperationException(PgStrings.OperatorClassNotForType(name.Name, named, declaration.Kind, column.Path, storeType));
+                && PgOperatorClasses.Refuses(declaration.Kind, named, key.OpClassSchema, storeType))
+                throw new InvalidOperationException(PgStrings.OperatorClassNotForType(
+                    name.Name, key.OpClassSchema is { } schema ? $"{schema}.{named}" : named, declaration.Kind, column.Path, storeType));
         }
 
         return new PgIndexDescriptor(
@@ -177,24 +181,34 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             resolver.Dialect.Name(declaration.Kind),
             declaration is PgIndex.BTree { Unique: not null },
             declaration is PgIndex.BTree { Unique.NullsDistinct: false },
-            [.. keys.Select((key, index) => new PgIndexKey(
-                targets[index],
+            [.. keys.Select((key, index) =>
+            {
                 // A collation that is the column's own is not kept apart from none (#285): the
                 // index takes the column's collation unasked, and the catalog holds one index for
-                // both. Only a column's is known here, never an expression's. The name is asked of
-                // the dialect either way, so one the server would shorten is refused as before.
-                key.Collation is { } collation
-                && resolver.Dialect.Collation(collation) is var named
-                && !PgCollations.IsTheColumns(collation, key.Target, targets[index], resolver)
-                    ? named
-                    : null,
-                key.OpClass is { } opClass ? resolver.Dialect.Name(opClass) : null,
-                key.Descending,
+                // both. Only a column's is known here, never an expression's, and never under a
+                // schema the key names (#212). The names are asked of the dialect either way, so
+                // one the server would shorten is refused as before.
+                var collation = key.Collation is { } stated ? resolver.Dialect.Collation(stated) : null;
+                var collationSchema = key.CollationSchema is { } inSchema ? resolver.Dialect.Name(inSchema) : null;
+                var folded = key.Collation is { } own && PgCollations.IsTheColumns(own, key.CollationSchema, key.Target, targets[index], resolver);
+
+                return new PgIndexKey(
+                    targets[index],
+                    folded ? null : collation,
+                    folded ? null : collationSchema,
+                    // A class named with its schema and one named without are two descriptors,
+                    // also where the search path finds the second in the first's schema: which
+                    // schema that is, only a connection says (#212). The diff between them is a
+                    // rebuild that was not needed, as for a class that is its type's default.
+                    key.OpClass is { } opClass ? resolver.Dialect.Name(opClass) : null,
+                    key.OpClassSchema is { } classSchema ? resolver.Dialect.Name(classSchema) : null,
+                    key.Descending,
                 // What PostgreSQL does unasked is not kept apart from what was stated: an
                 // ascending key has its nulls last and a descending one first, and the catalog
                 // says neither. Kept apart, a key that says so would be another index than one
                 // that does not, and the database holds one index for both.
-                NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First))],
+                    NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First);
+            })],
             [.. IncludeOf(declaration).Select(path => resolver.Column(path) is { IsColumn: true } column
                 ? column.As(ColumnRole.Included)
                 : throw new InvalidOperationException(PgStrings.IncludeNeedsAColumn(name.Name, path)))],
@@ -246,8 +260,16 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     {
         var target = key.Target.IsColumn ? key.Target : sql.Fragment($"({key.Target})");
 
-        if (key.Collation is { } collation) target = sql.Fragment($"{target} COLLATE {collation}");
-        if (key.OpClass is { } opClass) target = sql.Fragment($"{target} {opClass}");
+        // A schema stands before its name, each written as the dialect writes a name the
+        // database defines: COLLATE extensions.note_c, extensions.gin_trgm_ops (#212).
+        if (key.Collation is { } collation)
+            target = key.CollationSchema is { } collationSchema
+                ? sql.Fragment($"{target} COLLATE {collationSchema}.{collation}")
+                : sql.Fragment($"{target} COLLATE {collation}");
+        if (key.OpClass is { } opClass)
+            target = key.OpClassSchema is { } classSchema
+                ? sql.Fragment($"{target} {classSchema}.{opClass}")
+                : sql.Fragment($"{target} {opClass}");
 
         return (key.Descending, key.NullsFirst) switch
         {
@@ -416,8 +438,14 @@ internal static class PgOperatorClasses
     /// <summary>The types the table answers for, besides an array of any of them.</summary>
     public static IEnumerable<string> KnownTypes => Types.Keys;
 
-    public static bool Refuses(string method, string opClass, string storeType)
+    /// <summary>The schema PostgreSQL's own classes are in.</summary>
+    public const string Catalog = "pg_catalog";
+
+    public static bool Refuses(string method, string opClass, string? schema, string storeType)
     {
+        // A class named in another schema than the catalog's is not one of PostgreSQL's own,
+        // whatever its name: an extension's, or one created by hand (#212).
+        if (schema is not null && !string.Equals(schema, Catalog, StringComparison.Ordinal)) return false;
         if (!Classes.TryGetValue((method, opClass), out var takes)) return false;
 
         var type = storeType.Trim();
@@ -476,8 +504,14 @@ internal static class PgCollations
     /// <summary>The types a stated <c>default</c> is the column's own for, for the test that asks the server.</summary>
     public static IEnumerable<string> KnownTypes => OfTheDefaultCollation;
 
-    public static bool IsTheColumns(string stated, KeyTarget key, SqlFragment target, TableResolver resolver)
+    public static bool IsTheColumns(string stated, string? schema, KeyTarget key, SqlFragment target, TableResolver resolver)
     {
+        // A collation the key names in a schema is not the column's, which the model names
+        // without one: the two may be one collation where the search path finds the one in that
+        // schema, and only a connection says so (#212). Kept apart, the diff between them is a
+        // rebuild that was not needed.
+        if (schema is not null) return false;
+
         // A path into a JSON document resolves to an expression, which is no column with a
         // collation of its own; a template is SQL.
         if (key is not KeyTarget.Column column || !target.IsColumn) return false;

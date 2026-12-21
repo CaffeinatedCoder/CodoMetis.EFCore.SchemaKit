@@ -185,6 +185,47 @@ public sealed class PgIndexDeclarationTests
             annotation.Value);
     }
 
+    /// <summary>
+    /// A class and a collation named with their schema (#212): each schema is stored before the
+    /// name of what is in it, and only where one is stated, so a key without one is stored as it
+    /// was. A named index's key is over its kind and its name, so the class's schema does not
+    /// move it; an unnamed index's is over what the index is, the schema included.
+    /// </summary>
+    [TestMethod]
+    [DataRow(typeof(QualifiedModels.TrigramInItsSchema), "CodoMetis:Pg.Index:9c9fe4d2999a867c",
+        """{"$kind":"gin","v":3,"r":1,"name":"ix_note_trgm","keys":[{"column":"Note","opsSchema":"extensions","ops":"gin_trgm_ops"}],"concurrently":false}""")]
+    [DataRow(typeof(QualifiedModels.TrigramWithoutItsSchema), "CodoMetis:Pg.Index:9c9fe4d2999a867c",
+        """{"$kind":"gin","v":3,"r":1,"name":"ix_note_trgm","keys":[{"column":"Note","ops":"gin_trgm_ops"}],"concurrently":false}""")]
+    [DataRow(typeof(QualifiedModels.CollatedInItsSchema), "CodoMetis:Pg.Index:529bce29e5e053ba",
+        """{"$kind":"btree","v":3,"r":1,"name":"ix_note_coll","keys":[{"column":"Note","desc":false,"collationSchema":"extensions","collation":"note_c"}],"include":[],"concurrently":false}""")]
+    [DataRow(typeof(QualifiedModels.UnnamedTrigramInItsSchema), "CodoMetis:Pg.Index:a6ac3f854bfb1670",
+        """{"$kind":"gin","v":3,"r":1,"keys":[{"column":"Note","opsSchema":"extensions","ops":"gin_trgm_ops"}],"concurrently":false}""")]
+    [DataRow(typeof(QualifiedModels.BothInTheirSchema), "CodoMetis:Pg.Index:9c9fe4d2999a867c",
+        """{"$kind":"gin","v":3,"r":1,"name":"ix_note_trgm","keys":[{"column":"Note","collationSchema":"extensions","collation":"note_c","opsSchema":"extensions","ops":"gin_trgm_ops"}],"concurrently":false}""")]
+    public void A_class_and_a_collation_in_a_schema_are_stored_as_this(Type model, string key, string value)
+    {
+        var annotation = Stored(Of(model)).Single();
+
+        Assert.AreEqual(key, annotation.Name);
+        Assert.AreEqual(value, annotation.Value);
+    }
+
+    private static IEntityType Of(Type model)
+        => (IEntityType)typeof(PgIndexDeclarationTests).GetMethod(nameof(Entity), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .MakeGenericMethod(model).Invoke(null, null)!;
+
+    /// <summary>The read model returns the schemas as they were declared, beside the names.</summary>
+    [TestMethod]
+    public void The_read_model_returns_a_class_and_a_collation_with_their_schema()
+    {
+        var read = (PgIndex.Gin)Entity<QualifiedModels.BothInTheirSchema>().GetDeclarations<PgIndex>().Single();
+
+        Assert.AreEqual(new GinOpClass("gin_trgm_ops") { Schema = "extensions" }, read.Keys[0].OpClass);
+        Assert.AreEqual("note_c", read.Keys[0].Collation);
+        Assert.AreEqual("extensions", read.Keys[0].CollationSchema);
+        Assert.AreEqual(read, ReadBack((string)Stored(Entity<QualifiedModels.BothInTheirSchema>()).Single().Value!));
+    }
+
     /// <summary>A key's order and where its nulls go, each as it is stored.</summary>
     [TestMethod]
     public void An_order_is_stored_as_this()
@@ -319,6 +360,13 @@ public sealed class PgIndexDeclarationTests
     [DataRow("""{"$kind":"hash","v":3,"r":1,"keys":[{"column":"Note"}],"concurrently":false}""", "key")]
     [DataRow("""{"$kind":"btree","v":3,"r":1,"keys":[],"include":[],"concurrently":false}""", "at least one key")]
     [DataRow("""{"$kind":"btree","v":3,"r":1,"keys":[{"column":"Note","desc":false}],"include":[]}""", "concurrently")]
+    // A schema is stored beside the name of what is in it, and is a name (#212).
+    [DataRow("""{"$kind":"gin","v":3,"r":1,"keys":[{"column":"Note","opsSchema":"extensions"}],"concurrently":false}""", "'opsSchema' without 'ops'")]
+    [DataRow("""{"$kind":"btree","v":3,"r":1,"keys":[{"column":"Note","desc":false,"collationSchema":"extensions"}],"include":[],"concurrently":false}""", "'collationSchema' without 'collation'")]
+    [DataRow("""{"$kind":"gin","v":3,"r":1,"keys":[{"column":"Note","opsSchema":" ","ops":"gin_trgm_ops"}],"concurrently":false}""", "A schema is named")]
+    [DataRow("""{"$kind":"hash","v":3,"r":1,"key":{"column":"Note","collationSchema":"","collation":"C"},"concurrently":false}""", "A schema is named")]
+    [DataRow("""{"$kind":"gin","v":3,"r":1,"keys":[{"column":"Note","opsSchema":5,"ops":"gin_trgm_ops"}],"concurrently":false}""", "opsSchema")]
+    [DataRow("""{"$kind":"gin","v":3,"r":1,"keys":[{"column":"Note","opsSchema":["extensions"],"ops":"gin_trgm_ops"}],"concurrently":false}""", "opsSchema")]
     public void A_stored_form_this_version_does_not_know_is_refused(string value, string expected)
     {
         var refusal = Assert.Throws<Exception>(() => ReadBack(value));

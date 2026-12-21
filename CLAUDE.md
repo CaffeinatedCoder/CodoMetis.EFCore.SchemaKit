@@ -1656,10 +1656,12 @@ what is still missing).
 - **`PgIndex` has a case per access method** (#202 and #204, slices A and B of #27): `BTree`,
   `Hash`, `Gist`, `SpGist`, `Gin`, `Brin`, each with the options PostgreSQL has for it and no
   other, and a factory method each. Its stored form is a file format: owner `Pg.Index`, the
-  kind is the method, `keys` or `key` (each a `column` or `sql`, then `collation` and `ops`
-  where stated; a B-tree key has `desc` always and `nulls` where it was said), `unique` with
-  `nullsDistinct`, `include` always where the method has it, each storage parameter where it
-  was given, `where`. `PgIndexDeclarationTests` holds two keys and ten values verbatim.
+  kind is the method, `keys` or `key` (each a `column` or `sql`, then `collationSchema`,
+  `collation`, `opsSchema` and `ops` where stated; a B-tree key has `desc` always and `nulls`
+  where it was said), `unique` with `nullsDistinct`, `include` always where the method has it,
+  each storage parameter where it was given, `where`. `PgIndexDeclarationTests` holds two keys
+  and ten values verbatim, and the five of #212 with a schema
+  (`A_class_and_a_collation_in_a_schema_are_stored_as_this`).
   `nullsDistinct:` is a parameter of `pg.Unique` alone, and `Uniqueness` holds it, so no index
   that is not unique can say it.
 - **A key is typed by its method** (`PgKeys.cs`). `pg.Key` makes a `PgKey<TValue>`, which
@@ -1765,9 +1767,29 @@ what is still missing).
   the server at its ends (`A_storage_parameters_bounds_are_the_servers`). B-tree's
   `fillfactor` is 10 to 100 like every other method's: the first cut said 50, from memory, and
   the server took 49. A changed parameter is a rebuild (decided with #27).
+- **An operator class and a collation are named with their schema where one is stated**
+  (#212, decided by the maintainer on 2026-12-21): `new GinOpClass("gin_trgm_ops") { Schema =
+  "extensions" }` and `Collate("note_c", schema: "extensions")`, a second property beside the
+  name in the record (`Schema` on each class, `CollationSchema` on each key) and in what is
+  stored (`opsSchema`, `collationSchema`, written ahead of the name and left out where none is
+  stated, so no key and no value moved). A name with a dot in it stays one name: nothing
+  splits text (`A_name_with_a_dot_in_it_is_one_name`). Each schema is asked of the dialect's
+  `Name`, the collation of `Collation`, and the two are written `schema.name`. A schema without
+  its name is refused by `Write`, where it is declared, and by the reader
+  (`A_collations_schema_without_the_collation_is_refused_where_it_is_declared`). A name with
+  its schema and the same one without are two descriptors, `pg_catalog` too: which schema the
+  search path finds a name in, only a connection says, so the diff between them is a rebuild
+  that was not needed, held as a record
+  (`The_catalogs_own_named_with_its_schema_and_without_are_still_rebuilt`). The verifier takes
+  a name with a schema for the object in that schema and one without for the one the search
+  path finds (`PgCatalogKey.IsOpClass`), and calls either `Present` against an index built
+  from the other where the two are one object (`PgQualifiedNameLiveTests`). An exclusion
+  constraint's element names neither, so nothing changed there. 5.x stored no schema beside a
+  class or a collation, and its readers leave it out.
 - **`PgOperatorClasses` refuses at the diff one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
-  brings and a type that is not on its list (a domain, an enum) are the server's to judge.
+  brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
+  so is a class named in a schema other than `pg_catalog`, whatever its name (#212).
   `The_table_of_operator_classes_agrees_with_the_server` asks the server about every pair of a
   known class and a known type; it found that `bpchar_pattern_ops` takes `text`. A row is
   added with the server's word, never from the documentation.
@@ -1801,7 +1823,9 @@ what is still missing).
   `default`), and a key that is an expression or a member of a JSON document, whose collation
   is the server's to work out: `ByLowerNote` beside its twin in `default` stays a rebuild that
   was not needed, as a record. The stated name is asked of the dialect either way, so one the
-  server would shorten is still refused. The declaration keeps the collation as written.
+  server would shorten is still refused. The declaration keeps the collation as written. A
+  collation named with a schema is never folded, the column's own included: the model names a
+  column's collation without one (`A_collation_named_with_a_schema_is_not_the_columns_own`, #212).
 - **A GiST index's key on a scalar column needs `btree_gist`,** by the exclusion constraint's
   rule for a column, unless the key names a class. An expression's type is not known, and an
   index has no operator to judge it by: the model declares the extension for one.
@@ -1889,9 +1913,9 @@ what is still missing).
   of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
   with its row.
 - **Three facets live outside those columns, and are read too** (#293). A class and a collation
-  are named with their schema where the search path does not find them under their name
+  are read with their schema and whether the search path finds them under their name
   (`pg_opclass_is_visible`, `pg_collation_is_visible`): one of the declared name in another
-  schema is another object. A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
+  schema is another object, and one declared with its schema is the one in that schema (#212). A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
   the index, and no declaration states one. A deferrable constraint is checked through its
   triggers, and one that is disabled or fires on a replica alone checks nothing
   (`A_deferred_constraint_whose_trigger_is_not_enabled_is_different`).

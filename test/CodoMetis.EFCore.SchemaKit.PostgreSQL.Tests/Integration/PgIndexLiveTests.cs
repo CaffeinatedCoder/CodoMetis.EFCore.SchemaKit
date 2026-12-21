@@ -1159,7 +1159,7 @@ public sealed class PgIndexLiveTests
                     accepted = false;
                 }
 
-                if (accepted == Internal.PgOperatorClasses.Refuses(method, opClass, types[index]))
+                if (accepted == Internal.PgOperatorClasses.Refuses(method, opClass, schema: null, types[index]))
                     disagreements.Add($"{method} {opClass} on {types[index]}: the server {(accepted ? "takes" : "refuses")} it");
             }
         }
