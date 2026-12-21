@@ -313,6 +313,61 @@ public sealed class DeclarationCodecTests
             "'where' that is not an object");
     }
 
+    // ---- a whole number of 32 bits ---------------------------------------------------------------------
+
+    /// <summary>
+    /// What a refusal says a number has to be, built from the type's own ends: the reader has the
+    /// digits written out, and a digit that is wrong there fails here.
+    /// </summary>
+    private static string WholeNumber(long from, long to)
+        => string.Create(CultureInfo.InvariantCulture, $"a whole number from {from} to {to}, written as its digits");
+
+    /// <summary>
+    /// Each is refused, and told what is true of it (#448): a number past an end of an <c>int</c>
+    /// is a whole number, and so is one written with a fraction of zero or an exponent, so "not
+    /// a whole number" said the opposite of what is wrong with it. The optional property of a
+    /// declaration and the epoch, which the codec reads as a required one, refuse alike.
+    /// </summary>
+    [TestMethod]
+    [DataRow("1.5")]
+    [DataRow("-0.5")]
+    [DataRow("1.0")]
+    [DataRow("1e2")]
+    [DataRow("1E+2")]
+    [DataRow("2147483648")]
+    [DataRow("-2147483649")]
+    [DataRow("99999999999")]
+    [DataRow("-99999999999")]
+    [DataRow("1e30")]
+    [DataRow("2147483647.5")]
+    public void A_number_that_is_no_whole_number_of_32_bits_is_refused_with_the_range_and_the_form(string stored)
+    {
+        foreach (var property in new[] { "fillFactor", "r" })
+        {
+            var edited = Edit(new TestGuard.Unique([new GuardKey("A")]) { FillFactor = 70 }, json => json[property] = JsonNode.Parse(stored));
+            StringAssert.Contains(edited, $"\"{property}\":{stored}", "The premise: the number is in the stored text as the row has it.");
+
+            var error = Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Read<TestGuard>("K", edited));
+
+            Assert.AreEqual(
+                $"The declaration 'K' has a '{property}' that is not a whole number from -2147483648 to 2147483647, written as its digits.",
+                error.Message);
+            StringAssert.Contains(error.Message, WholeNumber(int.MinValue, int.MaxValue), "The range is the type's.");
+        }
+    }
+
+    /// <summary>The ends the refusal names are numbers the reader takes: the range is said as it is, not one short.</summary>
+    [TestMethod]
+    [DataRow(int.MinValue, "-2147483648")]
+    [DataRow(int.MaxValue, "2147483647")]
+    public void A_number_at_an_end_of_the_range_the_refusal_names_is_read(int number, string stored)
+    {
+        var declaration = new TestGuard.Unique([new GuardKey("A")]) { FillFactor = number };
+
+        StringAssert.Contains(DeclarationCodec.Value(declaration), $"\"fillFactor\":{stored},");
+        Assert.AreEqual(declaration, RoundTrip(declaration));
+    }
+
     // ---- a whole number of 64 bits ---------------------------------------------------------------------
 
     /// <summary>Each end of the type, zero, and the first number past each end of an <c>int</c>.</summary>
@@ -407,7 +462,9 @@ public sealed class DeclarationCodecTests
     /// Read as the nearest number a <c>long</c> holds, each would be another sequence than the
     /// snapshot's: a fraction cut off, a number past the type's end held to the end. A number
     /// written with a fraction of zero or an exponent is none this writer wrote, and is refused
-    /// with them. The required property and the optional one refuse alike.
+    /// with them. The required property and the optional one refuse alike. The refusal says the
+    /// range: the largest number of 64 bits without a sign is a whole number of 64 bits too, and
+    /// is none a <c>long</c> holds.
     /// </summary>
     [TestMethod]
     [DataRow("1.5")]
@@ -429,7 +486,10 @@ public sealed class DeclarationCodecTests
 
             var error = Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Read<TestSequence>("K", edited));
 
-            Assert.AreEqual($"The declaration 'K' has a '{property}' that is not a whole number of 64 bits, written as its digits.", error.Message);
+            Assert.AreEqual(
+                $"The declaration 'K' has a '{property}' that is not a whole number from -9223372036854775808 to 9223372036854775807, written as its digits.",
+                error.Message);
+            StringAssert.Contains(error.Message, WholeNumber(long.MinValue, long.MaxValue), "The range is the type's.");
         }
     }
 
