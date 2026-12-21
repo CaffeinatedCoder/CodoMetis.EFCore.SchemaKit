@@ -146,6 +146,23 @@ internal static class PgStrings
     public static string EmptySchema(string function)
         => $"The schema of {function} is a name, or null for the model's default schema; an empty one is neither.";
 
+    public const string GuardNeedsAName =
+        "A row guard needs its name: the error it raises carries it, and an application reads it there to tell which rule refused its row.";
+
+    public const string StoredGuardWithoutAName =
+        "A stored row guard has to hold its name, and this one holds none. The declaration was not written by this package, or by "
+        + "a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
+
+    public static string GuardCannotReadTheMember(string guard, string path, string sql)
+        => $"The row guard '{guard}' reads '{path}', a member of a JSON document, which is written '{sql}'. A trigger's condition reads "
+           + "a column as OLD's, and nothing here knows where the document's column stands in that. Write the condition as SQL by "
+           + "hand, with the document by its property's path, and please report the member's type.";
+
+    public static string DeclareTheFunction(string? schema)
+        => schema is null
+            ? "modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);"
+            : $"modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction(\"{schema.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\")]);";
+
     public static string RowConstraintFunctionNamed(string? name)
         => $"Pg.RowConstraintFunction is the function '{PgRowConstraintFunction.FunctionName}', and the stored declaration names "
            + $"'{name ?? "(none)"}'. The declaration was not written by this package, or by a newer version of "

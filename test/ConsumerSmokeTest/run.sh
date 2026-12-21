@@ -147,6 +147,8 @@ sound() { # path, database
       "INDEX public.bookings ix_bookings_seats: CREATE INDEX ix_bookings_seats ON public.bookings USING btree ((((details ->> 'Seats'::text))::integer))" \
       'INDEX public.bookings ix_bookings_room_abs: CREATE INDEX ix_bookings_room_abs ON public.bookings USING btree (abs("RoomId"))' \
       'EXTENSION: btree_gist' 'FIRST: accepted' 'OVERLAP: 23P01' 'CANCELLED-OVERLAP: accepted' \
+      'TRIGGER public.bookings rc_bookings_cancelled O: CREATE TRIGGER rc_bookings_cancelled BEFORE DELETE ON public.bookings FOR EACH ROW WHEN ((old."CancelledOn" IS NOT NULL)) EXECUTE FUNCTION codometis_row_constraint()' \
+      'DELETE-CANCELLED: 23514 rc_bookings_cancelled' 'DELETE-OTHER: 1 deleted' \
       "FUNCTION public.codometis_row_constraint() trigger plpgsql: BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END" \
       'GUARD: 23514 rc_smoke'; then
     # The same question asked by the consumer itself, of SchemaKit's verifier, from the packed
@@ -155,14 +157,15 @@ sound() { # path, database
     SMOKE_DB=$(connection "$2") app verify
     if [[ $code == 0 ]] && has "$log" 'VERIFY: clean' "Pg.Exclusion 'ex_bookings_room_period' on bookings of Booking: present" \
         "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: present" \
+        "Pg.RowConstraint 'rc_bookings_cancelled' on bookings of Booking: present" \
         "Pg.RowConstraintFunction 'public.codometis_row_constraint' of the model: present" && lacks "$log" 'VERIFY: clean, 0 objects'; then
       log=$judged
-      ok "$1" "the constraint, the indexes and the row guard's function are in the catalog, and the verifier says so; an overlapping row is refused (23P01), a cancelled one is not, a delete under a trigger that calls the function is (23514)"
+      ok "$1" "the constraint, the indexes, the delete guard and its function are in the catalog, and the verifier says so; an overlapping row is refused (23P01), a cancelled one is not, and the delete of a cancelled one is (23514)"
     else
       fail "$1" "the verifier does not report the database as clean"
     fi
   else
-    fail "$1" "the database does not hold the constraint and the indexes, or does not enforce the constraint"
+    fail "$1" "the database does not hold the constraint, the indexes and the guard, or does not enforce the constraint or the guard"
   fi
 }
 
@@ -599,8 +602,8 @@ build "$control"
 ef "$control" database update
 [[ $code == 0 ]] || fail "control: database update under the consumer's differ" "exit $code"
 judge check "$(db control)" shop
-if [[ $code == 0 ]] && has "$log" 'CONSTRAINTS: none' 'FUNCTIONS: none' 'OVERLAP: accepted'; then
-  ok "control: the consumer's own differ" "SILENT, as known: the table without the constraint, the overlap accepted"
+if [[ $code == 0 ]] && has "$log" 'CONSTRAINTS: none' 'FUNCTIONS: none' 'OVERLAP: accepted' 'DELETE-CANCELLED: 1 deleted'; then
+  ok "control: the consumer's own differ" "SILENT, as known: the table without the constraint and the guard, the overlap accepted, the cancelled booking deleted"
 else
   fail "control: the consumer's own differ" "the check did not see the constraint missing"
 fi
@@ -608,15 +611,16 @@ fi
 # What nothing in the pipeline could say, the verifier says of the database: the migration applied,
 # the history records it, and each object the model declares is missing.
 in_dir "$control" control-verify dotnet bin/Debug/net11.0/App.dll verify
-if [[ $code == 0 ]] && has "$log" 'VERIFY: not clean, 5 of 5 objects' \
+if [[ $code == 0 ]] && has "$log" 'VERIFY: not clean, 6 of 6 objects' \
     "Pg.RowConstraintFunction 'public.codometis_row_constraint' of the model: missing" \
+    "Pg.RowConstraint 'rc_bookings_cancelled' on bookings of Booking: missing" \
     "Pg.Exclusion 'ex_bookings_room_period' on bookings of Booking: missing" \
     "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: missing" \
     "Pg.Index 'ix_bookings_seats' on bookings of Booking: missing" \
     "Pg.Index 'ix_bookings_room_abs' on bookings of Booking: missing"; then
-  ok "control: the verifier, on what the consumer's own differ left" "each of the five declared objects is reported as missing"
+  ok "control: the verifier, on what the consumer's own differ left" "each of the six declared objects is reported as missing"
 else
-  fail "control: the verifier, on what the consumer's own differ left" "the verifier did not report the five declared objects as missing"
+  fail "control: the verifier, on what the consumer's own differ left" "the verifier did not report the six declared objects as missing"
 fi
 unset SMOKE_USER_DIFFER
 

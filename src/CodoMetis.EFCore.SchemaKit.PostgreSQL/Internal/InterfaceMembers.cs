@@ -32,8 +32,9 @@ internal static class InterfaceMembers
             if (!through.IsInterface || !through.IsAssignableFrom(clrType)) continue;
 
             // Asked by the type and not by what Paths returns: no path and a kind nobody here
-            // knows the paths of are two answers.
-            if (declaration is not (PgIndex or PgExclusion))
+            // knows the paths of are two answers. A row guard keeps none: what it reads is its
+            // condition, a lambda.
+            if (declaration is not (PgIndex or PgExclusion or PgRowConstraint))
                 throw new InvalidOperationException(PgStrings.MadeOverAnInterfaceByAnotherPackage(
                     declaration.GetType().Name, through.Name, entityType.DisplayName()));
 

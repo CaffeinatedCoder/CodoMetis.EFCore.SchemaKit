@@ -4,13 +4,14 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 
 /// <summary>
 /// The kinds of name PostgreSQL keeps apart, as this package claims them: for its own indexes,
-/// exclusion constraints and the row guard's function, and for EF Core's tables, indexes, keys,
+/// exclusion constraints, row guards and their function, and for EF Core's tables, indexes, keys,
 /// constraints and sequences. A
 /// package that adds PostgreSQL objects of its own claims under these, so that its names collide
 /// with the ones that are in the same namespace on the server.
 /// </summary>
 /// <remarks>
-/// Each is held against PostgreSQL 16 and 18 by <c>NameClaimLiveTests</c>: an object under a name
+/// Each is held against PostgreSQL 16 and 18 by <c>NameClaimLiveTests</c>, a trigger's name by
+/// <c>PgDeleteGuardLiveTests</c>: an object under a name
 /// another holds is refused with 42P07 or 42710 where the two share a kind and a scope, and taken
 /// otherwise.
 /// </remarks>
@@ -41,4 +42,14 @@ public static class PgNameKinds
     /// of one name are two namespaces to the server (<c>NameClaimLiveTests</c>).
     /// </remarks>
     public static NameClaimKind Routine { get; } = new("routines");
+
+    /// <summary>
+    /// A trigger, named within its table. Claimed with a <see cref="SchemaScope.Table" />.
+    /// </summary>
+    /// <remarks>
+    /// A trigger and a constraint of one name on one table are two namespaces to the server
+    /// (<c>PgDeleteGuardLiveTests</c>). A row guard claims its name in both: it raises what a CHECK
+    /// constraint raises, with its name as the constraint's.
+    /// </remarks>
+    public static NameClaimKind Trigger { get; } = new("triggers");
 }

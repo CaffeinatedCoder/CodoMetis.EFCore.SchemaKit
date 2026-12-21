@@ -39,6 +39,7 @@ internal sealed class NpgsqlSchemaKitOptionsExtension : IDbContextOptionsExtensi
         services.AddSchemaContributor<PgIndexContributor>();
         services.AddSchemaContributor<PgExclusionContributor>();
         services.AddSchemaContributor<PgRowConstraintFunctionContributor>();
+        services.AddSchemaContributor<PgRowConstraintContributor>();
 
         // What a project that comes from EFCore.ComplexIndexes 5.x has in its snapshot.
         services.AddLegacyDeclarationReader<ComplexIndexes5xExclusionReader>();

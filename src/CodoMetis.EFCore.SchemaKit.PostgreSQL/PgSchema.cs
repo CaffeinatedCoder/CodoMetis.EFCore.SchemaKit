@@ -454,6 +454,43 @@ public readonly struct PgSchema<TEntity>
         Deferral? deferral = null,
         string? name = null)
         => Exclusions.SpGist<TEntity>(range, where, deferral, name);
+
+    /// <summary>
+    /// A guard that refuses the delete of a row, always or while a condition over the row holds: a
+    /// trigger, <c>BEFORE DELETE … FOR EACH ROW</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The delete fails with SQLSTATE 23514, <c>check_violation</c>, and the guard's name as the
+    /// constraint's, as a CHECK constraint fails: from <c>SaveChanges</c>, from
+    /// <c>ExecuteDelete</c>, and from the delete of a parent row that would cascade to the guarded
+    /// one, which carries this table's name and this guard's.
+    /// </para>
+    /// <para>
+    /// The model declares the function every guard calls, once:
+    /// <c>modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()])</c>. Without it a
+    /// migration of the model is refused, with the line to write.
+    /// </para>
+    /// <para>
+    /// A <c>TRUNCATE</c> fires no trigger of a row, and neither does any delete in a session with
+    /// <c>session_replication_role = replica</c>: neither is refused.
+    /// </para>
+    /// </remarks>
+    /// <param name="name">The guard's name, which the error carries. There is no default.</param>
+    /// <param name="when">The rows that cannot be deleted; all of them when null.</param>
+    /// <param name="functionSchema">
+    /// The schema of the function it calls; null for the model's default schema, and failing that
+    /// <c>public</c>, which is where <c>pg.RowConstraintFunction()</c> declares it.
+    /// </param>
+    public PgDeclaration<TEntity, PgRowConstraint.DeleteGuard> DeleteGuard(
+        string name,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? when = null,
+        string? functionSchema = null)
+        => new(new PgRowConstraint.DeleteGuard(name)
+        {
+            When = Indexes.Condition(when),
+            FunctionSchema = functionSchema,
+        });
 }
 
 /// <summary>The factory outside a configuration: for declarations kept in a field, shared, or tested on their own.</summary>

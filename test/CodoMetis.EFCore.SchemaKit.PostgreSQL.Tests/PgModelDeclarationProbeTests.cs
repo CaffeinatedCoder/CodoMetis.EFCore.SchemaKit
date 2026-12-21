@@ -62,6 +62,26 @@ public sealed class PgModelDeclarationProbeTests
         "modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.Code)]);",
         "modelBuilder.DeclarePostgres(pg => [pg.BTree((Order x) => x.Code)]);",
         "CS1061")]
+    // A row guard is a table's, and the function it calls the model's.
+    [DataRow("guard-on-the-model",
+        """modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.DeleteGuard("rc_orders")]);""",
+        """modelBuilder.DeclarePostgres(_ => [Orders.DeleteGuard("rc_orders")]);""",
+        "CS0029,CS1662")]
+    // A guard has no default name: with a condition or without one, it cannot be left out.
+    [DataRow("guard-without-a-name",
+        """modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.DeleteGuard("rc_orders")]);""",
+        """modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.DeleteGuard()]);""",
+        "CS7036")]
+    [DataRow("guard-with-a-condition-without-a-name",
+        """modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.DeleteGuard("rc_orders", when: x => x.Code != "")]);""",
+        """modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.DeleteGuard(when: x => x.Code != "")]);""",
+        "CS7036")]
+    // The base record is not a closed union, so that a kind of 11.x breaks no switch: one over it
+    // without a case for the rest is told so. And nothing outside the package adds a kind.
+    [DataRow("guard-kinds-are-open",
+        """PgRowConstraint guard = Orders.DeleteGuard("rc").Declaration; var kind = guard switch { PgRowConstraint.DeleteGuard => 1, _ => 0 };""",
+        """PgRowConstraint guard = new PgRowConstraint("rc");""",
+        "CS0144,CS1729,CS0122")]
     // The name is the package's: the record has no setter for it.
     [DataRow("function-named",
         """var function = new PgRowConstraintFunction { Schema = "audit" };""",

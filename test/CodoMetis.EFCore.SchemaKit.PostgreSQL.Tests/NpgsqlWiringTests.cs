@@ -473,8 +473,8 @@ public sealed class NpgsqlWiringTests
             using var context = new Db<Models.Scheduling>(builder.Options);
 
             Assert.AreEqual("NpgsqlSchemaDialect", context.GetService<ISchemaDialect>().GetType().Name);
-            // One for the indexes, one for the exclusion constraints and one for the row guard's function, each once.
-            Assert.AreEqual(3, context.GetService<IEnumerable<ISchemaContributor>>().Count());
+            // One for the indexes, one for the exclusion constraints, one for the row guards and one for their function, each once.
+            Assert.AreEqual(4, context.GetService<IEnumerable<ISchemaContributor>>().Count());
             StringAssert.Contains(Script(context), $"ADD CONSTRAINT {Models.Name} EXCLUDE");
         }
     }
@@ -546,10 +546,9 @@ public sealed class NpgsqlWiringTests
     }
 
     /// <summary>
-    /// The package's findings, when it has one, have ids of its own block, <c>SK4xxx</c> (#44,
-    /// decided 2026-12-21). It ships none yet: its contributors' checks answer nothing. A record
-    /// as much as a rule: the first kind the package adds fails the count, and is held to the
-    /// block where the count is changed.
+    /// The package's findings have ids of its own block, <c>SK4xxx</c> (#44, decided
+    /// 2026-12-21): each kind's <c>DiagnosticId</c> is in the block, the id a finding carries is
+    /// that constant, and no two kinds share one. As the SQL Server package's test of this name.
     /// </summary>
     [TestMethod]
     public void Each_finding_of_the_package_has_an_id_of_its_own_block()
@@ -558,8 +557,11 @@ public sealed class NpgsqlWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string?)type.GetField("DiagnosticId")?.GetValue(null));
 
+        CollectionAssert.AreEquivalent(new[] { nameof(RowConstraintFunctionNotDeclared) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(id is not null && System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK4[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK4xxx.");
-        Assert.IsEmpty(kinds, "The package has a kind of finding now: hold its id to SK4xxx above, and change this count.");
+        Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
+
+        Assert.AreEqual(RowConstraintFunctionNotDeclared.DiagnosticId, new RowConstraintFunctionNotDeclared("f", "g", "d").Id);
     }
 }

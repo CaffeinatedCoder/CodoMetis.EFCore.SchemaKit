@@ -5,6 +5,7 @@ internal enum PgObjectKind
 {
     ExclusionConstraint,
     Index,
+    RowConstraint,
 }
 
 /// <summary>
@@ -13,8 +14,8 @@ internal enum PgObjectKind
 /// </summary>
 /// <remarks>
 /// <para>
-/// A row is a measurement, and its test is the live server: <c>PgExclusionLiveTests</c> and
-/// <c>PgIndexLiveTests</c> have one test for each way an object reads a column. A row is added with its test, not from the
+/// A row is a measurement, and its test is the live server: <c>PgExclusionLiveTests</c>,
+/// <c>PgIndexLiveTests</c> and <c>PgDeleteGuardLiveTests</c> have one test for each way an object reads a column. A row is added with its test, not from the
 /// documentation. The rows of one change are read in their order and the first that fits
 /// answers, because PostgreSQL's answer for a column read in two ways is not the stronger of the
 /// two: a column that is an element by itself takes the constraint with it, whatever else of the
@@ -74,6 +75,23 @@ internal static class PgImpact
 
         new(PgObjectKind.Index, typeof(BaseChange.TableDropped), null, new Impact.Lost()),
         new(PgObjectKind.Index, typeof(BaseChange.TableRebuilt), null, new Impact.Lost()),
+
+        // A trigger follows its table, and its condition the columns it reads.
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnRenamed), null, new Impact.Follows()),
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.TableRenamed), null, new Impact.Follows()),
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.TableMoved), null, new Impact.Follows()),
+
+        // While a trigger's condition reads a column, a change of its type, a longer varchar
+        // too, or of its collation is refused (0A000). A change of its default or of its
+        // nullability is taken: the guard is rebuilt around those as well, which is two
+        // statements over the catalog and no work on the table.
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnAltered), null, new Impact.RebuildAround()),
+
+        // Refused as well (2BP01): a trigger does not go with a column its condition reads.
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnDropped), null, new Impact.RebuildAround()),
+
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.TableDropped), null, new Impact.Lost()),
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.TableRebuilt), null, new Impact.Lost()),
     ];
 
     /// <summary>The table's answer for an object of this kind that reads these things.</summary>

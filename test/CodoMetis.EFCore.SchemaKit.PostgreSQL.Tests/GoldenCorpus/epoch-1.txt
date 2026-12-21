@@ -70,3 +70,56 @@ ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_note EXCLUDE USING gist ("G
 CREATE FUNCTION audit.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
 CREATE FUNCTION billing.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
 
+# DeleteGuardModels.OnClosedDossiers
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+CREATE TRIGGER rc_dossiers_closed BEFORE DELETE ON dossiers FOR EACH ROW WHEN (OLD."ClosedOn" IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+
+# DeleteGuardModels.Always
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+CREATE TRIGGER rc_dossiers BEFORE DELETE ON dossiers FOR EACH ROW EXECUTE FUNCTION public.codometis_row_constraint();
+
+# DeleteGuardModels.UnlessDraft
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+CREATE TRIGGER rc_dossiers_draft BEFORE DELETE ON dossiers FOR EACH ROW WHEN ((OLD."Status" <> 'Draft' OR OLD."Status" IS NULL)) EXECUTE FUNCTION public.codometis_row_constraint();
+
+# DeleteGuardModels.OnATpcRoot
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+CREATE TRIGGER rc_paid BEFORE DELETE ON audit.fines FOR EACH ROW WHEN (OLD."Cents" > 0) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_paid BEFORE DELETE ON billing.fees FOR EACH ROW WHEN (OLD."Cents" > 0) EXECUTE FUNCTION public.codometis_row_constraint();
+
+# DeleteGuardModels.OnEveryMember
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+CREATE TRIGGER rc_active BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Active' AS boolean)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_addr BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs -> 'addr') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_at BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'At' AS time without time zone)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_big BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Big' AS bigint)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_blob BEFORE DELETE ON people FOR EACH ROW WHEN ((decode(OLD.prefs ->> 'Blob', 'base64')) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_city BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs #>> '{addr,City}') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_code BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'Code') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_day BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Day' AS date)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_doc BEFORE DELETE ON people FOR EACH ROW WHEN (OLD.prefs IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_extra_rank BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD."Extra" ->> 'Rank' AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_flag BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Flag' AS boolean)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_key BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Key' AS uuid)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_letter BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Letter' AS character(1))) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_level BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Level' AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_mail BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'Mail') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_mode BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Mode' AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_modetext BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'ModeText') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_money BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Money' AS numeric(10,2))) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_nick BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'Nick') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_odd BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'odd name''s') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_oddzip BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs #>> ARRAY['addr', 'odd-zip']::text[] AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_price BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Price' AS numeric)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_rank BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Rank' AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_ratio BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Ratio' AS double precision)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_renamed BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 're_named') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_seen BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Seen' AS timestamp with time zone)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_share BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Share' AS real)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_small BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Small' AS smallint)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_span BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Span' AS interval)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_stamp BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs ->> 'Stamp' AS timestamp with time zone)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_tags BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs -> 'Tags') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_theme BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'Theme') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE TRIGGER rc_zip BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs #>> '{addr,Zip}' AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+

@@ -522,8 +522,11 @@ var report = await context.Database.VerifySchemaKitAsync(ct);
   other provider, logged once. Since the stamp already requires `UseSchemaKit()` on those options,
   a consumer testing on SQLite writes one argument. A warning by default, my first position, would
   let a suite pass on SQLite while saying nothing about the invariant; GPT held, and was right.
-- **11.0.0 creates no objects on SQLite.** SQLite enters with the row guard (CaffeinatedCoder/EFCore.ComplexIndexes#64), behind a
-  generator decorator with a fail-closed marker, as 5.x does it.
+- **11.0.0 creates no objects on SQLite,** and its row guard is PostgreSQL's alone (#47, decided
+  2026-12-03 and 2026-12-21): `pg.DeleteGuard(…)`, owner `Pg.RowConstraint`, with no kernel union
+  every provider renders. [row-guard.md](row-guard.md) has its design. SQL Server and SQLite get
+  one in 11.x, SQLite with slice D of #115: a generator decorator with a fail-closed marker, as
+  5.x does it.
 - **A statement after a rebuild has to be placed by the generator, not by the differ** (measured
   2026-11-12, #65). SQLite's generator moves a table rebuild to the end of the migration, behind
   every statement that follows the operation it was written for. The planner knows the rebuild
