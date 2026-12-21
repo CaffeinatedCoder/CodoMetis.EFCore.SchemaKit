@@ -55,7 +55,7 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
 
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
 
-    protected override PgExclusionDescriptor Resolve(PgExclusion declaration, SchemaResolver resolver)
+    protected override PgExclusionDescriptor Resolve(PgExclusion declaration, TableResolver resolver)
     {
         var sql = resolver.Sql;
         var elements = declaration.ElementList;
@@ -97,7 +97,7 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
     // PostgreSQL refuses the constraint: "data type integer has no default operator class for
     // access method gist". A column is judged by its store type. An expression's type is not known
     // here, so it counts when it is compared with an operator B-tree has.
-    private static bool NeedsBtreeGist(PgExclusion declaration, SchemaResolver resolver)
+    private static bool NeedsBtreeGist(PgExclusion declaration, TableResolver resolver)
         => declaration is PgExclusion.Gist gist
            && gist.Elements.Any(element => element.Target switch
            {

@@ -49,7 +49,7 @@ public sealed class ProbedIndexContributor(SchemaContributorDependencies depende
     /// <summary>What the context hands out as the statements this contributor's create writes, for each object of the last probe.</summary>
     public List<string> Statements { get; } = [];
 
-    protected override TestGuardDescriptor Resolve(ProbedIndex declaration, SchemaResolver resolver) => new(
+    protected override TestGuardDescriptor Resolve(ProbedIndex declaration, TableResolver resolver) => new(
         resolver.Table,
         resolver.Table.Qualify(resolver.Name(declaration.Name, "px", [resolver.Column(declaration.Column)])),
         [SampleColumns.Of(resolver, declaration.Column)],

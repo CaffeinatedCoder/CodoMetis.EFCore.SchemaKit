@@ -59,7 +59,7 @@ internal sealed class SchemaKitWiringConvention(IServiceProvider services) : IMo
         // the design-time model, and must not be resolved while a model is being built.
         SchemaKitModelStamp.Stamp(
             (IMutableModel)modelBuilder.Metadata,
-            services.GetServices<SchemaContributorRegistration>().Select(r => r.Owner));
+            services.GetServices<SchemaContributorRegistration>().Select(r => (r.Owner, r.OfTheModel)));
     }
 
     private void ThrowUnlessOutermost<TService, TOurs>() where TService : notnull

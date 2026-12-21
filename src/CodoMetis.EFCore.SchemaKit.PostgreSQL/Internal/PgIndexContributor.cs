@@ -137,7 +137,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
         return parameters.OfType<PgStorageParameter>();
     }
 
-    protected override PgIndexDescriptor Resolve(PgIndex declaration, SchemaResolver resolver)
+    protected override PgIndexDescriptor Resolve(PgIndex declaration, TableResolver resolver)
     {
         var sql = resolver.Sql;
         var keys = KeysOf(declaration);
@@ -200,7 +200,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     // type has no GiST operator class of its own needs btree_gist, unless the key names a class,
     // which may be anyone's. An expression's type is not known here, so it is the model's to
     // declare the extension for one.
-    private static bool NeedsBtreeGist(PgIndex declaration, SchemaResolver resolver)
+    private static bool NeedsBtreeGist(PgIndex declaration, TableResolver resolver)
         => declaration is PgIndex.Gist gist
            && gist.Keys.Any(key => key is { Target: KeyTarget.Column column, OpClass: null }
                                    && !PgExclusionContributor.HasGistOperatorClass(resolver.StoreType(column.Path)));

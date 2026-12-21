@@ -79,7 +79,7 @@ internal sealed class ProbeSqliteIndexContributor(SchemaContributorDependencies 
     /// <summary>For the tests that break a rule to show its test failing.</summary>
     public Func<BaseChange, Impact?>? ImpactOverride { get; set; }
 
-    protected override ProbeSqliteIndexDescriptor Resolve(ProbeSqliteIndex declaration, SchemaResolver resolver)
+    protected override ProbeSqliteIndexDescriptor Resolve(ProbeSqliteIndex declaration, TableResolver resolver)
     {
         var key = declaration.Key switch
         {
