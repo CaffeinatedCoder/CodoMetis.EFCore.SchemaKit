@@ -233,6 +233,11 @@ internal static class LambdaTranslator
             return base.VisitBinary(node);
         }
 
+        // A cast of the parameter to a derived type, as what a member is read on, is a step of
+        // the path and no conversion of a value (#85).
+        protected override System.Linq.Expressions.Expression VisitMember(MemberExpression node)
+            => node.Expression is { } target && Conversions.DerivedStep(target, out _) is not null ? node : base.VisitMember(node);
+
         protected override System.Linq.Expressions.Expression VisitUnary(UnaryExpression node)
             => Conversions.Converted(node) is not null && !Conversions.IsSilentConversion(node.Operand.Type, node.Type)
                    ? throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, node.Operand.Type, node.Type))
@@ -503,6 +508,7 @@ internal static class LambdaTranslator
     {
         System.Linq.Expressions.Expression? current = member;
         while (current is MemberExpression m) current = m.Expression;
+        if (current is not null && Conversions.DerivedStep(current, out var parameter) is not null) current = parameter;
         return ReferenceEquals(current, root.Parameter);
     }
 
@@ -908,6 +914,14 @@ internal static class LambdaTranslator
             if (!Conversions.IsValueOfNullable(m))
                 segments.Push(m.Member.Name);
             current = m.Expression;
+        }
+
+        // ((Stay)x).GuestId and (x as Stay)!.GuestId: a property of a derived type, named by the
+        // type's full name in parentheses ahead of the names (#85). EF Core's query writes the two alike.
+        if (current is not null && Conversions.DerivedStep(current, out var parameter) is { } derived)
+        {
+            start = parameter;
+            return $"({Resolution.Internal.DerivedType.NameOf(derived)})." + string.Join(".", segments);
         }
 
         start = current;

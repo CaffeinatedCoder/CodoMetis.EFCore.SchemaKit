@@ -104,8 +104,25 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
     public override bool? CanBeNull(string path)
     {
-        var (property, through) = Find(path);
-        return property.IsNullable || through.Any(complex => complex.IsNullable);
+        // A path that ends at a JSON document, or at a document or a collection inside one, is
+        // the document's column or a member of it (#279): null where the document is, or any
+        // complex property on the way to it. A path that ends on a complex property spread over
+        // columns of its own is no column, and the walk refuses it.
+        var walked = PropertyPaths.Walk(entityType, path, Mapping);
+
+        // An object or a collection inside a document is JSON as a dialect writes it, where EF
+        // Core's query on PostgreSQL writes it as text (-> against ->>, measured for #279): a
+        // member that holds JSON null is no SQL NULL as JSON, so the null test would hold for
+        // other rows than the query's. Before #279 the path was refused here as several columns.
+        if (walked.Property is null && walked.JsonNames.Count > 0)
+            throw new InvalidOperationException(SchemaKitStrings.NullTestInsideDocument(entityType.ShortName(), path, walked.Document!.Name));
+
+        // A column of a derived type that shares the table, a property's or a document's, is NULL
+        // in the rows of every other type there, whatever the property says (#85): EF Core's query
+        // writes x.GuestId <> 5 on such a column with its null test, and the column is nullable.
+        if (walked.Derived is not null) return true;
+
+        return (walked.Property?.IsNullable ?? false) || walked.Through.Any(complex => complex.IsNullable);
     }
 
     // A float the column holds as it is, without a converter, is the spelling's to write: a

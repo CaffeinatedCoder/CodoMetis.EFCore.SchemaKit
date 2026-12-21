@@ -46,7 +46,7 @@ the compile probes). The repository holds:
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
-| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
+| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.3`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
@@ -751,8 +751,27 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   in a schema the same migration ensures is refused by name (#318,
   `What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates`): it runs ahead of
   the `EnsureSchema` and failed at apply. A schema left unsaid is compared as the model's
-  default one, and failing that the dialect's. An object that stays while what it
-  needs is rebuilt is not looked at either.
+  default one, and failing that the dialect's.
+- **An object that stays while a declared object it needs does not is refused** (#384,
+  `StaleDependentTests`; the rebuild of such an object is 11.x's). An object stays when it is
+  on both sides and neither dropped nor created, a change in place included: nothing orders it
+  around what it needs. Asked after `KeepInPlace`, of both sides' edges, by
+  `DeclaredObjects.Is`: what it needs as the database has it (`Before`) must not be dropped,
+  whether created again or not, nor `Lost`; what it needs afterwards must not be created after
+  the tables, since a change in place runs ahead of those creates. One created before the
+  tables is there when the change runs, and is not refused
+  (`A_need_that_appears_is_refused_only_on_what_is_created_after_the_tables`), and the mirror:
+  one dropped after the tables, and not lost, that the object no longer needs afterwards is
+  given up by the change before the drop runs
+  (`A_need_given_up_on_what_is_dropped_after_the_tables_is_refused_only_where_the_target_still_names_it`). A change in
+  place of what is needed, a rename included, keeps it: an object that names it differs with
+  the name, and its own contributor is asked
+  (`A_rename_in_place_of_what_is_needed_is_not_refused`). What needs an object refused here is
+  refused with it, to any depth, every one in one message
+  (`What_needs_an_object_that_stays_over_one_that_is_rebuilt_is_refused_with_it`). Both ways of
+  a diff and in a snapshot alike: it is about the plan, not one model. The way out is two
+  migrations, the objects that stay taken out with the change and then declared again
+  (`The_way_out_is_two_migrations`). An `InvalidOperationException`, no id: those are #44's.
 - **A rename in place whose name is held when it runs is a rebuild** (`KeepInPlace`, #99). A
   change in place runs after EF Core's operations: an index EF Core creates under the name a
   constraint gives up fails with 42P07. Both names are compared, through `NameClaims`, with what
@@ -807,8 +826,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   context's own model only** (#82). An object is the table's: declared on a derived type it would
   hold among the sibling types' rows too. A snapshot is read as it is, since one that holds such a
   declaration describes an object that exists; moved to the base type it is the same object and
-  the migration is empty, Up and Down. The cost for now: a column only the derived type has cannot be
-  named from the base type, so nothing can be declared on it while the two share a table.
+  the migration is empty, Up and Down. A column only the derived type has is named from the base
+  type through the derived type in the path (#85, below with the resolver).
 - **A declaration lands on every table `Landings.Of` names** (#118, #187; it replaced the refusal
   of #101). A type has one table, its own, unless it is mapped with TPC: then the declaration is
   one object in its own table and in the table of every type derived from it that has one, as
@@ -1385,7 +1404,10 @@ refusal stays, for a compiler that runs no analyzer.
   refused line and on no other.
 - **`netstandard2.0`, Roslyn 4.14.0 as the floor** (SDK 9.0.300, Visual Studio 17.14): Visual
   Studio runs an analyzer on .NET Framework. No list pattern and no index from the end: they
-  need `System.Index`. Dependabot leaves the floor alone.
+  need `System.Index`. Dependabot leaves the floor alone: every NuGet entry whose projects
+  reach the analyzer ignores `Microsoft.CodeAnalysis*` (`DependabotConventionTests`), and the
+  packed analyzer's references are held at 4.14.0.0
+  (`The_packed_analyzer_references_Roslyn_at_its_floor`, #481).
 - **A lambda is a declaration's when its parameter carries an attribute named
   `DeclarationLambdaAttribute`, in any namespace,** with the spelling's provider as its
   argument (#426, decided by the maintainer on 2026-12-21: by name, and no public attribute in
@@ -1472,6 +1494,11 @@ refusal stays, for a compiler that runs no analyzer.
   any other `Path`, and that PostgreSQL's `include:` states `Path` and nothing else of it a
   role. Under SQL Server's markers a `??` compared is `SK2014` beside `SK2010`, since the
   package refuses it at the call for its form.
+- **A cast of the entity to a derived class that a member is read on is a step of a path,**
+  `((Stay)x).GuestId` and `(x as Stay)!.GuestId` (#85, `Operations.IsDerivedStep`), as the
+  translator takes it, and no `SK2002`; one that is not read for a member is a conversion as
+  before. Under the role `Path` such a lambda is one property, so `SK2012` passes it. The SQL
+  Server package's `SqlServerFilters` takes the `as` form for a property beside the cast.
 - **A value beside no column is judged as the translator writes it** (#410): a struct the
   compiler boxed, as into a concatenation (`x.Str + c` with a `Guid`, or a `ushort` under SQL
   Server's spelling), as the struct, since the translator evaluates the box; and an enum like
@@ -1553,6 +1580,32 @@ what is still missing: a member of a collection's element, an owned type mapped 
   a condition whose value the conversion does not change and for a condition kept as SQL, and
   a drop and a create for the condition that compared 2.5 with a column of integers. A key
   that is such a member by itself is refused at the diff, a condition when the model is built.
+- **A path names a derived type that shares the table by its full name in parentheses,**
+  `(Shop.Stay).GuestId` (#85, decided by the maintainer on 2026-12-21 with #43). A declaration
+  sits on the type that owns the table (#82), and two siblings may each have a property of one
+  name, which EF Core maps to two columns. The name is the entity type's `Name`, the same text in
+  a configured model and in its compiled snapshot on the three providers (measured: a nested
+  class `Shop.Outer+Nested`, a generic `Shop.Gen<int>`, a tuple argument
+  `System.ValueTuple<int, string>`); a short name can be two types of one hierarchy. No name EF
+  Core gives holds a parenthesis, and no property name does, so the type ends at the last `).`
+  (`DerivedType.Split`), and `ModelSchemaResolver.IsPropertyPath` refuses a parenthesis, a brace,
+  a quote and a line break in it. No path of before began with `(`, so no stored path, key or
+  corpus line moved, and it stays in epoch 1: nothing that was taken resolves otherwise. The walk
+  matches the name whole against the declaring type's derived types (`DerivedType.Find`) and
+  starts there, and refuses with both types named the declaring type itself, a type that is not
+  derived from it and a derived type with a table of its own (TPT, TPC)
+  (`DerivedTypePathTests` of the kernel, on the three providers, on the model and its snapshot).
+  The column is NULL in the rows of every other type whatever the property says, so
+  `ModelFacts.CanBeNull` answers true for such a path, and `!=` gets EF Core's null test.
+  In a lambda `((Stay)x).GuestId` and `(x as Stay)!.GuestId` are that path, as EF Core's query
+  writes them alike (`Conversions.DerivedStep`, `PathTo`, and the conversion check skips the cast
+  where a member is read on it); `DerivedType.NameOf` asks a `ModelBuilder` with no conventions for
+  the name, since a key becomes a path where it is written, before any model exists. A 5.x
+  snapshot with the object on the derived type is read and is the model on the base type, no
+  operations both ways (`A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways`).
+  5.x took `{…}` for a placeholder only around dotted identifiers, and a filter of 5.x with
+  `{(Ns.Type).Name}` in it is a column to `SqlTemplate.Raw` now, held as a record
+  (`A_5x_filter_with_a_type_in_braces_is_a_column_now_where_5x_took_it_for_text`).
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is
@@ -1573,6 +1626,38 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **A path through a collection is refused,** and a path into an owned type mapped with
   `ToJson()` names no property: that one is a navigation, and stays out until its snapshot's
   paths are measured.
+- **A path that ends on a complex property spread over columns is refused, and where the
+  property can be null the refusal names the null test to write** (#279, decided by the
+  maintainer on 2026-12-21: parity with EF Core's query for `x.Place.HasValue` and
+  `x.Place != null` is 11.x's). EF Core's query tests the complex type's discriminator where
+  it has one, and otherwise the first of its scalar properties that has to have a value, in
+  the model's order, which is by name: struct `{string? Aa; int Zeta; string Beta}` is
+  `"Place_Beta" IS NOT NULL`, and a required complex property among the members is passed
+  over (measured on the three providers). EF Core refuses an optional complex property that
+  has neither. `PropertyPaths.NullTest` names it from the model: the member as C# reaches it
+  (`x.Place!.Value.Beta`, `x.Note!.Text`, `x.Leg.To!.Value.Beta`), or the discriminator by
+  its path in `Sql.Raw<bool>("{Open.Discriminator} IS NOT NULL")`, which no lambda names. A
+  member that can itself be null selects other rows, and another required one the same rows
+  under a condition no query has. `RefusalAdviceTests`'
+  `A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named` binds
+  each form the message names and holds its statement to EF Core's `ToQueryString()` for the
+  lambda that was written, with a struct whose members are declared out of the model's order
+  and one where a renamed member sorts first. The refusal stays where the model is finalized:
+  the C# types do not tell a complex property from a converted scalar one, so the analyzer
+  has no rule for it.
+- **A null test on a document mapped with `ToJson()` is its column's** (#279, decided by the
+  maintainer on 2026-12-21 to take in preview.7). The resolver took the path that ends at a
+  document as a column already (#208); `ModelFacts.CanBeNull` asks the walk, so `x.Extra != null`,
+  `x.Extra == null` and `x.Card.HasValue` over a struct are `"Extra" IS NOT NULL` and the rest,
+  read as any column is, a condition's where the contributor puts it
+  (`DocumentNullTestTests`, on the three providers, on the model and on its snapshot, against
+  `ToQueryString()`). An object or a collection inside a document is refused with its reason:
+  the dialect writes it as JSON (`->` on PostgreSQL) where EF Core's query reads it as text
+  (`->>`), and a member that holds JSON null is no SQL NULL as JSON. A document compared with
+  anything but null is refused by `PropertyPaths.Find` as a document. Nothing that was taken
+  before moved, so no epoch: both forms were refused until then. The parity sweep does not
+  carry it: its operands are scalars crossed with constructs, and a null test of a document is
+  neither.
 - **A default name takes the container and the JSON names,** `IX_people_prefsRank`, 5.x's rule,
   never the SQL. Under a rename of the container column the SQL takes the new name and the
   name does not: a rename of the index in place
@@ -1890,7 +1975,8 @@ what is still missing).
   path finds (`PgCatalogKey.IsOpClass`), and calls either `Present` against an index built
   from the other where the two are one object (`PgQualifiedNameLiveTests`). An exclusion
   constraint's element names neither, so nothing changed there. 5.x stored no schema beside a
-  class or a collation, and its readers leave it out.
+  class or a collation: its readers take a collation as one name, and a class as the server
+  read it (#471, with the reader below).
 - **`PgOperatorClasses` refuses at the diff one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
@@ -2006,9 +2092,19 @@ what is still missing).
   operator, GiST only), in an `Operational<>` field: it says how the constraint comes to be, not
   what it is, so a column whose type changes does not rebuild the constraint for it. The dialect
   writes `CREATE EXTENSION IF NOT EXISTS btree_gist`, and nothing when the model declares the
-  extension with `HasPostgresExtension` or calls `SuppressBtreeGistInjection()`, which sets 5.x's
+  extension with `HasPostgresExtension` or calls `SuppressExtensionCreation()`, which sets 5.x's
   annotation `CustomTemporal:SuppressAutoExtension`. The test models declare no extension, so
   every live test that creates a constraint measures it.
+- **`SuppressExtensionCreation()` turns off every extension, not `btree_gist` alone** (#388,
+  decided by the maintainer on 2026-12-21). `EnsureExtension` reads the annotation before each
+  extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
+  second extension, `pg_trgm`, which an index of a contributor written in the tests against the
+  public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
+  `ExtensionSuppressionLiveTests` that the server refuses the index without it. The former
+  name, `SuppressBtreeGistInjection()`, is an `[Obsolete]` alias for `preview.7` alone and is
+  removed at `rc.1`; every warning is an error here, so the model that is its test calls it
+  under `#pragma warning disable CS0618`, and `ConsumerCompileTests` holds the message a
+  consumer gets.
 - **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
@@ -2232,6 +2328,25 @@ what is still missing).
   `path` is a column key, an `expr` SQL written by hand, a `tmpl` the package's own text with
   the doubled braces of its literals written once; a `filter` is SQL written by hand, as an
   exclusion constraint's is, since its format does not say whether a lambda wrote it.
+- **An operator class of a 5.x index is read as the server read the statement it was built by**
+  (#471, decided by the maintainer on 2026-12-21). Two generators wrote that statement, and
+  which one did is told by the parts (`ComplexIndexes5xIndexes.WrittenBy5x`): 5.x's own for an
+  index with an expression or a null order, the ones it stamped `CustomIndex:IndexParts`, and
+  Npgsql's for every other. 5.x's wrote the class raw, as its replay still does, so one plain
+  word is the name and two with a dot are the schema and the name, each folded as the server
+  folds an identifier without quotes: the ASCII capitals alone, which is the server's rule on
+  every encoding. A plain word is ASCII letters, digits, underscores and dollar signs, the first
+  a letter or an underscore. Anything else is refused by name, with the way off it (declare the
+  index afresh, one migration): a quote, a blank, a second dot, a letter outside ASCII, whose
+  folding the database's encoding decides, a word of `PgReservedWords`, and a word longer than
+  63 bytes, which the server shortened. Npgsql's generator (6.0 to 10.0, read from its tags)
+  parts the text at its first dot and delimits each part with its helper, which keeps both as
+  written, so that text is the name, or the schema and the rest, as written. A collation was delimited by both
+  generators, and is one name. `ComplexIndexes5xOperatorClassTests` holds each shape, the
+  handover with no operations both ways, Npgsql's statement for the same text, and that
+  `PgOperatorClasses` judges the folded name; `LegacyOperatorClassLiveTests` builds the index
+  each way with `pg_trgm` in `extensions` and compares the catalog. A lower-case word reads as
+  before, so nothing stored moved.
 - **The oracle for the index readers is 5.x's own SQL.** The fixture's `Initial.sql` is the
   script the published 5.6.0 generated for its 32 indexes. `LegacyIndexHandoverLiveTests`
   applies it and compares the catalog with what `EnsureCreated()` builds for the model
@@ -3003,7 +3118,7 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 ## The cross-tests with ValueRanges
 
 `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` (#4): a consumer of SchemaKit and of
-CodoMetis.ValueRanges `11.0.0-preview.2`, the same maintainer's range types, mapped to
+CodoMetis.ValueRanges `11.0.0-preview.3`, the same maintainer's range types, mapped to
 PostgreSQL's range and multirange columns. The mirror tests on the other side are
 CaffeinatedCoder/CodoMetis.ValueRanges#333.
 

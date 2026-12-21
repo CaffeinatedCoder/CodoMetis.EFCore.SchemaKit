@@ -284,12 +284,44 @@ internal static class SchemaKitStrings
     public static string NotAPropertyPath(string entity, string path)
         => $"'{path}' on {entity} is not a property path. A path is property names separated by dots, such as 'Address.City'.";
 
+    public static string PathNamesTheDeclaringType(string entity, string path, string name)
+        => $"The path '{path}' on {entity} names the type '{name}', which is the entity type the declaration is on. Write the " +
+           "path without it: a type in parentheses names a derived type that shares the table.";
+
+    public static string PathNamesNoDerivedType(string entity, string path, string name)
+        => $"The path '{path}' on {entity} names the type '{name}', which is no entity type derived from {entity}. A type in " +
+           "parentheses names a derived type that shares the table, by its full name as EF Core names it.";
+
+    public static string PathNamesATypeOfAnotherTable(string entity, string path, string derived)
+        => $"The path '{path}' on {entity} names {derived}, which has a table of its own, so its column is not in the table " +
+           $"of {entity}. Declare the object on {derived}, the type that owns that table.";
+
     public static string PathNotFound(string entity, string path, string segment, string type)
         => $"The path '{path}' on {entity} cannot be resolved: '{type}' has no property '{segment}'. A path goes through " +
            "complex properties to a mapped property; a navigation is another table and cannot be part of one.";
 
-    public static string PathEndsOnComplexProperty(string entity, string path)
-        => $"The path '{path}' on {entity} ends on a complex property, which is several columns. Name one of its properties.";
+    public static string PathEndsOnComplexProperty(string entity, string path, Resolution.Internal.PropertyPaths.NullTestAdvice? nullTest = null)
+        => $"The path '{path}' on {entity} ends on a complex property, which is several columns. Name one of its properties." + nullTest switch
+        {
+            Resolution.Internal.PropertyPaths.NullTestAdvice.Member member =>
+                $" To ask whether it is null, test the member EF Core's own query tests for that: {member.Access} != null where it " +
+                $"has a value, and {member.Access} == null where it is null.",
+            Resolution.Internal.PropertyPaths.NullTestAdvice.Discriminator discriminator =>
+                " To ask whether it is null, test its discriminator, which EF Core's own query tests for that and no lambda names: " +
+                $"Sql.Raw<bool>(\"{{{discriminator.Path}}} IS NOT NULL\") where it has a value, and " +
+                $"Sql.Raw<bool>(\"{{{discriminator.Path}}} IS NULL\") where it is null.",
+            _ => "",
+        };
+
+    public static string PathEndsOnDocument(string entity, string path)
+        => $"The path '{path}' on {entity} ends on a JSON document, or on an object or a collection inside one, which has no value " +
+           "a condition can compare or order. In a condition a document is asked whether it is null alone; compare one of its members.";
+
+    public static string NullTestInsideDocument(string entity, string path, string document)
+        => $"The path '{path}' on {entity} ends on an object or a collection inside the JSON document '{document}', and whether it " +
+           "is null cannot be asked in a condition. A dialect writes such a member as JSON, where EF Core's query on PostgreSQL " +
+           "reads it as text ('->' against '->>'), and a member that holds JSON null is no SQL NULL as JSON: the condition would " +
+           "hold for other rows than the query's. A null test on the document itself is taken.";
 
     public static string PathPastScalar(string entity, string path, string property, string member)
         => $"The path '{path}' on {entity} goes past the property '{property}' to '{member}'. That resolves to the property's " +
@@ -365,6 +397,18 @@ internal static class SchemaKitStrings
 
     public static string NeedsWhatIsCreatedLater(string dependent, string later)
         => $"{dependent} is created before the tables and needs {later}, which is created after them. No order creates both.";
+
+    public static string StaysWhileWhatItNeedsDoesNot(IReadOnlyList<string> stale)
+        => "This migration keeps objects as the database has them while an object they need is dropped, created again or " +
+           $"taken away: {string.Join("; ", stale)}. Nothing in the migration drops such an object before what it needs and " +
+           "creates it after: it would be left pointing at an object that is gone or that is not the one it was made on, or " +
+           "the drop of what it needs would fail at apply. This version of SchemaKit does not rebuild an object around what " +
+           "it needs (https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/384). Make it two migrations: take " +
+           "the declarations of the objects that stay out of the model, with anything else that needs them, and add a " +
+           "migration; then declare them again and add a second.";
+
+    public static string StaysWhileItNeeds(string stays, string needed, string what)
+        => $"{stays} stays and needs {needed}, {what}";
 
     public static string DependencyCycle(IReadOnlyList<string> members)
         => $"These objects need each other in a circle, and no order creates or drops them: {string.Join("; ", members)}.";

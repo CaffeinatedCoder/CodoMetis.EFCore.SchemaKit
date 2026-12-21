@@ -212,11 +212,11 @@ created again.
 | `UseMethod("btree")`, `"hash"`, `"gin"`, `"brin"`, or SP-GiST with more than one element | Refused: the snapshot is not read. PostgreSQL cannot back an exclusion constraint with these, or it is a unique constraint. Remove it in the 5.x project first, apply that migration, and keep it by hand-written SQL afterwards | Refused |
 | Every element compared by `=` | Refused, in the snapshot and in the model: that is a unique constraint. Replace it with a unique index in the 5.x project first | Refused |
 | On a type of a TPC hierarchy that has derived types | Declare it on the same type: SchemaKit creates it in that type's table and in the table of every derived type, under the names 5.x gave the copies (`ex_rental`, `ex_rental_car_rentals`). A snapshot scaffolded before 5.5.0 is refused: update to 5.6 first, add a migration, which creates the copies, and apply it | No operations |
-| On a derived type that shares its table with its base type | Declare it on the base type: the same constraint, and no operations. A constraint that reads a column only the derived type has cannot move until [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85): move the property to the base type, or map the derived type to a table of its own | Refused on the derived type |
+| On a derived type that shares its table with its base type | Declare it on the base type: the same constraint, and no operations. Where it reads a column only the derived type has, name that column through the derived type: `pg.Equal(x => ((Stay)x).GuestId)`, or `(x as Stay)!.GuestId` | Refused on the derived type. On the base type, no operations, both ways (`A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways`), with a snapshot written in the test in 5.x's form, not scaffolded by 5.x |
 | A filter that reads binary data or a collection in a JSON document, `{Details.Seal} = '…'` | Refused: 5.x compared the member's text, and a declaration reads the member as Npgsql's queries do. Remove the constraint in the 5.x project first; declare it afterwards with the condition as SQL, `where: x => Sql.Raw<bool>("…")` | Refused |
 | An element on a member of a JSON document, in a snapshot scaffolded before 5.4.0 | Refused: update to 5.6 first and apply the migration it scaffolds | Refused |
 | `UseBtreeGist()` | `modelBuilder.HasPostgresExtension("btree_gist")`, EF Core's own. Without it, the migration that first needs `btree_gist` writes `CREATE EXTENSION IF NOT EXISTS btree_gist` | |
-| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressBtreeGistInjection()`, which sets the same annotation | |
+| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()`, which sets the same annotation | |
 | `GetDeclaredExclusionConstraints()`, `GetExclusionConstraints()` | `entityType.GetDeclarations<PgExclusion>()`, on the declaring type | |
 | `FindExclusionConstraint(name)` | `entityType.FindDeclaration<PgExclusion>(name)` | |
 | `AddExclusionConstraintFilter(…)` | `entityType.Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(…))`, with the condition as a value from `PgSchema.Where`: [a condition a convention adds](#a-condition-a-convention-adds) | No operations |
@@ -319,7 +319,7 @@ fixture, in both directions. `LegacyIndexHandoverLiveTests` builds a database wi
 | `filter:` with SQL, `HasFilter(string)` | `where: x => Sql.Raw<bool>("…")` with the SQL as it was, or the condition as a lambda |
 | a filter as a lambda, `HasFilter<TEntity>(…)` | `where:` |
 | `UseGin()`, `UseGist()`, `UseBrin()`, `UseHash()`, `UseSpGist()` | `pg.Gin(…)`, `pg.Gist(…)`, `pg.Brin(…)`, `pg.Hash(…)`, `pg.SpGist(…)` |
-| `HasOperators("text_pattern_ops")` | `pg.Key(…).Ops(BTreeOpClass.TextPatternOps)`, or `new BTreeOpClass("…")` for a class of an extension, with `{ Schema = "…" }` where the extension is in a schema of its own |
+| `HasOperators("text_pattern_ops")` | `pg.Key(…).Ops(BTreeOpClass.TextPatternOps)`, or `new BTreeOpClass("…")` for a class of an extension, with `{ Schema = "…" }` where the extension is in a schema of its own: for `"extensions.gin_trgm_ops"`, `new GinOpClass("gin_trgm_ops") { Schema = "extensions" }` |
 | `UseCollation("C", "")` | `pg.Key(…).Collate("C")` on the key it belongs to |
 | `IncludeProperties("Rank")` | `include: [x => x.Rank]` |
 | `AreNullsDistinct(false)` | `nullsDistinct: false` on `pg.Unique` |

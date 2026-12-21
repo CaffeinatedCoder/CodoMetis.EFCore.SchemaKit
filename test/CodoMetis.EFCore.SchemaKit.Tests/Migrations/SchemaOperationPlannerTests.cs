@@ -550,7 +550,7 @@ public sealed class SchemaOperationPlannerTests
     internal static IRelationalModel Model(DbContext context) => context.GetService<IDesignTimeModel>().Model.GetRelationalModel();
 
     /// <summary>The model a later diff starts from: the generated snapshot, compiled, as <c>dotnet ef</c> prepares it.</summary>
-    private static IRelationalModel Snapshot(DbContext context)
+    internal static IRelationalModel Snapshot(DbContext context)
         => context.GetService<IModelRuntimeInitializer>()
             .Initialize(Snapshots.Of(context).Model, designTime: true, validationLogger: null)
             .GetRelationalModel();

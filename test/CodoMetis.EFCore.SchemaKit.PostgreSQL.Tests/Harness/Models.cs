@@ -89,6 +89,11 @@ internal static class Contexts
         if (typeof(IGuardedModel).IsAssignableFrom(typeof(TModel)))
             ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new RowTriggerExtension());
 
+        // A model with an object that needs an extension other than btree_gist (#388) has a
+        // contributor for it, written in the tests against the public contract.
+        if (typeof(ITrigramModel).IsAssignableFrom(typeof(TModel)))
+            ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new TrigramIndexExtension());
+
         return new(builder.Options);
     }
 
@@ -155,7 +160,7 @@ public static class Models
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.SuppressBtreeGistInjection();
+            modelBuilder.SuppressExtensionCreation();
             Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod]);
         }
     }
