@@ -351,6 +351,23 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         return fits[0];
     }
 
+    /// <summary>
+    /// The contributor of a declaration on an entity type. A declaration nothing renders would be
+    /// left out of every migration, in silence. One whose contributor is the model's would be
+    /// resolved in the entity type's table, which a declaration of the model is not in: only a
+    /// hand edit puts it there, since <c>Declare</c> refuses it (#444), and it is refused before
+    /// anything resolves it.
+    /// </summary>
+    private ISchemaContributor OnAnEntityType(IReadOnlyEntityType entityType, string owner)
+    {
+        var contributor = Registry.Find(owner)
+                          ?? throw new InvalidOperationException(SchemaKitStrings.NoContributorForOwner(entityType.ShortName(), owner));
+
+        return ((IDeclarationSource)contributor).OfTheModel
+            ? throw new InvalidOperationException(SchemaKitStrings.ModelOwnerAnnotationOnAnEntityType(entityType.ShortName(), owner))
+            : contributor;
+    }
+
     /// <summary>Every declaration of a model as a descriptor, in the order of its entity types and of their annotation keys.</summary>
     public List<DeclaredObject> Of(IRelationalModel? model)
     {
@@ -366,8 +383,15 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         // counted only when its value parses, a damaged one would be passed over.
         foreach (var annotation in model.Model.GetAnnotations())
         {
-            if (DeclarationCodec.OwnerOf(annotation.Name) is { } owner)
-                throw new InvalidOperationException(SchemaKitStrings.ModelDeclarationsNotLanded(annotation.Name, owner));
+            if (DeclarationCodec.OwnerOf(annotation.Name) is not { } owner) continue;
+
+            // An owner whose contributor resolves in a table, on the model: only a hand edit puts
+            // it there, since Declare refuses it (#444), and it has no table to be resolved in.
+            // Asked before the refusal below, which goes with #445, and this one stays.
+            if (Registry.Find(owner) is IDeclarationSource { OfTheModel: false })
+                throw new InvalidOperationException(SchemaKitStrings.TableOwnerAnnotationOnTheModel(annotation.Name, owner));
+
+            throw new InvalidOperationException(SchemaKitStrings.ModelDeclarationsNotLanded(annotation.Name, owner));
         }
 
         foreach (var entityType in model.Model.GetEntityTypes())
@@ -391,9 +415,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
             foreach (var owner in owners)
             {
-                // A declaration nothing renders would be left out of every migration, in silence.
-                var contributor = Registry.Find(owner)
-                                  ?? throw new InvalidOperationException(SchemaKitStrings.NoContributorForOwner(entityType.ShortName(), owner));
+                var contributor = OnAnEntityType(entityType, owner);
 
                 foreach (var declaration in ((IDeclarationSource)contributor).Declarations(entityType))
                 {
@@ -425,8 +447,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                 if (IsOwn(model))
                     throw new InvalidOperationException(SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), reader.Annotation));
 
-                var contributor = Registry.Find(reader.Owner)
-                                  ?? throw new InvalidOperationException(SchemaKitStrings.NoContributorForOwner(entityType.ShortName(), reader.Owner));
+                var contributor = OnAnEntityType(entityType, reader.Owner);
 
                 foreach (var (path, property, value) in found)
                 foreach (var declaration in reader.Read(entityType, path, property, value))

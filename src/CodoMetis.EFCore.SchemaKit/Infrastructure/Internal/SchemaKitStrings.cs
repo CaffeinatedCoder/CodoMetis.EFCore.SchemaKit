@@ -475,7 +475,38 @@ internal static class SchemaKitStrings
 
     public static string ContributorNotDerived(Type contributor)
         => $"'{contributor.FullName}' implements ISchemaContributor without deriving from SchemaContributor<TDeclaration, " +
-           "TDescriptor>. The base class checks a contributor's answers before SchemaKit acts on them; derive from it.";
+           "TDescriptor> or ModelSchemaContributor<TDeclaration, TDescriptor>. The base class checks a contributor's answers before " +
+           "SchemaKit acts on them; derive from the one for where its objects are: a table's, or the model's.";
+
+    public static string TableContributorWithoutATable(Type contributor, string owner)
+        => $"'{contributor.FullName}' resolves the objects of '{owner}' in a table, and was handed a resolver without one: a declaration " +
+           "of the model's. Its objects are declared on an entity type.";
+
+    public static string ModelDescriptorInATable(Type contributor, QualifiedName name)
+        => $"'{contributor.FullName}'.Resolve answered '{name}' in a table. It derives from ModelSchemaContributor: its objects are " +
+           "the model's, of a schema or of the database, and on no table. An object of a table is a SchemaContributor's, declared on " +
+           "its entity type.";
+
+    public static string TableOwnerOnTheModel(string owner, Type declaration)
+        => $"The model declares a '{owner}' object ({declaration.Name}), and the contributor this context registers for '{owner}' " +
+           "derives from SchemaContributor: it resolves its objects in a table, and the model has none. Declare it on its entity " +
+           $"type, or register a contributor of '{owner}' that derives from ModelSchemaContributor.";
+
+    public static string ModelOwnerOnAnEntityType(string entityType, string owner, Type declaration)
+        => $"{entityType} declares a '{owner}' object ({declaration.Name}), and the contributor this context registers for '{owner}' " +
+           "derives from ModelSchemaContributor: its objects are the model's, of a schema or of the database, and on no table. " +
+           "Declare it on the model.";
+
+    public static string ModelOwnerAnnotationOnAnEntityType(string entityType, string owner)
+        => $"{entityType} carries a declaration of '{owner}', and the contributor of '{owner}' derives from ModelSchemaContributor: " +
+           "its objects are the model's and on no table. No declaration API stores one there: it was written by hand, as in a snapshot " +
+           "edited by hand. " +
+           "Resolved there, it would be handed the entity type's table. Move the annotation to the model, or take it off.";
+
+    public static string TableOwnerAnnotationOnTheModel(string annotation, string owner)
+        => $"The model carries a declaration of '{owner}', '{annotation}', and the contributor of '{owner}' derives from " +
+           "SchemaContributor: it resolves its objects in a table, and the model has none. No declaration API stores one there: it " +
+           "was written by hand, as in a snapshot edited by hand. Move the annotation to the entity type it belongs to, or take it off.";
 
     public static string ResolveReturnedNull(Type contributor)
         => $"'{contributor.FullName}'.Resolve returned null. A declaration resolves to a descriptor, or Resolve throws.";
@@ -626,6 +657,13 @@ internal static class SchemaKitStrings
     public static string LegacyRewriterPassedOn(Type rewriter, string annotation)
         => $"'{rewriter.FullName}'.Rewrite returned an operation that still carries the annotation '{annotation}'. " +
            "The provider's generator does not read it and would write the operation as if it were not there.";
+
+    public static string LegacyRewriterAnsweredForAnother(Type rewriter, string operation, string answer, string annotation, Type other)
+        => $"'{rewriter.FullName}'.Rewrite answered {operation} with {answer}, which carries the annotation '{annotation}' " +
+           $"that '{other.FullName}' replays. An answer is generated as it is and is not handed to the rewriters again, so " +
+           "the provider's generator would write it as if the annotation were not there, and the other rewriter would not be " +
+           "asked. A rewriter answers with operations the provider writes as they are, none with an annotation a registered " +
+           "rewriter names.";
 
     public static string LegacyRewriterChangedTheOperation(Type rewriter, string annotation)
         => $"'{rewriter.FullName}'.Rewrite took the annotation '{annotation}' off the operation it was asked for. A " +

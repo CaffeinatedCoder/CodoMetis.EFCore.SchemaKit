@@ -148,7 +148,7 @@ public sealed record SqlFragment
     internal string? NameToken { get; }
 
     /// <summary>
-    /// Whether this is one column by itself, as <see cref="SchemaResolver.Column" /> answers a
+    /// Whether this is one column by itself, as <see cref="TableResolver.Column" /> answers a
     /// path that has one. False for everything else, a member of a JSON document among it, which
     /// the same method answers with an expression. A contributor asks this, and not what the
     /// declaration held, where the database tells a column from an expression: a key that is an

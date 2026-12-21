@@ -30,7 +30,7 @@ public sealed class ModelDeclarationStoreTests
     private static IMutableModel Model(bool stamped = true)
     {
         var builder = new ModelBuilder();
-        if (stamped) SchemaKitModelStamp.Stamp(builder.Model, ["Test.Guard", "Test.Model"]);
+        if (stamped) SchemaKitModelStamp.Stamp(builder.Model, [("Test.Guard", false), ("Test.Model", true)]);
         builder.Entity<Thing>();
         return builder.Model;
     }
@@ -363,7 +363,7 @@ public sealed class ModelDeclarationStoreTests
     public void Declaring_an_owner_the_context_has_no_contributor_for_fails_at_the_declaration()
     {
         var builder = new ModelBuilder();
-        SchemaKitModelStamp.Stamp(builder.Model, ["Test.Guard"]);
+        SchemaKitModelStamp.Stamp(builder.Model, [("Test.Guard", false)]);
 
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => builder.Model.Declare([Touch]));
 

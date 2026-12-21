@@ -35,35 +35,42 @@ internal sealed class SchemaContributorRegistry
     }
 
     /// <summary>
-    /// Whether a contributor is a <see cref="SchemaContributor{TDeclaration, TDescriptor}" />. What
-    /// makes <c>Plan</c> and <c>ImpactOf</c> trustworthy is in that class: the refusal of an answer
-    /// that disagrees with the statements, of a null, of a descriptor that is not a record. A class
-    /// that implements the interface itself would be called without any of it.
+    /// Whether a contributor derives from <see cref="SchemaContributor{TDeclaration, TDescriptor}" />
+    /// or <see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />. What makes <c>Plan</c>
+    /// and <c>ImpactOf</c> trustworthy is in those classes: the refusal of an answer that disagrees
+    /// with the statements, of a null, of a descriptor that is not a record. A class that implements
+    /// the interface itself would be called without any of it.
     /// </summary>
-    public static bool DerivesFromTheBaseClass(Type contributor)
-    {
-        for (var type = contributor.BaseType; type is not null; type = type.BaseType)
-        {
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(SchemaContributor<,>)) return true;
-        }
+    public static bool DerivesFromTheBaseClass(Type contributor) => BaseClassOf(contributor) is not null;
 
-        return false;
-    }
+    /// <summary>
+    /// Whether a contributor's declarations are the model's: it derives from
+    /// <see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />. Read from its type, as its
+    /// owner is, since no contributor may be resolved while a model is built.
+    /// </summary>
+    public static bool IsOfTheModel(Type contributor)
+        => BaseClassOf(contributor)?.GetGenericTypeDefinition() == typeof(ModelSchemaContributor<,>);
 
     /// <summary>
     /// The owner of a contributor, read from its type: <c>TDeclaration.OwnerId</c> of the base
-    /// class, which is what <see cref="SchemaContributor{TDeclaration, TDescriptor}.Owner" /> answers.
-    /// Null for a class that does not derive from it.
+    /// class, which is what its <c>Owner</c> answers. Null for a class that derives from neither.
     /// </summary>
     public static string? OwnerOf(Type contributor)
+        => BaseClassOf(contributor) is { } baseClass
+            ? (string?)typeof(SchemaContributorRegistry)
+                .GetMethod(nameof(OwnerId), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .MakeGenericMethod(baseClass.GetGenericArguments()[0])
+                .Invoke(null, null)
+            : null;
+
+    /// <summary>The kernel's base class the contributor derives from, closed over its two types; null for none.</summary>
+    private static Type? BaseClassOf(Type contributor)
     {
         for (var type = contributor.BaseType; type is not null; type = type.BaseType)
         {
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(SchemaContributor<,>))
-                return (string?)typeof(SchemaContributorRegistry)
-                    .GetMethod(nameof(OwnerId), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-                    .MakeGenericMethod(type.GetGenericArguments()[0])
-                    .Invoke(null, null);
+            if (type.IsGenericType && type.GetGenericTypeDefinition() is var definition
+                                   && (definition == typeof(SchemaContributor<,>) || definition == typeof(ModelSchemaContributor<,>)))
+                return type;
         }
 
         return null;
@@ -83,4 +90,9 @@ internal sealed class SchemaContributorRegistry
 /// </summary>
 /// <param name="Owner">The contributor's owner.</param>
 /// <param name="Contributor">The contributor's type.</param>
-internal sealed record SchemaContributorRegistration(string Owner, Type Contributor);
+/// <param name="OfTheModel">
+/// Whether its declarations are the model's (<see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />)
+/// or an entity type's (<see cref="SchemaContributor{TDeclaration, TDescriptor}" />): where
+/// <c>Declare</c> takes its owner (#444).
+/// </param>
+internal sealed record SchemaContributorRegistration(string Owner, Type Contributor, bool OfTheModel);

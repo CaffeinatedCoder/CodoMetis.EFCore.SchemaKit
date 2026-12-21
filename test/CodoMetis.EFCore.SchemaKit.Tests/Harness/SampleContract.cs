@@ -147,7 +147,7 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
     /// <summary>Every change <see cref="ImpactOf" /> was asked about, in order.</summary>
     public List<BaseChange> Asked { get; } = [];
 
-    protected override TestGuardDescriptor Resolve(TestGuard declaration, SchemaResolver resolver) => declaration switch
+    protected override TestGuardDescriptor Resolve(TestGuard declaration, TableResolver resolver) => declaration switch
     {
         TestGuard.Unique unique => new(
             resolver.Table,
@@ -235,7 +235,7 @@ public static class SampleClaims
 internal static class SampleColumns
 {
     /// <summary>The column a path resolves to, as the samples' descriptors hold it.</summary>
-    public static Identifier Of(SchemaResolver resolver, string path)
+    public static Identifier Of(TableResolver resolver, string path)
         => ((Dependency.Column)resolver.Column(path).Dependencies.Single()).Name;
 }
 
@@ -246,7 +246,7 @@ public sealed class LooseGuardContributor(SchemaContributorDependencies dependen
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
 
     /// <summary>Without a name it takes the kernel's default, built from the table and the column.</summary>
-    protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => new(
+    protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => new(
         resolver.Table,
         resolver.Table.Qualify(resolver.Name(declaration.Name, "lx", [resolver.Column(declaration.Column)])),
         [SampleColumns.Of(resolver, declaration.Column)],
@@ -317,7 +317,7 @@ public sealed class TestDomainContributor(SchemaContributorDependencies dependen
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
 
-    protected override TestDomainDescriptor Resolve(TestDomain declaration, SchemaResolver resolver)
+    protected override TestDomainDescriptor Resolve(TestDomain declaration, TableResolver resolver)
         => new(
             resolver.Table.Qualify(resolver.Dialect.Identifier(declaration.Name ?? "dom")),
             resolver.Dialect.Name(declaration.Type),
@@ -356,7 +356,7 @@ public sealed class RivalGuardContributor(SchemaContributorDependencies dependen
     : SchemaContributor<TestGuard, TestGuardDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
-    protected override TestGuardDescriptor Resolve(TestGuard declaration, SchemaResolver resolver) => throw new NotSupportedException();
+    protected override TestGuardDescriptor Resolve(TestGuard declaration, TableResolver resolver) => throw new NotSupportedException();
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -369,7 +369,7 @@ public sealed class UnplacedContributor(SchemaContributorDependencies dependenci
     : SchemaContributor<LooseGuard, TestGuardDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => null!;
-    protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => throw new NotSupportedException();
+    protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => throw new NotSupportedException();
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -390,7 +390,7 @@ public sealed class ReferenceDescriptorContributor(SchemaContributorDependencies
     : SchemaContributor<TestGuard, ReferenceDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
-    protected override ReferenceDescriptor Resolve(TestGuard declaration, SchemaResolver resolver) => new();
+    protected override ReferenceDescriptor Resolve(TestGuard declaration, TableResolver resolver) => new();
     protected override void Create(ReferenceDescriptor descriptor, SchemaSql sql) { }
     protected override void Drop(ReferenceDescriptor descriptor, SchemaSql sql) { }
     protected override SchemaChange Plan(ReferenceDescriptor from, ReferenceDescriptor to, SchemaSql sql) => new SchemaChange.None();
@@ -425,7 +425,7 @@ public abstract class PackageContributor<TDeclaration>(SchemaContributorDependen
 /// <summary>A contributor two classes away from the kernel's base class, which answers null where the others throw.</summary>
 public sealed class DerivedTwiceContributor(SchemaContributorDependencies dependencies) : PackageContributor<LooseGuard>(dependencies)
 {
-    protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => null!;
+    protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => null!;
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -434,11 +434,13 @@ public sealed class DerivedTwiceContributor(SchemaContributorDependencies depend
 }
 
 /// <summary>The resolver a test hands a contributor; the kernel's own arrives with issue 43.</summary>
-internal sealed class TestResolver(TableRef table, ISchemaDialect dialect) : SchemaResolver
+internal sealed class TestResolver(TableRef table, ISchemaDialect dialect) : TableResolver
 {
     public override TableRef Table => table;
 
     public override ISchemaDialect Dialect => dialect;
+
+    public override Identifier? DefaultSchema => dialect.DefaultSchema;
 
     /// <summary>The path is the column: enough for the tests of the contract, which are not about resolution.</summary>
     public override SqlFragment Column(string path)
@@ -532,7 +534,7 @@ public sealed record TestNeedyDescriptor(QualifiedName Name, TableRef DeclaredOn
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 
-    public static TestNeedyDescriptor Of(string name, ValueList<string> needs, SchemaResolver resolver)
+    public static TestNeedyDescriptor Of(string name, ValueList<string> needs, TableResolver resolver)
         => new(
             resolver.Table.Qualify(resolver.Dialect.Identifier(name)),
             resolver.Table,
@@ -553,7 +555,7 @@ public class TestRoutineContributor(SchemaContributorDependencies dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
 
-    protected override TestNeedyDescriptor Resolve(TestRoutine declaration, SchemaResolver resolver)
+    protected override TestNeedyDescriptor Resolve(TestRoutine declaration, TableResolver resolver)
         => TestNeedyDescriptor.Of(declaration.Name ?? "routine", declaration.Needs, resolver);
 
     protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => sql.Statement($"CREATE ROUTINE {descriptor.Name}");
@@ -573,7 +575,7 @@ public class TestTypeContributor(SchemaContributorDependencies dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
 
-    protected override TestNeedyDescriptor Resolve(TestType declaration, SchemaResolver resolver)
+    protected override TestNeedyDescriptor Resolve(TestType declaration, TableResolver resolver)
         => TestNeedyDescriptor.Of(declaration.Name ?? "type", declaration.Needs, resolver);
 
     protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => sql.Statement($"CREATE TYPE {descriptor.Name}");
@@ -640,7 +642,7 @@ public sealed class TestSequenceContributor(SchemaContributorDependencies depend
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
 
-    protected override TestSequenceDescriptor Resolve(TestSequence declaration, SchemaResolver resolver) => new(
+    protected override TestSequenceDescriptor Resolve(TestSequence declaration, TableResolver resolver) => new(
         resolver.Table.Qualify(resolver.Dialect.Identifier(declaration.Name ?? "seq")),
         declaration.Start,
         declaration.Increment,
@@ -746,18 +748,40 @@ public closed record TestModelObject : ISchemaDeclaration<TestModelObject>, IMod
     public sealed record Collation(string Locale) : TestModelObject;
 }
 
+/// <summary>An object of the model as the database will hold it: in a schema, and on no table.</summary>
+public sealed record TestModelObjectDescriptor(QualifiedName Name, string Kind, ValueList<string>? Signature) : ISchemaDescriptor
+{
+    public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
+
+    public ValueList<Dependency> Dependencies => [];
+
+    public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+}
+
 /// <summary>
-/// The contributor of <see cref="TestModelObject" />: what makes its owner one a context can
-/// declare. Nothing lands a declaration of the model yet (#445), so nothing asks it.
+/// The contributor of <see cref="TestModelObject" />, of the model's (#444): it resolves with what
+/// a resolver without a table has, the dialect and the schema an object without one is in.
+/// Nothing lands a declaration of the model yet (#445), so nothing but a test asks it.
 /// </summary>
 public sealed class TestModelObjectContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<TestModelObject, TestNeedyDescriptor>(dependencies)
+    : ModelSchemaContributor<TestModelObject, TestModelObjectDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 1);
-    protected override TestNeedyDescriptor Resolve(TestModelObject declaration, SchemaResolver resolver) => throw new NotSupportedException();
-    protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
-    protected override void Drop(TestNeedyDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
-    protected override SchemaChange Plan(TestNeedyDescriptor from, TestNeedyDescriptor to, SchemaSql sql) => throw new NotSupportedException();
-    protected override Impact ImpactOf(TestNeedyDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
-    protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => throw new NotSupportedException();
+
+    /// <summary>How many times <see cref="Resolve" /> was asked, for the tests that hold what is refused before it.</summary>
+    public int Resolved { get; private set; }
+
+    protected override TestModelObjectDescriptor Resolve(TestModelObject declaration, SchemaResolver resolver)
+    {
+        Resolved++;
+
+        var schema = declaration.Schema is { } written ? resolver.Dialect.Identifier(written) : resolver.DefaultSchema;
+        return new(new QualifiedName(schema, resolver.Dialect.Identifier(declaration.Name ?? declaration.Kind)), declaration.Kind, declaration.Signature);
+    }
+
+    protected override void Create(TestModelObjectDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
+    protected override void Drop(TestModelObjectDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
+    protected override SchemaChange Plan(TestModelObjectDescriptor from, TestModelObjectDescriptor to, SchemaSql sql) => throw new NotSupportedException();
+    protected override Impact ImpactOf(TestModelObjectDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+    protected override IEnumerable<NameClaim> Claims(TestModelObjectDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }

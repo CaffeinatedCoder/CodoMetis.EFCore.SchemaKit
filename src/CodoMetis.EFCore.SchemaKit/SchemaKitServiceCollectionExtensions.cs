@@ -62,10 +62,15 @@ public static class SchemaKitServiceCollectionExtensions
     /// Adding the same contributor twice adds it once. Two different contributors with one owner
     /// are refused at the first diff. This call is also what lets a model declare the
     /// contributor's objects: a declaration whose owner no call registered is refused where it is
-    /// written, and a contributor added to the collection another way is not counted.
+    /// written, and a contributor added to the collection another way is not counted. Which of the
+    /// two base classes the contributor derives from is recorded beside its owner: a declaration of
+    /// that owner is taken on an entity type for a
+    /// <see cref="SchemaContributor{TDeclaration, TDescriptor}" />, and on the model for a
+    /// <see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
-    /// <typeparamref name="TContributor" /> does not derive from <see cref="SchemaContributor{TDeclaration, TDescriptor}" />.
+    /// <typeparamref name="TContributor" /> derives from neither <see cref="SchemaContributor{TDeclaration, TDescriptor}" />
+    /// nor <see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />.
     /// </exception>
     /// <param name="services">The collection the context's services are built from.</param>
     /// <typeparam name="TContributor">The contributor.</typeparam>
@@ -86,7 +91,9 @@ public static class SchemaKitServiceCollectionExtensions
         // What a declaration is checked against where it is written. An owner the registry will
         // refuse is refused there; here it only has to be a value.
         var registration = new SchemaContributorRegistration(
-            SchemaContributorRegistry.OwnerOf(typeof(TContributor)) ?? "", typeof(TContributor));
+            SchemaContributorRegistry.OwnerOf(typeof(TContributor)) ?? "",
+            typeof(TContributor),
+            SchemaContributorRegistry.IsOfTheModel(typeof(TContributor)));
         if (!services.Any(d => registration.Equals(d.ImplementationInstance)))
             services.AddSingleton(registration);
         return services;

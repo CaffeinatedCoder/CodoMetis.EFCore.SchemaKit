@@ -256,6 +256,20 @@ public sealed class SqlServerWiringTests
             methods.Select(method => method.Name).ToList());
         Assert.IsFalse(methods.Any(Marked), string.Join(", ", methods.Where(Marked).Select(method => method.Name)));
 
+        // A condition is added on what the factory hands out where the declaration has one, a
+        // nonclustered index: as a lambda, as a typed condition (#385) and as a bare Predicate
+        // (#457), each in the declaration's own type.
+        var onTheTypedPath = typeof(SqlServerIndexDeclarationExtensions).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly);
+        CollectionAssert.AreEquivalent(
+            new[] { "AndWhere(Expression`1)", "AndWhere(ISqlServerPredicate`1)", "AndWhereUnchecked(Predicate)" },
+            onTheTypedPath.Select(method => $"{method.Name}({method.GetParameters()[1].ParameterType.Name})").ToList());
+        foreach (var method in onTheTypedPath)
+        {
+            Assert.AreEqual("SqlServerDeclaration`2", method.GetParameters()[0].ParameterType.Name, method.Name);
+            Assert.AreEqual(typeof(SqlServerIndex.Nonclustered), method.GetParameters()[0].ParameterType.GetGenericArguments()[1], method.Name);
+            Assert.AreEqual(method.GetParameters()[0].ParameterType, method.ReturnType, method.Name);
+        }
+
         // One member of an unmarked type is the contract's: the spelling, for a package that adds
         // SQL Server declarations of its own. A consumer writes a lambda into the factory and
         // never names it, so the mark is on the member.

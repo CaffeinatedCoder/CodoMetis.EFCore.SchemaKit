@@ -51,6 +51,43 @@ public sealed class ContractValueTests
     }
 
     /// <summary>
+    /// The resolver is two (#444): what needs no table, which a declaration of the model is
+    /// handed, and what answers for one table, which a declaration of an entity type is handed.
+    /// A member moved from the second to the first would be answered for a model that has no
+    /// table; one moved the other way would be missing where the model resolves.
+    /// </summary>
+    [TestMethod]
+    public void The_resolver_without_a_table_has_what_needs_none_and_the_table_resolver_the_rest()
+    {
+        static string[] Members(Type type) => [.. type
+            .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m is PropertyInfo || m is MethodInfo { IsSpecialName: false })
+            .Select(m => m.Name)
+            .Distinct()
+            .Order(StringComparer.Ordinal)];
+
+        CollectionAssert.AreEqual(new[] { "DefaultSchema", "Dialect", "Sql" }, Members(typeof(SchemaResolver)));
+        CollectionAssert.AreEqual(new[] { "Collation", "Column", "Name", "StoreType", "Table", "Template" }, Members(typeof(TableResolver)));
+        Assert.AreEqual(typeof(SchemaResolver), typeof(TableResolver).BaseType);
+    }
+
+    /// <summary>
+    /// A contributor is one of two base classes, and the one it derives from says where its
+    /// owner's declarations belong: <c>Resolve</c> takes the resolver of that place.
+    /// </summary>
+    [TestMethod]
+    public void Each_base_class_resolves_with_the_resolver_of_its_place()
+    {
+        static Type ResolvedWith(Type contributor)
+            => contributor.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance).Single(m => m.Name == "Resolve" && m.IsAbstract).GetParameters()[1].ParameterType;
+
+        Assert.AreEqual(typeof(TableResolver), ResolvedWith(typeof(SchemaContributor<,>)));
+        Assert.AreEqual(typeof(SchemaResolver), ResolvedWith(typeof(ModelSchemaContributor<,>)));
+        Assert.IsTrue(typeof(ModelSchemaContributor<,>).GetGenericArguments()[0].GetGenericParameterConstraints().Contains(typeof(IModelSchemaObject)),
+            "A declaration of the model says so by its type.");
+    }
+
+    /// <summary>
     /// <see cref="NameClaim" /> is one record of a kind, a scope and a name, and no union
     /// (#396; decided with #200 on 2026-12-04, past the plan's "one extensible case each"): its
     /// four cases were all namespaces, PostgreSQL's by name, and kept beside a fifth they would

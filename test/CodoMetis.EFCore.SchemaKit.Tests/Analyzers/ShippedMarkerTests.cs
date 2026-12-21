@@ -11,8 +11,8 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Analyzers;
 
 /// <summary>
 /// The analyzer (#31) meets a consumer's lambdas through the marker a provider's package puts on
-/// its parameters, an internal attribute it reads from the compiled assembly: the PostgreSQL
-/// package's, and the SQL Server package's (#379). A parameter without
+/// its parameters, an internal attribute it reads from the compiled assembly by its name: the
+/// PostgreSQL package's, and the SQL Server package's (#379). A parameter without
 /// the marker is a lambda the analyzer never sees, and nothing else would say so.
 /// </summary>
 [TestClass]
@@ -43,10 +43,10 @@ public sealed class ShippedMarkerTests
             $"These parameters take a lambda and carry no [{MarkerName}(\"{PgSchema.Spelling.Provider}\")], so the analyzer does not "
             + "look at what a consumer writes there: " + string.Join(", ", unmarked));
 
-        // The marker adds nothing to the public surface rc.1 freezes.
+        // The marker adds nothing to the public surface rc.1 freezes. The analyzer takes it by its
+        // name, from any namespace (#426), so where it is declared is the package's own affair.
         var marker = Marker(parameters[0].Parameter)!.AttributeType;
         Assert.IsFalse(marker.IsPublic, $"{marker.FullName} is public.");
-        StringAssert.StartsWith(marker.Namespace, "CodoMetis.EFCore.SchemaKit", "The analyzer reads the marker in SchemaKit's namespaces alone.");
     }
 
     /// <summary>
@@ -144,7 +144,6 @@ public sealed class ShippedMarkerTests
 
         var marker = Marker(parameters[0].Parameter)!.AttributeType;
         Assert.IsFalse(marker.IsPublic, $"{marker.FullName} is public.");
-        StringAssert.StartsWith(marker.Namespace, "CodoMetis.EFCore.SchemaKit", "The analyzer reads the marker in SchemaKit's namespaces alone.");
         Assert.AreNotSame(marker.Assembly, typeof(PgSchema).Assembly, "Each package defines its own marker.");
     }
 
