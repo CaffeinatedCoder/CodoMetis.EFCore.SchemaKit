@@ -1420,8 +1420,8 @@ what is still missing).
   eight more for the options one method has and another lacks.
 - **What the factory hands out carries its entity type until `DeclarePostgres` takes it**
   (#316). Every method of `PgSchema<TEntity>` that makes a declaration returns a
-  `PgDeclaration<TEntity, TDeclaration>`: the record in `Declaration`, `Map` for a changed
-  copy, and `AndWhere` over the entity type or with a `Predicate`. `DeclarePostgres` takes
+  `PgDeclaration<TEntity, TDeclaration>`: the record in `Declaration`, and `Map` for a changed
+  copy. `DeclarePostgres` takes
   `IPgDeclaration<TEntity>`, contravariant, so a declaration over a base type or an interface
   goes onto a derived or implementing type and one of another entity type does not compile.
   A record goes in by `DeclarePostgresUnchecked`, on the non-generic builder, which is also
@@ -1429,6 +1429,36 @@ what is still missing).
   factory. Neither route moves what is stored (`TypedDeclarationTests`), and
   `TypedDeclarationProbeTests` compiles each refusal beside its twin. `ExclusionDraft<TEntity>`
   and `ExclusionElements<TEntity>` kept their shapes, which the ValueRanges satellite extends.
+- **A condition carries its entity type and its provider on the path a consumer writes**
+  (#385). `PgSchema.Where<TEntity>` returns a `PgPredicate<TEntity>`, which is an
+  `IPgPredicate<TEntity>`, contravariant as `IPgDeclaration<TEntity>` is: a condition over an
+  interface, a base type or `object` serves every entity type that is one. `AndWhere` on what
+  the factory hands out takes a lambda over the entity type or such a condition. One made for
+  another entity type went onto the index, and was resolved against a column of the same
+  name without an error; it does not compile, and neither does a condition of the SQL Server
+  package's (`CrossProviderProbeTests`). The typed condition wraps the `Predicate` that is
+  stored. It has no public constructor and no conversion either way, so its `Predicate`
+  property is the one way to the stored value, and what takes that value for a declaration
+  says so in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, as
+  `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
+  (#249). A record's `Where` takes a `Predicate` as before: it is the stored form. Nothing
+  stored moved (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
+  `TypedDeclarationProbeTests` compiles each refusal beside its twin
+  (`A_condition_made_for_another_entity_type_does_not_compile`,
+  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built:
+  `AndWhereUnchecked` on what the factory hands out, where `Map` is, and a way to join two
+  typed conditions before they are added.
+- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385).
+  It is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
+  `PgIndex` (`PgIndexDeclarationExtensions`) or a `PgExclusion`
+  (`PgExclusionDeclarationExtensions`): two classes, since two methods that differ in a
+  constraint alone are one signature. On a declaration of another package's kind it does not
+  compile, where it compiled and threw `NotSupportedException` when the model was built
+  (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). The shape is SQL
+  Server's: a clustered index has no condition, so `AndWhere` is no method of
+  `SqlServerDeclaration<TEntity, TDeclaration>`, and the two packages have one shape. An
+  interface by which a satellite's declaration says that it has a condition was not built
+  (the first way of #387); it can be added beside these as one more extension.
 - **A member an entity type implements explicitly is refused through an interface** (#316).
   A path is resolved by its name, so a declaration over `IArchivable` read the entity type's
   public property of the member's name, another column, or none. `DeclarePostgres` asks
@@ -1732,13 +1762,13 @@ what is still missing).
   through one resolver, so nothing but the reader can tell. Held against models written in the
   test, not against a snapshot 5.x scaffolded: the fixture has no such constraint.
 - **A condition 5.x's `AddComplexIndexFilter` and `AddExclusionConstraintFilter` added is
-  `Redeclare` with `AndWhere` here, and the same object** (#249). 5.x stored the convention's
+  `Redeclare` with `AndWhereUnchecked` here, and the same object** (#249). 5.x stored the convention's
   condition alone, or `(its own) AND (the convention's)`, as one filter text; the reader takes
   that text as SQL written by hand, and `Predicate.And` writes the same text, for a condition
   of the declaration's own that is SQL or a lambda. The convention's condition is
   `PgSchema.Where<object>(x => Sql.Raw<bool>("{DeletedOn} IS NULL"))`: no entity type is known
   where it is written, and the path is resolved on each type it lands on, a shadow property
-  included. `LegacyConventionHandoverTests` holds the empty diff both ways against
+  included. The loop hands its `Predicate` to each record (#385). `LegacyConventionHandoverTests` holds the empty diff both ways against
   `ScaffoldedConvention`, that the loop run twice changes nothing, and, as the control, that
   without the loop the nine objects are rebuilt; `LegacyConventionLiveTests` compares the
   catalog with what 5.6.0's script builds.
@@ -1985,11 +2015,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   are the kernel's binding to ask. A declaration of another package made over an interface is
   refused, and this package's index in another package's type is checked, as in the PostgreSQL
   package (#441, beside #424: `A_declaration_of_another_package_made_over_an_interface_is_refused`,
-  `This_packages_index_in_another_packages_type_is_checked_as_the_factorys_own`). `AndWhere` on what the factory hands out is not here: it
-  comes typed with #385. `SqlServerIndexProbeTests` compiles P4's three probes that need this
+  `This_packages_index_in_another_packages_type_is_checked_as_the_factorys_own`). `AndWhere` on what the factory
+  hands out is below, with the condition (#385). `SqlServerIndexProbeTests` compiles P4's three probes that need this
   package alone and the shapes of P5, P6, P8, P9 and #316 against the shipped assembly, each
   beside a twin that compiles: `P4.sqlserver-clustered-filter` for the factory's two methods,
-  for the record's `Where` and for its `AndWhere`. `P4.postgres-declaration-on-sqlserver` is in
+  for the record's `Where`, for its `AndWhereUnchecked` and for `AndWhere` on what the factory
+  hands out. `P4.postgres-declaration-on-sqlserver` is in
   the PostgreSQL package's tests, the project that references both
   (`CrossProviderProbeTests`).
 - **`online:` and `sortInTempDb:` are how an index is built, not what it is** (decided with
@@ -2148,8 +2179,21 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`An_index_without_a_condition_is_stored_as_it_was_before_an_index_had_one`, with #378's own
   key and value; `SqlServerFilterTests` holds two more keys and values verbatim). A condition
   several declarations share is `SqlServerSchema.Where<T>(…)`, also over an interface, added
-  to the record with `AndWhere` through `Redeclare`, which is the route a convention's loop
-  takes (decided with #29; `A_condition_added_to_the_record_is_joined_to_the_one_it_has`).
+  to the record with `AndWhereUnchecked` through `Redeclare`, which is the route a
+  convention's loop takes (decided with #29;
+  `A_condition_added_to_the_record_is_joined_to_the_one_it_has`).
+- **A condition carries its entity type and its provider, as in the PostgreSQL package**
+  (#385): `SqlServerSchema.Where<TEntity>` returns a `SqlServerPredicate<TEntity>`, an
+  `ISqlServerPredicate<TEntity>`, contravariant, and `AndWhere` on a nonclustered index the
+  factory hands out takes a lambda or such a condition (`SqlServerIndexDeclarationExtensions`).
+  A lambda goes through `SqlServerSchema.Where`, so it is held to a filter's forms where it is
+  written, as `where:` is. One made for another entity type, a bare `Predicate` and a
+  condition of the PostgreSQL package's do not compile there, and neither does `AndWhere` on
+  a clustered index. The untyped `Predicate` goes to the record, by `AndWhereUnchecked`.
+  Nothing stored moved: the typed route and the record's make one key and one value
+  (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and
+  `SqlServerIndexProbeTests` has the two probe methods the PostgreSQL package's tests have,
+  under the same names.
 - **Nothing adds a condition** (decided with #29). A unique index over a column that can be
   null takes two nulls for one value, and the declaration says `where: x => x.… != null` or
   has no filter (`A_unique_filtered_index_holds_among_the_rows_it_covers_and_no_others`).
@@ -2453,6 +2497,10 @@ contributor of its own, and what the built-in index has is internal to the Postg
   `Hnsw` is an extension on `PgSchema<TEntity>`, and `HnswDeclaration<TEntity>` is an
   `IPgDeclaration<TEntity>`. Its claim is `PgNameKinds.Relation`, the package's own kind, so a
   native index under its name is `SK1001` (#200 asked for this to be shown).
+- **`AndWhere` is not offered on the satellite's kind** (#387): it is an extension for the
+  PostgreSQL package's own two unions, so `HnswDeclaration<TEntity>` has a `Map` of its own
+  and no `AndWhere`, and the record in a `PgDeclaration<TEntity, TDeclaration>` would have
+  none either.
 - **`DeclarePostgres` refuses a satellite's declaration made over an interface** (#424): it
   knows which members its own package's declarations read and not which this one does.
   `A_key_made_over_an_interface_is_refused_by_DeclarePostgres` holds it; passed through, as it
