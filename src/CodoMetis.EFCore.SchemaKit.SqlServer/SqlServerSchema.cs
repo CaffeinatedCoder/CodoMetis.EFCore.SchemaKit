@@ -247,6 +247,8 @@ public static class SqlServerDeclarationExtensions
     /// A declaration made for another entity type does not compile here. One made over a base type
     /// or an interface of this one does; a declaration over an interface that reads a member this
     /// entity type implements explicitly is refused, since it would read another property or none.
+    /// A declaration of another package made over an interface is refused whatever it reads:
+    /// nothing says which members those are.
     /// A record, such as <see cref="SqlServerIndex.Nonclustered" />, goes through
     /// <see cref="DeclareSqlServerUnchecked" />.
     /// </para>
@@ -255,7 +257,7 @@ public static class SqlServerDeclarationExtensions
     /// <param name="declare">Builds the declarations from the factory it is handed.</param>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <returns>The same builder.</returns>
-    /// <exception cref="InvalidOperationException">A declaration made over an interface reads a member the entity type implements explicitly.</exception>
+    /// <exception cref="InvalidOperationException">A declaration made over an interface reads a member the entity type implements explicitly, or is a declaration of another package.</exception>
     public static EntityTypeBuilder<TEntity> DeclareSqlServer<TEntity>(
         this EntityTypeBuilder<TEntity> builder,
         Func<SqlServerSchema<TEntity>, IEnumerable<ISqlServerDeclaration<TEntity>>> declare)

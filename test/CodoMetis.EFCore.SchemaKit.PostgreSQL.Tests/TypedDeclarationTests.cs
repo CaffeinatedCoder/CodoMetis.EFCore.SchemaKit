@@ -188,4 +188,122 @@ public sealed class TypedDeclarationTests
             Assert.ThrowsExactly<InvalidOperationException>(() => Design<KeyOnJournal>()).Message,
             "reads IArchivable.ArchivedOn, which Journal implements otherwise than as its own public property of that name");
     }
+
+    // ---- a declaration of another package (#424) ---------------------------------------------------
+
+    /// <summary>
+    /// A declaration of a kind this package does not know, as a satellite's index of an
+    /// extension's access method is: it keeps a path, and nothing here knows where.
+    /// </summary>
+    private sealed record Foreign(string Path) : IPostgresObject
+    {
+        public string Owner => "Test.Foreign";
+        public string Kind => "foreign";
+        public string? Name => "fx_foreign";
+        public int Epoch => 1;
+        public void Write(SchemaJsonWriter writer) => writer.String("path", Path);
+    }
+
+    /// <summary>What another package hands out in a type of its own, as a satellite's factory method does.</summary>
+    private sealed record Wrapped<TEntity>(IPostgresObject Declaration) : IPgDeclaration<TEntity>
+        where TEntity : class;
+
+    private sealed class ForeignOverTheInterfaceOnLedger : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgres(_ => [new Wrapped<IArchivable>(new Foreign("ArchivedOn"))]);
+    }
+
+    private sealed class ForeignOverTheInterfaceOnInvoice : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Invoice>().DeclarePostgres(_ => [new Wrapped<IArchivable>(new Foreign("ArchivedOn"))]);
+    }
+
+    private sealed class ForeignInTheFactorysTypeOnLedger : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgres(_ => [new PgDeclaration<IArchivable, Foreign>(new Foreign("ArchivedOn"))]);
+    }
+
+    private sealed class ForeignForTheEntityType : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgres(_ => [new Wrapped<Ledger>(new Foreign("ArchivedOn"))]);
+    }
+
+    private sealed class WrappedOnInvoice : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Invoice>().DeclarePostgres(_ => [new Wrapped<IArchivable>(Live.Declaration)]);
+    }
+
+    private sealed class LiveOnInvoice : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgres(_ => [Live]);
+    }
+
+    private sealed class WrappedOnLedger : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgres(_ => [new Wrapped<IArchivable>(Live.Declaration)]);
+    }
+
+    /// <summary>
+    /// Issue 424. Which members a declaration reads is known for this package's own kinds
+    /// alone, so one of another package made over an interface cannot be checked, and is
+    /// refused: passed through, its path was resolved by the member's name, on
+    /// <see cref="Ledger" /> to another column, with no error. Refused whether the entity type
+    /// implements the member explicitly or not, since nothing says which members are read, and
+    /// in the factory's own type as in a type of the other package's.
+    /// </summary>
+    [TestMethod]
+    public void A_declaration_of_another_package_made_over_an_interface_is_refused()
+    {
+        foreach (var message in new[]
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => Design<ForeignOverTheInterfaceOnLedger>()).Message,
+            Assert.ThrowsExactly<InvalidOperationException>(() => Design<ForeignInTheFactorysTypeOnLedger>()).Message,
+        })
+        {
+            StringAssert.Contains(message, "Foreign was made over the interface IArchivable, and it is a declaration of another package");
+            StringAssert.Contains(message, "Make it for Ledger itself");
+        }
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => Design<ForeignOverTheInterfaceOnInvoice>()).Message,
+            "Foreign was made over the interface IArchivable, and it is a declaration of another package");
+    }
+
+    /// <summary>
+    /// The control: made for the entity type itself, the same declaration is not asked about an
+    /// interface. It reaches the store, which refuses it for another reason, its owner, since
+    /// these tests register no contributor for it.
+    /// </summary>
+    [TestMethod]
+    public void A_declaration_of_another_package_made_for_the_entity_type_is_not_asked()
+    {
+        var message = Assert.ThrowsExactly<InvalidOperationException>(() => Design<ForeignForTheEntityType>()).Message;
+
+        StringAssert.Contains(message, "Test.Foreign");
+        Assert.IsFalse(message.Contains("was made over the interface", StringComparison.Ordinal), message);
+    }
+
+    /// <summary>
+    /// This package's own declaration in a type of another package's is checked as the
+    /// factory's own result is: what it was made over is read from what the type implements,
+    /// and its paths are known. Where the member is the entity type's own property it is stored
+    /// as the factory's result is; where it is implemented explicitly it is refused. It went
+    /// through unchecked, and landed on <see cref="Ledger" />'s other property.
+    /// </summary>
+    [TestMethod]
+    public void This_packages_declaration_in_another_packages_type_is_checked_as_the_factorys_own()
+    {
+        CollectionAssert.AreEqual(StoredOn<LiveOnInvoice>(typeof(Invoice)), StoredOn<WrappedOnInvoice>(typeof(Invoice)));
+        Assert.AreEqual(1, StoredOn<WrappedOnInvoice>(typeof(Invoice)).Count);
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => Design<WrappedOnLedger>()).Message,
+            "reads IArchivable.ArchivedOn, which Ledger implements otherwise than as its own public property of that name");
+    }
 }

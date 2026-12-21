@@ -290,6 +290,90 @@ public sealed class SqlServerIndexDeclarationTests
             Assert.AreEqual(1, context.DesignTimeModel().FindEntityType(typeof(Invoice))!.GetDeclarations<SqlServerIndex>().Count);
     }
 
+    /// <summary>
+    /// A declaration of a kind this package does not know, as an index of another package
+    /// beside <see cref="SqlServerIndex" /> is: it keeps a path, and nothing here knows where.
+    /// </summary>
+    private sealed record Foreign(string Path) : ISqlServerObject
+    {
+        public string Owner => "Test.Foreign";
+        public string Kind => "foreign";
+        public string? Name => "FX_foreign";
+        public int Epoch => 1;
+        public void Write(SchemaJsonWriter writer) => writer.String("path", Path);
+    }
+
+    /// <summary>What another package hands out in a type of its own.</summary>
+    private sealed record Wrapped<TEntity>(ISqlServerObject Declaration) : ISqlServerDeclaration<TEntity>
+        where TEntity : class;
+
+    /// <summary>
+    /// Issue 441, and 424 for the PostgreSQL package. Which members a declaration reads is known
+    /// for this package's own index alone, so one of another package made over an interface
+    /// cannot be checked, and is refused: passed through, its path was resolved by the member's
+    /// name, to another column, with no error. Refused whether the entity type implements the
+    /// member explicitly (<c>Note</c>) or not (<c>Id</c>), since nothing says which members are
+    /// read, and in the factory's own type as in a type of the other package's.
+    /// </summary>
+    [TestMethod]
+    public void A_declaration_of_another_package_made_over_an_interface_is_refused()
+    {
+        ISqlServerDeclaration<Invoice>[] refused =
+        [
+            new Wrapped<INoted>(new Foreign("Note")),
+            new Wrapped<INoted>(new Foreign("Id")),
+            new SqlServerDeclaration<INoted, Foreign>(new Foreign("Note")),
+        ];
+
+        foreach (var declaration in refused)
+        {
+            DeclaredWith.Declaration = declaration;
+            using var context = Contexts.Uncached<DeclaredWith>();
+
+            var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => context.DesignTimeModel());
+
+            StringAssert.Contains(refusal.Message, "The Foreign was made over the interface 'INoted' and is a declaration of another package");
+            StringAssert.Contains(refusal.Message, "Make the declaration over 'Invoice' itself");
+        }
+
+        // The control: made for the entity type itself it is not asked about an interface. It
+        // reaches the store, which refuses it for its owner, since no contributor is registered.
+        DeclaredWith.Declaration = new Wrapped<Invoice>(new Foreign("Note"));
+        using (var context = Contexts.Uncached<DeclaredWith>())
+        {
+            var message = Assert.ThrowsExactly<InvalidOperationException>(() => context.DesignTimeModel()).Message;
+
+            StringAssert.Contains(message, "Test.Foreign");
+            Assert.IsFalse(message.Contains("was made over the interface", StringComparison.Ordinal), message);
+        }
+    }
+
+    /// <summary>
+    /// This package's own index in a type of another package's is checked as the factory's own
+    /// result is: what it was made over is read from what the type implements, and its paths
+    /// are known. It went through unchecked, onto <c>Invoice</c>'s other property named
+    /// <c>Note</c>.
+    /// </summary>
+    [TestMethod]
+    public void This_packages_index_in_another_packages_type_is_checked_as_the_factorys_own()
+    {
+        var noted = SqlServerSchema.For<INoted>();
+
+        DeclaredWith.Declaration = new Wrapped<INoted>(noted.Nonclustered(x => x.Note).Declaration);
+        using (var context = Contexts.Uncached<DeclaredWith>())
+        {
+            var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => context.DesignTimeModel());
+
+            StringAssert.Contains(refusal.Message, "INoted.Note");
+            StringAssert.Contains(refusal.Message, "implements explicitly");
+        }
+
+        // A member that is the entity type's own property is taken, as from the factory.
+        DeclaredWith.Declaration = new Wrapped<INoted>(noted.Nonclustered(x => x.Id).Declaration);
+        using (var context = Contexts.Uncached<DeclaredWith>())
+            Assert.AreEqual("Id", context.DesignTimeModel().FindEntityType(typeof(Invoice))!.GetDeclarations<SqlServerIndex>().Single().KeyList.Single().Path);
+    }
+
     /// <summary>A model whose one declaration a test sets.</summary>
     private sealed class DeclaredWith : ITestModel
     {

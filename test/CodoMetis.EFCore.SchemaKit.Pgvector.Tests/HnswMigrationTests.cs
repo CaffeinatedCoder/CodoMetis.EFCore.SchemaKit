@@ -141,16 +141,22 @@ public sealed class HnswMigrationTests
     }
 
     /// <summary>
-    /// A record of what <c>DeclarePostgres</c> does not check for a satellite (#316): the key was
-    /// made over <see cref="IEmbedded" />, whose member <see cref="Passage" /> implements as
-    /// <c>Body</c>, and it is resolved by the member's name to the column <c>Embedding</c>, another
-    /// one. For the PostgreSQL package's own declarations it throws (<c>InterfaceMembers</c>).
+    /// A satellite's declaration made over an interface is refused by <c>DeclarePostgres</c>
+    /// (#424): the PostgreSQL package knows which members its own declarations read
+    /// (<c>InterfaceMembers</c>) and not which this one does. The key was made over
+    /// <see cref="IEmbedded" />, whose member <see cref="Passage" /> implements as <c>Body</c>.
+    /// Passed through, it was resolved by the member's name to the column <c>Embedding</c>,
+    /// another one, and the migration was scaffolded:
+    /// <c>CREATE INDEX "IX_passages_body" ON passages USING hnsw ("Embedding" vector_l2_ops)</c>.
     /// </summary>
     [TestMethod]
-    public void A_key_made_over_an_interface_is_not_checked_by_DeclarePostgres()
-        => CollectionAssert.AreEqual(
-            new[] { "CREATE INDEX \"IX_passages_body\" ON passages USING hnsw (\"Embedding\" vector_l2_ops);" },
-            Contexts.Initial<ThroughAnInterface>().Sql());
+    public void A_key_made_over_an_interface_is_refused_by_DeclarePostgres()
+    {
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Initial<ThroughAnInterface>());
+
+        StringAssert.Contains(refused.Message, "HnswIndex was made over the interface IEmbedded, and it is a declaration of another package");
+        StringAssert.Contains(refused.Message, "Make it for Passage itself");
+    }
 }
 
 /// <summary><see cref="IndexedWhereTitled" /> without the column its condition reads, and without the declaration.</summary>

@@ -8,7 +8,10 @@ One section per version, newest first, in the form
 
 ## [11.0.0-preview.7] — unreleased
 
-Nothing has changed since `11.0.0-preview.6` yet; the first change takes this line's place.
+### Fixed
+
+- `DeclarePostgres` refuses a declaration of another package that was made over an interface, as with `PgSchema.For<IArchivable>()`, and checks one of this package's own declarations that another package hands out in a type of its own. A declaration made over an interface was checked only in the factory's own `PgDeclaration<,>` and only for `PgIndex` and `PgExclusion`, whose paths the package knows; any other went through unchecked. Where the entity type implements the interface's member explicitly, the declaration's key was then resolved by the member's name to another column of the entity type, in a migration that scaffolded and applied. Nothing these packages declare is affected. A package that adds a PostgreSQL declaration of its own makes it for the entity type, with `PgSchema.For<Invoice>()` or inside `DeclarePostgres`: nothing says which members such a declaration reads, so over an interface it is refused whether the member is implemented explicitly or not ([#424](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/424)).
+- `DeclareSqlServer` refuses a declaration of another package that was made over an interface, and checks a `SqlServerIndex` that another package hands out in a type of its own, by the same rule and for the same reason: either went through unchecked, onto another column where the entity type implements the member explicitly ([#441](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/441)).
 
 ## [11.0.0-preview.6] — 2026-12-21
 
