@@ -123,8 +123,9 @@ public static class SchemaKitServiceCollectionExtensions
     /// this where it adds its contributor.
     /// </summary>
     /// <remarks>
-    /// Adding the same rewriter twice adds it once. Two different rewriters for one annotation
-    /// are refused when the first migration is generated.
+    /// Adding the same rewriter twice adds it once. Two different rewriters that name one
+    /// annotation are refused when the first migration is generated, and an operation that
+    /// carries annotations of two rewriters where it is met.
     /// </remarks>
     /// <param name="services">The collection the context's services are built from.</param>
     /// <typeparam name="TRewriter">The rewriter.</typeparam>

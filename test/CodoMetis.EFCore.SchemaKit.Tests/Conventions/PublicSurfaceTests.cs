@@ -217,6 +217,29 @@ public sealed class PublicSurfaceTests
     }
 
     /// <summary>
+    /// What a package answers for a rewriter of an earlier package's operations (#311): every
+    /// annotation it replays, and the operations for one that carries them. Both abstract, since
+    /// the contract has no optional hook: a rewriter that left its annotations to a default would
+    /// name one and be handed operations with two. There is no member for one annotation beside
+    /// the list: two members could disagree.
+    /// </summary>
+    [TestMethod]
+    public void A_legacy_operation_rewriter_answers_every_annotation_it_replays_and_the_operations_for_them()
+    {
+        var members = typeof(LegacyOperationRewriter)
+            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(method => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly)
+            .ToList();
+
+        CollectionAssert.AreEqual(
+            new[] { "IReadOnlyList<MigrationOperation> Rewrite", "IReadOnlyList<String> get_Annotations" },
+            members.Select(m => $"{m.ReturnType.Name[..^2]}<{m.ReturnType.GenericTypeArguments.Single().Name}> {m.Name}").Order(StringComparer.Ordinal).ToList());
+        Assert.IsTrue(members.All(m => m.IsAbstract), "Every member of a rewriter is the package's to answer.");
+        Assert.IsTrue(typeof(LegacyOperationRewriter).GetMethod("get_Annotations")!.IsPublic);
+        Assert.IsTrue(typeof(LegacyOperationRewriter).GetMethod("Rewrite", BindingFlags.NonPublic | BindingFlags.Instance)!.IsFamily);
+    }
+
+    /// <summary>
     /// Until rc.1 the contract may change, so using it takes a deliberate opt-in: every public type
     /// outside the registration and the declaration values carries the experimental diagnostic,
     /// top-level or nested under one that does.

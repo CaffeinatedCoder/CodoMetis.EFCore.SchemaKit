@@ -24,34 +24,71 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// operation passed on, or answered with nothing, is an object the database does not get.
 /// </para>
 /// <para>
-/// It is asked for an operation that carries <see cref="Annotation" />, in the place the operation
-/// has in its migration, and for no other. Of two annotations with a rewriter on one operation,
-/// the first the operation holds decides, and its rewriter is handed the whole operation, the
-/// other annotation included; one of an earlier package that no rewriter replays is refused
-/// before it is asked. It is created without the model and without the
-/// dialect: the SQL is generated for a migration, not for the model of the day.
+/// It names every annotation it replays (<see cref="Annotations" />), and is asked for an
+/// operation that carries one of them, in the place the operation has in its migration, and for
+/// no other. It is handed the whole operation and answers for the whole of it. So an operation has
+/// one rewriter, whatever its annotations are called and in whatever order the packages were
+/// registered: one that also carries an annotation another rewriter names is refused with both
+/// rewriters named, and so is one that carries an annotation of an earlier package this rewriter
+/// does not name, before the rewriter is asked. An operation with two annotations that one
+/// generator read together, as the two periods of a temporal foreign key, has one rewriter that
+/// names both.
+/// </para>
+/// <para>
+/// It is created without the model and without the dialect: the SQL is generated for a
+/// migration, not for the model of the day.
 /// </para>
 /// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public abstract class LegacyOperationRewriter
 {
-    /// <summary>The name of the annotation on a migration operation that this rewriter replays.</summary>
-    public abstract string Annotation { get; }
+    /// <summary>
+    /// The names of the annotations on a migration operation that this rewriter replays: every
+    /// annotation the earlier package's generator read to write the operation as it did, and at
+    /// least one. A rewriter for one annotation names that one, <c>=> ["Earlier:Annotation"]</c>.
+    /// </summary>
+    /// <remarks>
+    /// Asked once for a rewriter, and what it answers then holds. No two rewriters name the same
+    /// annotation, and an annotation left out here is no detail: on an operation this rewriter
+    /// replaces it would go with the operation, unread.
+    /// </remarks>
+    public abstract IReadOnlyList<string> Annotations { get; }
 
     /// <summary>
     /// The operations to generate in place of <paramref name="operation" />, in their order. None
-    /// of them carries <see cref="Annotation" />, and <paramref name="operation" /> is left as it
-    /// came: it is generated from again.
+    /// of them carries one of <see cref="Annotations" />, and <paramref name="operation" /> is left
+    /// as it came: it is generated from again.
     /// </summary>
-    /// <param name="operation">The operation that carries the annotation.</param>
+    /// <param name="operation">
+    /// The operation, which carries at least one of <see cref="Annotations" />. Which of them an
+    /// operation has to carry to be the object the earlier package wrote is the rewriter's to
+    /// say: one that carries too few is thrown.
+    /// </param>
     /// <exception cref="InvalidOperationException">The operation holds something the rewriter has no statement for.</exception>
     protected abstract IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation);
+
+    /// <summary><see cref="Annotations" />, asked once and held to what the class says of it.</summary>
+    internal IReadOnlyList<string> Named => field ??= Checked(Annotations);
+
+    private string[] Checked(IReadOnlyList<string>? annotations)
+    {
+        // A rewriter that names nothing is asked for nothing: a registration that replays no
+        // operation, and says so nowhere.
+        if (annotations is null || annotations.Count == 0 || annotations.Any(string.IsNullOrEmpty))
+            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterNamesNothing(GetType()));
+
+        return [.. annotations.Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The annotations of this rewriter's that the operation carries, in the order the rewriter names them.</summary>
+    internal IReadOnlyList<string> CarriedBy(MigrationOperation operation)
+        => [.. Named.Where(name => ((IAnnotatable)operation).FindAnnotation(name) is not null)];
 
     /// <summary>The answer, held to what the class says of it.</summary>
     internal IReadOnlyList<MigrationOperation> Replay(MigrationOperation operation)
     {
-        var annotation = ((IAnnotatable)operation).FindAnnotation(Annotation)!;
-        var tookItOff = false;
+        List<IAnnotation> carried = [.. Named.Select(name => ((IAnnotatable)operation).FindAnnotation(name)).OfType<IAnnotation>()];
+        string? tookOff = null;
         IReadOnlyList<MigrationOperation> replaced;
         try
         {
@@ -60,25 +97,30 @@ public abstract class LegacyOperationRewriter
         finally
         {
             // Put back as it came, also when Rewrite throws: refused once, the operation would be
-            // the provider's to write the next time it is generated, without a word (#288).
-            if (((IAnnotatable)operation).FindAnnotation(Annotation) is null)
+            // the provider's to write the next time it is generated, without a word (#288). Each
+            // of the rewriter's annotations, since each alone has the operation replayed.
+            foreach (var annotation in carried)
             {
-                tookItOff = true;
-                operation.AddAnnotation(Annotation, annotation.Value);
+                if (((IAnnotatable)operation).FindAnnotation(annotation.Name) is not null) continue;
+
+                tookOff ??= annotation.Name;
+                operation.AddAnnotation(annotation.Name, annotation.Value);
             }
         }
 
         if (replaced is null || replaced.Count == 0 || replaced.Any(r => r is null))
-            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterReturnedNothing(GetType(), Annotation));
+            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterReturnedNothing(GetType(), [.. carried.Select(c => c.Name)]));
 
         // The operation is the migration's own, compiled once and generated from each time the
         // migration is applied or scripted. With the annotation taken off it, the next time it
         // is the provider's to write, as if nothing had been stamped on it.
-        if (tookItOff)
-            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterChangedTheOperation(GetType(), Annotation));
+        if (tookOff is not null)
+            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterChangedTheOperation(GetType(), tookOff));
 
-        if (replaced.Any(r => ((IAnnotatable)r).FindAnnotation(Annotation) is not null))
-            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterPassedOn(GetType(), Annotation));
+        // Any of them, also one the operation did not carry: it is an annotation this rewriter
+        // says only the earlier package's generator read.
+        if (Named.FirstOrDefault(name => replaced.Any(r => ((IAnnotatable)r).FindAnnotation(name) is not null)) is { } passedOn)
+            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterPassedOn(GetType(), passedOn));
 
         return replaced;
     }

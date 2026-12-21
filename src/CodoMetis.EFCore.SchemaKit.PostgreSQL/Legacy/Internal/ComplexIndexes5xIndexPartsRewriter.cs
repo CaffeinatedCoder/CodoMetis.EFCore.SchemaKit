@@ -54,7 +54,7 @@ internal sealed class ComplexIndexes5xIndexPartsRewriter(ISqlGenerationHelper sq
     private const string Concurrently = "Npgsql:CreatedConcurrently";
     private const string StorageParameter = "Npgsql:StorageParameter:";
 
-    public override string Annotation => IndexParts;
+    public override IReadOnlyList<string> Annotations => [IndexParts];
 
     protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation)
     {
