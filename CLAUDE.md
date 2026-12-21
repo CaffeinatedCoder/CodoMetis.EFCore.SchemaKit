@@ -57,7 +57,7 @@ the compile probes). The repository holds:
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
 | `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` where it is compiled |
-| `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with Roslyn and its diagnostic asserted, beside an allowed twin |
+| `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with the SDK's own compiler and its diagnostic asserted, beside an allowed twin |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
 3.8 and 3.9): an identity rule that loses a declaration, an unqualified `DROP INDEX`, and a
@@ -100,7 +100,7 @@ dotnet test test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests/CodoMetis.EFCore.S
 # The pgvector satellite; the live ones when SCHEMAKIT_TEST_PG is a server with pgvector (the image pgvector/pgvector)
 dotnet test test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests/CodoMetis.EFCore.SchemaKit.Pgvector.Tests.csproj
 
-# The probes and the prototype's behaviour tests (outside the solution: they pin their own compiler)
+# The probes and the prototype's behaviour tests (outside the solution: they compile with the SDK's own compiler, #15)
 dotnet test test/SchemaKit.ApiProbes/SchemaKit.ApiProbes.csproj
 
 # The consumer smoke test, on the server SCHEMAKIT_TEST_PG names; a folder of .nupkg as the argument tests those
@@ -3625,8 +3625,20 @@ The published `11.0.0-preview.1` depends on rc.3. A consumer that references Npg
 beside it restores 11.0.0 of everything without a warning (measured 2026-11-24, restore and build
 only).
 
-The probes drive Roslyn `5.12.0-1.26504.105` from the dotnet-tools feed
-(`test/SchemaKit.ApiProbes/nuget.config` says why).
+The probes of `test/SchemaKit.ApiProbes` drive the compiler of the SDK that builds them, from its
+own folder (`RoslynCoreAssembliesPath`), and no package of Roslyn (#15): what does not compile is a
+claim about the compiler a consumer has. `SdkCompilerTests` holds that the assemblies loaded are
+the SDK's. `SCHEMAKIT_PROBE_ROSLYN=5.9.0` runs them on that version from nuget.org instead, and 18
+probes fail: it does not see a switch over a closed type of another assembly as whole. Measured
+2026-12-22: the compilers of SDK 11.0.100 and 11.0.101, nuget.org's 5.12.0 and the rc.2 build
+pinned until then answer every probe alike.
+
+The probes and samples in the packages' own test projects compile with Roslyn 5.9.0, which EF Core
+Design 11.0.0 brings (`PgIndexProbeTests`, `SqlServerIndexProbeTests`, `ConsumerCompileTests`, the
+documentation's samples, the analyzer's tests). On the same day they passed on the SDK's compiler
+too, put in its place in a scratch copy. It cannot stay there: 5.9.0's Workspaces, which EF Core
+Design scans, does not load beside it. So a switch over a closed record is probed in
+`SchemaKit.ApiProbes` alone (`PostgresProbeTests`).
 
 ## Tracking
 
