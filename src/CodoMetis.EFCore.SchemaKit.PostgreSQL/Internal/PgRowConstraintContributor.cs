@@ -151,22 +151,19 @@ internal sealed class PgRowConstraintContributor(SchemaContributorDependencies d
 
     // A guard whose function the model does not declare is refused by the kernel as well, which
     // knows an object that is missing and not how a consumer declares it. Asked here first, the
-    // finding has the line to write.
+    // refusal has the line to write. It is thrown and no finding: a finding has an id that is
+    // permanent, and this refusal has none (decided with #47), as the kernel's own has none. What
+    // it costs is that the model's other findings are read once this one is out of the way.
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgRowConstraint, PgRowConstraintDescriptor> model)
     {
         var unsaid = model.Model.Model.GetDefaultSchema() ?? dialect.DefaultSchema?.Name;
         var declared = model.Model.Model.GetDeclarations<PgRowConstraintFunction>().Select(function => function.Schema ?? unsaid).ToHashSet(StringComparer.Ordinal);
+        var without = model.Objects.Where(guard => !declared.Contains(guard.Descriptor.Function.Schema?.Name)).ToList();
+        if (without.Count == 0) return [];
 
-        return
-        [
-            .. model.Objects
-                .Where(guard => !declared.Contains(guard.Descriptor.Function.Schema?.Name))
-                .GroupBy(guard => guard.Descriptor.Function)
-                .Select(calling => new RowConstraintFunctionNotDeclared(
-                    calling.Key.ToString(),
-                    string.Join("; ", calling.Select(guard => guard.Description).Distinct(StringComparer.Ordinal)),
-                    PgStrings.DeclareTheFunction(calling.Key.Schema?.Name == unsaid ? null : calling.Key.Schema?.Name))),
-        ];
+        throw new InvalidOperationException(PgStrings.RowConstraintFunctionNotDeclaredFor(
+            without.Select(guard => (guard.Description, guard.Descriptor.Function.ToString())).Distinct(),
+            without.Select(guard => guard.Descriptor.Function.Schema?.Name).Distinct(StringComparer.Ordinal).Select(schema => schema == unsaid ? null : schema)));
     }
 
     // A trigger is named within its table. The name is claimed among the table's constraints as

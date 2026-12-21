@@ -27,8 +27,8 @@ CREATE TRIGGER rc_invoices_finalized BEFORE DELETE ON "Invoices" FOR EACH ROW
 Two objects, two owners. The function is an object of the model (`Pg.RowConstraintFunction`,
 #446), and a guard is an object of its table (`Pg.RowConstraint`) that depends on it. A guard
 brings nothing in passing: in a model that does not declare the function the guard calls, the diff
-is refused with the line to write (`SK4001`, `RowConstraintFunctionNotDeclared`), ahead of the
-kernel's own refusal of a missing dependency, which cannot know that line.
+is refused with the line to write, ahead of the kernel's own refusal of a missing dependency, which
+cannot know that line. The refusal is an exception and no finding, so it has no permanent id.
 
 ## What is permanent
 

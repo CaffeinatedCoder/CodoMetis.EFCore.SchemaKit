@@ -416,8 +416,9 @@ public sealed class PgDeleteGuardTests
 
     /// <summary>
     /// A guard brings no function: a model that does not declare the one a guard calls is refused
-    /// with the guard named and the line to write, one finding for each function, and the line is
-    /// the one that makes the model pass. As the target of Up and as the source of Down.
+    /// with each guard, the function it calls and the line to write, as the target of Up and as
+    /// the source of Down. The line is the package's own API: <see cref="WithTheLineWritten" /> is
+    /// the model with it, and passes. No finding and no id (decided with #47).
     /// </summary>
     [TestMethod]
     public void A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write()
@@ -431,28 +432,26 @@ public sealed class PgDeleteGuardTests
                      () => Differ(unsound).GetDifferences(unsound.Relational(), bare.Relational()),
                  })
         {
-            var refused = Assert.ThrowsExactly<SchemaValidationException>(diff);
-            var findings = refused.Diagnostics.Cast<RowConstraintFunctionNotDeclared>().OrderBy(finding => finding.Function, StringComparer.Ordinal).ToList();
+            var message = Assert.ThrowsExactly<InvalidOperationException>(diff).Message;
 
-            Assert.HasCount(2, findings, refused.Message);
-            Assert.AreEqual("audit.codometis_row_constraint", findings[0].Function);
-            Assert.AreEqual("""modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction("audit")]);""", findings[0].Declaration);
-            StringAssert.Contains(findings[0].Guards, "'rc_entries' on Entry");
-            Assert.AreEqual("public.codometis_row_constraint", findings[1].Function);
-            Assert.AreEqual("modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);", findings[1].Declaration);
-            StringAssert.Contains(findings[1].Guards, "'rc_dossiers_closed' on Dossier");
-
-            foreach (var finding in findings)
-            {
-                Assert.AreEqual("SK4001", finding.Id);
-                StringAssert.StartsWith(finding.Message, "SK4001: ");
-                StringAssert.Contains(finding.Message, finding.Declaration);
-                CollectionAssert.AreEquivalent(new[] { "function", "guards", "declaration" }, finding.Details.Keys.ToList());
-            }
+            StringAssert.Contains(message, "Pg.RowConstraint delete 'rc_dossiers_closed' on Dossier calls 'public.codometis_row_constraint'");
+            StringAssert.Contains(message, "Pg.RowConstraint delete 'rc_entries' on Entry calls 'audit.codometis_row_constraint'");
+            StringAssert.EndsWith(message, """modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction(), pg.RowConstraintFunction("audit")]);""");
         }
 
-        var elsewhere = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<DeleteGuardModels.Plain, DeleteGuardModels.FunctionInTheWrongSchema>());
-        Assert.AreEqual("public.codometis_row_constraint", ((RowConstraintFunctionNotDeclared)elsewhere.Diagnostics.Single()).Function);
+        Assert.HasCount(4, Contexts.Diff<DeleteGuardModels.Plain, WithTheLineWritten>().Sql());
+
+        var elsewhere = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<DeleteGuardModels.Plain, DeleteGuardModels.FunctionInTheWrongSchema>()).Message;
+        StringAssert.EndsWith(elsewhere, "modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);");
+    }
+
+    private sealed class WithTheLineWritten : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            DeleteGuardModels.WithoutTheFunction.Build(modelBuilder);
+            modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction(), pg.RowConstraintFunction("audit")]);
+        }
     }
 
     /// <summary>

@@ -515,8 +515,8 @@ Good to know:
 - **Every guard has a name you choose.** Your application reads it from the error, so there is no
   default. A guard and a constraint of one table cannot share a name: the model is rejected
   (`SK1001`).
-- **Declare the function too.** Without it `migrations add` fails (`SK4001`), and the message has
-  the line to write.
+- **Declare the function too.** Without it `migrations add` fails, and the message has the line to
+  write.
 - **Null works as in C#.** `x => x.Status != "Draft"` also keeps a row without a status.
 - **The delete of a parent fails when a child row is guarded.** A cascade deletes the child, so
   its guard stops the whole delete. The error names the child's table and the child's guard.

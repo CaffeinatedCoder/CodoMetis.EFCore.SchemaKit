@@ -569,8 +569,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   package of this repository: `SK1xxx` the kernel's findings, `SK2xxx` the analyzer's,
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
   server takes in no form, `SecondClusteredIndex` and `FilterNotTaken`, public and unmarked),
-  `SK4xxx` the PostgreSQL package's (`SK4001` a row guard whose function the model does not
-  declare, `RowConstraintFunctionNotDeclared`, #47), `SK5xxx` to `SK8xxx` for later packages here, and
+  `SK4xxx` kept for the PostgreSQL package, `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
   check without naming a provider, so it is written in `SchemaDiagnostic`'s documentation and
@@ -2450,9 +2449,12 @@ what is still missing).
   `with` and the reader: the application reads it from the error
   (`A_guard_without_a_name_is_refused_where_it_is_written`, and the probe `guard-without-a-name`).
 - **A guard brings no function.** The model declares it, once. A guard whose function the model
-  does not declare is `SK4001` from the contributor's `Check`, with the line to write, one
-  finding for each function (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`).
-  The kernel refuses the missing dependency too, behind it, and cannot know the line.
+  does not declare is refused by the contributor's `Check` with the line to write
+  (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`). The
+  kernel refuses the missing dependency too, behind it, and cannot know the line. It is thrown,
+  an `InvalidOperationException`, and is no finding: the maintainer objected to a permanent id
+  for it (2026-12-21), so the package still ships none, and the model's other findings are read
+  once this one is out of the way.
 - **The function is the one in the model's default schema, and failing that in `public`,**
   whatever schema the guarded table is in: `SchemaResolver.DefaultSchema`, the rule
   `pg.RowConstraintFunction()` is resolved by, so one declaration serves the copies of a TPC

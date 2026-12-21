@@ -16,7 +16,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 /// Every guard calls the function <see cref="PgRowConstraintFunction" /> declares, which raises
 /// <c>check_violation</c> (23514) with the guard's name as the constraint's. The model declares
 /// the function, once: a guard whose function the model does not declare is refused where a
-/// migration is scaffolded (<see cref="RowConstraintFunctionNotDeclared" />).
+/// migration is scaffolded, with the line that declares it.
 /// </para>
 /// <para>
 /// Stored as one annotation, <c>CodoMetis:Pg.RowConstraint:{hash}</c>. The owner, the kinds and
