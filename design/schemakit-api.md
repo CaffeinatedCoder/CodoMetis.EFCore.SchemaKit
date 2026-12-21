@@ -1322,7 +1322,7 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `HasTemporalConstraint(keys, period, name)` | **Native**: `HasAlternateKey(x => new { x.RoomId, x.Period }).WithoutOverlaps()` (Npgsql 11) |
 | `HasTemporalForeignKey(…)` | **Native**: `HasOne(…).WithMany(…).HasForeignKey(…).WithPeriod()` (Npgsql 11) |
 | `UseBtreeGist()` | **Native**: `HasPostgresExtension("btree_gist")` |
-| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressBtreeGistInjection()` (same annotation) |
+| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()` (same annotation) |
 | `UseNpgsqlComplexIndexes()`, `<TContext>`, `AddNpgsqlComplexIndexes()` | `UseNpgsql(cs, o => o.UseSchemaKit())` |
 | `NpgsqlComplexIndexSqlGenerator`, `NpgsqlComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexDesignTimeServices` | Internal |
 | `NpgsqlExclusionAnnotations.Constraints` | Dropped as public API; read by the v1 reader |
