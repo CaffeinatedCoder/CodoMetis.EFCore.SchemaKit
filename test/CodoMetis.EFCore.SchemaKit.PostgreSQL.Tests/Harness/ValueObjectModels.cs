@@ -236,3 +236,128 @@ public static class Vouchers
         }
     }
 }
+
+// Value objects over a date or a time, each with the order of its member: the comparison a
+// consumer can write on the property (issue 294).
+public readonly record struct MeetingDate(DateOnly Value)
+{
+    public static bool operator >(MeetingDate left, MeetingDate right) => left.Value > right.Value;
+    public static bool operator <(MeetingDate left, MeetingDate right) => left.Value < right.Value;
+    public static bool operator >=(MeetingDate left, MeetingDate right) => left.Value >= right.Value;
+    public static bool operator <=(MeetingDate left, MeetingDate right) => left.Value <= right.Value;
+}
+
+public readonly record struct MeetingTime(TimeOnly Value)
+{
+    public static bool operator >(MeetingTime left, MeetingTime right) => left.Value > right.Value;
+    public static bool operator <(MeetingTime left, MeetingTime right) => left.Value < right.Value;
+}
+
+public readonly record struct MeetingStamp(DateTime Value)
+{
+    public static bool operator >(MeetingStamp left, MeetingStamp right) => left.Value > right.Value;
+    public static bool operator <(MeetingStamp left, MeetingStamp right) => left.Value < right.Value;
+}
+
+public readonly record struct MeetingMoment(DateTimeOffset Value)
+{
+    public static bool operator >(MeetingMoment left, MeetingMoment right) => left.Value > right.Value;
+    public static bool operator <(MeetingMoment left, MeetingMoment right) => left.Value < right.Value;
+    public static bool operator >=(MeetingMoment left, MeetingMoment right) => left.Value >= right.Value;
+    public static bool operator <=(MeetingMoment left, MeetingMoment right) => left.Value <= right.Value;
+}
+
+public readonly record struct MeetingLength(TimeSpan Value)
+{
+    public static bool operator >(MeetingLength left, MeetingLength right) => left.Value > right.Value;
+    public static bool operator <(MeetingLength left, MeetingLength right) => left.Value < right.Value;
+}
+
+/// <summary>A row whose columns are value objects over a date or a time, read through the member the converter stores.</summary>
+public sealed class Meeting
+{
+    public int Id { get; set; }
+
+    public MeetingDate Starts { get; set; }
+    public MeetingDate? Ends { get; set; }
+    public MeetingTime Opens { get; set; }
+    public MeetingStamp Booked { get; set; }
+    public MeetingMoment Confirmed { get; set; }
+    public MeetingLength Lasts { get; set; }
+
+    // A DateTime whose converter makes it a DateTimeOffset on its way to the column.
+    public MeetingStamp Moved { get; set; }
+}
+
+/// <summary>
+/// An order through a member that is its property's whole column, of a date or a time (issue
+/// 294), for <c>ModelFactsBindingTests</c>. Here and public, since a snapshot EF Core scaffolds
+/// names the model's type and is compiled outside the test class.
+/// </summary>
+public static class Meetings
+{
+    public static readonly DateOnly Day = new(2026, 1, 1);
+    public static readonly TimeOnly Nine = new(9, 30);
+    public static readonly DateTime Noon = new(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+    public static readonly DateTimeOffset Morning = new(2026, 1, 2, 8, 0, 0, TimeSpan.Zero);
+    public static readonly TimeSpan Hour = TimeSpan.FromMinutes(90);
+
+    // Each converter is written as the member, and stores the member's own type. Ends takes the
+    // Nullable<T> and reaches the member through its value, as a converter on the property does.
+    public static EntityTypeBuilder<Meeting> Converted(EntityTypeBuilder<Meeting> meeting)
+    {
+        meeting.Property(x => x.Starts).HasConversion(new ValueConverter<MeetingDate, DateOnly>(date => date.Value, value => new MeetingDate(value)));
+        meeting.Property(x => x.Ends).HasConversion(date => date!.Value.Value, value => new MeetingDate(value));
+        meeting.Property(x => x.Opens).HasConversion(new ValueConverter<MeetingTime, TimeOnly>(time => time.Value, value => new MeetingTime(value)));
+        meeting.Property(x => x.Booked).HasConversion(new ValueConverter<MeetingStamp, DateTime>(stamp => stamp.Value, value => new MeetingStamp(value)));
+        meeting.Property(x => x.Confirmed).HasConversion(new ValueConverter<MeetingMoment, DateTimeOffset>(moment => moment.Value, value => new MeetingMoment(value)));
+        meeting.Property(x => x.Lasts).HasConversion(new ValueConverter<MeetingLength, TimeSpan>(length => length.Value, value => new MeetingLength(value)));
+        meeting.Property(x => x.Moved).HasConversion(new ValueConverter<MeetingStamp, DateTimeOffset>(stamp => (DateTimeOffset)stamp.Value, value => new MeetingStamp(value.UtcDateTime)));
+        return meeting;
+    }
+
+    // The condition through the member, what it is bound to, and the same comparison on the
+    // property, which is the one EF Core has a query for; null where it has none.
+    public static readonly (string Name, Expression<Func<Meeting, bool>> Condition, string Bound, Expression<Func<Meeting, bool>>? OnTheProperty)[] Ordered =
+    [
+        // The issue's two rows: the equality was bound and the order refused.
+        ("starts_on",       x => x.Starts.Value == Day,               "{Starts.Value} = DATE '2026-01-01'",   x => x.Starts == new MeetingDate(Day)),
+        ("starts_from",     x => x.Starts.Value >= Day,               "{Starts.Value} >= DATE '2026-01-01'",  x => x.Starts >= new MeetingDate(Day)),
+
+        // The other four types, and a date that can be null.
+        ("ends_before",     x => x.Ends!.Value.Value < Day,           "{Ends.Value} < DATE '2026-01-01'",     x => x.Ends < new MeetingDate(Day)),
+        ("opens_after",     x => x.Opens.Value > Nine,                "{Opens.Value} > TIME '09:30:00'",      x => x.Opens > new MeetingTime(Nine)),
+        ("booked_before",   x => x.Booked.Value < Noon,               "{Booked.Value} < TIMESTAMPTZ '2026-01-02T12:00:00Z'", x => x.Booked < new MeetingStamp(Noon)),
+        ("confirmed_until", x => x.Confirmed.Value <= Morning,        "{Confirmed.Value} <= TIMESTAMPTZ '2026-01-02T08:00:00+00:00'", x => x.Confirmed <= new MeetingMoment(Morning)),
+        ("lasts_over",      x => x.Lasts.Value > Hour,                "{Lasts.Value} > INTERVAL '01:30:00'",  x => x.Lasts > new MeetingLength(Hour)),
+
+        // Two members ordered by each other.
+        ("starts_first",    x => x.Starts.Value < x.Ends!.Value.Value, "{Starts.Value} < {Ends.Value}",      x => x.Starts < x.Ends),
+    ];
+
+    public sealed class Bare : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Converted(modelBuilder.Entity<Meeting>());
+    }
+
+    public sealed class OrderedThroughTheMember : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var meeting = modelBuilder.Entity<Meeting>();
+            meeting.DeclarePostgres(pg => [.. Ordered.Select(c => pg.BTree(x => x.Id, where: c.Condition, name: c.Name))]);
+            Converted(meeting);
+        }
+    }
+
+    /// <summary>An order through a member whose converter makes it another type on its way to the column: refused as before (issue 272).</summary>
+    public sealed class OrderedThroughAMemberMadeAnotherType : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var meeting = modelBuilder.Entity<Meeting>();
+            meeting.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Moved.Value < Noon, name: "moved_before")]);
+            Converted(meeting);
+        }
+    }
+}

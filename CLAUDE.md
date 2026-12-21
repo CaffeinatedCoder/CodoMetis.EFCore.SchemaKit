@@ -1014,10 +1014,23 @@ what is still missing: `[SchemaFunction]`).
   a value compared with the member is made the member's type, the conversions the converter
   has around the member are done to it (an enum to its number, which EF Core adds), and the
   mapping writes the result as what the column holds (`StoredLiteral`); the order is kept when
-  member and column are both numbers; and a boolean member is a boolean column, a condition
-  by itself. Asked as the property, whose type is the value object, an enum was refused when
-  the model was finalized, and a boolean member by itself was stored as `{Active.Value} = `
-  with nothing behind the sign.
+  member and column are both numbers, or when the converter stores the member as its own type
+  with no conversion around it but to and from `Nullable<T>`, whatever the type
+  (`Conversions.StoresTheMemberAsItIs`, #294); and a boolean member is a boolean column, a
+  condition by itself. Asked as the property, whose type is the value object, an enum was
+  refused when the model was finalized, and a boolean member by itself was stored as
+  `{Active.Value} = ` with nothing behind the sign.
+- **An order through a date or a time member is bound** (#294): the rule asked for two numbers,
+  and `x.Starts.Value >= day` over a `DateOnly` stored as itself was refused where
+  `x.Starts.Value == day` was bound. `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` and
+  `TimeSpan` are rows of
+  `An_order_through_a_member_stored_as_its_own_type_is_bound_whatever_the_type`, each held to
+  EF Core's query for the comparison on the property, through the value object's own operator
+  (`Each_order_is_what_EF_Core_writes_for_the_comparison_on_the_property`). A member its
+  converter makes another type, a `DateTime` stored as a `DateTimeOffset`, is still the walk's
+  refusal of #272 (`An_order_through_a_member_its_converter_makes_another_type_is_refused`).
+  That the conversions around the member are to and from `Nullable<T>` alone is held by no
+  test: the walk refuses every other conversion that is not between two numbers first.
 - **A value the translator has a literal of its own for is still the translator's to write
   through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
   writes `5.0` for the same comparison on the property. Handing every value to the mapping
