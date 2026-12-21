@@ -396,6 +396,9 @@ public sealed class PgRowConstraintFunctionTests
         Assert.AreEqual(new SchemaScope.Schema(Id("public")), claim.Scope);
         Assert.AreEqual(Id("codometis_row_constraint"), claim.Name);
         Assert.AreEqual("routines", PgNameKinds.Routine.Names);
+
+        using var context = Contexts.Of<RowConstraintModels.Bare>();
+        Assert.AreEqual("the routines of schema 'public' (functions, procedures and aggregates)", context.GetService<ISchemaDialect>().Describe(claim));
     }
 
     // ---- the probe's comparison ----------------------------------------------------------------
