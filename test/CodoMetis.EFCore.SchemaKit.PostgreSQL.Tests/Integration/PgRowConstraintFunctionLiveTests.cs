@@ -280,7 +280,10 @@ public sealed class PgRowConstraintFunctionLiveTests
         database.Create<RowConstraintModels.InTheDefaultSchema>();
         var oid = Oid(database);
 
-        var refusal = Refusal(() => database.Create<RowConstraintModels.AnotherContextInTheDefaultSchema>());
+        // A second migration whose one statement is the function's create, as another context's
+        // on the same database would be: every context of these tests maps the same tables, so
+        // the second one's own tables would collide first (42P07).
+        var refusal = Refusal(() => database.Migrate<RowConstraintModels.Bare, RowConstraintModels.InTheDefaultSchema>());
 
         Assert.AreEqual(PostgresErrorCodes.DuplicateFunction, refusal.SqlState);
         Assert.AreEqual(oid, Oid(database));

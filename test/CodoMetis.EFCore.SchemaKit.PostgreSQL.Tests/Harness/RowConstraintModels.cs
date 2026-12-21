@@ -75,16 +75,6 @@ public static class RowConstraintModels
         public static void Build(ModelBuilder modelBuilder) => Vouchers(modelBuilder).DeclarePostgres(pg => [pg.RowConstraintFunction("public")]);
     }
 
-    /// <summary>Another context's model on the same database: a table of its own, and the function in the same schema.</summary>
-    public sealed class AnotherContextInTheDefaultSchema : ITestModel
-    {
-        public static void Build(ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<Pass>().ToTable("other_tickets");
-            modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
-        }
-    }
-
     /// <summary>Both: one object declared twice.</summary>
     public sealed class UnsaidAndNamed : ITestModel
     {
