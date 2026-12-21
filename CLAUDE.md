@@ -1438,11 +1438,25 @@ what is still missing).
   name without an error; it does not compile, and neither does a condition of the SQL Server
   package's (`CrossProviderProbeTests`). The typed condition wraps the `Predicate` that is
   stored. It has no public constructor and no conversion either way, so its `Predicate`
-  property is the one way to the stored value, and what takes that value for a declaration
-  says so in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, as
+  property is the one way to the stored value, and the method that adds that value to a
+  record says so in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, as
   `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
-  (#249). A record's `Where` takes a `Predicate` as before: it is the stored form. Nothing
-  stored moved (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
+  (#249). Nothing stored moved
+  (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
+- **What the typed condition closes is `AndWhere`, and #452 has the rest** (from the review
+  of #385's pull request). A record's `Where` takes a `Predicate` as before, being the stored
+  form, so `Map(d => d with { Where = other.Predicate })` compiles with a condition written
+  for another entity type and says nothing of it in its name, and so does a type of the
+  consumer's own that implements `IPgPredicate<T>` or `ISqlServerPredicate<T>`. Behind both
+  is the kernel's binding, which resolves a lambda's members by name and does not compare
+  the lambda's type with the entity type.
+- **The typed `AndWhere` joins, and so does what a bare `Predicate` is added with.** A
+  condition is joined to the one the declaration has, `(its own) AND (the added)`, for an
+  exclusion constraint as for an index. A `Predicate` on what the factory hands out is `Map`
+  with the record's `AndWhereUnchecked`, which joins; `d with { Where = … }` replaces the
+  declaration's condition and is another object. The changelog first named the second for a
+  caller coming from `preview.6`, whose `AndWhere(Predicate)` joined
+  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`).
   `TypedDeclarationProbeTests` compiles each refusal beside its twin
   (`A_condition_made_for_another_entity_type_does_not_compile`,
   `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built:
@@ -2189,7 +2203,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   A lambda goes through `SqlServerSchema.Where`, so it is held to a filter's forms where it is
   written, as `where:` is. One made for another entity type, a bare `Predicate` and a
   condition of the PostgreSQL package's do not compile there, and neither does `AndWhere` on
-  a clustered index. The untyped `Predicate` goes to the record, by `AndWhereUnchecked`.
+  a clustered index. The untyped `Predicate` goes to the record, by `AndWhereUnchecked`,
+  through `Map` on what the factory hands out, which joins as `AndWhere` does. What the
+  typed condition closes and what it leaves to #452 is said with the PostgreSQL package.
   Nothing stored moved: the typed route and the record's make one key and one value
   (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and
   `SqlServerIndexProbeTests` has the two probe methods the PostgreSQL package's tests have,

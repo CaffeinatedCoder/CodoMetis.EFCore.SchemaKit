@@ -154,6 +154,59 @@ public sealed class TypedDeclarationTests
         Assert.ThrowsExactly<ArgumentNullException>(() => constraint.AndWhere((System.Linq.Expressions.Expression<Func<Invoice, bool>>)null!));
     }
 
+    /// <summary>A constraint and an index with a condition of their own, each given one more on the typed path, as a value and as a lambda.</summary>
+    private sealed class Joined : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgres(pg =>
+        [
+            pg.Exclusion(pg.WithUncheckedOperator(x => x.Id, "<>"), where: x => x.Id > 0, name: "ex_value").AndWhere(NotArchived),
+            pg.Exclusion(pg.WithUncheckedOperator(x => x.Id, "<>"), where: x => x.Id > 0, name: "ex_lambda").AndWhere(x => x.ArchivedOn == null),
+            pg.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_value").AndWhere(NotArchived),
+            pg.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_lambda").AndWhere(x => x.ArchivedOn == null),
+        ]);
+    }
+
+    /// <summary>
+    /// Issue 385, from the review of its pull request: the typed <c>AndWhere</c> joins the
+    /// condition to the one the declaration has, <c>(its own) AND (the added)</c>, for an
+    /// exclusion constraint as for an index. Made to replace the condition, a constraint with a
+    /// <c>where:</c> of its own held among the rows its own condition left out, in a migration
+    /// that scaffolded and applied; no test noticed, since the constraint the tests added a
+    /// condition to had none. The stored text is held, and that what the changelog names for a
+    /// bare <c>Predicate</c>, <c>Map</c> with the record's <c>AndWhereUnchecked</c>, joins too,
+    /// where <c>with { Where = … }</c> replaces.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has()
+    {
+        var joined = """
+            "where":["(",{"col":"Id"}," > 0) AND (",{"col":"ArchivedOn"}," IS NULL)"]
+            """.Trim();
+
+        var stored = StoredOn<Joined>(typeof(Invoice));
+
+        Assert.AreEqual(4, stored.Count);
+        foreach (var name in new[] { "ex_value", "ex_lambda", "ix_value", "ix_lambda" })
+            StringAssert.Contains(stored.Single(s => s.Contains($"\"{name}\"", StringComparison.Ordinal)), joined, name);
+
+        var pg = PgSchema.For<Invoice>();
+        var own = PgSchema.Where<Invoice>(x => x.Id > 0).Predicate;
+        var constraint = pg.Exclusion(pg.WithUncheckedOperator(x => x.Id, "<>"), where: x => x.Id > 0, name: "ex_value");
+        var index = pg.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_value");
+
+        // Both conditions are in the record, the declaration's own first.
+        Assert.AreEqual(own.And(NotArchived.Predicate), constraint.AndWhere(NotArchived).Declaration.Where);
+        Assert.AreEqual(own.And(NotArchived.Predicate), index.AndWhere(NotArchived).Declaration.Where);
+        Assert.AreNotEqual(NotArchived.Predicate, constraint.AndWhere(NotArchived).Declaration.Where);
+
+        // A bare Predicate on what the factory hands out: Map with the record's method joins, and is the typed AndWhere.
+        Assert.AreEqual(constraint.AndWhere(NotArchived), constraint.Map(d => (PgExclusion.Gist)d.AndWhereUnchecked(NotArchived.Predicate)));
+        Assert.AreEqual(index.AndWhere(NotArchived), index.Map(d => (PgIndex.BTree)d.AndWhereUnchecked(NotArchived.Predicate)));
+        // Setting the property replaces: the declaration's own condition is gone.
+        Assert.AreEqual(NotArchived.Predicate, constraint.Map(d => d with { Where = NotArchived.Predicate }).Declaration.Where);
+        Assert.AreNotEqual(constraint.AndWhere(NotArchived), constraint.Map(d => d with { Where = NotArchived.Predicate }));
+    }
+
     // ---- a declaration over an interface or a base type ----------------------------------------------
 
     private static readonly PgDeclaration<IArchivable, PgIndex.BTree> Live = PgSchema.For<IArchivable>().BTree(x => x.ArchivedOn, name: "ix_archived");

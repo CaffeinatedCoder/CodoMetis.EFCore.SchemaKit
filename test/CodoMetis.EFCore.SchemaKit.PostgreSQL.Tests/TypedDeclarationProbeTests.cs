@@ -159,6 +159,18 @@ public sealed class TypedDeclarationProbeTests
         """var made = new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Code"))]).AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
         """var made = new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Code"))]).AndWhere(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
         "CS0411")]
+    [DataRow("untyped.record-by-the-plain-name.exclusion",
+        """var made = new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)]).AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
+        """var made = new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)]).AndWhere(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
+        "CS0411")]
+    [DataRow("untyped.record-by-the-plain-name.exclusion-spgist",
+        """var made = new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)).AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
+        """var made = new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)).AndWhere(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
+        "CS0411")]
+    [DataRow("untyped.record-takes-no-typed-condition.exclusion",
+        """var made = new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)]).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)]).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != ""));""",
+        "CS1503")]
     [DataRow("untyped.record-takes-no-typed-condition",
         """var made = new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Code"))]).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
         """var made = new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Code"))]).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != ""));""",
