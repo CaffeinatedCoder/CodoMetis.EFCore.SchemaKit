@@ -43,6 +43,8 @@ public sealed class GoldenCorpusTests
         yield return (nameof(MovedIndexes) + "." + nameof(MovedIndexes.Declared), LegacyFixture.Context<MovedIndexes.Declared>());
         yield return (nameof(Harness.Models) + "." + nameof(Harness.Models.Scheduling), Contexts.Of<Harness.Models.Scheduling>());
         yield return (nameof(Harness.Models) + "." + nameof(Harness.Models.WithAnExpressionOverTheNote), Contexts.Of<Harness.Models.WithAnExpressionOverTheNote>());
+        // The row guard's function (#446): its body is part of its statement, and permanent.
+        yield return (nameof(RowConstraintModels) + "." + nameof(RowConstraintModels.TwoSchemas), Contexts.Of<RowConstraintModels.TwoSchemas>());
     }
 
     private static string Corpus()

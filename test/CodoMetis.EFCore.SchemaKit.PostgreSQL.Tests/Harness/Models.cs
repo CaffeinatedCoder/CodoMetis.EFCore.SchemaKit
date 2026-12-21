@@ -79,10 +79,18 @@ internal static class Contexts
     /// <summary>A context wired the way a consumer wires it. Without a connection string it can build models and scripts, and reach no server.</summary>
     public static Db<TModel> Of<TModel>(string? connection = null)
         where TModel : ITestModel
-        => new(new DbContextOptionsBuilder<Db<TModel>>()
+    {
+        var builder = new DbContextOptionsBuilder<Db<TModel>>()
             .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
-            .UseNpgsql(connection ?? Offline, o => o.UseSchemaKit())
-            .Options);
+            .UseNpgsql(connection ?? Offline, o => o.UseSchemaKit());
+
+        // A model with an object of a table that needs the row guard's function (#446) has a
+        // contributor for it, written in the tests against the public contract.
+        if (typeof(IGuardedModel).IsAssignableFrom(typeof(TModel)))
+            ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new RowTriggerExtension());
+
+        return new(builder.Options);
+    }
 
     public static IRelationalModel Relational(this DbContext context)
         => context.GetService<IDesignTimeModel>().Model.GetRelationalModel();
