@@ -554,7 +554,7 @@ public sealed class PgShadowLiveTests
             .GetAwaiter().GetResult();
 
         Assert.IsNull(answers[0].SqlState, answers[0].Refusal);
-        Assert.AreEqual("""("RevokedOn" IS NULL)""", answers[0].Index!.Condition);
+        Assert.AreEqual("""("RevokedOn" IS NULL)""", answers[0].Written!.Condition);
 
         (string?, string, string)[] real = [(null, "role_grants", IndexModels.ActiveName)];
         var waits = Assert.ThrowsExactly<PostgresException>(() => PgCatalog.ReadAsync(connection, null, real, constraints: false, CancellationToken.None).GetAwaiter().GetResult());

@@ -219,6 +219,20 @@ static void Constraints(NpgsqlConnection connection)
         return;
     }
 
+    // Every trigger the model declares, as the catalog states it, with whether it is enabled.
+    using (var command = new NpgsqlCommand(
+        """
+        SELECT n.nspname || '.' || t.relname, g.tgname, g.tgenabled::text, pg_get_triggerdef(g.oid)
+        FROM pg_trigger g
+        JOIN pg_class t ON t.oid = g.tgrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE NOT g.tgisinternal
+        ORDER BY 1, 2
+        """, connection))
+    using (var reader = command.ExecuteReader())
+        while (reader.Read())
+            Console.WriteLine($"TRIGGER {reader.GetString(0)} {reader.GetString(1)} {reader.GetString(2)}: {reader.GetString(3)}");
+
     using var transaction = connection.BeginTransaction();
     using (var setUp = new NpgsqlCommand(
         "CREATE TABLE smoke_guarded (id integer); INSERT INTO smoke_guarded VALUES (1); "
@@ -280,7 +294,8 @@ static int Duplicate(NpgsqlConnection connection)
 }
 
 // What the constraint is for: a second, overlapping booking of the room is refused (23P01). In the
-// shop's model a cancelled one is not, which is the lambda condition at work. Rolled back, so that
+// shop's model a cancelled one is not, which is the lambda condition at work. And what the shop's
+// delete guard is for: the cancelled booking is kept (23514, with the guard's name), the other goes. Rolled back, so that
 // a path checked twice is checked on the same rows.
 static int Behaviour(NpgsqlConnection connection, string table, string columns, bool cancelled)
 {
@@ -314,7 +329,30 @@ static int Behaviour(NpgsqlConnection connection, string table, string columns, 
 
     Console.WriteLine($"FIRST: {Try(Row("[2026-01-01,2026-01-10)", null))}");
     Console.WriteLine($"OVERLAP: {Try(Row("[2026-01-05,2026-01-15)", null))}");
-    if (cancelled) Console.WriteLine($"CANCELLED-OVERLAP: {Try(Row("[2026-01-05,2026-01-15)", "2026-01-02"))}");
+    if (cancelled)
+    {
+        Console.WriteLine($"CANCELLED-OVERLAP: {Try(Row("[2026-01-05,2026-01-15)", "2026-01-02"))}");
+        Console.WriteLine($"DELETE-CANCELLED: {Delete("IS NOT NULL")}");
+        Console.WriteLine($"DELETE-OTHER: {Delete("IS NULL")}");
+    }
+
+    string Delete(string condition)
+    {
+        transaction.Save("probe");
+        try
+        {
+            using var delete = new NpgsqlCommand($"DELETE FROM {table} WHERE \"CancelledOn\" {condition}", connection, transaction);
+            var deleted = delete.ExecuteNonQuery();
+            transaction.Release("probe");
+            return $"{deleted} deleted";
+        }
+        catch (PostgresException refused)
+        {
+            transaction.Rollback("probe");
+            return $"{refused.SqlState} {refused.ConstraintName}";
+        }
+    }
+
     transaction.Rollback();
     return 0;
 }

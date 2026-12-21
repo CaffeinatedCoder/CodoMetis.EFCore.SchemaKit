@@ -21,6 +21,7 @@ public sealed partial class PgCatalogStatementTests
         ("the setting put aside", PgCatalog.WithoutJit("")),
         ("the temporary schema's name", PgShadow.TemporarySchemaQuery),
         ("the row guard's function", PgFunctionCatalog.Query),
+        ("the row guards", PgTriggerCatalog.Query),
     ];
 
     // What stands in front of a parenthesis and is no function: SQL's own COALESCE, and the

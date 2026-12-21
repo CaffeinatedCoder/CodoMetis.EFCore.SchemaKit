@@ -205,7 +205,7 @@ public sealed class ModelCheckTests
     /// </summary>
     [TestMethod]
     [DataRow("SK3001")]
-    [DataRow("SK4001")]
+    [DataRow("SK4999")]
     [DataRow("SK8999")]
     [DataRow("PROBE1001")]
     [DataRow("SKX1001")]

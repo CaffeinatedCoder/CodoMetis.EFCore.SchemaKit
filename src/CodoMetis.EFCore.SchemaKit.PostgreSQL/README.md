@@ -3,8 +3,8 @@
 Schema objects of PostgreSQL that EF Core 11 and Npgsql 11 have no API for, declared in the model
 and carried by every migration path: `migrations add`, `EnsureCreated()`, `GenerateCreateScript()`
 and the pending-changes check. In this preview: exclusion constraints, indexes of every access
-method with expressions as keys, and the function a row guard's trigger calls, on PostgreSQL 16
-and 18.
+method with expressions as keys, and guards that stop the delete of a row, on PostgreSQL 16 and
+18.
 
 ```csharp
 services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString, o => o.UseSchemaKit()));
@@ -80,21 +80,27 @@ index and names it, since PostgreSQL rejects the statement in that script (25001
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#indexes)
 says what else to know.
 
-The function a row guard's trigger calls is an object of the model, so you declare it on the
-model's builder, once in each schema whose guards call it:
+A row guard stops the delete of a row you want to keep. Declare the function every guard calls on
+the model, once, and the guard on the entity:
 
 ```csharp
 modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+
+modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg =>
+[
+    pg.DeleteGuard("rc_role_grants_revoked", when: x => x.RevokedOn != null),
+]);
 ```
 
-The migration creates it with a plain `CREATE FUNCTION` and never replaces it. A function of that
-name in the schema makes the migration fail when it runs (42723). The
-[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#the-row-guards-function)
-says what it raises and what else to know.
+The delete then fails as a broken check constraint does, with SQLSTATE 23514 and the guard's name
+as `ConstraintName`: from `SaveChanges`, from `ExecuteDelete` and from the cascade of a parent's
+delete. `TRUNCATE` is not stopped. The
+[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#keep-rows-from-being-deleted)
+shows how to catch it and says what else to know.
 
 `VerifySchemaKitAsync()`, which you call on your context's `Database`, asks the database whether
 it has what you declared. It reads the catalog, so it finds an index someone dropped or changed by
-hand, and a database that was migrated without SchemaKit. Each index and constraint is `Present`, `Missing`,
+hand, and a database that was migrated without SchemaKit. Each index, constraint and row guard is `Present`, `Missing`,
 `Different` or `Unverifiable`. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#check-what-the-database-holds)
 says what it compares and what it needs on the server.

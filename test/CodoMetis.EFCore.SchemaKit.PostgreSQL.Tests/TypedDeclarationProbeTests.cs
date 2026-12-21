@@ -79,6 +79,7 @@ public sealed class TypedDeclarationProbeTests
     [DataRow("finished-index", ".DeclarePostgres(_ => [Orders.BTree(x => x.Code)]);", "CS0029,CS1662")]
     [DataRow("finished-index-mapped", """.DeclarePostgres(_ => [Orders.BTree(x => x.Code).Map(d => d with { Name = "ix" })]);""", "CS0029,CS1662")]
     [DataRow("finished-exclusion", ".DeclarePostgres(_ => [Orders.Exclusion(Orders.Overlaps(x => x.Period))]);", "CS0029,CS1662")]
+    [DataRow("finished-guard", """.DeclarePostgres(_ => [Orders.DeleteGuard("rc", when: x => x.Code != "")]);""", "CS0029,CS1662")]
     // Over an interface or a base type: on a type that implements it or derives from it, and on one that does not.
     [DataRow("over-an-interface", ".DeclarePostgres(_ => [PgSchema.For<IArchivable>().BTree(x => x.ArchivedOn)]);", "CS0029,CS1662")]
     [DataRow("over-a-base-type", ".DeclarePostgres(_ => [PgSchema.For<Entity>().BTree(x => x.Id)]);", "CS0029,CS1662")]

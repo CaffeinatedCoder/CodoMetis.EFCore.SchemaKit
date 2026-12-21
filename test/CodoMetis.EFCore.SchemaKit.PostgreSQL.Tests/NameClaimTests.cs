@@ -385,13 +385,14 @@ public sealed class NameClaimTests
         Assert.AreEqual("SK9001", Mark(typeof(PgNameKinds)));
         CollectionAssert.AreEquivalent(new[] { nameof(PgBaseObjectKinds), nameof(PgNameKinds) }, exported.Where(type => Mark(type) is not null).Select(type => type.Name).ToList(), "The public types that carry the experimental mark.");
         CollectionAssert.AreEquivalent(
-            new[] { nameof(PgNameKinds.Relation), nameof(PgNameKinds.Constraint), nameof(PgNameKinds.Routine) },
+            new[] { nameof(PgNameKinds.Relation), nameof(PgNameKinds.Constraint), nameof(PgNameKinds.Routine), nameof(PgNameKinds.Trigger) },
             typeof(PgNameKinds).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
                 .Where(member => member is not System.Reflection.MethodInfo { IsSpecialName: true })
                 .Select(member => member.Name)
                 .ToList());
         Assert.AreNotSame(PgNameKinds.Relation, PgNameKinds.Constraint);
         Assert.AreNotSame(PgNameKinds.Relation, PgNameKinds.Routine);
+        Assert.AreNotSame(PgNameKinds.Constraint, PgNameKinds.Trigger);
         var (asked, askedAgain) = (PgNameKinds.Relation, PgNameKinds.Relation);
         Assert.AreSame(asked, askedAgain, "A kind is made once, and handed out.");
         var (extension, extensionAgain) = (PgBaseObjectKinds.Extension, PgBaseObjectKinds.Extension);

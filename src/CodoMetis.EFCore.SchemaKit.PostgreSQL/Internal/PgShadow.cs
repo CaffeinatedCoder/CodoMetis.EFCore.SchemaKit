@@ -3,11 +3,13 @@ using Npgsql;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
 /// <summary>What the server made of one declared object on the shadow of its table, or why it made none.</summary>
-/// <param name="Index">The object's index as the catalog states it.</param>
+/// <typeparam name="T">What the catalog's reader answers for one object.</typeparam>
+/// <param name="Written">The object as the catalog states it.</param>
 /// <param name="SqlState">The SQLSTATE of the server's refusal, when it made none.</param>
 /// <param name="Refusal">The refusal's message.</param>
 /// <param name="Step">What the server refused, when it made none.</param>
-internal sealed record PgShadowAnswer(PgCatalogIndex? Index, string? SqlState, string? Refusal, PgShadowStep Step = PgShadowStep.Object);
+internal sealed record PgShadowAnswer<T>(T? Written, string? SqlState, string? Refusal, PgShadowStep Step = PgShadowStep.Object)
+    where T : class;
 
 /// <summary>The steps to a shadow, each of which the server can refuse for reasons of its own.</summary>
 internal enum PgShadowStep
@@ -75,14 +77,32 @@ internal static class PgShadow
     /// <param name="objects">Each object: its real table, its name, and the statements that create it on the shadow.</param>
     /// <param name="constraints">True where the names are constraints', false where they are indexes'.</param>
     /// <param name="cancellationToken">Cancels the reading.</param>
-    public static async Task<IReadOnlyList<PgShadowAnswer>> ReadAsync(
+    public static Task<IReadOnlyList<PgShadowAnswer<PgCatalogIndex>>> ReadAsync(
         PgSession session,
         IReadOnlyList<(string? Schema, string Table, string Name, IReadOnlyList<string> Statements)> objects,
         bool constraints,
         CancellationToken cancellationToken)
+        => ReadAsync(
+            session,
+            objects,
+            async named => (await PgCatalog.ReadAsync(session.Connection, session.Transaction, [named], constraints, cancellationToken).ConfigureAwait(false))[0].Index,
+            cancellationToken);
+
+    /// <summary>What the server makes of each object's statements on the shadow of its table, for any kind the catalog can be asked for.</summary>
+    /// <param name="session">The connection, in the caller's transaction or in one of the reading's own.</param>
+    /// <param name="objects">Each object: its real table, its name, and the statements that create it on the shadow.</param>
+    /// <param name="read">Reads one object of the shadow table out of the catalog, by its schema, its table and its name.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <typeparam name="T">What the catalog's reader answers for one object.</typeparam>
+    public static async Task<IReadOnlyList<PgShadowAnswer<T>>> ReadAsync<T>(
+        PgSession session,
+        IReadOnlyList<(string? Schema, string Table, string Name, IReadOnlyList<string> Statements)> objects,
+        Func<(string? Schema, string Table, string Name), Task<T?>> read,
+        CancellationToken cancellationToken)
+        where T : class
     {
         var (connection, transaction) = (session.Connection, session.Transaction);
-        var answers = new PgShadowAnswer?[objects.Count];
+        var answers = new PgShadowAnswer<T>?[objects.Count];
 
         // The statement for each shadow table, read while the real tables are what the session
         // sees: once a shadow is there, its name finds the shadow. In a savepoint like
@@ -99,7 +119,7 @@ internal static class PgShadow
         // Refused, as for a role that may not call what writes a column's type: no shadow of
         // any table, and the server's word for every object that needed one.
         if (unread is not null)
-            return [.. objects.Select(_ => new PgShadowAnswer(null, unread.SqlState, unread.MessageText, PgShadowStep.Columns))];
+            return [.. objects.Select(_ => new PgShadowAnswer<T>(null, unread.SqlState, unread.MessageText, PgShadowStep.Columns))];
 
         for (var at = 0; at < tables.Count; at++)
         {
@@ -126,22 +146,21 @@ internal static class PgShadow
                                 foreach (var create in objects[index].Statements)
                                     await session.ExecuteAsync(create, cancellationToken).ConfigureAwait(false);
 
-                                var read = await PgCatalog.ReadAsync(connection, transaction, [(temporary, table.Table, objects[index].Name)], constraints, cancellationToken).ConfigureAwait(false);
                                 // Statements that ran and left no object of the name are no answer either.
-                                answers[index] = read[0].Index is { } written
-                                    ? new PgShadowAnswer(written, null, null)
-                                    : new PgShadowAnswer(null, NothingMade, PgStrings.ShadowMadeNothing(objects[index].Name));
+                                answers[index] = await read((temporary, table.Table, objects[index].Name)).ConfigureAwait(false) is { } written
+                                    ? new PgShadowAnswer<T>(written, null, null)
+                                    : new PgShadowAnswer<T>(null, NothingMade, PgStrings.ShadowMadeNothing(objects[index].Name));
                             },
                             cancellationToken).ConfigureAwait(false);
 
-                        if (refused is not null) answers[index] = new PgShadowAnswer(null, refused.SqlState, refused.MessageText);
+                        if (refused is not null) answers[index] = new PgShadowAnswer<T>(null, refused.SqlState, refused.MessageText);
                     }
                 },
                 cancellationToken).ConfigureAwait(false);
 
             // No shadow table: no TEMP on the database, or a server that takes no writes.
             if (noTable is not null)
-                foreach (var index in onIt) answers[index] = new PgShadowAnswer(null, noTable.SqlState, noTable.MessageText, PgShadowStep.Table);
+                foreach (var index in onIt) answers[index] = new PgShadowAnswer<T>(null, noTable.SqlState, noTable.MessageText, PgShadowStep.Table);
         }
 
         return [.. answers.Select(answer => answer!)];

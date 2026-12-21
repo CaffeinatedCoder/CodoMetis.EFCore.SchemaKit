@@ -33,7 +33,8 @@ public sealed class ShopContext(DbContextOptions<ShopContext> options) : DbConte
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // The function a row guard's trigger calls, an object of the model in no table: on every
-        // path, from the packed package, as the indexes and the constraint are.
+        // path, from the packed package, as the indexes and the constraint are. The guard on the
+        // bookings below calls it.
         modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
 
         modelBuilder.Entity<Booking>(booking =>
@@ -68,6 +69,9 @@ public sealed class ShopContext(DbContextOptions<ShopContext> options) : DbConte
                 // SQL of the consumer's own, with a column by its property: the kernel's marker,
                 // read from the lambda by `dotnet ef` and by the application alike.
                 pg.BTree(x => Sql.Raw<int>("abs({RoomId})"), name: "ix_bookings_room_abs"),
+
+                // A cancelled booking is kept: a trigger, which a delete of the row runs into.
+                pg.DeleteGuard("rc_bookings_cancelled", when: x => x.CancelledOn != null),
             ]);
         });
     }
