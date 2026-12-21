@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -14,7 +15,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// provider's generator (<c>SqlServerOperationEffectTests</c>). What the second provider's probe
 /// measured first (issue 119) is repeated there, on this dialect.
 /// </remarks>
-internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
+internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
     : SchemaDialect(dependencies, maxIdentifierLength > 0 ? Math.Min(maxIdentifierLength, DefaultMaxIdentifierLength) : DefaultMaxIdentifierLength)
 {
     /// <summary>
@@ -74,6 +75,106 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
     {
         ArgumentNullException.ThrowIfNull(member);
         throw new InvalidOperationException(SqlServerStrings.NoIndexOnAMember(member.Container.Name, string.Join(".", member.Path)));
+    }
+
+    // A statement as one constant of nvarchar, N'…', with each quote doubled, which is the only
+    // character that ends one. A line break stays inside it, and the server runs what EXEC is
+    // handed as it was written, from every script and by the migrator's commands (issue 156;
+    // A_statement_written_as_one_constant_is_the_one_EXEC_runs), also one longer than 4000
+    // characters, which the server types as nvarchar(max). For a text without a line break the
+    // provider's literal is this constant, character for character
+    // (Where_the_literal_is_one_constant_the_constant_is_the_literal); for one with a line break
+    // it is a CONCAT, which EXEC refuses (Msg 102).
+    //
+    // Two things of a text are read before it is a statement, and the constant could not carry
+    // them as they are, so they are refused, never written otherwise. A backslash at the end of
+    // a line continues the line: the server takes it and the line break out of a constant, and
+    // EF Core's generator takes them out of the migration's text before it runs it
+    // (A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant). And a line that is GO ends
+    // a batch where a script is cut into batches by its lines, as sqlcmd cuts one, which knows
+    // nothing of a constant: EF Core's generator passes over such a line inside a string when it
+    // runs a migration by commands, and writes it into a script as it is. Nobody measured sqlcmd
+    // with one, so the answer is the cautious one. A line break inside a string or a delimited
+    // name is a third: EF Core's generator writes every line break of a migration's text anew
+    // when it runs the migration by commands, as the runtime's own, and as it is into a script
+    // (A_line_break_is_written_anew_by_EF_Cores_commands), and an idempotent script indents
+    // every line of it, inside the constant too
+    // (The_idempotent_script_indents_the_lines_inside_the_constant, measured in CI's first run of
+    // the trigger), so the value or the name would be another one on each way
+    // (A_text_the_constant_cannot_carry_as_it_is_is_refused). A line break between the words of
+    // the statement is no part of it, and neither is the indent.
+    public override string StatementConstant(string statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (ContinuedLine().IsMatch(statement))
+            throw new InvalidOperationException(SqlServerStrings.ConstantContinuesALine(statement));
+        if (BatchSeparator().IsMatch(statement))
+            throw new InvalidOperationException(SqlServerStrings.ConstantSeparatesABatch(statement));
+        if (BreaksALineInAQuote(statement))
+            throw new InvalidOperationException(SqlServerStrings.ConstantBreaksALineInAQuote(statement));
+
+        return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
+    // A backslash before a line break, in either form.
+    [GeneratedRegex(@"\\[\r\n]", RegexOptions.CultureInvariant)]
+    private static partial Regex ContinuedLine();
+
+    // A line that is GO, or GO and a count, as EF Core's generator reads one: at the start of a
+    // line, past blanks, in any case, and followed by a blank or the line's end.
+    [GeneratedRegex(@"(?:\A|[\r\n])\s*GO(?:\s|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BatchSeparator();
+
+    // Whether a line break stands inside a string, a name in brackets or one in double quotes of
+    // the statement, which is where it is part of a value or a name. Read as EF Core's generator
+    // reads a migration's text: a comment, to the end of its line or to its end, holds nothing.
+    private static bool BreaksALineInAQuote(string statement)
+    {
+        char? closing = null;
+        var comment = Comment.None;
+        for (var i = 0; i < statement.Length; i++)
+        {
+            var c = statement[i];
+            var next = i + 1 < statement.Length ? statement[i + 1] : '\0';
+            if (comment == Comment.Line)
+            {
+                if (c is '\r' or '\n') comment = Comment.None;
+                continue;
+            }
+
+            if (comment == Comment.Block)
+            {
+                if (c == '*' && next == '/') (comment, i) = (Comment.None, i + 1);
+                continue;
+            }
+
+            if (closing is { } end)
+            {
+                if (c is '\r' or '\n') return true;
+                if (c != end) continue;
+                if (next == end) i++;
+                else closing = null;
+                continue;
+            }
+
+            switch (c)
+            {
+                case '\'': closing = '\''; break;
+                case '"': closing = '"'; break;
+                case '[': closing = ']'; break;
+                case '-' when next == '-': (comment, i) = (Comment.Line, i + 1); break;
+                case '/' when next == '*': (comment, i) = (Comment.Block, i + 1); break;
+            }
+        }
+
+        return false;
+    }
+
+    private enum Comment
+    {
+        None,
+        Line,
+        Block,
     }
 
     // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …

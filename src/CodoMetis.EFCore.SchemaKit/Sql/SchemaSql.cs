@@ -66,15 +66,7 @@ public sealed partial class SchemaSql
     /// <param name="suppressTransaction">True for a statement that cannot run in a transaction, such as <c>CREATE INDEX CONCURRENTLY</c>.</param>
     public void Statement([InterpolatedStringHandlerArgument("")] ref SqlHandler sql, bool suppressTransaction = false)
     {
-        var text = sql.ToStringAndClear().Trim();
-        if (text.Length == 0)
-            throw new InvalidOperationException(SchemaKitStrings.EmptyStatement);
-        if (text.EndsWith(Dialect.StatementTerminator, StringComparison.Ordinal))
-            throw new InvalidOperationException(SchemaKitStrings.StatementHasTerminator(text, Dialect.StatementTerminator));
-        // Asked of the statement without what it quotes: a value or a name that holds the words
-        // is no drop, and a condition that compares a column with them is a statement like any other.
-        if (DropIfExists().IsMatch(Quoted().Replace(text, "''")))
-            throw new InvalidOperationException(SchemaKitStrings.DropIfExists(text));
+        var text = Checked(sql.ToStringAndClear());
 
         var operation = new SqlOperation { Sql = text + Dialect.StatementTerminator, SuppressTransaction = suppressTransaction };
         if (suppressTransaction && Subject is not null)
@@ -107,6 +99,54 @@ public sealed partial class SchemaSql
 
     /// <summary>A string literal, escaped by the provider. For messages and values, never for names.</summary>
     public SqlFragment Literal(string value) => Dialect.Literal(value);
+
+    /// <summary>
+    /// A statement as one string constant, for a database that runs a statement it is handed as
+    /// a string: on SQL Server <c>EXEC(N'…')</c>, the way a statement that has to begin its batch,
+    /// such as <c>CREATE TRIGGER</c>, stands anywhere in a migration (issue 156). The dialect
+    /// writes it (<see cref="ISchemaDialect.StatementConstant" />), so a quote in a name or in a
+    /// literal of the statement is escaped and its line breaks stay inside the constant.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The statement is held to what <see cref="Statement" /> holds one to: no text, a
+    /// terminator of its own and a <c>DROP … IF EXISTS</c> are refused. Inside a constant the
+    /// statement that carries it could not see them.
+    /// </para>
+    /// <para>
+    /// The constant reads what the statement reads: it is a fragment, and goes into a statement
+    /// through a hole like any other. Which statements have to be written this way is a
+    /// provider's own rule, and the kernel has none.
+    /// </para>
+    /// <para>
+    /// Not <see cref="Literal" />, which writes a value as the provider's queries write one: for
+    /// a text with a line break SQL Server's is a <c>CONCAT</c>, which <c>EXEC</c> refuses
+    /// (Msg 102).
+    /// </para>
+    /// </remarks>
+    /// <param name="statement">The statement, composed by <see cref="Fragment" />, without a terminator.</param>
+    public SqlFragment StatementConstant(SqlFragment statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return new SqlFragment(Dialect.StatementConstant(Checked(statement.Text)), statement.Dependencies, nameToken: null);
+    }
+
+    // What every statement is held to, whether it is added or handed to the dialect as a
+    // constant: trimmed, not empty, no terminator of its own and no DROP … IF EXISTS.
+    private string Checked(string statement)
+    {
+        var text = statement.Trim();
+        if (text.Length == 0)
+            throw new InvalidOperationException(SchemaKitStrings.EmptyStatement);
+        if (text.EndsWith(Dialect.StatementTerminator, StringComparison.Ordinal))
+            throw new InvalidOperationException(SchemaKitStrings.StatementHasTerminator(text, Dialect.StatementTerminator));
+        // Asked of the statement without what it quotes: a value or a name that holds the words
+        // is no drop, and a condition that compares a column with them is a statement like any other.
+        if (DropIfExists().IsMatch(Quoted().Replace(text, "''")))
+            throw new InvalidOperationException(SchemaKitStrings.DropIfExists(text));
+
+        return text;
+    }
 
     [GeneratedRegex(@"\bDROP\b[^;]*\bIF\s+EXISTS\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DropIfExists();

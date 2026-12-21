@@ -166,6 +166,13 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
         return asText ? sql.Fragment($"{member.Container} #>> {path}") : sql.Fragment($"{member.Container} #> {path}");
     }
 
+    // A statement as a string constant (StatementConstant, issue 156) is the kernel's refusal
+    // here, and that is a decision and no gap: PostgreSQL has no statement that has to begin its
+    // batch, and a function's body is a dollar-quoted constant a statement writes for itself, which
+    // applies on every path (spike D). Where PostgreSQL would run a constant, EXECUTE in a DO
+    // block, Npgsql's idempotent script puts the statement into a DO block of its own, and how
+    // the two meet nobody measured (PostgreSQL_writes_no_statement_as_a_constant).
+    //
     // Npgsql writes every statement of an idempotent script into a DO block, and PostgreSQL runs
     // nothing there that cannot run in a transaction (25001). psql goes on after the error and
     // the next block records the migration, so the database counts it as applied without the

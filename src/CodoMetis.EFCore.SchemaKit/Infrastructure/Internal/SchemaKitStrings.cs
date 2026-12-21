@@ -381,6 +381,12 @@ internal static class SchemaKitStrings
 
     public static string TheExtension(string name) => $"the extension '{name}'";
 
+    public const string NoStatementConstant =
+        "No SchemaKit package for this provider says how its database reads a statement written as a string constant, and a " +
+        "constant the database reads otherwise than it was written runs another statement, or none. A provider's package writes " +
+        "it where its database runs a statement from a string; a contributor for a provider without one writes the statement " +
+        "as it is.";
+
     public const string NotKnownToCarry =
         "No SchemaKit package for this provider says that an idempotent script carries a statement outside a transaction, and on " +
         "a provider that does not, the script loses the statement and records the migration. Write the script without " +

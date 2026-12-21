@@ -45,7 +45,7 @@ the compile probes). The repository holds:
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
-| `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
+| `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
 | `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
@@ -303,6 +303,25 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **`SchemaSql` appends the provider's statement terminator** and refuses a statement that brings
   one, an empty one, and a `DROP … IF EXISTS`. The drop is looked for in the statement without
   its string literals and delimited names (#211): a value that holds the words is no drop.
+- **A statement becomes one string constant by `sql.StatementConstant(fragment)`, written by the
+  dialect** (#156, decided by the maintainer on 2026-12-21): for a database that runs a
+  statement it is handed as a string, as SQL Server's `EXEC(N'…')` does, which is how a
+  `CREATE TRIGGER`, which has to begin its batch, stands anywhere in a migration. It takes a
+  fragment and never text, and `ISchemaDialect.StatementConstant` takes text and hands back
+  text, which no hole takes, so a quote of a name or a literal is escaped by the dialect inside
+  the constant too (`A_fragment_is_made_from_text_by_the_dialect_alone`, `KernelProbeTests`
+  `E15` and `E16`). The constant reads what its statement reads, and the statement is held to
+  what `Statement` holds one to before the dialect sees it: inside a constant the outer
+  statement could not see a terminator or a drop
+  (`The_statement_inside_a_constant_is_held_to_what_a_statement_is_held_to`). The kernel's own
+  dialect refuses, as it does an idempotent script for a statement outside a transaction (#214):
+  how a database reads a constant nobody said of a provider without a package. SQL Server's
+  dialect answers; PostgreSQL's keeps the refusal (no statement there has to begin its batch,
+  and a function's body is a dollar-quoted constant of its own statement), and so does the
+  second provider's SQLite dialect, since SQLite runs no statement from a string. The kernel has
+  no rule for which statements have to begin a batch: that is a package's to say. Not
+  `Literal`, which writes a value as the provider's queries do: SQL Server's for a text with a
+  line break is a `CONCAT`, which `EXEC` refuses (Msg 102).
 - **A schema-scoped object is dropped by `table.Qualify(name)`.** Whether a kind takes a qualified
   name is the database's rule (a PostgreSQL index does; a constraint and a trigger are named within
   their table), so the contributor calls it. `PostgresStatementTests` holds the reason as a fact
@@ -2372,7 +2391,29 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_script_carries_a_statement_outside_a_transaction`, with
   `Inside_the_transaction_the_server_refuses_the_statement` as the control; spike D measured it
   first). A statement that has to begin its batch, such as `CREATE TRIGGER`, is another
-  matter: its form and not its transaction (#156).
+  matter: its form and not its transaction, and it goes inside `EXEC` as one constant (#156).
+- **`StatementConstant` is `N'…'` with every quote doubled and the line breaks inside**
+  (#156): the server runs what `EXEC` is handed as it was written, also past 4000 characters
+  (`A_statement_written_as_one_constant_is_the_one_EXEC_runs`; the second provider's trigger
+  applies from the migrations script, the idempotent one twice and the migrator's commands
+  twice). For a text without a line break it is the provider's literal, character for
+  character (`Where_the_literal_is_one_constant_the_constant_is_the_literal`). Three things of a
+  text are refused, never written otherwise
+  (`A_text_the_constant_cannot_carry_as_it_is_is_refused`): a backslash before a line break,
+  which the server takes out of a constant with the break
+  (`A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant`) and EF Core's generator
+  takes out of a migration's text before it runs it, and a line that is `GO`, at which a script
+  is cut into batches by its lines. EF Core's generator passes over such a line inside a string
+  when it runs commands, and nobody measured `sqlcmd` with one: the cautious answer. And a line
+  break inside a string or a delimited name: EF Core's generator writes every line break of a
+  migration's text anew by commands, as the runtime's own, and as it is into a script
+  (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
+  indents every line, inside the constant too
+  (`The_idempotent_script_indents_the_lines_inside_the_constant`), so the value would be another
+  on each way; the scan reads comments as EF Core's does. A line break between the words is no
+  part of the statement. Spike D
+  found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off
+  with it; nothing is built for that.
 - **`EffectOf` holds SQL Server's own rules** (the rest of #116 for SQL Server), each against
   the generator in `SqlServerOperationEffectTests`: an alter the generator writes as a dropped
   column and an added one is a `ColumnDropped`, and the provider's two operations on a
@@ -2714,11 +2755,16 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `A_filter_on_a_column_the_same_migration_renames_applies_as_a_script` on
   `Harness/FilterStepped.cs`, the idempotent script on a database at any migration, and
   `Migrate()`. The same script with the statement taken out of its `EXEC` is refused, Msg 207
-  (`Written_as_a_plain_statement_the_same_script_is_refused`). The way to the constant is
-  `SqlFragment.ToString()` and the dialect's literal, an `Audit:` (#156); that literal is a
-  `CONCAT` for a text with a line break, which `EXEC` does not take (Msg 102,
-  `EXEC_takes_a_constant_and_no_CONCAT`), so SQL by hand with a line break is refused at the
-  diff (`A_condition_by_hand_with_a_line_break_is_refused_at_the_diff`).
+  (`Written_as_a_plain_statement_the_same_script_is_refused`). The constant is the dialect's
+  (`sql.StatementConstant`, #156), which for every condition taken before is the text the
+  provider's literal wrote, so no statement a migration holds moved. The literal was the way
+  until then, an `Audit:`, and a `CONCAT` for a text with a line break, which `EXEC` does not
+  take (Msg 102, `EXEC_takes_a_constant_and_no_CONCAT`, a record): SQL by hand with a line
+  break was refused at the diff, and is now created
+  (`A_condition_by_hand_with_a_line_break_is_written_into_one_constant`,
+  `A_condition_by_hand_with_a_line_break_creates_the_index`). SQL by hand that ends with a `;`,
+  which the server took inside `EXEC`, is refused at the diff now, as every statement is
+  (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`).
 - **The planner's word that a filtered index is used is a test**
   (`The_planner_uses_the_index_for_the_query_EF_Core_writes_with_the_same_lambda`): the plan
   of the query EF Core writes for the filter's lambda reads the index, for a flag, a null
@@ -2851,8 +2897,21 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   script as one batch, and SQL Server binds a filter's columns when it compiles the batch: after
   a rename of the column in the same migration the plain statement fails with Msg 207, in the
   migrations script and in the idempotent one, while the same migration applies by commands.
+  The constant is `sql.StatementConstant`'s since #156, written by the probe's own dialect. Under
+  the kernel's own dialect the filtered index is therefore refused at the diff, so the tests that
+  ask that dialect about names write it as a plain statement (`CreateAsAPlainStatement`).
+- **A trigger is created inside `EXEC`, as one constant** (#156, `ProbeTrigger.cs`). A
+  contributor against the public contract alone writes a `CREATE TRIGGER` of several lines, with
+  a name and a literal that each hold a quote, through `sql.StatementConstant`
+  (`SqlServerTriggerTests`). On SQL Server 2022 it applies from the migrations script, from the
+  idempotent script twice and by the migrator's commands twice, and the trigger is the one
+  named and refuses what it was declared to (`SqlServerTriggerLiveTests`). The controls: through
+  the provider's literal it is refused on every path (Msg 102), and as the statement it is it
+  fails the migrations script (Msg 111) and the idempotent one (Msg 156). Its `ImpactOf` is
+  the cautious one and measured by no test.
 - **A rename is `sp_rename`,** with the index's delimited name and the new name as it is, both as
-  literals. The only way from composed SQL to a literal is `SqlFragment.ToString()`.
+  literals. The way from composed SQL to that literal is still `SqlFragment.ToString()`: a
+  name is a value there, not a statement.
 - **The scripts are EF Core's own Migrator's.** `Harness/Scripted.cs` is a context with three
   migrations in the test assembly; each holds what the differ scaffolds for its step and the
   compiled snapshot of its target model. They are applied batch by batch on SqlClient, whose
