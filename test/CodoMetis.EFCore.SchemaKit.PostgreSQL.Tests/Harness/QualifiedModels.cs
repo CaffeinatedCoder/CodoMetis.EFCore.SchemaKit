@@ -44,6 +44,14 @@ public static class QualifiedModels
             => Prepared(modelBuilder).DeclarePostgres(pg => [pg.Gin([pg.Key(x => x.Note!).Ops(new GinOpClass("gin_trgm_ops") { Schema = Extensions })], name: Trigram)]);
     }
 
+    /// <summary>A GIN index on the note in lower case under <c>pg_trgm</c>'s class, named with its schema: an index 5.x's own generator wrote (#471).</summary>
+    public sealed class LowerTrigramInItsSchema : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Prepared(modelBuilder).DeclarePostgres(pg =>
+                [pg.Gin([pg.Key(x => Sql.Raw<string>("lower(\"Note\")")).Ops(new GinOpClass("gin_trgm_ops") { Schema = Extensions })], name: Trigram)]);
+    }
+
     /// <summary>The same class named without its schema, which the search path does not find.</summary>
     public sealed class TrigramWithoutItsSchema : ITestModel
     {

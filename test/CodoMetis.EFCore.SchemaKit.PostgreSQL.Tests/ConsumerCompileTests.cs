@@ -63,7 +63,7 @@ public sealed class ConsumerCompileTests
 
             protected override void OnModelCreating(ModelBuilder modelBuilder)
             {
-                modelBuilder.SuppressBtreeGistInjection();
+                modelBuilder.SuppressExtensionCreation();
 
                 modelBuilder.Entity<Grant>().DeclarePostgres(pg =>
                 [
@@ -230,6 +230,30 @@ public sealed class ConsumerCompileTests
         var diagnostics = Compile(Model, "using System.Linq; using Microsoft.EntityFrameworkCore; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.PostgreSQL;\n" + Consumer);
 
         Assert.AreEqual(0, diagnostics.Count, string.Join("\n", diagnostics));
+    }
+
+    /// <summary>
+    /// The former name of <c>SuppressExtensionCreation()</c> still compiles in <c>preview.7</c>
+    /// (#388), and the compiler tells a consumer where it went and when it goes: a consumer that
+    /// builds with warnings as errors has to move, one that does not is warned.
+    /// </summary>
+    [TestMethod]
+    public void The_former_name_of_the_suppression_compiles_and_is_reported_obsolete()
+    {
+        const string CallsTheFormerName = """
+            public static class Model
+            {
+                public static void Build(ModelBuilder modelBuilder) => modelBuilder.SuppressBtreeGistInjection();
+            }
+            """;
+
+        var diagnostics = Compile(["CS0618"], Usings + CallsTheFormerName);
+
+        Assert.AreEqual(1, diagnostics.Count, string.Join("\n", diagnostics));
+        Assert.AreEqual("CS0618", diagnostics[0].Id);
+        StringAssert.Contains(diagnostics[0].GetMessage(), "SuppressExtensionCreation()");
+        StringAssert.Contains(diagnostics[0].GetMessage(), "11.0.0-rc.1");
+        Assert.AreEqual(0, Compile(Usings + CallsTheFormerName).Count, "Without warnings as errors it is a warning alone.");
     }
 
     private const string Usings =
