@@ -117,6 +117,11 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         if (walked.Property is null && walked.JsonNames.Count > 0)
             throw new InvalidOperationException(SchemaKitStrings.NullTestInsideDocument(entityType.ShortName(), path, walked.Document!.Name));
 
+        // A column of a derived type that shares the table, a property's or a document's, is NULL
+        // in the rows of every other type there, whatever the property says (#85): EF Core's query
+        // writes x.GuestId <> 5 on such a column with its null test, and the column is nullable.
+        if (walked.Derived is not null) return true;
+
         return (walked.Property?.IsNullable ?? false) || walked.Through.Any(complex => complex.IsNullable);
     }
 

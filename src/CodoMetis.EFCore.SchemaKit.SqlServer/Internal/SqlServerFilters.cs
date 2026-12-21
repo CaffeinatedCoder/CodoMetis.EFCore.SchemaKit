@@ -127,6 +127,10 @@ internal static class SqlServerFilters
         {
             current = Unconverted(current);
             if (ReferenceEquals(current, entity)) return Side.Property;
+
+            // (x as Stay)!.GuestId: a property of a derived type that shares the table, which
+            // the kernel takes as a step of the path (#85), as it takes (Stay)x.
+            if (current is UnaryExpression { NodeType: ExpressionType.TypeAs, Operand: var cast } && ReferenceEquals(cast, entity)) return Side.Property;
             if (current is not MemberExpression { Expression: { } target } member || SqlServerSpelling.Instance.Members.ContainsKey(member.Member)
                 || (Nullable.GetUnderlyingType(target.Type) is not null && member.Member.Name != nameof(Nullable<int>.Value)))
                 return Side.Computed;
