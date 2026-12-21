@@ -6,7 +6,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// </summary>
 /// <remarks>
 /// Internal on purpose: the analyzer reads it by its name from the compiled assembly, in any
-/// namespace (#426), so the public surface rc.1 freezes gains nothing. A package of its own
+/// namespace (#426), so the public surface gains nothing. A package of its own
 /// defines its own, of this shape: one constructor argument, a string, and where the parameter
 /// takes less than any lambda the translator takes, the named argument <see cref="Role" />
 /// (#409). The translator's refusal stays, for a compiler that runs no analyzer.

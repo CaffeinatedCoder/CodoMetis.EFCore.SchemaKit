@@ -9,8 +9,8 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// this.
 /// </summary>
 /// <remarks>
-/// Internal on purpose. The public seam is the contributor contract, which is not frozen before
-/// rc.1; <see cref="SchemaOperationPlanner" /> is the planner that reads contributors.
+/// Internal on purpose. The public seam is the contributor contract, which is
+/// experimental; <see cref="SchemaOperationPlanner" /> is the planner that reads contributors.
 /// </remarks>
 internal interface ISchemaOperationPlanner
 {
