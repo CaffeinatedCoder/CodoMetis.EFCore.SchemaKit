@@ -30,6 +30,37 @@ public sealed class SnapshotContext(DbContextOptions<SnapshotContext> options) :
         => modelBuilder.Entity<Thing>().Metadata.Declare(Declared);
 }
 
+/// <summary>A model with declarations of its own (#443) beside one on an entity type.</summary>
+public sealed class ModelSnapshotContext(DbContextOptions<ModelSnapshotContext> options) : DbContext(options)
+{
+    public static readonly TestModelObject[] Declared =
+    [
+        new TestModelObject.Function(["integer", "text"], "text")
+        {
+            Schema = "audit \"quoted\" \\ schema",
+            Name = "touch",
+            // With what the runtime's own encoders escape and the stored form writes as itself, as above.
+            Body = SqlTemplate.Raw("SELECT 'it''s'\n-- a second line \u0001\u007F\u2028\u0378\uA7DB\U0001F600"),
+            Replace = true,
+        },
+        // The same name in another schema, in none, and with another signature: four declarations.
+        new TestModelObject.Function(["integer", "text"], "text") { Schema = "billing", Name = "touch" },
+        new TestModelObject.Function(["integer", "text"], "text") { Name = "touch" },
+        new TestModelObject.Function([], "text") { Name = "touch" },
+        new TestModelObject.Collation("de-u-co-phonebk") { Schema = "audit", Name = "german" },
+        // Without a name: under the key of what it says.
+        new TestModelObject.Collation("und-u-ks-level2"),
+    ];
+
+    public static readonly TestGuard OnTheEntityType = new TestGuard.Trigger("Name") { Name = "touch" };
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Thing>().Metadata.Declare([OnTheEntityType]);
+        modelBuilder.Model.Declare(Declared);
+    }
+}
+
 public sealed class SequenceSnapshotContext(DbContextOptions<SequenceSnapshotContext> options) : DbContext(options)
 {
     /// <summary>Each end of a <c>long</c>, zero, the first number past each end of an <c>int</c>, and bounds that are not said.</summary>
@@ -77,6 +108,42 @@ public sealed class SnapshotRoundTripTests
             Assert.AreEqual(annotation.Value, snapshot.FindAnnotation(annotation.Name)?.Value);
         }
         Assert.AreEqual(3, snapshot.GetAnnotations().Count(a => a.Name.StartsWith("CodoMetis:Test.Guard:", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    /// The same for the model's own declarations (#443): a snapshot carries a model's annotations
+    /// as it carries an entity type's, on every provider. The snapshot is written by the code
+    /// generator alone, since no migration is made of such a model yet (#445).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Declarations_of_the_model_read_from_a_compiled_snapshot_are_the_values_that_were_declared(Provider provider)
+    {
+        var builder = new DbContextOptionsBuilder<ModelSnapshotContext>().UseProvider(provider);
+        ServicesExtension.Add(builder, "model", services => services.AddSchemaContributor<TestGuardContributor>().AddSchemaContributor<TestModelObjectContributor>());
+        using var context = new ModelSnapshotContext(builder.UseSchemaKit().Options);
+        var declared = context.GetService<IDesignTimeModel>().Model;
+
+        var (snapshot, code) = Snapshots.Written(context);
+
+        CollectionAssert.AreEquivalent(ModelSnapshotContext.Declared, declared.GetDeclarations<TestModelObject>().ToList());
+        CollectionAssert.AreEqual(declared.GetDeclarations<TestModelObject>().ToList(), snapshot.GetDeclarations<TestModelObject>().ToList(), code);
+
+        // One HasAnnotation per declaration, on the model builder and under the key the model has.
+        var stored = declared.GetAnnotations().Where(a => a.Name.StartsWith("CodoMetis:Test.Model:", StringComparison.Ordinal)).ToList();
+        Assert.AreEqual(6, stored.Count);
+        var onTheModel = code[..code.IndexOf("modelBuilder.Entity(", StringComparison.Ordinal)];
+        foreach (var annotation in stored)
+        {
+            StringAssert.Contains(onTheModel, $".HasAnnotation(\"{annotation.Name}\"", code);
+            Assert.AreEqual(annotation.Value, snapshot.FindAnnotation(annotation.Name)?.Value);
+        }
+        Assert.AreEqual(6, snapshot.GetAnnotations().Count(a => a.Name.StartsWith("CodoMetis:Test.Model:", StringComparison.Ordinal)));
+
+        // And the declaration on the entity type is where it was, under the key it had before the model had any.
+        var thing = snapshot.FindEntityType(typeof(Thing).FullName!)!;
+        Assert.AreEqual(ModelSnapshotContext.OnTheEntityType, thing.GetDeclarations<TestGuard>().Single());
+        Assert.AreEqual("CodoMetis:Test.Guard:be58e9655e135471", thing.GetAnnotations().Single(a => a.Name.StartsWith("CodoMetis:Test.", StringComparison.Ordinal)).Name);
+        Assert.AreEqual(0, thing.GetAnnotations().Count(a => a.Name.StartsWith("CodoMetis:Test.Model:", StringComparison.Ordinal)));
     }
 
     /// <summary>

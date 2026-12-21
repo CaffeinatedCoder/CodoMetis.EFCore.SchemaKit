@@ -27,6 +27,21 @@ internal static class Snapshots
         return (Compile(code), code);
     }
 
+    /// <summary>
+    /// The snapshot <c>migrations add</c> writes for the context's model, without the diff it
+    /// makes first: the same code generator, handed the same design-time model. For a model no
+    /// migration can be made of, whose stored form is still what a snapshot has to carry.
+    /// </summary>
+    public static (IModel Model, string Code) Written(DbContext context)
+    {
+        var code = new DesignTimeServicesBuilder(typeof(Snapshots).Assembly, typeof(Snapshots).Assembly, new OperationReporter(handler: null), [])
+            .Build(context)
+            .GetRequiredService<IMigrationsCodeGeneratorSelector>()
+            .Select(language: null)
+            .GenerateSnapshot("Scaffolded", context.GetType(), "WrittenSnapshot", context.GetService<IDesignTimeModel>().Model);
+        return (Compile(code), code);
+    }
+
     /// <summary>The model of a snapshot's code, as a consumer's assembly holds it: one EF Core scaffolded here, or one kept from an earlier version.</summary>
     public static IModel Compile(string snapshotCode)
     {

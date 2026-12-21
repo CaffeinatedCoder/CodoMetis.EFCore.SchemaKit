@@ -357,6 +357,19 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         List<DeclaredObject> resolved = [];
         if (model is null) return resolved;
 
+        // A declaration of the model's own: an object of a schema or of the database, on no
+        // entity type. The store holds it (#443) and nothing here lands it yet (#445). Passed
+        // over, it would be left out of every migration, in silence, so the model that holds
+        // one is refused, on whichever side of a diff it stands and before the verifier reads a
+        // database. Every annotation of the model under a name of that form is one, whoever
+        // wrote it and whatever it holds, as on an entity type below (decided 2026-12-21, #443):
+        // counted only when its value parses, a damaged one would be passed over.
+        foreach (var annotation in model.Model.GetAnnotations())
+        {
+            if (DeclarationCodec.OwnerOf(annotation.Name) is { } owner)
+                throw new InvalidOperationException(SchemaKitStrings.ModelDeclarationsNotLanded(annotation.Name, owner));
+        }
+
         foreach (var entityType in model.Model.GetEntityTypes())
         {
             // What 5.x declared. In the consumer's own model it is nobody's: nothing renders the

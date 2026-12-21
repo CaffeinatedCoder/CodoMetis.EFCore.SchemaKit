@@ -25,6 +25,17 @@ namespace CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 /// not operational for one without a name. A declaration never replaces another: the store refuses
 /// a key that is taken.
 /// </para>
+/// <para>
+/// <b>A declaration of the model</b> (<see cref="IModelSchemaObject" />) has <c>schema</c> before
+/// its name and <c>signature</c> behind it in the value, each when there is one, and a key of its
+/// own form: a name does not tell two functions of two schemas apart, nor two overloads of one.
+/// Its identity is three lines and one JSON object: <c>model</c>, then <c>name</c> or
+/// <c>content</c>, then the kind, then the object with the schema, the name and the signature,
+/// or with the schema, the signature and every property that is not operational. A name and a
+/// schema may hold a line break, which is why they are not lines themselves: the object is
+/// written by <see cref="CanonicalJson" />, which escapes one. No key of an entity type's
+/// declaration is over a text that begins so.
+/// </para>
 /// </remarks>
 internal static class DeclarationCodec
 {
@@ -63,14 +74,31 @@ internal static class DeclarationCodec
         return templates.SawUnbound;
     }
 
+    /// <summary>
+    /// The property path of the first column segment the declaration holds, in any property, an
+    /// operational one included, or null when its SQL is text throughout. A lambda that is not
+    /// bound has no segments yet and is not asked.
+    /// </summary>
+    public static string? ColumnOf(ISchemaObject declaration)
+    {
+        Validate(declaration);
+        TemplateWriting templates = new() { AsWritten = true };
+        Json(declaration, forIdentity: false, templates);
+        return templates.Column;
+    }
+
     /// <param name="declaration">The declaration.</param>
     /// <param name="bind">What makes segments of a lambda, for a declaration that is not bound yet; null for one that is.</param>
     public static string Key(ISchemaObject declaration, Func<UnboundLambda, SqlTemplate>? bind = null)
     {
         Validate(declaration);
-        var identity = declaration.Name is { } name
-            ? $"name\n{declaration.Kind}\n{name}"
-            : $"content\n{declaration.Kind}\n{Json(declaration, forIdentity: true, new TemplateWriting { Bind = bind })}";
+        var identity = declaration switch
+        {
+            IModelSchemaObject { Name: null } => $"model\ncontent\n{declaration.Kind}\n{Json(declaration, forIdentity: true, new TemplateWriting { Bind = bind })}",
+            IModelSchemaObject                => $"model\nname\n{declaration.Kind}\n{Json(declaration, forIdentity: true, new TemplateWriting { Bind = bind })}",
+            { Name: { } name }                => $"name\n{declaration.Kind}\n{name}",
+            _                                 => $"content\n{declaration.Kind}\n{Json(declaration, forIdentity: true, new TemplateWriting { Bind = bind })}",
+        };
 
         return KeyPrefix(declaration.Owner) + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
     }
@@ -84,8 +112,9 @@ internal static class DeclarationCodec
     }
 
     /// <summary>What a message calls the declaration: its owner, its kind, and its name or its content, a lambda as C# prints it.</summary>
+    /// <remarks>A declaration of the model with a name is called by what tells it apart: its schema, its name and its signature.</remarks>
     public static string Describe(ISchemaObject declaration)
-        => declaration.Name is { } name
+        => declaration is { Name: { } name } and not IModelSchemaObject
             ? $"{declaration.Owner} {declaration.Kind} '{name}'"
             : $"{declaration.Owner} {declaration.Kind} {Json(declaration, forIdentity: true, new TemplateWriting { AsWritten = true })}";
 
@@ -122,12 +151,19 @@ internal static class DeclarationCodec
             if (version != FormatVersion)
                 throw new InvalidOperationException(SchemaKitStrings.UnknownFormatVersion(key, v.ValueKind == JsonValueKind.Undefined ? "none" : v.GetRawText(), version, FormatVersion));
 
+            // On an entity type "schema" and "signature" are a declaration's own names to write,
+            // so only a declaration of the model has them read here.
+            var ofTheModel = typeof(IModelSchemaObject).IsAssignableFrom(typeof(TDeclaration));
             var reader = new SchemaJsonReader(root, key);
             reader.Skip(DeclarationCodecNames.Version);
             var header = new SchemaDeclarationHeader(
                 reader.String(DeclarationCodecNames.Kind),
                 reader.OptionalString(DeclarationCodecNames.Name),
-                reader.Int32(DeclarationCodecNames.Epoch));
+                reader.Int32(DeclarationCodecNames.Epoch))
+            {
+                Schema = ofTheModel ? reader.OptionalString(DeclarationCodecNames.Schema) : null,
+                Signature = ofTheModel ? reader.OptionalStrings(DeclarationCodecNames.Signature) : null,
+            };
 
             var declaration = TDeclaration.Read(header, reader)
                               ?? throw new InvalidOperationException(SchemaKitStrings.ReadReturnedNull(typeof(TDeclaration), key));
@@ -139,7 +175,8 @@ internal static class DeclarationCodec
             if (declaration.Kind != header.Kind || declaration.Name != header.Name || declaration.Epoch != header.Epoch)
                 throw new InvalidOperationException(SchemaKitStrings.ReadLostTheHeader(typeof(TDeclaration), key));
 
-            // Every other property the same way: a Read that takes a property and then drops it, or
+            // Every other property the same way, the schema and the signature of a declaration of
+            // the model among them: a Read that takes a property and then drops it, or
             // puts a default in its place, has satisfied the reader and built another declaration.
             // Writing what was read must give what was stored. The comparison is of the JSON and
             // not of the text, so it does not depend on how a character is escaped.
@@ -198,6 +235,15 @@ internal static class DeclarationCodec
             throw new InvalidOperationException(SchemaKitStrings.EmptyDeclarationName(declaration.Owner, declaration.Kind));
         if (declaration.Epoch < 1)
             throw new InvalidOperationException(SchemaKitStrings.InvalidEpoch(declaration.Owner, declaration.Kind, declaration.Epoch));
+
+        if (declaration is not IModelSchemaObject ofTheModel) return;
+
+        // No schema is a null, as no name is: an empty one would be a third way to say it, with
+        // a key of its own.
+        if (ofTheModel.Schema is { Length: 0 })
+            throw new InvalidOperationException(SchemaKitStrings.EmptyDeclarationSchema(declaration.Owner, declaration.Kind));
+        if (ofTheModel.Signature is { } signature && signature.Any(part => part is null))
+            throw new InvalidOperationException(SchemaKitStrings.NullInSignature(declaration.Owner, declaration.Kind));
     }
 
     private static string Json(ISchemaObject declaration, bool forIdentity, TemplateWriting templates)
@@ -205,16 +251,33 @@ internal static class DeclarationCodec
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream, Options))
         {
+            var ofTheModel = declaration as IModelSchemaObject;
+
             json.WriteStartObject();
             if (!forIdentity)
             {
                 json.WriteCanonicalString(DeclarationCodecNames.Kind, declaration.Kind);
                 json.WriteNumber(DeclarationCodecNames.Version, FormatVersion);
                 json.WriteNumber(DeclarationCodecNames.Epoch, declaration.Epoch);
-                if (declaration.Name is { } name) json.WriteCanonicalString(DeclarationCodecNames.Name, name);
             }
 
-            declaration.Write(new SchemaJsonWriter(json, forIdentity, templates));
+            // What tells a declaration of the model apart is in its value and in its identity
+            // alike: the schema, the name, the signature, each when there is one. On an entity
+            // type the name is in the value alone, and its identity is the name itself.
+            if (ofTheModel?.Schema is { } schema) json.WriteCanonicalString(DeclarationCodecNames.Schema, schema);
+            if ((!forIdentity || ofTheModel is not null) && declaration.Name is { } name) json.WriteCanonicalString(DeclarationCodecNames.Name, name);
+            if (ofTheModel?.Signature is { } signature)
+            {
+                json.WriteStartArray(DeclarationCodecNames.Signature);
+                foreach (var part in signature) json.WriteCanonicalStringValue(DeclarationCodecNames.Signature, part);
+                json.WriteEndArray();
+            }
+
+            // With a name, a declaration of the model is the three above and nothing else: what
+            // it holds besides may change without making it another declaration.
+            if (!(forIdentity && ofTheModel is not null && declaration.Name is not null))
+                declaration.Write(new SchemaJsonWriter(json, forIdentity, templates, ofTheModel: ofTheModel is not null));
+
             json.WriteEndObject();
         }
 

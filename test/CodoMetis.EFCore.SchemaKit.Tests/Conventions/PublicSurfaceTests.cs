@@ -71,6 +71,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.OperationEffect+NotWritten",
         "CodoMetis.EFCore.SchemaKit.OperationEffect+Unknown",
         "CodoMetis.EFCore.SchemaKit.ICatalogProbe",
+        "CodoMetis.EFCore.SchemaKit.IModelSchemaObject",
         "CodoMetis.EFCore.SchemaKit.ISchemaContributor",
         "CodoMetis.EFCore.SchemaKit.ISchemaDeclaration`1",
         "CodoMetis.EFCore.SchemaKit.ISchemaDescriptor",
@@ -258,18 +259,31 @@ public sealed class PublicSurfaceTests
 
     /// <summary>
     /// Reading and amending carry no mark; <c>Declare</c>, which only a contributor's package
-    /// calls, does. A method added to the class has to be put on one side here.
+    /// calls, does, on an entity type and on the model alike (#443). A method added to the class
+    /// has to be put on one side here.
     /// </summary>
     [TestMethod]
     public void Of_the_declaration_methods_only_Declare_is_marked_experimental()
     {
         var marked = typeof(SchemaDeclarationExtensions)
             .GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .ToDictionary(m => m.Name, m => m.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>()?.DiagnosticId);
+            .ToDictionary(
+                m => $"{m.Name}({m.GetParameters()[0].ParameterType.Name})",
+                m => m.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>()?.DiagnosticId);
 
         Assert.IsNull(typeof(SchemaDeclarationExtensions).GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>());
         CollectionAssert.AreEquivalent(
-            new Dictionary<string, string?> { ["Declare"] = "SK9001", ["Redeclare"] = null, ["GetDeclarations"] = null, ["FindDeclaration"] = null },
+            new Dictionary<string, string?>
+            {
+                ["Declare(IMutableEntityType)"] = "SK9001",
+                ["Redeclare(IMutableEntityType)"] = null,
+                ["GetDeclarations(IReadOnlyEntityType)"] = null,
+                ["FindDeclaration(IReadOnlyEntityType)"] = null,
+                ["Declare(IMutableModel)"] = "SK9001",
+                ["Redeclare(IMutableModel)"] = null,
+                ["GetDeclarations(IReadOnlyModel)"] = null,
+                ["FindDeclaration(IReadOnlyModel)"] = null,
+            },
             marked);
     }
 

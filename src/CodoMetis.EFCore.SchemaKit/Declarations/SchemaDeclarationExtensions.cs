@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit;
@@ -12,8 +13,14 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// </summary>
 /// <remarks>
 /// Reading and amending are a consumer's: a convention reads what is declared and changes it, and
-/// needs no opt-in for that. <see cref="Declare" /> alone is marked experimental: a consumer
-/// declares through a provider's typed entry point, and only a contributor's package calls it.
+/// needs no opt-in for that. <c>Declare</c> alone is marked experimental, on an entity type and
+/// on the model: a consumer declares through a provider's typed entry point, and only a
+/// contributor's package calls it.
+/// <para>
+/// An object of a table is declared on its entity type. An object of a schema or of the database,
+/// an <see cref="IModelSchemaObject" />, is declared on the model, and has the same four methods
+/// there.
+/// </para>
 /// </remarks>
 public static class SchemaDeclarationExtensions
 {
@@ -25,7 +32,7 @@ public static class SchemaDeclarationExtensions
     /// <remarks>
     /// A declaration never replaces another. Two declarations with the same explicit name, or two
     /// without a name that say the same, are one mistake and not an update:
-    /// <see cref="Redeclare{TDeclaration}" /> is how a declaration is changed.
+    /// <see cref="Redeclare{TDeclaration}(IMutableEntityType, Func{TDeclaration, TDeclaration})" /> is how a declaration is changed.
     /// </remarks>
     /// <param name="entityType">The entity type the objects belong to.</param>
     /// <param name="declarations">The declarations.</param>
@@ -38,7 +45,47 @@ public static class SchemaDeclarationExtensions
     {
         ArgumentNullException.ThrowIfNull(entityType);
         ArgumentNullException.ThrowIfNull(declarations);
-        SchemaKitModelStamp.Require(entityType.Model, entityType.DisplayName());
+        Declare(Home.Of(entityType), declarations);
+    }
+
+    /// <summary>
+    /// Stores each declaration as its own annotation on the model: an object of a schema or of the
+    /// database, which belongs to no table. All of them, or none, by the rules of
+    /// <see cref="Declare(IMutableEntityType, IEnumerable{ISchemaObject})" />.
+    /// </summary>
+    /// <remarks>
+    /// Two declarations of one kind and one name are two when their schemas differ, or their
+    /// signatures (<see cref="IModelSchemaObject" />). A declaration that holds a lambda is
+    /// refused: a lambda becomes SQL from an entity type's columns, and the model has none. So is
+    /// one whose SQL names a column by a property path, a <c>{Path}</c> or a column segment: a
+    /// path is resolved in a table, and a declaration of the model is on none. SQL written by
+    /// hand and a package's own text are taken as they are.
+    /// <para>
+    /// The annotation's name, <c>CodoMetis:{Owner}:{hash}</c>, is a declaration's and no other's
+    /// on the model, as on an entity type: an annotation of the model of that form which this
+    /// method did not write is read as a declaration all the same, and refuses every migration
+    /// of the model.
+    /// </para>
+    /// </remarks>
+    /// <param name="model">The model the objects belong to.</param>
+    /// <param name="declarations">The declarations.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <c>UseSchemaKit()</c> is not on the context's options, they register no contributor for a
+    /// declaration's owner, a declaration's key is taken, or a declaration holds a lambda or
+    /// names a column by a property path.
+    /// </exception>
+    [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+    public static void Declare(this IMutableModel model, IEnumerable<IModelSchemaObject> declarations)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(declarations);
+        Declare(Home.Of(model), declarations);
+    }
+
+    private static void Declare(Home home, IEnumerable<ISchemaObject> declarations)
+    {
+        var target = (IMutableAnnotatable)home.Annotatable;
+        SchemaKitModelStamp.Require(home.Model, home.Unquoted);
 
         // A declaration that holds a lambda is not SQL until the model is finalized, so it is held
         // as it is until then (issue 114). With a name its key is known now and is checked as any
@@ -48,17 +95,33 @@ public static class SchemaDeclarationExtensions
         foreach (var declaration in declarations)
         {
             ArgumentNullException.ThrowIfNull(declaration, nameof(declarations));
-            SchemaKitModelStamp.Require(entityType.Model, entityType.DisplayName(), declaration.Owner, declaration.GetType());
+            SchemaKitModelStamp.Require(home.Model, home.Unquoted, declaration.Owner, declaration.GetType());
+
+            // An object of a schema, stored on an entity type: its key would be without its
+            // schema, and it would be created once for each table the type is mapped to.
+            if (!home.IsModel && declaration is IModelSchemaObject)
+                throw new InvalidOperationException(SchemaKitStrings.DeclaredOnAnEntityType(
+                    home.Unquoted, DeclarationCodec.Describe(declaration), declaration.GetType()));
 
             var isUnbound = DeclarationCodec.IsUnbound(declaration);
+
+            // Nothing binds a lambda without an entity type, so one held here would never be stored.
+            if (isUnbound && home.IsModel)
+                throw new InvalidOperationException(SchemaKitStrings.LambdaOnTheModel(DeclarationCodec.Describe(declaration)));
+
+            // A column segment is a property path, resolved in the table a declaration lands on.
+            // A declaration of the model lands on none, so the path would name nothing.
+            if (home.IsModel && DeclarationCodec.ColumnOf(declaration) is { } path)
+                throw new InvalidOperationException(SchemaKitStrings.ColumnOnTheModel(DeclarationCodec.Describe(declaration), path));
+
             if (isUnbound && declaration.Name is null)
             {
                 if (unbound.Find(declaration.Equals) is { } earlierUnbound)
                     throw new InvalidOperationException(SchemaKitStrings.DeclaredTwice(
-                        entityType.DisplayName(), DeclarationCodec.Describe(earlierUnbound), DeclarationCodec.Describe(declaration)));
-                if (UnboundDeclarations.Of(entityType, declaration.Owner).Any(held => held.Declaration.Equals(declaration)))
+                        home.First, DeclarationCodec.Describe(earlierUnbound), DeclarationCodec.Describe(declaration)));
+                if (UnboundDeclarations.Of(target, declaration.Owner).Any(held => held.Declaration.Equals(declaration)))
                     throw new InvalidOperationException(SchemaKitStrings.AlreadyDeclared(
-                        entityType.DisplayName(), DeclarationCodec.Describe(declaration)));
+                        home.First, DeclarationCodec.Describe(declaration)));
 
                 unbound.Add(declaration);
                 continue;
@@ -68,18 +131,18 @@ public static class SchemaDeclarationExtensions
 
             if (added.TryGetValue(key, out var earlier))
                 throw new InvalidOperationException(SchemaKitStrings.DeclaredTwice(
-                    entityType.DisplayName(), DeclarationCodec.Describe(earlier.Declaration), DeclarationCodec.Describe(declaration)));
-            if (entityType.FindAnnotation(key) is not null)
+                    home.First, DeclarationCodec.Describe(earlier.Declaration), DeclarationCodec.Describe(declaration)));
+            if (target.FindAnnotation(key) is not null)
                 throw new InvalidOperationException(SchemaKitStrings.AlreadyDeclared(
-                    entityType.DisplayName(), DeclarationCodec.Describe(declaration)));
+                    home.First, DeclarationCodec.Describe(declaration)));
 
             added.Add(key, (declaration, isUnbound ? declaration : DeclarationCodec.Value(declaration)));
         }
 
         foreach (var (key, (_, value)) in added)
-            entityType.SetAnnotation(key, value);
+            target.SetAnnotation(key, value);
         foreach (var declaration in unbound)
-            entityType.SetAnnotation(UnboundDeclarations.NextKey(entityType, declaration.Owner), declaration);
+            target.SetAnnotation(UnboundDeclarations.NextKey(target, declaration.Owner), declaration);
     }
 
     /// <summary>
@@ -96,23 +159,51 @@ public static class SchemaDeclarationExtensions
     {
         ArgumentNullException.ThrowIfNull(entityType);
         ArgumentNullException.ThrowIfNull(amend);
-        SchemaKitModelStamp.Require(entityType.Model, entityType.DisplayName(), TDeclaration.OwnerId, typeof(TDeclaration));
+        return Redeclare(Home.Of(entityType), amend);
+    }
 
-        var current = Stored<TDeclaration>(entityType).ToList();
+    /// <summary>
+    /// Replaces each declaration of one union on the model with <paramref name="amend" />'s answer
+    /// for it, by the rules of <see cref="Redeclare{TDeclaration}(IMutableEntityType, Func{TDeclaration, TDeclaration})" />.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="amend">Returns the declaration to keep in place of the one it is given; the same value to leave it.</param>
+    /// <typeparam name="TDeclaration">The contributor's declaration union, of the model's.</typeparam>
+    /// <returns>How many declarations changed.</returns>
+    public static int Redeclare<TDeclaration>(this IMutableModel model, Func<TDeclaration, TDeclaration> amend)
+        where TDeclaration : class, ISchemaDeclaration<TDeclaration>, IModelSchemaObject
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(amend);
+        return Redeclare(Home.Of(model), amend);
+    }
+
+    private static int Redeclare<TDeclaration>(Home home, Func<TDeclaration, TDeclaration> amend)
+        where TDeclaration : class, ISchemaDeclaration<TDeclaration>
+    {
+        var target = (IMutableAnnotatable)home.Annotatable;
+        SchemaKitModelStamp.Require(home.Model, home.Unquoted, TDeclaration.OwnerId, typeof(TDeclaration));
+
+        var current = Stored<TDeclaration>(target).ToList();
 
         // What each declaration becomes, and under which key: its own for one that is SQL or has a
         // name, and for one that is neither the place it was written at, so that it keeps its turn.
         List<(string? Key, object Value, TDeclaration Declaration, string? Was)> result = [];
         foreach (var (was, _, declaration) in current)
         {
-            var amended = amend(declaration) ?? throw new InvalidOperationException(SchemaKitStrings.AmendReturnedNull(entityType.DisplayName()));
+            var amended = amend(declaration) ?? throw new InvalidOperationException(SchemaKitStrings.AmendReturnedNull(home.Within));
             var isUnbound = DeclarationCodec.IsUnbound(amended);
+            if (isUnbound && home.IsModel)
+                throw new InvalidOperationException(SchemaKitStrings.LambdaOnTheModel(DeclarationCodec.Describe(amended)));
+            if (home.IsModel && DeclarationCodec.ColumnOf(amended) is { } path)
+                throw new InvalidOperationException(SchemaKitStrings.ColumnOnTheModel(DeclarationCodec.Describe(amended), path));
+
             var key = isUnbound && amended.Name is null ? null : DeclarationCodec.Key(amended);
 
             var earlier = result.Find(r => key is null ? r.Key is null && r.Declaration.Equals(amended) : r.Key == key);
             if (earlier.Declaration is not null)
                 throw new InvalidOperationException(SchemaKitStrings.RedeclaredOntoOneKey(
-                    entityType.DisplayName(), DeclarationCodec.Describe(earlier.Declaration), DeclarationCodec.Describe(amended)));
+                    home.Within, DeclarationCodec.Describe(earlier.Declaration), DeclarationCodec.Describe(amended)));
 
             result.Add((key, isUnbound ? amended : DeclarationCodec.Value(amended), amended, was));
         }
@@ -127,14 +218,14 @@ public static class SchemaDeclarationExtensions
         });
 
         foreach (var (key, _, _) in current)
-            entityType.RemoveAnnotation(key);
+            target.RemoveAnnotation(key);
         for (var i = 0; i < result.Count; i++)
         {
-            if (kept[i] is { } key) entityType.SetAnnotation(key, result[i].Value);
+            if (kept[i] is { } key) target.SetAnnotation(key, result[i].Value);
         }
         for (var i = 0; i < result.Count; i++)
         {
-            if (kept[i] is null) entityType.SetAnnotation(UnboundDeclarations.NextKey(entityType, TDeclaration.OwnerId), result[i].Value);
+            if (kept[i] is null) target.SetAnnotation(UnboundDeclarations.NextKey(target, TDeclaration.OwnerId), result[i].Value);
         }
 
         return changed;
@@ -172,17 +263,58 @@ public static class SchemaDeclarationExtensions
         {
             0 => null,
             1 => found[0],
-            _ => throw new InvalidOperationException(SchemaKitStrings.NameIsAmbiguous(entityType.DisplayName(), TDeclaration.OwnerId, name)),
+            _ => throw new InvalidOperationException(SchemaKitStrings.NameIsAmbiguous(Home.Of(entityType).First, TDeclaration.OwnerId, name)),
+        };
+    }
+
+    /// <summary>
+    /// The declarations of one union on the model, as the values they were declared as, in the
+    /// order of their keys.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <typeparam name="TDeclaration">The contributor's declaration union, of the model's.</typeparam>
+    public static IReadOnlyList<TDeclaration> GetDeclarations<TDeclaration>(this IReadOnlyModel model)
+        where TDeclaration : class, ISchemaDeclaration<TDeclaration>, IModelSchemaObject
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return [.. Stored<TDeclaration>(model).Select(s => s.Declaration)];
+    }
+
+    /// <summary>The declaration of one union on the model with this schema and this explicit name, or null.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="schema">The schema as it was written, or null for a declaration that states none. Compared code point by code point, as a declaration's key is made.</param>
+    /// <param name="name">The explicit name, as it was written, compared the same way.</param>
+    /// <typeparam name="TDeclaration">The contributor's declaration union, of the model's.</typeparam>
+    /// <exception cref="InvalidOperationException">
+    /// More than one declaration has the schema and the name, which two cases of a union and two
+    /// signatures may. <c>GetDeclarations</c> has them all, and a kind and a signature together name one.
+    /// </exception>
+    public static TDeclaration? FindDeclaration<TDeclaration>(this IReadOnlyModel model, string? schema, string name)
+        where TDeclaration : class, ISchemaDeclaration<TDeclaration>, IModelSchemaObject
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+
+        var found = model.GetDeclarations<TDeclaration>()
+            .Where(d => string.Equals(d.Name, name, StringComparison.Ordinal) && string.Equals(d.Schema, schema, StringComparison.Ordinal))
+            .ToList();
+
+        return found.Count switch
+        {
+            0 => null,
+            1 => found[0],
+            _ => throw new InvalidOperationException(SchemaKitStrings.ModelNameIsAmbiguous(
+                TDeclaration.OwnerId, schema is null ? name : $"{schema}.{name}")),
         };
     }
 
     // In the order of their keys, and a declaration that is held for binding after those, in the
     // order written.
-    private static IEnumerable<(string Key, object Value, TDeclaration Declaration)> Stored<TDeclaration>(IReadOnlyEntityType entityType)
+    private static IEnumerable<(string Key, object Value, TDeclaration Declaration)> Stored<TDeclaration>(IReadOnlyAnnotatable declaring)
         where TDeclaration : class, ISchemaDeclaration<TDeclaration>
     {
         var prefix = DeclarationCodec.KeyPrefix(TDeclaration.OwnerId);
-        return entityType.GetAnnotations()
+        return declaring.GetAnnotations()
             .Where(a => a.Name.StartsWith(prefix, StringComparison.Ordinal))
             .OrderBy(a => a.Name, StringComparer.Ordinal)
             .Select(a => a.Value switch
@@ -191,6 +323,25 @@ public static class SchemaDeclarationExtensions
                 TDeclaration declaration => (a.Name, declaration, declaration),
                 _                        => throw new InvalidOperationException(SchemaKitStrings.DeclarationNotJson(a.Name)),
             });
+    }
+
+    /// <summary>
+    /// Where declarations are stored: an entity type, or the model. The store's rules are the
+    /// same for both; what differs is what a message calls the place.
+    /// </summary>
+    /// <param name="Annotatable">The entity type or the model.</param>
+    /// <param name="Model">The model, which carries the stamp.</param>
+    /// <param name="IsModel">Whether the declarations are the model's own.</param>
+    /// <param name="Unquoted">The place where a message begins with it unquoted: an entity type's display name, or "The model".</param>
+    /// <param name="First">The place at the beginning of a sentence.</param>
+    /// <param name="Within">The place inside a sentence.</param>
+    private readonly record struct Home(IReadOnlyAnnotatable Annotatable, IReadOnlyModel Model, bool IsModel, string Unquoted, string First, string Within)
+    {
+        public static Home Of(IReadOnlyEntityType entityType)
+            => new(entityType, entityType.Model, IsModel: false, entityType.DisplayName(), $"'{entityType.DisplayName()}'", $"'{entityType.DisplayName()}'");
+
+        public static Home Of(IReadOnlyModel model)
+            => new(model, model, IsModel: true, "The model", "The model", "the model");
     }
 }
 
@@ -206,10 +357,10 @@ internal static class UnboundDeclarations
 
     public static bool IsHeldKey(string key) => key.LastIndexOf(':') is var colon and >= 0 && colon + 1 < key.Length && key[colon + 1] == Held;
 
-    public static string NextKey(IReadOnlyEntityType entityType, string owner)
+    public static string NextKey(IReadOnlyAnnotatable declaring, string owner)
     {
         var prefix = DeclarationCodec.KeyPrefix(owner) + Held;
-        var next = entityType.GetAnnotations()
+        var next = declaring.GetAnnotations()
             .Where(a => a.Name.StartsWith(prefix, StringComparison.Ordinal))
             .Select(a => int.Parse(a.Name.AsSpan(prefix.Length), System.Globalization.CultureInfo.InvariantCulture) + 1)
             .DefaultIfEmpty(0)
@@ -218,10 +369,10 @@ internal static class UnboundDeclarations
     }
 
     /// <summary>Every declaration held for binding, of one owner or of all: those with a name first, then the others in the order written.</summary>
-    public static IEnumerable<(string Key, ISchemaObject Declaration)> Of(IReadOnlyEntityType entityType, string? owner = null)
+    public static IEnumerable<(string Key, ISchemaObject Declaration)> Of(IReadOnlyAnnotatable declaring, string? owner = null)
     {
         var prefix = owner is null ? DeclarationCodec.Prefix : DeclarationCodec.KeyPrefix(owner);
-        return entityType.GetAnnotations()
+        return declaring.GetAnnotations()
             .Where(a => a.Name.StartsWith(prefix, StringComparison.Ordinal) && a.Value is ISchemaObject)
             .OrderBy(a => IsHeldKey(a.Name))
             .ThenBy(a => a.Name, StringComparer.Ordinal)
