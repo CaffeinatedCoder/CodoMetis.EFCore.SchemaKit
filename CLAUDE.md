@@ -1576,6 +1576,38 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **A path through a collection is refused,** and a path into an owned type mapped with
   `ToJson()` names no property: that one is a navigation, and stays out until its snapshot's
   paths are measured.
+- **A path that ends on a complex property spread over columns is refused, and where the
+  property can be null the refusal names the null test to write** (#279, decided by the
+  maintainer on 2026-12-21: parity with EF Core's query for `x.Place.HasValue` and
+  `x.Place != null` is 11.x's). EF Core's query tests the complex type's discriminator where
+  it has one, and otherwise the first of its scalar properties that has to have a value, in
+  the model's order, which is by name: struct `{string? Aa; int Zeta; string Beta}` is
+  `"Place_Beta" IS NOT NULL`, and a required complex property among the members is passed
+  over (measured on the three providers). EF Core refuses an optional complex property that
+  has neither. `PropertyPaths.NullTest` names it from the model: the member as C# reaches it
+  (`x.Place!.Value.Beta`, `x.Note!.Text`, `x.Leg.To!.Value.Beta`), or the discriminator by
+  its path in `Sql.Raw<bool>("{Open.Discriminator} IS NOT NULL")`, which no lambda names. A
+  member that can itself be null selects other rows, and another required one the same rows
+  under a condition no query has. `RefusalAdviceTests`'
+  `A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named` binds
+  each form the message names and holds its statement to EF Core's `ToQueryString()` for the
+  lambda that was written, with a struct whose members are declared out of the model's order
+  and one where a renamed member sorts first. The refusal stays where the model is finalized:
+  the C# types do not tell a complex property from a converted scalar one, so the analyzer
+  has no rule for it.
+- **A null test on a document mapped with `ToJson()` is its column's** (#279, decided by the
+  maintainer on 2026-12-21 to take in preview.7). The resolver took the path that ends at a
+  document as a column already (#208); `ModelFacts.CanBeNull` asks the walk, so `x.Extra != null`,
+  `x.Extra == null` and `x.Card.HasValue` over a struct are `"Extra" IS NOT NULL` and the rest,
+  read as any column is, a condition's where the contributor puts it
+  (`DocumentNullTestTests`, on the three providers, on the model and on its snapshot, against
+  `ToQueryString()`). An object or a collection inside a document is refused with its reason:
+  the dialect writes it as JSON (`->` on PostgreSQL) where EF Core's query reads it as text
+  (`->>`), and a member that holds JSON null is no SQL NULL as JSON. A document compared with
+  anything but null is refused by `PropertyPaths.Find` as a document. Nothing that was taken
+  before moved, so no epoch: both forms were refused until then. The parity sweep does not
+  carry it: its operands are scalars crossed with constructs, and a null test of a document is
+  neither.
 - **A default name takes the container and the JSON names,** `IX_people_prefsRank`, 5.x's rule,
   never the SQL. Under a rename of the container column the SQL takes the new name and the
   name does not: a rename of the index in place
