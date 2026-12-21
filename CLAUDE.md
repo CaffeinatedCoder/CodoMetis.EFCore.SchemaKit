@@ -342,6 +342,17 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **A declaration with a lambda that is not bound is refused on the model,** by `Declare` and by
   `Redeclare`: a lambda is bound from an entity type's facts, and the binding convention reads
   the entity types alone.
+- **SQL that names a column by a property path is refused on the model too,** by `Declare` and
+  by `Redeclare`, whichever call made the segment: `SqlTemplate.FromPlaceholders` or
+  `SqlTemplate.Raw` with a `{Path}`, or a `SqlSegment.Column`. A path is resolved in the table a
+  declaration lands on, and a declaration of the model lands on none. SQL written by hand and a
+  package's own text are taken as they are, and SQL whose braces are no placeholder goes in as
+  a `SqlSegment.Raw` through `SqlTemplate.Of`, which the message names
+  (`A_declaration_whose_SQL_names_a_column_by_a_path_is_refused_on_the_model`,
+  `SQL_without_a_column_path_is_taken_on_the_model_also_with_braces_handed_over_as_a_segment`).
+  A column is looked for in everything a declaration writes, an operational property included
+  (`DeclarationCodec.ColumnOf`). Only where it is written: a stored value that holds a column
+  segment is read as it is, and is #445's to look at.
 - **Nothing lands a declaration of the model yet, so a model that holds one is refused**
   (`DeclaredObjects.Of`, until #445): at the diff on either side, a snapshot too, and by the
   verifier before a connection is opened (`ModelDeclarationTests`). Passed over it would be
