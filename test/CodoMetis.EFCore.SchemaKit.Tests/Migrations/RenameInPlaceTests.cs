@@ -80,7 +80,8 @@ public static class RenameModels
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom2" }]);
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([new TestDomain("integer") { Name = "dom2" }]);
             modelBuilder.Entity<Gadget>().ToTable("dom");
         }
     }
@@ -110,8 +111,10 @@ public static class RenameModels
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
-            modelBuilder.Entity<Gadget>().ToTable("Gadget", "other").Metadata.Declare([new TestDomain("text") { Name = "dom2" }]);
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([new TestDomain("integer") { Name = "dom" }]);
+            modelBuilder.Entity<Gadget>().ToTable("Gadget", "other");
+            modelBuilder.Model.Declare([new TestDomain("text") { Schema = "other", Name = "dom2" }]);
         }
     }
 
@@ -123,7 +126,8 @@ public static class RenameModels
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom2" }]);
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([new TestDomain("integer") { Name = "dom2" }]);
             modelBuilder.Entity<Gadget>().ToTable("Gadget", "other");
         }
     }

@@ -20,36 +20,52 @@ public sealed class Shed
 
 public static class NeedyModels
 {
-    /// <summary>A routine on the workshop that needs the workshop's trigger, and that trigger declared on the workshop.</summary>
-    public sealed class NeedsItsOwnTablesTrigger : IPlanModel
+    /// <summary>A trigger on the workshop that calls a routine of the model (#445): an object of a table that needs one of the model.</summary>
+    public sealed class ATriggerThatCallsARoutine : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            var workshop = modelBuilder.Entity<Workshop>().Metadata;
-            workshop.Declare([new TestRoutine(["Test.Guard:tr_lock@"]) { Name = "saw" }]);
-            workshop.Declare([(TestGuard)new TestGuard.Trigger("Id") { Name = "tr_lock" }]);
+            modelBuilder.Entity<Workshop>().Metadata.Declare([(TestGuard)new TestGuard.Trigger("Id") { Name = "tr_lock", Calls = "saw" }]);
+            modelBuilder.Model.Declare([new TestRoutine([]) { Name = "saw" }]);
         }
     }
 
-    /// <summary>The same routine, and a trigger of that name on another table alone.</summary>
-    public sealed class NeedsATriggerAnotherTableHas : IPlanModel
+    /// <summary>The control: the same two, and the trigger calls nothing.</summary>
+    public sealed class ATriggerAndARoutine : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Workshop>().Metadata.Declare([new TestRoutine(["Test.Guard:tr_lock@"]) { Name = "saw" }]);
-            modelBuilder.Entity<Shed>().Metadata.Declare([(TestGuard)new TestGuard.Trigger("Lock") { Name = "tr_lock" }]);
+            modelBuilder.Entity<Workshop>().Metadata.Declare([(TestGuard)new TestGuard.Trigger("Id") { Name = "tr_lock" }]);
+            modelBuilder.Model.Declare([new TestRoutine([]) { Name = "saw" }]);
         }
+    }
+
+    /// <summary>The trigger calls a routine of that name in another schema, which the model does not declare.</summary>
+    public sealed class CallsARoutineOfAnotherSchema : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Workshop>().Metadata.Declare([(TestGuard)new TestGuard.Trigger("Id") { Name = "tr_lock", Calls = "billing.saw" }]);
+            modelBuilder.Model.Declare([new TestRoutine([]) { Name = "saw" }]);
+        }
+    }
+
+    /// <summary>The trigger calls a routine the model does not declare.</summary>
+    public sealed class CallsWhatIsNotDeclared : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Workshop>().Metadata.Declare([(TestGuard)new TestGuard.Trigger("Id") { Name = "tr_lock", Calls = "saw" }]);
     }
 
     private static TestRoutine Routine(string name, params string[] needs) => new([.. needs.Select(need => $"Test.Routine:{need}")]) { Name = name };
 
     private static TestType Type(string name, params string[] needs) => new([.. needs]) { Name = name };
 
-    private static void Declare(ModelBuilder modelBuilder, params object[] declarations)
+    /// <summary>Routines and types are objects of the model (#445), declared beside a workshop.</summary>
+    private static void Declare(ModelBuilder modelBuilder, params IModelSchemaObject[] declarations)
     {
-        var workshop = modelBuilder.Entity<Workshop>().Metadata;
-        workshop.Declare([.. declarations.OfType<TestRoutine>()]);
-        workshop.Declare([.. declarations.OfType<TestType>()]);
+        modelBuilder.Entity<Workshop>();
+        modelBuilder.Model.Declare(declarations);
     }
 
     public sealed class Bare : IPlanModel
@@ -57,28 +73,28 @@ public static class NeedyModels
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Workshop>();
     }
 
-    /// <summary>A chain of three, written with the one that needs the most first: saw needs bench, bench needs floor.</summary>
+    /// <summary>A chain of three, written with the one that needs the most first: saw needs vise, vise needs floor.</summary>
     public sealed class AChainWrittenBackwards : IPlanModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw", "bench"), Routine("bench", "floor"), Routine("floor"));
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw", "vise"), Routine("vise", "floor"), Routine("floor"));
     }
 
     /// <summary>Three that need nothing, in the order written.</summary>
     public sealed class ThreeThatNeedNothing : IPlanModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw"), Routine("bench"), Routine("floor"));
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw"), Routine("vise"), Routine("floor"));
     }
 
     /// <summary>Two that need each other.</summary>
     public sealed class ACircle : IPlanModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw", "bench"), Routine("bench", "saw"));
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw", "vise"), Routine("vise", "saw"));
     }
 
     /// <summary>One that needs what the model does not declare.</summary>
     public sealed class NeedsWhatIsNotDeclared : IPlanModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw", "bench"));
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Routine("saw", "vise"));
     }
 
     /// <summary>A routine, created after the tables, that needs a type, created before them.</summary>
@@ -122,28 +138,28 @@ public static class NeedyModels
 [DoNotParallelize]
 public sealed class DependencyOrderTests
 {
-    private static Planned<TModel> Context<TModel>()
+    private static Planned<TModel> Context<TModel>(Provider provider = Provider.Npgsql, Action<IServiceCollection>? more = null)
         where TModel : IPlanModel
-        => SchemaOperationPlannerTests.Context<TModel>(more: Needy);
+        => SchemaOperationPlannerTests.Context<TModel>(provider, more ?? Needy);
 
     private static void Needy(IServiceCollection services)
         => services.AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>();
 
-    private static List<string> Statements<TFrom, TTo>()
+    private static List<string> Statements<TFrom, TTo>(Provider provider = Provider.Npgsql, Action<IServiceCollection>? more = null)
         where TFrom : IPlanModel
         where TTo : IPlanModel
     {
-        using var from = Context<TFrom>();
-        using var to = Context<TTo>();
+        using var from = Context<TFrom>(provider, more);
+        using var to = Context<TTo>(provider, more);
         return [.. SchemaOperationPlannerTests.Describe(
                 to.GetService<IMigrationsModelDiffer>().GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to)))
             .Select(statement => statement.Replace("\"", ""))];
     }
 
-    private static string Refused<TModel>()
+    private static string Refused<TModel>(Provider provider = Provider.Npgsql)
         where TModel : IPlanModel
     {
-        using var context = Context<TModel>();
+        using var context = Context<TModel>(provider);
         return Assert.ThrowsExactly<InvalidOperationException>(
             () => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, SchemaOperationPlannerTests.Model(context))).Message;
     }
@@ -153,11 +169,11 @@ public sealed class DependencyOrderTests
     public void A_chain_is_created_from_its_foot_and_dropped_from_its_head()
     {
         CollectionAssert.AreEqual(
-            new[] { "CREATE ROUTINE floor;", "CREATE ROUTINE bench;", "CREATE ROUTINE saw;" },
+            new[] { "CREATE ROUTINE floor;", "CREATE ROUTINE vise;", "CREATE ROUTINE saw;" },
             Statements<NeedyModels.Bare, NeedyModels.AChainWrittenBackwards>());
 
         CollectionAssert.AreEqual(
-            new[] { "DROP ROUTINE saw;", "DROP ROUTINE bench;", "DROP ROUTINE floor;" },
+            new[] { "DROP ROUTINE saw;", "DROP ROUTINE vise;", "DROP ROUTINE floor;" },
             Statements<NeedyModels.AChainWrittenBackwards, NeedyModels.Bare>());
     }
 
@@ -172,8 +188,8 @@ public sealed class DependencyOrderTests
         var creates = Statements<NeedyModels.Bare, NeedyModels.ThreeThatNeedNothing>();
         var drops = Statements<NeedyModels.ThreeThatNeedNothing, NeedyModels.Bare>();
 
-        CollectionAssert.AreEquivalent(new[] { "CREATE ROUTINE floor;", "CREATE ROUTINE bench;", "CREATE ROUTINE saw;" }, creates);
-        CollectionAssert.AreNotEqual(new[] { "CREATE ROUTINE floor;", "CREATE ROUTINE bench;", "CREATE ROUTINE saw;" }, creates);
+        CollectionAssert.AreEquivalent(new[] { "CREATE ROUTINE floor;", "CREATE ROUTINE vise;", "CREATE ROUTINE saw;" }, creates);
+        CollectionAssert.AreNotEqual(new[] { "CREATE ROUTINE floor;", "CREATE ROUTINE vise;", "CREATE ROUTINE saw;" }, creates);
         CollectionAssert.AreEqual(creates.Select(create => create.Replace("CREATE", "DROP")).Reverse().ToList(), drops);
     }
 
@@ -215,23 +231,64 @@ public sealed class DependencyOrderTests
 
         StringAssert.Contains(
             Refused<NeedyModels.ATypeThatNeedsARoutine>(),
-            "Test.Type type 'plank' on Workshop is created before the tables and needs Test.Routine routine 'saw' on Workshop, which is created after them");
+            "Test.Type type {\"name\":\"plank\"} of the model is created before the tables and needs Test.Routine routine {\"name\":\"saw\"} of the model, which is created after them");
     }
 
     /// <summary>
-    /// Which object is needed is its owner, its scope and its name together. A trigger's name is
-    /// taken within its table, so a trigger of that name on another table is another object, and
-    /// does not stand for the one that is needed.
+    /// An object of a table that needs one of the model (#445): the trigger calls the routine, so
+    /// the routine is created before it and dropped after it, though the routine's placement puts
+    /// it behind every trigger. The control is the same two with nothing needed, in the order the
+    /// placements give.
     /// </summary>
-    [TestMethod]
-    public void An_object_of_the_same_name_in_another_scope_is_not_the_one_that_is_needed()
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_object_of_a_table_that_needs_one_of_the_model_is_created_after_it_and_dropped_before_it(Provider provider)
     {
-        var created = Statements<NeedyModels.Bare, NeedyModels.NeedsItsOwnTablesTrigger>();
-        Assert.IsTrue(created.IndexOf("CREATE ROUTINE saw;") >= 0, string.Join(" ", created));
+        const string trigger = "CREATE TRIGGER tr_lock ON Workshop (Id);";
+        const string dropTrigger = "DROP TRIGGER tr_lock ON Workshop;";
 
+        CollectionAssert.AreEqual(
+            new[] { "CREATE ROUTINE saw;", trigger },
+            Statements<NeedyModels.Bare, NeedyModels.ATriggerThatCallsARoutine>(provider, Late).Where(IsStatement).Select(Bare).ToList());
+        CollectionAssert.AreEqual(
+            new[] { dropTrigger, "DROP ROUTINE saw;" },
+            Statements<NeedyModels.ATriggerThatCallsARoutine, NeedyModels.Bare>(provider, Late).Where(IsStatement).Select(Bare).ToList());
+
+        CollectionAssert.AreEqual(
+            new[] { trigger, "CREATE ROUTINE saw;" },
+            Statements<NeedyModels.Bare, NeedyModels.ATriggerAndARoutine>(provider, Late).Where(IsStatement).Select(Bare).ToList());
+        CollectionAssert.AreEqual(
+            new[] { "DROP ROUTINE saw;", dropTrigger },
+            Statements<NeedyModels.ATriggerAndARoutine, NeedyModels.Bare>(provider, Late).Where(IsStatement).Select(Bare).ToList());
+
+        static bool IsStatement(string operation) => operation.Contains(' ');
+
+        // SQL Server's delimiters, as the quotes are taken off for the others.
+        static string Bare(string statement) => statement.Replace("[", "").Replace("]", "");
+    }
+
+    /// <summary>A routine placed behind every trigger, so that only what the trigger needs puts it first.</summary>
+    private sealed class LateRoutineContributor(SchemaContributorDependencies dependencies) : TestRoutineContributor(dependencies)
+    {
+        public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
+    }
+
+    private static void Late(IServiceCollection services) => services.AddSchemaContributor<LateRoutineContributor>().AddSchemaContributor<TestTypeContributor>();
+
+    /// <summary>
+    /// Which object is needed is its owner, its scope and its name together. A routine of the
+    /// name in another schema is another object, and does not stand for the one that is needed;
+    /// and one the model does not declare at all is refused on either side of a diff.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_object_of_the_same_name_in_another_scope_is_not_the_one_that_is_needed(Provider provider)
+    {
         StringAssert.Contains(
-            Refused<NeedyModels.NeedsATriggerAnotherTableHas>(),
-            "Test.Routine routine 'saw' on Workshop needs the object 'tr_lock' of Test.Guard, and the model declares no such object");
+            Refused<NeedyModels.CallsARoutineOfAnotherSchema>(provider),
+            "Test.Guard trigger 'tr_lock' on Workshop needs the object 'billing.saw' of Test.Routine, and the model declares no such object");
+
+        const string undeclared = "Test.Guard trigger 'tr_lock' on Workshop needs the object 'saw' of Test.Routine, and the model declares no such object";
+        StringAssert.Contains(Refused<NeedyModels.CallsWhatIsNotDeclared>(provider), undeclared);
+        StringAssert.Contains(RefusedAsTheSource<NeedyModels.CallsWhatIsNotDeclared>(provider), undeclared);
     }
 
     /// <summary>And its owner counts: a routine of the name a type is needed under is not that type.</summary>
@@ -239,7 +296,7 @@ public sealed class DependencyOrderTests
     public void An_object_of_the_same_name_of_another_owner_is_not_the_one_that_is_needed()
         => StringAssert.Contains(
             Refused<NeedyModels.NeedsATypeWhereARoutineHasTheName>(),
-            "Test.Type type 'board' on Workshop needs the object 'plank' of Test.Type, and the model declares no such object");
+            "Test.Type type {\"name\":\"board\"} of the model needs the object 'plank' of Test.Type, and the model declares no such object");
 
     [TestMethod]
     public void Objects_that_need_each_other_in_a_circle_are_refused_with_their_names()
@@ -247,8 +304,8 @@ public sealed class DependencyOrderTests
         var refused = Refused<NeedyModels.ACircle>();
 
         StringAssert.Contains(refused, "need each other in a circle");
-        StringAssert.Contains(refused, "Test.Routine routine 'saw' on Workshop");
-        StringAssert.Contains(refused, "Test.Routine routine 'bench' on Workshop");
+        StringAssert.Contains(refused, "Test.Routine routine {\"name\":\"saw\"} of the model");
+        StringAssert.Contains(refused, "Test.Routine routine {\"name\":\"vise\"} of the model");
     }
 
     /// <summary>
@@ -260,7 +317,7 @@ public sealed class DependencyOrderTests
     {
         StringAssert.Contains(
             Refused<NeedyModels.NeedsWhatIsNotDeclared>(),
-            "Test.Routine routine 'saw' on Workshop needs the object 'bench' of Test.Routine, and the model declares no such object");
+            "Test.Routine routine {\"name\":\"saw\"} of the model needs the object 'vise' of Test.Routine, and the model declares no such object");
 
         CollectionAssert.AreEqual(new[] { "DROP ROUTINE saw;" }, Statements<NeedyModels.NeedsWhatIsNotDeclared, NeedyModels.Bare>());
 
@@ -284,7 +341,7 @@ public sealed class DependencyOrderTests
         using var bare = Context<NeedyModels.Bare>();
         using var needy = Context<NeedyModels.NeedsWhatIsNotDeclared>();
         var differ = needy.GetService<IMigrationsModelDiffer>();
-        const string refusal = "Test.Routine routine 'saw' on Workshop needs the object 'bench' of Test.Routine, and the model declares no such object";
+        const string refusal = "Test.Routine routine {\"name\":\"saw\"} of the model needs the object 'vise' of Test.Routine, and the model declares no such object";
 
         StringAssert.Contains(
             Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(bare), SchemaOperationPlannerTests.Model(needy))).Message,
@@ -305,18 +362,18 @@ public sealed class DependencyOrderTests
     public void A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too()
         => StringAssert.Contains(
             RefusedAsTheSource<NeedyModels.ATypeThatNeedsARoutine>(),
-            "Test.Type type 'plank' on Workshop is created before the tables and needs Test.Routine routine 'saw' on Workshop, which is created after them");
+            "Test.Type type {\"name\":\"plank\"} of the model is created before the tables and needs Test.Routine routine {\"name\":\"saw\"} of the model, which is created after them");
 
     /// <summary>A record: a circle was refused as the source already, by the order of the drops, and is refused with the same words.</summary>
     [TestMethod]
     public void A_circle_is_refused_as_the_source_of_a_diff_too()
         => StringAssert.Contains(RefusedAsTheSource<NeedyModels.ACircle>(), "need each other in a circle");
 
-    private static string RefusedAsTheSource<TModel>()
+    private static string RefusedAsTheSource<TModel>(Provider provider = Provider.Npgsql)
         where TModel : IPlanModel
     {
-        using var bare = Context<NeedyModels.Bare>();
-        using var context = Context<TModel>();
+        using var bare = Context<NeedyModels.Bare>(provider);
+        using var context = Context<TModel>(provider);
         return Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(
             SchemaOperationPlannerTests.Model(context), SchemaOperationPlannerTests.Model(bare))).Message;
     }

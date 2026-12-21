@@ -170,7 +170,7 @@ public sealed class SchemaImpactTests
     {
         var dialect = Dialect();
         List<BaseChange> asked = [];
-        using var from = SchemaOperationPlannerTests.Context<PlanModels.Domain>();
+        using var from = SchemaOperationPlannerTests.Context<PlanModels.DomainReadingThing>();
         using var to = SchemaOperationPlannerTests.Context<PlanModels.DomainThingsTitle>();
         ((TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ImpactOverride = change =>
         {
@@ -313,7 +313,7 @@ public sealed class SchemaImpactTests
     [TestMethod]
     public void What_tables_are_made_of_cannot_be_rebuilt_around_an_operation()
     {
-        using var from = SchemaOperationPlannerTests.Context<PlanModels.Domain>();
+        using var from = SchemaOperationPlannerTests.Context<PlanModels.DomainReadingThing>();
         using var to = SchemaOperationPlannerTests.Context<PlanModels.DomainLonger>();
         ((TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ImpactOverride = _ => new Impact.RebuildAround();
 

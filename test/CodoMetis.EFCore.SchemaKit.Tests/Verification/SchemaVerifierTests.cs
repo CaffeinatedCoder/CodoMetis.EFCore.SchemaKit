@@ -128,14 +128,19 @@ public sealed class PresentTypeContributor(SchemaContributorDependencies depende
 
 public static class VerifiedModels
 {
-    /// <summary>A routine of one name in the schema of each of two tables, and one in the default schema.</summary>
+    /// <summary>A routine of the model of one name in each of the schemas of two tables, and one in the default schema.</summary>
     public sealed class OneNameInTwoSchemas : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Workshop>().ToTable("Workshop", "billing").Metadata.Declare([new TestRoutine([]) { Name = "saw" }]);
-            modelBuilder.Entity<Shed>().ToTable("Shed", "stock").Metadata.Declare([new TestRoutine([]) { Name = "saw" }]);
-            modelBuilder.Entity<Thing>().Metadata.Declare([new TestRoutine([]) { Name = "saw" }]);
+            modelBuilder.Entity<Workshop>().ToTable("Workshop", "billing");
+            modelBuilder.Entity<Shed>().ToTable("Shed", "stock");
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([
+                new TestRoutine([]) { Schema = "billing", Name = "saw" },
+                new TestRoutine([]) { Schema = "stock", Name = "saw" },
+                new TestRoutine([]) { Name = "saw" },
+            ]);
         }
     }
 
@@ -495,7 +500,7 @@ public sealed class SchemaVerifierTests
 
         var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
 
-        StringAssert.Contains(error.Message, "needs the object 'bench' of Test.Routine, and the model declares no such object");
+        StringAssert.Contains(error.Message, "needs the object 'vise' of Test.Routine, and the model declares no such object");
     }
 
     private static void PresentNeedy(IServiceCollection services)
@@ -520,7 +525,7 @@ public sealed class SchemaVerifierTests
     {
         var planner = PlannerRefuses<NeedyModels.ATypeThatNeedsARoutine>();
         StringAssert.Contains(planner,
-            "Test.Type type 'plank' on Workshop is created before the tables and needs Test.Routine routine 'saw' on Workshop, which is created after them");
+            "Test.Type type {\"name\":\"plank\"} of the model is created before the tables and needs Test.Routine routine {\"name\":\"saw\"} of the model, which is created after them");
 
         Assert.AreEqual(planner, await VerifierRefuses<NeedyModels.ATypeThatNeedsARoutine>());
     }
@@ -555,7 +560,8 @@ public sealed class SchemaVerifierTests
     /// A row names an object of a schema with its schema, as its descriptor's name has it: two
     /// objects of one name in two schemas are two lines. A record (#289): it held before, since a
     /// descriptor's name carries the schema for a kind the database names within a schema. The
-    /// contributors have no probe, so no database is reached.
+    /// contributors have no probe, so no database is reached. The routines are declarations of the
+    /// model (#445), and a row of one names no entity type.
     /// </summary>
     [TestMethod]
     public async Task Two_objects_of_one_name_in_two_schemas_are_two_lines()
@@ -568,10 +574,11 @@ public sealed class SchemaVerifierTests
         var report = await context.Database.VerifySchemaKitAsync();
 
         CollectionAssert.AreEquivalent(
-            new[] { "Test.Routine 'billing.saw' of Workshop", "Test.Routine 'stock.saw' of Shed", "Test.Routine 'saw' of Thing" },
+            new[] { "Test.Routine 'billing.saw' of the model", "Test.Routine 'stock.saw' of the model", "Test.Routine 'saw' of the model" },
             report.Objects.Select(o => o.ToString().Split(':')[0]).ToList());
         CollectionAssert.AreEquivalent(new[] { "billing.saw", "stock.saw", "saw" }, report.Objects.Select(o => o.Name).ToList());
         Assert.IsTrue(report.Objects.All(o => o.Table is null));
+        Assert.IsTrue(report.Objects.All(o => o.EntityType is null));
     }
 
     /// <summary>

@@ -28,8 +28,8 @@ indexes, whose snapshot moves to the same model declared here with no operations
 consumer smoke test of its own, which the release runs on the folder it pushes. A declaration of
 the model, an object of a schema or of the database, has its stored form and its store (#443, the
 first of four slices of #382) and a contributor's base class of its own, with a resolver that
-has no table (#444, the second), and a model that holds one is refused at the diff until the
-slice that lands it (#445). `preview.6` is published and
+has no table (#444, the second), and is landed as one object in no table, planned and
+verified (#445, the third). `preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 the compile probes). The repository holds:
@@ -371,13 +371,49 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_declaration_whose_SQL_names_a_column_by_a_path_is_refused_on_the_model`,
   `SQL_without_a_column_path_is_taken_on_the_model_also_with_braces_handed_over_as_a_segment`).
   A column is looked for in everything a declaration writes, an operational property included
-  (`DeclarationCodec.ColumnOf`). Only where it is written: a stored value that holds a column
-  segment is read as it is, and is #445's to look at.
-- **Nothing lands a declaration of the model yet, so a model that holds one is refused**
-  (`DeclaredObjects.Of`, until #445): at the diff on either side, a snapshot too, and by the
-  verifier before a connection is opened (`ModelDeclarationTests`). Passed over it would be
-  left out of every migration without a word. A test that needs a snapshot of such a model asks
-  the code generator alone (`Snapshots.Written`).
+  (`DeclarationCodec.ColumnOf`). A stored value of the model that holds one, which only an
+  edit by hand makes, is refused at the diff before anything resolves it, on either side and in
+  a snapshot (#445, `A_stored_value_of_the_model_that_names_a_column_is_refused_at_the_diff`):
+  nothing could write the statement its contributor is handed it for.
+- **A declaration of the model is one object in no table** (#445, slice C of #382).
+  `DeclaredObjects.Of` reads the model's own annotations first, in the order of their owners and
+  of their keys, as on an entity type, and resolves each once through
+  `SchemaResolverFactory.Create(IReadOnlyModel, …)`: a `DeclaredObject` whose `EntityType` and
+  `Table` are null. So beside a TPC hierarchy it is one object where an index of a schema hung
+  on the root is one per table
+  (`With_TPC_a_declaration_of_the_model_is_one_object_where_one_on_the_root_is_one_in_each_table`).
+  Every rule of the planner holds for it as it is: pairing, `Plan`, `ImpactOf` for what it says
+  it reads, the order by what it needs, #318, `RequireSound`. It is not resolved again under EF
+  Core's renames, since nothing it is resolved from has a table. A message that names an entity
+  type says `of the model` for it (`DeclaredObject.Place`), the `Details` of a diagnostic keep
+  their names, and `VerifiedObject.EntityType` is null (a breaking change for a consumer, from
+  `string` to `string?`). `ModelDeclarationTests` holds it on the three providers with the sample
+  contract, whose domain, routine and type are the model's now; a trigger needs a routine
+  through `TestGuard.Trigger.Calls` (`DependencyOrderTests`).
+- **Two declarations of the model that are one object are refused as one object declared
+  twice, in the context's own model, and read as that object in a snapshot** (decided by the
+  maintainer on 2026-12-21 with #445). The store keeps a schema as written, so one that leaves
+  its schema unsaid and one that names the schema it is then in, the model's default or the
+  dialect's, are two keys; the resolver puts both in that schema, and the descriptors are equal.
+  `RequireEachOnce` refuses the pair, not `NameClaims` as `SK1001`: the way out is to take one
+  out (`A_schema_left_unsaid_and_the_same_schema_named_are_one_object_declared_twice`). In any
+  other model `DeclaredObjects.EachOnce` passes over the second, so a merged snapshot that holds
+  both is no migration against the model that keeps one, and one drop without it
+  (`A_snapshot_that_holds_one_object_of_the_model_twice_is_read_as_that_object`); read as two,
+  the one left over was dropped while the model declared it. A pair on a table is still refused
+  in a snapshot (#337).
+- **Two declarations of the model of one contributor under one scope and name that are not one
+  object are refused in the context's own model** (`RequireOneForEachName`, decided by the
+  maintainer on 2026-12-21 with #445). Two overloads of a function are that: the planner pairs
+  by scope and name and a dependency names an object by the two, and no descriptor carries a
+  signature, which the contract does not get. Asked ahead of the name claims, so a contributor
+  that claims the name does not report it as `SK1001`
+  (`Two_overloads_of_a_function_are_refused_in_the_contexts_own_model`); a snapshot that holds
+  two is read (`A_snapshot_that_holds_two_overloads_is_read`). Two spellings of one type in a
+  signature are the contributor's to make one (#446), and two of a schema that the dialect does
+  not decide are `SK1002`, as for any name
+  (`Two_schemas_that_differ_in_case_alone_are_SK1002_on_a_dialect_that_does_not_decide`).
+  `FindDeclaration` on the model finds by the schema as written, and says so.
 - **The annotation's name is reserved on the model, as it is on an entity type** (decided
   2026-12-21 with #443). Every annotation of the model named `CodoMetis:{X}:{Y}`, three parts,
   is a declaration, whoever wrote it and whatever it holds: counted only when its owner is
@@ -680,6 +716,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   descriptors in one table. The context's own model cannot hold that; a snapshot can after a
   merge that kept two branches' declarations of one index under two keys, and the planner
   paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
+  Of the model the context's own model can hold the pair, and a snapshot's is read as the one
+  object (#445, with the declarations above).
 - **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
   explicit way out.
 - **A declaration in the place its contributor does not resolve is refused before anything
@@ -690,7 +728,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_snapshot_with_a_declaration_of_the_model_on_an_entity_type_is_refused_and_not_resolved`),
   and an owner of a `SchemaContributor<,>` on the model, which has no table
   (`A_snapshot_with_a_declaration_of_a_table_on_the_model_is_refused`). The second is asked
-  ahead of the refusal of every declaration of the model, which goes with #445, and stays.
+  before the model's declarations are read, and so is an owner without a contributor.
 - **Which model is the consumer's is told by reference, never by where it stands in a diff**
   (#98). It is the context's own design-time model (`IsOwn`). EF Core's scaffolder asks for Down
   as `GetDifferences(model, snapshot)` whenever Up is not empty, and `migrations remove` asks
@@ -942,12 +980,13 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   asks the migrations history.
 - **The model it reads is the planner's, through the planner's own reading.** `DeclaredObjects`
   turns a model's declarations into the objects the database holds, one for each table a
-  declaration lands on; the planner asks it for both sides of a diff and `SchemaVerifier` for the
+  declaration lands on and one for a declaration of the model, a row with no entity type; the planner asks it for both sides of a diff and `SchemaVerifier` for the
   context's own design-time model. Read by a second implementation, a model would be one set of
   objects to a migration and another to what checks the database. So a TPC copy is a row of its
   own, and a model no migration could be made of is refused with the planner's words.
 - **The planner's refusals for the consumer's own model are the verifier's too**
-  (`DeclaredObjects.RequireSound`): a name taken twice (`SK1001`), an object that needs one
+  (`DeclaredObjects.RequireSound`): one object declared twice and two objects of the model
+  under one name (#445), a name taken twice (`SK1001`), an object that needs one
   the model does not declare, and objects no order creates: a circle, and an object created
   before the tables that needs one created after them (#289), asked through the planner's own
   ordering, so the refusal is the planner's in its words
@@ -1347,8 +1386,8 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `NameClaims.DefaultSchemaOf`), each side of a diff from its own model. `TableResolver` derives
   from it with `Table`, `Column`, `Template`, `StoreType` and `Name`. `SchemaResolverFactory`
   makes a `ModelSchemaResolver` for a declaration of an entity type and a
-  `ModelDeclarationResolver` for one of the model, which nothing asks for until #445 lands one
-  (`A_contributor_of_the_model_is_handed_a_resolver_without_a_table`). `ContractValueTests` holds
+  `ModelDeclarationResolver` for one of the model, which the planner hands its contributor (#445,
+  `A_contributor_of_the_model_is_handed_a_resolver_without_a_table`). `ContractValueTests` holds
   which member is on which.
 - **It reads metadata only,** which is what a configured model and a snapshot have in common. Every
   rule is tested on both (`SchemaResolverTests`, through `Harness/Snapshots.cs`): an answer that

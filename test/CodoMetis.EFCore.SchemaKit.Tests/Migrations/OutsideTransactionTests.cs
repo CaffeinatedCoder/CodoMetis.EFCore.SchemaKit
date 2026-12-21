@@ -84,15 +84,15 @@ public sealed class OutsideTransactionTests
     {
         var create = Diff<PlanModels.Bare, PlanModels.Domain>(provider).OfType<SqlOperation>().Single();
         Assert.IsTrue(create.SuppressTransaction);
-        Assert.AreEqual("Test.Domain 'dom' on Thing", create.FindAnnotation(Stamp)?.Value);
+        Assert.AreEqual("Test.Domain 'dom' of the model", create.FindAnnotation(Stamp)?.Value);
 
         var drop = Diff<PlanModels.Domain, PlanModels.Bare>(provider).OfType<SqlOperation>().Single();
         Assert.IsTrue(drop.SuppressTransaction);
-        Assert.AreEqual("Test.Domain 'dom' on Thing", drop.FindAnnotation(Stamp)?.Value);
+        Assert.AreEqual("Test.Domain 'dom' of the model", drop.FindAnnotation(Stamp)?.Value);
 
         var rename = Diff<PlanModels.Domain, PlanModels.DomainRenamed>(provider).OfType<SqlOperation>().Single();
         Assert.IsTrue(rename.SuppressTransaction);
-        Assert.AreEqual("Test.Domain 'dom2' on Thing", rename.FindAnnotation(Stamp)?.Value);
+        Assert.AreEqual("Test.Domain 'dom2' of the model", rename.FindAnnotation(Stamp)?.Value);
     }
 
     /// <summary>Each statement names its own object, not the one written before it.</summary>
@@ -102,8 +102,8 @@ public sealed class OutsideTransactionTests
             new[]
             {
                 "CREATE EXTENSION citext; | True | the extension 'citext'",
-                "CREATE DOMAIN dom2 AS citext; | True | Test.Domain 'dom2' on Thing",
-                "CREATE DOMAIN dom AS citext; | True | Test.Domain 'dom' on Thing",
+                "CREATE DOMAIN dom2 AS citext; | True | Test.Domain 'dom2' of the model",
+                "CREATE DOMAIN dom AS citext; | True | Test.Domain 'dom' of the model",
                 """CREATE UNIQUE INDEX ux_name ON "Thing" ("Name"); | True | Test.Guard 'ux_name' on Thing""",
             },
             Stamps(Diff<PlanModels.Bare, PlanModels.TwoDomainsOfAnExtension>(more: Refusing)));
@@ -118,7 +118,7 @@ public sealed class OutsideTransactionTests
         CollectionAssert.AreEqual(
             new[]
             {
-                "CREATE DOMAIN dom AS integer; | True | Test.Domain 'dom' on Thing",
+                "CREATE DOMAIN dom AS integer; | True | Test.Domain 'dom' of the model",
 
                 // A third contributor's index, written in a transaction: it says nothing.
                 """CREATE INDEX lx_name ON "Thing" ("Name"); | False | -""",
@@ -131,7 +131,7 @@ public sealed class OutsideTransactionTests
             {
                 "DROP INDEX ux_name; | True | Test.Guard 'ux_name' on Thing",
                 "DROP INDEX lx_name; | False | -",
-                "DROP DOMAIN dom; | True | Test.Domain 'dom' on Thing",
+                "DROP DOMAIN dom; | True | Test.Domain 'dom' of the model",
             },
             Stamps(Diff<PlanModels.Mixed, PlanModels.Bare>()));
     }
@@ -178,7 +178,7 @@ public sealed class OutsideTransactionTests
         foreach (var refused in new[] { MigrationsSqlGenerationOptions.Idempotent, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent })
         {
             var error = Assert.ThrowsExactly<InvalidOperationException>(() => Generate(context, operations, refused), refused.ToString());
-            StringAssert.Contains(error.Message, "Test.Domain 'dom' on Thing");
+            StringAssert.Contains(error.Message, "Test.Domain 'dom' of the model");
             StringAssert.Contains(error.Message, statement);
             StringAssert.Contains(error.Message, Why);
         }
@@ -201,7 +201,7 @@ public sealed class OutsideTransactionTests
 
         var error = Assert.ThrowsExactly<InvalidOperationException>(
             () => Generate(context, operations, MigrationsSqlGenerationOptions.Script | MigrationsSqlGenerationOptions.Idempotent));
-        StringAssert.Contains(error.Message, "Test.Domain 'dom' on Thing");
+        StringAssert.Contains(error.Message, "Test.Domain 'dom' of the model");
         StringAssert.Contains(error.Message, "No SchemaKit package for this provider says");
         StringAssert.Contains(error.Message, "without --idempotent");
     }

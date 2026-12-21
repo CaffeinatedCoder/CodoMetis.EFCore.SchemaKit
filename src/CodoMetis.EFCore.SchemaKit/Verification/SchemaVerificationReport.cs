@@ -73,17 +73,20 @@ public sealed record CatalogDifference(string Facet, string Declared, string Fou
 }
 
 /// <summary>One declared object and what the database holds of it.</summary>
-/// <param name="EntityType">The entity type the declaration is on.</param>
+/// <param name="EntityType">
+/// The entity type the declaration is on, or null for a declaration of the model, an object of a
+/// schema or of the database that is on no entity type.
+/// </param>
 /// <param name="Owner">The owner of the declaration, which says what kind of object it is: <c>Pg.Index</c>.</param>
 /// <param name="Kind">The declaration's kind among its owner's: <c>btree</c>.</param>
 /// <param name="Name">The object's name as the database has it, with its schema where the model states one.</param>
 /// <param name="Table">The table the object is on, with its schema where the model states one, or null for an object that belongs to no table.</param>
 /// <param name="Finding">What the database holds.</param>
-public sealed record VerifiedObject(string EntityType, string Owner, string Kind, string Name, string? Table, CatalogFinding Finding)
+public sealed record VerifiedObject(string? EntityType, string Owner, string Kind, string Name, string? Table, CatalogFinding Finding)
 {
     /// <inheritdoc />
     public override string ToString()
-        => Table is null ? $"{Owner} '{Name}' of {EntityType}: {Finding}" : $"{Owner} '{Name}' on {Table} of {EntityType}: {Finding}";
+        => Table is null ? $"{Owner} '{Name}' of {EntityType ?? "the model"}: {Finding}" : $"{Owner} '{Name}' on {Table} of {EntityType ?? "the model"}: {Finding}";
 }
 
 /// <summary>How a database is verified.</summary>

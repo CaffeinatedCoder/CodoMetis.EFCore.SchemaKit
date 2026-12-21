@@ -113,7 +113,8 @@ public sealed class SnapshotRoundTripTests
     /// <summary>
     /// The same for the model's own declarations (#443): a snapshot carries a model's annotations
     /// as it carries an entity type's, on every provider. The snapshot is written by the code
-    /// generator alone, since no migration is made of such a model yet (#445).
+    /// generator alone: the model declares two overloads of one function, which the diff refuses
+    /// (#445), and the stored form of each is still what a snapshot has to carry.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void Declarations_of_the_model_read_from_a_compiled_snapshot_are_the_values_that_were_declared(Provider provider)
