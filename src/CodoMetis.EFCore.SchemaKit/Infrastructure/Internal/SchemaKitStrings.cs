@@ -593,6 +593,20 @@ internal static class SchemaKitStrings
            "script, and the next time this one would be the provider's to write, as if nothing had been stamped on it. " +
            "Return new operations and leave the one that came as it is.";
 
+    public static string LegacyRewriterTookOffAnother(Type rewriter, string annotation)
+        => $"'{rewriter.FullName}'.Rewrite took the annotation '{annotation}' off the operation it was asked for. " + ReadAsItWasLeft;
+
+    public static string LegacyRewriterRevalued(Type rewriter, string annotation)
+        => $"'{rewriter.FullName}'.Rewrite gave the annotation '{annotation}' another value on the operation it was asked for. " + ReadAsItWasLeft;
+
+    public static string LegacyRewriterAdded(Type rewriter, string annotation)
+        => $"'{rewriter.FullName}'.Rewrite put the annotation '{annotation}' on the operation it was asked for. " + ReadAsItWasLeft;
+
+    private const string ReadAsItWasLeft =
+        "A migration's operations are generated from again, each time the migration is applied or written into a script, " +
+        "and the next time this one would be read as the rewriter left it and not as the migration holds it. Return new " +
+        "operations and leave the one that came as it is.";
+
     public static string TwoRewritersForOneAnnotation(string annotation, Type first, Type second)
         => $"Two rewriters replay the annotation '{annotation}': '{first.FullName}' and '{second.FullName}'. Each has a " +
            "statement for the same operation of a migration, and which of them the database got would be the order of two " +

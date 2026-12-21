@@ -59,6 +59,12 @@ public abstract class LegacyOperationRewriter
     /// of them carries one of <see cref="Annotations" />, and <paramref name="operation" /> is left
     /// as it came: it is generated from again.
     /// </summary>
+    /// <remarks>
+    /// The operation's annotations are held to that, every one: a rewriter that took one off,
+    /// gave one another value or added one is refused, and the annotations are put back as they
+    /// came, also when it threw. What else the operation holds, its name or its columns, nothing
+    /// puts back.
+    /// </remarks>
     /// <param name="operation">
     /// The operation, which carries at least one of <see cref="Annotations" />. Which of them an
     /// operation has to carry to be the object the earlier package wrote is the rewriter's to
@@ -87,8 +93,11 @@ public abstract class LegacyOperationRewriter
     /// <summary>The answer, held to what the class says of it.</summary>
     internal IReadOnlyList<MigrationOperation> Replay(MigrationOperation operation)
     {
-        List<IAnnotation> carried = [.. Named.Select(name => ((IAnnotatable)operation).FindAnnotation(name)).OfType<IAnnotation>()];
-        string? tookOff = null;
+        // As names and values: an annotation is the operation's own object, which a rewriter
+        // replaces when it sets a value.
+        (string Name, object? Value)[] came = [.. operation.GetAnnotations().Select(a => (a.Name, a.Value))];
+        var carried = CarriedBy(operation);
+        string? changed = null;
         IReadOnlyList<MigrationOperation> replaced;
         try
         {
@@ -97,25 +106,19 @@ public abstract class LegacyOperationRewriter
         finally
         {
             // Put back as it came, also when Rewrite throws: refused once, the operation would be
-            // the provider's to write the next time it is generated, without a word (#288). Each
-            // of the rewriter's annotations, since each alone has the operation replayed.
-            foreach (var annotation in carried)
-            {
-                if (((IAnnotatable)operation).FindAnnotation(annotation.Name) is not null) continue;
-
-                tookOff ??= annotation.Name;
-                operation.AddAnnotation(annotation.Name, annotation.Value);
-            }
+            // read as the rewriter left it the next time it is generated, without a word (#288).
+            changed = PutBack(operation, came);
         }
 
         if (replaced is null || replaced.Count == 0 || replaced.Any(r => r is null))
-            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterReturnedNothing(GetType(), [.. carried.Select(c => c.Name)]));
+            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterReturnedNothing(GetType(), carried));
 
         // The operation is the migration's own, compiled once and generated from each time the
-        // migration is applied or scripted. With the annotation taken off it, the next time it
-        // is the provider's to write, as if nothing had been stamped on it.
-        if (tookOff is not null)
-            throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterChangedTheOperation(GetType(), tookOff));
+        // migration is applied or scripted. With an annotation of the rewriter's taken off it,
+        // the next time it is the provider's to write, as if nothing had been stamped on it; with
+        // any other changed, it is read as another operation than the migration holds.
+        if (changed is not null)
+            throw new InvalidOperationException(changed);
 
         // Any of them, also one the operation did not carry: it is an annotation this rewriter
         // says only the earlier package's generator read.
@@ -123,5 +126,39 @@ public abstract class LegacyOperationRewriter
             throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterPassedOn(GetType(), passedOn));
 
         return replaced;
+    }
+
+    /// <summary>
+    /// Makes the operation's annotations what they were, every one and not the rewriter's alone,
+    /// and says the first thing that was changed: one taken off, one whose value is another, one
+    /// that was added.
+    /// </summary>
+    /// <remarks>
+    /// A value is compared with <see cref="object.Equals(object?, object?)" />: an array or a list
+    /// a rewriter changed in place is the object it was, and is not seen. Nor is anything else of
+    /// the operation, its name or its columns: no rule says of an operation's type what it is made
+    /// of.
+    /// </remarks>
+    private string? PutBack(MigrationOperation operation, (string Name, object? Value)[] came)
+    {
+        string? changed = null;
+        foreach (var (name, value) in came)
+        {
+            var now = operation.FindAnnotation(name);
+            if (now is not null && Equals(now.Value, value)) continue;
+
+            changed ??= now is not null ? SchemaKitStrings.LegacyRewriterRevalued(GetType(), name)
+                : Named.Contains(name)  ? SchemaKitStrings.LegacyRewriterChangedTheOperation(GetType(), name)
+                                          : SchemaKitStrings.LegacyRewriterTookOffAnother(GetType(), name);
+            operation.SetAnnotation(name, value);
+        }
+
+        foreach (var added in operation.GetAnnotations().Select(a => a.Name).Where(name => !came.Any(c => c.Name == name)).ToList())
+        {
+            changed ??= SchemaKitStrings.LegacyRewriterAdded(GetType(), added);
+            operation.RemoveAnnotation(added);
+        }
+
+        return changed;
     }
 }
