@@ -34,7 +34,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [Descriptors.Conversion, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
-         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition,
+         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput,
          Descriptors.PathAlone, Descriptors.FilterOr, Descriptors.FilterComputed, Descriptors.FilterTwoProperties, Descriptors.FilterValueFirst];
 
     /// <inheritdoc />
@@ -211,6 +211,16 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (spelling is null)
                 return;
 
+            // The translator's NullInputCheck: an input of a function of the spelling that reads
+            // nothing from the entity and is null (#228). Only what the code decides: a captured
+            // variable that may be null at run time is the translator's to refuse.
+            if (node is IInvocationOperation { Instance: { } target } spelled && spelling.Methods.Contains(Spelling.Id(spelled.TargetMethod)))
+            {
+                NullInput(spelled, target, parameter: null);
+                foreach (var input in spelled.Arguments)
+                    NullInput(spelled, input.Value, input.Parameter?.Name);
+            }
+
             // A value beside what reads the entity is written as a literal, unless it is compared
             // with a property, whose mapping writes it.
             var compared = node is IBinaryOperation comparison && Operations.IsComparison(comparison.OperatorKind) ? ValueComparison(comparison)?.Value : null;
@@ -233,6 +243,23 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
                     report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
             }
+        }
+
+        private void NullInput(IInvocationOperation call, IOperation input, string? parameter)
+        {
+            if (!Reads(input) && IsDecidedNull(input))
+                report(Diagnostic.Create(Descriptors.NullInput, input.Syntax.GetLocation(),
+                                         call.TargetMethod.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
+                                         parameter is null ? "the value it is called on" : $"its argument '{parameter}'"));
+        }
+
+        // The null literal, a constant that is null, and default of a reference type or of a
+        // Nullable<T>, under the conversions the compiler or the code put around them.
+        private static bool IsDecidedNull(IOperation value)
+        {
+            var core = Operations.Unconverted(value);
+            return core.ConstantValue is { HasValue: true, Value: null }
+                   || (core is IDefaultValueOperation { Type: { } type } && (type.IsReferenceType || TypeRules.IsNullable(type)));
         }
 
         // VisitPredicate: where a condition stands, under &&, || and !, a ?? is no condition. What

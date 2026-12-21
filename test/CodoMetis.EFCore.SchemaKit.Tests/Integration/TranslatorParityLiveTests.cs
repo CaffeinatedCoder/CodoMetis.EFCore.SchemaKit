@@ -138,6 +138,15 @@ public sealed class TranslatorParityLiveTests
         Assert.AreEqual(PostgresErrorCodes.UniqueViolation, ((PostgresException)error.InnerException!).SqlState);
     }
 
+    /// <summary>
+    /// The premise of <c>A_null_handed_to_a_method_of_the_spelling_is_refused</c> (#228): the
+    /// server's <c>replace</c> is NULL when either value it is handed is, where C# answers "aa"
+    /// for the first and throws for the second.
+    /// </summary>
+    [TestMethod]
+    public void replace_is_null_when_a_value_it_is_handed_is()
+        => Assert.AreEqual("true", Answer("SELECT (replace('axa', 'x', NULL) IS NULL AND replace('axa', NULL, 'b') IS NULL)::text"));
+
     // No char is left at its default: PostgreSQL's text and jsonb cannot hold U+0000.
     private static ParityRow Row(int id) => new() { Id = id, Str = "A", Chr = 'x', Doc = new ParityDoc { Chr = 'x' } };
 

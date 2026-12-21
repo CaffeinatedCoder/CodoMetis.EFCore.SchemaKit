@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -155,5 +156,38 @@ public sealed class SqlServerSpellingParityTests
 
         var nan = double.NaN;
         Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => (x.NDouble ?? nan) > 1));
+    }
+
+    /// <summary>
+    /// A null handed to a function of the spelling is refused where the lambda is written (#228),
+    /// on this spelling as on PostgreSQL's: <c>REPLACE</c> is NULL when an input is, so the
+    /// expression was NULL for every row, where C# takes a null newValue for an empty string and
+    /// throws for a null oldValue. Through the contract a package writes against, for a value and
+    /// a condition; without a null each is what it was. The server's word on <c>REPLACE</c> is
+    /// <c>SqlServerSpellingLiveTests</c>'.
+    /// </summary>
+    [TestMethod]
+    public void A_null_handed_to_a_function_of_the_spelling_is_refused()
+    {
+        var row = new SweptRow { Str = "axa" };
+        Assert.AreEqual("aa", ((Expression<Func<SweptRow, string>>)(x => x.Str.Replace("x", null))).Compile()(row), "The premise: C# takes a null newValue for an empty one.");
+
+        string? none = null;
+        LambdaExpression[] values =
+        [
+            (Expression<Func<SweptRow, string>>)(x => x.Str.Replace("x", null)),
+            (Expression<Func<SweptRow, string>>)(x => x.Str.Replace(null!, "b")),
+            (Expression<Func<SweptRow, string>>)(x => x.NStr!.Replace("x", none)),
+        ];
+
+        foreach (var value in values)
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of(value, SqlServerSchema.Spelling)).Message, "hands null to String.Replace", value.ToString());
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<NotSupportedException>(() => Predicate.Of<SweptRow>(x => x.Str.Replace("x", null) == "aa", SqlServerSchema.Spelling)).Message,
+            "hands null to String.Replace as its argument 'newValue'");
+
+        Assert.AreEqual("REPLACE([Str], N'x', N'')", Spelled.Value<SweptRow>((Expression<Func<SweptRow, string>>)(x => x.Str.Replace("x", "")), SpellingSweep.Configure));
+        Assert.AreEqual("REPLACE([Str], N'x', N'') = N'aa'", Spelled.Condition<SweptRow>(x => x.Str.Replace("x", "") == "aa", SpellingSweep.Configure));
     }
 }

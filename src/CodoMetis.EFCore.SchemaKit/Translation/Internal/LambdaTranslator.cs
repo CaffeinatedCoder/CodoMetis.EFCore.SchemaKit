@@ -87,6 +87,7 @@ internal static class LambdaTranslator
         ArgumentNullException.ThrowIfNull(spelling);
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
+        new NullInputCheck(root).Visit(lambda.Body);
         return ByHandAlone(lambda.Body, root) ?? Visit(lambda.Body, root);
     }
 
@@ -113,6 +114,7 @@ internal static class LambdaTranslator
         ArgumentNullException.ThrowIfNull(spelling);
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
+        new NullInputCheck(root).Visit(lambda.Body);
         RequireValuesWrittenAsStored(lambda.Body, root);
         return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root, negated: false);
     }
@@ -259,6 +261,47 @@ internal static class LambdaTranslator
 
             if (!Conversions.EnumHolds(enumType, value))
                 throw new NotSupportedException(SchemaKitStrings.NotAValueOfTheEnum(comparison, enumType, value));
+        }
+    }
+
+    // A function of a spelling is NULL when an input is, which the null compensation rests on
+    // (NullCheck). So a null handed to one is NULL for every row: x.Name.Replace("x", null) was
+    // replace("Name", 'x', NULL), and a condition over it held for no row, where C# takes a null
+    // newValue for "" and throws for a null oldValue (#228). EF Core's query writes the same SQL,
+    // so the parity sweep cannot see it. The inputs asked are those that read nothing from the
+    // entity: the arguments, and the value the method is called on where that is one. A column
+    // that can be null is another matter: it is null for some rows, and the null compensation
+    // writes what C# answers there. Only an input whose type can hold null is evaluated, so an
+    // int argument is evaluated where it always was, in the dispatch. A value is a constant by
+    // the time the model is finalized (UnboundLambda), so that translation is refused alike, and
+    // no value becomes null only there. One pass over the whole lambda, ahead of the dispatch,
+    // since a null test of the call (x.Code.Replace("x", null) == null, which was NULL IS NULL,
+    // true of every row) never reaches the dispatch of the call.
+    private sealed class NullInputCheck(Scope root) : ExpressionVisitor
+    {
+        public override System.Linq.Expressions.Expression? Visit(System.Linq.Expressions.Expression? node)
+            => node is null || !DependsOnParameter(node, root) ? node : base.Visit(node);
+
+        protected override System.Linq.Expressions.Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (node.Object is { } target && root.Spelling.Methods.ContainsKey(node.Method))
+            {
+                RequireNotNull(node, target, parameter: null);
+
+                var parameters = node.Method.GetParameters();
+                for (var i = 0; i < node.Arguments.Count; i++)
+                    RequireNotNull(node, node.Arguments[i], parameters[i].Name);
+            }
+
+            return base.VisitMethodCall(node);
+        }
+
+        private static void RequireNotNull(MethodCallExpression call, System.Linq.Expressions.Expression input, string? parameter)
+        {
+            if ((!input.Type.IsValueType || Nullable.GetUnderlyingType(input.Type) is not null)
+                && !new ParameterFinder(parameter: null).Search(input)
+                && Evaluate(input) is null)
+                throw new NotSupportedException(SchemaKitStrings.NullHandedToMethod(call, parameter));
         }
     }
 
