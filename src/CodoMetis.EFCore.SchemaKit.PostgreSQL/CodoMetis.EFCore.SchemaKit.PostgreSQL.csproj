@@ -28,7 +28,7 @@
         The kernel is a dependency at exactly this package's version, `[11.0.0-preview.7]`.
 
         Pack writes a project reference as a lower bound. This package is written against a
-        contract that is experimental until rc.1 and may change in any preview, so with a lower
+        contract that is experimental and may change in any release, so with a lower
         bound a consumer who takes a newer kernel restores and builds without a warning and fails
         at the first context with a MissingMethodException. With the bracket the pair fails at
         restore (NU1107/NU1608), where it can be read.

@@ -4,8 +4,8 @@ SchemaKit is in preview: previews of `11.0.0` are published, and the PostgreSQL 
 and exclusion constraints. The most useful contributions are a bug report with the model you
 declared and the migration you got, and a review of
 [design/schemakit-api.md](design/schemakit-api.md) and
-[design/schemakit-core-plan.md](design/schemakit-core-plan.md) before the contract freezes at
-`rc.1`, each as an issue.
+[design/schemakit-core-plan.md](design/schemakit-core-plan.md), each as an issue. The contract a
+package of your own implements stays experimental in `11.0.0`, so it can still follow what you find.
 
 ## Build and test
 

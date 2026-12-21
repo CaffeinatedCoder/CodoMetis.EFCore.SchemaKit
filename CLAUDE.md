@@ -39,7 +39,7 @@ the compile probes). The repository holds:
 
 | Path | What |
 |---|---|
-| `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
+| `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`), in `11.0.0` too (#495); the rest is internal |
 | `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, the row guard `PgRowConstraint` with its one kind `DeleteGuard`, its function `PgRowConstraintFunction` with the model's factory `PgModelSchema` and `DeclarePostgres` on `ModelBuilder`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001` and `SK3002` (#400, #411). Written against the kernel's public contract alone, as the PostgreSQL package is |
@@ -470,8 +470,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   or the epoch: each is refused.** They are all the same failure, a declaration that comes out of a snapshot as another one.
 - **Features ship without the experimental mark** (decided 2026-11-12). What a consumer calls to
   declare, read and amend carries no `SK9001`: a provider's entry points, `GetDeclarations`,
-  `FindDeclaration`, `Redeclare`. The contract other packages implement keeps it until `rc.1`,
-  and so does `Declare`, which only a contributor's package calls. `ConsumerCompileTests` compiles
+  `FindDeclaration`, `Redeclare`. The contract other packages implement keeps it, in
+  `11.0.0` too (#495, decided 2026-12-21 in place of a freeze at `rc.1`; no release is named for
+  the freeze), and so does `Declare`, which only a contributor's package calls. What is stored,
+  an annotation's name and a diagnostic's id are final from `11.0.0` all the same. `ConsumerCompileTests` compiles
   a consumer's code against the shipped assemblies with nothing suppressed; every other test
   project opts in and would not notice. **A mark on a static class does not reach its extension
   methods called as extensions:** the compiler reports a marked type where it is written, and
@@ -3116,7 +3118,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   them. `UseSchemaKit()` registers both. Their builder, `ComplexIndexes5xIndexes`, is the
   PostgreSQL package's copied and not moved into the contract (decided with #380): the format
   is finished, the PostgreSQL one is Npgsql's, and a member of the contract would be public
-  API frozen at `rc.1`.
+  API every contributor's package sees.
 - **5.x had a differ and no generator on SQL Server,** so its migrations are EF Core's own
   `CreateIndex` with `SqlServer:*` annotations and need no rewriter
   (`The_migration_5x_scaffolded_carries_only_what_EF_Cores_generator_writes`). EF Core's

@@ -898,7 +898,7 @@ the same overlaps. `TemporalHandoverTests` and `TemporalHandoverLiveTests` hold 
 | `IndexNameScope` | Dropped: a property of the provider's dialect |
 | `CompositeIndexDefinition`, `IndexPartDefinition`, `ResolvedIndexPart`, `CompositeIndexSerializer`, `IndexPartsSerializer`, `ComplexIndexDeclaration` | Dropped: declarations are values, and their stored form is SchemaKit's |
 | `CustomDesignTimeServices` | Dropped: there is no design-time reference |
-| `CustomMigrationsModelDiffer` and its virtual methods | Dropped: a package adds objects through SchemaKit's contributor contract, which is experimental until `rc.1` (`SK9001`) |
+| `CustomMigrationsModelDiffer` and its virtual methods | Dropped: a package adds objects through SchemaKit's contributor contract, which is experimental (`SK9001`) and stays so in `11.0.0` |
 | `CustomMigrationsModelDiffer.RuntimeWiringSentinel` | Dropped |
 | `ComplexIndexAnnotations.*` | Dropped as public API |
 
