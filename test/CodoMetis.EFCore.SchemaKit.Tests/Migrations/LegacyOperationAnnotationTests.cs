@@ -258,6 +258,138 @@ public sealed class LegacyOperationAnnotationTests
             "DropUniqueConstraintOperation on table 'Tariff' with the annotation 'CustomIndex:IndexParts'");
     }
 
+    // ---- an operation inside another (#454) ------------------------------------------------------------------
+
+    /// <summary>
+    /// The table a unique constraint or a foreign key of the cases is created with, holding the
+    /// operation as EF Core's differ puts it there: in the table's lists, not after the table.
+    /// </summary>
+    private static CreateTableOperation TableWith(MigrationOperation inside, string? schema = null)
+    {
+        var (table, columns) = inside switch
+        {
+            AddUniqueConstraintOperation unique => (unique.Table, unique.Columns),
+            AddForeignKeyOperation foreignKey   => (foreignKey.Table, foreignKey.Columns),
+            _                                   => throw new ArgumentOutOfRangeException(nameof(inside)),
+        };
+        var created = new CreateTableOperation { Schema = schema, Name = table };
+        foreach (var column in columns)
+            created.Columns.Add(new AddColumnOperation { Schema = schema, Table = table, Name = column, ClrType = typeof(int), ColumnType = "integer" });
+        created.PrimaryKey = new AddPrimaryKeyOperation { Schema = schema, Table = table, Name = $"PK_{table}", Columns = [columns[0]] };
+        switch (inside)
+        {
+            case AddUniqueConstraintOperation unique: unique.Schema = schema; created.UniqueConstraints.Add(unique); break;
+            case AddForeignKeyOperation foreignKey:   foreignKey.Schema = schema; created.ForeignKeys.Add(foreignKey); break;
+        }
+
+        return created;
+    }
+
+    public static IEnumerable<object[]> RefusedInside =>
+        from row in new[]
+        {
+            ("unique", "AddUniqueConstraintOperation 'AK_Tariff_ProductId_Valid' on table 'Tariff' inside CreateTableOperation on table 'Tariff'", "CustomTemporal:WithoutOverlaps"),
+            ("foreign key", "AddForeignKeyOperation 'FK_Price_Tariff_ProductId_During' on table 'Price' inside CreateTableOperation on table 'Price'", "CustomTemporal:ForeignKeyDependentPeriod"),
+            ("dependent alone", "AddForeignKeyOperation 'FK_Price_Tariff_ProductId_During' on table 'Price' inside CreateTableOperation on table 'Price'", "CustomTemporal:ForeignKeyDependentPeriod"),
+            ("principal alone", "AddForeignKeyOperation 'FK_Price_Tariff_ProductId_During' on table 'Price' inside CreateTableOperation on table 'Price'", "CustomTemporal:ForeignKeyPrincipalPeriod"),
+        }
+        from provider in Enum.GetValues<Provider>()
+        select new object[] { row.Item1, row.Item2, row.Item3, provider };
+
+    public static IEnumerable<object[]> CasesInside =>
+        from name in new[] { "unique", "foreign key", "dependent alone", "principal alone" }
+        from provider in Enum.GetValues<Provider>()
+        select new object[] { name, provider };
+
+    /// <summary>
+    /// The operation of the issue: a unique constraint or a foreign key of 5.x's inside the
+    /// <see cref="CreateTableOperation" /> of its table is refused as the same operation is on its
+    /// own, and the message says where it stands. Read off the migration's list alone, it was
+    /// written inside <c>CREATE TABLE</c> as a plain one.
+    /// </summary>
+    [TestMethod, DynamicData(nameof(RefusedInside))]
+    public void An_operation_only_5x_rendered_is_refused_inside_the_table_it_is_created_with(string name, string operation, string annotation, Provider provider)
+    {
+        using var context = Context(provider);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsSqlGenerator>().Generate(
+        [
+            new SqlOperation { Sql = "SELECT 1" },
+            TableWith(Stamped5x(name)),
+        ]));
+
+        StringAssert.Contains(refused.Message, $"The migration holds {operation} with the annotation '{annotation}' of EFCore.ComplexIndexes 5.x.");
+        StringAssert.Contains(refused.Message, "A rewriter is asked for an operation in the migration's list alone, and not for one inside another, and passed on as it is");
+        StringAssert.Contains(refused.Message, "https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/28");
+    }
+
+    /// <summary>The premise: inside the table, the provider's generator writes the operation as if nothing were stamped on it.</summary>
+    [TestMethod, DynamicData(nameof(CasesInside))]
+    public void The_providers_generator_writes_one_inside_a_table_as_if_nothing_were_stamped_on_it(string name, Provider provider)
+    {
+        using var context = Context(provider);
+        var inner = ((SchemaKitSqlGenerator)context.GetService<IMigrationsSqlGenerator>()).Inner;
+
+        var plain = Answer(inner, TableWith(Case(name).Operation));
+
+        Assert.AreEqual(plain, Answer(inner, TableWith(Stamped5x(name))));
+        StringAssert.Contains(plain, "CREATE TABLE");
+        StringAssert.Contains(plain, name == "unique" ? "UNIQUE" : "FOREIGN KEY");
+    }
+
+    [TestMethod, DynamicData(nameof(CasesInside))]
+    public void A_table_whose_operations_carry_no_such_annotation_is_generated_as_before(string name, Provider provider)
+    {
+        using var context = Context(provider);
+        var generator = (SchemaKitSqlGenerator)context.GetService<IMigrationsSqlGenerator>();
+
+        var expected = Answer(generator.Inner, TableWith(Case(name).Operation));
+
+        Assert.AreEqual(expected, Answer(generator, TableWith(Case(name).Operation)));
+        StringAssert.Contains(expected, "CREATE TABLE");
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void The_table_an_operation_is_inside_is_named_with_its_schema(Provider provider)
+    {
+        using var context = Context(provider);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(
+            () => context.GetService<IMigrationsSqlGenerator>().Generate([TableWith(Stamped5x("unique"), schema: "billing")]));
+
+        StringAssert.Contains(refused.Message,
+            "AddUniqueConstraintOperation 'AK_Tariff_ProductId_Valid' on table 'billing.Tariff' inside CreateTableOperation on table 'billing.Tariff'");
+    }
+
+    /// <summary>
+    /// Every operation a created table holds is asked, its key, a column and a check constraint
+    /// too, and so is the old state an alter carries: an annotation of 5.x's list in a shape 5.x
+    /// never wrote is not passed through there either.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Every_operation_inside_another_is_asked(Provider provider)
+    {
+        using var context = Context(provider);
+        var generator = context.GetService<IMigrationsSqlGenerator>();
+
+        string Refusal(MigrationOperation operation) => Assert.ThrowsExactly<InvalidOperationException>(() => generator.Generate([operation])).Message;
+
+        var key = TableWith(Unique());
+        key.PrimaryKey!.AddAnnotation("CustomIndex:AfterTableRebuild", true);
+        var column = TableWith(Unique());
+        column.Columns[1].AddAnnotation("CustomIndex:IndexParts", "[]");
+        var check = TableWith(Unique());
+        check.CheckConstraints.Add(new AddCheckConstraintOperation { Table = "Tariff", Name = "CK_Tariff_Valid", Sql = "\"Valid\" > 0" });
+        check.CheckConstraints[0].AddAnnotation("CustomTemporal:WithoutOverlaps", "Valid");
+        var alter = new AlterColumnOperation { Table = "Tariff", Name = "Valid", ClrType = typeof(long), OldColumn = new AddColumnOperation { Table = "Tariff", Name = "Valid", ClrType = typeof(int) } };
+        alter.OldColumn.AddAnnotation("CustomTemporal:WithoutOverlaps", "Valid");
+
+        StringAssert.Contains(Refusal(key), "AddPrimaryKeyOperation 'PK_Tariff' on table 'Tariff' inside CreateTableOperation on table 'Tariff' with the annotation 'CustomIndex:AfterTableRebuild'");
+        StringAssert.Contains(Refusal(column), "AddColumnOperation 'Valid' on table 'Tariff' inside CreateTableOperation on table 'Tariff' with the annotation 'CustomIndex:IndexParts'");
+        StringAssert.Contains(Refusal(check), "AddCheckConstraintOperation 'CK_Tariff_Valid' on table 'Tariff' inside CreateTableOperation on table 'Tariff' with the annotation 'CustomTemporal:WithoutOverlaps'");
+        StringAssert.Contains(Refusal(alter), "AddColumnOperation 'Valid' on table 'Tariff' inside AlterColumnOperation 'Valid' on table 'Tariff' with the annotation 'CustomTemporal:WithoutOverlaps'");
+    }
+
     /// <summary>
     /// What the published 5.6.0 scaffolds carries none of them: its temporal constraint is SQL
     /// written at design time, and the indexes the fixture holds are plain. Read from the files a

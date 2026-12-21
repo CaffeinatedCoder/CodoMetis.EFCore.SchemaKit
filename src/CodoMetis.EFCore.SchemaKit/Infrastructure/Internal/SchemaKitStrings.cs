@@ -147,10 +147,22 @@ internal static class SchemaKitStrings
            "table of the entity type a declaration is on, and a declaration of the model is on none. Name the column in the SQL itself. " +
            "SQL whose braces are no placeholder is handed over as a segment, SqlTemplate.Of with a SqlSegment.Raw, where nothing is read as one.";
 
-    public static string ModelDeclarationsNotLanded(string annotation, string owner)
-        => $"The model carries a declaration of '{owner}' of its own, '{annotation}': an object of a schema or of the database, declared on " +
-           "the model and on no entity type. This version stores such a declaration and creates nothing for it yet, so it would be left out " +
-           "of every migration and of EnsureCreated() without an error. Take the declaration off the model.";
+    public static string StoredColumnOnTheModel(string declaration, string path)
+        => $"The model carries {declaration}, whose SQL names a column by the property path '{path}'. A path is resolved to a column in the " +
+           "table of the entity type a declaration is on, and a declaration of the model is on none, so nothing could write its statement. " +
+           "No declaration API stores one there: it was written by hand, as in a snapshot edited by hand. Name the column in the SQL " +
+           "itself, or take the declaration off the model.";
+
+    public static string ModelDeclaredTwice(string first, string second, QualifiedName name)
+        => $"The model declares the object '{name}' twice, as {first} and as {second}: one object under two annotations, as when one " +
+           "leaves its schema unsaid and the other names the schema it is then in. Each would be compared on its own, and the one left " +
+           "over dropped while the other still declares the object. Take one of the two declarations out of the model.";
+
+    public static string OneNameForTwoObjectsOfTheModel(string first, string second, string owner, QualifiedName name)
+        => $"The model declares two objects of '{owner}' under the one name '{name}': {first} and {second}. SchemaKit tells two " +
+           "objects of the model apart by their schema and their name, and by nothing else: two overloads of a function, or two objects " +
+           "the database keeps once under a name, would be paired with each other in a migration, or one dropped while the model still " +
+           "declares it. Give one of them another name, or take one out.";
 
     public static string InvalidPropertyName(string name)
         => $"A declaration wrote a property named '{name}'. A property name is made of ASCII letters, digits and '_': " +
@@ -222,6 +234,11 @@ internal static class SchemaKitStrings
         => $"The lambda '{lambda}' reads {member}, which {entityType} implements otherwise than as its own public property of that " +
            $"name: the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, " +
            "with a lambda over that type.";
+
+    public static string LambdaForAnotherType(string lambda, string parameterType, string entityType)
+        => $"The lambda '{lambda}' is written for {parameterType}, and its declaration is on {entityType}, which is no " +
+           $"{parameterType}: each member the lambda reads would be read on {entityType} by its name, another property of " +
+           $"{entityType} or none. Write the lambda over {entityType}, a type it derives from, an interface it implements, or object.";
 
     public static string NeedsTheModel(string lambda)
         => $"The lambda '{lambda}' compares a property with a value only the model can write: an enum, or a value of a type with no " +
@@ -313,6 +330,11 @@ internal static class SchemaKitStrings
            "type there and rebuild the object each time. State the type through the member's own type, a value converter, " +
            "HasPrecision or HasMaxLength, which a snapshot keeps.";
 
+    public static string JsonMemberStatesACollation(string entity, string path, string collation)
+        => $"The path '{path}' on {entity} names a member of a JSON document whose collation is stated with UseCollation('{collation}'). " +
+           "A member has no column of its own, so the database holds no collation for it, and what the model states would not be " +
+           "what the database compares by. Take UseCollation off the member, or write the collation into SQL with the member's path.";
+
     public static string JsonMemberWithoutAMapping(string entity, string path)
         => $"The path '{path}' on {entity} names a member of a JSON document that has no type mapping in this model.";
 
@@ -355,7 +377,7 @@ internal static class SchemaKitStrings
            "provider writes no statement: the database would stay as it is while the model and the migration say otherwise, " +
            $"and the object would be created or kept where the table is not. {wayOut}";
 
-    public static string TheObject(string owner, object name, string entity) => $"{owner} '{name}' on {entity}";
+    public static string TheObject(string owner, object name, string place) => $"{owner} '{name}' {place}";
 
     public static string TheExtension(string name) => $"the extension '{name}'";
 
@@ -476,7 +498,38 @@ internal static class SchemaKitStrings
 
     public static string ContributorNotDerived(Type contributor)
         => $"'{contributor.FullName}' implements ISchemaContributor without deriving from SchemaContributor<TDeclaration, " +
-           "TDescriptor>. The base class checks a contributor's answers before SchemaKit acts on them; derive from it.";
+           "TDescriptor> or ModelSchemaContributor<TDeclaration, TDescriptor>. The base class checks a contributor's answers before " +
+           "SchemaKit acts on them; derive from the one for where its objects are: a table's, or the model's.";
+
+    public static string TableContributorWithoutATable(Type contributor, string owner)
+        => $"'{contributor.FullName}' resolves the objects of '{owner}' in a table, and was handed a resolver without one: a declaration " +
+           "of the model's. Its objects are declared on an entity type.";
+
+    public static string ModelDescriptorInATable(Type contributor, QualifiedName name)
+        => $"'{contributor.FullName}'.Resolve answered '{name}' in a table. It derives from ModelSchemaContributor: its objects are " +
+           "the model's, of a schema or of the database, and on no table. An object of a table is a SchemaContributor's, declared on " +
+           "its entity type.";
+
+    public static string TableOwnerOnTheModel(string owner, Type declaration)
+        => $"The model declares a '{owner}' object ({declaration.Name}), and the contributor this context registers for '{owner}' " +
+           "derives from SchemaContributor: it resolves its objects in a table, and the model has none. Declare it on its entity " +
+           $"type, or register a contributor of '{owner}' that derives from ModelSchemaContributor.";
+
+    public static string ModelOwnerOnAnEntityType(string entityType, string owner, Type declaration)
+        => $"{entityType} declares a '{owner}' object ({declaration.Name}), and the contributor this context registers for '{owner}' " +
+           "derives from ModelSchemaContributor: its objects are the model's, of a schema or of the database, and on no table. " +
+           "Declare it on the model.";
+
+    public static string ModelOwnerAnnotationOnAnEntityType(string entityType, string owner)
+        => $"{entityType} carries a declaration of '{owner}', and the contributor of '{owner}' derives from ModelSchemaContributor: " +
+           "its objects are the model's and on no table. No declaration API stores one there: it was written by hand, as in a snapshot " +
+           "edited by hand. " +
+           "Resolved there, it would be handed the entity type's table. Move the annotation to the model, or take it off.";
+
+    public static string TableOwnerAnnotationOnTheModel(string annotation, string owner)
+        => $"The model carries a declaration of '{owner}', '{annotation}', and the contributor of '{owner}' derives from " +
+           "SchemaContributor: it resolves its objects in a table, and the model has none. No declaration API stores one there: it " +
+           "was written by hand, as in a snapshot edited by hand. Move the annotation to the entity type it belongs to, or take it off.";
 
     public static string ResolveReturnedNull(Type contributor)
         => $"'{contributor.FullName}'.Resolve returned null. A declaration resolves to a descriptor, or Resolve throws.";
@@ -609,6 +662,17 @@ internal static class SchemaKitStrings
            $"'{annotation}', which no other rewriter names either: replaced, the operation would take that annotation " +
            "along unread.";
 
+    public static string UnreplayedInsideReplayed(Type rewriter, IReadOnlyList<string> replayed, string operation)
+        => $"'{rewriter.FullName}' replays {operation} for its {Annotations(replayed)}, and is not asked for an operation " +
+           "inside it: replaced, the operation would take that annotation along unread.";
+
+    public static string RewritersAnnotationInside(string operation, string annotation, Type rewriter, string container)
+        => $"The migration holds {operation} with the annotation '{annotation}', which '{rewriter.FullName}' replays. A " +
+           "rewriter is asked for an operation in the migration's list, whose place its answer takes, and not for one inside " +
+           "another, which has no place for several operations: passed on, the provider's generator would write the " +
+           "operation as if the annotation were not there. Write it as an operation of its own in the migration's list, " +
+           $"after {container}.";
+
     public static string TwoRewritersForOneOperation(string operation, string firstAnnotation, Type first, string secondAnnotation, Type second)
         => $"Two rewriters replay {operation}: '{first.FullName}' for its annotation '{firstAnnotation}' and " +
            $"'{second.FullName}' for its annotation '{secondAnnotation}'. A rewriter is handed the whole operation, so " +
@@ -624,8 +688,10 @@ internal static class SchemaKitStrings
            $"the {Annotations(annotations)}. The operation stands for an object the migration builds: it is replaced by " +
            "what writes that object, or Rewrite throws.";
 
-    public static string LegacyRewriterPassedOn(Type rewriter, string annotation)
-        => $"'{rewriter.FullName}'.Rewrite returned an operation that still carries the annotation '{annotation}'. " +
+    public static string LegacyRewriterPassedOn(Type rewriter, string annotation, string? inside)
+        => (inside is null
+               ? $"'{rewriter.FullName}'.Rewrite returned an operation that still carries the annotation '{annotation}'. "
+               : $"'{rewriter.FullName}'.Rewrite returned an operation that holds one that still carries the annotation '{annotation}': {inside}. ") +
            "The provider's generator does not read it and would write the operation as if it were not there.";
 
     public static string LegacyRewriterAnsweredForAnother(Type rewriter, string operation, string answer, string annotation, Type other)

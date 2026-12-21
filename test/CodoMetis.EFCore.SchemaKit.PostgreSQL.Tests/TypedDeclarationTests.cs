@@ -37,6 +37,16 @@ public sealed class Journal : IArchivable
     DateOnly? IArchivable.ArchivedOn => ClosedOn;
 }
 
+/// <summary>A book of accounts: the base type of <see cref="Daybook" />, which is no entity type of the models here.</summary>
+public abstract class Book
+{
+    public int Id { get; set; }
+    public DateOnly? ClosedOn { get; set; }
+}
+
+/// <summary>A book with nothing of its own: a lambda over <see cref="Book" /> is one over it.</summary>
+public sealed class Daybook : Book;
+
 /// <summary>
 /// Issue 316: what the factory hands out carries its entity type until <c>DeclarePostgres</c>
 /// takes it, and a record goes in by <c>DeclarePostgresUnchecked</c>. Neither route changes what
@@ -60,6 +70,7 @@ public sealed class TypedDeclarationTests
             pg.SpGist(pg.Key(x => x.Period), name: "sx_typed"),
             pg.Brin([pg.Key(x => x.GranteeId)], name: "bx_typed"),
             pg.Exclusion(pg.Overlaps(x => x.Period), name: "ex_typed").AndWhere(PgSchema.Where<RoleGrant>(x => x.Note != null)),
+            pg.SpGistExclusion(x => x.Period, name: "ex_typed_sp").AndWhere(x => x.Note != null),
         ]);
     }
 
@@ -80,6 +91,10 @@ public sealed class TypedDeclarationTests
             new PgExclusion.Gist([new ExclusionElement(Col("Period"), ExclusionOperator.Overlaps)])
             {
                 Name = "ex_typed", Where = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL")),
+            },
+            new PgExclusion.SpGist(new ExclusionElement(Col("Period"), ExclusionOperator.Overlaps))
+            {
+                Name = "ex_typed_sp", Where = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL")),
             },
         ]);
     }
@@ -106,13 +121,13 @@ public sealed class TypedDeclarationTests
     {
         var records = StoredOn<AsRecords>(typeof(RoleGrant));
 
-        Assert.AreEqual(7, records.Count);
+        Assert.AreEqual(8, records.Count);
         CollectionAssert.AreEqual(records, StoredOn<Typed>(typeof(RoleGrant)));
 
         Assert.AreEqual(0, Contexts.Diff<AsRecords, Typed>().Count);
         Assert.AreEqual(0, Contexts.Diff<Typed, AsRecords>().Count);
         // The diffs are of something: from a table without them, every object is created.
-        Assert.AreEqual(7, Contexts.Diff<Models.Bare, Typed>().Sql().Count(sql => sql.StartsWith("CREATE", StringComparison.Ordinal) || sql.Contains("EXCLUDE", StringComparison.Ordinal)));
+        Assert.AreEqual(8, Contexts.Diff<Models.Bare, Typed>().Sql().Count(sql => sql.StartsWith("CREATE", StringComparison.Ordinal) || sql.Contains("EXCLUDE", StringComparison.Ordinal)));
     }
 
     /// <summary>
@@ -172,9 +187,10 @@ public sealed class TypedDeclarationTests
     /// exclusion constraint as for an index. Made to replace the condition, a constraint with a
     /// <c>where:</c> of its own held among the rows its own condition left out, in a migration
     /// that scaffolded and applied; no test noticed, since the constraint the tests added a
-    /// condition to had none. The stored text is held, and that what the changelog names for a
-    /// bare <c>Predicate</c>, <c>Map</c> with the record's <c>AndWhereUnchecked</c>, joins too,
-    /// where <c>with { Where = … }</c> replaces.
+    /// condition to had none. The stored text is held, and that <c>Map</c> with the record's
+    /// <c>AndWhereUnchecked</c> joins too, where <c>with { Where = … }</c> replaces. A bare
+    /// <c>Predicate</c> on what the factory hands out has a method of its own since issue 457
+    /// (<see cref="A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it" />).
     /// </summary>
     [TestMethod]
     public void A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has()
@@ -199,12 +215,132 @@ public sealed class TypedDeclarationTests
         Assert.AreEqual(own.And(NotArchived.Predicate), index.AndWhere(NotArchived).Declaration.Where);
         Assert.AreNotEqual(NotArchived.Predicate, constraint.AndWhere(NotArchived).Declaration.Where);
 
-        // A bare Predicate on what the factory hands out: Map with the record's method joins, and is the typed AndWhere.
+        // Map with the record's method joins, and is the typed AndWhere.
         Assert.AreEqual(constraint.AndWhere(NotArchived), constraint.Map(d => (PgExclusion.Gist)d.AndWhereUnchecked(NotArchived.Predicate)));
         Assert.AreEqual(index.AndWhere(NotArchived), index.Map(d => (PgIndex.BTree)d.AndWhereUnchecked(NotArchived.Predicate)));
         // Setting the property replaces: the declaration's own condition is gone.
         Assert.AreEqual(NotArchived.Predicate, constraint.Map(d => d with { Where = NotArchived.Predicate }).Declaration.Where);
         Assert.AreNotEqual(constraint.AndWhere(NotArchived), constraint.Map(d => d with { Where = NotArchived.Predicate }));
+    }
+
+    private static readonly PgSchema<Invoice> OnInvoices = PgSchema.For<Invoice>();
+
+    private static PgDeclaration<Invoice, PgExclusion.Gist> OwnConstraint => OnInvoices.Exclusion(OnInvoices.WithUncheckedOperator(x => x.Id, "<>"), where: x => x.Id > 0, name: "ex_value");
+
+    private static PgDeclaration<Invoice, PgIndex.BTree> OwnIndex => OnInvoices.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_value");
+
+    /// <summary>A constraint and an index with a condition of their own, each given one more as a bare <c>Predicate</c> on what the factory hands out.</summary>
+    private sealed class JoinedUnchecked : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgres(_ =>
+        [
+            OwnConstraint.AndWhereUnchecked(NotArchived.Predicate),
+            OwnIndex.AndWhereUnchecked(NotArchived.Predicate),
+        ]);
+    }
+
+    /// <summary>The same with the typed <c>AndWhere</c>.</summary>
+    private sealed class JoinedTyped : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgres(_ =>
+        [
+            OwnConstraint.AndWhere(NotArchived),
+            OwnIndex.AndWhere(NotArchived),
+        ]);
+    }
+
+    /// <summary>The same as records, with the record's <c>AndWhereUnchecked</c>.</summary>
+    private sealed class JoinedOnRecords : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgresUnchecked(
+        [
+            OwnConstraint.Declaration.AndWhereUnchecked(NotArchived.Predicate),
+            OwnIndex.Declaration.AndWhereUnchecked(NotArchived.Predicate),
+        ]);
+    }
+
+    /// <summary>
+    /// Issue 457: a bare <c>Predicate</c>, as a convention or another package holds one, goes
+    /// onto what the factory hands out by <c>AndWhereUnchecked</c>, with no cast and in the
+    /// declaration's own type. It joins the condition to the one the declaration has, for an
+    /// exclusion constraint as for an index, and the keys and values are those of the typed
+    /// <c>AndWhere</c> and of the record's <c>AndWhereUnchecked</c>. The form that needed no
+    /// cast before, <c>with { Where = … }</c>, replaces the declaration's own condition: made
+    /// to do that, the method fails here.
+    /// </summary>
+    [TestMethod]
+    public void A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it()
+    {
+        var joined = """
+            "where":["(",{"col":"Id"}," > 0) AND (",{"col":"ArchivedOn"}," IS NULL)"]
+            """.Trim();
+
+        var stored = StoredOn<JoinedUnchecked>(typeof(Invoice));
+
+        Assert.AreEqual(2, stored.Count);
+        foreach (var name in new[] { "ex_value", "ix_value" })
+            StringAssert.Contains(stored.Single(s => s.Contains($"\"{name}\"", StringComparison.Ordinal)), joined, name);
+        CollectionAssert.AreEqual(StoredOn<JoinedTyped>(typeof(Invoice)), stored);
+        CollectionAssert.AreEqual(StoredOn<JoinedOnRecords>(typeof(Invoice)), stored);
+
+        // In the declaration's own type, with no cast, and the record with the condition joined.
+        PgDeclaration<Invoice, PgExclusion.Gist> constraint = OwnConstraint.AndWhereUnchecked(NotArchived.Predicate);
+        PgDeclaration<Invoice, PgIndex.BTree> index = OwnIndex.AndWhereUnchecked(NotArchived.Predicate);
+        Assert.AreEqual<PgExclusion>(OwnConstraint.Declaration.AndWhereUnchecked(NotArchived.Predicate), constraint.Declaration);
+        Assert.AreEqual<PgIndex>(OwnIndex.Declaration.AndWhereUnchecked(NotArchived.Predicate), index.Declaration);
+        Assert.AreEqual(OwnConstraint.AndWhere(NotArchived), constraint);
+        Assert.AreEqual(OwnIndex.AndWhere(NotArchived), index);
+
+        // Added a second time it changes nothing, and it is not what setting the property makes.
+        Assert.AreEqual(constraint, constraint.AndWhereUnchecked(NotArchived.Predicate));
+        Assert.AreEqual(index, index.AndWhereUnchecked(NotArchived.Predicate));
+        Assert.AreNotEqual(OwnConstraint.Map(d => d with { Where = NotArchived.Predicate }), constraint);
+        Assert.AreNotEqual(OwnIndex.Map(d => d with { Where = NotArchived.Predicate }), index);
+
+        // The SP-GiST factory's constraint (#347) takes it in its own type, as the GiST one does.
+        var onGrants = PgSchema.For<RoleGrant>();
+        var notRevoked = PgSchema.Where<RoleGrant>(x => x.RevokedOn == null);
+        PgDeclaration<RoleGrant, PgExclusion.SpGist> spGist = onGrants.SpGistExclusion(x => x.Period).AndWhereUnchecked(notRevoked.Predicate);
+        Assert.AreEqual<PgExclusion>(onGrants.SpGistExclusion(x => x.Period).Declaration.AndWhereUnchecked(notRevoked.Predicate), spGist.Declaration);
+        Assert.AreEqual(onGrants.SpGistExclusion(x => x.Period).AndWhere(notRevoked), spGist);
+
+        // On a declaration without a condition it is the condition.
+        Assert.AreEqual(OnInvoices.BTree(x => x.Id, where: x => x.ArchivedOn == null), OnInvoices.BTree(x => x.Id).AndWhereUnchecked(PgSchema.Where<Invoice>(x => x.ArchivedOn == null).Predicate));
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => OwnIndex.AndWhereUnchecked(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => OwnConstraint.AndWhereUnchecked(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => ((PgDeclaration<Invoice, PgIndex.BTree>)null!).AndWhereUnchecked(NotArchived.Predicate));
+    }
+
+    /// <summary>
+    /// A condition is added on what the factory hands out where the declaration has one, an
+    /// index and an exclusion constraint: as a lambda, as a typed condition (#385) and as a bare
+    /// <c>Predicate</c> (#457), each in the declaration's own type and for that kind alone. A
+    /// consumer calls them, so none carries the experimental mark, on the method or on its
+    /// class (the SQL Server package's are held in
+    /// <c>The_public_surface_is_the_registrations_and_the_index_unmarked_and_the_kinds_of_name_marked</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow(typeof(PgIndexDeclarationExtensions), typeof(PgIndex))]
+    [DataRow(typeof(PgExclusionDeclarationExtensions), typeof(PgExclusion))]
+    public void A_condition_is_added_on_what_the_factory_hands_out_as_a_lambda_a_typed_condition_and_a_bare_predicate(Type extensions, Type kind)
+    {
+        static bool Marked(System.Reflection.ICustomAttributeProvider member)
+            => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), inherit: false).Length > 0;
+
+        var methods = extensions.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly);
+
+        CollectionAssert.AreEquivalent(
+            new[] { "AndWhere(Expression`1)", "AndWhere(IPgPredicate`1)", "AndWhereUnchecked(Predicate)" },
+            methods.Select(method => $"{method.Name}({method.GetParameters()[1].ParameterType.Name})").ToList());
+        Assert.IsFalse(Marked(extensions), extensions.Name);
+        foreach (var method in methods)
+        {
+            Assert.IsFalse(Marked(method), method.Name);
+            Assert.AreEqual(typeof(PgDeclaration<,>), method.GetParameters()[0].ParameterType.GetGenericTypeDefinition(), method.Name);
+            Assert.AreEqual(method.GetParameters()[0].ParameterType, method.ReturnType, method.Name);
+            Assert.AreEqual(kind, method.GetGenericArguments()[1].GetGenericParameterConstraints().Single(), method.Name);
+        }
     }
 
     // ---- a declaration over an interface or a base type ----------------------------------------------
@@ -279,6 +415,158 @@ public sealed class TypedDeclarationTests
         StringAssert.Contains(
             Assert.ThrowsExactly<InvalidOperationException>(() => Design<KeyOnJournal>()).Message,
             "reads IArchivable.ArchivedOn, which Journal implements otherwise than as its own public property of that name");
+    }
+
+    // ---- a lambda written for another entity type (#452) ---------------------------------------------
+
+    /// <summary>A condition written for <see cref="Journal" />, whose <c>ClosedOn</c> <see cref="Ledger" /> has a property of the same name for.</summary>
+    private static readonly PgPredicate<Journal> JournalClosed = PgSchema.Where<Journal>(j => j.ClosedOn == null);
+
+    /// <summary>A consumer's own condition type, which can hand back any condition: the interface is public.</summary>
+    private sealed class Handed<TEntity>(Predicate predicate) : IPgPredicate<TEntity>
+        where TEntity : class
+    {
+        public Predicate Predicate => predicate;
+    }
+
+    private static PgIndex.BTree LedgerIndex => new([new BTreeKey(Col("Id"))]) { Name = "ix_live" };
+
+    /// <summary>The issue's own model: the record's <c>Where</c> set through <c>Map</c>.</summary>
+    private sealed class JournalsConditionMapped : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.BTree(x => x.Id, name: "ix_live").Map(d => d with { Where = JournalClosed.Predicate })]);
+    }
+
+    private sealed class JournalsConditionOnARecord : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([LedgerIndex with { Where = JournalClosed.Predicate }]);
+    }
+
+    private sealed class JournalsConditionHandedOver : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.BTree(x => x.Id, name: "ix_live").AndWhere(new Handed<Ledger>(JournalClosed.Predicate))]);
+    }
+
+    private sealed class JournalsConditionAddedUnchecked : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([LedgerIndex.AndWhereUnchecked(JournalClosed.Predicate)]);
+    }
+
+    private sealed class JournalsConditionJoinedToLedgers : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_live").Map(d => (PgIndex.BTree)d.AndWhereUnchecked(JournalClosed.Predicate))]);
+    }
+
+    private sealed class JournalsConditionOnAConstraint : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked(
+            [new PgExclusion.Gist([new ExclusionElement(Col("Id"), new ExclusionOperator("<>"))]) { Name = "ex_live" }.AndWhereUnchecked(JournalClosed.Predicate)]);
+    }
+
+    private sealed class JournalsConditionAddedToTheFactorysIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.BTree(x => x.Id, name: "ix_live").AndWhereUnchecked(JournalClosed.Predicate)]);
+    }
+
+    private sealed class JournalsConditionAddedToTheFactorysConstraint : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.Id, "<>"), name: "ex_live").AndWhereUnchecked(JournalClosed.Predicate)]);
+    }
+
+    private sealed class JournalsKeyOnLedger : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([PgSchema.For<Journal>().BTree(j => Sql.Raw<int>("{Id} + 1"), name: "ix_live").Declaration]);
+    }
+
+    /// <summary>
+    /// Issue 452: a lambda is bound on the entity type its declaration is on, by its members'
+    /// names. Written for <see cref="Journal" /> and put on <see cref="Ledger" />, a condition
+    /// was bound to <c>Ledger</c>'s own <c>ClosedOn</c>, and the index covered rows nobody
+    /// declared, in a migration that scaffolded and applied. Refused when the model is built,
+    /// with the lambda and both types named, through every route that takes a condition
+    /// without its entity type, the ones named unchecked included (<c>AndWhereUnchecked</c> on
+    /// a record and on what the factory hands out, #457), and for a key that is an expression.
+    /// </summary>
+    [TestMethod]
+    public void A_lambda_written_for_another_entity_type_is_refused_on_every_route()
+    {
+        List<string> bound = [];
+        foreach (var (route, design) in new (string, Func<IReadOnlyModel>)[]
+        {
+            ("Map with Where", Design<JournalsConditionMapped>),
+            ("a record's Where", Design<JournalsConditionOnARecord>),
+            ("a condition type of the consumer's own", Design<JournalsConditionHandedOver>),
+            ("AndWhereUnchecked", Design<JournalsConditionAddedUnchecked>),
+            ("AndWhereUnchecked beside a condition of Ledger's", Design<JournalsConditionJoinedToLedgers>),
+            ("an exclusion constraint", Design<JournalsConditionOnAConstraint>),
+            ("AndWhereUnchecked on the factory's index", Design<JournalsConditionAddedToTheFactorysIndex>),
+            ("AndWhereUnchecked on the factory's exclusion constraint", Design<JournalsConditionAddedToTheFactorysConstraint>),
+            ("a key", Design<JournalsKeyOnLedger>),
+        })
+        {
+            try
+            {
+                design();
+                bound.Add(route);
+            }
+            catch (InvalidOperationException refusal)
+            {
+                StringAssert.Contains(refusal.Message, $"is written for {typeof(Journal).FullName}, and its declaration is on Ledger, which is no {typeof(Journal).FullName}", route);
+                StringAssert.Contains(refusal.Message, "j => ", route);
+            }
+        }
+
+        Assert.AreEqual(0, bound.Count, $"Bound on Ledger without a refusal: {string.Join("; ", bound)}");
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => Design<JournalsConditionMapped>()).Message,
+            "The lambda 'j => (j.ClosedOn == null)'");
+    }
+
+    private sealed class OverItself : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Daybook>().DeclarePostgresUnchecked([LedgerIndex with { Where = PgSchema.Where<Daybook>(x => x.ClosedOn == null).Predicate }]);
+            modelBuilder.Entity<Invoice>().DeclarePostgresUnchecked([LedgerIndex with { Where = PgSchema.Where<Invoice>(x => x.ArchivedOn == null).Predicate }]);
+            modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([LedgerIndex with { Where = PgSchema.Where<Ledger>(x => Sql.Raw<bool>("{ClosedOn} IS NULL")).Predicate }]);
+        }
+    }
+
+    private sealed class OverWhatItIs : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Daybook>().DeclarePostgresUnchecked([LedgerIndex with { Where = PgSchema.Where<Book>(x => x.ClosedOn == null).Predicate }]);
+            modelBuilder.Entity<Invoice>().DeclarePostgresUnchecked([LedgerIndex with { Where = NotArchived.Predicate }]);
+            modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([LedgerIndex with { Where = PgSchema.Where<object>(x => Sql.Raw<bool>("{ClosedOn} IS NULL")).Predicate }]);
+        }
+    }
+
+    /// <summary>
+    /// What the entity type is passes as before: a lambda over a base type, over an interface it
+    /// implements and over <see cref="object" />, as a convention's condition is written (#249),
+    /// is stored with the key and the value of the same lambda over the entity type itself.
+    /// </summary>
+    [TestMethod]
+    public void A_lambda_over_a_base_type_an_interface_or_object_is_bound_as_over_the_entity_type()
+    {
+        foreach (var entityType in new[] { typeof(Daybook), typeof(Invoice), typeof(Ledger) })
+        {
+            var stored = StoredOn<OverWhatItIs>(entityType);
+            Assert.AreEqual(1, stored.Count, entityType.Name);
+            CollectionAssert.AreEqual(StoredOn<OverItself>(entityType), stored, entityType.Name);
+        }
+
+        StringAssert.Contains(StoredOn<OverWhatItIs>(typeof(Daybook)).Single(), "\"where\":[{\"col\":\"ClosedOn\"},\" IS NULL\"]");
     }
 
     // ---- a declaration of another package (#424) ---------------------------------------------------

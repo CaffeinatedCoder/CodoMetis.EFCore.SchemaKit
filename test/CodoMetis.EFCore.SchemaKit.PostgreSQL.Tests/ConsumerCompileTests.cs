@@ -48,6 +48,9 @@ public sealed class ConsumerCompileTests
                 Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period),
                 deferral: Deferral.InitiallyDeferred,
                 name: "ex_grant");
+
+            // A condition as a convention or another package holds it, with no entity type.
+            public static readonly Predicate NotRevoked = PgSchema.Where<IWithdrawable>(x => x.RevokedOn == null).Predicate;
         }
         """;
 
@@ -71,12 +74,21 @@ public sealed class ConsumerCompileTests
                     pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "-|-"), name: "ex_adjacent"),
                     pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: "ex_range_first"),
 
+                    // One range under SP-GiST (#347).
+                    pg.SpGistExclusion(x => x.Period, where: x => x.RevokedOn == null, name: "ex_sp").AndWhere(x => x.GranteeId > 0),
+
                     // SQL of the consumer's own, in a key, an element and a condition (#220).
                     pg.Exclusion(
                         pg.Overlaps(x => x.Period).WithUncheckedOperator(x => Sql.Raw<int>("abs({GranteeId})"), "="),
                         where: x => x.GranteeId > 0 && Sql.Raw<bool>("{RevokedOn} IS NULL"),
                         name: "ex_by_hand"),
                     pg.BTree(x => Sql.Raw<string>("lower(note)"), where: x => Sql.Raw<bool>("{RevokedOn} IS NULL")),
+
+                    // A condition added on what the factory hands out: a lambda, a typed one (#385), and a bare Predicate (#457).
+                    pg.BTree(x => x.GranteeId, name: "ix_grantee").AndWhere(x => x.RevokedOn == null),
+                    pg.Exclusion(pg.Overlaps(x => x.Period), name: "ex_open").AndWhere(PgSchema.Where<IWithdrawable>(x => x.RevokedOn == null)),
+                    pg.BTree(x => x.Id, where: x => x.GranteeId > 0, name: "ix_held").AndWhereUnchecked(Grants.NotRevoked),
+                    pg.Exclusion(pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), where: x => x.GranteeId > 0, name: "ex_held").AndWhereUnchecked(Grants.NotRevoked),
                 ]);
 
                 var notRevoked = PgSchema.Where<IWithdrawable>(x => x.RevokedOn == null);

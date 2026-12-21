@@ -213,6 +213,16 @@ Good to know:
 - **One of PostgreSQL's own operator classes on a column whose type does not take it fails in
   `migrations add`,** such as `GinOpClass.JsonbPathOps` on a `text[]` column. A class an extension
   brings, `new GinOpClass("gin_trgm_ops")`, is written as you give it.
+- **A class or a collation in a schema the search path does not include takes that schema.** An
+  extension created with `CREATE EXTENSION pg_trgm WITH SCHEMA extensions` has its classes there:
+  write `new GinOpClass("gin_trgm_ops") { Schema = "extensions" }`, and the migration writes
+  `extensions.gin_trgm_ops`. For a collation, write `.Collate("note_c", schema: "extensions")`.
+  Give the schema and the name separately. `new GinOpClass("extensions.gin_trgm_ops")` is one
+  name with a dot in it, and the migration fails when it runs (42704).
+- **A class or a collation written with its schema is another index than the same one without
+  it,** even where both name one object: `pg_catalog.text_pattern_ops` and `text_pattern_ops`,
+  for one. A model that changes from one to the other drops and creates the index.
+  `VerifySchemaKitAsync()` calls the index present against either.
 - **A GiST key on a scalar column needs `btree_gist`,** and the migration installs it, as for an
   exclusion constraint. A key that names an operator class, `.Ops(new GistOpClass("gist_int4_ops"))`,
   gets no extension from the migration: declare it with `HasPostgresExtension("btree_gist")`.
@@ -390,9 +400,10 @@ Each index and constraint you declare gets one finding:
 
 On PostgreSQL the check compares the table, the access method, uniqueness and
 `NULLS NOT DISTINCT`, each key with its order, operator class and collation, the included columns,
-the storage parameters and the condition. An operator class or a collation is the one your
-database finds under the name you wrote: one of that name in another schema is `Different`, and so
-is a parameter set on a class by hand, such as `siglen`. For a constraint it also compares the
+the storage parameters and the condition. An operator class or a collation you wrote without a
+schema is the one your database finds under that name. One of that name in another schema is
+`Different`. One you wrote with its schema is the one in that schema. A parameter set on a class
+by hand, such as `siglen`, is `Different` too. For a constraint it also compares the
 operators and the deferral, and that the triggers PostgreSQL checks a deferrable one through are
 enabled: a restore with `--disable-triggers` can leave them off. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
 report says `Different` for it.
@@ -488,7 +499,8 @@ Good to know:
   (`WithUncheckedOperator`, as the first element or after another, checked by the database when
   the migration is applied); a condition;
   a deferral; a name, or a default one. An element may be a property, a path through a complex
-  type, or an expression the translator renders, such as `x.Code.ToLower()`.
+  type, or an expression the translator renders, such as `x.Code.ToLower()`. `pg.Exclusion` is
+  backed by GiST. `pg.SpGistExclusion(x => x.Period)` is backed by SP-GiST and takes one range.
 - **SQL of your own** in a key, an element or a condition, with `Sql.Raw<T>("…")` inside the
   lambda ([above](#sql-you-write-yourself)).
 - **Indexes on PostgreSQL,** declared with `DeclarePostgres`: B-tree and unique ones, hash, GiST,
@@ -542,7 +554,6 @@ Good to know:
 | A table with a constraint that moves back to the default schema, `ToTable("x", "grants")` to `ToTable("x")`: refused, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and it is written | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
 | A declaration on a column only a derived type has, while the type shares its table: refused | [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85) |
 | A cast in a lambda that changes the value, such as `(int)x.Amount == 2`: refused | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
-| A factory method for an SP-GiST exclusion constraint | [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) |
 | A member of an element of a JSON collection, and an owned type mapped with `ToJson()`: refused | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 
 Known limits of this preview, each with what it costs:

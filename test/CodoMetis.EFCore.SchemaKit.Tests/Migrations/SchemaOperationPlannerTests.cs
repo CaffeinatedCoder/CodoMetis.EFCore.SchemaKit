@@ -257,8 +257,12 @@ public static class PlanModels
 
     private static readonly TestGuard.Unique Name = new([new GuardKey("Name")]) { Name = "ux_name" };
 
+    /// <summary>The declarations of the model on the model (#445), and the others on <see cref="Thing" />.</summary>
     private static void Declare(ModelBuilder modelBuilder, params ISchemaObject[] declarations)
-        => modelBuilder.Entity<Thing>().Metadata.Declare(declarations);
+    {
+        modelBuilder.Model.Declare([.. declarations.OfType<IModelSchemaObject>()]);
+        modelBuilder.Entity<Thing>().Metadata.Declare([.. declarations.Where(declaration => declaration is not IModelSchemaObject)]);
+    }
 
     public sealed class Bare : IPlanModel
     {
@@ -459,6 +463,12 @@ public static class PlanModels
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, new TestDomain("integer") { Name = "dom" });
     }
 
+    /// <summary><see cref="Domain" />, saying it reads the table <c>Thing</c>: an object of the model a change of EF Core's can touch.</summary>
+    public sealed class DomainReadingThing : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, new TestDomain("integer") { Name = "dom", Reads = "Thing" });
+    }
+
     public sealed class BareInBilling : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>().ToTable("Thing", "billing");
@@ -467,7 +477,10 @@ public static class PlanModels
     public sealed class DomainInBilling : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<Thing>().ToTable("Thing", "billing").Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
+        {
+            modelBuilder.Entity<Thing>().ToTable("Thing", "billing");
+            modelBuilder.Model.Declare([new TestDomain("integer") { Schema = "billing", Name = "dom" }]);
+        }
     }
 
     public sealed class DomainInTheDefaultSchemaBilling : IPlanModel
@@ -484,23 +497,23 @@ public static class PlanModels
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, new TestDomain("bigint") { Name = "dom" });
     }
 
-    /// <summary><see cref="Domain" />, and EF Core alters a column of the table it was declared on.</summary>
+    /// <summary><see cref="DomainReadingThing" />, and EF Core alters a column of the table it reads.</summary>
     public sealed class DomainLonger : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Thing>().Property(t => t.Name).HasMaxLength(50);
-            Declare(modelBuilder, new TestDomain("integer") { Name = "dom" });
+            Declare(modelBuilder, new TestDomain("integer") { Name = "dom", Reads = "Thing" });
         }
     }
 
-    /// <summary><see cref="Domain" />, and EF Core renames the table it was declared on and a column of it.</summary>
+    /// <summary><see cref="DomainReadingThing" />, and EF Core renames the table it reads and a column of it.</summary>
     public sealed class DomainThingsTitle : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Thing>().ToTable("Things").Property(t => t.Name).HasColumnName("Title");
-            Declare(modelBuilder, new TestDomain("integer") { Name = "dom" });
+            Declare(modelBuilder, new TestDomain("integer") { Name = "dom", Reads = "Things" });
         }
     }
 

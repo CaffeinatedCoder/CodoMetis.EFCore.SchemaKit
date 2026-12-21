@@ -304,6 +304,8 @@ internal static class ComplexIndexes5xIndexes
         }
 
         var method = options.TryGetValue(Method, out var stated) ? (stated as string ?? "").ToLowerInvariant() : "btree";
+        // Npgsql's annotations hold one text for a class and one for a collation, and 5.x stored
+        // no schema beside either: each is read as a name, and its schema left out (#212).
         var operators = Texts(entity, options, Operators);
         var collations = Texts(entity, options, Collation);
         var nullsDistinct = options.TryGetValue(NullsDistinct, out var distinct) ? distinct as bool? ?? throw Unreadable(entity, NullsDistinct) : (bool?)null;

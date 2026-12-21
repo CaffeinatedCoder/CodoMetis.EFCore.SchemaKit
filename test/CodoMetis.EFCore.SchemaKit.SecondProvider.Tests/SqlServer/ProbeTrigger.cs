@@ -95,7 +95,7 @@ internal sealed class ProbeTriggerContributor(SchemaContributorDependencies depe
     /// <summary>Every descriptor this contributor resolved, in order.</summary>
     public List<ProbeTriggerDescriptor> Resolved { get; } = [];
 
-    protected override ProbeTriggerDescriptor Resolve(ProbeTrigger declaration, SchemaResolver resolver)
+    protected override ProbeTriggerDescriptor Resolve(ProbeTrigger declaration, TableResolver resolver)
     {
         var column = resolver.Column(declaration.Column).As(ColumnRole.Condition);
         var descriptor = new ProbeTriggerDescriptor(

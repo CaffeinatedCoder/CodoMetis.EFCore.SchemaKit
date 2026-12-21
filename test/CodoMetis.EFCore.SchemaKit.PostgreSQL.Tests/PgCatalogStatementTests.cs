@@ -90,7 +90,7 @@ public sealed partial class PgCatalogStatementTests
         Assert.AreEqual("", string.Join("\n", unqualified.Distinct()));
 
         // The patterns found what they are for: a statement rewritten into a form they do not read would pass on nothing.
-        Assert.IsTrue(calls >= 36 && relations >= 33 && casts >= 25 && literals >= 15, $"{calls} calls, {relations} tables, {casts} casts and {literals} names in literals were read.");
+        Assert.IsTrue(calls >= 44 && relations >= 47 && casts >= 28 && literals >= 15, $"{calls} calls, {relations} tables, {casts} casts and {literals} names in literals were read.");
     }
 
     /// <summary>

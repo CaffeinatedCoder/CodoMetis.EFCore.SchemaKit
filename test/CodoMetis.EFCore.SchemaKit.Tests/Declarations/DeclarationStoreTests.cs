@@ -29,7 +29,7 @@ public sealed class DeclarationStoreTests
     private static IMutableEntityType Entity(bool stamped = true)
     {
         var builder = new ModelBuilder();
-        if (stamped) SchemaKitModelStamp.Stamp(builder.Model, ["Test.Guard", "Test.Loose", "Test.Domain"]);
+        if (stamped) SchemaKitModelStamp.Stamp(builder.Model, [("Test.Guard", false), ("Test.Loose", false), ("Test.Domain", false)]);
         return builder.Entity<Thing>().Metadata;
     }
 

@@ -493,14 +493,15 @@ public sealed class PgIndexLiveTests
     /// Issue 284: <c>default</c> is a collation of every database and a word PostgreSQL
     /// reserves. Written bare the statement was a syntax error (42601), from a migration and
     /// from <c>EnsureCreated()</c> alike; delimited it is the collation, and the index the
-    /// migration builds is the one a new database gets.
+    /// migration builds is the one a new database gets. On a column that states <c>C</c>, where
+    /// <c>default</c> is not the column's own and is written (#285).
     /// </summary>
     [TestMethod]
     public void An_index_whose_key_states_the_collation_default_is_created()
-        => AssertMigratesTo<Models.Bare, IndexModels.ByNoteInTheDefaultCollation>((migrated, _) =>
+        => AssertMigratesTo<IndexModels.CollatedNote, IndexModels.CollatedByNoteInTheDefaultCollation>((migrated, _) =>
         {
             CollectionAssert.AreEqual(
-                new[] { """public.role_grants | CREATE INDEX ix_n ON public.role_grants USING btree ("Note")""" },
+                new[] { """public.role_grants | CREATE INDEX ix_n ON public.role_grants USING btree ("Note" COLLATE "default")""" },
                 migrated.Indexes(),
                 string.Join("\n", migrated.Indexes()));
 
@@ -509,6 +510,176 @@ public sealed class PgIndexLiveTests
                 "default",
                 connection.Column("SELECT c.collname::text FROM pg_index i JOIN pg_collation c ON c.oid = i.indcollation[0] WHERE i.indexrelid = 'ix_n'::regclass").Single());
         });
+
+    // ── A key's collation and its column's (#285) ──
+
+    /// <summary>
+    /// The server's word for the fold, for each pair the descriptor takes for one: a database
+    /// built from either model holds the index the other declares, character for character in
+    /// <c>pg_get_indexdef</c>, the verifier says <c>Present</c> for each model against a
+    /// database built from the other, and the migration between them, which is empty, leaves
+    /// what <c>EnsureCreated()</c> builds.
+    /// </summary>
+    [TestMethod]
+    public void A_key_in_its_columns_collation_is_one_index_with_a_key_that_states_none()
+    {
+        OneIndex<IndexModels.ByNoteInItsColumnsCollation, IndexModels.ByNoteInTheDefaultCollation>();
+        OneIndex<IndexModels.CollatedByNote, IndexModels.CollatedByNoteInTheCollationC>();
+    }
+
+    private static void OneIndex<TOne, TOther>()
+        where TOne : ITestModel
+        where TOther : ITestModel
+    {
+        Each<TOne, TOther>();
+        Each<TOther, TOne>();
+
+        // The index as each statement builds it, written by hand: the folded key writes no
+        // collation, so this is what says the server takes the stated one for the same index.
+        static void Each<TBuilt, TAsked>() where TBuilt : ITestModel where TAsked : ITestModel
+        {
+            using var built = new LiveDatabase();
+            using var asked = new LiveDatabase();
+            using (var context = Contexts.Of<TBuilt>(built.ConnectionString)) context.Database.EnsureCreated();
+            using (var context = Contexts.Of<TAsked>(asked.ConnectionString)) context.Database.EnsureCreated();
+
+            CollectionAssert.AreEqual(asked.Indexes(), built.Indexes(), $"{typeof(TBuilt).Name} beside {typeof(TAsked).Name}");
+
+            using var verifying = Contexts.Of<TAsked>(built.ConnectionString);
+            var report = verifying.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+            Assert.IsTrue(report.IsClean, $"{typeof(TAsked).Name} against a database built from {typeof(TBuilt).Name}:\n{string.Join("\n", report.NotPresent)}");
+
+            built.Migrate<TBuilt, TAsked>();
+        }
+    }
+
+    /// <summary>
+    /// The same pairs with the collation written into the statement, as the declaration states
+    /// it: the server holds the key under the column's own collation, so the index is the one
+    /// a key that states none builds, and the verifier calls it present.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_writes_its_columns_collation_is_the_index_of_a_key_that_states_none()
+    {
+        Written<IndexModels.ByNoteInItsColumnsCollation>("""CREATE INDEX ix_n ON role_grants ("Note" COLLATE "default")""");
+        Written<IndexModels.CollatedByNote>("""CREATE INDEX ix_n ON role_grants ("Note" COLLATE "C")""");
+
+        static void Written<TModel>(string statement) where TModel : ITestModel
+        {
+            using var byHand = new LiveDatabase();
+            using var created = new LiveDatabase();
+            using (var context = Contexts.Of<TModel>(created.ConnectionString)) context.Database.EnsureCreated();
+            using (var context = Contexts.Of<TModel>(byHand.ConnectionString)) context.Database.EnsureCreated();
+            byHand.Execute("DROP INDEX ix_n");
+            byHand.Execute(statement);
+
+            CollectionAssert.AreEqual(created.Indexes(), byHand.Indexes(), statement);
+
+            using var connection = byHand.Open();
+            Assert.AreEqual(
+                "true",
+                connection.Column("SELECT (i.indcollation[0] = a.attcollation)::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] WHERE i.indexrelid = 'ix_n'::regclass").Single(),
+                statement);
+
+            using var verifying = Contexts.Of<TModel>(byHand.ConnectionString);
+            var report = verifying.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+            Assert.IsTrue(report.IsClean, $"{statement}:\n{string.Join("\n", report.NotPresent)}");
+        }
+    }
+
+    /// <summary>
+    /// What a stated <c>default</c> is folded for is the server's: a column of each type on the
+    /// list, stating no collation, has the collation <c>default</c>, which a key that states
+    /// <c>default</c> takes for the column's own. A column of the type <c>name</c> has <c>C</c>
+    /// and is not on the list, and the database's own collation under its name is another
+    /// collation than <c>default</c> in the catalog, so neither is folded.
+    /// </summary>
+    [TestMethod]
+    public void Each_type_a_collation_is_folded_for_has_the_collation_default()
+    {
+        using var database = new LiveDatabase();
+        using var connection = database.Open();
+        connection.Execute("CREATE EXTENSION IF NOT EXISTS citext");
+
+        var types = Internal.PgCollations.KnownTypes.ToList();
+        Assert.IsTrue(types.Count >= 7, string.Join(", ", types));
+        connection.Execute($"CREATE TABLE probe ({string.Join(", ", types.Select((type, k) => $"c{k} {type}"))}, n name)");
+
+        foreach (var (type, k) in types.Select((type, k) => (type, k)))
+        {
+            Assert.AreEqual(
+                "default",
+                connection.Column($"SELECT l.collname::text FROM pg_attribute a JOIN pg_collation l ON l.oid = a.attcollation WHERE a.attrelid = 'probe'::regclass AND a.attname = 'c{k}'").Single(),
+                type);
+
+            connection.Execute($"CREATE INDEX ix_{k} ON probe (c{k} COLLATE \"default\")");
+            Assert.AreEqual(
+                $"CREATE INDEX ix_{k} ON public.probe USING btree (c{k})",
+                connection.Column($"SELECT pg_get_indexdef('ix_{k}'::regclass)").Single(),
+                type);
+        }
+
+        Assert.AreEqual("C", connection.Column("SELECT l.collname::text FROM pg_attribute a JOIN pg_collation l ON l.oid = a.attcollation WHERE a.attrelid = 'probe'::regclass AND a.attname = 'n'").Single());
+        connection.Execute("CREATE INDEX ix_n ON probe (n COLLATE \"default\")");
+        Assert.AreEqual(
+            "CREATE INDEX ix_n ON public.probe USING btree (n COLLATE \"default\")",
+            connection.Column("SELECT pg_get_indexdef('ix_n'::regclass)").Single());
+
+        // The database's collation under a name of its own, where the catalog has one by that name.
+        var own = connection.Column(
+            "SELECT l.collname::text FROM pg_collation l, pg_database d WHERE d.datname = current_database() AND l.collname = d.datcollate AND l.collencoding IN (-1, d.encoding)");
+        foreach (var name in own)
+        {
+            connection.Execute($"CREATE INDEX ix_db ON probe (c0 COLLATE \"{name}\")");
+            Assert.AreEqual(
+                "false",
+                connection.Column("SELECT (i.indcollation[0] = a.attcollation)::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] WHERE i.indexrelid = 'ix_db'::regclass").Single(),
+                name);
+        }
+    }
+
+    /// <summary>
+    /// What is not folded is another index on the server too: <c>default</c> on a column that
+    /// states <c>C</c>, and on a column of the type <c>name</c>. Each migration between the two
+    /// is a rebuild, and leaves what <c>EnsureCreated()</c> builds.
+    /// </summary>
+    [TestMethod]
+    public void A_key_in_another_collation_than_its_columns_is_another_index()
+    {
+        AssertMigratesTo<IndexModels.CollatedByNote, IndexModels.CollatedByNoteInTheDefaultCollation>((migrated, _) => CollectionAssert.AreEqual(
+            new[] { """public.role_grants | CREATE INDEX ix_n ON public.role_grants USING btree ("Note" COLLATE "default")""" },
+            migrated.Indexes()));
+        AssertMigratesTo<IndexModels.NamedByNote, IndexModels.NamedByNoteInTheDefaultCollation>((migrated, _) => CollectionAssert.AreEqual(
+            new[] { """public.role_grants | CREATE INDEX ix_n ON public.role_grants USING btree ("Note" COLLATE "default")""" },
+            migrated.Indexes()));
+        AssertMigratesTo<IndexModels.ByNoteInItsColumnsCollation, IndexModels.ByNoteInTheCollationC>((migrated, _) => CollectionAssert.AreEqual(
+            new[] { """public.role_grants | CREATE INDEX ix_n ON public.role_grants USING btree ("Note" COLLATE "C")""" },
+            migrated.Indexes()));
+    }
+
+    /// <summary>
+    /// The records of what is not folded and that the server holds as one index: an expression
+    /// that states the collation it has anyway, and SQL written by hand that is the column in
+    /// parentheses of its own. The verifier says <c>Present</c> for each model against a
+    /// database built from the other, while the planner rebuilds (<see cref="PgIndexCollationTests" />).
+    /// </summary>
+    [TestMethod]
+    public void What_is_not_folded_and_the_server_holds_as_one_index_is_present_to_the_verifier()
+    {
+        Present<IndexModels.ByLowerNote, IndexModels.ByLowerNoteInTheDefaultCollation>();
+        Present<IndexModels.ByLowerNoteInTheDefaultCollation, IndexModels.ByLowerNote>();
+        Present<IndexModels.ByGrantee, IndexModels.ByGranteeByHandInParentheses>();
+        Present<IndexModels.ByGranteeByHandInParentheses, IndexModels.ByGrantee>();
+
+        static void Present<TBuilt, TAsked>() where TBuilt : ITestModel where TAsked : ITestModel
+        {
+            using var built = new LiveDatabase();
+            using (var context = Contexts.Of<TBuilt>(built.ConnectionString)) context.Database.EnsureCreated();
+            using var verifying = Contexts.Of<TAsked>(built.ConnectionString);
+            var report = verifying.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+            Assert.IsTrue(report.IsClean, $"{typeof(TAsked).Name} against a database built from {typeof(TBuilt).Name}:\n{string.Join("\n", report.NotPresent)}");
+        }
+    }
 
     /// <summary>
     /// The other thing a bare reserved word did: behind a key, <c>desc</c> is the key's order,
@@ -988,7 +1159,7 @@ public sealed class PgIndexLiveTests
                     accepted = false;
                 }
 
-                if (accepted == Internal.PgOperatorClasses.Refuses(method, opClass, types[index]))
+                if (accepted == Internal.PgOperatorClasses.Refuses(method, opClass, schema: null, types[index]))
                     disagreements.Add($"{method} {opClass} on {types[index]}: the server {(accepted ? "takes" : "refuses")} it");
             }
         }

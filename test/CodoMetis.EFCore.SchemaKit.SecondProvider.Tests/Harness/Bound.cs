@@ -23,6 +23,11 @@ internal static class Bound
     /// <param name="model">What the model says of the entity type beyond its properties: a conversion, for one.</param>
     public static string Where<TEntity>(Expression<Func<TEntity, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null)
         where TEntity : class
+        => WhereOn<TEntity, TEntity>(condition, model);
+
+    /// <summary>The condition, written over <typeparamref name="TLambda" />, as it is bound on the entity type <typeparamref name="TEntity" />.</summary>
+    public static string WhereOn<TEntity, TLambda>(Expression<Func<TLambda, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null)
+        where TEntity : class
     {
         using var context = new OneEntity<TEntity>(
             options => options.UseSqlServer(Contexts.OfflineSqlServer, o => o.UseSchemaKitProbe()),
@@ -37,6 +42,11 @@ internal static class Bound
 
     /// <summary>The key as it was declared: a column, or an expression that is bound.</summary>
     public static KeyTarget Key<TEntity, TValue>(Expression<Func<TEntity, TValue>> key)
+        where TEntity : class
+        => KeyOn<TEntity, TEntity, TValue>(key);
+
+    /// <summary>The key, written over <typeparamref name="TLambda" />, as it is declared on the entity type <typeparamref name="TEntity" />.</summary>
+    public static KeyTarget KeyOn<TEntity, TLambda, TValue>(Expression<Func<TLambda, TValue>> key)
         where TEntity : class
     {
         using var context = new OneEntity<TEntity>(

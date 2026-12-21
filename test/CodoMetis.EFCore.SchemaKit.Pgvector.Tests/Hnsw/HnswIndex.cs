@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL;
+using HnswSatellite.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Hnsw;
 
@@ -223,21 +224,26 @@ public sealed record HnswDeclaration<TEntity>(HnswIndex Declaration) : IPgDeclar
 /// <summary>The factory method, on the PostgreSQL package's factory: <c>DeclarePostgres(pg => [pg.Hnsw(…)])</c>.</summary>
 public static class PgSchemaHnswExtensions
 {
+    // The provider of PgSchema.Spelling, which the marker names. An attribute's argument is a
+    // constant, and the spelling's Provider is a property: HnswAnalyzerTests holds the two equal.
+    internal const string Provider = "PostgreSQL";
+
     /// <summary>An <c>hnsw</c> index on a property, with the class of the distance it answers for.</summary>
     /// <remarks>
-    /// Audit: the lambdas carry no <c>DeclarationLambdaAttribute</c>. The analyzer finds a
-    /// declaration's lambda by an attribute of that name in a SchemaKit namespace, which each
-    /// package defines for itself, internal. A satellite would have to write one in a namespace
-    /// that is not its own, so this one goes without the analyzer: a refused condition throws
-    /// where it is written, and nothing reports it where it is compiled.
+    /// The key and the condition carry the satellite's own <c>DeclarationLambdaAttribute</c>, in a
+    /// namespace that is not SchemaKit's, which the analyzer takes by its name (#426): what the
+    /// translator refuses in either is reported where it is compiled
+    /// (<c>HnswAnalyzerTests</c>), as on the PostgreSQL package's own factory methods. The key's
+    /// marker states the role <c>Path</c> (#409), so a key that is more than one property, which
+    /// this method refuses, is reported there too.
     /// </remarks>
     public static HnswDeclaration<TEntity> Hnsw<TEntity, TValue>(
         this PgSchema<TEntity> pg,
-        Expression<Func<TEntity, TValue>> key,
+        [DeclarationLambda(Provider, Role = DeclarationLambdaAttribute.Path)] Expression<Func<TEntity, TValue>> key,
         HnswOps ops,
         int? m = null,
         int? efConstruction = null,
-        Expression<Func<TEntity, bool>>? where = null,
+        [DeclarationLambda(Provider)] Expression<Func<TEntity, bool>>? where = null,
         string? name = null)
         where TEntity : class
     {

@@ -54,7 +54,7 @@ public closed record TestGuard : ISchemaDeclaration<TestGuard>
             Where = reader.OptionalObject("where", filter => new GuardFilter(filter.String("template"))),
             Concurrently = reader.Boolean("concurrently"),
         },
-        "trigger" => new Trigger(reader.String("column")) { Name = header.Name, Epoch = header.Epoch },
+        "trigger" => new Trigger(reader.String("column")) { Name = header.Name, Epoch = header.Epoch, Calls = reader.OptionalString("calls") },
         var kind  => throw new InvalidOperationException($"Test.Guard has no kind '{kind}'."),
     };
 
@@ -76,6 +76,7 @@ public closed record TestGuard : ISchemaDeclaration<TestGuard>
     private static bool WriteTrigger(SchemaJsonWriter writer, Trigger trigger)
     {
         writer.String("column", trigger.Column);
+        writer.OptionalString("calls", trigger.Calls);
         return true;
     }
 
@@ -94,7 +95,14 @@ public closed record TestGuard : ISchemaDeclaration<TestGuard>
         public bool Concurrently { get; init; }
     }
 
-    public sealed record Trigger(string Column) : TestGuard;
+    public sealed record Trigger(string Column) : TestGuard
+    {
+        /// <summary>
+        /// The routine of the model the trigger calls, <c>name</c> or <c>schema.name</c>, or null.
+        /// An object of a table that needs one of the model (#445).
+        /// </summary>
+        public string? Calls { get; init; }
+    }
 }
 
 /// <summary>A second union, with an owner and a contributor of its own.</summary>
@@ -121,11 +129,14 @@ public sealed record TestGuardDescriptor(
     QualifiedName Name,
     ValueList<Identifier> Columns,
     bool IsTrigger,
-    Operational<bool> Concurrently) : ISchemaDescriptor
+    Operational<bool> Concurrently,
+    QualifiedName? Calls = null) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
 
-    public ValueList<Dependency> Dependencies => [.. Columns.Select(Dependency (column) => new Dependency.Column(Table, column))];
+    public ValueList<Dependency> Dependencies
+        => [.. Columns.Select(Dependency (column) => new Dependency.Column(Table, column)),
+            .. Calls is { } routine ? [new Dependency.SchemaObject(TestRoutine.OwnerId, new SchemaScope.Schema(routine.Schema), routine)] : Array.Empty<Dependency>()];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
@@ -147,7 +158,7 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
     /// <summary>Every change <see cref="ImpactOf" /> was asked about, in order.</summary>
     public List<BaseChange> Asked { get; } = [];
 
-    protected override TestGuardDescriptor Resolve(TestGuard declaration, SchemaResolver resolver) => declaration switch
+    protected override TestGuardDescriptor Resolve(TestGuard declaration, TableResolver resolver) => declaration switch
     {
         TestGuard.Unique unique => new(
             resolver.Table,
@@ -162,7 +173,8 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
             new QualifiedName(null, trigger.Name is { } named ? resolver.Name(named, "TR", []) : resolver.Dialect.Identifier($"tr_{trigger.Column}")),
             [SampleColumns.Of(resolver, trigger.Column)],
             IsTrigger: true,
-            new Operational<bool>(false)),
+            new Operational<bool>(false),
+            trigger.Calls is { } routine ? SampleNames.Qualified(routine, resolver) : null),
     };
 
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql)
@@ -232,10 +244,28 @@ public static class SampleClaims
     public static NameClaim Trigger(TableRef table, Identifier name) => new(Triggers, new SchemaScope.Table(table), name);
 }
 
+/// <summary>How the samples of the model name what they are and what they need.</summary>
+public static class SampleNames
+{
+    /// <summary>
+    /// <c>name</c> or <c>schema.name</c> as the descriptor of an object of the model holds it: a
+    /// name without a schema is in the resolver's <see cref="SchemaResolver.DefaultSchema" />, as
+    /// the declaration of the model it names is.
+    /// </summary>
+    public static QualifiedName Qualified(string written, SchemaResolver resolver)
+        => written.IndexOf('.') is var dot and >= 0
+            ? new(resolver.Dialect.Identifier(written[..dot]), resolver.Dialect.Identifier(written[(dot + 1)..]))
+            : Of(null, written, resolver);
+
+    /// <summary>The name of an object of the model: in the schema it states, or in the one an object without a schema is in.</summary>
+    public static QualifiedName Of(string? schema, string name, SchemaResolver resolver)
+        => new(schema is null ? resolver.DefaultSchema : resolver.Dialect.Identifier(schema), resolver.Dialect.Identifier(name));
+}
+
 internal static class SampleColumns
 {
     /// <summary>The column a path resolves to, as the samples' descriptors hold it.</summary>
-    public static Identifier Of(SchemaResolver resolver, string path)
+    public static Identifier Of(TableResolver resolver, string path)
         => ((Dependency.Column)resolver.Column(path).Dependencies.Single()).Name;
 }
 
@@ -246,7 +276,7 @@ public sealed class LooseGuardContributor(SchemaContributorDependencies dependen
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
 
     /// <summary>Without a name it takes the kernel's default, built from the table and the column.</summary>
-    protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => new(
+    protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => new(
         resolver.Table,
         resolver.Table.Qualify(resolver.Name(declaration.Name, "lx", [resolver.Column(declaration.Column)])),
         [SampleColumns.Of(resolver, declaration.Column)],
@@ -273,8 +303,11 @@ public sealed class LooseGuardContributor(SchemaContributorDependencies dependen
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }
 
-/// <summary>A declaration of something tables are made of: it belongs to a schema, not to a table.</summary>
-public sealed record TestDomain(string Type) : ISchemaDeclaration<TestDomain>
+/// <summary>
+/// A declaration of something tables are made of: it belongs to a schema, not to a table, and is
+/// declared on the model (#445).
+/// </summary>
+public sealed record TestDomain(string Type) : ISchemaDeclaration<TestDomain>, IModelSchemaObject
 {
     public static string OwnerId => "Test.Domain";
 
@@ -282,47 +315,70 @@ public sealed record TestDomain(string Type) : ISchemaDeclaration<TestDomain>
 
     public string Kind => "domain";
 
+    public string? Schema { get; init; }
+
     public string? Name { get; init; }
+
+    public ValueList<string>? Signature => null;
 
     public int Epoch { get; init; } = 1;
 
     /// <summary>A database extension the domain's type comes from, or null.</summary>
     public string? Extension { get; init; }
 
+    /// <summary>
+    /// A table the domain says it reads, <c>table</c> or <c>schema.table</c>, or null: so that an
+    /// object of the model has a change of EF Core's to be asked about.
+    /// </summary>
+    public string? Reads { get; init; }
+
     public void Write(SchemaJsonWriter writer)
     {
         writer.String("type", Type);
         writer.OptionalString("extension", Extension);
+        writer.OptionalString("reads", Reads);
     }
 
     public static TestDomain Read(SchemaDeclarationHeader header, SchemaJsonReader reader)
-        => new(reader.String("type")) { Name = header.Name, Epoch = header.Epoch, Extension = reader.OptionalString("extension") };
+        => new(reader.String("type"))
+        {
+            Schema = header.Schema,
+            Name = header.Name,
+            Epoch = header.Epoch,
+            Extension = reader.OptionalString("extension"),
+            Reads = reader.OptionalString("reads"),
+        };
 }
 
 /// <param name="Extension">Not compared: it says how the domain comes to be, not what it is.</param>
-public sealed record TestDomainDescriptor(QualifiedName Name, SqlName Type, TableRef DeclaredOn, Operational<SqlName?> Extension = default) : ISchemaDescriptor
+/// <param name="Reads">The table it says it reads, as written: a table without a schema is EF Core's table without one.</param>
+public sealed record TestDomainDescriptor(QualifiedName Name, SqlName Type, Operational<SqlName?> Extension = default, TableRef? Reads = null) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
 
-    /// <summary>The table it was declared on, so that the planner has a change to ask this contributor about.</summary>
     public ValueList<Dependency> Dependencies
-        => Extension.Value is { } extension ? [new Dependency.WholeTable(DeclaredOn), new Dependency.Extension(extension)] : [new Dependency.WholeTable(DeclaredOn)];
+        => [.. Reads is { } table ? [new Dependency.WholeTable(table)] : Array.Empty<Dependency>(),
+            .. Extension.Value is { } extension ? [new Dependency.Extension(extension)] : Array.Empty<Dependency>()];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
 
-/// <summary>A contributor whose objects are created before the tables and dropped after them.</summary>
+/// <summary>A contributor of the model whose objects are created before the tables and dropped after them.</summary>
 public sealed class TestDomainContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<TestDomain, TestDomainDescriptor>(dependencies)
+    : ModelSchemaContributor<TestDomain, TestDomainDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
 
     protected override TestDomainDescriptor Resolve(TestDomain declaration, SchemaResolver resolver)
         => new(
-            resolver.Table.Qualify(resolver.Dialect.Identifier(declaration.Name ?? "dom")),
+            SampleNames.Of(declaration.Schema, declaration.Name ?? "dom", resolver),
             resolver.Dialect.Name(declaration.Type),
-            resolver.Table,
-            new Operational<SqlName?>(declaration.Extension is { } extension ? resolver.Dialect.Name(extension) : null));
+            new Operational<SqlName?>(declaration.Extension is { } extension ? resolver.Dialect.Name(extension) : null),
+            declaration.Reads is { } reads
+                ? reads.IndexOf('.') is var dot and >= 0
+                    ? new TableRef(resolver.Dialect.Identifier(reads[..dot]), resolver.Dialect.Identifier(reads[(dot + 1)..]))
+                    : new TableRef(null, resolver.Dialect.Identifier(reads))
+                : null);
 
     public Func<BaseChange, Impact>? ImpactOverride { get; set; }
 
@@ -356,7 +412,7 @@ public sealed class RivalGuardContributor(SchemaContributorDependencies dependen
     : SchemaContributor<TestGuard, TestGuardDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
-    protected override TestGuardDescriptor Resolve(TestGuard declaration, SchemaResolver resolver) => throw new NotSupportedException();
+    protected override TestGuardDescriptor Resolve(TestGuard declaration, TableResolver resolver) => throw new NotSupportedException();
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -369,7 +425,7 @@ public sealed class UnplacedContributor(SchemaContributorDependencies dependenci
     : SchemaContributor<LooseGuard, TestGuardDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => null!;
-    protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => throw new NotSupportedException();
+    protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => throw new NotSupportedException();
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -390,7 +446,7 @@ public sealed class ReferenceDescriptorContributor(SchemaContributorDependencies
     : SchemaContributor<TestGuard, ReferenceDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
-    protected override ReferenceDescriptor Resolve(TestGuard declaration, SchemaResolver resolver) => new();
+    protected override ReferenceDescriptor Resolve(TestGuard declaration, TableResolver resolver) => new();
     protected override void Create(ReferenceDescriptor descriptor, SchemaSql sql) { }
     protected override void Drop(ReferenceDescriptor descriptor, SchemaSql sql) { }
     protected override SchemaChange Plan(ReferenceDescriptor from, ReferenceDescriptor to, SchemaSql sql) => new SchemaChange.None();
@@ -425,7 +481,7 @@ public abstract class PackageContributor<TDeclaration>(SchemaContributorDependen
 /// <summary>A contributor two classes away from the kernel's base class, which answers null where the others throw.</summary>
 public sealed class DerivedTwiceContributor(SchemaContributorDependencies dependencies) : PackageContributor<LooseGuard>(dependencies)
 {
-    protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => null!;
+    protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => null!;
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -434,11 +490,13 @@ public sealed class DerivedTwiceContributor(SchemaContributorDependencies depend
 }
 
 /// <summary>The resolver a test hands a contributor; the kernel's own arrives with issue 43.</summary>
-internal sealed class TestResolver(TableRef table, ISchemaDialect dialect) : SchemaResolver
+internal sealed class TestResolver(TableRef table, ISchemaDialect dialect) : TableResolver
 {
     public override TableRef Table => table;
 
     public override ISchemaDialect Dialect => dialect;
+
+    public override Identifier? DefaultSchema => dialect.DefaultSchema;
 
     /// <summary>The path is the column: enough for the tests of the contract, which are not about resolution.</summary>
     public override SqlFragment Column(string path)
@@ -450,6 +508,8 @@ internal sealed class TestResolver(TableRef table, ISchemaDialect dialect) : Sch
     public override SqlFragment Template(SqlTemplate template) => throw new NotSupportedException();
 
     public override string StoreType(string path) => throw new NotSupportedException();
+
+    public override string? Collation(string path) => throw new NotSupportedException();
 }
 
 /// <summary>A package's options extension that adds services, which is how a contributor is registered.</summary>
@@ -479,13 +539,13 @@ public sealed class ServicesExtension(string id, Action<IServiceCollection> add)
     }
 }
 
-// Two kinds of objects that need other objects (#195): a routine, created after the tables, and
-// a type, created before them. What one needs is written as "owner:name", in the schema of the
-// table it is declared on, or as "owner:name@" for an object of that table itself, such as a
-// trigger, whose name is taken within the table.
+// Two kinds of objects of the model that need other objects (#195, #445): a routine, created
+// after the tables, and a type, created before them. What one needs is written as "owner:name",
+// in the schema the object is in, or as "owner:schema.name". An object of a table that needs a
+// routine is a trigger that calls one (TestGuard.Trigger.Calls).
 
 /// <summary>A routine of a schema, created after the tables. It may need routines and types.</summary>
-public sealed record TestRoutine(ValueList<string> Needs) : ISchemaDeclaration<TestRoutine>
+public sealed record TestRoutine(ValueList<string> Needs) : ISchemaDeclaration<TestRoutine>, IModelSchemaObject
 {
     public static string OwnerId => "Test.Routine";
 
@@ -493,18 +553,22 @@ public sealed record TestRoutine(ValueList<string> Needs) : ISchemaDeclaration<T
 
     public string Kind => "routine";
 
+    public string? Schema { get; init; }
+
     public string? Name { get; init; }
+
+    public ValueList<string>? Signature => null;
 
     public int Epoch { get; init; } = 1;
 
     public void Write(SchemaJsonWriter writer) => writer.Strings("needs", Needs);
 
     public static TestRoutine Read(SchemaDeclarationHeader header, SchemaJsonReader reader)
-        => new(reader.Strings("needs")) { Name = header.Name, Epoch = header.Epoch };
+        => new(reader.Strings("needs")) { Schema = header.Schema, Name = header.Name, Epoch = header.Epoch };
 }
 
 /// <summary>A type of a schema, created before the tables. It may need types, and it may say it needs a routine.</summary>
-public sealed record TestType(ValueList<string> Needs) : ISchemaDeclaration<TestType>
+public sealed record TestType(ValueList<string> Needs) : ISchemaDeclaration<TestType>, IModelSchemaObject
 {
     public static string OwnerId => "Test.Type";
 
@@ -512,47 +576,50 @@ public sealed record TestType(ValueList<string> Needs) : ISchemaDeclaration<Test
 
     public string Kind => "type";
 
+    public string? Schema { get; init; }
+
     public string? Name { get; init; }
+
+    public ValueList<string>? Signature => null;
 
     public int Epoch { get; init; } = 1;
 
     public void Write(SchemaJsonWriter writer) => writer.Strings("needs", Needs);
 
     public static TestType Read(SchemaDeclarationHeader header, SchemaJsonReader reader)
-        => new(reader.Strings("needs")) { Name = header.Name, Epoch = header.Epoch };
+        => new(reader.Strings("needs")) { Schema = header.Schema, Name = header.Name, Epoch = header.Epoch };
 }
 
-public sealed record TestNeedyDescriptor(QualifiedName Name, TableRef DeclaredOn, ValueList<Dependency> Needs) : ISchemaDescriptor
+public sealed record TestNeedyDescriptor(QualifiedName Name, ValueList<Dependency> Needs) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
 
-    public ValueList<Dependency> Dependencies => [new Dependency.WholeTable(DeclaredOn), .. Needs];
+    public ValueList<Dependency> Dependencies => Needs;
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 
-    public static TestNeedyDescriptor Of(string name, ValueList<string> needs, SchemaResolver resolver)
-        => new(
-            resolver.Table.Qualify(resolver.Dialect.Identifier(name)),
-            resolver.Table,
+    public static TestNeedyDescriptor Of(string? schema, string name, ValueList<string> needs, SchemaResolver resolver)
+    {
+        var named = SampleNames.Of(schema, name, resolver);
+        return new(
+            named,
             [.. needs.Select(Dependency (need) =>
             {
                 var (owner, needed) = (need[..need.IndexOf(':')], need[(need.IndexOf(':') + 1)..]);
-                if (needed.EndsWith('@'))
-                    return new Dependency.SchemaObject(owner, new SchemaScope.Table(resolver.Table), new QualifiedName(null, resolver.Dialect.Identifier(needed[..^1])));
-
-                var qualified = resolver.Table.Qualify(resolver.Dialect.Identifier(needed));
+                var qualified = needed.Contains('.') ? SampleNames.Qualified(needed, resolver) : named with { Name = resolver.Dialect.Identifier(needed) };
                 return new Dependency.SchemaObject(owner, new SchemaScope.Schema(qualified.Schema), qualified);
             })]);
+    }
 }
 
 /// <remarks>Not sealed: the verifier's tests give it a probe.</remarks>
 public class TestRoutineContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<TestRoutine, TestNeedyDescriptor>(dependencies)
+    : ModelSchemaContributor<TestRoutine, TestNeedyDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
 
     protected override TestNeedyDescriptor Resolve(TestRoutine declaration, SchemaResolver resolver)
-        => TestNeedyDescriptor.Of(declaration.Name ?? "routine", declaration.Needs, resolver);
+        => TestNeedyDescriptor.Of(declaration.Schema, declaration.Name ?? "routine", declaration.Needs, resolver);
 
     protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => sql.Statement($"CREATE ROUTINE {descriptor.Name}");
 
@@ -567,12 +634,12 @@ public class TestRoutineContributor(SchemaContributorDependencies dependencies)
 
 /// <remarks>Not sealed: the verifier's tests give it a probe.</remarks>
 public class TestTypeContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<TestType, TestNeedyDescriptor>(dependencies)
+    : ModelSchemaContributor<TestType, TestNeedyDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
 
     protected override TestNeedyDescriptor Resolve(TestType declaration, SchemaResolver resolver)
-        => TestNeedyDescriptor.Of(declaration.Name ?? "type", declaration.Needs, resolver);
+        => TestNeedyDescriptor.Of(declaration.Schema, declaration.Name ?? "type", declaration.Needs, resolver);
 
     protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => sql.Statement($"CREATE TYPE {descriptor.Name}");
 
@@ -638,7 +705,7 @@ public sealed class TestSequenceContributor(SchemaContributorDependencies depend
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
 
-    protected override TestSequenceDescriptor Resolve(TestSequence declaration, SchemaResolver resolver) => new(
+    protected override TestSequenceDescriptor Resolve(TestSequence declaration, TableResolver resolver) => new(
         resolver.Table.Qualify(resolver.Dialect.Identifier(declaration.Name ?? "seq")),
         declaration.Start,
         declaration.Increment,
@@ -744,18 +811,71 @@ public closed record TestModelObject : ISchemaDeclaration<TestModelObject>, IMod
     public sealed record Collation(string Locale) : TestModelObject;
 }
 
+/// <summary>An object of the model as the database will hold it: in a schema, and on no table.</summary>
+/// <param name="Returns">A function's type, null for a collation.</param>
+/// <param name="Locale">A collation's locale, null for a function.</param>
+public sealed record TestModelObjectDescriptor(QualifiedName Name, string Kind, ValueList<string>? Signature, string? Returns = null, string? Locale = null) : ISchemaDescriptor
+{
+    public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
+
+    public ValueList<Dependency> Dependencies => [];
+
+    public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+}
+
 /// <summary>
-/// The contributor of <see cref="TestModelObject" />: what makes its owner one a context can
-/// declare. Nothing lands a declaration of the model yet (#445), so nothing asks it.
+/// The contributor of <see cref="TestModelObject" />, of the model's (#444): it resolves with what
+/// a resolver without a table has, the dialect and the schema an object without one is in, and
+/// the planner lands what it resolves as one object in no table (#445).
 /// </summary>
 public sealed class TestModelObjectContributor(SchemaContributorDependencies dependencies)
-    : SchemaContributor<TestModelObject, TestNeedyDescriptor>(dependencies)
+    : ModelSchemaContributor<TestModelObject, TestModelObjectDescriptor>(dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 1);
-    protected override TestNeedyDescriptor Resolve(TestModelObject declaration, SchemaResolver resolver) => throw new NotSupportedException();
-    protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
-    protected override void Drop(TestNeedyDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
-    protected override SchemaChange Plan(TestNeedyDescriptor from, TestNeedyDescriptor to, SchemaSql sql) => throw new NotSupportedException();
-    protected override Impact ImpactOf(TestNeedyDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
-    protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => throw new NotSupportedException();
+
+    /// <summary>How many times <see cref="Resolve" /> was asked, for the tests that hold what is refused before it.</summary>
+    public int Resolved { get; private set; }
+
+    protected override TestModelObjectDescriptor Resolve(TestModelObject declaration, SchemaResolver resolver)
+    {
+        Resolved++;
+
+        var schema = declaration.Schema is { } written ? resolver.Dialect.Identifier(written) : resolver.DefaultSchema;
+        return new(
+            new QualifiedName(schema, resolver.Dialect.Identifier(declaration.Name ?? declaration.Kind)),
+            declaration.Kind,
+            declaration.Signature,
+            (declaration as TestModelObject.Function)?.Returns,
+            (declaration as TestModelObject.Collation)?.Locale);
+    }
+
+    protected override void Create(TestModelObjectDescriptor descriptor, SchemaSql sql)
+    {
+        if (descriptor.Signature is { } signature)
+            sql.Statement($"CREATE FUNCTION {descriptor.Name}({sql.List(signature.Select(sql.Dialect.TypeName))}) RETURNS {sql.Dialect.TypeName(descriptor.Returns!)}");
+        else
+            sql.Statement($"CREATE COLLATION {descriptor.Name} (locale = {sql.Literal(descriptor.Locale!)})");
+    }
+
+    protected override void Drop(TestModelObjectDescriptor descriptor, SchemaSql sql)
+    {
+        if (descriptor.Signature is { } signature)
+            sql.Statement($"DROP FUNCTION {descriptor.Name}({sql.List(signature.Select(sql.Dialect.TypeName))})");
+        else
+            sql.Statement($"DROP COLLATION {descriptor.Name}");
+    }
+
+    /// <summary>A function's or a collation's name changes in place; anything else is a new object.</summary>
+    protected override SchemaChange Plan(TestModelObjectDescriptor from, TestModelObjectDescriptor to, SchemaSql sql)
+    {
+        if (!from.WithName(to.Name).Equals(to) || !Equals(from.Name.Schema, to.Name.Schema)) return new SchemaChange.Rebuild();
+
+        sql.Statement($"ALTER ROUTINE {from.Name} RENAME TO {to.Name.Name}");
+        return new SchemaChange.InPlace();
+    }
+
+    /// <summary>Nothing of EF Core's touches an object that reads no table.</summary>
+    protected override Impact ImpactOf(TestModelObjectDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
+
+    protected override IEnumerable<NameClaim> Claims(TestModelObjectDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }

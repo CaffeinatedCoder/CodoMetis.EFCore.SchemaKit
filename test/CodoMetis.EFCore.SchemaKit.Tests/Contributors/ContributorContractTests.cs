@@ -41,7 +41,7 @@ public sealed class ContributorContractTests
     {
         public ISchemaDialect Dialect => dialect;
         public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
-        protected override TestGuardDescriptor Resolve(LooseGuard declaration, SchemaResolver resolver) => throw new NotSupportedException();
+        protected override TestGuardDescriptor Resolve(LooseGuard declaration, TableResolver resolver) => throw new NotSupportedException();
         protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
         protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
         protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
@@ -193,14 +193,14 @@ public sealed class ContributorContractTests
         ISchemaContributor recursive = new RecursiveRoutineContributor(new SchemaContributorDependencies());
 
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => routines.Resolve(new TestRoutine(["Test.Routine:saw"]) { Name = "saw" }, resolver)).Message,
+            Assert.ThrowsExactly<InvalidOperationException>(() => routines.Resolve(new TestRoutine(["Test.Routine:saw"]) { Schema = "app", Name = "saw" }, resolver)).Message,
             "TestRoutineContributor'.Resolve answered 'app.saw' with a dependency on itself");
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => types.Resolve(new TestType(["Test.Type:plank"]) { Name = "plank" }, resolver)).Message,
+            Assert.ThrowsExactly<InvalidOperationException>(() => types.Resolve(new TestType(["Test.Type:plank"]) { Schema = "app", Name = "plank" }, resolver)).Message,
             "TestTypeContributor'.Resolve answered 'app.plank' with a dependency on itself");
 
-        Assert.IsNotNull(recursive.Resolve(new TestRoutine(["Test.Routine:saw"]) { Name = "saw" }, resolver));
-        Assert.IsNotNull(routines.Resolve(new TestRoutine(["Test.Type:saw"]) { Name = "saw" }, resolver));
+        Assert.IsNotNull(recursive.Resolve(new TestRoutine(["Test.Routine:saw"]) { Schema = "app", Name = "saw" }, resolver));
+        Assert.IsNotNull(routines.Resolve(new TestRoutine(["Test.Type:saw"]) { Schema = "app", Name = "saw" }, resolver));
     }
 
     private sealed record ScopedDescriptor(QualifiedName Name, SchemaScope Scope) : ISchemaDescriptor
@@ -215,7 +215,7 @@ public sealed class ContributorContractTests
         : SchemaContributor<TestRoutine, ScopedDescriptor>(dependencies)
     {
         public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 5);
-        protected override ScopedDescriptor Resolve(TestRoutine declaration, SchemaResolver resolver) => new(name, scope);
+        protected override ScopedDescriptor Resolve(TestRoutine declaration, TableResolver resolver) => new(name, scope);
         protected override void Create(ScopedDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
         protected override void Drop(ScopedDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
         protected override SchemaChange Plan(ScopedDescriptor from, ScopedDescriptor to, SchemaSql sql) => throw new NotSupportedException();

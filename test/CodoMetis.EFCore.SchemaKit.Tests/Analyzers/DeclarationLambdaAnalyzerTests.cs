@@ -223,19 +223,286 @@ public sealed class DeclarationLambdaAnalyzerTests
             "The rows SQL Server's spelling refuses and PostgreSQL's takes.");
     }
 
+    /// <summary>
+    /// A package outside this repository marks its lambdas with a marker of its own, in a
+    /// namespace of its own (#426): the analyzer takes the attribute by its name. Every row set
+    /// above, under both spellings, with the marker in a namespace that is not SchemaKit's, is
+    /// reported exactly when the translator refuses the row.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Under a marker in another package's namespace, without overflow checks")]
+    [DataRow(true, DisplayName = "Under a marker in another package's namespace, with overflow checks")]
+    public async Task Under_a_marker_in_another_packages_namespace_a_row_is_reported_exactly_when_the_translator_refuses_it(bool overflowChecks)
+    {
+        foreach (var spelling in new[] { Shipped.Spelling, CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling })
+        foreach (var (rows, entity, model) in new[] { (ShapeRows, "Thing", ShapeModel), (ConversionRows, "Doc", ConversionModel), (LiteralRows, "Valued", LiteralModel) })
+        {
+            var (verdicts, disagreements) = await Compare(rows, entity, model, overflowChecks, spelling, ForeignNamespace);
+
+            Assert.IsGreaterThan(2, verdicts.Count(v => v.Refused), "Too few rows are refused for the comparison to say anything.");
+            Assert.IsGreaterThan(1, verdicts.Count(v => !v.Refused), "Too few rows are taken for the comparison to say anything.");
+            Assert.IsEmpty(disagreements, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", disagreements));
+        }
+    }
+
+    private const string ForeignNamespace = "Elsewhere.Satellite.Internal";
+
+    /// <summary>
+    /// A parameter that takes one property and nothing else, a key or a carried column, under
+    /// the role <c>Path</c> (#409): a lambda the translator takes and that is more than a path,
+    /// beside the paths a column is made of, through a class, the value of a nullable, a
+    /// conversion that keeps the value, and SQL by hand that is a placeholder alone.
+    /// </summary>
+    private static readonly Row[] PathRows =
+    [
+        new(ParityKind.Expression, "x => x.Str"),
+        new(ParityKind.Expression, "x => x.Inner.Name"),
+        new(ParityKind.Expression, "x => x.NDate.Value"),
+        new(ParityKind.Expression, "x => x.NCount"),
+        new(ParityKind.Expression, "x => x.Flag"),
+        new(ParityKind.Expression, "x => (object)x.Count"),
+        new(ParityKind.Expression, "x => (long)x.Count"),
+        new(ParityKind.Expression, "x => (int)x.Amount"),
+        new(ParityKind.Expression, "x => Sql.Raw<int>(\"{Count}\")"),
+        new(ParityKind.Expression, "x => Sql.Raw<string>(\"{Inner.Name}\")"),
+        new(ParityKind.Expression, "x => Sql.Raw<int>(\"({Count})\")"),
+        new(ParityKind.Expression, "x => Sql.Raw<string>(\"lower({Str})\")"),
+        new(ParityKind.Expression, "x => Sql.Raw<int>(\"{Count} \")"),
+        new(ParityKind.Expression, "x => Sql.Raw<int>(sql)", "string sql = \"{Count}\";"),
+        new(ParityKind.Expression, "x => x.Str.ToLower()"),
+        new(ParityKind.Expression, "x => x.Str.Length"),
+        new(ParityKind.Expression, "x => x.Inner.Name.Length"),
+        new(ParityKind.Expression, "x => x.Str + \"-\""),
+        new(ParityKind.Expression, "x => x.NCount ?? 5"),
+        new(ParityKind.Expression, "x => x.NDate.HasValue"),
+        new(ParityKind.Expression, "x => !x.Flag"),
+        new(ParityKind.Expression, "x => x.Count > 1"),
+        new(ParityKind.Expression, "x => 5"),
+        new(ParityKind.Expression, "x => limit", "int limit = 3;"),
+    ];
+
+    /// <summary>
+    /// The condition of a filtered index of SQL Server, under the role <c>SqlServerFilter</c>
+    /// (#409): each form <c>SqlServerFilters.RequireForm</c> refuses where the lambda is written
+    /// beside forms it takes, those only the model refuses included, and SQL written by hand,
+    /// which is not judged.
+    /// </summary>
+    private static readonly Row[] FilterRows =
+    [
+        new(ParityKind.Filter, "x => x.Flag"),
+        new(ParityKind.Filter, "x => !x.Flag"),
+        new(ParityKind.Filter, "x => x.Count > 1"),
+        new(ParityKind.Filter, "x => x.Inner.Name == \"a\""),
+        new(ParityKind.Filter, "x => x.Str == null"),
+        new(ParityKind.Filter, "x => null != x.Str"),
+        new(ParityKind.Filter, "x => x.Str == none", "string? none = null;"),
+        new(ParityKind.Filter, "x => x.Str.Trim() == null"),
+        new(ParityKind.Filter, "x => x.NCount.HasValue"),
+        new(ParityKind.Filter, "x => x.NCount.Value > 2"),
+        new(ParityKind.Filter, "x => x.Count > limit", "int limit = 3;"),
+        new(ParityKind.Filter, "x => x.Flag && x.Count > 1"),
+        new(ParityKind.Filter, "x => !(x.Str == null || x.Count != 5)"),
+        new(ParityKind.Filter, "x => x.NCount != 5"),
+        new(ParityKind.Filter, "x => !(x.Count > 1)"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Count} > 1 OR {Flag} = 1\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<int>(\"{Count}\") > 5"),
+        new(ParityKind.Filter, "x => 5 < Sql.Raw<int>(\"{Count}\")"),
+        new(ParityKind.Filter, "x => x.Count > 1 && Sql.Raw<bool>(\"{Str} IS NULL OR {Flag} = 1\")"),
+        new(ParityKind.Filter, "x => x.Flag || x.Count > 1"),
+        new(ParityKind.Filter, "x => !(x.Flag && x.Count > 1)"),
+        new(ParityKind.Filter, "x => x.Count > 1 && (x.Flag || x.Str == null)"),
+        new(ParityKind.Filter, "x => x.Str.ToLower() == \"a\""),
+        new(ParityKind.Filter, "x => x.Str.Length > 3"),
+        new(ParityKind.Filter, "x => x.Inner.Name.Length > 3"),
+        new(ParityKind.Filter, "x => x.NCount.HasValue == true"),
+        new(ParityKind.Filter, "x => x.Str + x.Other == \"ab\""),
+        new(ParityKind.Filter, "x => (x.Str ?? \"n\") == \"n\""),
+        new(ParityKind.Filter, "x => x.Count > x.Small"),
+        new(ParityKind.Filter, "x => x.Str == x.Other"),
+        new(ParityKind.Filter, "x => 5 < x.Count"),
+        new(ParityKind.Filter, "x => \"a\" == x.Str"),
+        new(ParityKind.Filter, "x => limit < x.Count", "int limit = 3;"),
+    ];
+
+    private const string RoleModel =
+        "public sealed class Part { public string Name { get; set; } = \"\"; } "
+        + "public sealed class Item { public int Count { get; set; } public int Small { get; set; } public int? NCount { get; set; } public decimal Amount { get; set; } "
+        + "public string Str { get; set; } = \"\"; public string? Other { get; set; } public bool Flag { get; set; } public DateTime? NDate { get; set; } public Part Inner { get; set; } = new(); }";
+
+    /// <summary>
+    /// A marker that states a role (#409): what the role's package refuses at the call beyond the
+    /// translator is reported, on the lambda's line, exactly when the package refuses it. The
+    /// rule is the role's and not the provider's: a path alone is held under both spellings, and
+    /// the marker is a third party's, in a namespace that is not SchemaKit's. The oracle is the
+    /// shipped contract and package: <c>KeyTarget.Of</c> makes a column of a path, and
+    /// <c>SqlServerSchema.Where</c> takes a filter's condition.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Under a role, without overflow checks")]
+    [DataRow(true, DisplayName = "Under a role, with overflow checks")]
+    public async Task Under_a_role_a_row_is_reported_exactly_when_the_package_refuses_it_at_the_call(bool overflowChecks)
+    {
+        var sqlServer = CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling;
+
+        foreach (var (rows, role, spelling) in new[] { (PathRows, "Path", Shipped.Spelling), (PathRows, "Path", sqlServer), (FilterRows, "SqlServerFilter", sqlServer) })
+        {
+            var (verdicts, disagreements) = await Compare(rows, "Item", RoleModel, overflowChecks, spelling, ForeignNamespace, role);
+
+            // The premise: the role refuses rows the translator takes, so the rule is what agrees.
+            var (bare, _) = await Compare(rows, "Item", RoleModel, overflowChecks, spelling, ForeignNamespace);
+            Assert.IsGreaterThan(5, verdicts.Zip(bare).Count(pair => pair.First.Refused && !pair.Second.Refused), $"Too few rows are the role's to refuse under {role}.");
+            Assert.IsGreaterThan(5, verdicts.Count(v => !v.Refused), "Too few rows are taken for the comparison to say anything.");
+            Assert.IsEmpty(disagreements, $"Under {role} and {spelling.Provider}'s spelling:\n" + string.Join("\n", disagreements));
+        }
+    }
+
+    /// <summary>
+    /// Each refusal of a filter's form has its own id, as the issue lists them: an OR, something
+    /// computed, two properties, a value first; and a lambda that is more than a path is
+    /// <c>SK2012</c>. Reported once, on the part that is refused.
+    /// </summary>
+    [TestMethod]
+    public async Task Each_refusal_of_a_role_has_its_id()
+    {
+        (string Role, string Lambda, string Id)[] rows =
+        [
+            ("Path", "x => x.Str.ToLower()", "SK2012"),
+            ("SqlServerFilter", "x => x.Flag || x.Count > 1", "SK2013"),
+            ("SqlServerFilter", "x => x.Str.Length > 3", "SK2014"),
+            ("SqlServerFilter", "x => x.Count > x.Small", "SK2015"),
+            ("SqlServerFilter", "x => 5 < x.Count", "SK2016"),
+        ];
+
+        foreach (var (role, lambda, id) in rows)
+        {
+            var source = string.Join("\n",
+                "#nullable enable",
+                "using System; using System.Linq.Expressions;",
+                $"namespace {ForeignNamespace} {{ [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute {{ public string? Role {{ get; set; }} }} }}",
+                $"namespace Consumer {{ using {ForeignNamespace}; {RoleModel}",
+                "public static class Rows {",
+                $"static LambdaExpression P([DeclarationLambda(\"SQL Server\", Role = \"{role}\")] Expression<Func<Item, bool>> p) => p;",
+                $"static LambdaExpression E<T>([DeclarationLambda(\"SQL Server\", Role = \"{role}\")] Expression<Func<Item, T>> e) => e;",
+                $"public static LambdaExpression Row() => {(role == "Path" ? "E" : "P")}({lambda});",
+                "} }");
+
+            var diagnostics = await Analyzed(source);
+            Assert.AreEqual(id, string.Join(",", diagnostics.Select(d => d.Id)), $"{lambda} under {role}");
+            Assert.AreEqual(7, diagnostics.Single().Location.GetLineSpan().StartLinePosition.Line, $"{lambda} is not reported on its line.");
+        }
+    }
+
+    private static async Task<List<Diagnostic>> Analyzed(string source)
+    {
+        var compilation = CSharpCompilation.Create(
+            "Analyzed" + Guid.NewGuid().ToString("N"),
+            [CSharpSyntaxTree.ParseText(source)],
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.IsEmpty(errors, "The source does not compile:\n" + string.Join("\n", errors.Take(10)));
+
+        List<Exception> thrown = [];
+        var analyzers = compilation.WithAnalyzers(
+            [new DeclarationLambdaAnalyzer()],
+            new CompilationWithAnalyzersOptions(new AnalyzerOptions([]), (exception, _, _) => thrown.Add(exception), concurrentAnalysis: false, logAnalyzerExecutionTime: false));
+        var diagnostics = await analyzers.GetAnalyzerDiagnosticsAsync();
+
+        Assert.IsEmpty(thrown, "The analyzer threw: " + string.Join("\n", thrown));
+        Assert.IsEmpty(diagnostics.Where(d => d.Id == "AD0001"), "The analyzer threw.");
+        return [.. diagnostics];
+    }
+
+    /// <summary>
+    /// An attribute named like the marker in another shape than the shipped packages' markers
+    /// have is no marker (#426): the analyzer passes the lambda over, as one nobody declared, and
+    /// does not throw. A marker's one argument is a string, the spelling's provider; a provider
+    /// the analyzer has no table of, or none, still has the rules that read no table, as before.
+    /// The refused row is a conversion, which every spelling refuses. A role is a named argument,
+    /// a string (#409): beside the provider it leaves the marker one, and a role the analyzer does
+    /// not know, or one that is no string, has no rule and takes none of the others away.
+    /// </summary>
+    [TestMethod]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { }", "[DeclarationLambda(\"PostgreSQL\")]", true, DisplayName = "The marker's shape, in another namespace: reported")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { }", "[DeclarationLambda(\"Oracle\")]", true, DisplayName = "A provider the analyzer has no table of: reported")]
+    [DataRow("public DeclarationLambdaAttribute(string? spelling) { }", "[DeclarationLambda(null)]", true, DisplayName = "A null provider: reported, as for a provider without a table")]
+    [DataRow("public DeclarationLambdaAttribute() { }", "[DeclarationLambda]", false, DisplayName = "No argument: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(int spelling) { }", "[DeclarationLambda(5)]", false, DisplayName = "An argument that is a number: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(Type spelling) { }", "[DeclarationLambda(typeof(string))]", false, DisplayName = "An argument that is a type: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(params string[] spellings) { }", "[DeclarationLambda(\"PostgreSQL\")]", false, DisplayName = "An array of strings: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling, int role) { }", "[DeclarationLambda(\"PostgreSQL\", 1)]", false, DisplayName = "Two arguments: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling, string? role = null) { }", "[DeclarationLambda(\"PostgreSQL\")]", false, DisplayName = "A second argument left to its default: no marker")]
+    [DataRow("public string? Spelling { get; set; }", "[DeclarationLambda(Spelling = \"PostgreSQL\")]", false, DisplayName = "A named argument alone: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { } public string? Role { get; set; }", "[DeclarationLambda(\"SQL Server\", Role = \"SqlServerFilter\")]", true, DisplayName = "The marker's shape with a role: reported")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { } public string? Role { get; set; }", "[DeclarationLambda(\"PostgreSQL\", Role = \"Elsewhere\")]", true, DisplayName = "A role the analyzer does not know: reported as without one")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { } public string? Role { get; set; }", "[DeclarationLambda(\"PostgreSQL\", Role = null)]", true, DisplayName = "A null role: reported as without one")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { } public int Role { get; set; }", "[DeclarationLambda(\"PostgreSQL\", Role = 1)]", true, DisplayName = "A role that is no string: reported as without one")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { } public string[]? Role { get; set; }", "[DeclarationLambda(\"PostgreSQL\", Role = new[] { \"Path\" })]", true, DisplayName = "A role that is an array: reported as without one")]
+    [DataRow("public string? Role { get; set; }", "[DeclarationLambda(Role = \"Path\")]", false, DisplayName = "A role without a provider: no marker")]
+    public async Task An_attribute_named_like_the_marker_in_another_shape_is_no_marker(string members, string marker, bool reported)
+    {
+        var source = string.Join("\n",
+            "#nullable enable",
+            "using System; using System.Linq.Expressions;",
+            $"namespace {ForeignNamespace} {{ [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute : Attribute {{ {members} }} }}",
+            $"namespace Consumer {{ using {ForeignNamespace};",
+            "public sealed class Doc { public int Count { get; set; } public decimal Amount { get; set; } }",
+            "public static class Rows {",
+            $"static LambdaExpression P({marker} Expression<Func<Doc, bool>> p) => p;",
+            $"static LambdaExpression E<T>({marker} Expression<Func<Doc, T>> e) => e;",
+            "public static LambdaExpression Refused() => P(x => (int)x.Amount == 2);",
+            "public static LambdaExpression RefusedKey() => E(x => (int)x.Amount);",
+            "public static LambdaExpression Taken() => P(x => x.Count == 2);",
+            "} }");
+
+        var compilation = CSharpCompilation.Create(
+            "MarkerShape" + Guid.NewGuid().ToString("N"),
+            [CSharpSyntaxTree.ParseText(source)],
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.IsEmpty(errors, "The source does not compile:\n" + string.Join("\n", errors.Take(10)));
+
+        List<Exception> thrown = [];
+        var analyzers = compilation.WithAnalyzers(
+            [new DeclarationLambdaAnalyzer()],
+            new CompilationWithAnalyzersOptions(new AnalyzerOptions([]), (exception, _, _) => thrown.Add(exception), concurrentAnalysis: false, logAnalyzerExecutionTime: false));
+        var diagnostics = await analyzers.GetAnalyzerDiagnosticsAsync();
+
+        Assert.IsEmpty(thrown, "The analyzer threw: " + string.Join("\n", thrown));
+        Assert.IsEmpty(diagnostics.Where(d => d.Id == "AD0001"), "The analyzer threw.");
+
+        var lines = diagnostics.ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line, d => d.Id);
+        Assert.IsEmpty(lines[10], "The row the translator takes is reported.");
+        if (reported)
+        {
+            Assert.AreEqual("SK2001", string.Join(",", lines[8]), "The refused condition is not reported once as SK2001.");
+            Assert.AreEqual("SK2001", string.Join(",", lines[9]), "The refused key is not reported once as SK2001.");
+        }
+        else
+        {
+            Assert.IsEmpty(diagnostics, "A lambda under an attribute that is no marker is reported: " + string.Join(", ", diagnostics));
+        }
+    }
+
     private sealed record Verdict(Row Row, bool Refused);
 
     // Each row on its own line, through helpers whose parameter carries the marker the analyzer
-    // looks for, declared here as a package declares it.
+    // looks for, declared here as a package declares it: by default in a namespace of SchemaKit's,
+    // as the shipped packages declare theirs, and in another one as a package outside this
+    // repository does.
     private static async Task<(List<Verdict> Verdicts, List<string> Disagreements)> Compare(
-        IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, SqlSpelling? spelling = null)
+        IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, SqlSpelling? spelling = null,
+        string markerNamespace = "CodoMetis.EFCore.SchemaKit", string? role = null)
     {
         spelling ??= Shipped.Spelling;
-        var marker = $"[CodoMetis.EFCore.SchemaKit.DeclarationLambda(\"{spelling.Provider}\")]";
+        var marker = $"[{markerNamespace}.DeclarationLambda(\"{spelling.Provider}\"{(role is null ? "" : $", Role = \"{role}\"")})]";
         var source = new StringBuilder();
         source.AppendLine("#nullable enable");
         source.AppendLine("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;");
-        source.AppendLine("namespace CodoMetis.EFCore.SchemaKit { [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute { } }");
+        source.AppendLine($"namespace {markerNamespace} {{ [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute {{ public string? Role {{ get; set; }} }} }}");
         source.AppendLine(model);
         source.AppendLine("public static class Rows {");
         source.AppendLine($"static LambdaExpression E<T>({marker} Expression<Func<{entity}, T>> e) => e;");
@@ -265,14 +532,14 @@ public sealed class DeclarationLambdaAnalyzerTests
         for (var i = 0; i < rows.Count; i++)
         {
             var lambda = (LambdaExpression)type.GetMethod($"R{i}")!.Invoke(null, null)!;
-            var refusal = Refusal(rows[i].Kind, lambda, spelling);
+            var refusal = Refusal(rows[i].Kind, lambda, spelling) ?? RoleRefusal(role, lambda, spelling);
             verdicts.Add(new Verdict(rows[i], refusal is not null));
 
             var row = $"{rows[i].Lambda}{(rows[i].Captures.Length == 0 ? "" : "  with " + rows[i].Captures)}";
             if (reported.TryGetValue(i, out var ids) && refusal is null)
-                disagreements.Add($"Reported ({ids}), and taken by the translator: {row}");
+                disagreements.Add($"Reported ({ids}), and taken at the call: {row}");
             else if (!reported.ContainsKey(i) && refusal is not null)
-                disagreements.Add($"Refused by the translator, and not reported: {row}\n    {refusal}");
+                disagreements.Add($"Refused at the call, and not reported: {row}\n    {refusal}");
         }
 
         return (verdicts, disagreements);
@@ -290,6 +557,33 @@ public sealed class DeclarationLambdaAnalyzerTests
         catch (NotSupportedException e)
         {
             return e.Message;
+        }
+    }
+
+    // What a role's package refuses at the call beyond the translator, as its factory refuses it:
+    // a path alone is what KeyTarget.Of makes a column of, and the condition of SQL Server's
+    // filter is what SqlServerSchema.Where takes.
+    private static string? RoleRefusal(string? role, LambdaExpression lambda, SqlSpelling spelling)
+    {
+        switch (role)
+        {
+            case "Path":
+                return KeyTarget.Of(lambda, spelling) is KeyTarget.Column ? null : $"No column: {lambda}";
+
+            case "SqlServerFilter":
+                try
+                {
+                    typeof(CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema).GetMethod(nameof(CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Where))!
+                        .MakeGenericMethod(lambda.Parameters[0].Type).Invoke(null, [lambda]);
+                    return null;
+                }
+                catch (TargetInvocationException e) when (e.InnerException is NotSupportedException refused)
+                {
+                    return refused.Message;
+                }
+
+            default:
+                return null;
         }
     }
 

@@ -88,7 +88,7 @@ public sealed class KernelProbeTests
         {
             public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 30);
 
-            protected override LtreeDescriptor Resolve(LtreeObject declaration, SchemaResolver r) => declaration switch
+            protected override LtreeDescriptor Resolve(LtreeObject declaration, /*RESOLVER*/TableResolver r) => declaration switch
             {
                 LtreeObject.MaintainedPath m => new(r.Table, Named(r, m.Name ?? "tr_path"), r.Dialect.Identifier(m.Path),
                     r.Sql.Fragment($"BEFORE INSERT OR UPDATE ON {r.Table} FOR EACH ROW EXECUTE FUNCTION codometis_ltree_path()"), true),
@@ -138,6 +138,50 @@ public sealed class KernelProbeTests
                 /*VALUE*/var named = check with { Name = "ck_path" };/*END-VALUE*/
                 return named;
             }
+        }
+        """;
+
+    /// <summary>
+    /// A contributor of objects of the model (#444): a function of a schema, declared on the model
+    /// and on no table. It is resolved with what a resolver without a table has.
+    /// </summary>
+    private const string RoutineExtension = """
+        public sealed record Routine(string Returns) : ISchemaDeclaration<Routine>, IModelSchemaObject
+        {
+            public static string OwnerId => "Probe.Routine";
+            public string Owner => OwnerId;
+            public string? Schema { get; init; }
+            public string? Name { get; init; }
+            public ValueList<string>? Signature { get; init; } = [];
+            public int Epoch { get; init; } = 1;
+            public string Kind => "function";
+
+            public void Write(SchemaJsonWriter writer) => writer.String("returns", Returns);
+
+            public static Routine Read(SchemaDeclarationHeader header, SchemaJsonReader reader)
+                => new(reader.String("returns")) { Schema = header.Schema, Name = header.Name, Signature = header.Signature, Epoch = header.Epoch };
+        }
+
+        public sealed record RoutineDescriptor(QualifiedName Name) : ISchemaDescriptor
+        {
+            public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
+            public ValueList<Dependency> Dependencies => [];
+            public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+        }
+
+        public sealed class RoutineContributor(SchemaContributorDependencies dependencies)
+            : ModelSchemaContributor<Routine, RoutineDescriptor>(dependencies)
+        {
+            public override SchemaPlacement Placement => SchemaPlacement.BeforeTables;
+
+            protected override RoutineDescriptor Resolve(Routine declaration, /*RESOLVER*/SchemaResolver r)
+                => new(new QualifiedName(/*SCHEMA*/declaration.Schema is { } s ? r.Dialect.Identifier(s) : r.DefaultSchema, r.Dialect.Identifier(declaration.Name ?? "f")));
+
+            protected override void Create(RoutineDescriptor d, SchemaSql sql) => sql.Statement($"CREATE FUNCTION {d.Name}() RETURNS void LANGUAGE sql AS ''");
+            protected override void Drop(RoutineDescriptor d, SchemaSql sql) => sql.Statement($"DROP FUNCTION {d.Name}()");
+            protected override SchemaChange Plan(RoutineDescriptor from, RoutineDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
+            protected override Impact ImpactOf(RoutineDescriptor d, BaseChange change) => new Impact.Unaffected();
+            protected override IEnumerable<NameClaim> Claims(RoutineDescriptor d) => [new NameClaim(DefaultNameKinds.Relation, d.Scope, d.Name.Name)];
         }
         """;
 
@@ -257,9 +301,48 @@ public sealed class KernelProbeTests
             Changed(LtreeExtension, "{/*NAME*/d.Name.Name}", "{d.Name.Name.Name}"),
             "CS1503"),
         new("X4.resolver-of-ones-own", "X", ProbeShape.TopLevel,
-            "public static class Uses { public static TableRef Of(SchemaResolver resolver) => resolver.Table; }",
-            "public sealed class OwnResolver(TableRef table, ISchemaDialect dialect) : SchemaResolver { public override TableRef Table => table; public override ISchemaDialect Dialect => dialect; }",
+            "public static class Uses { public static TableRef Of(TableResolver resolver) => resolver.Table; }",
+            """
+            public sealed class OwnResolver(TableRef table, ISchemaDialect dialect) : TableResolver
+            {
+                public override TableRef Table => table;
+                public override ISchemaDialect Dialect => dialect;
+                public override Identifier? DefaultSchema => null;
+                public override SqlFragment Column(string path) => throw new NotSupportedException();
+                public override SqlFragment Template(SqlTemplate template) => throw new NotSupportedException();
+                public override string StoreType(string path) => throw new NotSupportedException();
+                public override string? Collation(string path) => throw new NotSupportedException();
+            }
+            """,
             "CS0122"),
+        new("X5.model-resolver-of-ones-own", "X", ProbeShape.TopLevel,
+            "public static class Uses { public static Identifier? Of(SchemaResolver resolver) => resolver.DefaultSchema; }",
+            "public sealed class OwnResolver(ISchemaDialect dialect) : SchemaResolver { public override ISchemaDialect Dialect => dialect; public override Identifier? DefaultSchema => null; }",
+            "CS0122"),
+
+        // ── R: a contributor is written against the resolver for where its objects are (#444) ──
+        // An object of a table is resolved with its table, and one of the model with none: each
+        // base class takes the one, and the other is no override of it.
+        new("R1.table-contributor-without-a-table", "R", ProbeShape.TopLevel,
+            LtreeExtension,
+            Changed(LtreeExtension, "/*RESOLVER*/TableResolver r", "SchemaResolver r"),
+            "CS0115"),
+        new("R2.model-contributor-with-a-table", "R", ProbeShape.TopLevel,
+            RoutineExtension,
+            Changed(RoutineExtension, "/*RESOLVER*/SchemaResolver r", "TableResolver r"),
+            "CS0115"),
+        new("R3.no-table-without-a-table", "R", ProbeShape.TopLevel,
+            RoutineExtension,
+            Changed(RoutineExtension, "/*SCHEMA*/declaration.Schema is { } s ? r.Dialect.Identifier(s) : r.DefaultSchema", "r.Table.Schema"),
+            "CS1061"),
+        new("R4.declaration-of-a-table-on-the-models-base", "R", ProbeShape.TopLevel,
+            LtreeExtension,
+            Changed(LtreeExtension, ": SchemaContributor<LtreeObject, LtreeDescriptor>(dependencies)", ": ModelSchemaContributor<LtreeObject, LtreeDescriptor>(dependencies)"),
+            "CS0311"),
+        new("R5.no-column-collation-without-a-table", "R", ProbeShape.TopLevel,
+            RoutineExtension,
+            Changed(RoutineExtension, "/*SCHEMA*/declaration.Schema is { } s ? r.Dialect.Identifier(s) : r.DefaultSchema", "r.Dialect.Identifier(r.Collation(\"Name\")!)"),
+            "CS1061"),
 
         // ── M: Plan and ImpactOf are mandatory, and ImpactOf answers every base change ────
         new("M1.impact-is-mandatory", "M", ProbeShape.TopLevel,

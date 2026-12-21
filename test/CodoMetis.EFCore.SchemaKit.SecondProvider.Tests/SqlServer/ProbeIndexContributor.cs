@@ -70,7 +70,7 @@ internal sealed class ProbeIndexContributor(SchemaContributorDependencies depend
     /// <summary>Every descriptor this contributor resolved, in order: what the kernel compares.</summary>
     public List<ProbeIndexDescriptor> Resolved { get; } = [];
 
-    protected override ProbeIndexDescriptor Resolve(ProbeIndex declaration, SchemaResolver resolver)
+    protected override ProbeIndexDescriptor Resolve(ProbeIndex declaration, TableResolver resolver)
     {
         var keys = declaration.Keys.Select(resolver.Column).ToList();
 

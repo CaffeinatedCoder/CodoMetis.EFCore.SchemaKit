@@ -19,6 +19,11 @@ internal static class Keys
 
     public static string ClassName(string name)
         => !string.IsNullOrWhiteSpace(name) ? name : throw new ArgumentException(PgStrings.OperatorClassNeedsAName, nameof(name));
+
+    // A schema is a name of its own beside the class's or the collation's, never a part of it:
+    // nothing splits a name at a dot (#212).
+    public static string? Schema(string? schema, string name)
+        => schema is null || !string.IsNullOrWhiteSpace(schema) ? schema : throw new ArgumentException(PgStrings.SchemaNeedsAName, name);
 }
 
 /// <summary>A key of a B-tree index: what is indexed, and in which order.</summary>
@@ -47,6 +52,16 @@ public sealed record BTreeKey(KeyTarget Target)
     {
         get;
         init => field = Keys.Collation(value);
+    }
+
+    /// <summary>
+    /// The schema the collation is in, or null for the one the search path finds it in. Only
+    /// with a <see cref="Collation" />.
+    /// </summary>
+    public string? CollationSchema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(CollationSchema));
     }
 
     /// <summary>The operator class, or null for the default one of the key's type.</summary>
@@ -84,6 +99,13 @@ public sealed record HashKey(KeyTarget Target)
         init => field = Keys.Collation(value);
     }
 
+    /// <inheritdoc cref="BTreeKey.CollationSchema" />
+    public string? CollationSchema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(CollationSchema));
+    }
+
     /// <inheritdoc cref="BTreeKey.OpClass" />
     public HashOpClass? OpClass { get; init; }
 }
@@ -104,6 +126,13 @@ public sealed record GistKey(KeyTarget Target)
     {
         get;
         init => field = Keys.Collation(value);
+    }
+
+    /// <inheritdoc cref="BTreeKey.CollationSchema" />
+    public string? CollationSchema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(CollationSchema));
     }
 
     /// <inheritdoc cref="BTreeKey.OpClass" />
@@ -128,6 +157,13 @@ public sealed record SpGistKey(KeyTarget Target)
         init => field = Keys.Collation(value);
     }
 
+    /// <inheritdoc cref="BTreeKey.CollationSchema" />
+    public string? CollationSchema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(CollationSchema));
+    }
+
     /// <inheritdoc cref="BTreeKey.OpClass" />
     public SpGistOpClass? OpClass { get; init; }
 }
@@ -150,6 +186,13 @@ public sealed record GinKey(KeyTarget Target)
         init => field = Keys.Collation(value);
     }
 
+    /// <inheritdoc cref="BTreeKey.CollationSchema" />
+    public string? CollationSchema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(CollationSchema));
+    }
+
     /// <inheritdoc cref="BTreeKey.OpClass" />
     public GinOpClass? OpClass { get; init; }
 }
@@ -170,6 +213,13 @@ public sealed record BrinKey(KeyTarget Target)
     {
         get;
         init => field = Keys.Collation(value);
+    }
+
+    /// <inheritdoc cref="BTreeKey.CollationSchema" />
+    public string? CollationSchema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(CollationSchema));
     }
 
     /// <inheritdoc cref="BTreeKey.OpClass" />
@@ -252,10 +302,11 @@ public sealed class PgKey<TEntity, TValue>
     : IBTreeKey<TEntity>, IHashKey<TEntity>, IGistKey<TEntity>, ISpGistKey<TEntity>, IGinKey<TEntity>, IBrinKey<TEntity>
     where TEntity : class
 {
-    internal PgKey(KeyTarget target, string? collation = null)
+    internal PgKey(KeyTarget target, string? collation = null, string? collationSchema = null)
     {
         Target = target;
         Collation = Keys.Collation(collation);
+        CollationSchema = Keys.Schema(collationSchema, nameof(collationSchema));
     }
 
     /// <summary>A column or an expression.</summary>
@@ -264,19 +315,22 @@ public sealed class PgKey<TEntity, TValue>
     /// <summary>The collation the key is compared by, or null for the column's own.</summary>
     public string? Collation { get; }
 
-    private BTreeKey BTree => new(Target) { Collation = Collation };
+    /// <summary>The schema the collation is in, or null for the one the search path finds it in.</summary>
+    public string? CollationSchema { get; }
+
+    private BTreeKey BTree => new(Target) { Collation = Collation, CollationSchema = CollationSchema };
 
     BTreeKey IBTreeKey<TEntity>.Key => BTree;
 
-    HashKey IHashKey<TEntity>.Key => new(Target) { Collation = Collation };
+    HashKey IHashKey<TEntity>.Key => new(Target) { Collation = Collation, CollationSchema = CollationSchema };
 
-    GistKey IGistKey<TEntity>.Key => new(Target) { Collation = Collation };
+    GistKey IGistKey<TEntity>.Key => new(Target) { Collation = Collation, CollationSchema = CollationSchema };
 
-    SpGistKey ISpGistKey<TEntity>.Key => new(Target) { Collation = Collation };
+    SpGistKey ISpGistKey<TEntity>.Key => new(Target) { Collation = Collation, CollationSchema = CollationSchema };
 
-    GinKey IGinKey<TEntity>.Key => new(Target) { Collation = Collation };
+    GinKey IGinKey<TEntity>.Key => new(Target) { Collation = Collation, CollationSchema = CollationSchema };
 
-    BrinKey IBrinKey<TEntity>.Key => new(Target) { Collation = Collation };
+    BrinKey IBrinKey<TEntity>.Key => new(Target) { Collation = Collation, CollationSchema = CollationSchema };
 
     /// <summary>A B-tree key in descending order. No other access method has an order.</summary>
     public BTreeKey<TEntity> Desc() => new(BTree.Desc());
@@ -293,23 +347,23 @@ public sealed class PgKey<TEntity, TValue>
 
     /// <summary>A hash key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public HashKey<TEntity> Ops(HashOpClass opClass) => new(new HashKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
+    public HashKey<TEntity> Ops(HashOpClass opClass) => new(new HashKey(Target) { Collation = Collation, CollationSchema = CollationSchema, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>A GiST key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public GistKey<TEntity> Ops(GistOpClass opClass) => new(new GistKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
+    public GistKey<TEntity> Ops(GistOpClass opClass) => new(new GistKey(Target) { Collation = Collation, CollationSchema = CollationSchema, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>An SP-GiST key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public SpGistKey<TEntity> Ops(SpGistOpClass opClass) => new(new SpGistKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
+    public SpGistKey<TEntity> Ops(SpGistOpClass opClass) => new(new SpGistKey(Target) { Collation = Collation, CollationSchema = CollationSchema, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>A GIN key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public GinKey<TEntity> Ops(GinOpClass opClass) => new(new GinKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
+    public GinKey<TEntity> Ops(GinOpClass opClass) => new(new GinKey(Target) { Collation = Collation, CollationSchema = CollationSchema, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 
     /// <summary>A BRIN key under an operator class.</summary>
     /// <param name="opClass">The operator class.</param>
-    public BrinKey<TEntity> Ops(BrinOpClass opClass) => new(new BrinKey(Target) { Collation = Collation, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
+    public BrinKey<TEntity> Ops(BrinOpClass opClass) => new(new BrinKey(Target) { Collation = Collation, CollationSchema = CollationSchema, OpClass = opClass ?? throw new ArgumentNullException(nameof(opClass)) });
 }
 
 /// <summary>A key of a B-tree index for <typeparamref name="TEntity" />, with an order or an operator class.</summary>
@@ -409,6 +463,24 @@ public static class PgKeyExtensions
         return new PgKey<TEntity, string>(key.Target, collation);
     }
 
+    /// <summary>
+    /// The same key compared by a collation in a schema of its own, which the search path need
+    /// not find: <c>COLLATE schema.collation</c>. The two are two names, and a dot in either is
+    /// part of that name.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="collation">The collation's name, without its schema.</param>
+    /// <param name="schema">The schema the collation is in.</param>
+    /// <typeparam name="TEntity">The entity type the key was made for.</typeparam>
+    public static PgKey<TEntity, string> Collate<TEntity>(this PgKey<TEntity, string> key, string collation, string schema)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(collation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
+        return new PgKey<TEntity, string>(key.Target, collation, schema);
+    }
+
     /// <inheritdoc cref="Collate{TEntity}(PgKey{TEntity, string}, string)" />
     public static PgKey<TEntity, char> Collate<TEntity>(this PgKey<TEntity, char> key, string collation)
         where TEntity : class
@@ -417,10 +489,22 @@ public static class PgKeyExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(collation);
         return new PgKey<TEntity, char>(key.Target, collation);
     }
+
+    /// <inheritdoc cref="Collate{TEntity}(PgKey{TEntity, string}, string, string)" />
+    public static PgKey<TEntity, char> Collate<TEntity>(this PgKey<TEntity, char> key, string collation, string schema)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(collation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
+        return new PgKey<TEntity, char>(key.Target, collation, schema);
+    }
 }
 
 // An operator class is typed by its access method. Each takes any name, for the classes an
-// extension brings (pg_trgm's gin_trgm_ops); the ones named here are PostgreSQL's own.
+// extension brings (pg_trgm's gin_trgm_ops); the ones named here are PostgreSQL's own. A class
+// in a schema the search path does not find is named with its schema beside its name (#212):
+// new GinOpClass("gin_trgm_ops") { Schema = "extensions" }.
 
 /// <summary>An operator class of B-tree.</summary>
 /// <param name="Name">The class's name.</param>
@@ -432,6 +516,16 @@ public sealed record BTreeOpClass(string Name)
         get;
         init => field = Keys.ClassName(value);
     } = Keys.ClassName(Name);
+
+    /// <summary>
+    /// The schema the class is in, or null for the one the search path finds it in: an
+    /// extension's classes are in the schema it was created in.
+    /// </summary>
+    public string? Schema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(Schema));
+    }
 
     /// <summary><c>text_pattern_ops</c>: text compared character by character, for <c>LIKE 'abc%'</c> under a collation that is not <c>C</c>.</summary>
     public static BTreeOpClass TextPatternOps { get; } = new("text_pattern_ops");
@@ -453,6 +547,16 @@ public sealed record HashOpClass(string Name)
         get;
         init => field = Keys.ClassName(value);
     } = Keys.ClassName(Name);
+
+    /// <summary>
+    /// The schema the class is in, or null for the one the search path finds it in: an
+    /// extension's classes are in the schema it was created in.
+    /// </summary>
+    public string? Schema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(Schema));
+    }
 }
 
 /// <summary>An operator class of GiST.</summary>
@@ -465,6 +569,16 @@ public sealed record GistOpClass(string Name)
         get;
         init => field = Keys.ClassName(value);
     } = Keys.ClassName(Name);
+
+    /// <summary>
+    /// The schema the class is in, or null for the one the search path finds it in: an
+    /// extension's classes are in the schema it was created in.
+    /// </summary>
+    public string? Schema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(Schema));
+    }
 
     /// <summary><c>range_ops</c>, the default for a range.</summary>
     public static GistOpClass RangeOps { get; } = new("range_ops");
@@ -487,6 +601,16 @@ public sealed record SpGistOpClass(string Name)
         init => field = Keys.ClassName(value);
     } = Keys.ClassName(Name);
 
+    /// <summary>
+    /// The schema the class is in, or null for the one the search path finds it in: an
+    /// extension's classes are in the schema it was created in.
+    /// </summary>
+    public string? Schema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(Schema));
+    }
+
     /// <summary><c>range_ops</c>, the default for a range.</summary>
     public static SpGistOpClass RangeOps { get; } = new("range_ops");
 
@@ -507,6 +631,16 @@ public sealed record GinOpClass(string Name)
         get;
         init => field = Keys.ClassName(value);
     } = Keys.ClassName(Name);
+
+    /// <summary>
+    /// The schema the class is in, or null for the one the search path finds it in: an
+    /// extension's classes are in the schema it was created in.
+    /// </summary>
+    public string? Schema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(Schema));
+    }
 
     /// <summary><c>jsonb_ops</c>, the default for <c>jsonb</c>.</summary>
     public static GinOpClass JsonbOps { get; } = new("jsonb_ops");
@@ -531,4 +665,14 @@ public sealed record BrinOpClass(string Name)
         get;
         init => field = Keys.ClassName(value);
     } = Keys.ClassName(Name);
+
+    /// <summary>
+    /// The schema the class is in, or null for the one the search path finds it in: an
+    /// extension's classes are in the schema it was created in.
+    /// </summary>
+    public string? Schema
+    {
+        get;
+        init => field = Keys.Schema(value, nameof(Schema));
+    }
 }

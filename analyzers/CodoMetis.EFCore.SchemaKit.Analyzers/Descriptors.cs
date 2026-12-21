@@ -75,4 +75,42 @@ internal static class Descriptors
         "A ?? that stands as a condition",
         "A declaration's condition is a comparison, a boolean property, &&, || or !, and this ?? stands where a condition does. Compare its result with a value instead." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    // The rules of a role the marker states (#409): what the package refuses where the lambda is
+    // written beyond the translator. A role says what the parameter takes; the rules read the
+    // role, never the provider.
+    public static readonly DiagnosticDescriptor PathAlone = new(
+        "SK2012",
+        "A lambda that names one property names more",
+        "'{0}' is more than one property, and this parameter takes one property and nothing else: the declaration names that property's column. "
+        + "Where an expression is meant, give it a computed column that is stored, HasComputedColumnSql(…, stored: true), and name that column's property.",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    private const string WhatAFilterTakes =
+        " The filter of a SQL Server index is a property compared with a value, a test for null, and those joined by &&; SQL written by hand, Sql.Raw<bool>(\"…\"), is the server's to judge.";
+
+    public static readonly DiagnosticDescriptor FilterOr = new(
+        "SK2013",
+        "An OR in the filter of a SQL Server index",
+        "'{0}' is an OR, and SQL Server takes none in the filter of an index (Msg 156). Rows of two kinds are two indexes, each with its own condition." + WhatAFilterTakes,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FilterComputed = new(
+        "SK2014",
+        "Something computed from a property, compared in the filter of a SQL Server index",
+        "'{0}' compares something computed from a property, and the filter of an index compares the column as it is (Msg 10735). "
+        + "A computed column is no way round it: SQL Server takes none in a filter (Msg 10609)." + WhatAFilterTakes,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FilterTwoProperties = new(
+        "SK2015",
+        "Two properties compared in the filter of a SQL Server index",
+        "'{0}' compares two properties, and the filter of an index compares a column with a value (Msg 10735)." + WhatAFilterTakes,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor FilterValueFirst = new(
+        "SK2016",
+        "A value before the property in the filter of a SQL Server index",
+        "'{0}' has the value first, and SQL Server takes the column first in the filter of an index (Msg 10735). Write the comparison the other way round.",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

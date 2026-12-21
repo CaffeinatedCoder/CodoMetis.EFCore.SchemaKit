@@ -72,6 +72,8 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.OperationEffect+Unknown",
         "CodoMetis.EFCore.SchemaKit.ICatalogProbe",
         "CodoMetis.EFCore.SchemaKit.IModelSchemaObject",
+        // A contributor of objects of the model, resolved without a table (#444).
+        "CodoMetis.EFCore.SchemaKit.ModelSchemaContributor`2",
         "CodoMetis.EFCore.SchemaKit.ISchemaContributor",
         "CodoMetis.EFCore.SchemaKit.ISchemaDeclaration`1",
         "CodoMetis.EFCore.SchemaKit.ISchemaDescriptor",
@@ -123,6 +125,8 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.SpelledCall",
         "CodoMetis.EFCore.SchemaKit.SqlSpelling",
         "CodoMetis.EFCore.SchemaKit.TableRef",
+        // What a contributor of a table's objects is handed, beside the resolver without a table (#444).
+        "CodoMetis.EFCore.SchemaKit.TableResolver",
     ];
 
     /// <summary>
@@ -362,7 +366,7 @@ public sealed class PublicSurfaceTests
     [TestMethod]
     public void What_the_kernel_hands_out_cannot_be_made_outside_it()
     {
-        var offenders = new[] { typeof(SchemaResolver), typeof(SchemaSql), typeof(SchemaJsonWriter), typeof(SchemaJsonReader) }
+        var offenders = new[] { typeof(SchemaResolver), typeof(TableResolver), typeof(SchemaSql), typeof(SchemaJsonWriter), typeof(SchemaJsonReader) }
             .Where(t => t.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Any(c => c.IsPublic || c.IsFamily || c.IsFamilyOrAssembly))
             .Select(t => t.Name)
             .ToList();

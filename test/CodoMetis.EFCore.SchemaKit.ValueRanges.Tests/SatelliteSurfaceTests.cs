@@ -116,4 +116,25 @@ public sealed class SatelliteSurfaceTests
 
         StringAssert.Contains(refusal.Message, "any operator but '='");
     }
+
+    /// <summary>
+    /// Issue 347: SchemaKit's <c>SpGistExclusion</c> takes Npgsql's ranges alone, and a package
+    /// writes the one for its own ranges from SchemaKit's public surface, with nothing
+    /// experimental (<see cref="TypedOverlaps" />). The declaration is the record a consumer
+    /// writes for the constraint, and its element is the one SchemaKit's own factory makes for a
+    /// range of Npgsql's: so no second method of SchemaKit's is needed for it.
+    /// </summary>
+    [TestMethod]
+    public void An_SP_GiST_constraint_over_another_librarys_range_is_built_from_the_public_surface()
+    {
+        var during = Column(nameof(Booking.During), ExclusionOperator.Overlaps);
+
+        Assert.AreEqual(new PgExclusion.SpGist(during), Bookings.SpGistExclusion(x => x.During).Declaration);
+
+        var covered = Bookings.SpGistExclusion(x => x.During, where: x => x.CancelledOn == null, deferral: Deferral.InitiallyDeferred, name: "ex").Declaration;
+        Assert.IsNotNull(covered.Where);
+        Assert.AreEqual(new PgExclusion.SpGist(during) { Name = "ex", Deferral = Deferral.InitiallyDeferred }, covered with { Where = null });
+
+        Assert.AreEqual(PgSchema.For<NpgsqlBooking>().SpGistExclusion(x => x.During).Declaration, Bookings.SpGistExclusion(x => x.During).Declaration);
+    }
 }

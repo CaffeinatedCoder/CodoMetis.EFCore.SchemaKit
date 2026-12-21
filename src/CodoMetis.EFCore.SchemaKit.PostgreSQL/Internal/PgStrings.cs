@@ -41,6 +41,14 @@ internal static class PgStrings
 
     public const string OperatorClassNeedsAName = "An operator class needs its name, such as 'jsonb_path_ops'.";
 
+    public const string SchemaNeedsAName = "A schema is named, such as 'extensions', or left out for the one the search path finds.";
+
+    public const string CollationSchemaWithoutACollation =
+        "An index key states the schema of a collation and no collation. Name the collation beside its schema, or leave both out for the column's own.";
+
+    public const string StoredSchemaWithoutAName =
+        "A stored index key holds 'collationSchema' without 'collation' or 'opsSchema' without 'ops': a schema is stored only beside the name of what is in it.";
+
     public static string OutOfRange(string parameter, int low, int high)
         => high == int.MaxValue
             ? $"PostgreSQL takes {parameter} from {low} on."

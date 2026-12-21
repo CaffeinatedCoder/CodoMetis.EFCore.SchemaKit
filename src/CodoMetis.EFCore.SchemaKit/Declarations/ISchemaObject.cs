@@ -81,7 +81,12 @@ public interface ISchemaObject
 /// Both are hashed as they are written, as a name is: nothing folds a schema's case, and no
 /// database is known here that could say <c>int</c> and <c>integer</c> are one type. Whether two
 /// declarations that differ in either are one object to the database is asked when a migration is
-/// planned.
+/// planned (#445): a schema left unsaid and the schema it is then in make one object declared
+/// twice, refused in the context's own model; two spellings of a schema that the dialect does not
+/// keep apart are <c>SK1002</c>; and two spellings of a type in a signature are the contributor's
+/// to make one, since only a provider knows its types (slice D of #382, #446). The kernel tells
+/// two objects of the model apart by their schema and their name alone, so two that differ only
+/// in their signature, two overloads, are refused in the context's own model.
 /// </para>
 /// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]

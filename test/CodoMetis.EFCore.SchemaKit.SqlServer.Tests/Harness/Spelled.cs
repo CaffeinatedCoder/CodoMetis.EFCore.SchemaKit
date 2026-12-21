@@ -148,7 +148,7 @@ internal sealed class SpelledSqlContributor(SchemaContributorDependencies depend
 
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 90);
 
-    protected override SpelledSqlDescriptor Resolve(SpelledSql declaration, SchemaResolver resolver)
+    protected override SpelledSqlDescriptor Resolve(SpelledSql declaration, TableResolver resolver)
         => new(
             resolver.Table,
             new QualifiedName(null, resolver.Dialect.Identifier(declaration.Named)),

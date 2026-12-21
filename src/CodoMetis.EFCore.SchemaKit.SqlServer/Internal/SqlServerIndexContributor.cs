@@ -82,7 +82,7 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
     // After the tables, as EF Core writes its own indexes.
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
 
-    protected override SqlServerIndexDescriptor Resolve(SqlServerIndex declaration, SchemaResolver resolver)
+    protected override SqlServerIndexDescriptor Resolve(SqlServerIndex declaration, TableResolver resolver)
     {
         // The keys as the resolver returns them: a default name is built from what each one
         // carries for it, which is EF Core's own name for an index on the same columns.
