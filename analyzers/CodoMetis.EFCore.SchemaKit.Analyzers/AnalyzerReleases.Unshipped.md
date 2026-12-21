@@ -21,3 +21,4 @@ SK2013 | SchemaKit.Declaration | Error | An OR in a condition under the role Sql
 SK2014 | SchemaKit.Declaration | Error | Something computed from a property, compared in a condition under the role SqlServerFilter
 SK2015 | SchemaKit.Declaration | Error | Two properties compared in a condition under the role SqlServerFilter
 SK2016 | SchemaKit.Declaration | Error | A value before the property in a condition under the role SqlServerFilter
+SK2017 | SchemaKit.Declaration | Error | A null handed to a method a declaration translates

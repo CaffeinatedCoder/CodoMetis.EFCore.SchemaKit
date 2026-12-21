@@ -107,4 +107,20 @@ public sealed class SqlServerSpellingLiveTests
             new[] { "1" },
             server.Column($"SELECT CASE WHEN {SqlServerSchema.Spelling.Literal("a\nb")} = CONCAT(CAST(N'a' AS nvarchar(max)), nchar(10), N'b') THEN 1 ELSE 0 END"));
     }
+
+    /// <summary>
+    /// The premise of <c>A_null_handed_to_a_function_of_the_spelling_is_refused</c> (#228): the
+    /// server's <c>REPLACE</c> is NULL when either value it is handed is, where C# answers "aa"
+    /// for the first and throws for the second.
+    /// </summary>
+    [TestMethod]
+    public void REPLACE_is_null_when_a_value_it_is_handed_is()
+    {
+        using var server = SqlServerInstance.Open();
+
+        CollectionAssert.AreEqual(
+            new[] { "1" },
+            server.Column("SELECT CASE WHEN REPLACE(N'axa', N'x', NULL) IS NULL AND REPLACE(N'axa', NULL, N'b') IS NULL THEN 1 ELSE 0 END"));
+    }
 }
+
