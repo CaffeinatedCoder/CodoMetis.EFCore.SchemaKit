@@ -23,6 +23,12 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// operation is refused where it is met, with both rewriters named.
 /// </para>
 /// <para>
+/// A rewriter's answer is generated as it is, and is not handed to the rewriters again: an
+/// operation of the answer that carries an annotation another rewriter names is refused, with
+/// both rewriters named (#453). Replayed a second time, the answer would be an order of rewriters
+/// nobody declared; passed on, the provider would write it as if the annotation were not there.
+/// </para>
+/// <para>
 /// A statement a rewriter writes outside a transaction is stamped as SchemaKit's own are
 /// (<see cref="StatementStamp" />), so that it is refused where the way the migration is applied
 /// does not carry one. The stamp is on the operation in memory only: the migration's file holds
@@ -59,6 +65,7 @@ internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewrit
             rewritten ??= [.. operations.Take(i)];
             foreach (var replaced in rewriter.Replay(operation))
             {
+                RequireNoneOfAnother(operation, rewriter, replaced);
                 if (replaced is SqlOperation { SuppressTransaction: true } statement && statement.FindAnnotation(StatementStamp.Annotation) is null)
                     StatementStamp.Stamp(statement, SchemaKitStrings.ReplayedOperation(LegacyFormats.Describe(operation), rewriter.CarriedBy(operation)));
                 rewritten.Add(replaced);
@@ -66,6 +73,21 @@ internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewrit
         }
 
         return rewritten ?? operations;
+    }
+
+    // The answer is generated as it is, never handed to the rewriters again: replayed a second
+    // time, it would be an order of rewriters nobody declared. So an annotation another rewriter
+    // names is refused on it, and not passed on, where the provider writes the operation as if the
+    // annotation were not there (#453). The rewriter's own annotations are its base class's to refuse,
+    // which it has done by now.
+    private void RequireNoneOfAnother(MigrationOperation operation, LegacyOperationRewriter answering, MigrationOperation replaced)
+    {
+        foreach (var annotation in replaced.GetAnnotations())
+        {
+            if (ByAnnotation.TryGetValue(annotation.Name, out var other) && !ReferenceEquals(other, answering))
+                throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterAnsweredForAnother(
+                    answering.GetType(), LegacyFormats.Describe(operation), LegacyFormats.Describe(replaced), annotation.Name, other.GetType()));
+        }
     }
 
     // Every annotation is asked, and a second rewriter among them is refused: taking the first
