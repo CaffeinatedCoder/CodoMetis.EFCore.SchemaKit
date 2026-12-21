@@ -31,7 +31,7 @@ first of four slices of #382), and a model that holds one is refused at the diff
 that lands it (#445). `preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
-a factory for SP-GiST, the compile probes). The repository holds:
+the compile probes). The repository holds:
 
 | Path | What |
 |---|---|
@@ -1427,6 +1427,19 @@ what is still missing).
   to make an `ExclusionElements<TEntity>` was not taken: it would let a package pass the
   stages. `PgExclusionProbeTests` compiles each starting form against the shipped assembly
   beside the draft that must not compile.
+- **`SpGistExclusion` makes the one constraint SP-GiST backs** (#347): one range compared by
+  `&&`, typed like `Overlaps` and with `where:`, `deferral:` and `name:`, returning a
+  `PgDeclaration<TEntity, PgExclusion.SpGist>`, so `AndWhere` is offered as for GiST. It takes
+  the lambda and no stage type: a second element, an element compared by `=`, a multirange
+  (SP-GiST has no operator class for one) and a range of another library do not compile
+  (`An_SP_GiST_constraint_has_one_range_and_nothing_else_compiles`). It is the record a consumer
+  wrote before, key and value (`The_SP_GiST_factory_stores_the_constraint_the_records_say`), and
+  the 5.x fixture's SP-GiST constraint is declared with it
+  (`The_SP_GiST_constraint_of_5x_declared_with_the_factory_is_no_operations_both_ways`). A range
+  of another library has no unchecked form here: its package builds the same declaration from
+  the public surface, as `TypedOverlaps` of the ValueRanges tests does
+  (`An_SP_GiST_constraint_over_another_librarys_range_is_built_from_the_public_surface`), and a
+  consumer without one writes the record.
 - **A plain `ADD CONSTRAINT`, a drop without `IF EXISTS`.** A name that is taken fails (42P07, the
   constraint's index) and replaces nothing; 5.x's `DROP CONSTRAINT IF EXISTS` in front is gone.
 - **An operator is held as PostgreSQL names it** (#291). The lexer reads `!=` as `<>`, and the

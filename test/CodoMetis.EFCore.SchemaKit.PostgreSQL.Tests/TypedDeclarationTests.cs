@@ -60,6 +60,7 @@ public sealed class TypedDeclarationTests
             pg.SpGist(pg.Key(x => x.Period), name: "sx_typed"),
             pg.Brin([pg.Key(x => x.GranteeId)], name: "bx_typed"),
             pg.Exclusion(pg.Overlaps(x => x.Period), name: "ex_typed").AndWhere(PgSchema.Where<RoleGrant>(x => x.Note != null)),
+            pg.SpGistExclusion(x => x.Period, name: "ex_typed_sp").AndWhere(x => x.Note != null),
         ]);
     }
 
@@ -80,6 +81,10 @@ public sealed class TypedDeclarationTests
             new PgExclusion.Gist([new ExclusionElement(Col("Period"), ExclusionOperator.Overlaps)])
             {
                 Name = "ex_typed", Where = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL")),
+            },
+            new PgExclusion.SpGist(new ExclusionElement(Col("Period"), ExclusionOperator.Overlaps))
+            {
+                Name = "ex_typed_sp", Where = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL")),
             },
         ]);
     }
@@ -106,13 +111,13 @@ public sealed class TypedDeclarationTests
     {
         var records = StoredOn<AsRecords>(typeof(RoleGrant));
 
-        Assert.AreEqual(7, records.Count);
+        Assert.AreEqual(8, records.Count);
         CollectionAssert.AreEqual(records, StoredOn<Typed>(typeof(RoleGrant)));
 
         Assert.AreEqual(0, Contexts.Diff<AsRecords, Typed>().Count);
         Assert.AreEqual(0, Contexts.Diff<Typed, AsRecords>().Count);
         // The diffs are of something: from a table without them, every object is created.
-        Assert.AreEqual(7, Contexts.Diff<Models.Bare, Typed>().Sql().Count(sql => sql.StartsWith("CREATE", StringComparison.Ordinal) || sql.Contains("EXCLUDE", StringComparison.Ordinal)));
+        Assert.AreEqual(8, Contexts.Diff<Models.Bare, Typed>().Sql().Count(sql => sql.StartsWith("CREATE", StringComparison.Ordinal) || sql.Contains("EXCLUDE", StringComparison.Ordinal)));
     }
 
     /// <summary>

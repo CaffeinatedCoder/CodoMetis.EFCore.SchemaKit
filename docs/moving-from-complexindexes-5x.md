@@ -167,11 +167,9 @@ modelBuilder.Entity<Lease>(lease =>
     ]);
 });
 
-// SP-GiST has no factory method yet (#25): the constraint is written as the value it is.
-// A value written as it is carries no entity type, so it goes in by the unchecked route.
-modelBuilder.Entity<Slot>().DeclarePostgresUnchecked(
+modelBuilder.Entity<Slot>().DeclarePostgres(pg =>
 [
-    new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)),
+    pg.SpGistExclusion(x => x.During),
 ]);
 ```
 
@@ -207,7 +205,7 @@ created again.
 | An element or a condition on a member of a value object, `x => x.Email.Value` | The same lambda when the converter is written as that member. With a converter a library generated, the property: `pg.Equal(x => x.Email)`. See [a member of a value object](#a-member-of-a-value-object) | No operations (`LegacyValueObjectHandoverTests`), with a snapshot written in the test in 5.x's form, not scaffolded by 5.x |
 | `WithColumn("Column", "-\|-")`, any other operator | `.WithUncheckedOperator(x => x.Column, "-|-")` after another element, `pg.WithUncheckedOperator(x => x.Column, "-|-")` as the first. The database checks the operator when the migration is applied | Not in the fixture |
 | `WithOverlaps(x => x.Period)`, or `x => x.Period` as the range, over a range of CodoMetis.ValueRanges | `.WithUncheckedOperator(x => x.Period, "&&")` after another element, `pg.WithUncheckedOperator(x => x.Period, "&&")` as the first: `pg.Overlaps` takes Npgsql's own ranges. See [the README](../README.md#ranges-of-codometisvalueranges) | No operations (`A_5x_snapshot_against_the_same_constraint_over_a_DateRange_is_no_operations`, `A_5x_snapshot_with_the_range_alone_or_first_against_the_starting_form_is_no_operations`), with snapshots written in the tests in 5.x's form, not scaffolded by 5.x |
-| `UseMethod("spgist")`, one element | `new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("…"), ExclusionOperator.Overlaps))`, passed to `DeclarePostgresUnchecked`; a factory method comes with [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) | No operations |
+| `UseMethod("spgist")`, one element | `pg.SpGistExclusion(x => x.Period)`, with `where:`, `deferral:` and `name:` as on `pg.Exclusion`. It takes one of Npgsql's ranges. For any other operand, such as a range of CodoMetis.ValueRanges, write the value with `DeclarePostgresUnchecked`: `new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps))` | No operations, both ways (`The_SP_GiST_constraint_of_5x_declared_with_the_factory_is_no_operations_both_ways`) |
 | `UseMethod("gist")` | `pg.Exclusion(…)`, which is GiST | No operations |
 | `UseMethod("btree")`, `"hash"`, `"gin"`, `"brin"`, or SP-GiST with more than one element | Refused: the snapshot is not read. PostgreSQL cannot back an exclusion constraint with these, or it is a unique constraint. Remove it in the 5.x project first, apply that migration, and keep it by hand-written SQL afterwards | Refused |
 | Every element compared by `=` | Refused, in the snapshot and in the model: that is a unique constraint. Replace it with a unique index in the 5.x project first | Refused |

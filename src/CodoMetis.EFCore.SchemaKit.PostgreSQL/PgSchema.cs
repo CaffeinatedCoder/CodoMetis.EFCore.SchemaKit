@@ -424,6 +424,36 @@ public readonly struct PgSchema<TEntity>
             Name = name,
         });
     }
+
+    /// <summary>
+    /// An exclusion constraint backed by an SP-GiST index: no two rows may have ranges that
+    /// overlap (<c>&amp;&amp;</c>).
+    /// </summary>
+    /// <remarks>
+    /// An SP-GiST index has one column, so the constraint has one element. A constraint with
+    /// more elements, or with one compared by <c>=</c>, is <see cref="Exclusion" />'s. A
+    /// multirange does not compile here: SP-GiST has no operator class for it. A range needs no
+    /// extension.
+    /// </remarks>
+    /// <param name="range">A range property.</param>
+    /// <param name="where">The rows the constraint covers; all of them when null.</param>
+    /// <param name="deferral">When it is checked; at each statement when null.</param>
+    /// <param name="name">The constraint's name; <c>EX_{table}_{element}</c> when null.</param>
+    /// <typeparam name="T">The range's element type.</typeparam>
+    public PgDeclaration<TEntity, PgExclusion.SpGist> SpGistExclusion<T>(
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>>> range,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        Deferral? deferral = null,
+        string? name = null)
+        => Exclusions.SpGist<TEntity>(range, where, deferral, name);
+
+    /// <inheritdoc cref="SpGistExclusion{T}(Expression{Func{TEntity, NpgsqlRange{T}}}, Expression{Func{TEntity, bool}}, Deferral, string)" />
+    public PgDeclaration<TEntity, PgExclusion.SpGist> SpGistExclusion<T>(
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, NpgsqlRange<T>?>> range,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>>? where = null,
+        Deferral? deferral = null,
+        string? name = null)
+        => Exclusions.SpGist<TEntity>(range, where, deferral, name);
 }
 
 /// <summary>The factory outside a configuration: for declarations kept in a field, shared, or tested on their own.</summary>
@@ -625,6 +655,22 @@ internal static class Exclusions
         return op != ExclusionOperator.Equal
             ? Element(key, op)
             : throw new ArgumentException(Internal.PgStrings.UncheckedEquality, nameof(@operator));
+    }
+
+    public static PgDeclaration<TEntity, PgExclusion.SpGist> SpGist<TEntity>(
+        LambdaExpression range,
+        Expression<Func<TEntity, bool>>? where,
+        Deferral? deferral,
+        string? name)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(range);
+        return new(new PgExclusion.SpGist(Element(range, ExclusionOperator.Overlaps))
+        {
+            Where = Indexes.Condition(where),
+            Deferral = deferral ?? Deferral.NotDeferrable,
+            Name = name,
+        });
     }
 }
 
