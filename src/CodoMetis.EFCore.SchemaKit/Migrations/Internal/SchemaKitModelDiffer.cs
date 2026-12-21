@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 
 /// <summary>
-/// The differ every path uses: the inner differ's operations, with SchemaKit's spliced around them.
+/// The differ every path uses: the inner differ's operations, with SchemaKit's among them.
 /// </summary>
 /// <remarks>
 /// A decorator, not a subclass of EF Core's differ: it is handed whatever differ the context would
@@ -41,9 +41,6 @@ internal sealed class SchemaKitModelDiffer(
 
     public IReadOnlyList<MigrationOperation> GetDifferences(IRelationalModel? source, IRelationalModel? target)
     {
-        var operations = Inner.GetDifferences(source, target);
-        var plan       = Planner.Plan(source, target, operations);
-
-        return plan.IsEmpty ? operations : [.. plan.Before, .. operations, .. plan.After];
+        return Planner.Plan(source, target, Inner.GetDifferences(source, target)).Operations;
     }
 }

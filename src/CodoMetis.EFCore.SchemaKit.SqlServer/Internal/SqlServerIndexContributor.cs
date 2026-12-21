@@ -71,6 +71,12 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
     // After the tables, as EF Core writes its own indexes.
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
 
+    // SQL Server builds every nonclustered index of a table again when the table's clustered index
+    // is created after it or dropped ahead of it, since its rows point to the clustered key (#406).
+    // Measured on SQL Server 2022
+    // (The_server_builds_the_others_again_under_a_clustered_index_that_comes_or_goes).
+    protected override int OrderOf(SqlServerIndexDescriptor descriptor) => descriptor.IsClustered ? 0 : 1;
+
     protected override SqlServerIndexDescriptor Resolve(SqlServerIndex declaration, TableResolver resolver)
     {
         // The keys as the resolver returns them: a default name is built from what each one

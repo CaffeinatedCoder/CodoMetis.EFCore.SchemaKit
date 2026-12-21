@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 
 /// <summary>
-/// The planner: what the declarations of two models amount to, as statements around the inner
+/// The planner: what the declarations of two models amount to, as statements among the inner
 /// differ's operations.
 /// </summary>
 /// <remarks>
@@ -52,7 +52,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     {
         var from = Declared.Of(source);
         var to   = Declared.Of(target);
-        if (from.Count == 0 && to.Count == 0) return SchemaOperationPlan.Empty;
+        if (from.Count == 0 && to.Count == 0) return new SchemaOperationPlan(inner);
 
         // One object under two declarations pairs once: the other copy is left over and dropped
         // while the model still declares it (#337). A snapshot holds that after a merge that kept
@@ -110,6 +110,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         changed.AddRange(Pair(from, to, (s, t) => s.SameButForTheNameAs(t)));
 
         var inPlace = new SchemaSql(Dialect);
+        var inPlaceBeforeTables = new SchemaSql(Dialect);
         List<(DeclaredObject Was, DeclaredObject Becomes, SchemaSql Statements)> inPlaceChanges = [];
         HashSet<DeclaredObject> dropped = new(from, ReferenceEqualityComparer.Instance);
         HashSet<DeclaredObject> created = new(to, ReferenceEqualityComparer.Instance);
@@ -172,14 +173,16 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             }
         }
 
-        // A change in place runs after EF Core's operations, where a name it gives up or takes may
+        // A change in place runs where its placement puts it, where a name it gives up or takes may
         // be held by something else; such a change is rebuilt instead (#99).
         if (inPlaceChanges.Count > 0)
-            KeepInPlace(inPlaceChanges, sourceOrder, dropped, created, target!, inPlace);
+            KeepInPlace(inPlaceChanges, sourceOrder, dropped, created, target!, inPlace, inPlaceBeforeTables);
 
         // An object that stays is neither dropped nor created, so nothing orders it around what it
         // needs: refused while what it needs is dropped, created again or taken away (#384).
-        RefuseWhatStaysWhileWhatItNeedsDoesNot([.. same, .. changed], sourceOrder, targetOrder, dropped, created);
+        RefuseWhatStaysWhileWhatItNeedsDoesNot(
+            [.. same, .. changed], sourceOrder, targetOrder, dropped, created,
+            goesEarly: source => changes.DropOfWhatItNeeds(source.Before, fromUnsaid) is not null);
 
         List<DeclaredObject> drops = [.. sourceOrder.Where(dropped.Contains)];
         List<DeclaredObject> creates = [.. targetOrder.Where(created.Contains)];
@@ -192,11 +195,6 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         // generator places such a create behind the rebuild (#115), it is refused here. Only
         // SQLite's operations are read as rebuilds, so nothing is asked of another provider.
         RefuseCreatesARebuildWouldLose(AttachedToTables(creates), changes);
-
-        // What tables are made of is created ahead of every operation of EF Core's, the
-        // EnsureSchema of its own schema among them: in a schema the same migration creates, the
-        // create fails at apply (#318). Refused by name until one ordered plan places it (#115).
-        RefuseCreatesAheadOfTheirSchema(MadeBeforeTables(creates), inner, target);
 
         var before = new SchemaSql(Dialect);
         var after  = new SchemaSql(Dialect);
@@ -220,25 +218,155 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             Dialect.Ensure(needed, target!.Model, before);
         }
 
-        // Before EF Core's operations: what is attached to tables goes first, the latest placement
-        // first, then what tables are made of is created. Within each, an object that needs
-        // another is dropped before it and created after it, whatever the placement and the
-        // model's order say (#115).
+        // Before EF Core's operations: what is attached to tables goes, the latest placement first.
+        // Within each phase an object that needs another is dropped before it and created after
+        // it, whatever the placement and the model's order say (#115).
         var (dropsAttached, dropsMadeBefore) = PlanOrder.Drops(drops);
         var (createsBefore, createsAfter) = PlanOrder.Creates(creates, created: targetOrder);
 
         foreach (var drop in dropsAttached)
             drop.Contributor.Drop(drop.Before, For(before, drop, drop.Before));
+
+        // Among them, ahead of the first that uses it: what tables are made of, created and then
+        // changed. A schema that holds a declared object from now on is ensured there too.
+        var made = new SchemaSql(Dialect);
         foreach (var create in createsBefore)
-            create.Contributor.Create(create.Descriptor, For(before, create, create.Descriptor));
+            create.Contributor.Create(create.Descriptor, For(made, create, create.Descriptor));
+        made.Append(inPlaceBeforeTables);
+
+        var point = PointBeforeTables(inner);
+        var changedBefore = inPlaceChanges.Where(change => IsMadeBeforeTables(change.Was)).Select(change => change.Becomes);
+        if (createsBefore.Concat(changedBefore).FirstOrDefault() is { } first)
+            RefuseWhatIsMadeAheadOfWhatItMayNeed(first, inner, point);
+
+        // And ahead of the drop of what it needs, the drop of an object EF Core's differ would
+        // otherwise leave holding on to a sequence that goes (#383).
+        var early = DropsAheadOfWhatTheyNeed(dropsMadeBefore, changes, inner, fromUnsaid);
+
+        var schemas = NewSchemas(sourceOrder, source, targetOrder, target, inner);
 
         // After them: changes in place, then creates by placement, then what tables were made of.
         foreach (var create in createsAfter)
             create.Contributor.Create(create.Descriptor, For(after, create, create.Descriptor));
-        foreach (var drop in dropsMadeBefore)
+        foreach (var drop in dropsMadeBefore.Where(drop => !early.ContainsKey(drop)))
             drop.Contributor.Drop(drop.Descriptor, For(after, drop, drop.Descriptor));
 
-        return new SchemaOperationPlan(before.Operations, [.. inPlace.Operations, .. after.Operations]);
+        List<MigrationOperation> operations = [.. before.Operations];
+        for (var at = 0; at <= inner.Count; at++)
+        {
+            foreach (var drop in dropsMadeBefore.Where(drop => early.TryGetValue(drop, out var ahead) && ahead == at))
+            {
+                var gone = new SchemaSql(Dialect);
+                drop.Contributor.Drop(drop.Descriptor, For(gone, drop, drop.Descriptor));
+                operations.AddRange(gone.Operations);
+            }
+
+            if (at == point)
+            {
+                operations.AddRange(schemas);
+                operations.AddRange(made.Operations);
+            }
+
+            if (at < inner.Count) operations.Add(inner[at]);
+        }
+
+        operations.AddRange(inPlace.Operations);
+        operations.AddRange(after.Operations);
+
+        // Nothing added: the inner differ's own list, as a context that declares nothing gets it.
+        return new SchemaOperationPlan(operations.Count == inner.Count ? inner : operations);
+    }
+
+    /// <summary>
+    /// Where what tables are made of is created and changed: ahead of the first operation that uses
+    /// it, a table created or a column added or altered, and otherwise behind them all (#115).
+    /// </summary>
+    /// <remarks>
+    /// EF Core sorts a migration: its drops first, then the schemas, the renames and moves, the
+    /// change of the database, which creates the extensions a model declares, and the new
+    /// sequences, and behind them the altered and added columns and the new tables. So at this
+    /// point everything of EF Core's that such an object can need is there
+    /// (<c>EF_Cores_differ_puts_what_a_type_can_need_ahead_of_what_uses_it</c>). Until #115 it was
+    /// created ahead of every operation, where its schema was missing (#318), and changed behind
+    /// every one, where a table that already named it by its new name was created before it had it.
+    /// </remarks>
+    private static int PointBeforeTables(IReadOnlyList<MigrationOperation> inner)
+    {
+        for (var at = 0; at < inner.Count; at++)
+            if (inner[at] is CreateTableOperation or AddColumnOperation or AlterColumnOperation) return at;
+
+        return inner.Count;
+    }
+
+    private static void RefuseWhatIsMadeAheadOfWhatItMayNeed(DeclaredObject made, IReadOnlyList<MigrationOperation> inner, int point)
+    {
+        var late = inner.Skip(point).FirstOrDefault(operation
+            => operation is EnsureSchemaOperation or AlterDatabaseOperation or CreateSequenceOperation or RenameSequenceOperation);
+        if (late is not null)
+            throw new InvalidOperationException(SchemaKitStrings.MadeBeforeWhatItMayNeed(Named(made), inner[point].GetType(), late.GetType()));
+    }
+
+    /// <summary>
+    /// The drops of what tables are made of that cannot wait for the end, each with the place of
+    /// the operation it goes ahead of: EF Core drops a sequence behind the tables and columns it
+    /// drops and alters, so there an object that needs the sequence is used by nothing any more.
+    /// </summary>
+    /// <remarks>
+    /// Refused instead, such a drop would refuse the migration that brings the object and its
+    /// sequence together, since EF Core scaffolds a migration's Down with it.
+    /// </remarks>
+    private static Dictionary<DeclaredObject, int> DropsAheadOfWhatTheyNeed(
+        List<DeclaredObject> drops, BaseChanges changes, IReadOnlyList<MigrationOperation> inner, Identifier? unsaid)
+    {
+        Dictionary<DeclaredObject, int> early = new(ReferenceEqualityComparer.Instance);
+
+        // An object stands ahead of what it needs, so what it needs is placed before it here, and
+        // it goes no later than that.
+        foreach (var drop in drops.AsEnumerable().Reverse())
+        {
+            var needed = DeclaredObjects.Needs(drop.Before)
+                .SelectMany(need => early.Where(other => DeclaredObjects.Is(other.Key, other.Key.Before, need)).Select(other => (int?)other.Value));
+            if (needed.Append(changes.DropOfWhatItNeeds(drop.Before, unsaid)).Min() is not { } at) continue;
+
+            if (inner.Skip(at).FirstOrDefault(operation => operation is DropTableOperation or DropColumnOperation or AlterColumnOperation) is { } user)
+                throw new InvalidOperationException(SchemaKitStrings.DroppedBeforeWhatUsesIt(Named(drop), inner[at].GetType(), user.GetType()));
+
+            early.Add(drop, at);
+        }
+
+        return early;
+    }
+
+    /// <summary>
+    /// The schemas that hold a declared object from now on and held nothing before, each as EF
+    /// Core's own operation (#115). EF Core ensures the schemas of its own objects alone, so an
+    /// object of the model in a schema no table is in was created in a schema nobody had made.
+    /// </summary>
+    /// <remarks>
+    /// EF Core's rule for a table, applied to what is declared: a schema of the target that the
+    /// source has nothing in, whichever of the two put it there. The one an object without a schema
+    /// is in is the database's own and is not created; one EF Core ensures in the same migration is
+    /// not ensured twice; and none is dropped, as EF Core drops none. The operation asks whether
+    /// the schema is there, so one that is, by hand or by another context, is passed over.
+    /// </remarks>
+    private List<EnsureSchemaOperation> NewSchemas(
+        List<DeclaredObject> sources, IRelationalModel? source, List<DeclaredObject> targets, IRelationalModel? target, IReadOnlyList<MigrationOperation> inner)
+    {
+        if (target is null || targets.Count == 0) return [];
+
+        HashSet<string?> there =
+        [
+            null,
+            Dialect.DefaultSchema?.Name,
+            .. inner.OfType<EnsureSchemaOperation>().Select(ensure => ensure.Name),
+            .. sources.Select(item => DeclaredObjects.SchemaOf(item.Before, UnsaidIn(source))),
+            .. source?.Tables.Where(table => !table.IsExcludedFromMigrations).Select(table => table.Schema) ?? [],
+            .. source?.Sequences.Select(sequence => sequence.Schema) ?? [],
+        ];
+
+        return [.. targets.Select(item => DeclaredObjects.SchemaOf(item.Descriptor, UnsaidIn(target)))
+            .Where(there.Add)
+            .Select(schema => new EnsureSchemaOperation { Name = schema! })];
     }
 
     // What a statement is for, as the migration says it of one that runs outside a transaction:
@@ -255,29 +383,6 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     private static string Named(DeclaredObject resolved) => DeclaredObjects.Named(resolved);
 
     private static IEnumerable<TableRef> TablesOf(ISchemaDescriptor descriptor) => BaseChanges.TablesOf(descriptor);
-
-    private void RefuseCreatesAheadOfTheirSchema(IEnumerable<DeclaredObject> creates, IReadOnlyList<MigrationOperation> inner, IRelationalModel? target)
-    {
-        HashSet<string> ensured = [.. inner.OfType<EnsureSchemaOperation>().Select(ensure => ensure.Name)];
-        if (ensured.Count == 0) return;
-
-        // A schema left unsaid is the model's default one, and failing that the database's, as
-        // the claims compare it (#100).
-        var fallback = NameClaims.DefaultSchemaOf(target, Dialect)?.Name;
-        foreach (var create in creates)
-        {
-            var schema = create.Descriptor.Scope switch
-            {
-                SchemaScope.Database      => null,
-                SchemaScope.Schema scoped => scoped.Name?.Name ?? create.Descriptor.Name.Schema?.Name ?? fallback,
-                SchemaScope.Table table   => table.Ref.Schema?.Name ?? fallback,
-                _                         => create.Descriptor.Name.Schema?.Name ?? fallback,
-            };
-
-            if (schema is not null && ensured.Contains(schema))
-                throw new InvalidOperationException(SchemaKitStrings.CreateAheadOfItsSchema(Named(create), create.Descriptor.Name, schema));
-        }
-    }
 
     /// <summary>
     /// Refuses a plan in which a declared object stays while a declared object it needs does not
@@ -320,7 +425,8 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         List<DeclaredObject> sources,
         List<DeclaredObject> targets,
         HashSet<DeclaredObject> dropped,
-        HashSet<DeclaredObject> created)
+        HashSet<DeclaredObject> created,
+        Func<DeclaredObject, bool> goesEarly)
     {
         var staying = pairs.Where(pair => !dropped.Contains(pair.Source) && !created.Contains(pair.Target)).ToList();
         if (staying.Count == 0) return;
@@ -371,11 +477,13 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // What tables are made of is dropped after the changes in place: a need the object no
         // longer has afterwards is given up by its change before the drop runs. Not when the
-        // target still names it, nor when an operation of EF Core's takes it away first.
+        // target still names it, nor when an operation of EF Core's takes it away first, nor when
+        // it goes ahead of a sequence it needs and so ahead of the change.
         bool DroppedAfterTheChange(DeclaredObject source, DeclaredObject target)
             => source.Contributor.Placement.IsBeforeTables
                && source.Impact is not Impact.Lost
                && !refused.Contains(source)
+               && !goesEarly(source)
                && !DeclaredObjects.Needs(target.Descriptor).Any(need => DeclaredObjects.Is(source, source.Before, need));
     }
 
@@ -394,7 +502,8 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     /// <summary>
     /// Writes the changes in place whose names are free when they run, in the order they run, and
-    /// makes each of the others a rebuild (#99).
+    /// makes each of the others a rebuild (#99). What tables are made of is changed ahead of the
+    /// tables and so ahead of the rest (#115).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -421,7 +530,10 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     /// This is a point fix. It reasons about one moment, the changes in place, with everything else
     /// in its phase as a whole: a name an object's create takes against EF Core's operations, a
     /// <c>BeforeTables</c> create against an <c>EnsureSchema</c>, and an order among creates or among
-    /// drops are not looked at here. The general answer is a ledger over the ordered actions (#115).
+    /// drops are not looked at here. The general answer is a ledger over the ordered actions, which
+    /// was left out of #115 on purpose (decided 2026-12-21): its answers are the ones given here but
+    /// for one, a rename of what tables are made of whose old name EF Core takes behind it, which is
+    /// refused by name though it could run. It comes with the first object that needs it.
     /// </para>
     /// </remarks>
     private void KeepInPlace(
@@ -430,11 +542,14 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         HashSet<DeclaredObject> dropped,
         HashSet<DeclaredObject> created,
         IRelationalModel target,
-        SchemaSql inPlace)
+        SchemaSql attached,
+        SchemaSql madeBefore)
     {
         List<NameClaims.Taken>? held = null;
-        foreach (var (was, becomes, statements) in changes)
+        foreach (var (was, becomes, statements) in changes.OrderBy(change => IsMadeBeforeTables(change.Was) ? 0 : 1))
         {
+            var inPlace = IsMadeBeforeTables(was) ? madeBefore : attached;
+
             List<NameClaims.Taken> gives = [.. Claims(was)];
             List<NameClaims.Taken> takes = [.. NameClaims.Of(becomes.Contributor, becomes.Descriptor, becomes.Place, becomes.Declaration, party: was)];
 
@@ -541,7 +656,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     private static IEnumerable<DeclaredObject> AttachedToTables(IEnumerable<DeclaredObject> objects) => objects.Where(o => !o.Contributor.Placement.IsBeforeTables);
 
-    private static IEnumerable<DeclaredObject> MadeBeforeTables(IEnumerable<DeclaredObject> objects) => objects.Where(o => o.Contributor.Placement.IsBeforeTables);
+    private static bool IsMadeBeforeTables(DeclaredObject declared) => declared.Contributor.Placement.IsBeforeTables;
 
     /// <summary>
     /// Takes the pairs for which <paramref name="match" /> holds out of both lists: each target with

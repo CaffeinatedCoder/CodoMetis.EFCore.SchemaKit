@@ -579,6 +579,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   named (`A_finding_under_an_id_of_SchemaKits_own_is_refused`); an empty or blank id cannot be
   made, since the base type's constructor refuses it.
 - **`Plan` and `ImpactOf` are abstract on the base class.** No optional hook, no default answer.
+  Two members have a default, `MayNeedItself` and `OrderOf` (#406, decided by the maintainer on
+  2026-12-21), and the test for a third is theirs: the contributor that never heard of it writes
+  a migration that is as right as before. `ImpactOf` left out is an object lost without a word;
+  `OrderOf` left out is an index the database builds twice, and `MayNeedItself` left out a
+  refusal.
   The base class refuses an `InPlace` with no statement and statements beside another answer.
   A table of measured answers is a provider package's own, read by its contributors' `ImpactOf`
   (decided 2026-11-25 with #117); the kernel has none and no default for a cell.
@@ -737,9 +742,37 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   is what makes a model against its own snapshot an empty diff. Nothing compares SQL text.
 - **Matching is exact, then by kind, scope and name, then by equality but for the name.** A pair
   is the contributor's to plan; what is left is drops and creates.
-- **Order:** drops, EF Core's operations untouched, in-place statements, creates; contributors by
-  placement, and a `BeforeTables` contributor the other way round (created before, dropped after,
-  never rebuilt).
+- **One migration is one list** (#115, slice C, decided by the maintainer on 2026-12-21): EF
+  Core's operations, each the object it was and in its order
+  (`EF_Cores_operations_are_the_same_objects_in_the_same_order`), with SchemaKit's among them. A
+  plan that adds nothing is EF Core's own list (`A_plan_that_adds_nothing_is_the_inner_list_itself`).
+  What is attached to a table is dropped ahead of them all, and changed in place and then created
+  behind them all, by placement.
+- **What tables are made of (`BeforeTables`) is created, and then changed, at one point:** ahead of
+  the first table EF Core creates and the first column it adds or alters, and behind them all
+  where it does none of that. EF Core's differ has everything such an object can need ahead of
+  that point: the schemas, the moved and the new sequences, and the change of the database, which
+  creates the extensions a model declares
+  (`EF_Cores_differ_puts_what_a_type_can_need_ahead_of_what_uses_it`, measured on Npgsql and SQL
+  Server; it fails when EF Core sorts otherwise). A differ of another package's that leaves no
+  such point is refused by name. #318's refusal went with it. It is never rebuilt.
+- **It is dropped last, and ahead of a sequence it needs where EF Core drops that**
+  (`One_that_needs_a_sequence_is_dropped_ahead_of_it`), with what needs it ahead of it. EF Core
+  drops a sequence behind the tables and columns it drops and alters, so nothing uses the object
+  there. **A refusal of a Down is a refusal of its Up:** EF Core scaffolds both together. The
+  design had this one refused by name, and with that a migration that brings an object and its
+  sequence together could not be scaffolded.
+- **The schema of a declared object is ensured by the migration, with EF Core's own operation**
+  (`EnsureSchemaOperation`), at the same point: a schema of the target that the source has nothing
+  in, no table, no sequence and no declared object, and that EF Core ensures not itself
+  (`The_schema_of_a_declared_object_is_ensured_where_nothing_was_in_it`,
+  `No_schema_is_ensured_that_is_there`). None for the dialect's `DefaultSchema`, and none is ever
+  dropped. It is EF Core's rule for a table applied to what is declared. An object that needs the
+  schema (#383) has it.
+- **A contributor orders its own objects, by `OrderOf`** (#406): behind the placement and what an
+  object needs, and ahead of the model's order. `PlanOrder` puts them in the places the
+  contributor's objects have, so no other contributor's object moves for a number that says
+  nothing about it (`A_contributor_orders_its_own_objects_and_no_others`).
 - **Within a phase, what an object needs decides** (#195, slice B of #115): a create comes after
   the creates of what its `Dependency.SchemaObject`s name, and a drop before their drops, whatever
   the placement and the model's order say. The model's order is the order of the stored keys, not
@@ -760,15 +793,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   refusal of an operation the provider does not write and SQLite's rebuild refusal
   (`An_object_is_on_the_table_it_is_scoped_to_and_on_every_table_it_reads`). A claim or an object that
   names no schema is in `NameClaims.DefaultSchemaOf`: the model's default schema, then the
-  dialect's, for the claims and for #318's refusal alike, as decided by the maintainer
+  dialect's, for the claims and for the schemas a migration ensures alike, as decided by the maintainer
   (`A_claim_without_a_schema_is_in_the_models_default_schema`).
-- **What this does not do:** it orders SchemaKit's own statements among themselves. A place
-  among EF Core's operations, such as a create behind the `EnsureSchema` of its schema, is the
-  one ordered list of #115's slice C, at the gate of `rc.1`. Until then a `BeforeTables` create
-  in a schema the same migration ensures is refused by name (#318,
-  `What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates`): it runs ahead of
-  the `EnsureSchema` and failed at apply. A schema left unsaid is compared as the model's
-  default one, and failing that the dialect's.
+- **What this does not do:** an object of EF Core's that needs a declared one, a check constraint
+  or a default that calls a declared function, has no place of its own: what is attached to
+  tables is created behind every operation of EF Core's.
 - **An object that stays while a declared object it needs does not is refused** (#384,
   `StaleDependentTests`; the rebuild of such an object is 11.x's). An object stays when it is
   on both sides and neither dropped nor created, a change in place included: nothing orders it
@@ -796,7 +825,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   EF Core's operations leave them but for those dropped before or lost, and the earlier changes in
   place under their new names. A name EF Core gives up is free by then, and the server agrees. The
   contributor's statements go into a builder of their own and reach the migration only if the
-  change stays in place. It is a point fix; the ledger over ordered actions is #115.
+  change stays in place. It is a point fix, and it stays one: the ledger of names over the one
+  list was left out of #115 on purpose (decided by the maintainer on 2026-12-21, against
+  2026-11-25). Its answers are the ones given here but for one, a rename of what tables are made
+  of whose old name EF Core takes behind it, which is refused by name though it could run. It
+  comes with the first object that needs it.
 - **One object declared twice on a side of a diff is refused** (#337,
   `DeclaredObjects.RequireEachOnce`): two declarations of one contributor with equal
   descriptors in one table. The context's own model cannot hold that; a snapshot can after a
@@ -2540,13 +2573,12 @@ what is still missing).
   same migration is there; a trigger follows its function by OID on the server
   (`A_trigger_follows_its_function_to_another_schema_on_the_server`), and what a declared
   trigger's descriptor says of the schema is #47's and #384's. Placed `AfterTables(order: 0)`:
-  before the tables it would run ahead of `EnsureSchema` (#318). In a schema no table of EF
-  Core's is in it gets no `EnsureSchema` and fails at apply (3F000), a record until #115's
-  slice C (`A_function_in_a_schema_no_table_is_in_fails_until_the_schema_is_ensured`).
+  before the tables is for what a column is made of. In a schema no table is in, the migration
+  ensures the schema (#115, `A_function_in_a_schema_no_table_is_in_is_created_with_its_schema`);
+  until then it failed at apply (3F000).
 - **`ImpactOf` answers `Unaffected`, and the planner never asks:** the descriptor has no
   dependency. `Check` answers nothing: two declarations in one schema are the kernel's to
-  find, and a function in a schema none of the model's tables is in is not refused there,
-  since that would refuse the `EnsureSchema` a consumer writes into the migration until #115. The name is claimed under `PgNameKinds.Routine`, scoped to the schema; a claim
+  find. The name is claimed under `PgNameKinds.Routine`, scoped to the schema; a claim
   carries no argument types, so two routines of one name in one schema are one claim, where
   the server takes an overload
   (`A_routine_of_the_name_without_arguments_collides_and_a_table_or_an_overload_does_not`).
@@ -2972,10 +3004,17 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   column stays `nvarchar(max)`, and SQL Server takes that as a carried column and not as a key
   (Msg 1919): `A_string_key_gets_no_length_from_a_declared_index`,
   `A_key_without_a_length_is_the_servers_to_refuse`.
-- **A nonclustered index created ahead of its table's clustered one is built twice by the
-  server** (#406): the planner orders a contributor's creates by their stored keys, and a
-  contributor cannot say that one of its objects comes first. The catalog is the same either
-  way.
+- **A clustered index is created ahead of its table's others and dropped behind them** (#406,
+  `SqlServerIndexContributor.OrderOf`, `The_clustered_index_is_built_first_and_dropped_last`).
+  The server builds each of the others again when the clustered one comes after it or goes ahead
+  of it (`The_server_builds_the_others_again_under_a_clustered_index_that_comes_or_goes`).
+  Measured once with 400,000 rows: 845 ms against 20 ms for the drops, 3.1 s against 2.2 s for the
+  creates. The catalog is the same either way.
+- **SQL Server looks a column's type up when it compiles the batch** (a record, with an alias type
+  of the tests' own): a type and a table made of it are refused in one batch (Msg 2715), which is
+  what a migrations script makes of one migration, whatever the order. By commands,
+  `EnsureCreated()` and the create script it applies
+  (`A_type_and_a_table_made_of_it_are_refused_in_one_batch`).
 - **`where:` is a nonclustered index's alone** (#379): a parameter of `ss.Nonclustered(…)`
   and the property `Where` of `SqlServerIndex.Nonclustered`, a `Predicate`. It is stored as
   `where`, segments, between `compression` and `online`, and left out where there is none, so

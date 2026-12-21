@@ -264,8 +264,11 @@ public sealed class RenameInPlaceTests
         CollectionAssert.AreEqual(new[] { "DROP INDEX", "ALTER INDEX", "CREATE UNIQUE" }, shape, string.Join(" | ", shape));
     }
 
-    /// <summary>Without a claim that collides, the domain's rename stays the statement it was.</summary>
+    /// <summary>
+    /// Without a claim that collides, the domain's rename stays the statement it was, ahead of the
+    /// table (#115), which takes the name the domain gave up.
+    /// </summary>
     [TestMethod]
     public void What_tables_are_made_of_is_renamed_where_nothing_collides()
-        => CollectionAssert.AreEqual(new[] { "CreateTableOperation", "ALTER DOMAIN" }, Diff<PlanModels.Domain, RenameModels.DomainRenamedAndItsOldNameATable>(Provider.Npgsql));
+        => CollectionAssert.AreEqual(new[] { "ALTER DOMAIN", "CreateTableOperation" }, Diff<PlanModels.Domain, RenameModels.DomainRenamedAndItsOldNameATable>(Provider.Npgsql));
 }

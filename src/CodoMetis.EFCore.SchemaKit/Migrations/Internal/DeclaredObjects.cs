@@ -201,11 +201,26 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         {
             foreach (var needed in NeededBaseObjects(target.Descriptor))
             {
+                // The schema of a declared object is ensured by the migration that creates the
+                // object (#115), whatever the dialect knows of EF Core's own.
+                if (ReferenceEquals(needed.Kind, BaseObjectKinds.Schema)
+                    && objects.Any(item => SchemaOf(item.Descriptor, NameClaims.DefaultSchemaOf(model, Dialect)) == needed.Name.Name))
+                    continue;
+
                 if (Dialect.SourceOf(needed, model) is BaseObjectSource.None)
                     throw new InvalidOperationException(SchemaKitStrings.NeedsWhatNothingBrings(Named(target), needed));
             }
         }
     }
+
+    /// <summary>
+    /// The schema an object of a schema is in, or null: an object of the database is in none, and
+    /// one of a table is in its table's, which is EF Core's to create.
+    /// </summary>
+    /// <param name="descriptor">The object.</param>
+    /// <param name="unsaid">The schema an object without one is in, in the object's model.</param>
+    public static string? SchemaOf(ISchemaDescriptor descriptor, Identifier? unsaid)
+        => descriptor.Scope is SchemaScope.Schema scope ? (scope.Name ?? unsaid)?.Name : null;
 
     public static IEnumerable<BaseObject> NeededBaseObjects(ISchemaDescriptor descriptor)
         => descriptor.Dependencies.OfType<Dependency.OnBaseObject>().Select(dependency => dependency.Object);

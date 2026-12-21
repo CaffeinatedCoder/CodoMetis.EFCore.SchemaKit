@@ -571,11 +571,9 @@ Good to know:
 - **A function of that name that is there already is kept.** The migration fails when it runs
   (42723), whatever the other function's body, and nothing is replaced. So two contexts on one
   database each declare the function in a schema of their own.
-- **A schema that holds none of your tables needs an `EnsureSchema`.** EF Core creates the
-  schemas of its own tables, and SchemaKit does not create one yet
-  ([#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115)). Without
-  it, the migration fails when it runs (3F000). Add `migrationBuilder.EnsureSchema("guards");` at
-  the top of the migration's `Up`.
+- **The migration creates the schema too.** You can put the function in a schema that holds none
+  of your tables. The migration that goes back drops the function and leaves the schema, as EF
+  Core does with the schemas of your tables.
 - **A function without a schema moves with the model's default schema.** The migration moves it
   with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables, and creates the guards
   that call it again.

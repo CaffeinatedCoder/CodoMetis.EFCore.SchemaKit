@@ -159,6 +159,26 @@ public static class StaleModels
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, null, Routine("bench"));
     }
 
+    /// <summary>Bench needs a code, and the code a sequence of EF Core's.</summary>
+    public sealed class BenchNeedsACode : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasSequence<int>("numbers");
+            Declare(modelBuilder, null, Routine("bench", "Test.Code:code"), new TestCode("numbers") { Name = "code" });
+        }
+    }
+
+    /// <summary>The sequence stays, and the code goes.</summary>
+    public sealed class BenchBesideTheSequence : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasSequence<int>("numbers");
+            Declare(modelBuilder, null, Routine("bench"));
+        }
+    }
+
     /// <summary>The same, and the shed's lock is renamed, which loses dom where its contributor says so.</summary>
     public sealed class BenchWithoutADomainOnAnAlteredShed : IPlanModel
     {
@@ -490,6 +510,29 @@ public sealed class StaleDependentTests
         => services.AddSchemaContributor<InPlaceRoutineContributor>().AddSchemaContributor<TestTypeContributor>();
 
     /// <summary>A routine changed in place: renamed, or altered for what else changed.</summary>
+    /// <summary>
+    /// The exemption ends where the drop goes early (#115): a code whose sequence the same
+    /// migration drops is dropped ahead of that, and so ahead of the change that gives it up.
+    /// With the sequence staying, the code goes last, and nothing is refused.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_need_given_up_on_what_goes_ahead_of_its_sequence_is_refused(Provider provider)
+    {
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => Diff<StaleModels.BenchNeedsACode, StaleModels.BenchWithoutADomain>(provider, InPlaceWithCodes)).Message,
+            $"{Bench} stays and needs Test.Code code");
+
+        CollectionAssert.AreEqual(
+            new[] { "ALTER ROUTINE bench;", "DROP CODE code;" },
+            Diff<StaleModels.BenchNeedsACode, StaleModels.BenchBesideTheSequence>(provider, InPlaceWithCodes));
+    }
+
+    private static void InPlaceWithCodes(IServiceCollection services)
+    {
+        InPlace(services);
+        services.AddSchemaContributor<TestCodeContributor>();
+    }
+
     private sealed class InPlaceRoutineContributor(SchemaContributorDependencies dependencies) : TestRoutineContributor(dependencies)
     {
         protected override SchemaChange Plan(TestNeedyDescriptor from, TestNeedyDescriptor to, SchemaSql sql)
