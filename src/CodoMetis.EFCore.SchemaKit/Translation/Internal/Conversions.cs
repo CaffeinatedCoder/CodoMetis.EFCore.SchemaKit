@@ -157,6 +157,22 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// Whether a converter's expression is the member it stores, as it is: no conversion around
+    /// it but to and from <c>Nullable&lt;T&gt;</c>, so that the column holds the member's own type
+    /// and orders as the member does, whatever that type is (#294). A conversion to another type,
+    /// a wider number included, is no such converter; whether it keeps the order is asked
+    /// otherwise.
+    /// </summary>
+    /// <param name="conversion">The converter's expression to the provider's type.</param>
+    /// <param name="access">The member in that expression.</param>
+    internal static bool StoresTheMemberAsItIs(LambdaExpression conversion, MemberExpression access)
+    {
+        var (core, around) = Around(conversion.Body);
+        return ReferenceEquals(core, access)
+               && around.All(converted => (Nullable.GetUnderlyingType(converted.Operand.Type) ?? converted.Operand.Type) == (Nullable.GetUnderlyingType(converted.Type) ?? converted.Type));
+    }
+
+    /// <summary>
     /// Whether a converter's expression is its parameter under conversions that keep every value,
     /// and so the order: those that keep a member (<see cref="KeepsTheMember" />), a float to a
     /// double, and an enum to its own number or a wider one.
