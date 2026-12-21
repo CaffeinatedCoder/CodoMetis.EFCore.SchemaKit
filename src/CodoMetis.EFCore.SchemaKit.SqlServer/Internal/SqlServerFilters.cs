@@ -46,9 +46,10 @@ internal static class SqlServerFilters
         if (condition.Parameters.Count == 1) Walk(condition.Body, condition, negated: false);
     }
 
-    // The boolean structure, as the kernel's translator walks it. Under a negation it writes
-    // NOT (…), which the server refuses, or pushes the negation down, which turns an AND into an
-    // OR: which of the two is the model's to say, and the stored condition is read for it.
+    // The boolean structure, as the kernel's translator walks it: every negation is pushed down
+    // to what it negates (SqlServerSpelling.KeepsNegation, #412), which turns an AND into an OR
+    // and an OR into an AND. A comparison is not judged by its negation here: whether its
+    // complement is one comparison or keeps null rows with an OR or a CASE is the model's to say.
     private static void Walk(Expression node, LambdaExpression lambda, bool negated)
     {
         node = Unconverted(node);
@@ -60,8 +61,8 @@ internal static class SqlServerFilters
                 return;
 
             case BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } logical:
-                // An || that is not negated is an OR, and an && under a negation is one or stands
-                // under a NOT. A || under a negation may become an AND: not known here.
+                // An || that is not negated is an OR, and an && under a negation is one. An ||
+                // under a negation is an AND.
                 if (logical.NodeType == ExpressionType.OrElse != negated)
                     throw new NotSupportedException(SqlServerStrings.FilterTakesNoOr(lambda.ToString(), logical.ToString()));
 
@@ -127,6 +128,10 @@ internal static class SqlServerFilters
         {
             current = Unconverted(current);
             if (ReferenceEquals(current, entity)) return Side.Property;
+
+            // (x as Stay)!.GuestId: a property of a derived type that shares the table, which
+            // the kernel takes as a step of the path (#85), as it takes (Stay)x.
+            if (current is UnaryExpression { NodeType: ExpressionType.TypeAs, Operand: var cast } && ReferenceEquals(cast, entity)) return Side.Property;
             if (current is not MemberExpression { Expression: { } target } member || SqlServerSpelling.Instance.Members.ContainsKey(member.Member)
                 || (Nullable.GetUnderlyingType(target.Type) is not null && member.Member.Name != nameof(Nullable<int>.Value)))
                 return Side.Computed;

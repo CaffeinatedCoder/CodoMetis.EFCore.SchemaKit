@@ -233,6 +233,11 @@ internal static class LambdaTranslator
             return base.VisitBinary(node);
         }
 
+        // A cast of the parameter to a derived type, as what a member is read on, is a step of
+        // the path and no conversion of a value (#85).
+        protected override System.Linq.Expressions.Expression VisitMember(MemberExpression node)
+            => node.Expression is { } target && Conversions.DerivedStep(target, out _) is not null ? node : base.VisitMember(node);
+
         protected override System.Linq.Expressions.Expression VisitUnary(UnaryExpression node)
             => Conversions.Converted(node) is not null && !Conversions.IsSilentConversion(node.Operand.Type, node.Type)
                    ? throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, node.Operand.Type, node.Type))
@@ -313,6 +318,10 @@ internal static class LambdaTranslator
     // usable for that query too, and a negation over such a comparison is pushed down to it rather
     // than wrapped around a value that can be NULL. Operands that cannot be null keep the plain
     // forms, so their filters, and the indexes already built from them, do not change.
+    //
+    // Whether a negation over what cannot be null stays a NOT is the spelling's to say (#412):
+    // PostgreSQL's keeps it, for the conditions stored that way, and its planner reads the two as
+    // one. SQL Server's does not, and there every negation is pushed down to what it negates.
     private static string VisitPredicate(System.Linq.Expressions.Expression node, Scope root, bool negated)
     {
         switch (node)
@@ -325,7 +334,8 @@ internal static class LambdaTranslator
                 // EF Core writes it, and not wrapped: "Active" = 'N', not NOT ("Active" = 'Y').
                 // A boolean value that is negated once is the spelling's to negate: a database whose
                 // boolean is a number compares it with what false is, as its queries do.
-                return ComparesNullable(not.Operand, root) || IsHasValue(not.Operand, root) || IsStoredFlag(not.Operand, root)
+                return !root.Spelling.KeepsNegation
+                       || ComparesNullable(not.Operand, root) || IsHasValue(not.Operand, root) || IsStoredFlag(not.Operand, root)
                        || RawSql.Is(Conversions.Unconverted(not.Operand))
                        || (!negated && IsBooleanValue(not.Operand, root))
                            ? VisitPredicate(not.Operand, root, !negated)
@@ -503,6 +513,7 @@ internal static class LambdaTranslator
     {
         System.Linq.Expressions.Expression? current = member;
         while (current is MemberExpression m) current = m.Expression;
+        if (current is not null && Conversions.DerivedStep(current, out var parameter) is not null) current = parameter;
         return ReferenceEquals(current, root.Parameter);
     }
 
@@ -908,6 +919,14 @@ internal static class LambdaTranslator
             if (!Conversions.IsValueOfNullable(m))
                 segments.Push(m.Member.Name);
             current = m.Expression;
+        }
+
+        // ((Stay)x).GuestId and (x as Stay)!.GuestId: a property of a derived type, named by the
+        // type's full name in parentheses ahead of the names (#85). EF Core's query writes the two alike.
+        if (current is not null && Conversions.DerivedStep(current, out var parameter) is { } derived)
+        {
+            start = parameter;
+            return $"({Resolution.Internal.DerivedType.NameOf(derived)})." + string.Join(".", segments);
         }
 
         start = current;

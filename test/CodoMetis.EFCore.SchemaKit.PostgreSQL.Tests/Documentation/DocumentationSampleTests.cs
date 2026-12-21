@@ -162,6 +162,13 @@ public sealed partial class DocumentationSampleTests
 
         public sealed record EmailAddress(string Value);
 
+        public sealed class Tariff
+        {
+            public int Id { get; set; }
+            public int ProductId { get; set; }
+            public NpgsqlRange<DateOnly> Valid { get; set; }
+        }
+
         public sealed class Invoice
         {
             public int Id { get; set; }

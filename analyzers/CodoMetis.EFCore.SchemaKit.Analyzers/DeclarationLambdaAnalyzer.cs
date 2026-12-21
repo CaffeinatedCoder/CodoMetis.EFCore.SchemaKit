@@ -155,8 +155,11 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     CharCode(comparison.RightOperand, comparison.LeftOperand);
                     break;
 
+                // ((Stay)x).GuestId and (x as Stay)!.GuestId: a step of a path to a property of a
+                // derived type that shares the table, which the translator takes (#85).
                 case IConversionOperation conversion when conversion.Operand.Type is { } from && conversion.Type is { } to
-                                                          && !TypeRules.IsSilentConversion(from, to, compilation):
+                                                          && !TypeRules.IsSilentConversion(from, to, compilation)
+                                                          && !Operations.IsDerivedStep(conversion, entity):
                     Report(Descriptors.Conversion, conversion, from, to);
                     break;
 
@@ -345,6 +348,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             while (core is IMemberReferenceOperation { Instance: { } instance })
                 core = instance;
 
+            if (core is IConversionOperation step && Operations.IsDerivedStep(step, entity))
+                core = step.Operand;
+
             return core is IParameterReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
                    && Operations.Peel(node).Core is IMemberReferenceOperation;
         }
@@ -370,6 +376,27 @@ internal static class Operations
     /// <summary>Whether a call is the kernel's <c>Sql.Raw</c>, SQL written by hand.</summary>
     public static bool IsRaw(IInvocationOperation call)
         => call.TargetMethod is { Name: "Raw", ContainingType: { Name: "Sql" } sql } && sql.ContainingNamespace.ToDisplayString() == Namespace;
+
+    /// <summary>
+    /// A cast of the entity parameter to a class derived from its type, by <c>(Stay)x</c> or
+    /// <c>x as Stay</c>, that a member is read on: a step of a path to a property of a derived
+    /// type (#85), which the translator's <c>Conversions.DerivedStep</c> takes.
+    /// </summary>
+    public static bool IsDerivedStep(IConversionOperation conversion, IParameterSymbol entity)
+    {
+        if (conversion.Operand is not IParameterReferenceOperation reference || !SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
+            || conversion.Operand.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } from
+            || conversion.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } to
+            || SymbolEqualityComparer.Default.Equals(from, to)
+            || conversion.Parent is not IMemberReferenceOperation member || !ReferenceEquals(member.Instance, conversion))
+            return false;
+
+        for (var type = to.BaseType; type is not null; type = type.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(type, from))
+                return true;
+
+        return false;
+    }
 
     public static bool IsComparison(BinaryOperatorKind kind)
         => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or BinaryOperatorKind.LessThan

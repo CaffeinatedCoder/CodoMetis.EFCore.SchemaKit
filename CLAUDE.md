@@ -42,7 +42,7 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001` and `SK3002` (#400, #411). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
-| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
+| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
@@ -751,8 +751,27 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   in a schema the same migration ensures is refused by name (#318,
   `What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates`): it runs ahead of
   the `EnsureSchema` and failed at apply. A schema left unsaid is compared as the model's
-  default one, and failing that the dialect's. An object that stays while what it
-  needs is rebuilt is not looked at either.
+  default one, and failing that the dialect's.
+- **An object that stays while a declared object it needs does not is refused** (#384,
+  `StaleDependentTests`; the rebuild of such an object is 11.x's). An object stays when it is
+  on both sides and neither dropped nor created, a change in place included: nothing orders it
+  around what it needs. Asked after `KeepInPlace`, of both sides' edges, by
+  `DeclaredObjects.Is`: what it needs as the database has it (`Before`) must not be dropped,
+  whether created again or not, nor `Lost`; what it needs afterwards must not be created after
+  the tables, since a change in place runs ahead of those creates. One created before the
+  tables is there when the change runs, and is not refused
+  (`A_need_that_appears_is_refused_only_on_what_is_created_after_the_tables`), and the mirror:
+  one dropped after the tables, and not lost, that the object no longer needs afterwards is
+  given up by the change before the drop runs
+  (`A_need_given_up_on_what_is_dropped_after_the_tables_is_refused_only_where_the_target_still_names_it`). A change in
+  place of what is needed, a rename included, keeps it: an object that names it differs with
+  the name, and its own contributor is asked
+  (`A_rename_in_place_of_what_is_needed_is_not_refused`). What needs an object refused here is
+  refused with it, to any depth, every one in one message
+  (`What_needs_an_object_that_stays_over_one_that_is_rebuilt_is_refused_with_it`). Both ways of
+  a diff and in a snapshot alike: it is about the plan, not one model. The way out is two
+  migrations, the objects that stay taken out with the change and then declared again
+  (`The_way_out_is_two_migrations`). An `InvalidOperationException`, no id: those are #44's.
 - **A rename in place whose name is held when it runs is a rebuild** (`KeepInPlace`, #99). A
   change in place runs after EF Core's operations: an index EF Core creates under the name a
   constraint gives up fails with 42P07. Both names are compared, through `NameClaims`, with what
@@ -793,8 +812,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   own model the annotation is an error, with a reader for it or without one: nothing renders it
   from a model, and beside a declaration of the same object it would be a second one. In a
   snapshot, an annotation of 5.x that declares an object and has no reader (its temporal
-  constraints, and its indexes and exclusion constraints on a context without the PostgreSQL
-  package) is refused (`LegacyFormats`, #93): passed over, its objects would be created a second
+  foreign keys, #478, and its indexes, exclusion constraints and temporal constraints on a
+  context without the package that reads them) is refused (`LegacyFormats`, #93): passed over, its objects would be created a second
   time or never dropped. This applies to a context that declares nothing as well, since the
   snapshot alone says the objects exist. A reader leaves the guard by being registered.
 - **An extension a created object depends on is ensured once and first.** The planner collects
@@ -807,8 +826,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   context's own model only** (#82). An object is the table's: declared on a derived type it would
   hold among the sibling types' rows too. A snapshot is read as it is, since one that holds such a
   declaration describes an object that exists; moved to the base type it is the same object and
-  the migration is empty, Up and Down. The cost for now: a column only the derived type has cannot be
-  named from the base type, so nothing can be declared on it while the two share a table.
+  the migration is empty, Up and Down. A column only the derived type has is named from the base
+  type through the derived type in the path (#85, below with the resolver).
 - **A declaration lands on every table `Landings.Of` names** (#118, #187; it replaced the refusal
   of #101). A type has one table, its own, unless it is mapped with TPC: then the declaration is
   one object in its own table and in the table of every type derived from it that has one, as
@@ -1248,7 +1267,8 @@ what is still missing: `[SchemaFunction]`).
   comparison and boolean operators, `NULL`. Everything else it asks of the provider's
   `SqlSpelling` (#184): the methods and members it accepts and what each is written as, the
   literals it writes without a column, concatenation and its operands, `??`, a boolean where a
-  condition stands, and the negation of a comparison that can be null. PostgreSQL's is
+  condition stands, the negation of a comparison that can be null, and whether a negation stays
+  around what cannot be null (`KeepsNegation`, below). PostgreSQL's is
   `NpgsqlSpelling` in its package, handed out as `PgSchema.Spelling` for a package that adds
   PostgreSQL declarations of its own; SQL Server's comes with #29.
 - **A spelling is one object,** and what its methods and members write is null exactly when an
@@ -1258,6 +1278,22 @@ what is still missing: `[SchemaFunction]`).
   of the tables in the tests would be what they hold instead.
 - **A comparison that can be NULL is written as EF Core writes it.** `x.Tag != "blocked"` keeps the
   rows whose tag is null, as C# does; a negation over such a comparison is pushed down to it.
+- **Whether `NOT (…)` stays around what cannot be null is the spelling's to say**
+  (`SqlSpelling.KeepsNegation`, #412). True unless a spelling says otherwise, which is
+  PostgreSQL's and moves nothing it stored: `!(x.Rank > 5)` stays `NOT ({Rank} > 5)`, as 5.x wrote
+  it before 5.5.0, and PostgreSQL's planner reads the two as one (`waivers.txt`, `negator`;
+  `A_negation_is_pushed_down_to_a_comparison_that_can_be_null` holds the kept forms). False on
+  SQL Server: every negation of a lambda is pushed down to what it negates, and the kernel
+  writes the complement, with the null rules it has for one that can be null, asked of the model
+  when it is finalized (`The_models_facts_decide_and_not_the_annotations`): a derived type's
+  column is NULL in its siblings' rows and is negated as one that can be null
+  (`A_negation_over_a_derived_types_property_keeps_the_siblings_rows_and_is_no_filter`). SQL
+  written by hand keeps its `NOT`, since nothing knows its complement. The member is a yes or no and hands a
+  spelling no text (decided by the maintainer on 2026-12-21): with a method that is handed the
+  condition and its complement, a spelling could return what is no negation, and each negation
+  inside another would double what the kernel translates. It has a default, so a spelling
+  written before it writes what it wrote
+  (`A_spelling_that_does_not_say_keeps_the_negation_of_what_cannot_be_null`).
 - **The accepted constructs are data:** the spelling's `Methods`, `Members` and `LiteralTypes`,
   and the kernel's `NullableMembers`, operator sets and `SilentConversions`. Add a construct to
   a table, not only to the dispatch: the sweep and the analyzer read the tables.
@@ -1475,6 +1511,11 @@ refusal stays, for a compiler that runs no analyzer.
   any other `Path`, and that PostgreSQL's `include:` states `Path` and nothing else of it a
   role. Under SQL Server's markers a `??` compared is `SK2014` beside `SK2010`, since the
   package refuses it at the call for its form.
+- **A cast of the entity to a derived class that a member is read on is a step of a path,**
+  `((Stay)x).GuestId` and `(x as Stay)!.GuestId` (#85, `Operations.IsDerivedStep`), as the
+  translator takes it, and no `SK2002`; one that is not read for a member is a conversion as
+  before. Under the role `Path` such a lambda is one property, so `SK2012` passes it. The SQL
+  Server package's `SqlServerFilters` takes the `as` form for a property beside the cast.
 - **A value beside no column is judged as the translator writes it** (#410): a struct the
   compiler boxed, as into a concatenation (`x.Str + c` with a `Guid`, or a `ushort` under SQL
   Server's spelling), as the struct, since the translator evaluates the box; and an enum like
@@ -1556,6 +1597,32 @@ what is still missing: a member of a collection's element, an owned type mapped 
   a condition whose value the conversion does not change and for a condition kept as SQL, and
   a drop and a create for the condition that compared 2.5 with a column of integers. A key
   that is such a member by itself is refused at the diff, a condition when the model is built.
+- **A path names a derived type that shares the table by its full name in parentheses,**
+  `(Shop.Stay).GuestId` (#85, decided by the maintainer on 2026-12-21 with #43). A declaration
+  sits on the type that owns the table (#82), and two siblings may each have a property of one
+  name, which EF Core maps to two columns. The name is the entity type's `Name`, the same text in
+  a configured model and in its compiled snapshot on the three providers (measured: a nested
+  class `Shop.Outer+Nested`, a generic `Shop.Gen<int>`, a tuple argument
+  `System.ValueTuple<int, string>`); a short name can be two types of one hierarchy. No name EF
+  Core gives holds a parenthesis, and no property name does, so the type ends at the last `).`
+  (`DerivedType.Split`), and `ModelSchemaResolver.IsPropertyPath` refuses a parenthesis, a brace,
+  a quote and a line break in it. No path of before began with `(`, so no stored path, key or
+  corpus line moved, and it stays in epoch 1: nothing that was taken resolves otherwise. The walk
+  matches the name whole against the declaring type's derived types (`DerivedType.Find`) and
+  starts there, and refuses with both types named the declaring type itself, a type that is not
+  derived from it and a derived type with a table of its own (TPT, TPC)
+  (`DerivedTypePathTests` of the kernel, on the three providers, on the model and its snapshot).
+  The column is NULL in the rows of every other type whatever the property says, so
+  `ModelFacts.CanBeNull` answers true for such a path, and `!=` gets EF Core's null test.
+  In a lambda `((Stay)x).GuestId` and `(x as Stay)!.GuestId` are that path, as EF Core's query
+  writes them alike (`Conversions.DerivedStep`, `PathTo`, and the conversion check skips the cast
+  where a member is read on it); `DerivedType.NameOf` asks a `ModelBuilder` with no conventions for
+  the name, since a key becomes a path where it is written, before any model exists. A 5.x
+  snapshot with the object on the derived type is read and is the model on the base type, no
+  operations both ways (`A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways`).
+  5.x took `{…}` for a placeholder only around dotted identifiers, and a filter of 5.x with
+  `{(Ns.Type).Name}` in it is a column to `SqlTemplate.Raw` now, held as a record
+  (`A_5x_filter_with_a_type_in_braces_is_a_column_now_where_5x_took_it_for_text`).
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is
@@ -2338,6 +2405,30 @@ what is still missing).
   `NativeIndexHandoverTests`): the reader drops it out of the snapshot and EF Core creates its
   own under the same name with the same DDL, a default name included. Nothing pairs the two,
   since EF Core's index is no declaration. The guide says so.
+- **A 5.x temporal constraint moves to Npgsql's `WithoutOverlaps()` by one migration, a drop and
+  a create** (#18, decided by the maintainer on 2026-12-21: no handover matcher, nothing takes an
+  operation of EF Core's out of a diff). SchemaKit has no temporal declaration, so
+  `Legacy/Internal/ComplexIndexes5xTemporalReader` reads `CustomTemporal:Constraints` into
+  `ComplexIndexes5xTemporalConstraint`, internal, with an owner of its own,
+  `Pg.ComplexIndexes5x.Temporal`, which the maintainer allowed on the condition that nothing
+  stores it: only the reader makes one, no model can declare it, so no annotation is ever written
+  with that owner. Its contributor drops the constraint, and creates it for Down as 5.x's differ
+  wrote it, `UNIQUE (…, period WITHOUT OVERLAPS)` under `AK_{table}_{keys}_{period}`, which is
+  also EF Core's default name and Npgsql's statement for the key. Up is the drop ahead of EF
+  Core's operations, EF Core's `CREATE EXTENSION IF NOT EXISTS btree_gist CASCADE` (Npgsql's
+  convention adds it to the model for the key, and 5.x's snapshot lacks it) and its
+  `ADD CONSTRAINT`; Down the planner's extension, the drop of EF Core's key and the create
+  (`TemporalHandoverTests`, and on PostgreSQL 18 `TemporalHandoverLiveTests`: the catalog
+  `EnsureCreated()` builds, and an overlap rejected before, after and back; on 16 it holds that
+  the server rejects 5.x's own statement). A `PgExclusion` in its place, for a period that has to
+  change (the native key makes it a key property EF Core will not change on a tracked entity) or
+  a multirange (which Npgsql's key rejects), is the drop and the `EXCLUDE`. A model with nothing
+  in its place gets the drop alone, as a record; whether that is refused is #479, a rule of the
+  planner. Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
+  the period among the keys, a property it never wrote), and a constraint on a TPC type with
+  derived types, whose tables depend on 5.x's version and were not measured. A temporal foreign
+  key is in the published 5.6.0 and is still refused (#478); it references the constraint, so
+  the drop could not run beside it.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
@@ -2797,7 +2888,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   full: `LOWER`, `UPPER`, `LTRIM(RTRIM(…))`, `REPLACE`, `SUBSTRING(…, start + 1, …)` with the
   sum not folded, `CAST(LEN(…) AS int)`, `+` with a `CAST` to `nvarchar(max)` for an operand
   that is no string, `ISNULL` for a `??` and for an operand that can be null, a bit compared
-  with `CAST(1 AS bit)`, and the `CASE` of a negated comparison that can be null. It is
+  with `CAST(1 AS bit)`, the `CASE` of a negated comparison that can be null, and the
+  complement of one that cannot (`KeepsNegation` is false, #412). It is
   `SqlServerSchema.Spelling` for a package that adds SQL Server declarations of its own. The
   second provider's `ProbeSqlServerSpelling` was the evidence it started from, not its code.
 - **The sweep is what says the spelling is right** (`SqlServerSpellingParityTests`,
@@ -2805,9 +2897,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   be null and one that can, every literal type, and each form the kernel asks of it, compared
   with `ToQueryString()` of EF Core's SQL Server provider as one expression
   (`Harness/TSqlShape.cs` writes both with every group in parentheses). A construct added to a
-  table is swept with no edit. Five rows are waived and two refused, each with its reason, and
-  none is the spelling's: the kernel keeps `NOT (…)` over a comparison that cannot be null
-  (#412), keeps `<> CAST(1 AS bit)` where the query compares with what false is, and hands the
+  table is swept with no edit. Four rows are waived and two refused, each with its reason, and
+  none is the spelling's: the kernel keeps `<> CAST(1 AS bit)` where the query compares with
+  what false is, for `x.Bool != true` and for `!(x.Bool == true)`, and hands the
   spelling the `int` the compiler made of a value beside a `short`; and a `char` is stored
   through a converter on this provider, so a value beside one is refused (#338).
   `SqlServerSpellingLiveTests` runs every row both sides write on SQL Server 2022 and holds
@@ -2837,9 +2929,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `SqlServerFilter` (#409, `SqlServerAnalyzerTests`). At the diff, of the context's own
   model, on either side of it, the contributor's `Check` reads each condition as it is stored
   and refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
-  comparison that keeps its null rows, the `CASE` or the `NOT` of a negation, the cast of a
-  column the compiler widened, and a column the relational model says is computed, as
-  `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
+  comparison that keeps its null rows, the `CASE` of a negated one, the `NOT` in front of SQL
+  written by hand, the cast of a column the compiler widened, and a column the relational
+  model says is computed, as `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
   `A_form_only_the_model_knows_is_refused_at_the_diff`). A member of a document is the
   dialect's to refuse, wherever an index reads it. The second is the rule and the first the
   same rule earlier: `What_is_refused_where_it_is_written_is_refused_at_the_diff_too`.
@@ -2855,6 +2947,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   fragment records, in the relational table the index landed on. A snapshot that holds such a
   condition is read on either side of a diff
   (`A_snapshot_with_a_condition_the_server_takes_no_filter_of_is_read_both_ways`).
+- **`!(x.Rank > 1)` is the filter `[Rank] <= 1`** (#412), and `!(a || b)` the `AND` of the
+  complements; until then the stored text was `NOT ({Rank} > 1)`, which no filter is. No
+  published version could scaffold an index with it: `preview.6` refused it when the model was
+  built. A snapshot that holds it anyway is read as an index of another condition, dropped and
+  created by the next migration
+  (`A_snapshot_with_the_negation_as_it_was_written_before_is_rebuilt_as_the_complement`), and so
+  is an object of another package that spelled its condition with `SqlServerSchema.Spelling`.
+  It is no new epoch: what an epoch writes is fixed at `11.0.0`, and nothing a published
+  version wrote for this package moved.
 - **SQL written by hand is not judged:** alone or as a part, `Sql.Raw<bool>("{Rank} IN (1, 2)")`
   is the server's to take or refuse (`SQL_written_by_hand_is_not_judged`). Only a lambda is
   promised a refusal before a migration exists.

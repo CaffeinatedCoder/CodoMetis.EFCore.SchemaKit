@@ -284,6 +284,18 @@ internal static class SchemaKitStrings
     public static string NotAPropertyPath(string entity, string path)
         => $"'{path}' on {entity} is not a property path. A path is property names separated by dots, such as 'Address.City'.";
 
+    public static string PathNamesTheDeclaringType(string entity, string path, string name)
+        => $"The path '{path}' on {entity} names the type '{name}', which is the entity type the declaration is on. Write the " +
+           "path without it: a type in parentheses names a derived type that shares the table.";
+
+    public static string PathNamesNoDerivedType(string entity, string path, string name)
+        => $"The path '{path}' on {entity} names the type '{name}', which is no entity type derived from {entity}. A type in " +
+           "parentheses names a derived type that shares the table, by its full name as EF Core names it.";
+
+    public static string PathNamesATypeOfAnotherTable(string entity, string path, string derived)
+        => $"The path '{path}' on {entity} names {derived}, which has a table of its own, so its column is not in the table " +
+           $"of {entity}. Declare the object on {derived}, the type that owns that table.";
+
     public static string PathNotFound(string entity, string path, string segment, string type)
         => $"The path '{path}' on {entity} cannot be resolved: '{type}' has no property '{segment}'. A path goes through " +
            "complex properties to a mapped property; a navigation is another table and cannot be part of one.";
@@ -385,6 +397,18 @@ internal static class SchemaKitStrings
 
     public static string NeedsWhatIsCreatedLater(string dependent, string later)
         => $"{dependent} is created before the tables and needs {later}, which is created after them. No order creates both.";
+
+    public static string StaysWhileWhatItNeedsDoesNot(IReadOnlyList<string> stale)
+        => "This migration keeps objects as the database has them while an object they need is dropped, created again or " +
+           $"taken away: {string.Join("; ", stale)}. Nothing in the migration drops such an object before what it needs and " +
+           "creates it after: it would be left pointing at an object that is gone or that is not the one it was made on, or " +
+           "the drop of what it needs would fail at apply. This version of SchemaKit does not rebuild an object around what " +
+           "it needs (https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/384). Make it two migrations: take " +
+           "the declarations of the objects that stay out of the model, with anything else that needs them, and add a " +
+           "migration; then declare them again and add a second.";
+
+    public static string StaysWhileItNeeds(string stays, string needed, string what)
+        => $"{stays} stays and needs {needed}, {what}";
 
     public static string DependencyCycle(IReadOnlyList<string> members)
         => $"These objects need each other in a circle, and no order creates or drops them: {string.Join("; ", members)}.";

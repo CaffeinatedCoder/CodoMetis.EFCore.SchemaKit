@@ -7,8 +7,10 @@ call that has to change, and this page says what each one becomes.
 **This covers `11.0.0-preview.3`.** That preview declares exclusion constraints and indexes on
 PostgreSQL. A project can move when its 5.x model declares those and no temporal constraints, and
 runs on PostgreSQL. From `11.0.0-preview.6` a project with indexes on SQL Server can move too
-([Indexes on SQL Server](#indexes-on-sql-server)). A project with temporal constraints, or on
-SQLite, keeps 5.x for now: SchemaKit rejects its model snapshot ([below](#what-cannot-move-yet)). From this preview the
+([Indexes on SQL Server](#indexes-on-sql-server)). From `11.0.0-preview.7` a temporal constraint
+moves to Npgsql's own key ([below](#a-temporal-constraint-on-npgsqls-withoutoverlaps)). A project
+with temporal foreign keys, or on SQLite, keeps 5.x for now: SchemaKit rejects its model snapshot
+([below](#what-cannot-move-yet)). From this preview the
 [migrations 5.x scaffolded](#migrations-5x-scaffolded) apply to a new database, and you can
 [check the database after the move](#check-the-database-after-the-move). Each later preview fills in
 the entries of what it adds ([#73](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/73)).
@@ -210,7 +212,7 @@ created again.
 | `UseMethod("btree")`, `"hash"`, `"gin"`, `"brin"`, or SP-GiST with more than one element | Refused: the snapshot is not read. PostgreSQL cannot back an exclusion constraint with these, or it is a unique constraint. Remove it in the 5.x project first, apply that migration, and keep it by hand-written SQL afterwards | Refused |
 | Every element compared by `=` | Refused, in the snapshot and in the model: that is a unique constraint. Replace it with a unique index in the 5.x project first | Refused |
 | On a type of a TPC hierarchy that has derived types | Declare it on the same type: SchemaKit creates it in that type's table and in the table of every derived type, under the names 5.x gave the copies (`ex_rental`, `ex_rental_car_rentals`). A snapshot scaffolded before 5.5.0 is refused: update to 5.6 first, add a migration, which creates the copies, and apply it | No operations |
-| On a derived type that shares its table with its base type | Declare it on the base type: the same constraint, and no operations. A constraint that reads a column only the derived type has cannot move until [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85): move the property to the base type, or map the derived type to a table of its own | Refused on the derived type |
+| On a derived type that shares its table with its base type | Declare it on the base type: the same constraint, and no operations. Where it reads a column only the derived type has, name that column through the derived type: `pg.Equal(x => ((Stay)x).GuestId)`, or `(x as Stay)!.GuestId` | Refused on the derived type. On the base type, no operations, both ways (`A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways`), with a snapshot written in the test in 5.x's form, not scaffolded by 5.x |
 | A filter that reads binary data or a collection in a JSON document, `{Details.Seal} = '…'` | Refused: 5.x compared the member's text, and a declaration reads the member as Npgsql's queries do. Remove the constraint in the 5.x project first; declare it afterwards with the condition as SQL, `where: x => Sql.Raw<bool>("…")` | Refused |
 | An element on a member of a JSON document, in a snapshot scaffolded before 5.4.0 | Refused: update to 5.6 first and apply the migration it scaffolds | Refused |
 | `UseBtreeGist()` | `modelBuilder.HasPostgresExtension("btree_gist")`, EF Core's own. Without it, the migration that first needs `btree_gist` writes `CREATE EXTENSION IF NOT EXISTS btree_gist` | |
@@ -776,7 +778,8 @@ preview that reads it:
 |---|---|
 | Indexes, on SQLite: `CustomIndex:CompositeIndexes`, or `CustomIndex:IsIndexed` on a property | No SchemaKit package for SQLite yet |
 | Indexes on SQL Server, with a context wired without the SQL Server package | Wire it as [above](#indexes-on-sql-server) |
-| Temporal constraints and temporal foreign keys: `CustomTemporal:Constraints`, `CustomTemporal:ForeignKeys` | [#18](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/18) |
+| Temporal constraints, with a context wired without the PostgreSQL package: `CustomTemporal:Constraints` | Wire it as [above](#the-wiring) |
+| Temporal foreign keys: `CustomTemporal:ForeignKeys` | [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478) |
 | Exclusion constraints, with a context wired without the PostgreSQL package | Wire it as [above](#the-wiring) |
 
 ## Every other 5.x entry point
@@ -807,9 +810,77 @@ direction, and that EF Core's statements are the ones 5.x's indexes have
 ([#346](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/346)).
 
 An index on an expression, or on a member of a complex property or a JSON document, has no form
-in that API: keep it on SchemaKit. The temporal constraint and the temporal foreign key go to
-native forms below, and their snapshot is refused until #18, so their first migration cannot be
-measured yet.
+in that API: keep it on SchemaKit.
+
+### A temporal constraint on Npgsql's `WithoutOverlaps()`
+
+SchemaKit has no temporal constraint of its own. You move a 5.x temporal constraint to Npgsql's
+key:
+
+```csharp 5.x
+modelBuilder.Entity<Tariff>().HasTemporalConstraint(x => x.ProductId, x => x.Valid);
+```
+
+```csharp
+options.UseNpgsql(connectionString, o => o.UseSchemaKit().SetPostgresVersion(18, 0));
+
+modelBuilder.Entity<Tariff>().HasAlternateKey(x => new { x.ProductId, x.Valid }).WithoutOverlaps();
+```
+
+The first migration after the move drops 5.x's constraint and creates Npgsql's under the same
+name:
+
+```sql
+ALTER TABLE "Tariff" DROP CONSTRAINT "AK_Tariff_ProductId_Valid";
+CREATE EXTENSION IF NOT EXISTS btree_gist CASCADE;
+ALTER TABLE "Tariff" ADD CONSTRAINT "AK_Tariff_ProductId_Valid" UNIQUE ("ProductId", "Valid" WITHOUT OVERLAPS);
+```
+
+SchemaKit reads 5.x's constraint out of your model snapshot and drops it. EF Core then creates its
+own key, which it does not know is there already. The statement is the one 5.x wrote, and the
+default name is the one 5.x gave. Npgsql adds `btree_gist` to your model for the key, and 5.x's
+snapshot does not have it, so EF Core writes it too. A database 5.x built has the extension
+already. Down drops EF Core's key and creates 5.x's constraint again as 5.x wrote it.
+`TemporalHandoverTests` holds the statements in both directions. On PostgreSQL 18,
+`TemporalHandoverLiveTests` builds a database with the migration the published 5.6.0 scaffolded
+and applies the move to it. The catalog is then the one `EnsureCreated()` builds, and the table
+rejects an overlapping period before and after. Down leaves the catalog 5.x built.
+
+The table is locked against writes while the constraint is built again, so for a large table run
+that migration when you can afford the wait.
+
+With the native key, the period and the keys can no longer change on a row (below). For a period
+that has to change, declare an exclusion constraint instead:
+
+```csharp
+modelBuilder.Entity<Tariff>().DeclarePostgres(pg =>
+[
+    pg.Exclusion(pg.Equal(x => x.ProductId).Overlaps(x => x.Valid), name: "AK_Tariff_ProductId_Valid"),
+]);
+```
+
+The first migration then drops 5.x's constraint and adds
+`EXCLUDE USING gist ("ProductId" WITH =, "Valid" WITH &&)` under the same name. The table rejects
+the same overlaps. `TemporalHandoverTests` and `TemporalHandoverLiveTests` hold both.
+
+**Good to know**
+
+- **Npgsql needs `SetPostgresVersion(18, 0)`.** Without it, Npgsql throws when it builds the model
+  and says that `WITHOUT OVERLAPS` requires PostgreSQL 18.
+- **The period and the keys can no longer change.** They are now an EF Core key, and EF Core
+  throws on `SaveChanges` when a key property of a tracked row changes ("The property
+  'Tariff.Valid' is part of a key and so cannot be modified"). 5.x's period was an ordinary
+  column. The exclusion constraint above keeps it one.
+- **A multirange period has no native key.** Npgsql throws when it builds the model. An exclusion
+  constraint takes a multirange.
+- **Read the first migration.** If you delete `HasTemporalConstraint` and declare nothing in its
+  place, the migration only drops the constraint, and the table accepts overlapping periods from
+  then on. Whether `migrations add` should reject that is
+  [#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/479).
+- **A temporal constraint on a TPC type with derived types is rejected.** The message says how to
+  move it with 5.x first.
+- **A temporal foreign key keeps the project on 5.x** for now:
+  [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478).
 
 ### `EFCore.ComplexIndexes`
 
@@ -846,8 +917,8 @@ measured yet.
 | `HasStorageParameter(name, value)` | the method's own parameter, above |
 | `HasExpressionIndex(…)`, every overload, and `ExpressionIndexBuilder` | `Sql.Raw<T>("…")` inside the key's lambda, or a key that is a lambda, above |
 | `HasFilter<TEntity>(predicate)` on an index builder, `AddComplexIndexFilter<TEntity>(…)` | `where:`, and `AndWhere` on what the factory returns, with a lambda or with a value from `PgSchema.Where<TEntity>(…)`: [a condition a convention adds](#a-condition-a-convention-adds) |
-| `HasTemporalConstraint(…)` | Native: `HasAlternateKey(…).WithoutOverlaps()` or `HasKey(…).WithoutOverlaps()`. Its snapshot is refused until [#18](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/18) |
-| `HasTemporalForeignKey(…)` | Native: `HasForeignKey(…).WithPeriod()`. Its snapshot is refused until #18 |
+| `HasTemporalConstraint(…)` | Native: `HasAlternateKey(…).WithoutOverlaps()` or `HasKey(…).WithoutOverlaps()`, [above](#a-temporal-constraint-on-npgsqls-withoutoverlaps) |
+| `HasTemporalForeignKey(…)` | Native: `HasForeignKey(…).WithPeriod()`. Its snapshot is rejected until [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478) |
 | `UseBtreeGist()`, `SuppressTemporalExtensionAutoInjection()` | [Above](#call-by-call) |
 | `NpgsqlComplexIndexSqlGenerator`, `NpgsqlComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexDesignTimeServices` | Dropped: SchemaKit's services are internal |
 

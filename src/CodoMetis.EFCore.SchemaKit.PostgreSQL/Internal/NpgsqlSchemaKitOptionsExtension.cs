@@ -40,10 +40,15 @@ internal sealed class NpgsqlSchemaKitOptionsExtension : IDbContextOptionsExtensi
         services.AddSchemaContributor<PgExclusionContributor>();
         services.AddSchemaContributor<PgRowConstraintFunctionContributor>();
 
+        // What only a 5.x snapshot holds, and no model declares: a temporal constraint, dropped by
+        // the first migration after the move (#18).
+        services.AddSchemaContributor<ComplexIndexes5xTemporalContributor>();
+
         // What a project that comes from EFCore.ComplexIndexes 5.x has in its snapshot.
         services.AddLegacyDeclarationReader<ComplexIndexes5xExclusionReader>();
         services.AddLegacyDeclarationReader<ComplexIndexes5xIndexReader>();
         services.AddLegacyDeclarationReader<ComplexIndexes5xPropertyIndexReader>();
+        services.AddLegacyDeclarationReader<ComplexIndexes5xTemporalReader>();
 
         // And in its migrations: the operations only 5.x's SQL generator rendered.
         services.AddLegacyOperationRewriter<ComplexIndexes5xIndexPartsRewriter>();
