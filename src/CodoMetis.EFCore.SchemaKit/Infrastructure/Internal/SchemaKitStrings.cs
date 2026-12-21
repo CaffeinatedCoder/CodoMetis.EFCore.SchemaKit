@@ -386,6 +386,18 @@ internal static class SchemaKitStrings
     public static string NeedsWhatIsCreatedLater(string dependent, string later)
         => $"{dependent} is created before the tables and needs {later}, which is created after them. No order creates both.";
 
+    public static string StaysWhileWhatItNeedsDoesNot(IReadOnlyList<string> stale)
+        => "This migration keeps objects as the database has them while an object they need is dropped, created again or " +
+           $"taken away: {string.Join("; ", stale)}. Nothing in the migration drops such an object before what it needs and " +
+           "creates it after: it would be left pointing at an object that is gone or that is not the one it was made on, or " +
+           "the drop of what it needs would fail at apply. This version of SchemaKit does not rebuild an object around what " +
+           "it needs (https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/384). Make it two migrations: take " +
+           "the declarations of the objects that stay out of the model, with anything else that needs them, and add a " +
+           "migration; then declare them again and add a second.";
+
+    public static string StaysWhileItNeeds(string stays, string needed, string what)
+        => $"{stays} stays and needs {needed}, {what}";
+
     public static string DependencyCycle(IReadOnlyList<string> members)
         => $"These objects need each other in a circle, and no order creates or drops them: {string.Join("; ", members)}.";
 
