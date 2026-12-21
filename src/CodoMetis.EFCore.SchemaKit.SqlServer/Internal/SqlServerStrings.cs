@@ -109,7 +109,8 @@ internal static class SqlServerStrings
         "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. A filter that leaves those rows out is SQL written by hand, Sql.Raw<bool>(\"{Tag} <> N'a'\").";
 
     public const string FilterHasANot =
-        "it has a NOT (Msg 156). Write the comparison that holds instead of the negation of the one that does not: x.Rank <= 1 for !(x.Rank > 1), x.Tag != null for !(x.Tag == null).";
+        "it has a NOT (Msg 156). A negation of SQL written by hand is written as one, since nothing knows what holds where that SQL does not: " +
+        "write the condition that holds instead into the SQL, Sql.Raw<bool>(\"{Rank} <= 1\") for !Sql.Raw<bool>(\"{Rank} > 1\").";
 
     public const string FilterHasACase =
         "it has a CASE (Msg 10735), which is how the negation of a comparison keeps the rows where the property is null. " +

@@ -91,12 +91,16 @@ SQL Server accepts few forms in such a condition, and so does `where:`:
   `x.State == State.Closed`, `x.Open` and `!x.Open` all work. A variable is read once, where the
   lambda is written.
 - **A test for null.** `x.PaidOn == null`, `x.Reference != null` and `x.Score.HasValue`.
-- **Several of those joined by `&&`.**
+- **`!` in front of one of those.** `!(x.Rank > 1)` becomes `[Rank] <= 1`, and
+  `!(x.Reference == null)` becomes `[Reference] IS NOT NULL`, as in EF Core's query for the same
+  lambda.
+- **Several of those joined by `&&`.** `!(x.PaidOn != null || x.Rank > 1)` works as well: both
+  parts have to be false, which is an `AND`.
 
 Anything else is refused before a migration exists. Some forms throw in `OnModelCreating`, on
 the line of the lambda (`NotSupportedException`), and your build reports them too:
 
-- **`||`.** SQL Server takes no `OR` in a filtered index (Msg 156).
+- **`||`, and `!` in front of an `&&`.** SQL Server takes no `OR` in a filtered index (Msg 156).
 - **Anything computed from a property.** That covers a method such as `x.Number.ToLower()`,
   `x.Number.Length`, `+` and `??` (Msg 10735).
 - **Two properties compared with each other, or the value written first** (Msg 10735).
@@ -109,9 +113,12 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
   without a reference. EF Core keeps those rows with `OR [Reference] IS NULL`, and SQL Server
   takes no `OR`. Write the SQL yourself to leave those rows out:
   `where: x => Sql.Raw<bool>("{Reference} <> N'none'")`.
-- **`!(…)` around a comparison.** Write the comparison that holds instead: `x.Rank <= 1` for
-  `!(x.Rank > 1)`
-  ([#412](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/412)).
+- **`!(…)` around a comparison of a property that can be null.** It is true for the rows where
+  the property is null too: `!(x.Reference == "none")` is the `!=` above, and `!(x.Score > 5)` is
+  a `CASE` in EF Core's query (Msg 10735). `x.Score <= 5` leaves the null rows out, and SQL
+  Server takes it.
+- **`!` in front of SQL of your own.** `!Sql.Raw<bool>("…")` stays a `NOT` (Msg 156). Write the
+  opposite into the SQL.
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
   to `bigint` (Msg 10735). Compare with a value of the property's own type.
 - **A computed column, or a member of a JSON document** (Msg 10609, Msg 10735).
@@ -293,8 +300,9 @@ compressed clustered index, under "Good to know":
     off the unique constraint or `HasIndex` index, or declare all but one index with
     `ss.Nonclustered(…)`.
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
-    keeps the rows where a property is null, a `NOT`, a cast of the column, or a computed
-    column. Write the comparison that holds instead, or the SQL with `Sql.Raw<bool>("…")`.
+    keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
+    the column, or a computed column. Write the comparison that holds instead, or the SQL with
+    `Sql.Raw<bool>("…")`.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

@@ -21,19 +21,20 @@ internal static class Bound
     /// <summary>The condition as the template shows it: a column as <c>{Path}</c>.</summary>
     /// <param name="condition">The condition.</param>
     /// <param name="model">What the model says of the entity type beyond its properties: a conversion, for one.</param>
-    public static string Where<TEntity>(Expression<Func<TEntity, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null)
+    /// <param name="spelling">The spelling, when it is not this project's of SQL Server.</param>
+    public static string Where<TEntity>(Expression<Func<TEntity, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null, SqlSpelling? spelling = null)
         where TEntity : class
-        => WhereOn<TEntity, TEntity>(condition, model);
+        => WhereOn<TEntity, TEntity>(condition, model, spelling);
 
     /// <summary>The condition, written over <typeparamref name="TLambda" />, as it is bound on the entity type <typeparamref name="TEntity" />.</summary>
-    public static string WhereOn<TEntity, TLambda>(Expression<Func<TLambda, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null)
+    public static string WhereOn<TEntity, TLambda>(Expression<Func<TLambda, bool>> condition, Action<Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity>>? model = null, SqlSpelling? spelling = null)
         where TEntity : class
     {
         using var context = new OneEntity<TEntity>(
             options => options.UseSqlServer(Contexts.OfflineSqlServer, o => o.UseSchemaKitProbe()),
             entity =>
             {
-                entity.Metadata.Declare([new ProbeIndex(["Bound"]) { Name = "IX_bound", Where = Predicate.Of(condition, ProbeSqlServerSpelling.Instance) }]);
+                entity.Metadata.Declare([new ProbeIndex(["Bound"]) { Name = "IX_bound", Where = Predicate.Of(condition, spelling ?? ProbeSqlServerSpelling.Instance) }]);
                 model?.Invoke(entity);
             });
 
