@@ -1890,7 +1890,8 @@ what is still missing).
   path finds (`PgCatalogKey.IsOpClass`), and calls either `Present` against an index built
   from the other where the two are one object (`PgQualifiedNameLiveTests`). An exclusion
   constraint's element names neither, so nothing changed there. 5.x stored no schema beside a
-  class or a collation, and its readers leave it out.
+  class or a collation: its readers take a collation as one name, and a class as the server
+  read it (#471, with the reader below).
 - **`PgOperatorClasses` refuses at the diff one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
@@ -2006,9 +2007,19 @@ what is still missing).
   operator, GiST only), in an `Operational<>` field: it says how the constraint comes to be, not
   what it is, so a column whose type changes does not rebuild the constraint for it. The dialect
   writes `CREATE EXTENSION IF NOT EXISTS btree_gist`, and nothing when the model declares the
-  extension with `HasPostgresExtension` or calls `SuppressBtreeGistInjection()`, which sets 5.x's
+  extension with `HasPostgresExtension` or calls `SuppressExtensionCreation()`, which sets 5.x's
   annotation `CustomTemporal:SuppressAutoExtension`. The test models declare no extension, so
   every live test that creates a constraint measures it.
+- **`SuppressExtensionCreation()` turns off every extension, not `btree_gist` alone** (#388,
+  decided by the maintainer on 2026-12-21). `EnsureExtension` reads the annotation before each
+  extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
+  second extension, `pg_trgm`, which an index of a contributor written in the tests against the
+  public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
+  `ExtensionSuppressionLiveTests` that the server refuses the index without it. The former
+  name, `SuppressBtreeGistInjection()`, is an `[Obsolete]` alias for `preview.7` alone and is
+  removed at `rc.1`; every warning is an error here, so the model that is its test calls it
+  under `#pragma warning disable CS0618`, and `ConsumerCompileTests` holds the message a
+  consumer gets.
 - **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
@@ -2232,6 +2243,25 @@ what is still missing).
   `path` is a column key, an `expr` SQL written by hand, a `tmpl` the package's own text with
   the doubled braces of its literals written once; a `filter` is SQL written by hand, as an
   exclusion constraint's is, since its format does not say whether a lambda wrote it.
+- **An operator class of a 5.x index is read as the server read the statement it was built by**
+  (#471, decided by the maintainer on 2026-12-21). Two generators wrote that statement, and
+  which one did is told by the parts (`ComplexIndexes5xIndexes.WrittenBy5x`): 5.x's own for an
+  index with an expression or a null order, the ones it stamped `CustomIndex:IndexParts`, and
+  Npgsql's for every other. 5.x's wrote the class raw, as its replay still does, so one plain
+  word is the name and two with a dot are the schema and the name, each folded as the server
+  folds an identifier without quotes: the ASCII capitals alone, which is the server's rule on
+  every encoding. A plain word is ASCII letters, digits, underscores and dollar signs, the first
+  a letter or an underscore. Anything else is refused by name, with the way off it (declare the
+  index afresh, one migration): a quote, a blank, a second dot, a letter outside ASCII, whose
+  folding the database's encoding decides, a word of `PgReservedWords`, and a word longer than
+  63 bytes, which the server shortened. Npgsql's generator (6.0 to 10.0, read from its tags)
+  parts the text at its first dot and delimits each part with its helper, which keeps both as
+  written, so that text is the name, or the schema and the rest, as written. A collation was delimited by both
+  generators, and is one name. `ComplexIndexes5xOperatorClassTests` holds each shape, the
+  handover with no operations both ways, Npgsql's statement for the same text, and that
+  `PgOperatorClasses` judges the folded name; `LegacyOperatorClassLiveTests` builds the index
+  each way with `pg_trgm` in `extensions` and compares the catalog. A lower-case word reads as
+  before, so nothing stored moved.
 - **The oracle for the index readers is 5.x's own SQL.** The fixture's `Initial.sql` is the
   script the published 5.6.0 generated for its 32 indexes. `LegacyIndexHandoverLiveTests`
   applies it and compares the catalog with what `EnsureCreated()` builds for the model

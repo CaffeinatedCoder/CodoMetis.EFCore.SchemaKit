@@ -194,7 +194,7 @@ public readonly struct PgSchema<TEntity>
     /// A key on a scalar column needs the <c>btree_gist</c> extension, as an element of an
     /// exclusion constraint does: the migration installs it, unless the key names an operator
     /// class, the model declares the extension or calls
-    /// <see cref="PostgresDeclarationExtensions.SuppressBtreeGistInjection" />.
+    /// <see cref="PostgresDeclarationExtensions.SuppressExtensionCreation" />.
     /// </remarks>
     /// <param name="keys">The keys in their order, as <c>[pg.Key(…), pg.Key(…)]</c>.</param>
     /// <param name="where">The rows the index covers; all of them when null.</param>
@@ -404,7 +404,7 @@ public readonly struct PgSchema<TEntity>
     /// <c>btree_gist</c> extension. The migration that adds the constraint installs it
     /// (<c>CREATE EXTENSION IF NOT EXISTS</c>), unless the model declares it with
     /// <c>HasPostgresExtension("btree_gist")</c> or calls
-    /// <see cref="PostgresDeclarationExtensions.SuppressBtreeGistInjection" />.
+    /// <see cref="PostgresDeclarationExtensions.SuppressExtensionCreation" />.
     /// </remarks>
     /// <param name="elements">The elements, as <c>pg.Equal(…).Overlaps(…)</c> builds them.</param>
     /// <param name="where">The rows the constraint covers; all of them when null.</param>
@@ -688,21 +688,40 @@ internal static class Exclusions
 public static class PostgresDeclarationExtensions
 {
     /// <summary>
-    /// Says that <c>btree_gist</c> is installed some other way, so that no migration of this model
-    /// writes <c>CREATE EXTENSION</c> for it: for a database whose extensions the migrating role
-    /// may not create, or that keeps them in a schema of their own.
+    /// Says that every extension a declared object needs is installed some other way, so that no
+    /// migration of this model writes <c>CREATE EXTENSION</c>: for a database whose extensions the
+    /// migrating role may not create, or that keeps them in a schema of their own.
     /// </summary>
     /// <remarks>
-    /// A constraint that needs the extension then fails to apply on a database that lacks it.
+    /// <para>
+    /// It turns off every extension SchemaKit would create for a declared object, and not one
+    /// alone. Today the one a declaration of this package needs is <c>btree_gist</c>, for an
+    /// element or a GiST key on a scalar column; an object of another package that needs another
+    /// extension does without it too.
+    /// </para>
+    /// <para>
+    /// The extension is then the consumer's to install, before the migration runs: on a database
+    /// that lacks it, the object that needs it fails to apply. An extension the model declares
+    /// with <c>HasPostgresExtension</c> is Npgsql's to create and is not touched. The switch is
+    /// the annotation 5.x's <c>SuppressTemporalExtensionAutoInjection()</c> set, so a snapshot
+    /// that carries it says the same here.
+    /// </para>
     /// </remarks>
     /// <param name="modelBuilder">The model's builder.</param>
     /// <returns>The same builder.</returns>
-    public static ModelBuilder SuppressBtreeGistInjection(this ModelBuilder modelBuilder)
+    public static ModelBuilder SuppressExtensionCreation(this ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.Model.SetAnnotation(Internal.NpgsqlSchemaDialect.SuppressExtensions, true);
         return modelBuilder;
     }
+
+    /// <summary>The former name of <see cref="SuppressExtensionCreation" />, which it calls.</summary>
+    /// <param name="modelBuilder">The model's builder.</param>
+    /// <returns>The same builder.</returns>
+    [Obsolete("Renamed to SuppressExtensionCreation(), which turns off every extension SchemaKit would create and not btree_gist alone. This name is removed in 11.0.0-rc.1.")]
+    public static ModelBuilder SuppressBtreeGistInjection(this ModelBuilder modelBuilder)
+        => SuppressExtensionCreation(modelBuilder);
 
     /// <summary>
     /// Declares PostgreSQL objects on the entity type: one call, a list of values, each made for

@@ -305,9 +305,11 @@ internal static class ComplexIndexes5xIndexes
 
         var method = options.TryGetValue(Method, out var stated) ? (stated as string ?? "").ToLowerInvariant() : "btree";
         // Npgsql's annotations hold one text for a class and one for a collation, and 5.x stored
-        // no schema beside either: each is read as a name, and its schema left out (#212).
+        // no schema beside either. A collation was delimited by whichever generator wrote the
+        // statement, so it is one name. A class is read as the server read the statement (#471).
         var operators = Texts(entity, options, Operators);
         var collations = Texts(entity, options, Collation);
+        var classes = operators.Select(text => text.Length > 0 ? OperatorClass(text, WrittenBy5x(parts), CannotSay) : null).ToArray();
         var nullsDistinct = options.TryGetValue(NullsDistinct, out var distinct) ? distinct as bool? ?? throw Unreadable(entity, NullsDistinct) : (bool?)null;
         var concurrently = options.TryGetValue(Concurrently, out var concurrent) && (concurrent as bool? ?? throw Unreadable(entity, Concurrently));
 
@@ -331,6 +333,7 @@ internal static class ComplexIndexes5xIndexes
             throw CannotSay("says NULLS NOT DISTINCT and is not unique, which PostgreSQL keeps and no declaration here can say", "");
 
         string? At(string[] list, int i) => i < list.Length && list[i].Length > 0 ? list[i] : null;
+        OperatorClassName? Class(int i) => i < classes.Length ? classes[i] : null;
 
         var include = options.TryGetValue(Include, out var included)
             ? (included as string[] ?? throw Unreadable(entity, Include)).Select(entry => IncludedPath(entityType, entry) ?? throw CannotSay(
@@ -385,7 +388,7 @@ internal static class ComplexIndexes5xIndexes
                         var other => throw new InvalidOperationException(PgStrings.LegacyIndexUnreadable(entity, $"a part puts its nulls '{other}'")),
                     },
                     Collation = At(collations, i),
-                    OpClass = At(operators, i) is { } ops ? new BTreeOpClass(ops) : null,
+                    OpClass = Class(i) is { } ops ? new BTreeOpClass(ops.Name) { Schema = ops.Schema } : null,
                 })])
                 {
                     Unique = unique ? new Uniqueness(nullsDistinct ?? true) : null,
@@ -398,7 +401,7 @@ internal static class ComplexIndexes5xIndexes
             case "hash":
                 Requires(targets.Count == 1, "has several keys");
                 Requires(include.Length == 0, "includes columns");
-                declared = new PgIndex.Hash(new HashKey(targets[0]) { Collation = At(collations, 0), OpClass = At(operators, 0) is { } hashOps ? new HashOpClass(hashOps) : null })
+                declared = new PgIndex.Hash(new HashKey(targets[0]) { Collation = At(collations, 0), OpClass = Class(0) is { } hashOps ? new HashOpClass(hashOps.Name) { Schema = hashOps.Schema } : null })
                 {
                     FillFactor = Number("fillfactor"),
                 };
@@ -408,7 +411,7 @@ internal static class ComplexIndexes5xIndexes
                 declared = new PgIndex.Gist([.. targets.Select((target, i) => new GistKey(target)
                 {
                     Collation = At(collations, i),
-                    OpClass = At(operators, i) is { } ops ? new GistOpClass(ops) : null,
+                    OpClass = Class(i) is { } ops ? new GistOpClass(ops.Name) { Schema = ops.Schema } : null,
                 })])
                 {
                     Include = [.. include],
@@ -427,7 +430,7 @@ internal static class ComplexIndexes5xIndexes
 
             case "spgist":
                 Requires(targets.Count == 1, "has several keys");
-                declared = new PgIndex.SpGist(new SpGistKey(targets[0]) { Collation = At(collations, 0), OpClass = At(operators, 0) is { } spOps ? new SpGistOpClass(spOps) : null })
+                declared = new PgIndex.SpGist(new SpGistKey(targets[0]) { Collation = At(collations, 0), OpClass = Class(0) is { } spOps ? new SpGistOpClass(spOps.Name) { Schema = spOps.Schema } : null })
                 {
                     Include = [.. include],
                     FillFactor = Number("fillfactor"),
@@ -439,7 +442,7 @@ internal static class ComplexIndexes5xIndexes
                 declared = new PgIndex.Gin([.. targets.Select((target, i) => new GinKey(target)
                 {
                     Collation = At(collations, i),
-                    OpClass = At(operators, i) is { } ops ? new GinOpClass(ops) : null,
+                    OpClass = Class(i) is { } ops ? new GinOpClass(ops.Name) { Schema = ops.Schema } : null,
                 })])
                 {
                     FastUpdate = Flag("fastupdate"),
@@ -452,7 +455,7 @@ internal static class ComplexIndexes5xIndexes
                 declared = new PgIndex.Brin([.. targets.Select((target, i) => new BrinKey(target)
                 {
                     Collation = At(collations, i),
-                    OpClass = At(operators, i) is { } ops ? new BrinOpClass(ops) : null,
+                    OpClass = Class(i) is { } ops ? new BrinOpClass(ops.Name) { Schema = ops.Schema } : null,
                 })])
                 {
                     PagesPerRange = Number("pages_per_range"),
@@ -483,6 +486,79 @@ internal static class ComplexIndexes5xIndexes
             Where = condition is null ? null : new Predicate(condition),
             Concurrently = concurrently,
         };
+    }
+
+    /// <summary>An operator class as the statement named it: its schema, where it named one, and its name.</summary>
+    internal sealed record OperatorClassName(string? Schema, string Name);
+
+    /// <summary>
+    /// Whether 5.x's own generator wrote the index's statement: it did for an index with an
+    /// expression or a null order, which it stamped <c>CustomIndex:IndexParts</c> (from 3.0.0 for
+    /// an expression, from 5.0.0 for a null order), and Npgsql's generator wrote every other one.
+    /// </summary>
+    internal static bool WrittenBy5x(IReadOnlyList<Part> parts) => parts.Any(part => part.Path is null || part.Nulls is not null);
+
+    /// <summary>
+    /// The operator class an entry of <c>Npgsql:IndexOperators</c> named to the server (#471).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 5.x's generator wrote the text as it was, so the server read it as SQL: a word without
+    /// quotes is folded to lower case, and a dot parts a schema from the name. Read here is one
+    /// plain word, or two with a dot between them, each of ASCII letters, digits, underscores and
+    /// dollar signs, the first a letter or an underscore, each folded as the server folds it: only
+    /// the letters A to Z, which is the server's rule on every encoding. Anything else is refused
+    /// by name: a quote, a blank, a second dot, a letter outside ASCII, whose folding the database's
+    /// encoding decides, a word PostgreSQL reserves, which the server took for no class, and a text
+    /// longer than the server's 63 bytes, which it shortened.
+    /// </para>
+    /// <para>
+    /// Npgsql's generator, which wrote every other index's statement, parted the text at its first
+    /// dot and delimited the schema and the name as its helper does, which keeps both as written.
+    /// So the text is the name, or the schema and the name, as written: what this reader read for
+    /// a text without a dot before (#212).
+    /// </para>
+    /// </remarks>
+    internal static OperatorClassName OperatorClass(string text, bool writtenBy5x, Func<string, string, InvalidOperationException> cannotSay)
+    {
+        const string wayOff =
+            "Declare the index here afresh with the operator class as the database holds it, and add one migration: it drops the " +
+            "index 5.x built and creates the declared one.";
+
+        if (!writtenBy5x)
+        {
+            var dot = text.IndexOf('.', StringComparison.Ordinal);
+            if (dot < 0) return new(null, text);
+            if (dot == 0 || dot == text.Length - 1)
+                throw cannotSay($"names the operator class '{text}', which Npgsql's generator wrote with an empty schema or name", wayOff);
+            return new(text[..dot], text[(dot + 1)..]);
+        }
+
+        var words = text.Split('.');
+        if (words.Length > 2 || !words.All(IsPlainWord))
+            throw cannotSay(
+                $"names the operator class '{text}', which 5.x wrote into the statement as it was and which is not one plain word or two with a dot between them",
+                wayOff);
+
+        var folded = words.Select(word => string.Create(word.Length, word, (span, w) =>
+        {
+            for (var i = 0; i < w.Length; i++) span[i] = w[i] is >= 'A' and <= 'Z' ? (char)(w[i] + ('a' - 'A')) : w[i];
+        })).ToArray();
+
+        foreach (var word in folded)
+        {
+            if (PgReservedWords.Contains(word))
+                throw cannotSay($"names the operator class '{text}', in which '{word}' is a word PostgreSQL reserves", wayOff);
+            if (word.Length > 63)
+                throw cannotSay($"names the operator class '{text}', in which '{word}' is longer than the 63 bytes PostgreSQL keeps of a name", wayOff);
+        }
+
+        return folded.Length == 2 ? new(folded[0], folded[1]) : new(null, folded[0]);
+
+        static bool IsPlainWord(string word)
+            => word.Length > 0
+               && word[0] is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or '_'
+               && word.All(ch => ch is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '$');
     }
 
     private static KeyTarget Target(string entity, Part part) => part switch
