@@ -429,6 +429,15 @@ public sealed class LambdaTranslatorTests
         Assert.AreEqual("({Name} <> 'a' OR {Name} IS NULL)", P(x => !(x.Name == "a")));
         Assert.AreEqual("{Name} = 'a'", P(x => !(x.Name != "a")));
 
+        // PostgreSQL's spelling keeps the NOT over everything that cannot be null (#412): a stored
+        // condition does not move.
+        Assert.AreEqual("NOT ({Code} = 'a')", P(x => !(x.Code == "a")));
+        Assert.AreEqual("NOT ({Name} IS NULL)", P(x => !(x.Name == null)));
+        Assert.AreEqual("NOT (({Rank} > 5 AND {Active}))", P(x => !(x.Rank > 5 && x.Active)));
+        Assert.AreEqual("NOT (({Rank} > 5 OR {Active}))", P(x => !(x.Rank > 5 || x.Active)));
+        Assert.AreEqual("NOT (NOT ({Rank} > 5))", P(x => !!(x.Rank > 5)));
+        Assert.AreEqual("({Active} AND NOT ({Rank} > 5))", P(x => x.Active && !(x.Rank > 5)));
+
         // De Morgan on the way down, and the complement for a comparison that cannot be null.
         Assert.AreEqual("(({Name} <> 'a' OR {Name} IS NULL) OR {Rank} <= 5)", P(x => !(x.Name == "a" && x.Rank > 5)));
         Assert.AreEqual("(({Name} <> 'a' OR {Name} IS NULL) AND {Rank} < 5)", P(x => !(x.Name == "a" || x.Rank >= 5)));

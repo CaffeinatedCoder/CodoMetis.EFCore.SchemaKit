@@ -244,14 +244,18 @@ public sealed class SqlServerIndexMigrationTests
     /// <summary>
     /// The change says what was altered (#117), so the index stays through what the server takes
     /// under it: a default, which is a constraint of its own on SQL Server and for which EF Core
-    /// writes no <c>ALTER COLUMN</c>, and a change of nullability. The contract could not say
-    /// either (#119), and the index was dropped and built again for nothing, which on a large
-    /// table is the cost of the migration. A change of nullability of the column the filter
-    /// reads still takes the index out of the way.
+    /// writes no <c>ALTER COLUMN</c>, and a column that may be null from now on. The contract
+    /// could not say either (#119), and the index was dropped and built again for nothing, which
+    /// on a large table is the cost of the migration. A column that has to be there from now on
+    /// takes the index out of the way (#402), and so does any change of nullability of the
+    /// column the filter reads.
     /// </summary>
     [TestMethod]
-    public void A_default_and_a_change_of_nullability_leave_the_index_where_it_is()
+    public void A_default_and_a_column_made_optional_leave_the_index_where_it_is()
     {
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX [IX_orders_number] ON [Orders];", nameof(AlterColumnOperation), "CREATE NONCLUSTERED INDEX [IX_orders_number] ON [Orders] ([Number]) INCLUDE ([Total]);" },
+            Shape<Sales.IndexedByAnOptionalNumber, Sales.IndexedByNumber>());
         CollectionAssert.AreEqual(new[] { nameof(AlterColumnOperation) }, Shape<Sales.IndexedByNumber, Sales.IndexedByAnOptionalNumber>());
         CollectionAssert.AreEqual(new[] { Drop, nameof(AlterColumnOperation), Create }, Shape<Sales.Indexed, Sales.FilterColumnRequired>());
 
@@ -270,12 +274,13 @@ public sealed class SqlServerIndexMigrationTests
 
     /// <summary>
     /// EF Core's generator answers the same question for an index of its own, and by what was
-    /// altered: it takes the index out of the way of a change of type, leaves it through a change
-    /// of nullability, and writes no <c>ALTER COLUMN</c> for a default. That is the distinction
-    /// <c>ColumnAltered.What</c> hands a contributor.
+    /// altered: it takes the index out of the way of a change of type and of a column that
+    /// becomes required, leaves it through one that becomes optional, and writes no
+    /// <c>ALTER COLUMN</c> for a default. That is the distinction <c>ColumnAltered.What</c> hands
+    /// a contributor.
     /// </summary>
     [TestMethod]
-    public void EF_Core_takes_its_own_index_out_of_the_way_for_a_change_of_type_alone()
+    public void EF_Core_takes_its_own_index_out_of_the_way_for_a_change_of_type_and_a_column_made_required()
     {
         using var context = Contexts.SqlServer<Sales.RenamedAndItsOldNameReused>();
 
@@ -296,9 +301,13 @@ public sealed class SqlServerIndexMigrationTests
         StringAssert.Contains(type, "DROP INDEX [IX_orders_open] ON [Orders]");
         StringAssert.Contains(type, "CREATE INDEX [IX_orders_open] ON [Orders] ([Number])");
 
-        var nullability = Written(alter => alter.IsNullable = true);
-        StringAssert.Contains(nullability, "ALTER COLUMN [Number]");
-        Assert.IsFalse(nullability.Contains("DROP INDEX", StringComparison.Ordinal), nullability);
+        var optional = Written(alter => alter.IsNullable = true);
+        StringAssert.Contains(optional, "ALTER COLUMN [Number]");
+        Assert.IsFalse(optional.Contains("DROP INDEX", StringComparison.Ordinal), optional);
+
+        var required = Written(alter => alter.OldColumn.IsNullable = true);
+        StringAssert.Contains(required, "DROP INDEX [IX_orders_open] ON [Orders]");
+        StringAssert.Contains(required, "CREATE INDEX [IX_orders_open] ON [Orders] ([Number])");
 
         var withDefault = Written(alter => alter.DefaultValue = "none");
         Assert.IsFalse(withDefault.Contains("ALTER COLUMN", StringComparison.Ordinal) || withDefault.Contains("DROP INDEX", StringComparison.Ordinal), withDefault);

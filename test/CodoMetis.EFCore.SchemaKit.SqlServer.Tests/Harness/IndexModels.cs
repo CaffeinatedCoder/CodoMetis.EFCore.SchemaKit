@@ -485,6 +485,39 @@ public static class IndexModels
         }
     }
 
+    /// <summary>The key may be null now and has a default: from <see cref="Indexed" /> to this is one alteration.</summary>
+    public sealed class KeyColumnOptionalWithADefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Number).IsRequired(false).HasDefaultValue("none");
+            invoices.DeclareSqlServer(_ => [ByNumber]);
+        }
+    }
+
+    /// <summary>The key has a comment and a default: of the two, the change says the comment is something else.</summary>
+    public sealed class KeyColumnWithACommentAndADefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Number).HasComment("The number on the paper.").HasDefaultValue("none");
+            invoices.DeclareSqlServer(_ => [ByNumber]);
+        }
+    }
+
+    /// <summary>The key has a default whose constraint has a name, which the provider writes an ALTER COLUMN for.</summary>
+    public sealed class KeyColumnWithANamedDefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.Property(x => x.Number).HasDefaultValue("none", "DF_invoices_number");
+            invoices.DeclareSqlServer(_ => [ByNumber]);
+        }
+    }
+
     /// <summary>A column the index carries gets a default.</summary>
     public sealed class IncludedColumnWithADefault : ITestModel
     {

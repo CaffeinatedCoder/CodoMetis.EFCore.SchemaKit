@@ -350,25 +350,59 @@ public sealed class SqlServerIndexMigrationTests
 
     /// <summary>
     /// The server takes a column that may be null from now on under an index, and refuses one
-    /// that has to be there from now on (<c>SqlServerImpactLiveTests</c>). The change says that
-    /// the nullability was altered and not which way (issue 402), so both ways have the index
-    /// out of the way: of the two rebuilds, one was not needed.
+    /// that has to be there from now on (<c>SqlServerImpactLiveTests</c>). The change says which
+    /// way it went (issue 402): the first leaves the index where it is, the second has it out of
+    /// its way, for a key, a column the index carries and a clustered key. EF Core asks for a
+    /// migration's Down with the snapshot as the target, and the answer is the same there.
     /// </summary>
     [TestMethod]
-    public void A_change_of_nullability_has_the_index_out_of_its_way_whichever_way_it_goes()
+    public void A_column_that_becomes_optional_leaves_the_index_and_one_that_becomes_required_has_it_out_of_its_way()
     {
-        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.KeyColumnOptional>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.KeyColumnOptional>());
         CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.KeyColumnOptional, IndexModels.Indexed>());
+
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Contexts.DiffToSnapshot<IndexModels.Indexed, IndexModels.KeyColumnOptional>().Shape(), "Down");
+        CollectionAssert.AreEqual(
+            new[] { DropByNumber, "AlterColumnOperation", CreateByNumber },
+            Contexts.DiffToSnapshot<IndexModels.KeyColumnOptional, IndexModels.Indexed>().Shape(), "Down");
 
         const string Drop = "DROP INDEX [IX_invoices_number] ON [Invoices];";
         const string Create = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Note]);";
         CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnRequired>());
-        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>());
 
         const string DropByNote = "DROP INDEX [CX_invoices_note] ON [Invoices];";
         const string CreateByNote = "CREATE CLUSTERED INDEX [CX_invoices_note] ON [Invoices] ([Note]) WITH (DATA_COMPRESSION = NONE);";
         CollectionAssert.AreEqual(new[] { DropByNote, "AlterColumnOperation", CreateByNote }, Diff<IndexModels.ByNote, IndexModels.ByNoteRequired>());
-        CollectionAssert.AreEqual(new[] { DropByNote, "AlterColumnOperation", CreateByNote }, Diff<IndexModels.ByNoteRequired, IndexModels.ByNote>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.ByNoteRequired, IndexModels.ByNote>());
+
+        // With a default that comes or goes in the same alteration.
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>());
+        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>());
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.KeyColumnOptionalWithADefault, IndexModels.Indexed>());
+    }
+
+    /// <summary>
+    /// For a default whose constraint has a name the provider writes an <c>ALTER COLUMN</c> too,
+    /// where it writes none for the default by itself: the change says something else beside the
+    /// default (issue 408), no row fits, and the index is out of the way. The server refuses that
+    /// statement under a filter that reads the column.
+    /// </summary>
+    [TestMethod]
+    public void A_default_with_a_named_constraint_has_the_index_out_of_its_way()
+    {
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.KeyColumnWithANamedDefault>());
+
+        Assert.IsFalse(Written<IndexModels.Indexed, IndexModels.KeyColumnWithADefault>().Contains("ALTER COLUMN", StringComparison.Ordinal));
+        StringAssert.Contains(Written<IndexModels.Indexed, IndexModels.KeyColumnWithANamedDefault>(), "ALTER TABLE [Invoices] ALTER COLUMN [Number]");
+
+        static string Written<TFrom, TTo>() where TFrom : ITestModel where TTo : ITestModel
+        {
+            using var to = Contexts.Of<TTo>();
+            return string.Join("\n", to.GetService<IMigrationsSqlGenerator>()
+                .Generate(Contexts.Diff<TFrom, TTo>(), to.DesignTimeModel())
+                .Select(command => command.CommandText));
+        }
     }
 
     /// <summary>A default is a constraint of its own, for which the provider writes no <c>ALTER COLUMN</c>: the index stays where it is.</summary>
@@ -682,18 +716,15 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// A record. SQL Server refuses a column made sparse, or plain again, under an index that
+    /// SQL Server refuses a column made sparse, or plain again, under an index that
     /// reads it (<c>A_column_made_sparse_or_plain_again_is_refused_while_an_index_reads_it</c>).
-    /// By itself the change is answered: the kernel calls it an alteration of another kind, no
-    /// row of the table fits, and the index is out of the way. Together with a default it is
-    /// not: the kernel's change then says a default alone, the table's row for a default answers
-    /// that the index stays, and the server refuses the migration
-    /// (<c>A_change_of_sparse_beside_a_default_is_refused_by_the_server</c>). It is the kernel's
-    /// reading of the operation, which says a default alone where more changed than its list
-    /// knows (issue 408, beside issue 402): this test's last two lines fail when that changes.
+    /// The kernel calls the change an alteration of another kind, no row of the table fits, and
+    /// the index is out of the way, by itself and beside a default (issue 408). Said as a default
+    /// alone, as it was, the row for a default left the index where it is, and the server refused
+    /// the migration.
     /// </summary>
     [TestMethod]
-    public void A_change_of_sparse_is_answered_by_itself_and_not_beside_a_default()
+    public void A_change_of_sparse_has_the_index_out_of_its_way_by_itself_and_beside_a_default()
     {
         const string Drop = "DROP INDEX [IX_invoices_number] ON [Invoices];";
         const string Create = "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Invoices] ([Number]) INCLUDE ([Note]);";
@@ -704,9 +735,16 @@ public sealed class SqlServerIndexMigrationTests
             new[] { "DROP INDEX [IX_invoices_note] ON [Invoices];", "AlterColumnOperation", "CREATE NONCLUSTERED INDEX [IX_invoices_note] ON [Invoices] ([Note]);" },
             Diff<IndexModels.ByNoteNonclustered, IndexModels.KeyColumnSparse>());
 
-        // Beside a default, in one migration: the index is left where it is.
-        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>());
-        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparseWithADefault>());
+        // A comment is of another kind too, for which the rebuild was not needed.
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.Indexed, IndexModels.KeyColumnWithACommentAndADefault>());
+        CollectionAssert.AreEqual(new[] { DropByNumber, "AlterColumnOperation", CreateByNumber }, Diff<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnWithACommentAndADefault>());
+
+        // Beside a default, in one migration, up and down.
+        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>());
+        CollectionAssert.AreEqual(new[] { Drop, "AlterColumnOperation", Create }, Diff<IndexModels.WithTheNoteIncludedAndADefault, IndexModels.IncludedColumnSparse>());
+        CollectionAssert.AreEqual(
+            new[] { Drop, "AlterColumnOperation", Create },
+            Contexts.DiffToSnapshot<IndexModels.WithTheNoteIncludedAndADefault, IndexModels.IncludedColumnSparse>().Shape(), "Down");
     }
 
     // ── A second clustered index (#400) ──

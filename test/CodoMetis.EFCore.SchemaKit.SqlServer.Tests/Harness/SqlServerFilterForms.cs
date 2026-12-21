@@ -51,6 +51,24 @@ internal static class SqlServerFilterForms
         (x => x.Open && x.Rank > 1 && x.Tag != null, "(([Open] = CAST(1 AS bit) AND [Rank] > 1) AND [Tag] IS NOT NULL)", "three, in the parentheses the kernel writes"),
         (x => x.Rank >= 1 && x.Rank <= 5, "([Rank] >= 1 AND [Rank] <= 5)", "one column twice"),
         (x => !(x.Tag == null || x.Score != 5), "([Tag] IS NOT NULL AND [Score] = 5)", "a negation the kernel pushes down to an AND"),
+
+        // The negation of what cannot be null is the condition that holds instead (#412).
+        (x => !(x.Rank > 1), "[Rank] <= 1", "the negation of an order"),
+        (x => !(x.Rank >= 1), "[Rank] < 1", "the negation of an order"),
+        (x => !(x.Rank < 1), "[Rank] >= 1", "the negation of an order"),
+        (x => !(x.Rank <= 1), "[Rank] > 1", "the negation of an order"),
+        (x => !(x.Rank == 1), "[Rank] <> 1", "the negation of an equality"),
+        (x => !(x.Rank != 1), "[Rank] = 1", "the negation of an inequality"),
+        (x => !(x.Tag == null), "[Tag] IS NOT NULL", "the negation of a null test"),
+        (x => !(x.Tag != null), "[Tag] IS NULL", "the negation of a null test"),
+        (x => !(x.Open == true), "[Open] <> CAST(1 AS bit)", "the negation of a flag's comparison"),
+        (x => !!x.Open, "[Open] = CAST(1 AS bit)", "a flag negated twice"),
+        (x => !(x.State == TicketState.Closed), "[State] <> N'Closed'", "the negation of an enum's comparison"),
+        (x => !(x.Size == 5L), "[Size] <> CAST(5 AS bigint)", "the negation of a comparison with a value in a CAST"),
+        (x => x.Open && !(x.Rank > 1), "([Open] = CAST(1 AS bit) AND [Rank] <= 1)", "a negation beside an &&"),
+        (x => !(x.Open || x.Rank > 1), "([Open] = CAST(0 AS bit) AND [Rank] <= 1)", "the negation of an ||"),
+        (x => !(x.Open || !(x.Rank > 1)), "([Open] = CAST(0 AS bit) AND [Rank] > 1)", "a negation inside the negation of an ||"),
+        (x => !!(x.Open && x.Rank > 1), "([Open] = CAST(1 AS bit) AND [Rank] > 1)", "an && negated twice"),
     ];
 
     /// <summary>
@@ -62,6 +80,9 @@ internal static class SqlServerFilterForms
         (x => x.Open || x.Rank > 1, "is an OR, and SQL Server takes none in the filter of an index (Msg 156)", 156, "an OR"),
         (x => x.Rank > 1 && (x.Open || x.Tag == null), "is an OR", 156, "an OR inside an AND"),
         (x => !(x.Open && x.Rank > 1), "is an OR", 156, "the negation of an AND"),
+        (x => !!(x.Open || x.Rank > 1), "is an OR", 156, "an OR negated twice"),
+        (x => !(5 < x.Rank), "has the value first", 10735, "the negation of a comparison with the value on the left"),
+        (x => !(x.Title.Length > 3), "compares something computed from a property", 10735, "the negation of a comparison of something computed"),
         (x => x.Title.ToLower() == "a", "compares something computed from a property", 10735, "a function of a column"),
         (x => x.Title.Trim() != "", "compares something computed from a property", 10735, "a function of a column"),
         (x => x.Title.Length > 3, "compares something computed from a property", 10735, "a member the spelling writes from a column"),
@@ -83,8 +104,12 @@ internal static class SqlServerFilterForms
         (x => x.Score != 5, "it has an OR (Msg 156)", 156, "the same for a number"),
         (x => x.Escalated != true, "it has an OR (Msg 156)", 156, "the same for a flag"),
         (x => !(x.Score > 5), "it has a CASE (Msg 10735)", 10735, "the negation of an order that can be null"),
-        (x => !(x.Rank > 1), "it has a NOT (Msg 156)", 156, "the negation of an order that cannot be null"),
-        (x => !(x.Tag == null), "it has a NOT (Msg 156)", 156, "the negation of a null test"),
+        (x => !(x.Tag == "spam"), "it has an OR (Msg 156)", 156, "the negation of an equality that can be null keeps its null rows"),
+        (x => !(x.Open || x.Tag == "spam"), "it has an OR (Msg 156)", 156, "the same inside the negation of an ||"),
+        (x => !(x.Open || x.Score > 5), "it has a CASE (Msg 10735)", 10735, "an order that can be null inside the negation of an ||"),
+        (x => !Sql.Raw<bool>("{Rank} > 1"), "it has a NOT (Msg 156)", 156, "the negation of SQL written by hand"),
+        (x => !(x.Open || Sql.Raw<bool>("{Rank} > 1")), "it has a NOT (Msg 156)", 156, "the same inside the negation of an ||"),
+        (x => !(x.Rank == 5L), "it casts where a column has to stand as it is (Msg 10735)", 10735, "the negation of a comparison that widens the column"),
         (x => x.Rank == 5L, "it casts where a column has to stand as it is (Msg 10735)", 10735, "a column the compiler widened"),
     ];
 

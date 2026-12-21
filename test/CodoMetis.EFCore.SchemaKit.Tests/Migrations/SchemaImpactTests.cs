@@ -69,21 +69,13 @@ public sealed class SchemaImpactTests
     /// <summary>
     /// An altered column says what was altered (#117), read from the operation's two sides: a
     /// database may take one alteration under an object and refuse another. A length is part of
-    /// the type. What the list does not know is something else, never nothing.
+    /// the type, and the nullability says which way it went (#402). What the list does not know is
+    /// something else, never nothing.
     /// </summary>
     [TestMethod]
     public void An_altered_column_says_what_was_altered()
     {
-        static AlterColumnOperation Alter(Action<AlterColumnOperation> change)
-        {
-            AlterColumnOperation alter = new()
-            {
-                Table = "Thing", Name = "Name", ClrType = typeof(string), ColumnType = "text", IsNullable = false,
-                OldColumn = new AddColumnOperation { Table = "Thing", Name = "Name", ClrType = typeof(string), ColumnType = "text", IsNullable = false },
-            };
-            change(alter);
-            return alter;
-        }
+        static AlterColumnOperation Alter(Action<AlterColumnOperation> change) => Text(change);
 
         Assert.AreEqual(ColumnAlteration.Type, BaseChanges.Altered(Alter(a => a.ColumnType = "varchar(50)")));
         Assert.AreEqual(ColumnAlteration.Type, BaseChanges.Altered(Alter(a => a.ClrType = typeof(int))));
@@ -92,21 +84,126 @@ public sealed class SchemaImpactTests
         Assert.AreEqual(ColumnAlteration.Type, BaseChanges.Altered(Alter(a => a.Scale = 2)));
         Assert.AreEqual(ColumnAlteration.Type, BaseChanges.Altered(Alter(a => a.IsUnicode = false)));
         Assert.AreEqual(ColumnAlteration.Type, BaseChanges.Altered(Alter(a => a.IsFixedLength = true)));
-        Assert.AreEqual(ColumnAlteration.Nullability, BaseChanges.Altered(Alter(a => a.IsNullable = true)));
+        Assert.AreEqual(ColumnAlteration.BecomesNullable, BaseChanges.Altered(Alter(a => a.IsNullable = true)));
+        Assert.AreEqual(ColumnAlteration.BecomesRequired, BaseChanges.Altered(Text(_ => { }, old => old.IsNullable = true)));
         Assert.AreEqual(ColumnAlteration.Default, BaseChanges.Altered(Alter(a => a.DefaultValue = "none")));
         Assert.AreEqual(ColumnAlteration.Default, BaseChanges.Altered(Alter(a => a.DefaultValueSql = "'none'")));
         Assert.AreEqual(ColumnAlteration.Collation, BaseChanges.Altered(Alter(a => a.Collation = "C")));
         Assert.AreEqual(ColumnAlteration.Other, BaseChanges.Altered(Alter(a => a.Comment = "the name")));
         Assert.AreEqual(ColumnAlteration.Other, BaseChanges.Altered(Alter(_ => { })));
         Assert.AreEqual(
-            ColumnAlteration.Type | ColumnAlteration.Nullability,
+            ColumnAlteration.Type | ColumnAlteration.BecomesNullable,
             BaseChanges.Altered(Alter(a => (a.ColumnType, a.IsNullable) = ("varchar(50)", true))));
 
-        // And from a diff: a column that becomes optional.
+        // And from a diff: a column that becomes optional, and one that becomes required, to
+        // which EF Core gives a default for the rows that hold NULL.
         var dialect = Dialect();
         var (_, asked) = Diff<PlanModels.Guarded, PlanModels.GuardedOptional>();
         CollectionAssert.AreEqual(
-            new BaseChange[] { new BaseChange.ColumnAltered(Table(dialect, "Thing"), dialect.Identifier("Name"), ColumnAlteration.Nullability) }, asked);
+            new BaseChange[] { new BaseChange.ColumnAltered(Table(dialect, "Thing"), dialect.Identifier("Name"), ColumnAlteration.BecomesNullable) }, asked);
+
+        (_, asked) = Diff<PlanModels.GuardedOptional, PlanModels.Guarded>();
+        CollectionAssert.AreEqual(
+            new BaseChange[] { new BaseChange.ColumnAltered(Table(dialect, "Thing"), dialect.Identifier("Name"), ColumnAlteration.BecomesRequired | ColumnAlteration.Default) }, asked);
+    }
+
+    /// <summary>A text column that is required on both sides, but for what the two changes say.</summary>
+    private static AlterColumnOperation Text(Action<AlterColumnOperation> now, Action<ColumnOperation>? before = null)
+    {
+        AlterColumnOperation alter = new()
+        {
+            Table = "Thing", Name = "Name", ClrType = typeof(string), ColumnType = "text", IsNullable = false,
+            OldColumn = new AddColumnOperation { Table = "Thing", Name = "Name", ClrType = typeof(string), ColumnType = "text", IsNullable = false },
+        };
+        now(alter);
+        before?.Invoke(alter.OldColumn);
+        return alter;
+    }
+
+    /// <summary>
+    /// What has no flag of its own is said beside what has one (#408). Said as a default alone,
+    /// a change of SQL Server's SPARSE with a default was answered by the row for a default, and
+    /// the server refused the migration.
+    /// </summary>
+    [TestMethod]
+    public void What_the_list_has_no_flag_for_is_said_beside_what_it_has_one_for()
+    {
+        const ColumnAlteration Both = ColumnAlteration.Default | ColumnAlteration.Other;
+
+        // An annotation of the provider's that comes, that goes, and that has another value.
+        Assert.AreEqual(Both, BaseChanges.Altered(Text(a => { a.DefaultValue = "x"; a.AddAnnotation("SqlServer:Sparse", true); })));
+        Assert.AreEqual(Both, BaseChanges.Altered(Text(a => a.DefaultValue = "x", old => old.AddAnnotation("SqlServer:Sparse", true))));
+        Assert.AreEqual(Both, BaseChanges.Altered(Text(a => { a.DefaultValue = "x"; a.AddAnnotation("Some:Thing", 1); }, old => old.AddAnnotation("Some:Thing", 2))));
+
+        // The name of the default's constraint, for which SQL Server's provider writes an ALTER COLUMN.
+        Assert.AreEqual(Both, BaseChanges.Altered(Text(a => { a.DefaultValue = "x"; a.AddAnnotation("Relational:DefaultConstraintName", "DF_x"); })));
+
+        // The rest an operation holds, and beside the other flags.
+        Assert.AreEqual(Both, BaseChanges.Altered(Text(a => (a.DefaultValue, a.Comment) = ("x", "the name"))));
+        Assert.AreEqual(Both, BaseChanges.Altered(Text(a => (a.DefaultValue, a.IsRowVersion) = ("x", true))));
+        Assert.AreEqual(ColumnAlteration.BecomesNullable | ColumnAlteration.Other, BaseChanges.Altered(Text(a => (a.IsNullable, a.Comment) = (true, "the name"))));
+        Assert.AreEqual(ColumnAlteration.Type | ColumnAlteration.Other, BaseChanges.Altered(Text(a => (a.ColumnType, a.Comment) = ("varchar(50)", "the name"))));
+    }
+
+    /// <summary>What is the same on both sides is no change: an annotation, in whatever order, and an array, which equals another by what it holds.</summary>
+    [TestMethod]
+    public void What_both_sides_hold_is_not_said_to_be_altered()
+    {
+        Assert.AreEqual(ColumnAlteration.Default, BaseChanges.Altered(Text(
+            a => { a.DefaultValue = "x"; a.AddAnnotation("Some:Thing", new[] { "a", "b" }); a.AddAnnotation("Some:Other", 1); a.Comment = "c"; },
+            old => { old.AddAnnotation("Some:Other", 1); old.AddAnnotation("Some:Thing", new[] { "a", "b" }); old.Comment = "c"; })));
+
+        Assert.AreEqual(ColumnAlteration.BecomesNullable, BaseChanges.Altered(Text(
+            a => (a.IsNullable, a.DefaultValue) = (true, new byte[] { 1, 2 }),
+            old => old.DefaultValue = new byte[] { 1, 2 })));
+        Assert.AreEqual(ColumnAlteration.Default, BaseChanges.Altered(Text(
+            a => a.DefaultValue = new byte[] { 1, 2 },
+            old => old.DefaultValue = new byte[] { 1, 3 })));
+    }
+
+    /// <summary>
+    /// Everything EF Core's operation says of a column is compared: each property changed beside
+    /// one that has a flag, and the answer is not that flag alone. A property EF Core adds to the
+    /// type fails here until <c>BaseChanges.Altered</c> compares it.
+    /// </summary>
+    [TestMethod]
+    public void Nothing_an_operation_says_of_a_column_is_passed_over()
+    {
+        // Which column it is, and no property of the column.
+        string[] names = [nameof(ColumnOperation.Name), nameof(ColumnOperation.Table), nameof(ColumnOperation.Schema)];
+
+        var properties = typeof(ColumnOperation).GetProperties()
+            .Where(property => property.DeclaringType == typeof(ColumnOperation) && !names.Contains(property.Name))
+            .ToList();
+        Assert.IsTrue(properties.Count >= 15, string.Join(", ", properties.Select(property => property.Name)));
+
+        foreach (var property in properties)
+        {
+            object another = (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) switch
+            {
+                var type when type == typeof(bool)                             => true,
+                var type when type == typeof(int)                              => 7,
+                var type when type == typeof(Type)                             => typeof(int),
+                var type when type == typeof(string) || type == typeof(object) => "another",
+                var type => throw new AssertFailedException($"{property.Name} is a {type}: give it a value here and compare it in BaseChanges.Altered."),
+            };
+
+            var beside = property.Name == nameof(ColumnOperation.Collation) ? ColumnAlteration.BecomesRequired : ColumnAlteration.Collation;
+            var altered = BaseChanges.Altered(Text(
+                a =>
+                {
+                    if (beside == ColumnAlteration.Collation) a.Collation = "C";
+                    property.SetValue(a, another);
+                },
+                old => old.IsNullable = beside == ColumnAlteration.BecomesRequired));
+
+            Assert.IsTrue(altered.HasFlag(beside) && altered != beside, $"{property.Name} changed too, and the change says {altered}.");
+        }
+
+        // The other type the operation is: its old side, and nothing more about the column.
+        CollectionAssert.AreEqual(
+            new[] { nameof(AlterColumnOperation.OldColumn) },
+            typeof(AlterColumnOperation).GetProperties().Where(property => property.DeclaringType == typeof(AlterColumnOperation)).Select(property => property.Name).ToList());
     }
 
     [TestMethod]
@@ -491,9 +588,11 @@ public sealed class SchemaImpactTests
         [Provider.Npgsql, "becomes computed", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
         [Provider.Npgsql, "stops being computed", Alter(before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
         [Provider.Npgsql, "computed otherwise", Alter(now: a => { a.ComputedColumnSql = "'y'"; a.IsStored = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
-        [Provider.Npgsql, "computed the same", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; a.IsNullable = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), ColumnAlteration.Nullability],
+        [Provider.Npgsql, "computed the same", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; a.IsNullable = true; }, before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), ColumnAlteration.BecomesNullable],
         [Provider.Npgsql, "another type", Alter(now: a => a.ColumnType = "character varying(50)"), ColumnAlteration.Type],
-        [Provider.Npgsql, "nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.Nullability],
+        [Provider.Npgsql, "nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.BecomesNullable],
+        [Provider.Npgsql, "required", Alter(before: a => a.IsNullable = true), ColumnAlteration.BecomesRequired],
+        [Provider.Npgsql, "a default and a comment", Alter(now: a => { a.DefaultValue = "x"; a.Comment = "c"; }), ColumnAlteration.Default | ColumnAlteration.Other],
         [Provider.Npgsql, "a default", Alter(now: a => a.DefaultValue = "x"), ColumnAlteration.Default],
         [Provider.Npgsql, "a default by SQL", Alter(now: a => a.DefaultValueSql = "'x'"), ColumnAlteration.Default],
         [Provider.Npgsql, "a comment", Alter(now: a => a.Comment = "c"), ColumnAlteration.Other],
@@ -505,7 +604,9 @@ public sealed class SchemaImpactTests
         [Provider.SqlServer, "persisted", Alter(now: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }, before: a => a.ComputedColumnSql = "'x'"), null],
         [Provider.SqlServer, "no longer persisted", Alter(now: a => a.ComputedColumnSql = "'x'", before: a => { a.ComputedColumnSql = "'x'"; a.IsStored = true; }), null],
         [Provider.SqlServer, "another type", Alter(now: a => a.ColumnType = "nvarchar(50)"), ColumnAlteration.Type],
-        [Provider.SqlServer, "nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.Nullability],
+        [Provider.SqlServer, "nullable", Alter(now: a => a.IsNullable = true), ColumnAlteration.BecomesNullable],
+        [Provider.SqlServer, "required", Alter(before: a => a.IsNullable = true), ColumnAlteration.BecomesRequired],
+        [Provider.SqlServer, "a default and a comment", Alter(now: a => { a.DefaultValue = "x"; a.Comment = "c"; }), ColumnAlteration.Default | ColumnAlteration.Other],
         [Provider.SqlServer, "a default", Alter(now: a => a.DefaultValue = "x"), ColumnAlteration.Default],
         [Provider.SqlServer, "a comment", Alter(now: a => a.Comment = "c"), ColumnAlteration.Other],
         [Provider.SqlServer, "a collation", Alter(now: a => a.Collation = "Latin1_General_CI_AS"), ColumnAlteration.Collation],
@@ -560,7 +661,7 @@ public sealed class SchemaImpactTests
         var dropped = Alterations.Count(row => row[3] is null);
 
         Assert.AreEqual(8, dropped);
-        Assert.AreEqual(12, Alterations.Count() - dropped);
+        Assert.AreEqual(16, Alterations.Count() - dropped);
     }
 
     /// <summary>

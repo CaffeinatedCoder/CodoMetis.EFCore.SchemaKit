@@ -587,8 +587,22 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   and `Expression` for one in a template, and `SqlFragment.As` says `Condition` and `Included`
   where a contributor puts a fragment. Read in two ways, a column is two dependencies.
   `BaseChange.ColumnAltered` has a `ColumnAlteration`, read from the operation's two sides: the
-  type (a length is part of it), the nullability, the default, the collation, or `Other`, which
-  is never nothing. A fragment still compares by its text alone.
+  type (a length is part of it), a column that takes NULL from now on (`BecomesNullable`) or has
+  to have a value from now on (`BecomesRequired`), the default, the collation, and `Other`. A
+  fragment still compares by its text alone.
+- **The nullability says which way it went, and `Other` stands beside the other flags** (#402,
+  #408, decided by the maintainer on 2026-12-21). SQL Server takes the one way under an index and
+  refuses the other. And whatever the list has no flag for (an annotation, the comment, a row
+  version, a computation) sets `Other` also where a listed flag is set: said as a default alone,
+  a change of SQL Server's `SPARSE` with a default was answered by the default's row, and the
+  server refused the migration. One rule for every provider, whose cost is a rebuild for a
+  default beside a comment. The name of a default's constraint is `Other` too, on purpose: SQL
+  Server's generator writes an `ALTER COLUMN` for it, which a filter does not stand. EF Core
+  gives a column that becomes required a default for its rows, so that change mostly says
+  `Default` as well. `Nothing_an_operation_says_of_a_column_is_passed_over` reads the
+  properties from EF Core's type and fails for one `BaseChanges.Altered` does not compare; an
+  array, as a default of `byte[]` is, is compared by what it holds. Not taken: both sides of the
+  column on the change, and a rule per annotation in a dialect's `EffectOf`.
 - **A descriptor that names itself among its dependencies is refused by the base class** (#319),
   where `Resolve` answers, unless the contributor overrides `MayNeedItself`, as one for a
   recursive function does. The kernel's order and its check that a dependency is declared pass
@@ -1270,7 +1284,8 @@ what is still missing: `[SchemaFunction]`).
   comparison and boolean operators, `NULL`. Everything else it asks of the provider's
   `SqlSpelling` (#184): the methods and members it accepts and what each is written as, the
   literals it writes without a column, concatenation and its operands, `??`, a boolean where a
-  condition stands, and the negation of a comparison that can be null. PostgreSQL's is
+  condition stands, the negation of a comparison that can be null, and whether a negation stays
+  around what cannot be null (`KeepsNegation`, below). PostgreSQL's is
   `NpgsqlSpelling` in its package, handed out as `PgSchema.Spelling` for a package that adds
   PostgreSQL declarations of its own; SQL Server's comes with #29.
 - **A spelling is one object,** and what its methods and members write is null exactly when an
@@ -1280,6 +1295,22 @@ what is still missing: `[SchemaFunction]`).
   of the tables in the tests would be what they hold instead.
 - **A comparison that can be NULL is written as EF Core writes it.** `x.Tag != "blocked"` keeps the
   rows whose tag is null, as C# does; a negation over such a comparison is pushed down to it.
+- **Whether `NOT (…)` stays around what cannot be null is the spelling's to say**
+  (`SqlSpelling.KeepsNegation`, #412). True unless a spelling says otherwise, which is
+  PostgreSQL's and moves nothing it stored: `!(x.Rank > 5)` stays `NOT ({Rank} > 5)`, as 5.x wrote
+  it before 5.5.0, and PostgreSQL's planner reads the two as one (`waivers.txt`, `negator`;
+  `A_negation_is_pushed_down_to_a_comparison_that_can_be_null` holds the kept forms). False on
+  SQL Server: every negation of a lambda is pushed down to what it negates, and the kernel
+  writes the complement, with the null rules it has for one that can be null, asked of the model
+  when it is finalized (`The_models_facts_decide_and_not_the_annotations`): a derived type's
+  column is NULL in its siblings' rows and is negated as one that can be null
+  (`A_negation_over_a_derived_types_property_keeps_the_siblings_rows_and_is_no_filter`). SQL
+  written by hand keeps its `NOT`, since nothing knows its complement. The member is a yes or no and hands a
+  spelling no text (decided by the maintainer on 2026-12-21): with a method that is handed the
+  condition and its complement, a spelling could return what is no negation, and each negation
+  inside another would double what the kernel translates. It has a default, so a spelling
+  written before it writes what it wrote
+  (`A_spelling_that_does_not_say_keeps_the_negation_of_what_cannot_be_null`).
 - **The accepted constructs are data:** the spelling's `Methods`, `Members` and `LiteralTypes`,
   and the kernel's `NullableMembers`, operator sets and `SilentConversions`. Add a construct to
   a table, not only to the dispatch: the sweep and the analyzer read the tables.
@@ -2780,14 +2811,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   The package creates nothing on the heap and writes no rebuild of a table; its page names
   `ALTER TABLE … REBUILD` as a statement of the consumer's own, which the test runs.
   `LiveDatabase.Indexes` has no row for a heap, so only `LiveDatabase.Compressions` sees it.
-- **A change of `SPARSE` is refused under an index (Msg 5074), and is answered only by
-  itself** (a record from the same review). The kernel says such an alteration is of another
-  kind, no row fits and the index is out of the way
-  (`Making_a_column_the_index_reads_sparse`). In one migration with a default the kernel's
-  change says a default alone, the row for a default leaves the index, and the server refuses
-  the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). It is the
-  kernel's reading of the operation, which says a default alone where more changed than its
-  list knows, and is #408's to change, beside #402; nothing of it is in this package.
+- **A change of `SPARSE` is refused under an index (Msg 5074), and has the index out of its way
+  by itself and beside a default** (#408). The kernel says such an alteration is of another kind,
+  `Other`, beside the default's flag too, and no row fits
+  (`Making_a_column_the_index_reads_sparse`,
+  `A_change_of_sparse_beside_a_default_has_the_index_out_of_its_way`). Nothing in this package
+  names the annotation.
 - **A property named twice in an index is refused where it is written, in `init`** (decided
   with the review of #407): two keys, a key that is also carried, a column carried twice, by
   the factory, a record's constructor, a `with` and the reader of a snapshot
@@ -2854,7 +2883,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   object's kind, the role the column is read in, the change and, for an altered column, what at
   most was altered. A renamed key or included column, a renamed table and a moved one follow;
   a dropped column is `RebuildAround`, since the server refuses the drop under an index
-  (Msg 5074, Msg 4922); a dropped table is `Lost`; a default alone is `Unaffected`. A change no
+  (Msg 5074, Msg 4922); a dropped table is `Lost`; a column that becomes optional, a default, and
+  the two together are `Unaffected`. A change no
   row answers is `RebuildAround`: every other alteration of a column. Each row has the
   server's word in `SqlServerImpactLiveTests`, for a nonclustered key, a column a nonclustered
   index carries and a clustered key, and the migration that rests on it in
@@ -2872,7 +2902,10 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `A_renamed_column_is_refused_while_a_filter_reads_it`), and so is every alteration but a
   default: the server refuses each `ALTER COLUMN` of it, to required, to optional, which it
   takes under a key, and to the definition the column has
-  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). A default alone is
+  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). That has a row of its own
+  in front of the key's (#402): without it a key the filter reads too, or a key beside a filter
+  that is SQL by hand, would be answered as the key when it becomes optional
+  (`An_altered_column_the_filter_reads_is_a_rebuild_around_it`). A default alone is
   `Unaffected`: the server takes one on a column a filter reads, and the index is the one it
   was (`A_default_is_taken_on_a_column_a_filter_reads`). #379 expected a rebuild there; the
   row is the server's word. A filter with SQL written by hand depends on the whole table, so
@@ -2880,13 +2913,17 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`).
   `A_migration_over_what_a_filter_reads_leaves_what_EnsureCreated_builds` applies each, and
   tells by the index's storage whether it stayed.
-- **A change of nullability is a rebuild either way, and one of the two is not needed**
-  (#402). The server takes `ALTER COLUMN … NULL` under an index and refuses `… NOT NULL`
-  (Msg 5074), for a key, a carried column and a clustered key alike
-  (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`),
-  and `ColumnAlteration.Nullability` does not say which way it went. The second provider's
-  probe answered `Unaffected` and measured the taken way alone. A wider `nvarchar` is the one
-  change of type the server takes under an index, and the change does not say that either
+- **A column that becomes optional leaves the index where it is, and one that becomes
+  required is a rebuild** (#402). The server takes `ALTER COLUMN … NULL` under an index and
+  refuses `… NOT NULL` (Msg 5074), for a key, a carried column and a clustered key alike
+  (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`,
+  and the migrations, `Changing_whether_a_column_the_index_reads_may_be_null`). The storage
+  (`hobt_id`) does not say it: the server builds a nonclustered index again by itself when no
+  column of it could be null before, and keeps the storage of one that had such a column
+  (`The_first_column_that_may_be_null_in_an_index_has_the_server_build_its_storage_again`), so
+  these tests put an extended property on the index, which goes with a drop
+  (`LiveDatabase.Mark`). A wider `nvarchar` is the one
+  change of type the server takes under an index, and the change does not say that it is one
   (`A_wider_nvarchar_is_taken_under_an_index_and_the_change_does_not_say_that_it_is_one`).
 - **A string key without a length is the server's to refuse** (#405, a record). EF Core makes
   the column of its own index `nvarchar(450)`; a declared index is none of EF Core's, the
@@ -2934,7 +2971,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   full: `LOWER`, `UPPER`, `LTRIM(RTRIM(…))`, `REPLACE`, `SUBSTRING(…, start + 1, …)` with the
   sum not folded, `CAST(LEN(…) AS int)`, `+` with a `CAST` to `nvarchar(max)` for an operand
   that is no string, `ISNULL` for a `??` and for an operand that can be null, a bit compared
-  with `CAST(1 AS bit)`, and the `CASE` of a negated comparison that can be null. It is
+  with `CAST(1 AS bit)`, the `CASE` of a negated comparison that can be null, and the
+  complement of one that cannot (`KeepsNegation` is false, #412). It is
   `SqlServerSchema.Spelling` for a package that adds SQL Server declarations of its own. The
   second provider's `ProbeSqlServerSpelling` was the evidence it started from, not its code.
 - **The sweep is what says the spelling is right** (`SqlServerSpellingParityTests`,
@@ -2942,9 +2980,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   be null and one that can, every literal type, and each form the kernel asks of it, compared
   with `ToQueryString()` of EF Core's SQL Server provider as one expression
   (`Harness/TSqlShape.cs` writes both with every group in parentheses). A construct added to a
-  table is swept with no edit. Five rows are waived and two refused, each with its reason, and
-  none is the spelling's: the kernel keeps `NOT (…)` over a comparison that cannot be null
-  (#412), keeps `<> CAST(1 AS bit)` where the query compares with what false is, and hands the
+  table is swept with no edit. Four rows are waived and two refused, each with its reason, and
+  none is the spelling's: the kernel keeps `<> CAST(1 AS bit)` where the query compares with
+  what false is, for `x.Bool != true` and for `!(x.Bool == true)`, and hands the
   spelling the `int` the compiler made of a value beside a `short`; and a `char` is stored
   through a converter on this provider, so a value beside one is refused (#338).
   `SqlServerSpellingLiveTests` runs every row both sides write on SQL Server 2022 and holds
@@ -2974,9 +3012,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `SqlServerFilter` (#409, `SqlServerAnalyzerTests`). At the diff, of the context's own
   model, on either side of it, the contributor's `Check` reads each condition as it is stored
   and refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
-  comparison that keeps its null rows, the `CASE` or the `NOT` of a negation, the cast of a
-  column the compiler widened, and a column the relational model says is computed, as
-  `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
+  comparison that keeps its null rows, the `CASE` of a negated one, the `NOT` in front of SQL
+  written by hand, the cast of a column the compiler widened, and a column the relational
+  model says is computed, as `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
   `A_form_only_the_model_knows_is_refused_at_the_diff`). A member of a document is the
   dialect's to refuse, wherever an index reads it. The second is the rule and the first the
   same rule earlier: `What_is_refused_where_it_is_written_is_refused_at_the_diff_too`.
@@ -2992,6 +3030,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   fragment records, in the relational table the index landed on. A snapshot that holds such a
   condition is read on either side of a diff
   (`A_snapshot_with_a_condition_the_server_takes_no_filter_of_is_read_both_ways`).
+- **`!(x.Rank > 1)` is the filter `[Rank] <= 1`** (#412), and `!(a || b)` the `AND` of the
+  complements; until then the stored text was `NOT ({Rank} > 1)`, which no filter is. No
+  published version could scaffold an index with it: `preview.6` refused it when the model was
+  built. A snapshot that holds it anyway is read as an index of another condition, dropped and
+  created by the next migration
+  (`A_snapshot_with_the_negation_as_it_was_written_before_is_rebuilt_as_the_complement`), and so
+  is an object of another package that spelled its condition with `SqlServerSchema.Spelling`.
+  It is no new epoch: what an epoch writes is fixed at `11.0.0`, and nothing a published
+  version wrote for this package moved.
 - **SQL written by hand is not judged:** alone or as a part, `Sql.Raw<bool>("{Rank} IN (1, 2)")`
   is the server's to take or refuse (`SQL_written_by_hand_is_not_judged`). Only a lambda is
   promised a refusal before a migration exists.
@@ -3130,11 +3177,10 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   constraints and sequences are compared with something.
 - **SQL Server's impact table is not PostgreSQL's.** A dropped column and a change of a column's
   type are refused under an index (Msg 5074, Msg 4922), so both are `RebuildAround`; `Lost` is
-  for a dropped table alone. A change of nullability alone and a default leave the index where
+  for a dropped table alone. A column that becomes optional and a default leave the index where
   it is, unless its filter reads the column: the change says what was altered, and the column's
-  role says whether the filter reads it (#117). For the nullability that was measured one way
-  alone, a column that becomes optional; one that becomes required is refused under an index,
-  and the SQL Server package answers a rebuild for both (#402).
+  role says whether the filter reads it (#117). One that becomes required is refused under an
+  index and is `RebuildAround` (#402, `Making_a_key_column_required`).
   The rename of a key or an included column follows, the rename of a column the filter reads is
   refused. The contributor finds a changed column by its name, never as
   `new Dependency.Column(change.Table, change.From)`: the change names the table as the target
@@ -3169,7 +3215,8 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 - **The live tests take a database each** (`SqlServerDatabase`, also with a collation of its own)
   and compare the indexes a migration leaves with what `EnsureCreated()` builds. An index that
   was renamed is told from one that was rebuilt by its storage (`hobt_id`); a change of
-  nullability rebuilds the storage by itself, so that oracle is not for an altered column.
+  nullability can rebuild the storage by itself (#402), so an altered column is judged by a
+  property on the index that goes with a drop (`SqlServerDatabase.Mark`).
 - **On SQLite every migration that rebuilds a table under an index is refused at the diff**
   (#145): the four that failed at apply and the three that applied and lost the index. One
   helper holds all seven, and that the database is not touched.

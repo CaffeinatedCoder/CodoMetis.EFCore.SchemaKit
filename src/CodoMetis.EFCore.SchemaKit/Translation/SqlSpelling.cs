@@ -158,6 +158,34 @@ public abstract class SqlSpelling
     /// <param name="comparison">The comparison as SQL, such as <c>{Rank} &lt; 5</c>.</param>
     public abstract string UnlessTrue(string comparison);
 
+    /// <summary>
+    /// Whether a negation stays around what cannot be null, as <c>NOT (…)</c>: <c>!(x.Rank &gt; 1)</c>
+    /// is then <c>NOT ({Rank} &gt; 1)</c>. When this is false the kernel writes the condition that
+    /// holds instead, <c>{Rank} &lt;= 1</c>, as EF Core's queries do.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// True unless a spelling says otherwise. That is PostgreSQL's: its planner makes the one of
+    /// the other before it compares an index with a query, and its stored conditions keep the
+    /// <c>NOT</c> they were written with. SQL Server's says false: its queries hold the comparison
+    /// that holds, and the filter of an index takes no <c>NOT</c> there.
+    /// </para>
+    /// <para>
+    /// The kernel writes the complement itself, for every negation of the lambda: <c>&gt;</c> becomes
+    /// <c>&lt;=</c>, <c>==</c> becomes <c>&lt;&gt;</c>, <c>IS NULL</c> becomes <c>IS NOT NULL</c>, an
+    /// AND of conditions the OR of their complements, and two negations are none. A comparison that
+    /// can be null by the model is written as it is whatever this says, with its null rows kept
+    /// (<see cref="UnlessTrue" /> for an order), and so is a boolean by itself
+    /// (<see cref="Condition" />). SQL written by hand has no complement anyone knows and keeps its
+    /// <c>NOT</c>.
+    /// </para>
+    /// <para>
+    /// What this says is in what a declaration stores: a spelling that changes its answer writes
+    /// the conditions of such lambdas anew, and the next migration rebuilds their objects.
+    /// </para>
+    /// </remarks>
+    public virtual bool KeepsNegation => true;
+
     /// <inheritdoc />
     public override string ToString() => Provider;
 }

@@ -318,6 +318,10 @@ internal static class LambdaTranslator
     // usable for that query too, and a negation over such a comparison is pushed down to it rather
     // than wrapped around a value that can be NULL. Operands that cannot be null keep the plain
     // forms, so their filters, and the indexes already built from them, do not change.
+    //
+    // Whether a negation over what cannot be null stays a NOT is the spelling's to say (#412):
+    // PostgreSQL's keeps it, for the conditions stored that way, and its planner reads the two as
+    // one. SQL Server's does not, and there every negation is pushed down to what it negates.
     private static string VisitPredicate(System.Linq.Expressions.Expression node, Scope root, bool negated)
     {
         switch (node)
@@ -330,7 +334,8 @@ internal static class LambdaTranslator
                 // EF Core writes it, and not wrapped: "Active" = 'N', not NOT ("Active" = 'Y').
                 // A boolean value that is negated once is the spelling's to negate: a database whose
                 // boolean is a number compares it with what false is, as its queries do.
-                return ComparesNullable(not.Operand, root) || IsHasValue(not.Operand, root) || IsStoredFlag(not.Operand, root)
+                return !root.Spelling.KeepsNegation
+                       || ComparesNullable(not.Operand, root) || IsHasValue(not.Operand, root) || IsStoredFlag(not.Operand, root)
                        || RawSql.Is(Conversions.Unconverted(not.Operand))
                        || (!negated && IsBooleanValue(not.Operand, root))
                            ? VisitPredicate(not.Operand, root, !negated)

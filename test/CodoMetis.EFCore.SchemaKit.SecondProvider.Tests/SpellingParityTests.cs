@@ -44,6 +44,11 @@ public sealed class SpellingParityTests
         x => x.Name + x.Tag == "ab",
         x => (x.Tag ?? "none") == "none",
         x => !(x.Score < 5),
+        x => !(x.Rank < 5),
+        x => !(x.Tag == null),
+        x => !(x.Rank > 1 && x.Active),
+        x => !(x.Rank > 1 || !x.Active),
+        x => !!(x.Rank > 1),
         x => x.Rank > 1 && x.Active,
         x => x.Rank > 1 || !x.Active,
     ];
@@ -120,6 +125,26 @@ public sealed class SpellingParityTests
         return sql[1..^1];
     }
 
+    /// <summary>
+    /// Whether a negation stays around what cannot be null is the spelling's to say (#412), and
+    /// one that says nothing keeps it, as SQLite's of this project does: what a package's
+    /// spelling wrote before the member was there is what it writes with it.
+    /// </summary>
+    [TestMethod]
+    public void A_spelling_that_does_not_say_keeps_the_negation_of_what_cannot_be_null()
+    {
+        Assert.IsTrue(Sqlite.ProbeSqliteSpelling.Instance.KeepsNegation);
+        Assert.AreEqual("NOT ({Rank} > 1)", Bound.Where<Row>(x => !(x.Rank > 1), spelling: Sqlite.ProbeSqliteSpelling.Instance));
+        Assert.AreEqual("NOT ({Tag} IS NULL)", Bound.Where<Row>(x => !(x.Tag == null), spelling: Sqlite.ProbeSqliteSpelling.Instance));
+
+        // What can be null is pushed down for every spelling.
+        Assert.AreEqual("({Score} <> 1 OR {Score} IS NULL)", Bound.Where<Row>(x => !(x.Score == 1), spelling: Sqlite.ProbeSqliteSpelling.Instance));
+        Assert.AreEqual("CASE WHEN {Score} > 1 THEN 0 ELSE 1 END", Bound.Where<Row>(x => !(x.Score > 1), spelling: Sqlite.ProbeSqliteSpelling.Instance));
+
+        Assert.IsFalse(SqlServer.ProbeSqlServerSpelling.Instance.KeepsNegation);
+        Assert.AreEqual("{Rank} <= 1", Bound.Where<Row>(x => !(x.Rank > 1)));
+    }
+
     public enum RowState { Draft, Final }
 
     public readonly record struct RowLevel(RowState Value);
@@ -165,6 +190,12 @@ public sealed class SpellingParityTests
             (x => x.Second!.Value.Value != RowState.Final, x => x.Second != new RowLevel(RowState.Final)),
             (x => x.Done.Value, x => x.Done == new RowFlag(true)),
             (x => !x.Done.Value, x => x.Done == new RowFlag(false)),
+
+            // Negated, a member that cannot be null is compared by the complement, and one that
+            // can be keeps its null rows (#412).
+            (x => !(x.Level.Value == RowState.Final), x => x.Level != new RowLevel(RowState.Final)),
+            (x => !(x.Second!.Value.Value == RowState.Final), x => x.Second != new RowLevel(RowState.Final)),
+            (x => !!x.Done.Value, x => x.Done == new RowFlag(true)),
         ];
 
         foreach (var (member, property) in rows)

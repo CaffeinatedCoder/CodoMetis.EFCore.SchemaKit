@@ -78,9 +78,9 @@ public closed record BaseChange
     /// <param name="Table">The table.</param>
     /// <param name="Column">The column.</param>
     /// <param name="What">
-    /// What the operation changed, as far as it says. A database may take one alteration under an
-    /// object and refuse another: SQL Server lets a column become nullable under an index and
-    /// refuses a change of its type.
+    /// What the operation changed. A database may take one alteration under an object and refuse
+    /// another: SQL Server lets a column become nullable under an index, and refuses to make it
+    /// required and to change its type.
     /// </param>
     public sealed record ColumnAltered(TableRef Table, Identifier Column, ColumnAlteration What) : BaseChange;
 
@@ -136,6 +136,12 @@ public closed record OperationEffect
 }
 
 /// <summary>What an operation changed about a column. More than one may hold.</summary>
+/// <remarks>
+/// The flags are the whole of what changed: where something differs that has no flag of its own,
+/// <see cref="Other" /> is set beside the flags of what has one. So a contributor that knows the
+/// database takes one alteration under its object asks for that one and no other flag, and is
+/// never asked about a default while something else changes that nobody named.
+/// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 [Flags]
 public enum ColumnAlteration
@@ -143,17 +149,28 @@ public enum ColumnAlteration
     /// <summary>Its type: the CLR type, the store type, or a length, precision, scale or character set that is part of it.</summary>
     Type = 1,
 
-    /// <summary>Whether it takes NULL.</summary>
-    Nullability = 2,
+    /// <summary>It takes NULL from now on, and did not before.</summary>
+    BecomesNullable = 2,
 
-    /// <summary>Its default value or default expression.</summary>
-    Default = 4,
+    /// <summary>
+    /// It has to have a value from now on, and could be NULL before. EF Core gives such a column
+    /// a default for the rows that hold NULL where the model states none, so this mostly comes
+    /// with <see cref="Default" />.
+    /// </summary>
+    BecomesRequired = 4,
+
+    /// <summary>Its default value or default expression. The name of a default's constraint is <see cref="Other" />.</summary>
+    Default = 8,
 
     /// <summary>Its collation.</summary>
-    Collation = 8,
+    Collation = 16,
 
-    /// <summary>Something else, or nothing this list knows: an annotation of the provider's, a comment, a computation.</summary>
-    Other = 16,
+    /// <summary>
+    /// Something without a flag of its own, also beside one that has it: an annotation, of the
+    /// provider's or of EF Core's, a comment, a row version, a computation. It is set as well when
+    /// nothing the operation holds differs.
+    /// </summary>
+    Other = 32,
 }
 
 /// <summary>How an object reads a column it depends on. A database treats them unlike when the column changes.</summary>

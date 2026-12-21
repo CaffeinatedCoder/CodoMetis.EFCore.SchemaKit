@@ -14,9 +14,8 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 [TestClass]
 public sealed class SqlServerSpellingParityTests
 {
-    private const string Negator =
-        "The kernel keeps NOT (…) over a comparison whose operands cannot be null, and EF Core's query has the comparison that holds instead. "
-        + "The two select the same rows (the live sweep asks the server). No filter of an index has either: SQL Server takes no NOT there.";
+    private const string TrueIsCompared =
+        "The kernel keeps the comparison it was given, [Bool] <> CAST(1 AS bit), and EF Core's query compares with what false is. The same rows.";
 
     private const string NarrowInteger =
         "The compiler compares a short or a byte as an int, so the value on the right is an int, and the kernel hands the spelling that int: "
@@ -29,10 +28,8 @@ public sealed class SqlServerSpellingParityTests
     /// </summary>
     internal static readonly Dictionary<string, string> Waivers = new()
     {
-        ["condition: Not((x.Str.Length > 3))"] = Negator,
-        ["condition: Not((x.Int < 5))"] = Negator,
-        ["condition: (x.Bool != True)"] =
-            "The kernel keeps the comparison it was given, [Bool] <> CAST(1 AS bit), and EF Core's query compares with what false is. The same rows.",
+        ["condition: (x.Bool != True)"] = TrueIsCompared,
+        ["condition: Not((x.Bool == True))"] = TrueIsCompared,
         ["condition: (Convert((x.NShort ?? 5), Int32) == 6)"] = NarrowInteger,
         ["condition: (Convert((x.NByte ?? 5), Int32) == 6)"] = NarrowInteger,
     };
