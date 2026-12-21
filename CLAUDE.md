@@ -3589,8 +3589,8 @@ in scope:
   name that is another library's and that the source does not use on the test's short list.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.
-- **The voice of a page a consumer reads is the skill `plain-docs`.** The README and the guide
-  were written before it (#153).
+- **The voice of a page a consumer reads is the skill `plain-docs`,** and the README and the
+  guide are in it since #153 and #73.
 
 ## What counts as correct
 

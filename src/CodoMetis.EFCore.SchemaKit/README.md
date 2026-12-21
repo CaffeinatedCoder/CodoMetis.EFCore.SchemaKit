@@ -7,6 +7,7 @@ You do not reference this package by itself. Reference the package of your provi
 the kernel at the version it was built against:
 
 - [CodoMetis.EFCore.SchemaKit.PostgreSQL](https://www.nuget.org/packages/CodoMetis.EFCore.SchemaKit.PostgreSQL)
+- [CodoMetis.EFCore.SchemaKit.SqlServer](https://www.nuget.org/packages/CodoMetis.EFCore.SchemaKit.SqlServer)
 
 This is a preview. Any API may change between previews, and so may the stored form of a
 declaration in the model snapshot: a later preview may ask for the migrations to be scaffolded again. That does not change a
