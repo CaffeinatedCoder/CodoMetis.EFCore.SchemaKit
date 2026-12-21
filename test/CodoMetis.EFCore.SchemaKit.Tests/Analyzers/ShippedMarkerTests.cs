@@ -71,6 +71,8 @@ public sealed class ShippedMarkerTests
             "pg.Exclusion(pg.Overlaps(x => x.Period), where: x => (int)x.Amount == 2),",
             "pg.BTree(x => x.Count).AndWhere(x => (int)x.Amount == 2),",
             "pg.Exclusion(pg.Overlaps(x => x.Period)).AndWhere(x => (int)x.Amount == 2),",
+            "pg.SpGistExclusion(x => x.Period, where: x => (int)x.Amount == 2),",
+            "pg.SpGistExclusion(x => x.Period).AndWhere(x => (int)x.Amount == 2),",
         ];
 
         var taken = refused.Select(line => line.Replace("(int)x.Amount", "x.Count", StringComparison.Ordinal)).ToArray();

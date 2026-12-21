@@ -488,7 +488,8 @@ Good to know:
   (`WithUncheckedOperator`, as the first element or after another, checked by the database when
   the migration is applied); a condition;
   a deferral; a name, or a default one. An element may be a property, a path through a complex
-  type, or an expression the translator renders, such as `x.Code.ToLower()`.
+  type, or an expression the translator renders, such as `x.Code.ToLower()`. `pg.Exclusion` is
+  backed by GiST. `pg.SpGistExclusion(x => x.Period)` is backed by SP-GiST and takes one range.
 - **SQL of your own** in a key, an element or a condition, with `Sql.Raw<T>("…")` inside the
   lambda ([above](#sql-you-write-yourself)).
 - **Indexes on PostgreSQL,** declared with `DeclarePostgres`: B-tree and unique ones, hash, GiST,
@@ -542,7 +543,6 @@ Good to know:
 | A table with a constraint that moves back to the default schema, `ToTable("x", "grants")` to `ToTable("x")`: refused, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and it is written | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
 | A declaration on a column only a derived type has, while the type shares its table: refused | [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85) |
 | A cast in a lambda that changes the value, such as `(int)x.Amount == 2`: refused | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
-| A factory method for an SP-GiST exclusion constraint | [#25](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/25) |
 | A member of an element of a JSON collection, and an owned type mapped with `ToJson()`: refused | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 
 Known limits of this preview, each with what it costs:
