@@ -104,6 +104,18 @@ public sealed class SchemaJsonWriter
         if (Claim(name) && value is { } v) _json.WriteNumber(name, v);
     }
 
+    /// <summary>A whole number of 64 bits, written as its digits. Written whether it is zero or not.</summary>
+    public void Int64(string name, long value)
+    {
+        if (Claim(name)) _json.WriteNumber(name, value);
+    }
+
+    /// <summary>A whole number of 64 bits, or nothing when it is null.</summary>
+    public void OptionalInt64(string name, long? value)
+    {
+        if (Claim(name) && value is { } v) _json.WriteNumber(name, v);
+    }
+
     /// <summary>A list of strings. Written when it is empty too.</summary>
     public void Strings(string name, IEnumerable<string> values)
     {

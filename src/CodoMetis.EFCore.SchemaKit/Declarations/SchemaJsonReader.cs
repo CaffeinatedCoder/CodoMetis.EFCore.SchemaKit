@@ -47,11 +47,35 @@ public sealed class SchemaJsonReader
     public int Int32(string name) => OptionalInt32(name) ?? throw Missing(name);
 
     /// <summary>A whole number, or null when none was written.</summary>
+    /// <remarks>
+    /// A number with a fraction or an exponent, and one a 32-bit integer does not hold, is refused.
+    /// The refusal says the range and the form: a number past the range is a whole number too, and
+    /// so is one written as <c>1.0</c>.
+    /// </remarks>
     public int? OptionalInt32(string name)
     {
         if (Find(name, JsonValueKind.Number) is not { } value) return null;
-        return value.TryGetInt32(out var number) ? number : throw Malformed(name, "a whole number");
+        return value.TryGetInt32(out var number) ? number : throw Malformed(name, Int32Form);
     }
+
+    /// <summary>A whole number of 64 bits that was written.</summary>
+    public long Int64(string name) => OptionalInt64(name) ?? throw Missing(name);
+
+    /// <summary>A whole number of 64 bits, or null when none was written.</summary>
+    /// <remarks>
+    /// A number with a fraction or an exponent, and one a signed 64-bit integer does not hold, is
+    /// refused: read as the nearest number it would be another one than the snapshot holds.
+    /// </remarks>
+    public long? OptionalInt64(string name)
+    {
+        if (Find(name, JsonValueKind.Number) is not { } value) return null;
+        return value.TryGetInt64(out var number) ? number : throw Malformed(name, Int64Form);
+    }
+
+    // Written out and not formatted from the types' ends: a culture has a minus sign of its own.
+    // A test builds both from int and long, so a digit that is wrong here fails there.
+    private const string Int32Form = "a whole number from -2147483648 to 2147483647, written as its digits";
+    private const string Int64Form = "a whole number from -9223372036854775808 to 9223372036854775807, written as its digits";
 
     /// <summary>A list of strings that was written.</summary>
     public ValueList<string> Strings(string name)

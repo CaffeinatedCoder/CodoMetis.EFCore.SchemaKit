@@ -106,13 +106,22 @@ public sealed class SqlServerIndexProbeTests
         "orders.DeclareSqlServer(ss => [ss.Clustered([ss.Key(x => x.Code)], where: x => x.ArchivedOn == null)]);",
         "CS1739")]
     [DataRow("P4.sqlserver-clustered-filter.record",
-        """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null) }]);""",
-        """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Clustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null) }]);""",
+        """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null).Predicate }]);""",
+        """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Clustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null).Predicate }]);""",
         "CS0117")]
     [DataRow("P4.sqlserver-clustered-filter.added",
-        """var filtered = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null));""",
-        """var filtered = new SqlServerIndex.Clustered([new SqlServerKey("Code")]).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null));""",
+        """var filtered = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null).Predicate);""",
+        """var filtered = new SqlServerIndex.Clustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null).Predicate);""",
         "CS1061")]
+    // And on what the factory hands out, where AndWhere is offered on a nonclustered index alone (issue 385).
+    [DataRow("P4.sqlserver-clustered-filter.added-typed",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code).AndWhere(x => x.ArchivedOn == null)]);",
+        "orders.DeclareSqlServer(ss => [ss.Clustered(x => x.Code).AndWhere(x => x.ArchivedOn == null)]);",
+        "CS1929")]
+    [DataRow("P4.sqlserver-clustered-filter.added-typed.predicate",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null))]);",
+        "orders.DeclareSqlServer(ss => [ss.Clustered(x => x.Code).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null))]);",
+        "CS1929")]
     // A condition is a lambda or a predicate made of one, never a string passed in its place.
     [DataRow("P5.string-filter",
         "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code, where: x => Sql.Raw<bool>(\"[ArchivedOn] IS NULL\"))]);",
@@ -196,6 +205,80 @@ public sealed class SqlServerIndexProbeTests
         """people.DeclareSqlServer(ss => [ss.Nonclustered([new SqlServerKey("Code")])]);""",
         "CS0029")]
     public void What_was_made_for_another_entity_type_does_not_compile(string probe, string allowed, string forbidden, string diagnostics)
+        => AssertProbe(probe, Applies(allowed), Applies(forbidden), diagnostics);
+
+    private const string OnAnIndex = "Orders.Nonclustered(x => x.Code)";
+
+    /// <summary>
+    /// Issue 385: a condition carries the entity type it was made for, as everything else the
+    /// factory hands out does. Each twin is over <c>Order</c> itself, an interface it implements,
+    /// a base type it derives from, or <c>object</c>, and compiles.
+    /// </summary>
+    [TestMethod]
+    // A condition as a value, made for another entity type.
+    [DataRow("predicate.own-type", """.AndWhere(SqlServerSchema.Where<Order>(x => x.Code != ""))""", """.AndWhere(SqlServerSchema.Where<Person>(x => x.Code != ""))""", "CS1503")]
+    [DataRow("predicate.interface", ".AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null))", """.AndWhere(SqlServerSchema.Where<Person>(x => x.Name != ""))""", "CS1503")]
+    [DataRow("predicate.base-type", ".AndWhere(SqlServerSchema.Where<Entity>(x => x.Id > 0))", ".AndWhere(SqlServerSchema.Where<Person>(x => x.Id > 0))", "CS1503")]
+    [DataRow("predicate.object", """.AndWhere(SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")))""", """.AndWhere(SqlServerSchema.Where<Person>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")))""", "CS1503")]
+    // Kept in a field first, under the type the factory gives it and under the interface.
+    [DataRow("predicate.field", "; SqlServerPredicate<IArchivable> shared = SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null); var made = {0}.AndWhere(shared);", """; SqlServerPredicate<Person> shared = SqlServerSchema.Where<Person>(x => x.Name != ""); var made = {0}.AndWhere(shared);""", "CS1503")]
+    [DataRow("predicate.field-as-interface", "; ISqlServerPredicate<Order> shared = SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null); var made = {0}.AndWhere(shared);", """; ISqlServerPredicate<Order> shared = SqlServerSchema.Where<Person>(x => x.Name != ""); var made = {0}.AndWhere(shared);""", "CS0029")]
+    // A lambda over another entity type, written in place and kept in a variable.
+    [DataRow("lambda", """.AndWhere(x => x.Code != "")""", """.AndWhere((Person x) => x.Name != "")""", "CS1660")]
+    [DataRow("lambda.variable", """; System.Linq.Expressions.Expression<Func<Order, bool>> coded = x => x.Code != ""; var made = {0}.AndWhere(coded);""", """; System.Linq.Expressions.Expression<Func<Person, bool>> named = x => x.Name != ""; var made = {0}.AndWhere(named);""", "CS1503")]
+    public void A_condition_made_for_another_entity_type_does_not_compile(string probe, string allowed, string forbidden, string diagnostics)
+    {
+        string Added(string condition) => condition.StartsWith(';')
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, condition[1..], OnAnIndex)
+            : $"orders.DeclareSqlServer(_ => [{OnAnIndex}{condition}]);";
+
+        AssertProbe(probe, Applies(Added(allowed)), Applies(Added(forbidden)), diagnostics);
+    }
+
+    /// <summary>
+    /// The untyped <c>Predicate</c> has one way in, and its name says that nothing is checked:
+    /// <c>AndWhereUnchecked</c> on the record, which carries no entity type either. Nothing turns
+    /// a <c>Predicate</c> into a typed condition or a typed one into a <c>Predicate</c> without
+    /// the property being written, so no route around the entity type is unnamed.
+    /// </summary>
+    [TestMethod]
+    // The typed AndWhere does not take a Predicate; the record's unchecked one does, of any entity type.
+    [DataRow("untyped.on-the-typed-path",
+        """var made = Orders.Nonclustered(x => x.Code).Declaration.AndWhereUnchecked(SqlServerSchema.Where<Person>(x => x.Name != "").Predicate);""",
+        """var made = Orders.Nonclustered(x => x.Code).AndWhere(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS1503")]
+    // The record's method has the name that says so, and the plain name is gone from it.
+    [DataRow("untyped.record-by-the-plain-name",
+        """var made = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
+        """var made = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhere(SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
+        "CS0411")]
+    [DataRow("untyped.record-takes-no-typed-condition",
+        """var made = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != ""));""",
+        "CS1503")]
+    // No conversion either way, and no constructor: a typed condition comes from SqlServerSchema.Where alone.
+    [DataRow("untyped.no-conversion-to-predicate",
+        """Predicate stored = SqlServerSchema.Where<Order>(x => x.Code != "").Predicate;""",
+        """Predicate stored = SqlServerSchema.Where<Order>(x => x.Code != "");""",
+        "CS0029")]
+    [DataRow("untyped.no-conversion-from-predicate",
+        """SqlServerPredicate<Order> typed = SqlServerSchema.Where<Order>(x => x.Code != "");""",
+        """SqlServerPredicate<Order> typed = SqlServerSchema.Where<Person>(x => x.Name != "").Predicate;""",
+        "CS0029")]
+    [DataRow("untyped.no-constructor",
+        """SqlServerPredicate<Order> typed = SqlServerSchema.Where<Order>(x => x.Code != "");""",
+        """var typed = new SqlServerPredicate<Order>(SqlServerSchema.Where<Person>(x => x.Name != "").Predicate);""",
+        "CS1729")]
+    [DataRow("untyped.no-with",
+        """var typed = SqlServerSchema.Where<Order>(x => x.Code != "") with { };""",
+        """var typed = SqlServerSchema.Where<Order>(x => x.Code != "") with { Predicate = SqlServerSchema.Where<Person>(x => x.Name != "").Predicate };""",
+        "CS0200")]
+    // An entity type is a class: a condition over a struct was never one.
+    [DataRow("where-over-a-struct",
+        """var typed = SqlServerSchema.Where<object>(x => Sql.Raw<bool>("1 = 1"));""",
+        """var typed = SqlServerSchema.Where<int>(x => x > 0);""",
+        "CS0452")]
+    public void A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so(string probe, string allowed, string forbidden, string diagnostics)
         => AssertProbe(probe, Applies(allowed), Applies(forbidden), diagnostics);
 
     /// <summary>The design's fifth example and what a consumer does with a declaration: declare, read, amend, tell the cases apart.</summary>

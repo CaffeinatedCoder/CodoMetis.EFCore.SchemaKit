@@ -124,12 +124,33 @@ To give several indexes one more condition, make it once and add it to each inde
 ```csharp
 var notDeleted = SqlServerSchema.Where<Invoice>(x => x.DeletedOn == null);
 
-modelBuilder.Entity<Invoice>().Metadata.Redeclare<SqlServerIndex>(
-    index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhere(notDeleted) : index);
+modelBuilder.Entity<Invoice>().DeclareSqlServer(ss =>
+[
+    ss.Nonclustered(x => x.CustomerId, name: "IX_invoices_customer").AndWhere(notDeleted),
+    ss.Nonclustered(x => x.Number, unique: true, where: x => x.PaidOn == null, name: "UX_invoices_unpaid").AndWhere(notDeleted),
+]);
 ```
 
-The type in `SqlServerSchema.Where<…>` can be an interface that several of your entity types
-implement. Adding the same condition twice changes nothing.
+The condition knows the entity type you wrote it for. `AndWhere` takes it on an index of that
+entity type, and a condition written for another entity type does not compile there
+(`A_condition_made_for_another_entity_type_does_not_compile`). The type in
+`SqlServerSchema.Where<…>` can also be an interface or a base class, and then the condition
+fits every entity type that implements or derives from it. Adding the same condition twice
+changes nothing.
+
+A loop over the model's entity types knows no entity type when you compile it. `Redeclare`
+hands you each index as it is stored, and you add the stored condition to it:
+
+```csharp
+var notDeleted = SqlServerSchema.Where<Invoice>(x => x.DeletedOn == null);
+
+modelBuilder.Entity<Invoice>().Metadata.Redeclare<SqlServerIndex>(
+    index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhereUnchecked(notDeleted.Predicate) : index);
+```
+
+`AndWhereUnchecked` says in its name what you give up: nothing checks at compile time that the
+condition was written for the entity type the index is on. SchemaKit looks up each property of
+the condition by its name on that entity type when your model is built.
 
 ## What a migration does when your model changes
 

@@ -229,6 +229,9 @@ public sealed class SqlServerWiringTests
                 "ISqlServerDeclaration`1",
                 "SqlServerDeclaration`2",
                 nameof(SqlServerDeclarationExtensions),
+                "ISqlServerPredicate`1",
+                "SqlServerPredicate`1",
+                nameof(SqlServerIndexDeclarationExtensions),
             },
             exported.Select(type => type.Name).ToList());
 
@@ -249,7 +252,7 @@ public sealed class SqlServerWiringTests
             .SelectMany(type => type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly))
             .ToList();
         CollectionAssert.IsSubsetOf(
-            new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer", "DeclareSqlServer", "DeclareSqlServerUnchecked", "For", "Key", "Clustered", "Nonclustered", "Desc", "Map", "Where", "AndWhere" },
+            new[] { "UseSchemaKit", "AddEntityFrameworkSchemaKitSqlServer", "DeclareSqlServer", "DeclareSqlServerUnchecked", "For", "Key", "Clustered", "Nonclustered", "Desc", "Map", "Where", "AndWhere", "AndWhereUnchecked" },
             methods.Select(method => method.Name).ToList());
         Assert.IsFalse(methods.Any(Marked), string.Join(", ", methods.Where(Marked).Select(method => method.Name)));
 
