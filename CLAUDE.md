@@ -1833,7 +1833,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   kernel's own call as the control: after `UseSqlServer` instead of inside it, the dialect is
   the kernel's.
 - **It is on the builder of `UseSqlServer` alone.** `UseAzureSql` and `UseAzureSynapse` have
-  builders of their own, and nothing of the package is measured on either service (#393).
+  builders of their own, and nothing of the package is measured on either service (#393). It
+  stays so in `11.0.0` (decided 2026-12-21 with #431): the other two builders are 11.x's, once
+  a lane measures the dialect's answers on that service.
 - **`SqlServerSchemaDialect` is what the second provider's probe measured (#119), as the
   package's own, and each answer is asked of SQL Server 2022 again**
   (`Integration/SqlServerDialectLiveTests.cs`).
