@@ -109,10 +109,12 @@ public sealed class SqlServerIndexProbeTests
         """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null).Predicate }]);""",
         """orders.DeclareSqlServerUnchecked([new SqlServerIndex.Clustered([new SqlServerKey("Code")]) { Where = SqlServerSchema.Where<Order>(x => x.ArchivedOn == null).Predicate }]);""",
         "CS0117")]
+    // The record has no such method; since issue 457 the compiler weighs the one on what the
+    // factory hands out too, finds no type to infer from a record, and says that instead.
     [DataRow("P4.sqlserver-clustered-filter.added",
         """var filtered = new SqlServerIndex.Nonclustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null).Predicate);""",
         """var filtered = new SqlServerIndex.Clustered([new SqlServerKey("Code")]).AndWhereUnchecked(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null).Predicate);""",
-        "CS1061")]
+        "CS1061,CS0411")]
     // And on what the factory hands out, where AndWhere is offered on a nonclustered index alone (issue 385).
     [DataRow("P4.sqlserver-clustered-filter.added-typed",
         "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code).AndWhere(x => x.ArchivedOn == null)]);",
@@ -121,6 +123,11 @@ public sealed class SqlServerIndexProbeTests
     [DataRow("P4.sqlserver-clustered-filter.added-typed.predicate",
         "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null))]);",
         "orders.DeclareSqlServer(ss => [ss.Clustered(x => x.Code).AndWhere(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null))]);",
+        "CS1929")]
+    // And a bare Predicate on what the factory hands out (issue 457).
+    [DataRow("P4.sqlserver-clustered-filter.added-unchecked",
+        "orders.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Code).AndWhereUnchecked(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null).Predicate)]);",
+        "orders.DeclareSqlServer(ss => [ss.Clustered(x => x.Code).AndWhereUnchecked(SqlServerSchema.Where<IArchivable>(x => x.ArchivedOn == null).Predicate)]);",
         "CS1929")]
     // A condition is a lambda or a predicate made of one, never a string passed in its place.
     [DataRow("P5.string-filter",
@@ -236,9 +243,10 @@ public sealed class SqlServerIndexProbeTests
     }
 
     /// <summary>
-    /// The untyped <c>Predicate</c> has one way in, and its name says that nothing is checked:
-    /// <c>AndWhereUnchecked</c> on the record, which carries no entity type either. Nothing turns
-    /// a <c>Predicate</c> into a typed condition or a typed one into a <c>Predicate</c> without
+    /// The untyped <c>Predicate</c> goes in by one name, and the name says that nothing is checked:
+    /// <c>AndWhereUnchecked</c>, on the record, which carries no entity type either, and since
+    /// issue 457 on what the factory hands out, in its own type. Nothing turns a
+    /// <c>Predicate</c> into a typed condition or a typed one into a <c>Predicate</c> without
     /// the property being written, so no route around the entity type is unnamed.
     /// </summary>
     [TestMethod]
@@ -246,6 +254,11 @@ public sealed class SqlServerIndexProbeTests
     [DataRow("untyped.on-the-typed-path",
         """var made = Orders.Nonclustered(x => x.Code).Declaration.AndWhereUnchecked(SqlServerSchema.Where<Person>(x => x.Name != "").Predicate);""",
         """var made = Orders.Nonclustered(x => x.Code).AndWhere(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS1503")]
+    // On what the factory hands out the unchecked one takes it too (issue 457), in the declaration's own type, and no typed condition.
+    [DataRow("untyped.unchecked-on-the-typed-path",
+        """SqlServerDeclaration<Order, SqlServerIndex.Nonclustered> made = Orders.Nonclustered(x => x.Code).AndWhereUnchecked(SqlServerSchema.Where<Person>(x => x.Name != "").Predicate);""",
+        """SqlServerDeclaration<Order, SqlServerIndex.Nonclustered> made = Orders.Nonclustered(x => x.Code).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != ""));""",
         "CS1503")]
     // The record's method has the name that says so, and the plain name is gone from it.
     [DataRow("untyped.record-by-the-plain-name",
@@ -281,12 +294,67 @@ public sealed class SqlServerIndexProbeTests
     public void A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so(string probe, string allowed, string forbidden, string diagnostics)
         => AssertProbe(probe, Applies(allowed), Applies(forbidden), diagnostics);
 
+    /// <summary>A declaration of another package's kind, as a satellite writes one: a record of its own behind <c>ISqlServerObject</c>.</summary>
+    private const string AnotherPackagesKind = """
+        #pragma warning disable SK9001 // A package that adds a kind opts into the contract.
+        using CodoMetis.EFCore.SchemaKit;
+        using CodoMetis.EFCore.SchemaKit.SqlServer;
+
+        public sealed record Columnstore(string Path) : ISqlServerObject
+        {
+            public string Owner => "Probe.Columnstore";
+            public string Kind => "columnstore";
+            public string? Name { get; init; }
+            public int Epoch => 1;
+            public Predicate? Where { get; init; }
+            public void Write(SchemaJsonWriter writer) => writer.String("path", Path);
+        }
+        """;
+
+    /// <summary>
+    /// Issues 387 and 457: <c>AndWhere</c> and <c>AndWhereUnchecked</c> are offered on a
+    /// nonclustered index of this package alone, and on a declaration of another package's kind
+    /// they do not compile, also where that kind has a condition of its own. <c>Map</c> is there
+    /// for every kind.
+    /// </summary>
+    [TestMethod]
+    [DataRow("another-kind.lambda",
+        """var made = new SqlServerDeclaration<Order, Columnstore>(new Columnstore("Code")).Map(index => index with { Where = SqlServerSchema.Where<Order>(x => x.Code != "").Predicate });""",
+        """var made = new SqlServerDeclaration<Order, Columnstore>(new Columnstore("Code")).AndWhere(x => x.Code != "");""",
+        "CS1929")]
+    [DataRow("another-kind.unchecked",
+        """var made = Orders.Nonclustered(x => x.Code).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new SqlServerDeclaration<Order, Columnstore>(new Columnstore("Code")).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS1929")]
+    // Held as the union or as the provider's marker, a declaration says nothing of having a condition.
+    [DataRow("union-type.unchecked",
+        """var made = new SqlServerDeclaration<Order, SqlServerIndex.Nonclustered>(Orders.Nonclustered(x => x.Code).Declaration).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new SqlServerDeclaration<Order, SqlServerIndex>(Orders.Nonclustered(x => x.Code).Declaration).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS1929")]
+    [DataRow("marker-type.unchecked",
+        """var made = new SqlServerDeclaration<Order, SqlServerIndex.Nonclustered>(Orders.Nonclustered(x => x.Code).Declaration).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new SqlServerDeclaration<Order, ISqlServerObject>(Orders.Nonclustered(x => x.Code).Declaration).AndWhereUnchecked(SqlServerSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS1929")]
+    public void AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind(string probe, string allowed, string forbidden, string diagnostics)
+    {
+        var compiles = Consumer.Compile(Model, AnotherPackagesKind, Applies(allowed));
+        Assert.AreEqual(0, compiles.Count, $"{probe}, the allowed twin:\n{string.Join("\n", compiles)}");
+
+        var expected = diagnostics.Split(',');
+        var refused = Consumer.Compile(Model, AnotherPackagesKind, Applies(forbidden));
+        Assert.IsTrue(refused.Count > 0, $"{probe} compiles: {forbidden}");
+        Assert.IsTrue(refused.All(d => expected.Contains(d.Id)), $"{probe}:\n{string.Join("\n", refused)}");
+    }
+
     /// <summary>The design's fifth example and what a consumer does with a declaration: declare, read, amend, tell the cases apart.</summary>
     private const string AConsumer = """
         public sealed class Context(DbContextOptions<Context> options) : DbContext(options)
         {
             public static DbContextOptions<Context> Options(string connection)
                 => new DbContextOptionsBuilder<Context>().UseSqlServer(connection, o => o.UseSchemaKit()).Options;
+
+            // A condition as a convention or another package holds it, with no entity type.
+            private static readonly Predicate Named = SqlServerSchema.Where<Person>(x => x.Code != "").Predicate;
 
             private static readonly SqlServerDeclaration<Person, SqlServerIndex.Nonclustered> ByCode =
                 SqlServerSchema.For<Person>().Nonclustered(x => x.Code, unique: true, name: "UX_people_code");
@@ -300,6 +368,11 @@ public sealed class SqlServerIndexProbeTests
                     ss.Clustered(x => x.Name),
                     ss.Nonclustered([ss.Key(x => x.Rank).Desc(), ss.Key(x => x.Name)], include: [x => x.Code],
                         fillFactor: 80, online: true, sortInTempDb: true, compression: Compression.Page),
+
+                    // A condition added on what the factory hands out: a lambda, a typed one (#385), and a bare Predicate (#457).
+                    ss.Nonclustered(x => x.Rank, name: "IX_people_rank").AndWhere(x => x.Rank > 0),
+                    ss.Nonclustered(x => x.Code, name: "IX_people_code").AndWhere(SqlServerSchema.Where<Person>(x => x.Code != "")),
+                    ss.Nonclustered(x => x.Name, where: x => x.Rank > 0, name: "IX_people_name").AndWhereUnchecked(Named),
                 ]);
 
                 foreach (var entity in modelBuilder.Model.GetEntityTypes())

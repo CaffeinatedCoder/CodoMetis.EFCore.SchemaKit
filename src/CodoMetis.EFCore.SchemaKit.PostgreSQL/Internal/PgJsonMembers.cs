@@ -45,7 +45,7 @@ internal static class PgJsonMembers
     /// <param name="resolver">The resolver of the declaration's table.</param>
     /// <param name="paths">Every property path the object reads, in its keys and in its condition.</param>
     /// <param name="what">The object, for the message: <c>The index 'ix'</c>.</param>
-    public static void RequireImmutable(SchemaResolver resolver, IEnumerable<string> paths, string what)
+    public static void RequireImmutable(TableResolver resolver, IEnumerable<string> paths, string what)
     {
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {

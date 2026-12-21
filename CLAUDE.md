@@ -27,8 +27,9 @@ queries spell it and held to the forms SQL Server takes in a filter, the readers
 indexes, whose snapshot moves to the same model declared here with no operations, and a
 consumer smoke test of its own, which the release runs on the folder it pushes. A declaration of
 the model, an object of a schema or of the database, has its stored form and its store (#443, the
-first of four slices of #382), and a model that holds one is refused at the diff until the slice
-that lands it (#445). `preview.6` is published and
+first of four slices of #382) and a contributor's base class of its own, with a resolver that
+has no table (#444, the second), and a model that holds one is refused at the diff until the
+slice that lands it (#445). `preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -338,7 +339,26 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **Where a declaration belongs is its type's to say, and the store refuses the wrong place.**
   `Declare` on the model takes an `IModelSchemaObject` alone, and `Declare` on an entity type
   refuses one: stored there its key would lack its schema, and it would land once per table.
-  Which contributor takes which is #444's.
+- **Where an owner's declarations are resolved is its contributor's to say** (#444, slice B of
+  #382). A contributor of a table's objects derives from `SchemaContributor<,>` and its
+  `Resolve` takes a `TableResolver`; one of the model's derives from `ModelSchemaContributor<,>`,
+  whose declaration union implements `IModelSchemaObject`, and its `Resolve` takes a
+  `SchemaResolver`, which has no table. The base class of the model's refuses a descriptor in a
+  table's scope, and the table's a resolver without a table
+  (`A_contributor_of_the_model_that_answers_an_object_in_a_table_is_refused`,
+  `A_contributor_of_a_tables_objects_handed_a_resolver_without_a_table_refuses_it`). The two
+  share their checks (`ContributorAnswers`), so what an answer is held to is one rule. The
+  probes `R1` to `R4` of `KernelProbeTests` hold that neither `Resolve` compiles against the
+  other's resolver, and that a declaration of a table's does not compile as the model's.
+- **`AddSchemaContributor` records which of the two a contributor is,** beside its owner, in
+  `SchemaContributorRegistration` (read from its type, as the owner is), and the model's stamp
+  carries both. `Declare` refuses an owner in the place its contributor does not resolve, where it
+  is written, both ways
+  (`An_owner_declared_where_its_contributor_does_not_resolve_is_refused_where_it_is_written`).
+  The declaration's type and the contributor's are two types that may share an owner, so the
+  type alone could not say it: a declaration of the model whose owner's contributor is a
+  table's, and one of an entity type whose owner's contributor is the model's. `Redeclare` does
+  not ask it: it amends what `Declare` stored.
 - **A declaration with a lambda that is not bound is refused on the model,** by `Declare` and by
   `Redeclare`: a lambda is bound from an entity type's facts, and the binding convention reads
   the entity types alone.
@@ -478,9 +498,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `SchemaScope.Database`. The kernel names an object by its name alone (the verifier's report,
   the stamp of a statement outside a transaction) and matches a dependency by scope and name
   together (`A_descriptor_whose_scope_and_name_disagree_on_the_schema_is_refused`).
-- **A contributor derives from `SchemaContributor<,>`.** The interface is what the kernel calls, not
-  what a package implements: `AddSchemaContributor` and the registry both refuse a class that
-  implements it directly, since the base class is where an answer is checked.
+- **A contributor derives from `SchemaContributor<,>` or `ModelSchemaContributor<,>`.** The
+  interface is what the kernel calls, not what a package implements: `AddSchemaContributor` and
+  the registry both refuse a class that implements it directly, since the base class is where an
+  answer is checked.
 - **The unions are closed for the major.** `ContractValueTests` lists every case; adding one is a
   decision to take with the maintainer, since it breaks every exhaustive switch of a contributor.
 - **A `LegacyDeclarationReader<TDeclaration>` reads an earlier package's annotation into
@@ -648,6 +669,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
 - **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
   explicit way out.
+- **A declaration in the place its contributor does not resolve is refused before anything
+  resolves it,** on either side, the snapshot too (#444). `Declare` refuses it where it is
+  written, so only an edit by hand puts one there: an owner of a `ModelSchemaContributor<,>` on
+  an entity type, which read there was resolved in the entity type's table and planned as an
+  object of it
+  (`A_snapshot_with_a_declaration_of_the_model_on_an_entity_type_is_refused_and_not_resolved`),
+  and an owner of a `SchemaContributor<,>` on the model, which has no table
+  (`A_snapshot_with_a_declaration_of_a_table_on_the_model_is_refused`). The second is asked
+  ahead of the refusal of every declaration of the model, which goes with #445, and stays.
 - **Which model is the consumer's is told by reference, never by where it stands in a diff**
   (#98). It is the context's own design-time model (`IsOwn`). EF Core's scaffolder asks for Down
   as `GetDifferences(model, snapshot)` whenever Up is not empty, and `migrations remove` asks
@@ -1238,14 +1268,27 @@ refusal stays, for a compiler that runs no analyzer.
   Studio runs an analyzer on .NET Framework. No list pattern and no index from the end: they
   need `System.Index`. Dependabot leaves the floor alone.
 - **A lambda is a declaration's when its parameter carries an attribute named
-  `DeclarationLambdaAttribute` in a SchemaKit namespace,** with the spelling's provider as its
-  argument. Each package's is internal and its own, the PostgreSQL package's and the SQL Server
-  package's (#379), so the public surface gains nothing, and the analyzer reads it from the
-  compiled assembly. `ShippedMarkerTests` holds for each package that every lambda parameter
-  of the shipped assembly has it, a key's and a carried column's too, and compiles a consumer
-  against the shipped assemblies with the analyzer through each entry point. A parameter over
-  `Expression<Func<…, bool>>` in its declared form is a condition; one over a type parameter is
-  a key, also when it is `bool`.
+  `DeclarationLambdaAttribute`, in any namespace,** with the spelling's provider as its
+  argument (#426, decided by the maintainer on 2026-12-21: by name, and no public attribute in
+  the kernel). Each package's is internal and its own, the PostgreSQL package's and the SQL
+  Server package's (#379), and a package outside the repository writes one in a namespace of
+  its own, as the pgvector satellite does, so the public surface gains nothing, and the
+  analyzer reads it from the compiled assembly. `ShippedMarkerTests` holds for each package
+  that every lambda parameter of the shipped assembly has it, a key's and a carried column's
+  too, and compiles a consumer against the shipped assemblies with the analyzer through each
+  entry point. A parameter over `Expression<Func<…, bool>>` in its declared form is a
+  condition; one over a type parameter is a key, also when it is `bool`.
+- **The marker's shape is one constructor argument, a string, and nothing else is a marker**
+  (#426). An attribute of the name without an argument, with one that is no string (a number,
+  a type, an array of strings) or with more than one, a second left to its default included,
+  is passed over as a lambda nobody declared, and the analyzer does not throw: the value of an
+  array's constant throws, and did, as `AD0001`
+  (`An_attribute_named_like_the_marker_in_another_shape_is_no_marker`). A null string is a
+  marker of a provider without a table. A second argument (#409's role) is read by the
+  analyzer that comes with it. `DeclarationLambdaAnalyzerTests` holds the agreement with the
+  translator under a marker in a namespace that is not SchemaKit's too
+  (`Under_a_marker_in_another_packages_namespace_a_row_is_reported_exactly_when_the_translator_refuses_it`),
+  and the satellite's `HnswAnalyzerTests` over a consumer of `pg.Hnsw(…)`.
 - **The tables are text the kernel's tests write from the runtime tables:**
   `Tables/SilentConversions.txt` (`Conversions.SilentConversions`), `Tables/NullableMembers.txt`
   (`LambdaTranslator.NullableMembers`), and `Tables/Spelling.{Provider}.txt`, the spelling's
@@ -1285,6 +1328,15 @@ refusal stays, for a compiler that runs no analyzer.
 `src/CodoMetis.EFCore.SchemaKit/Resolution` (`design/schemakit-core-plan.md`, section 3.5; #43 lists
 what is still missing: a member of a collection's element, an owned type mapped to JSON).
 
+- **The resolver is two** (#444). `SchemaResolver` has what needs no table: `Dialect`, `Sql`,
+  and `DefaultSchema`, the schema an object without one is in, which is the model's default
+  schema and failing that the dialect's (`DefaultSchemas.Of`, the rule of
+  `NameClaims.DefaultSchemaOf`), each side of a diff from its own model. `TableResolver` derives
+  from it with `Table`, `Column`, `Template`, `StoreType` and `Name`. `SchemaResolverFactory`
+  makes a `ModelSchemaResolver` for a declaration of an entity type and a
+  `ModelDeclarationResolver` for one of the model, which nothing asks for until #445 lands one
+  (`A_contributor_of_the_model_is_handed_a_resolver_without_a_table`). `ContractValueTests` holds
+  which member is on which.
 - **It reads metadata only,** which is what a configured model and a snapshot have in common. Every
   rule is tested on both (`SchemaResolverTests`, through `Harness/Snapshots.cs`): an answer that
   differs between them is a migration nobody asked for, or one that is missing.
@@ -1567,9 +1619,9 @@ what is still missing).
   name without an error; it does not compile, and neither does a condition of the SQL Server
   package's (`CrossProviderProbeTests`). The typed condition wraps the `Predicate` that is
   stored. It has no public constructor and no conversion either way, so its `Predicate`
-  property is the one way to the stored value, and the method that adds that value to a
-  record says so in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, as
-  `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
+  property is the one way to the stored value, and the method that adds that value says so
+  in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, and on what the factory
+  hands out (#457), as `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
   (#249). Nothing stored moved
   (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
 - **What the typed condition closes is `AndWhere`, and #452 has the rest** (from the review
@@ -1581,22 +1633,28 @@ what is still missing).
   the lambda's type with the entity type.
 - **The typed `AndWhere` joins, and so does what a bare `Predicate` is added with.** A
   condition is joined to the one the declaration has, `(its own) AND (the added)`, for an
-  exclusion constraint as for an index. A `Predicate` on what the factory hands out is `Map`
-  with the record's `AndWhereUnchecked`, which joins; `d with { Where = … }` replaces the
-  declaration's condition and is another object. The changelog first named the second for a
-  caller coming from `preview.6`, whose `AndWhere(Predicate)` joined
-  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`).
+  exclusion constraint as for an index. A `Predicate` on what the factory hands out is
+  `AndWhereUnchecked` there (#457, decided by the maintainer on 2026-12-21), beside
+  `AndWhere` and for the same kinds, which joins as the record's does and returns the
+  declaration in its own type; the typed `AndWhere` goes through it. Before it, the form
+  that joined was `Map` with the record's method and a cast to the declaration's own case,
+  and the form that needed no cast, `d with { Where = … }`, replaces the declaration's
+  condition and is another object; the changelog first named that one for a caller coming
+  from `preview.6`, whose `AndWhere(Predicate)` joined
+  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`,
+  `A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it`,
+  which holds the keys and values of the three routes as one).
   `TypedDeclarationProbeTests` compiles each refusal beside its twin
   (`A_condition_made_for_another_entity_type_does_not_compile`,
-  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built:
-  `AndWhereUnchecked` on what the factory hands out, where `Map` is, and a way to join two
-  typed conditions before they are added.
-- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385).
-  It is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
+  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built: a way
+  to join two typed conditions before they are added.
+- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385),
+  and `AndWhereUnchecked` with it (#457).
+  Each is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
   `PgIndex` (`PgIndexDeclarationExtensions`) or a `PgExclusion`
   (`PgExclusionDeclarationExtensions`): two classes, since two methods that differ in a
-  constraint alone are one signature. On a declaration of another package's kind it does not
-  compile, where it compiled and threw `NotSupportedException` when the model was built
+  constraint alone are one signature. On a declaration of another package's kind neither
+  compiles, where it compiled and threw `NotSupportedException` when the model was built
   (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). The shape is SQL
   Server's: a clustered index has no condition, so `AndWhere` is no method of
   `SqlServerDeclaration<TEntity, TDeclaration>`, and the two packages have one shape. An
@@ -2332,8 +2390,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   A lambda goes through `SqlServerSchema.Where`, so it is held to a filter's forms where it is
   written, as `where:` is. One made for another entity type, a bare `Predicate` and a
   condition of the PostgreSQL package's do not compile there, and neither does `AndWhere` on
-  a clustered index. The untyped `Predicate` goes to the record, by `AndWhereUnchecked`,
-  through `Map` on what the factory hands out, which joins as `AndWhere` does. What the
+  a clustered index. The untyped `Predicate` goes in by `AndWhereUnchecked`, on the record
+  and on a nonclustered index the factory hands out (#457), which joins as `AndWhere` does,
+  and on a clustered index or a declaration of another package's kind does not compile
+  (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). Since that method,
+  `AndWhereUnchecked` on a clustered record is `CS0411` and not `CS1061`: the compiler weighs
+  the extension too. What the
   typed condition closes and what it leaves to #452 is said with the PostgreSQL package.
   Nothing stored moved: the typed route and the record's make one key and one value
   (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and
@@ -2642,6 +2704,11 @@ contributor of its own, and what the built-in index has is internal to the Postg
   `Hnsw` is an extension on `PgSchema<TEntity>`, and `HnswDeclaration<TEntity>` is an
   `IPgDeclaration<TEntity>`. Its claim is `PgNameKinds.Relation`, the package's own kind, so a
   native index under its name is `SK1001` (#200 asked for this to be shown).
+- **Its lambdas are marked for the analyzer with an attribute of its own** (#426):
+  `HnswSatellite.Internal.DeclarationLambdaAttribute`, internal and outside SchemaKit's
+  namespaces, on the key and the condition of `Hnsw`. `HnswAnalyzerTests` compiles a consumer
+  against the satellite and holds each row reported exactly when the factory method refuses
+  it; the project references the analyzer for that test alone.
 - **`AndWhere` is not offered on the satellite's kind** (#387): it is an extension for the
   PostgreSQL package's own two unions, so `HnswDeclaration<TEntity>` has a `Map` of its own
   and no `AndWhere`, and the record in a `PgDeclaration<TEntity, TDeclaration>` would have

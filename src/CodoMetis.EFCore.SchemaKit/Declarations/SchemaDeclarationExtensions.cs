@@ -38,7 +38,9 @@ public static class SchemaDeclarationExtensions
     /// <param name="declarations">The declarations.</param>
     /// <exception cref="InvalidOperationException">
     /// <c>UseSchemaKit()</c> is not on the context's options, they register no contributor for a
-    /// declaration's owner, or a declaration's key is taken.
+    /// declaration's owner, the owner's contributor is one of the model's
+    /// (<see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />), or a declaration's key
+    /// is taken.
     /// </exception>
     [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
     public static void Declare(this IMutableEntityType entityType, IEnumerable<ISchemaObject> declarations)
@@ -71,8 +73,9 @@ public static class SchemaDeclarationExtensions
     /// <param name="declarations">The declarations.</param>
     /// <exception cref="InvalidOperationException">
     /// <c>UseSchemaKit()</c> is not on the context's options, they register no contributor for a
-    /// declaration's owner, a declaration's key is taken, or a declaration holds a lambda or
-    /// names a column by a property path.
+    /// declaration's owner, the owner's contributor is one of a table's
+    /// (<see cref="SchemaContributor{TDeclaration, TDescriptor}" />), a declaration's key is
+    /// taken, or a declaration holds a lambda or names a column by a property path.
     /// </exception>
     [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
     public static void Declare(this IMutableModel model, IEnumerable<IModelSchemaObject> declarations)
@@ -102,6 +105,11 @@ public static class SchemaDeclarationExtensions
             if (!home.IsModel && declaration is IModelSchemaObject)
                 throw new InvalidOperationException(SchemaKitStrings.DeclaredOnAnEntityType(
                     home.Unquoted, DeclarationCodec.Describe(declaration), declaration.GetType()));
+
+            // Where the owner's contributor resolves (#444). The declaration's type says where it
+            // belongs to the store, and the contributor's base class says where it can be
+            // resolved; they are two types, which may share an owner and disagree.
+            SchemaKitModelStamp.Require(home.Model, home.Unquoted, declaration.Owner, declaration.GetType(), home.IsModel);
 
             var isUnbound = DeclarationCodec.IsUnbound(declaration);
 

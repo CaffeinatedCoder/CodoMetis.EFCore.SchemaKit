@@ -14,8 +14,10 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 /// </summary>
 /// <remarks>
 /// A lambda is a declaration's when it is the argument of a parameter marked with an attribute named
-/// <c>DeclarationLambdaAttribute</c> in a namespace of SchemaKit's. Each package defines that
-/// attribute internally, so nothing is added to the public surface. The rules mirror
+/// <c>DeclarationLambdaAttribute</c>, in any namespace (#426), whose one constructor argument is a
+/// string: the <c>SqlSpelling.Provider</c> of the spelling the lambda is translated with. Each
+/// package defines that attribute internally, a package outside this repository in a namespace of
+/// its own, so nothing is added to the public surface. The rules mirror
 /// <c>Conversions</c> and the translator's <c>ConversionCheck</c> over <see cref="IOperation" />,
 /// and the kernel's tests hold them to the translator over every row of the parity sweep.
 /// </remarks>
@@ -23,6 +25,8 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 {
     private const string MarkerName = "DeclarationLambdaAttribute";
+
+    // The kernel's namespace, where Sql.Raw is. The marker is looked for in any namespace.
     private const string Namespace = "CodoMetis.EFCore.SchemaKit";
 
     // RawSql's dollar quote.
@@ -49,7 +53,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
         // The spelling the marker names; the rules that read a spelling's tables pass over a
         // lambda whose spelling the analyzer has no table of.
-        var spelling = Spelling.Of(marker.ConstructorArguments.FirstOrDefault().Value as string);
+        var spelling = Spelling.Of(marker.ConstructorArguments[0].Value as string);
 
         // A condition's parameter is declared over Func<TEntity, bool>, a key's over a type
         // parameter: pg.Key(x => x.Flag) is a key, not a condition.
@@ -73,9 +77,24 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    // The marker is taken by its name from any namespace (#426, decided 2026-12-21), so a package
+    // outside this repository marks its lambdas with an attribute of its own. Only the shape the
+    // shipped packages' markers have is one: a single constructor argument, a string, which names
+    // the spelling. An attribute of the name in any other shape, without an argument, with an
+    // argument that is no string, with more than one, is no marker, and the lambda is passed over
+    // as one nobody declared: whatever it says is not known here. A second argument the marker
+    // gains later (#409) is read by the analyzer that comes with it. The value of a string
+    // constant is never asked of an array, which throws.
     private static AttributeData? Marker(IParameterSymbol parameter)
-        => parameter.GetAttributes().FirstOrDefault(a => a.AttributeClass is { Name: MarkerName } marker
-                                                         && marker.ContainingNamespace.ToDisplayString().StartsWith(Namespace, System.StringComparison.Ordinal));
+    {
+        foreach (var attribute in parameter.GetAttributes())
+            if (attribute.AttributeClass is { Name: MarkerName }
+                && attribute.ConstructorArguments.Length == 1
+                && attribute.ConstructorArguments[0] is { Kind: TypedConstantKind.Primitive, Type.SpecialType: SpecialType.System_String })
+                return attribute;
+
+        return null;
+    }
 
     // A lambda, or each lambda of a list written in place: `include: [x => x.A, x => x.B]`.
     private static IEnumerable<IAnonymousFunctionOperation> Lambdas(IOperation value) => value switch
