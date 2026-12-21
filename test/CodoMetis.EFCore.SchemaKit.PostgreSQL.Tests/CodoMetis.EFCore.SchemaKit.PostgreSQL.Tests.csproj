@@ -19,6 +19,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The packages' floor. The two providers would come through the projects above as well,
+             and stay there when test/Directory.Build.targets raises what a test project references. -->
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
         <PackageReference Include="MSTest" Version="4.5.3" />
     </ItemGroup>

@@ -106,8 +106,11 @@ dotnet test test/SchemaKit.ApiProbes/SchemaKit.ApiProbes.csproj
 # The consumer smoke test, on the server SCHEMAKIT_TEST_PG names; a folder of .nupkg as the argument tests those
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" test/ConsumerSmokeTest/run.sh
 
-# The same with the consumer on a later EF Core than the packages' floor
-SMOKE_EF_VERSION=<version> SCHEMAKIT_TEST_PG="…" test/ConsumerSmokeTest/run.sh
+# The same with the consumer on a later EF Core, a later Npgsql EF or both than the packages' floor
+SMOKE_EF_VERSION=<version> SMOKE_NPGSQL_EF_VERSION=<version> SCHEMAKIT_TEST_PG="…" test/ConsumerSmokeTest/run.sh
+
+# A test project on a later EF Core, a later Npgsql EF or both than the floor its file states; without the variables it is on the floor
+SCHEMAKIT_TEST_EF_VERSION=<version> SCHEMAKIT_TEST_NPGSQL_EF_VERSION=<version> dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory!=Integration"
 
 # The SQL Server package's consumer smoke test, on the server SCHEMAKIT_TEST_MSSQL names; SMOKE_BREAK and a folder as above
 SCHEMAKIT_TEST_MSSQL="Server=localhost,1433;User Id=sa;Password=…;TrustServerCertificate=True" test/ConsumerSmokeTest/SqlServer/run.sh
@@ -3469,28 +3472,51 @@ here yet are listed in #152, each with what has to exist first.
   (`A_consumer_smoke_test_that_changes_the_packed_folder_stops_the_release`). The test runs
   `Pack` to learn where it packs, and the step with a script of its own in `run.sh`'s place
   that says which folder it was handed: called with no folder, the script packs for itself.
-- **The lane `smoke-newest-ef` of `dotnet.yml` has the consumer on the newest EF Core the
-  packages take** (#230; `SMOKE_EF_VERSION`): the newest release nuget.org lists within the
-  range the kernel references EF Core by, read from the kernel's project. No version stands in
-  a file, where nothing would raise it. A red lane on a commit that changed nothing means a
-  release of EF Core is out that a consumer can be on and on which a path of theirs does not
-  behave. It is in the gate (decided 2026-11-29 with #230): such a release stops every pull
-  request and a tag until the packages work on it or their range leaves it out, and the
-  nightly run reports it the night it appears. While no release is newer than the floor the
-  lane runs on the floor and says so. The lane runs both consumer smoke tests on that version
-  (#418): PostgreSQL's on a service, then SQL Server's on a SQL Server 2022 started as
-  `smoke-sqlserver` starts one, also when the first failed. `CiInputConventionTests` runs the
-  steps, the first with a list of its own in nuget.org's place: the tenth patch is above the
-  ninth, a prerelease and the range's upper end are not taken, and each smoke test step runs
-  its own script once with the version and does not run without one. Npgsql EF stays at the
-  version the PostgreSQL package references: the script has no switch for it. The SQL Server
-  script takes the SQL Server provider at the version it takes EF Core at.
+- **Two lanes of `dotnet.yml` run on the newest upstream releases the packages take, and every
+  other lane on the floor** (#230, #276, #498): the newest EF Core within the range the kernel
+  references it by, and the newest Npgsql EF within the PostgreSQL package's. `test-newest-ef`
+  runs the offline tests, `smoke-newest-ef` the two consumer smoke tests.
+  `.github/scripts/newest-release.sh` finds a release, for both lanes: it reads the range from
+  our project and asks nuget.org for the list, so no version stands in a file, where nothing
+  would raise it. While no release is newer than the floor the lane is on the floor for that
+  package and its summary says so. Both are in the gate (decided 2026-11-29 with #230 and
+  2026-12-22 with #498). A red lane on a commit that changed nothing means a release is out that
+  a consumer can be on and on which something of theirs does not behave: it stops every pull
+  request and a tag until the packages work on it or their range leaves it out, and the nightly
+  run reports it the night it appears.
+- **One smoke lane raises both** (decided 2026-12-22 with #276), through `SMOKE_EF_VERSION` and
+  `SMOKE_NPGSQL_EF_VERSION`; whose release broke a path is said by a run of the script with one
+  of the two. So once Npgsql EF has a patch, no lane has the newest EF Core beside Npgsql EF at the
+  floor. It runs both smoke tests (#418): PostgreSQL's on a service, then SQL Server's on a SQL
+  Server 2022 started as `smoke-sqlserver` starts one, also when the first failed. The SQL
+  Server script takes the SQL Server provider at EF Core's version and has no switch for Npgsql EF.
+- **The offline tests on the newest versions are every one of the four projects'** (#498), the
+  kernel's, the two packages' and the second provider's, the pack checks among them, which take
+  seconds: a list of the tests that ask EF Core would miss the next one. What it is for: an
+  index serves a query only when its expression is the query's, and the parity sweeps and the
+  tests of what each generator writes had compared with EF Core `11.0.0` alone. The live tests
+  stay on the floor (decided 2026-12-22 with #498), and so do the two satellites, which take
+  another library's packages with ranges of their own
+  (`Every_test_project_but_the_satellites_is_run_on_the_newest_upstream_releases` names them).
+- **`test/Directory.Build.targets` raises what a test project references,** from
+  `SCHEMAKIT_TEST_EF_VERSION` and `SCHEMAKIT_TEST_NPGSQL_EF_VERSION`, and is not above `src/`,
+  whose packages keep their range
+  (`The_test_projects_reference_the_floor_and_the_versions_given_from_outside`). A provider a
+  test project got through a project under `src/` alone would stay at the floor, so the
+  PostgreSQL package's tests reference both providers themselves. The lane reads the
+  dependency file beside each built assembly, which is what the host loads by, and fails before a test runs when
+  one of EF Core's packages or Npgsql EF is at another version than the one it found
+  (`The_offline_tests_lane_fails_on_other_versions_than_it_found`).
+- **`CiInputConventionTests` runs the steps of both lanes,** the ones that find a release with a
+  list of its own in nuget.org's place: the tenth patch is above the ninth, a prerelease and the
+  range's upper end are not taken. Each smoke test step runs its own script once with the
+  versions and does not run without one.
 - **A rule about what a step does is held by running the step.** `WorkflowFile.RunStep` takes a
   step's `run:` block, or the command on the line of its `run:`, out of the workflow and
   `Harness/Bash.cs` runs it as a runner does, in a folder of the test's and with what the
   step's own `env:` states as text: the tag check, the release's notes, the SBOMs, the smoke
-  test of the packed folder, `dotnet.yml`'s gate and its lane on the newest EF Core, the
-  nightly report. A value of `env:` that is an expression is the test's to give. A rule matched against the text passes with the lines rewritten into something
+  test of the packed folder, `dotnet.yml`'s gate and its lanes on the newest upstream releases,
+  the nightly report. A value of `env:` that is an expression is the test's to give. A rule matched against the text passes with the lines rewritten into something
   that never matches. A step that writes into the checkout takes its folder from a variable.
   The script runs with `pipefail` only where the step, its job or its workflow says
   `shell: bash`; with no shell a runner runs `bash -e`.
@@ -3568,6 +3594,9 @@ upstream by the same range: the kernel `Microsoft.EntityFrameworkCore.Relational
 package `Npgsql.EntityFrameworkCore.PostgreSQL` (#174), the SQL Server package
 `Microsoft.EntityFrameworkCore.SqlServer` (#377). Every test project, the probes and the
 spikes reference 11.0.0, the floor: what is tested is the lowest version the packages promise.
+Two lanes run on the newest releases within the ranges beside that, the offline tests (#498) and
+the consumer smoke tests (#230, #276); "Packaging and the release" has them. On 2026-12-22 those
+are EF Core 11.0.1 and Npgsql EF 11.0.0.
 Nothing upstream is a prerelease any more, so nothing upstream keeps SchemaKit one.
 
 Npgsql EF 11.0.0 brings the driver Npgsql 11.0.0; rc.3 ran on 10.0.3.

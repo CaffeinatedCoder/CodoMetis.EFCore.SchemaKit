@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -23,23 +24,43 @@ public sealed class CiInputConventionTests
 
     private const string ReportJob = "report";
 
-    /// <summary>The lane that runs the consumer smoke test on the newest EF Core the packages take.</summary>
-    private const string NewestEfJob = "smoke-newest-ef";
+    /// <summary>The lane that runs the consumer smoke tests on the newest upstream releases the packages take.</summary>
+    private const string SmokeLane = "smoke-newest-ef";
 
-    private const string NewestEfStep = "Newest EF Core the packages take";
+    /// <summary>The lane that runs the offline tests on them (#498).</summary>
+    private const string TestLane = "test-newest-ef";
 
     /// <summary>
-    /// The lane's smoke tests, each step with the script it runs (#418): the PostgreSQL package's
-    /// and the SQL Server package's, each on the version the step before them found.
+    /// An upstream package one of ours references by a range, with the step that finds its newest
+    /// release and the variable each lane gets it in.
     /// </summary>
-    private static readonly (string Step, string Script)[] NewestEfSmokeTests =
-    [
-        ("Smoke test (PostgreSQL)", "test/ConsumerSmokeTest/run.sh"),
-        ("Smoke test (SQL Server)", "test/ConsumerSmokeTest/SqlServer/run.sh"),
-    ];
+    private sealed record Upstream(string Step, string Package, string Project, string SmokeVariable, string TestVariable)
+    {
+        public string Variable(string lane) => lane == SmokeLane ? SmokeVariable : TestVariable;
+    }
 
-    /// <summary>The package the kernel references EF Core by.</summary>
-    private const string EfPackage = "Microsoft.EntityFrameworkCore.Relational";
+    private static readonly Upstream EfCore = new(
+        "Newest EF Core the packages take", "Microsoft.EntityFrameworkCore.Relational",
+        "src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj",
+        "SMOKE_EF_VERSION", "SCHEMAKIT_TEST_EF_VERSION");
+
+    private static readonly Dictionary<string, string> NoVersions = [];
+
+    private static readonly Upstream NpgsqlEf = new(
+        "Newest Npgsql EF the packages take", "Npgsql.EntityFrameworkCore.PostgreSQL",
+        "src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj",
+        "SMOKE_NPGSQL_EF_VERSION", "SCHEMAKIT_TEST_NPGSQL_EF_VERSION");
+
+    /// <summary>
+    /// The smoke lane's tests, each step with the script it runs (#418) and what that script takes:
+    /// the PostgreSQL package's and the SQL Server package's, each on the versions the steps before
+    /// them found.
+    /// </summary>
+    private static readonly (string Step, string Script, Upstream[] Takes)[] SmokeTests =
+    [
+        ("Smoke test (PostgreSQL)", "test/ConsumerSmokeTest/run.sh", [EfCore, NpgsqlEf]),
+        ("Smoke test (SQL Server)", "test/ConsumerSmokeTest/SqlServer/run.sh", [EfCore]),
+    ];
 
     /// <summary>
     /// The pin CLAUDE.md states: the first release of a feature band, its patches let through, and
@@ -232,18 +253,18 @@ public sealed class CiInputConventionTests
     }
 
     /// <summary>
-    /// A lane runs the consumer smoke test with the consumer on the newest EF Core the packages
-    /// say they take (#230): the newest release nuget.org lists within the range the kernel
-    /// references EF Core by. Every other lane runs on the floor.
+    /// Two lanes run on the newest EF Core and the newest Npgsql EF the packages say they take
+    /// (#230, #276, #498): the newest release nuget.org lists within the range the kernel, or the
+    /// PostgreSQL package, references it by. Every other lane runs on the floor.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Both steps are run. The first with the kernel's own project, and a list of the test's in
-    /// nuget.org's place that is made from the range the project states, so that a floor that
-    /// moves moves the rows with it. The second with what the first put into the job's
-    /// environment, as a runner hands it on, for each smoke test of the lane, PostgreSQL's and SQL
-    /// Server's (#418), with a script in its <c>run.sh</c>'s place that says which version it was
-    /// given.
+    /// The steps are run, with our own project and a list of the test's in nuget.org's place that
+    /// is made from the range the project states, so that a floor that moves moves the rows with
+    /// it. The two packages get lists with different patches, so that one handed on as the other
+    /// shows. What the steps put into the job's environment goes to the steps behind them, as a
+    /// runner hands it on: <see cref="The_smoke_lane_hands_both_versions_to_the_scripts" /> and
+    /// <see cref="The_offline_tests_run_on_the_versions_the_lane_found" />.
     /// </para>
     /// <para>
     /// The rows are what a reading of the list gets wrong without a sign: the tenth patch after
@@ -252,91 +273,228 @@ public sealed class CiInputConventionTests
     /// With nothing newer than the floor, the floor is the answer.
     /// </para>
     /// </remarks>
-    [TestMethod(DisplayName = "A lane runs the consumer smoke test on the newest EF Core release in the packages' range")]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void A_lane_runs_the_consumer_smoke_test_on_the_newest_ef_core_in_the_packages_range(bool newerThanTheFloor)
+    [TestMethod(DisplayName = "A lane on the newest upstream releases takes the newest one in the packages' range")]
+    [DataRow(SmokeLane, true)]
+    [DataRow(SmokeLane, false)]
+    [DataRow(TestLane, true)]
+    [DataRow(TestLane, false)]
+    public void A_lane_takes_the_newest_release_in_the_packages_range(string lane, bool newerThanTheFloor)
     {
-        var (floor, ceiling) = EfRange();
-        var newest = newerThanTheFloor ? floor with { Patch = floor.Patch + 10 } : floor;
-
-        List<string> listed =
-        [
-            $"{floor.Major - 1}.0.11",
-            $"{floor}-rc.2.26504.105",
-            $"{floor}",
-            $"{ceiling}-preview.1.27101.1",
-            $"{ceiling}",
-            $"{ceiling.Major}.{ceiling.Minor}.{ceiling.Patch + 1}",
-        ];
-
-        if (newerThanTheFloor)
-            listed.InsertRange(3,
-            [
-                $"{floor with { Patch = floor.Patch + 2 }}",
-                $"{floor with { Patch = floor.Patch + 9 }}",
-                $"{newest}",
-                $"{floor with { Patch = floor.Patch + 11 }}-preview.1.27001.1",
-            ]);
-
-        var (resolved, environment, asked) = NewestEf(listed);
-
-        Assert.AreEqual(0, resolved.ExitCode, resolved.ToString());
-        Assert.AreEqual(
-            $"https://api.nuget.org/v3-flatcontainer/{EfPackage.ToLowerInvariant()}/index.json", asked,
-            $"The step '{NewestEfStep}' does not ask nuget.org for the versions of {EfPackage}, the package the kernel references.");
-        Assert.AreEqual(
-            newest.ToString(), environment.GetValueOrDefault("SMOKE_EF_VERSION"),
-            $"Of {string.Join(", ", listed)}, the newest release in [{floor}, {ceiling}) is {newest}.\n{resolved}");
-
-        foreach (var (step, script) in NewestEfSmokeTests)
+        foreach (var upstream in new[] { EfCore, NpgsqlEf })
         {
-            var (smoke, given) = Smoke(step, script, environment, "exit 0");
+            var (floor, ceiling) = Range(upstream);
+            var newest = newerThanTheFloor ? floor with { Patch = floor.Patch + 10 } : floor;
+
+            List<string> listed =
+            [
+                $"{floor.Major - 1}.0.11",
+                $"{floor}-rc.2.26504.105",
+                $"{floor}",
+                $"{ceiling}-preview.1.27101.1",
+                $"{ceiling}",
+                $"{ceiling.Major}.{ceiling.Minor}.{ceiling.Patch + 1}",
+            ];
+
+            if (newerThanTheFloor)
+                listed.InsertRange(3,
+                [
+                    $"{floor with { Patch = floor.Patch + 2 }}",
+                    $"{floor with { Patch = floor.Patch + 9 }}",
+                    $"{newest}",
+                    $"{floor with { Patch = floor.Patch + 11 }}-preview.1.27001.1",
+                ]);
+
+            var found = Newest(lane, upstream, listed);
+
+            Assert.AreEqual(0, found.Result.ExitCode, found.Result.ToString());
+            Assert.AreEqual(
+                $"https://api.nuget.org/v3-flatcontainer/{upstream.Package.ToLowerInvariant()}/index.json", found.Asked,
+                $"The step '{upstream.Step}' of `{lane}` does not ask nuget.org for the versions of {upstream.Package}, the package {upstream.Project} references.");
+            Assert.AreEqual(
+                newest.ToString(), found.Environment.GetValueOrDefault(upstream.Variable(lane)),
+                $"Of {string.Join(", ", listed)}, the newest release in [{floor}, {ceiling}) is {newest}, and `{lane}` takes it in {upstream.Variable(lane)}.\n{found.Result}");
+            StringAssert.Contains(found.Summary, $"`{newest}`", $"The summary of `{lane}` does not say which release of {upstream.Package} was taken.");
+            Assert.AreEqual(
+                !newerThanTheFloor, found.Summary.Contains("runs on the floor", StringComparison.Ordinal),
+                $"The summary says of the floor {floor} and the release {newest}: {found.Summary}");
+        }
+    }
+
+    [TestMethod(DisplayName = "A lane on the newest upstream releases fails when nuget.org lists none in the range")]
+    [DataRow(SmokeLane)]
+    [DataRow(TestLane)]
+    public void A_lane_fails_with_no_release_in_the_range(string lane)
+    {
+        foreach (var upstream in new[] { EfCore, NpgsqlEf })
+        {
+            var (floor, ceiling) = Range(upstream);
+            var none = Newest(lane, upstream, [$"{floor.Major - 1}.0.11", $"{floor}-rc.2.26504.105", $"{ceiling}"]);
+
+            Assert.AreEqual(1, none.Result.ExitCode, $"nuget.org listed no release in [{floor}, {ceiling}), and the step '{upstream.Step}' of `{lane}` went on:\n{none.Result}");
+            Assert.AreEqual(0, none.Environment.Count, $"A version was handed on with no release in the range:\n{none.Result}");
+        }
+    }
+
+    [TestMethod(DisplayName = "The smoke lane hands both versions to the scripts that take them")]
+    public void The_smoke_lane_hands_both_versions_to_the_scripts()
+    {
+        var environment = Found(SmokeLane);
+
+        foreach (var (step, script, takes) in SmokeTests)
+        {
+            var (smoke, given) = Smoke(step, script, takes, environment, "exit 0");
 
             Assert.AreEqual(0, smoke.ExitCode, smoke.ToString());
             CollectionAssert.AreEqual(
-                new[] { newest.ToString() }, given,
-                $"The step '{step}' of `{NewestEfJob}` did not run {script} once with SMOKE_EF_VERSION={newest}, the version the step before it found:\n{smoke}");
+                new[] { string.Join(' ', takes.Select(upstream => environment[upstream.SmokeVariable])) }, given,
+                $"The step '{step}' of `{SmokeLane}` did not run {script} once with {string.Join(" and ", takes.Select(upstream => upstream.SmokeVariable))} "
+                + $"at the versions the steps before it found:\n{smoke}");
         }
     }
 
     /// <summary>
-    /// The lane fails where it could go on as another lane: with no release in the range, with no
-    /// version handed to the smoke test, which would then run on the floor under this lane's name,
-    /// and with a smoke test that fails.
+    /// The lane fails where it could go on as another lane: with either version not handed to a
+    /// smoke test that takes it, which would then run on the floor under this lane's name, and with
+    /// a smoke test that fails.
     /// </summary>
-    [TestMethod(DisplayName = "The newest EF Core lane fails without a version, and when the smoke test fails")]
-    public void The_newest_ef_core_lane_fails_without_a_version_and_when_the_smoke_test_fails()
+    [TestMethod(DisplayName = "The smoke lane fails without a version, and when a smoke test fails")]
+    public void The_smoke_lane_fails_without_a_version_and_when_a_smoke_test_fails()
     {
-        var (floor, ceiling) = EfRange();
+        var environment = Found(SmokeLane);
 
-        var (none, environment, _) = NewestEf([$"{floor.Major - 1}.0.11", $"{floor}-rc.2.26504.105", $"{ceiling}"]);
-
-        Assert.AreEqual(1, none.ExitCode, $"nuget.org listed no release in [{floor}, {ceiling}), and the step '{NewestEfStep}' went on:\n{none}");
-        Assert.IsFalse(environment.ContainsKey("SMOKE_EF_VERSION"), $"A version was handed on with no release in the range:\n{none}");
-
-        foreach (var (step, script) in NewestEfSmokeTests)
+        foreach (var (step, script, takes) in SmokeTests)
         {
-            var (without, given) = Smoke(step, script, new Dictionary<string, string>(), "exit 0");
+            foreach (var missing in takes)
+            {
+                var (without, given) = Smoke(
+                    step, script, takes, environment.Where(pair => pair.Key != missing.SmokeVariable).ToDictionary(), "exit 0");
 
-            Assert.AreEqual(1, without.ExitCode, $"The step '{step}' of `{NewestEfJob}` ran without a version:\n{without}");
-            Assert.AreEqual(0, given.Count, $"{script} was run although no version was handed to it:\n{without}");
+                Assert.AreEqual(1, without.ExitCode, $"The step '{step}' of `{SmokeLane}` ran without {missing.SmokeVariable}:\n{without}");
+                Assert.AreEqual(0, given.Count, $"{script} was run although {missing.SmokeVariable} was not handed to it:\n{without}");
+            }
 
-            var (failing, ran) = Smoke(step, script, new Dictionary<string, string> { ["SMOKE_EF_VERSION"] = floor.ToString() }, "exit 1");
+            var (failing, ran) = Smoke(step, script, takes, environment, "exit 1");
 
             Assert.AreEqual(1, ran.Count, $"The step '{step}' did not run {script} once:\n{failing}");
             Assert.AreNotEqual(0, failing.ExitCode, $"{script} failed, and the step '{step}' went on:\n{failing}");
         }
     }
 
+    /// <summary>
+    /// The offline tests' step (#498), with a <c>dotnet</c> of the test's whose build writes the
+    /// <c>deps.json</c> a build on the given versions leaves. Which projects the lane runs is
+    /// <see cref="TestLaneConventionTests" />'s to hold.
+    /// </summary>
+    [TestMethod(DisplayName = "The offline tests run on the versions the lane found")]
+    public void The_offline_tests_run_on_the_versions_the_lane_found()
+    {
+        var environment = Found(TestLane);
+        var ran = Tests(environment, environment[EfCore.TestVariable], environment[EfCore.TestVariable], environment[NpgsqlEf.TestVariable]);
+
+        Assert.AreEqual(0, ran.Result.ExitCode, ran.Result.ToString());
+        Assert.AreNotEqual(0, ran.Tested.Count, $"The step ran no test:\n{ran.Result}");
+        StringAssert.Contains(
+            ran.Summary, $"| {environment[EfCore.TestVariable]} | {environment[NpgsqlEf.TestVariable]} |",
+            "The lane's summary does not say which versions the built tests are on.");
+    }
+
+    /// <summary>
+    /// Each way to be green on the floor: a version that is not in the environment, a build that
+    /// did not take it, whole or in one of EF Core's packages, and tests that fail or do not run.
+    /// </summary>
+    [TestMethod(DisplayName = "The offline tests' lane fails for a version that was not handed on, and for tests that fail or do not run")]
+    public void The_offline_tests_lane_fails_on_other_versions_than_it_found()
+    {
+        var environment = Found(TestLane);
+        var ef = environment[EfCore.TestVariable];
+        var npgsql = environment[NpgsqlEf.TestVariable];
+        var floor = Range(EfCore).Floor.ToString();
+
+        foreach (var missing in new[] { EfCore.TestVariable, NpgsqlEf.TestVariable })
+        {
+            var without = Tests(environment.Where(pair => pair.Key != missing).ToDictionary(), ef, ef, npgsql);
+
+            Assert.AreEqual(1, without.Result.ExitCode, $"`{TestLane}` ran without {missing}:\n{without.Result}");
+            Assert.AreEqual(0, without.Tested.Count, $"Tests ran although {missing} was not handed on:\n{without.Result}");
+        }
+
+        foreach (var (what, built) in new[]
+                 {
+                     ("EF Core on the floor", Tests(environment, floor, floor, npgsql)),
+                     ("the SQL Server provider alone on the floor", Tests(environment, ef, floor, npgsql)),
+                     ("no EF Core", Tests(environment, "", "", npgsql)),
+                     ("Npgsql EF on its floor", Tests(environment, ef, ef, Range(NpgsqlEf).Floor.ToString())),
+                 })
+        {
+            Assert.AreEqual(1, built.Result.ExitCode, $"The tests were built with {what}, and `{TestLane}` went on:\n{built.Result}");
+            StringAssert.Contains(built.Result.Output, "::error::", $"Built with {what}, the step failed without saying why:\n{built.Result}");
+            Assert.AreEqual(0, built.Tested.Count, $"Tests ran on a build with {what}:\n{built.Result}");
+        }
+
+        var failing = Tests(environment, ef, ef, npgsql, "Failed!  - Failed:     1, Passed:     2", status: 1);
+        Assert.AreNotEqual(0, failing.Result.ExitCode, $"A test failed, and `{TestLane}` went on:\n{failing.Result}");
+
+        var none = Tests(environment, ef, ef, npgsql, "No test matches the given testcase filter");
+        Assert.AreNotEqual(0, none.Result.ExitCode, $"No test ran, and `{TestLane}` went on:\n{none.Result}");
+    }
+
+    /// <summary>
+    /// What each test project references, as MSBuild evaluates it: the floor without a version from
+    /// outside, as a plain <c>dotnet test</c> has it, and the version with one. The packages under
+    /// <c>src/</c> keep their range either way.
+    /// </summary>
+    [TestMethod(DisplayName = "The test projects reference the floor, and the versions given from outside where there are some")]
+    public void The_test_projects_reference_the_floor_and_the_versions_given_from_outside()
+    {
+        var versions = new Dictionary<string, string> { [EfCore.TestVariable] = "11.98.76", [NpgsqlEf.TestVariable] = "11.87.65" };
+        var floors = new Dictionary<string, string>
+        {
+            [EfCore.TestVariable] = Range(EfCore).Floor.ToString(),
+            [NpgsqlEf.TestVariable] = Range(NpgsqlEf).Floor.ToString(),
+        };
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        // Evaluated side by side: each is an MSBuild of its own.
+        var evaluated = TestLaneConventionTests.TestProjects()
+            .SelectMany(project => new[] { (project, Given: NoVersions, Expected: floors), (project, Given: versions, Expected: versions) })
+            .AsParallel()
+            .SelectMany(row => References(row.project, row.Given).Select(reference => (row.project, row.Expected, reference.Package, reference.Version)))
+            .ToList();
+
+        foreach (var (project, expected, package, version) in evaluated)
+        {
+            var variable = package == NpgsqlEf.Package ? NpgsqlEf.TestVariable
+                : package.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) ? EfCore.TestVariable
+                : null;
+
+            if (variable is null) continue;
+
+            seen.Add(variable);
+            Assert.AreEqual(
+                expected[variable], version,
+                expected == floors
+                    ? $"{project} references {package} at {version}, and the packages' floor is {expected[variable]}."
+                    : $"{project} references {package} at {version} with {variable}={expected[variable]}: test/Directory.Build.targets does not raise it.");
+        }
+
+        Assert.AreEqual(2, seen.Count, "The test projects reference EF Core and Npgsql EF, and of the two variables these were met: " + string.Join(", ", seen));
+
+        foreach (var upstream in new[] { EfCore, NpgsqlEf })
+            Assert.AreEqual(
+                References(upstream.Project, NoVersions).Single(reference => reference.Package == upstream.Package),
+                References(upstream.Project, versions).Single(reference => reference.Package == upstream.Package),
+                $"{upstream.Project} takes a version meant for the tests, and the package it packs would state it.");
+    }
+
     /// <summary>The build workflow, once it is known to have the lane: without it there is no step to run.</summary>
-    private static WorkflowFile WithTheNewestEfLane()
+    private static WorkflowFile With(string lane)
     {
         var build = WorkflowFile.Load(BuildWorkflow);
 
         Assert.IsTrue(
-            build.Jobs.ContainsKey(NewestEfJob),
-            $"{BuildWorkflow} has no `{NewestEfJob}` job, so no lane has the consumer on a newer EF Core than the packages' floor.");
+            build.Jobs.ContainsKey(lane),
+            $"{BuildWorkflow} has no `{lane}` job, so no lane "
+            + (lane == SmokeLane ? "has the consumer" : "runs the offline tests") + " on newer upstream releases than the packages' floor.");
 
         return build;
     }
@@ -351,68 +509,105 @@ public sealed class CiInputConventionTests
         public override string ToString() => $"{Major}.{Minor}.{Patch}";
     }
 
-    /// <summary>
-    /// The range the kernel references EF Core by, as MSBuild evaluates the project: asked by the
-    /// test itself, so that what the step answers is compared with the project and not with a
-    /// version written here.
-    /// </summary>
-    private static (Release Floor, Release Ceiling) EfRange()
+    /// <summary>The package references of a project as MSBuild evaluates it, with the given variables in its environment.</summary>
+    private static List<(string Package, string Version)> References(string project, IReadOnlyDictionary<string, string> environment)
     {
         var result = Bash.Run(
-            "dotnet msbuild src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj -getItem:PackageReference", RepositoryLayout.Root,
-            new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "true" }, pipefail: true);
+            "dotnet msbuild \"$PROJECT\" -getItem:PackageReference", RepositoryLayout.Root,
+            new Dictionary<string, string>(environment) { ["PROJECT"] = project, ["DOTNET_NOLOGO"] = "true" }, pipefail: true);
 
-        Assert.AreEqual(0, result.ExitCode, $"MSBuild could not evaluate the kernel's project:\n{result}");
+        Assert.AreEqual(0, result.ExitCode, $"MSBuild could not evaluate {project}:\n{result}");
 
         using var document = JsonDocument.Parse(result.Output);
-        var version = document.RootElement.GetProperty("Items").GetProperty("PackageReference").EnumerateArray()
-            .Single(item => item.GetProperty("Identity").GetString() == EfPackage)
-            .GetProperty("Version").GetString()!;
+        return [.. document.RootElement.GetProperty("Items").GetProperty("PackageReference").EnumerateArray()
+            .Select(item => (item.GetProperty("Identity").GetString()!, item.GetProperty("Version").GetString()!))];
+    }
+
+    /// <summary>
+    /// The range one of our projects references an upstream package by: asked by the test itself,
+    /// so that what the step answers is compared with the project and not with a version written
+    /// here.
+    /// </summary>
+    private static (Release Floor, Release Ceiling) Range(Upstream upstream)
+        => Ranges.GetOrAdd(upstream, Evaluate);
+
+    // Asked of MSBuild once: every row needs both.
+    private static readonly ConcurrentDictionary<Upstream, (Release Floor, Release Ceiling)> Ranges = new();
+
+    private static (Release Floor, Release Ceiling) Evaluate(Upstream upstream)
+    {
+        var version = References(upstream.Project, NoVersions).Single(reference => reference.Package == upstream.Package).Version;
         var range = Regex.Match(version, @"^\[(?<floor>\d+\.\d+\.\d+), ?(?<ceiling>\d+\.\d+\.\d+)\)$");
 
-        Assert.IsTrue(range.Success, $"The kernel references {EfPackage} as '{version}', which is no range [floor, ceiling) of two releases.");
+        Assert.IsTrue(range.Success, $"{upstream.Project} references {upstream.Package} as '{version}', which is no range [floor, ceiling) of two releases.");
 
         return (Release.Parse(range.Groups["floor"].Value), Release.Parse(range.Groups["ceiling"].Value));
     }
 
     /// <summary>
-    /// Runs the step that finds the newest EF Core, in the checkout, since it evaluates the
-    /// kernel's project, with a <c>curl</c> that answers with the given versions as nuget.org's
-    /// list and writes down the address it was asked for. What the step put into the job's
-    /// environment comes back as a runner would hand it to the next step.
+    /// What a lane's two steps leave in the job's environment, with a release of each package
+    /// above its floor and not the same patch of the two.
     /// </summary>
-    private static (Bash.Result Result, Dictionary<string, string> Environment, string Asked) NewestEf(IEnumerable<string> listed)
+    private static Dictionary<string, string> Found(string lane)
     {
-        var folder = Directory.CreateTempSubdirectory("schemakit-newest-ef-").FullName;
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var (upstream, patches) in new[] { (EfCore, 4), (NpgsqlEf, 3) })
+        {
+            var floor = Range(upstream).Floor;
+            var found = Newest(lane, upstream, [$"{floor}", $"{floor with { Patch = floor.Patch + patches }}"]);
+
+            Assert.AreEqual(0, found.Result.ExitCode, found.Result.ToString());
+            foreach (var (name, value) in found.Environment)
+                environment.Add(name, value);
+        }
+
+        return environment;
+    }
+
+    private sealed record NewestRelease(Bash.Result Result, Dictionary<string, string> Environment, string Asked, string Summary);
+
+    /// <summary>
+    /// Runs the step of a lane that finds the newest release of a package, in the checkout, since
+    /// it evaluates our project, with a <c>curl</c> that answers with the given versions as
+    /// nuget.org's list and writes down the address it was asked for. What the step put into the
+    /// job's environment comes back as a runner would hand it to the next step.
+    /// </summary>
+    private static NewestRelease Newest(string lane, Upstream upstream, IEnumerable<string> listed)
+    {
+        var folder = Directory.CreateTempSubdirectory("schemakit-newest-").FullName;
 
         try
         {
             var index = Path.Combine(folder, "index.json");
             var asked = Path.Combine(folder, "asked.txt");
             var environment = Path.Combine(folder, "github.env");
+            var summary = Path.Combine(folder, "summary.md");
 
             File.WriteAllText(index, JsonSerializer.Serialize(new { versions = listed }));
             File.WriteAllText(environment, "");
 
-            // The address is the last argument, behind curl's options.
-            const string curl = "curl() { printf '%s' \"${@: -1}\" >> \"$ASKED\"; cat \"$INDEX\"; }\n";
+            // The address is the last argument, behind curl's options. Exported, since the step
+            // calls a script, which is a shell of its own.
+            const string curl = "curl() { printf '%s' \"${@: -1}\" >> \"$ASKED\"; cat \"$INDEX\"; }\nexport -f curl\n";
 
-            var result = WithTheNewestEfLane().RunStep(
-                NewestEfJob, NewestEfStep, RepositoryLayout.Root,
+            var result = With(lane).RunStep(
+                lane, upstream.Step, RepositoryLayout.Root,
                 new Dictionary<string, string>
                 {
                     ["INDEX"] = index,
                     ["ASKED"] = asked,
                     ["GITHUB_ENV"] = environment,
-                    ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md"),
+                    ["GITHUB_STEP_SUMMARY"] = summary,
                     ["DOTNET_NOLOGO"] = "true",
                 },
                 before: curl);
 
-            return (
+            return new NewestRelease(
                 result,
                 File.ReadAllLines(environment).Select(line => line.Split('=', 2)).ToDictionary(pair => pair[0], pair => pair[1], StringComparer.Ordinal),
-                File.Exists(asked) ? File.ReadAllText(asked) : "");
+                File.Exists(asked) ? File.ReadAllText(asked) : "",
+                File.Exists(summary) ? File.ReadAllText(summary) : "");
         }
         finally
         {
@@ -421,26 +616,27 @@ public sealed class CiInputConventionTests
     }
 
     /// <summary>
-    /// Runs one of the lane's smoke tests in a folder with a script of the test's in the place of
-    /// the one the step is to run, which writes down the EF Core version it was given and then
-    /// does what the test says. A step that runs another script finds none there and fails.
+    /// Runs one of the smoke lane's tests in a folder with a script of the test's in the place of
+    /// the one the step is to run, which writes down the versions it was given and then does what
+    /// the test says. A step that runs another script finds none there and fails.
     /// </summary>
     private static (Bash.Result Result, List<string> Given) Smoke(
-        string step, string scriptPath, IReadOnlyDictionary<string, string> environment, string then)
+        string step, string scriptPath, Upstream[] takes, IReadOnlyDictionary<string, string> environment, string then)
     {
-        var folder = Directory.CreateTempSubdirectory("schemakit-newest-ef-").FullName;
+        var folder = Directory.CreateTempSubdirectory("schemakit-newest-").FullName;
 
         try
         {
             var script = Path.Combine(folder, scriptPath);
             Directory.CreateDirectory(Path.GetDirectoryName(script)!);
             var given = Path.Combine(folder, "given.txt");
+            var versions = string.Join(' ', takes.Select(upstream => $"${{{upstream.SmokeVariable}:-}}"));
 
-            File.WriteAllText(script, string.Join("\n", "#!/usr/bin/env bash", "echo \"${SMOKE_EF_VERSION:-}\" >> \"$GIVEN\"", then, ""));
+            File.WriteAllText(script, string.Join("\n", "#!/usr/bin/env bash", $"echo \"{versions}\" >> \"$GIVEN\"", then, ""));
             Assert.AreEqual(0, Bash.Run("chmod +x \"$SCRIPT\"", folder, new Dictionary<string, string> { ["SCRIPT"] = script }, pipefail: true).ExitCode);
 
-            var result = WithTheNewestEfLane().RunStep(
-                NewestEfJob, step, folder,
+            var result = With(SmokeLane).RunStep(
+                SmokeLane, step, folder,
                 new Dictionary<string, string>(environment)
                 {
                     ["GIVEN"] = given,
@@ -449,6 +645,44 @@ public sealed class CiInputConventionTests
                 });
 
             return (result, File.Exists(given) ? [.. File.ReadAllLines(given)] : []);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Runs the offline tests' step in a folder with a <c>dotnet</c> of the test's: a build
+    /// leaves the <c>deps.json</c> of a build on the given versions, an empty one for a package that
+    /// is not there, and a test run says and returns what the test gives.
+    /// </summary>
+    private static (Bash.Result Result, List<string> Tested, string Summary) Tests(
+        IReadOnlyDictionary<string, string> environment, string ef, string sqlServer, string npgsql,
+        string says = "Passed!  - Failed:     0, Passed:     1", int status = 0)
+    {
+        var folder = Directory.CreateTempSubdirectory("schemakit-newest-").FullName;
+
+        try
+        {
+            var tested = Path.Combine(folder, "tested.txt");
+            var summary = Path.Combine(folder, "summary.md");
+
+            var result = With(TestLane).RunStep(
+                TestLane, "Test", folder,
+                new Dictionary<string, string>(environment)
+                {
+                    ["BUILT_EF"] = ef,
+                    ["BUILT_SQLSERVER"] = sqlServer,
+                    ["BUILT_NPGSQL"] = npgsql,
+                    ["TESTED"] = tested,
+                    ["SAYS"] = says,
+                    ["STATUS"] = status.ToString(),
+                    ["GITHUB_STEP_SUMMARY"] = summary,
+                },
+                before: TestLaneConventionTests.BuildingDotnet);
+
+            return (result, File.Exists(tested) ? [.. File.ReadAllLines(tested)] : [], File.Exists(summary) ? File.ReadAllText(summary) : "");
         }
         finally
         {

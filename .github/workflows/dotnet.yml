@@ -401,27 +401,104 @@ jobs:
           path: ${{ runner.temp }}/schemakit-smoke-sqlserver.*/logs
           if-no-files-found: ignore
 
-  # The consumer smoke tests with the consumer on the newest EF Core the packages say they take
-  # (#230, #418): a consumer that references EF Core itself, at the newest release within the
-  # range the kernel states, over the floor the packages are built and tested on, on PostgreSQL
-  # and on SQL Server. SMOKE_EF_VERSION is each script's switch for it; each packs from this
-  # checkout. The SQL Server script references the SQL Server provider at the same version, which
-  # ships with EF Core.
+  # The offline tests on the newest EF Core and Npgsql EF the packages say they take (#498). An index
+  # serves a query only when its expression is the one the query has, and what holds that is a
+  # comparison with EF Core's own SQL, in the parity sweeps; the dialects' copies of the
+  # providers' generators are held the same way. The lane `test` compares on the floor. A patch
+  # that spells one construct otherwise, or writes one operation otherwise, shows here.
   #
-  # The version is nuget.org's answer on the day and stands in no file, where nothing would raise
-  # it: Dependabot reads no value of a workflow. The range is read from the kernel's project, so
-  # a floor that moves takes the lane with it. While no release is newer than the floor, as on the
-  # day EF Core 11.0.0 was the only one, the lane runs the script on the floor and its summary
-  # says so.
+  # Every offline test of the four projects and not a list of those that ask EF Core: such a list
+  # would miss the next one. The two satellites are not among them: they take another library's
+  # packages, which reference EF Core and Npgsql EF by ranges of their own. The versions are found
+  # as in smoke-newest-ef, below, whose comment says what a red lane on a commit that changed
+  # nothing means; this one is in the gate for the same reason (decided with #498).
+  test-newest-ef:
+    name: Test (newest EF Core and Npgsql EF)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+
+      # The variables are read by test/Directory.Build.targets.
+      - name: Newest EF Core the packages take
+        run: .github/scripts/newest-release.sh "EF Core" Microsoft.EntityFrameworkCore.Relational src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj SCHEMAKIT_TEST_EF_VERSION
+
+      - name: Newest Npgsql EF the packages take
+        run: .github/scripts/newest-release.sh "Npgsql EF" Npgsql.EntityFrameworkCore.PostgreSQL src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj SCHEMAKIT_TEST_NPGSQL_EF_VERSION
+
+      # Which versions a project's tests run on is read from the deps.json beside the built
+      # assembly, which is what the host loads by: a version that was not handed on, or that
+      # reached one of EF Core's packages and not another, would leave the lane green on the floor.
+      # It is read before the tests run, and they run on that build.
+      - name: Test
+        run: |
+          for variable in SCHEMAKIT_TEST_EF_VERSION SCHEMAKIT_TEST_NPGSQL_EF_VERSION; do
+            if [[ -z "${!variable:-}" ]]; then
+              echo "::error::No version reached this step: the steps before it did not put $variable into the job's environment."
+              exit 1
+            fi
+          done
+
+          {
+            echo "| Tests | EF Core | Npgsql EF |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests; do
+            echo "::group::$project"
+            dotnet build "test/$project/$project.csproj" -c Release
+
+            built="$(jq -r '.libraries | keys[] | select(startswith("Microsoft.EntityFrameworkCore") or startswith("Npgsql.EntityFrameworkCore.PostgreSQL/"))' \
+              "test/$project/bin/Release/net11.0/$project.deps.json")"
+            ef="$(sed -n 's|^Microsoft\.EntityFrameworkCore[^/]*/||p' <<<"$built" | sort -u | paste -sd ' ' -)"
+            npgsql="$(sed -n 's|^Npgsql\.EntityFrameworkCore\.PostgreSQL/||p' <<<"$built")"
+            echo "| \`$project\` | ${ef:-none} | ${npgsql:-not referenced} |" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$ef" != "$SCHEMAKIT_TEST_EF_VERSION" || "${npgsql:-$SCHEMAKIT_TEST_NPGSQL_EF_VERSION}" != "$SCHEMAKIT_TEST_NPGSQL_EF_VERSION" ]]; then
+              echo "::error::$project was built on EF Core '$ef' and Npgsql EF '$npgsql', and this lane is for $SCHEMAKIT_TEST_EF_VERSION and $SCHEMAKIT_TEST_NPGSQL_EF_VERSION."
+              echo "$built"
+              exit 1
+            fi
+
+            dotnet test "test/$project/$project.csproj" \
+              -c Release --no-build \
+              --filter "TestCategory!=Integration" \
+              --logger "trx;LogFileName=$project.trx" \
+              --results-directory TestResults | tee "$project.log"
+            echo "::endgroup::"
+            if ! grep -Eq 'Passed:[[:space:]]+[1-9]' "$project.log"; then
+              echo "::error::No test of $project ran."
+              exit 1
+            fi
+          done
+
+  # The consumer smoke tests with the consumer on the newest EF Core and the newest Npgsql EF the
+  # packages say they take (#230, #418, #276): a consumer that references them itself, each at the
+  # newest release within the range the kernel or the PostgreSQL package states, over the floor
+  # the packages are built and tested on, on PostgreSQL and on SQL Server. SMOKE_EF_VERSION is
+  # each script's switch for EF Core and SMOKE_NPGSQL_EF_VERSION the PostgreSQL script's for
+  # Npgsql EF; each script packs from this checkout. The SQL Server script references the SQL
+  # Server provider at EF Core's version, which it ships with.
+  #
+  # Both are raised in the one lane (decided with #276). Whose release broke a path is said by a
+  # run of the script with one of the two switches.
+  #
+  # The versions are nuget.org's answer on the day and stand in no file
+  # (.github/scripts/newest-release.sh). While no release of one is newer than the floor, the lane
+  # is on the floor for it and its summary says so.
   #
   # An input that changes without a diff, like the images. A red lane here on a commit that
-  # changed nothing means: a release of EF Core is out that a consumer of these packages can be
-  # on, since the packages' own range takes it, and a path of theirs does not behave on it. It is
-  # in the gate on purpose (decided with #230): such a release stops every pull request and a tag
-  # until the packages work on it or their range leaves it out, and nightly.yml reports it the
-  # night it appears, not in the middle of an unrelated fix.
+  # changed nothing means: a release of EF Core or of Npgsql EF is out that a consumer of these
+  # packages can be on, since the packages' own range takes it, and a path of theirs does not
+  # behave on it. It is in the gate on purpose (decided with #230): such a release stops every pull
+  # request and a tag until the packages work on it or their range leaves it out, and nightly.yml
+  # reports it the night it appears, not in the middle of an unrelated fix.
   smoke-newest-ef:
-    name: Consumer smoke tests (newest EF Core, PostgreSQL and SQL Server)
+    name: Consumer smoke tests (newest EF Core and Npgsql EF, PostgreSQL and SQL Server)
     runs-on: ubuntu-latest
 
     services:
@@ -484,57 +561,25 @@ jobs:
             exit 1
           fi
 
-      # The newest release nuget.org lists within the range, compared number by number: 11.0.10 is
-      # above 11.0.9. A version with a suffix is a prerelease and is not taken, and neither is the
-      # range's upper end, which the range leaves out. The list has unlisted versions too; one
-      # that is taken here is one a consumer's lock file can still name.
-      #
-      # The version goes into the job's environment, which is how the next step gets it.
-      # CiInputConventionTests runs both steps, with a list of its own in nuget.org's place.
+      # The version goes into the job's environment, which is how the smoke tests get it.
+      # CiInputConventionTests runs these steps, with a list of its own in nuget.org's place.
       - name: Newest EF Core the packages take
-        run: |
-          package=Microsoft.EntityFrameworkCore.Relational
-          range="$(dotnet msbuild src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj -getItem:PackageReference \
-            | jq -r --arg id "$package" '.Items.PackageReference[] | select(.Identity == $id) | .Version')"
+        run: .github/scripts/newest-release.sh "EF Core" Microsoft.EntityFrameworkCore.Relational src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj SMOKE_EF_VERSION
 
-          form='^\[([0-9]+\.[0-9]+\.[0-9]+), ?([0-9]+\.[0-9]+\.[0-9]+)\)$'
-          if [[ ! "$range" =~ $form ]]; then
-            echo "::error::The kernel references $package as '$range', which is no range [floor, ceiling) of two releases. This step reads that form alone."
-            exit 1
-          fi
-          floor="${BASH_REMATCH[1]}"
-          ceiling="${BASH_REMATCH[2]}"
-
-          id="$(tr '[:upper:]' '[:lower:]' <<<"$package")"
-          newest="$(curl -fsSL --retry 3 "https://api.nuget.org/v3-flatcontainer/$id/index.json" \
-            | jq -r --arg floor "$floor" --arg ceiling "$ceiling" '
-                def numbers: split(".") | map(tonumber);
-                [ .versions[]
-                  | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
-                  | select(numbers >= ($floor | numbers) and numbers < ($ceiling | numbers)) ]
-                | max_by(numbers) // empty')"
-
-          if [[ -z "$newest" ]]; then
-            echo "::error::nuget.org lists no release of $package in $range, the floor included."
-            exit 1
-          fi
-
-          echo "SMOKE_EF_VERSION=$newest" >> "$GITHUB_ENV"
-          if [[ "$newest" == "$floor" ]]; then
-            echo "EF Core \`$newest\` is the newest release in \`$range\` on nuget.org and the packages' floor: this run is the smoke test on the floor." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "EF Core \`$newest\` is the newest release in \`$range\` on nuget.org; the packages' floor is \`$floor\`." >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - name: Newest Npgsql EF the packages take
+        run: .github/scripts/newest-release.sh "Npgsql EF" Npgsql.EntityFrameworkCore.PostgreSQL src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj SMOKE_NPGSQL_EF_VERSION
 
       # Without a version this would be the smoke test on the floor under this lane's name. The
       # work folder is under RUNNER_TEMP, and kept when a path fails, for the upload below.
       - name: Smoke test (PostgreSQL)
         id: postgres
         run: |
-          if [[ -z "${SMOKE_EF_VERSION:-}" ]]; then
-            echo "::error::No EF Core version reached this step: the step before it did not put SMOKE_EF_VERSION into the job's environment."
-            exit 1
-          fi
+          for variable in SMOKE_EF_VERSION SMOKE_NPGSQL_EF_VERSION; do
+            if [[ -z "${!variable:-}" ]]; then
+              echo "::error::No version reached this step: the steps before it did not put $variable into the job's environment."
+              exit 1
+            fi
+          done
           export TMPDIR="$RUNNER_TEMP"
           test/ConsumerSmokeTest/run.sh
 
@@ -545,7 +590,7 @@ jobs:
         if: ${{ !cancelled() && (steps.postgres.outcome == 'success' || steps.postgres.outcome == 'failure') }}
         run: |
           if [[ -z "${SMOKE_EF_VERSION:-}" ]]; then
-            echo "::error::No EF Core version reached this step: the step before it did not put SMOKE_EF_VERSION into the job's environment."
+            echo "::error::No EF Core version reached this step: the steps before it did not put SMOKE_EF_VERSION into the job's environment."
             exit 1
           fi
           export TMPDIR="$RUNNER_TEMP"
@@ -690,7 +735,7 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [ test, integration, integration-sqlserver, smoke, smoke-sqlserver, smoke-newest-ef, probes, spikes ]
+    needs: [ test, test-newest-ef, integration, integration-sqlserver, smoke, smoke-sqlserver, smoke-newest-ef, probes, spikes ]
     if: always()
 
     steps:
