@@ -312,7 +312,7 @@ Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql
 order. Neither package references the other. SchemaKit reads the column's type, `daterange`
 here, and needs nothing else from ValueRanges.
 
-This is tested against ValueRanges `11.0.0-preview.2`, on PostgreSQL 16 and 18, for a
+This is tested against ValueRanges `11.0.0-preview.3`, on PostgreSQL 16 and 18, for a
 `DateRange`, a `DateRangeSet`, a `TimeRange` and the `LocalDateRange` of its
 NodaTime package (`ValueRangesLiveTests`). For each of them the migration leaves the database
 `EnsureCreated()` builds, PostgreSQL rejects a row that overlaps (23P01), and it accepts one that
