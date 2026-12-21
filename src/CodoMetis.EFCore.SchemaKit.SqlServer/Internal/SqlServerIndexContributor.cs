@@ -136,19 +136,13 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
         // applied by commands or as a script
         // (A_filter_on_a_column_the_same_migration_renames_applies_as_a_script).
         //
-        // Audit: the contract has no way from a composed statement to a string constant but
-        // SqlFragment.ToString(), the text "for messages and tests", and the dialect's literal
-        // (issue 156, from the audit of issue 119). That literal is the provider's for a value,
-        // and for a text with a line break or of more than 4000 characters it is a CONCAT or a
-        // CAST, which EXEC does not take (Msg 102). Such a statement is refused here, where the
-        // migration is scaffolded: SQL written by hand goes on one line until the contract
-        // writes a constant itself.
-        var text = create.ToString();
-        var constant = sql.Literal(text);
-        if (constant.ToString() != "N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'")
-            throw new InvalidOperationException(SqlServerStrings.FilterNotOneConstant(descriptor.Name.Name.Name, text));
-
-        sql.Statement($"EXEC({constant})");
+        // The constant is the dialect's (issue 156): each quote doubled and a line break kept
+        // inside it, which SQL written by hand may have
+        // (A_condition_by_hand_with_a_line_break_is_written_into_one_constant). Until then the
+        // way to one was SqlFragment.ToString() and the provider's literal, a CONCAT for such a
+        // text, which EXEC refuses (Msg 102), and the index was refused at the diff. For every
+        // statement it took, the two write the same text.
+        sql.Statement($"EXEC({sql.StatementConstant(create)})");
     }
 
     // Each option where it was given, in the order EF Core's generator writes its own.

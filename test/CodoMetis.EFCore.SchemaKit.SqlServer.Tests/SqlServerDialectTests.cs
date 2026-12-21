@@ -347,4 +347,92 @@ public sealed class SqlServerDialectTests
         Assert.ThrowsExactly<InvalidOperationException>(() => dialect.JsonMember(
             new JsonMember(dialect.Identifier("Prefs"), ["Rank"], JsonMemberKind.Scalar, "int", null), null!));
     }
+
+    // ── A statement as one string constant (issue 156) ──
+
+    /// <summary>
+    /// A statement as one constant of <c>nvarchar</c>: each quote doubled, the one character that
+    /// ends a constant, and a line break inside it. The server runs it as it was written
+    /// (<c>A_statement_written_as_one_constant_is_the_one_EXEC_runs</c>). The kernel's own
+    /// dialect refuses: the control.
+    /// </summary>
+    [TestMethod]
+    public void A_statement_is_written_as_one_constant()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+
+        Assert.AreEqual(
+            "N'CREATE TRIGGER [it''s] ON [Orders] AS\nBEGIN\r\n    THROW 50000, N''it''''s'', 1;\nEND'",
+            dialect.StatementConstant("CREATE TRIGGER [it's] ON [Orders] AS\nBEGIN\r\n    THROW 50000, N'it''s', 1;\nEND"));
+        Assert.AreEqual("N'SELECT N''ü'' AS [x\\y]'", dialect.StatementConstant("SELECT N'ü' AS [x\\y]"));
+
+        var longer = "SELECT N'" + new string('x', 5000) + "'";
+        Assert.AreEqual("N'" + longer.Replace("'", "''", StringComparison.Ordinal) + "'", dialect.StatementConstant(longer));
+
+        using var alone = Contexts.KernelAlone<Models.Bare>();
+        Assert.ThrowsExactly<InvalidOperationException>(() => alone.Dialect().StatementConstant("SELECT 1"));
+    }
+
+    /// <summary>
+    /// For every text without a line break, which the provider's literal writes as one constant,
+    /// the constant is that literal, character for character, at any length. So the filtered
+    /// index, which went from its statement to a constant through the literal until issue 156,
+    /// writes the statement it wrote, and a migration scaffolded before reads as before. With a
+    /// line break the literal is a <c>CONCAT</c>: the control.
+    /// </summary>
+    [TestMethod]
+    [DataRow("CREATE NONCLUSTERED INDEX [IX_a] ON [Tickets] ([QueueId]) WHERE [Tag] <> N'spam'")]
+    [DataRow("CREATE UNIQUE NONCLUSTERED INDEX [IX_it's]]x] ON [dbo].[T] ([A] DESC) INCLUDE ([B]) WHERE [A] IS NOT NULL WITH (FILLFACTOR = 70)")]
+    [DataRow("SELECT N'Grüße' + N'' + N''''")]
+    [DataRow("")]
+    public void Where_the_literal_is_one_constant_the_constant_is_the_literal(string text)
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+
+        foreach (var value in new[] { text, text + new string('x', 4000 - text.Length), text + new string('x', 9000) })
+        {
+            var literal = dialect.Literal(value).ToString();
+            StringAssert.StartsWith(literal, "N'");
+            Assert.AreEqual(literal, dialect.StatementConstant(value));
+        }
+
+        StringAssert.StartsWith(dialect.Literal(text + "\nx").ToString(), "CONCAT(");
+    }
+
+    /// <summary>
+    /// What one constant cannot carry as it is, the dialect refuses with the reason, and never
+    /// writes otherwise. A backslash at the end of a line, which the server takes out with the
+    /// line break (<c>A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant</c>), as EF
+    /// Core's generator does before it runs a migration's text. And a line that is <c>GO</c>, at
+    /// which the tools that run a script cut it into batches by its lines.
+    /// </summary>
+    [TestMethod]
+    [DataRow("SELECT 1 \\\nAS x", "backslash", DisplayName = "a backslash before a line feed")]
+    [DataRow("SELECT 1 \\\r\nAS x", "backslash", DisplayName = "a backslash before a carriage return")]
+    [DataRow("SELECT 1\nGO\nSELECT 2", "GO", DisplayName = "a line that is GO")]
+    [DataRow("SELECT 1\r\n  go 2\r\nSELECT 2", "GO", DisplayName = "a line that is GO and a count")]
+    [DataRow("GO\nSELECT 2", "GO", DisplayName = "GO first")]
+    [DataRow("SELECT 1\n\tGO", "GO", DisplayName = "GO last, behind a tab")]
+    public void A_text_the_constant_cannot_carry_as_it_is_is_refused(string text, string reason)
+    {
+        using var context = Contexts.Of<Models.Bare>();
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.Dialect().StatementConstant(text));
+
+        StringAssert.Contains(refused.Message, reason);
+    }
+
+    /// <summary>A word that begins with GO, GO later on a line, and a backslash before anything but a line break are taken.</summary>
+    [TestMethod]
+    [DataRow("SELECT 1\nGOTO x")]
+    [DataRow("SELECT 1 GO\nSELECT 2")]
+    [DataRow("SELECT N'a\\b'\nAS x")]
+    [DataRow("SELECT 1\n-- GO\nAS x")]
+    public void A_text_like_one_that_is_refused_is_taken(string text)
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        Assert.AreEqual("N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'", context.Dialect().StatementConstant(text));
+    }
 }

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -14,7 +15,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// provider's generator (<c>SqlServerOperationEffectTests</c>). What the second provider's probe
 /// measured first (issue 119) is repeated there, on this dialect.
 /// </remarks>
-internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
+internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies dependencies, int maxIdentifierLength)
     : SchemaDialect(dependencies, maxIdentifierLength > 0 ? Math.Min(maxIdentifierLength, DefaultMaxIdentifierLength) : DefaultMaxIdentifierLength)
 {
     /// <summary>
@@ -75,6 +76,45 @@ internal sealed class SqlServerSchemaDialect(SchemaDialectDependencies dependenc
         ArgumentNullException.ThrowIfNull(member);
         throw new InvalidOperationException(SqlServerStrings.NoIndexOnAMember(member.Container.Name, string.Join(".", member.Path)));
     }
+
+    // A statement as one constant of nvarchar, N'…', with each quote doubled, which is the only
+    // character that ends one. A line break stays inside it, and the server runs what EXEC is
+    // handed as it was written, from every script and by the migrator's commands (issue 156;
+    // A_statement_written_as_one_constant_is_the_one_EXEC_runs), also one longer than 4000
+    // characters, which the server types as nvarchar(max). For a text without a line break the
+    // provider's literal is this constant, character for character
+    // (Where_the_literal_is_one_constant_the_constant_is_the_literal); for one with a line break
+    // it is a CONCAT, which EXEC refuses (Msg 102).
+    //
+    // Two things of a text are read before it is a statement, and the constant could not carry
+    // them as they are, so they are refused, never written otherwise. A backslash at the end of
+    // a line continues the line: the server takes it and the line break out of a constant, and
+    // EF Core's generator takes them out of the migration's text before it runs it
+    // (A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant). And a line that is GO ends
+    // a batch where a script is cut into batches by its lines, as sqlcmd cuts one, which knows
+    // nothing of a constant: EF Core's generator passes over such a line inside a string when it
+    // runs a migration by commands, and writes it into a script as it is. Nobody measured sqlcmd
+    // with one, so the answer is the cautious one
+    // (A_text_the_constant_cannot_carry_as_it_is_is_refused).
+    public override string StatementConstant(string statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (ContinuedLine().IsMatch(statement))
+            throw new InvalidOperationException(SqlServerStrings.ConstantContinuesALine(statement));
+        if (BatchSeparator().IsMatch(statement))
+            throw new InvalidOperationException(SqlServerStrings.ConstantSeparatesABatch(statement));
+
+        return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
+    // A backslash before a line break, in either form.
+    [GeneratedRegex(@"\\[\r\n]", RegexOptions.CultureInvariant)]
+    private static partial Regex ContinuedLine();
+
+    // A line that is GO, or GO and a count, as EF Core's generator reads one: at the start of a
+    // line, past blanks, in any case, and followed by a blank or the line's end.
+    [GeneratedRegex(@"(?:\A|[\r\n])\s*GO(?:\s|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BatchSeparator();
 
     // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …
     // SET ALLOW_SNAPSHOT_ISOLATION ON, which the server refuses in a transaction (Msg 226),

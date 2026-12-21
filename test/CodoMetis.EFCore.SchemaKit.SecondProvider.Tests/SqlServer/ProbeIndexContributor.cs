@@ -110,9 +110,10 @@ internal sealed class ProbeIndexContributor(SchemaContributorDependencies depend
         //
         // Audit: a statement is rendered where the migration is scaffolded, which is before
         // anyone has said whether it is applied by commands or as a script, so this has to be
-        // written always. And the contract has no way from a composed statement to a literal
-        // but the text "for messages and tests".
-        sql.Statement($"EXEC({sql.Literal(create.ToString())})");
+        // written always. The constant is the contract's since issue 156, written by the
+        // dialect: the way to it was the text "for messages and tests" and the provider's
+        // literal, a CONCAT for a condition with a line break, which EXEC refuses (Msg 102).
+        sql.Statement($"EXEC({sql.StatementConstant(create)})");
     }
 
     // No IF EXISTS: an index that is gone already is a database that differs from the snapshot.

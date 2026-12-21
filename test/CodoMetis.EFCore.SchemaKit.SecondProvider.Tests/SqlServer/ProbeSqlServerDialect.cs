@@ -35,6 +35,23 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
         return member.Mapping is null or StringTypeMapping ? value : sql.Fragment($"CAST({value} AS {TypeName(member.StoreType)})");
     }
 
+    // A statement as one constant of nvarchar, which EXEC runs (issue 156): the contract has a
+    // member for it, and this is what a package outside the repository writes for SQL Server
+    // with it. A quote is doubled, a line break stays inside, and what the constant cannot carry
+    // as it is is refused, as the SQL Server package refuses it: a backslash at the end of a
+    // line, which the server and EF Core's generator take out with the line break, and a line
+    // that is GO, at which a script is cut into batches
+    // (A_dialect_of_ones_own_writes_a_statement_as_one_constant).
+    public override string StatementConstant(string statement)
+    {
+        if (statement.Contains("\\\n", StringComparison.Ordinal) || statement.Contains("\\\r", StringComparison.Ordinal))
+            throw new InvalidOperationException($"A backslash ends a line of '{statement}', and SQL Server would take it and the line break out of the constant.");
+        if (statement.Split('\n').Any(line => line.Trim().Equals("GO", StringComparison.OrdinalIgnoreCase) || line.TrimStart().StartsWith("GO ", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"A line of '{statement}' is GO, at which a script is cut into batches.");
+
+        return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
     // A collation is no identifier on SQL Server: in brackets, which is how the kernel's own
     // dialect writes it, the server refuses it (Msg 102). The contract has a member for it and
     // a bare name a derived dialect can make (issue 397), so a package outside the repository
@@ -115,6 +132,7 @@ internal sealed class ProbeSqlServerOptionsExtension(bool dialect) : IDbContextO
         }
 
         services.AddSchemaContributor<ProbeIndexContributor>();
+        services.AddSchemaContributor<ProbeTriggerContributor>();
     }
 
     public void Validate(IDbContextOptions options)
