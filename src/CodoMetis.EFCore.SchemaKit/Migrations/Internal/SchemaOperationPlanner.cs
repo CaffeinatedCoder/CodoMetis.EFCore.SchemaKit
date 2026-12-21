@@ -457,10 +457,14 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
 /// <summary>
 /// How the kernel reads a contributor's declarations without knowing their type.
-/// <see cref="SchemaContributor{TDeclaration, TDescriptor}" /> implements it, and the registry takes
-/// no contributor that does not derive from that class.
+/// <see cref="SchemaContributor{TDeclaration, TDescriptor}" /> and
+/// <see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" /> implement it, and the registry
+/// takes no contributor that does not derive from one of them.
 /// </summary>
 internal interface IDeclarationSource
 {
+    /// <summary>Whether the contributor's declarations are the model's, and on no entity type.</summary>
+    bool OfTheModel { get; }
+
     IReadOnlyList<ISchemaObject> Declarations(IReadOnlyEntityType entityType);
 }

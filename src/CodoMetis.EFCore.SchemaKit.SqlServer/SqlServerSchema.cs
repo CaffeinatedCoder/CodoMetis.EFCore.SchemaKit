@@ -209,6 +209,14 @@ public static class SqlServerSchema
     /// and takes lambdas for them; a consumer writes a lambda into a factory and never names a
     /// spelling.
     /// </summary>
+    /// <remarks>
+    /// Such a package marks each parameter that takes a lambda with an internal attribute of its
+    /// own named <c>DeclarationLambdaAttribute</c>, in any namespace, with this spelling's
+    /// provider as its one argument, <c>[DeclarationLambda("SQL Server")]</c>: the kernel's
+    /// analyzer then reports what the translator refuses there where it is compiled.
+    /// What a filter of SQL Server takes beyond the translator is not reported yet (#409).
+    /// <see cref="SqlSpelling" /> says what the marker is.
+    /// </remarks>
     [Experimental("SK9001")]
     public static SqlSpelling Spelling => SqlServerSpelling.Instance;
 }
