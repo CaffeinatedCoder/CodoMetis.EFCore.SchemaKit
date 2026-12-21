@@ -456,6 +456,64 @@ Good to know:
 The consumer smoke test calls the check from the packed packages after every way of applying a
 migration.
 
+## The row guard's function
+
+A row guard is a trigger that stops a delete of rows you want to keep. It raises an error your
+application can catch the way it catches a broken check constraint. The guard itself comes with a
+later preview ([#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47)).
+This preview has the function every guard calls, so you can declare it on your model now:
+
+```csharp
+modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+```
+
+`migrations add` writes the function into the migration, after the tables:
+
+```sql
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+```
+
+A trigger that calls it rejects the row with SQLSTATE 23514. The error names the trigger as its
+constraint, and the row's table and schema. Its message is the trigger's first argument, or one
+made from the operation, the table and the trigger:
+
+```sql
+CREATE TRIGGER rc_tickets BEFORE DELETE ON tickets FOR EACH ROW EXECUTE FUNCTION public.codometis_row_constraint();
+-- DELETE FROM tickets: ERROR 23514, "DELETE on table tickets violates row constraint rc_tickets"
+```
+
+`DeclarePostgres` on the model's builder takes the objects of the model, which belong to no
+table. An index goes on its entity type's builder, and the function does not compile there.
+
+Good to know:
+
+- **One function in each schema.** `pg.RowConstraintFunction()` puts it in the model's default
+  schema, or in `public` when the model sets none. `pg.RowConstraintFunction("billing")` puts it
+  in `billing`. Declare it once in each schema whose guards call it. A TPC hierarchy changes
+  nothing: the function is one object, wherever the tables are.
+- **The function never changes.** Its name, its arguments and its body are SchemaKit's and stay
+  as they are. The migration writes a plain `CREATE FUNCTION`, never `CREATE OR REPLACE`.
+- **A function of that name that is there already is kept.** The migration fails when it runs
+  (42723), whatever the other function's body, and nothing is replaced. So two contexts on one
+  database each declare the function in a schema of their own.
+- **A schema that holds none of your tables needs an `EnsureSchema`.** EF Core creates the
+  schemas of its own tables, and SchemaKit does not create one yet
+  ([#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115)). Without
+  it, the migration fails when it runs (3F000). Add `migrationBuilder.EnsureSchema("guards");` at
+  the top of the migration's `Up`.
+- **A function without a schema moves with the model's default schema.** The migration moves it
+  with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables. A trigger that calls it
+  keeps calling it.
+- **Dropping it fails while a trigger calls it** (2BP01). The migration keeps both. Drop the
+  trigger first.
+- **`VerifySchemaKitAsync()` checks it.** It reports the function as an object of the model, with
+  no entity type. A function of the name with another body, return type, language, volatility,
+  security or settings is `Different`, with what differs named.
+
+`PgRowConstraintFunctionLiveTests` holds each of these on PostgreSQL 16 and 18, after the
+migration's commands, the plain script and the idempotent script applied twice. The consumer
+smoke test declares the function from the packed package on every path it drives.
+
 ## SQL Server
 
 The SQL Server package declares clustered and nonclustered indexes, with a condition where you
@@ -518,6 +576,8 @@ Good to know:
   in either order, included columns, a condition on a nonclustered index, a fill factor and a
   compression ([above](#sql-server)).
 - **A check of the database,** `VerifySchemaKitAsync` ([above](#check-what-the-database-holds)).
+- **The function a row guard's trigger calls,** declared on the model with
+  `pg.RowConstraintFunction()`, once in each schema ([above](#the-row-guards-function)).
 - **Every migration path,** on PostgreSQL 16 and 18. The live tests apply each diff to a server in CI
   and compare the catalog it leaves with what `EnsureCreated()` builds for the same model.
 - **Changes in place where PostgreSQL has one:** a renamed constraint is renamed. Anything else

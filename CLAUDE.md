@@ -29,7 +29,8 @@ consumer smoke test of its own, which the release runs on the folder it pushes. 
 the model, an object of a schema or of the database, has its stored form and its store (#443, the
 first of four slices of #382) and a contributor's base class of its own, with a resolver that
 has no table (#444, the second), and is landed as one object in no table, planned and
-verified (#445, the third). `preview.6` is published and
+verified (#445, the third). The first real kind of the model is the PostgreSQL package's
+row guard function, `PgRowConstraintFunction` (#446, the fourth). `preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 the compile probes). The repository holds:
@@ -37,7 +38,7 @@ the compile probes). The repository holds:
 | Path | What |
 |---|---|
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
-| `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
+| `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, the row guard's function `PgRowConstraintFunction` with the model's factory `PgModelSchema` and `DeclarePostgres` on `ModelBuilder`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
@@ -1037,8 +1038,8 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   columns, in a database 5.x's script built among others, and compares the two character for
   character. The tests' own judge stays the server's text, which is the stronger one.
 - **The consumer smoke test asks it from the packed packages** (`App verify`): clean after
-  every path that builds the shop's database, the compiled model's among them, and four
-  `Missing` in the control, where the consumer's own design-time differ scaffolded the
+  every path that builds the shop's database, the compiled model's among them, and five
+  `Missing` in the control, the row guard's function among them (#446), where the consumer's own design-time differ scaffolded the
   migration. That control is the case the plan's section 3.2 says no plugin can guard.
 
 ## The lambda translator
@@ -1534,8 +1535,9 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of four PostgreSQL models (every kind of JSON member,
-  the 32 indexes 5.x built, two exclusion constraints), from the configured model and from its
+  the create statement of every declaration of five PostgreSQL models (every kind of JSON member,
+  the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
+  whose body is permanent), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.
@@ -2222,6 +2224,58 @@ what is still missing).
   (`SQL_of_5x_declared_as_the_lambda_that_becomes_it_is_no_operations`).
 - **The live tests take a database each** (`LiveDatabase`) and compare what a migration leaves with
   what `EnsureCreated()` builds for the target model, by the catalog's own text.
+- **`PgRowConstraintFunction` is the first kind of the model a package ships** (#446, slice D of
+  #382, decided by the maintainer on 2026-12-21): the one function every row guard's trigger
+  calls, `codometis_row_constraint()`, with its body frozen by the package, not a function of
+  any body. Owner `Pg.RowConstraintFunction` (the design's bare owner name, without the prefix, stays free for #22),
+  kind `function`, the name stored and any other refused by `Read`, the signature stored as
+  `[]`, and nothing of its own written: the declaration says its schema alone. Since the
+  signature holds no type, #445's two spellings of a type mean nothing for it. Its contributor
+  derives from `ModelSchemaContributor<,>`, written against the public contract alone, and its
+  `Audit:` comments say what the contract has no place for: a routine's argument types in a
+  descriptor, a dependency or a claim. `PgRowConstraintFunctionTests` holds the key, the value
+  and the statements verbatim, and `PgModelDeclarationProbeTests` that an index does not
+  compile in `DeclarePostgres` on `ModelBuilder` and the function not on an entity type.
+- **The body is one line, and permanent** (`PgRowConstraintFunctionContributor.Body`). EF
+  Core's idempotent script indents every line of a statement, and PostgreSQL keeps a body as
+  sent (spike D), so a body of several lines would be one `prosrc` after the plain script and
+  another after the idempotent one. The statement writes the body as a literal of its own, since
+  a statement has no hole for a string, and a test holds the two to one text. It calls
+  `pg_catalog.format`, so a function ahead on the search path is never called (#292).
+  `Every_path_leaves_the_body_the_package_writes_and_the_verifier_calls_it_present` holds
+  `prosrc` on the migrator's commands, the plain script and the idempotent script applied
+  twice, through a context with migrations of its own (`Harness/GuardedSteps.cs`).
+- **Created by a plain `CREATE FUNCTION`, dropped without `CASCADE`** (decided 2026-12-21, in
+  place of #47's "created if missing"). A function of the name without arguments in the schema
+  fails the migration (42723), whatever its body, and is kept: two contexts on one database
+  each declare it in a schema of their own. `CREATE OR REPLACE` is never written: it fails for a
+  second migration role (42501) and would let a later version change every guard's function. A
+  drop while a trigger calls it fails (2BP01), a record for #384
+  (`A_drop_while_a_trigger_calls_the_function_is_refused_by_the_server`).
+- **A schema left unsaid is `SchemaResolver.DefaultSchema`,** and the function is written with
+  its schema always. A model whose default schema changes moves it in place with
+  `ALTER FUNCTION … SET SCHEMA`, after EF Core's operations, so a schema EF Core ensures in the
+  same migration is there; a trigger follows its function by OID on the server
+  (`A_trigger_follows_its_function_to_another_schema_on_the_server`), and what a declared
+  trigger's descriptor says of the schema is #47's and #384's. Placed `AfterTables(order: 0)`:
+  before the tables it would run ahead of `EnsureSchema` (#318). In a schema no table of EF
+  Core's is in it gets no `EnsureSchema` and fails at apply (3F000), a record until #115's
+  slice C (`A_function_in_a_schema_no_table_is_in_fails_until_the_schema_is_ensured`).
+- **`ImpactOf` answers `Unaffected`, and the planner never asks:** the descriptor has no
+  dependency. The name is claimed under `PgNameKinds.Routine`, scoped to the schema; a claim
+  carries no argument types, so two routines of one name in one schema are one claim, where
+  the server takes an overload
+  (`A_routine_of_the_name_without_arguments_collides_and_a_table_or_an_overload_does_not`).
+- **Its probe reads `pg_proc` (`PgFunctionCatalog`)** and compares the kind, the return type,
+  the language, the body, `STRICT`, `SECURITY DEFINER`, the volatility, a set returned and
+  the settings, each named where it differs. Not compared, since none changes what the function
+  does when a trigger calls it: its owner, its privileges, its cost and rows, leakproof and
+  parallel safety. `PgCatalogStatementTests` reads its query for a name without its schema.
+- **What needs the function is written in the tests against the public contract,** a trigger
+  (`Harness/RowConstraintModels.cs`, `RowTriggerContributor`), until #47's guard: it is
+  created after the function and dropped before it, and a model that declares it without the
+  function is refused with the kernel's message to declare it, as the target of Up and as the
+  source of Down of the context's own model.
 
 Locally the integration tests go inconclusive without `SCHEMAKIT_TEST_PG`. When `CI` is set they
 fail instead: an unreachable server must not retire them while the build reports green.

@@ -20,11 +20,12 @@ public sealed partial class PgCatalogStatementTests
         ("the shadow's columns", PgCatalog.ShadowQuery),
         ("the setting put aside", PgCatalog.WithoutJit("")),
         ("the temporary schema's name", PgShadow.TemporarySchemaQuery),
+        ("the row guard's function", PgFunctionCatalog.Query),
     ];
 
     // What stands in front of a parenthesis and is no function: SQL's own COALESCE, and the
     // aliases that list their columns.
-    private static readonly HashSet<string> NoFunctions = ["coalesce", "q", "e", "base"];
+    private static readonly HashSet<string> NoFunctions = ["coalesce", "q", "e", "base", "asked"];
 
     // What stands behind FROM or JOIN and is no table of the catalog's: the query's own recursive list.
     private static readonly HashSet<string> NoCatalogTables = ["base"];

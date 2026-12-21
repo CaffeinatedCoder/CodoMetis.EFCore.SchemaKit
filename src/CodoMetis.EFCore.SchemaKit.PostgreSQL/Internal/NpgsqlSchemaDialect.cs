@@ -288,8 +288,11 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     {
         ArgumentNullException.ThrowIfNull(claim);
 
-        return ReferenceEquals(claim.Kind, PgNameKinds.Relation)
-            ? $"{base.Describe(claim)} (tables, indexes, sequences, and the indexes behind constraints)"
+        if (ReferenceEquals(claim.Kind, PgNameKinds.Relation))
+            return $"{base.Describe(claim)} (tables, indexes, sequences, and the indexes behind constraints)";
+
+        return ReferenceEquals(claim.Kind, PgNameKinds.Routine)
+            ? $"{base.Describe(claim)} (functions, procedures and aggregates)"
             : base.Describe(claim);
     }
 

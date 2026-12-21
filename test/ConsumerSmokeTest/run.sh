@@ -146,15 +146,18 @@ sound() { # path, database
       'INDEX public.bookings ix_bookings_cancelled: CREATE INDEX ix_bookings_cancelled ON public.bookings USING btree ("RoomId", "CancelledOn" DESC NULLS LAST) WHERE ("CancelledOn" IS NOT NULL)' \
       "INDEX public.bookings ix_bookings_seats: CREATE INDEX ix_bookings_seats ON public.bookings USING btree ((((details ->> 'Seats'::text))::integer))" \
       'INDEX public.bookings ix_bookings_room_abs: CREATE INDEX ix_bookings_room_abs ON public.bookings USING btree (abs("RoomId"))' \
-      'EXTENSION: btree_gist' 'FIRST: accepted' 'OVERLAP: 23P01' 'CANCELLED-OVERLAP: accepted'; then
+      'EXTENSION: btree_gist' 'FIRST: accepted' 'OVERLAP: 23P01' 'CANCELLED-OVERLAP: accepted' \
+      "FUNCTION public.codometis_row_constraint() trigger plpgsql: BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END" \
+      'GUARD: 23514 rc_smoke'; then
     # The same question asked by the consumer itself, of SchemaKit's verifier, from the packed
     # packages: what the path left is what the model declares, each object present.
     local judged=$log
     SMOKE_DB=$(connection "$2") app verify
     if [[ $code == 0 ]] && has "$log" 'VERIFY: clean' "Pg.Exclusion 'ex_bookings_room_period' on bookings of Booking: present" \
-        "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: present" && lacks "$log" 'VERIFY: clean, 0 objects'; then
+        "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: present" \
+        "Pg.RowConstraintFunction 'public.codometis_row_constraint' of the model: present" && lacks "$log" 'VERIFY: clean, 0 objects'; then
       log=$judged
-      ok "$1" "the constraint and the indexes are in the catalog, and the verifier says so; an overlapping row is refused (23P01), a cancelled one is not"
+      ok "$1" "the constraint, the indexes and the row guard's function are in the catalog, and the verifier says so; an overlapping row is refused (23P01), a cancelled one is not, a delete under a trigger that calls the function is (23514)"
     else
       fail "$1" "the verifier does not report the database as clean"
     fi
@@ -596,7 +599,7 @@ build "$control"
 ef "$control" database update
 [[ $code == 0 ]] || fail "control: database update under the consumer's differ" "exit $code"
 judge check "$(db control)" shop
-if [[ $code == 0 ]] && has "$log" 'CONSTRAINTS: none' 'OVERLAP: accepted'; then
+if [[ $code == 0 ]] && has "$log" 'CONSTRAINTS: none' 'FUNCTIONS: none' 'OVERLAP: accepted'; then
   ok "control: the consumer's own differ" "SILENT, as known: the table without the constraint, the overlap accepted"
 else
   fail "control: the consumer's own differ" "the check did not see the constraint missing"
@@ -605,14 +608,15 @@ fi
 # What nothing in the pipeline could say, the verifier says of the database: the migration applied,
 # the history records it, and each object the model declares is missing.
 in_dir "$control" control-verify dotnet bin/Debug/net11.0/App.dll verify
-if [[ $code == 0 ]] && has "$log" 'VERIFY: not clean, 4 of 4 objects' \
+if [[ $code == 0 ]] && has "$log" 'VERIFY: not clean, 5 of 5 objects' \
+    "Pg.RowConstraintFunction 'public.codometis_row_constraint' of the model: missing" \
     "Pg.Exclusion 'ex_bookings_room_period' on bookings of Booking: missing" \
     "Pg.Index 'ix_bookings_cancelled' on bookings of Booking: missing" \
     "Pg.Index 'ix_bookings_seats' on bookings of Booking: missing" \
     "Pg.Index 'ix_bookings_room_abs' on bookings of Booking: missing"; then
-  ok "control: the verifier, on what the consumer's own differ left" "each of the four declared objects is reported as missing"
+  ok "control: the verifier, on what the consumer's own differ left" "each of the five declared objects is reported as missing"
 else
-  fail "control: the verifier, on what the consumer's own differ left" "the verifier did not report the four declared objects as missing"
+  fail "control: the verifier, on what the consumer's own differ left" "the verifier did not report the five declared objects as missing"
 fi
 unset SMOKE_USER_DIFFER
 
