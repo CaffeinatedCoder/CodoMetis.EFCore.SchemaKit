@@ -235,6 +235,25 @@ index made sense. A list of values has no such reading.
 - **`Declare` is all or nothing,** and so is `Redeclare`, which compares results only: two names
   can be swapped in one call.
 
+**Built in #443,** the first slice of #382: the model has the same store, for an object of a schema
+or of the database that is on no table.
+
+- **A declaration says that it is the model's by its type,** `IModelSchemaObject`, with its schema
+  and its signature, and the store refuses it on an entity type.
+- **Its key is over more than its name.** Two schemas may each hold a function of one name, and a
+  database may keep two of one name in one schema and tell them apart by their arguments. The
+  identity is `model`, then `name` or `content`, then the kind, each on a line, and then one object
+  written by the store's own rule for a string: the schema, the name and the signature, or the
+  schema, the signature and everything that is not operational. An object, because a schema and a
+  name may each hold a line break and so cannot be lines themselves. The schema and the signature
+  are hashed as written, as a name is.
+- **The value has `schema` before `name` and `signature` behind it,** written by the kernel, each
+  when there is one. `v` is still 3: no value that existed changed, and no key on an entity type.
+- **A lambda that is not bound is refused on the model.** A lambda is bound from an entity type's
+  facts ([3.5](#35-resolution-and-renderer-epochs)), and the model has none.
+- Until the slice that lands such a declaration (#445), a model that holds one is refused at the
+  diff and by the verifier.
+
 ### 3.5 Resolution and renderer epochs
 
 - *Superseded in its moment and its stored form by the decision of 2026-11-24 ([section 7](#7-decisions), #114): a lambda is bound when the model is finalized and stored as segments. The principle of this point holds.*

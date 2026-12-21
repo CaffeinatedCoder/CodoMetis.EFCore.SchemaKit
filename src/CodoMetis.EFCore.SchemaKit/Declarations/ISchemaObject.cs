@@ -9,7 +9,8 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A declaration is stored as one annotation on its entity type, <c>CodoMetis:{Owner}:{hash}</c>.
+/// A declaration is stored as one annotation on its entity type, <c>CodoMetis:{Owner}:{hash}</c>;
+/// one that is an <see cref="IModelSchemaObject" /> on the model, under a key of its own form.
 /// The hash is over <see cref="Kind" /> and <see cref="Name" /> for a named declaration, and over
 /// <see cref="Kind" /> and everything <see cref="Write" /> writes outside
 /// <see cref="SchemaJsonWriter.Operational" /> for one without a name. Two declarations with the
@@ -54,6 +55,46 @@ public interface ISchemaObject
 }
 
 /// <summary>
+/// A declaration of the model: an object that belongs to a schema or to the database as a whole
+/// and to no table, such as a function, a domain or a type. It is declared on the model and
+/// stored as one annotation there, <c>CodoMetis:{Owner}:{hash}</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// On an entity type a name tells two declarations of a kind apart. On the model it does not: two
+/// schemas may each hold a function of one name, and a database may keep two functions of one
+/// name in one schema and tell them apart by their arguments. So the key of such a declaration
+/// is over its kind, its <see cref="Schema" />, its name and its <see cref="Signature" />, and
+/// over its kind, both of those and everything it writes that is not operational when it has no
+/// name. The kernel writes <c>schema</c> and <c>signature</c> into the stored value, as it writes
+/// the name; a declaration does not write properties of those names itself.
+/// </para>
+/// <para>
+/// Both are hashed as they are written, as a name is: nothing folds a schema's case, and no
+/// database is known here that could say <c>int</c> and <c>integer</c> are one type. Whether two
+/// declarations that differ in either are one object to the database is asked when a migration is
+/// planned.
+/// </para>
+/// </remarks>
+[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+public interface IModelSchemaObject : ISchemaObject
+{
+    /// <summary>
+    /// The schema the object is in, as it was written: <c>schema</c>. Null for the schema an
+    /// object without one is in, and for an object of the database as a whole.
+    /// </summary>
+    string? Schema { get; }
+
+    /// <summary>
+    /// What the database tells two objects of one name apart by, as it was written:
+    /// <c>signature</c>. The types of a routine's arguments, where the database keeps overloads.
+    /// Null for a kind the database keeps once under a name; a list without elements is a
+    /// signature, of a routine without arguments.
+    /// </summary>
+    ValueList<string>? Signature { get; }
+}
+
+/// <summary>
 /// A contributor's declaration union. The static members let the read model rebuild a declaration
 /// from its annotation without a service provider, which <c>OnModelCreating</c> and a convention do
 /// not have.
@@ -81,4 +122,11 @@ public interface ISchemaDeclaration<TSelf> : ISchemaObject
 /// <param name="Name">The explicit name, or null.</param>
 /// <param name="Epoch">The resolution epoch: <c>r</c>.</param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public sealed record SchemaDeclarationHeader(string Kind, string? Name, int Epoch);
+public sealed record SchemaDeclarationHeader(string Kind, string? Name, int Epoch)
+{
+    /// <summary>For a declaration of the model, its schema as it was written: <c>schema</c>. Null where there is none, and for a declaration on an entity type.</summary>
+    public string? Schema { get; init; }
+
+    /// <summary>For a declaration of the model, its signature as it was written: <c>signature</c>. Null where there is none, and for a declaration on an entity type.</summary>
+    public ValueList<string>? Signature { get; init; }
+}

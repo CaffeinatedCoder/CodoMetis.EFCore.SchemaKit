@@ -584,3 +584,100 @@ public class TestTypeContributor(SchemaContributorDependencies dependencies)
 
     protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => [];
 }
+
+// A union of the model's (#382): objects of a schema that are on no table. It has what the stored
+// form of such a declaration has to carry: a kind the database keeps apart by more than its name
+// (a function, by its arguments) beside one it keeps once (a collation), SQL, and an operational
+// flag.
+
+/// <summary>A declaration of the model, as a package outside SchemaKit would write it.</summary>
+public closed record TestModelObject : ISchemaDeclaration<TestModelObject>, IModelSchemaObject
+{
+    public static string OwnerId => "Test.Model";
+
+    public string Owner => OwnerId;
+
+    public string? Schema { get; init; }
+
+    public string? Name { get; init; }
+
+    public int Epoch { get; init; } = 1;
+
+    public string Kind => this switch
+    {
+        Function  => "function",
+        Collation => "collation",
+    };
+
+    public ValueList<string>? Signature => this switch
+    {
+        Function function => function.Arguments,
+        Collation         => null,
+    };
+
+    public void Write(SchemaJsonWriter writer)
+    {
+        _ = this switch
+        {
+            Function function   => WriteFunction(writer, function),
+            Collation collation => WriteCollation(writer, collation),
+        };
+    }
+
+    public static TestModelObject Read(SchemaDeclarationHeader header, SchemaJsonReader reader) => header.Kind switch
+    {
+        "function" => new Function(header.Signature ?? throw new InvalidOperationException("A Test.Model function has a signature."), reader.String("returns"))
+        {
+            Schema = header.Schema,
+            Name = header.Name,
+            Epoch = header.Epoch,
+            Body = reader.OptionalTemplate("body"),
+            Replace = reader.Boolean("replace"),
+        },
+        "collation" => new Collation(reader.String("locale")) { Schema = header.Schema, Name = header.Name, Epoch = header.Epoch },
+        var kind    => throw new InvalidOperationException($"Test.Model has no kind '{kind}'."),
+    };
+
+    private static bool WriteFunction(SchemaJsonWriter writer, Function function)
+    {
+        writer.String("returns", function.Returns);
+        writer.OptionalTemplate("body", function.Body);
+        writer.Operational.Boolean("replace", function.Replace);
+        return true;
+    }
+
+    private static bool WriteCollation(SchemaJsonWriter writer, Collation collation)
+    {
+        writer.String("locale", collation.Locale);
+        return true;
+    }
+
+    /// <param name="Arguments">The types of its arguments, which are its signature: a database that keeps overloads tells two functions of one name apart by them.</param>
+    /// <param name="Returns">The type it returns.</param>
+    public sealed record Function(ValueList<string> Arguments, string Returns) : TestModelObject
+    {
+        public SqlTemplate? Body { get; init; }
+
+        /// <summary>Operational: how the function is created, not what it is.</summary>
+        public bool Replace { get; init; }
+    }
+
+    /// <summary>A kind the database keeps once under a name: it has no signature.</summary>
+    public sealed record Collation(string Locale) : TestModelObject;
+}
+
+/// <summary>
+/// The contributor of <see cref="TestModelObject" />: what makes its owner one a context can
+/// declare. Nothing lands a declaration of the model yet (#445), so nothing asks it.
+/// </summary>
+public sealed class TestModelObjectContributor(SchemaContributorDependencies dependencies)
+    : SchemaContributor<TestModelObject, TestNeedyDescriptor>(dependencies)
+{
+    public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 1);
+    protected override TestNeedyDescriptor Resolve(TestModelObject declaration, SchemaResolver resolver) => throw new NotSupportedException();
+    protected override void Create(TestNeedyDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
+    protected override void Drop(TestNeedyDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
+    protected override SchemaChange Plan(TestNeedyDescriptor from, TestNeedyDescriptor to, SchemaSql sql) => throw new NotSupportedException();
+    protected override Impact ImpactOf(TestNeedyDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+    protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => throw new NotSupportedException();
+}

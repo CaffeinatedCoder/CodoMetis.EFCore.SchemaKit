@@ -25,7 +25,10 @@ dialect, `SqlServerIndex`, clustered and nonclustered, which reaches the databas
 path on SQL Server 2022, a condition on a nonclustered index, spelled as the provider's
 queries spell it and held to the forms SQL Server takes in a filter, the readers for 5.x's
 indexes, whose snapshot moves to the same model declared here with no operations, and a
-consumer smoke test of its own, which the release runs on the folder it pushes. `preview.6` is published and
+consumer smoke test of its own, which the release runs on the folder it pushes. A declaration of
+the model, an object of a schema or of the database, has its stored form and its store (#443, the
+first of four slices of #382), and a model that holds one is refused at the diff until the slice
+that lands it (#445). `preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
@@ -315,6 +318,35 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **A declaration is one annotation, `CodoMetis:{Owner}:{hash}`, and its key and value are a file
   format.** They sit in consumers' snapshots. `DeclarationStoreTests` holds one key and one value
   verbatim; a change that moves either is a format change, not a refactoring.
+- **A declaration of the model is stored on the model, under a key of its own form** (#443,
+  slice A of #382): an object of a schema or of the database that is on no table. Its type says
+  so by implementing `IModelSchemaObject`, with `Schema` and `Signature`, both as written and
+  null where there is none; `Declare`, `GetDeclarations`, `FindDeclaration` (by schema and name)
+  and `Redeclare` are on the model with the rules they have on an entity type. The kernel writes
+  `schema` before the name and `signature` behind it into the value, each when there is one, and
+  a declaration of the model cannot write either name itself; on an entity type both stay a
+  declaration's own. `v` is still 3. The key is over three lines and one object written by
+  `CanonicalJson`: `model`, then `name` or `content`, then the kind, then
+  `{"schema":…,"name":…,"signature":[…]}`, or the schema, the signature and every property that
+  is not operational. An object and not lines, since a schema and a name may each hold a line
+  break. `ModelDeclarationStoreTests` holds three keys and two values verbatim, each key also
+  against the text it is a hash of, and `ModelDeclarationCodecTests` the header and its reader.
+- **No key and no value on an entity type moved with it.** `DeclarationStoreTests` and the
+  packages' verbatim tests are unchanged, and
+  `Declarations_of_the_model_read_from_a_compiled_snapshot_are_the_values_that_were_declared`
+  holds an entity type's key beside the model's in one snapshot, on the three providers.
+- **Where a declaration belongs is its type's to say, and the store refuses the wrong place.**
+  `Declare` on the model takes an `IModelSchemaObject` alone, and `Declare` on an entity type
+  refuses one: stored there its key would lack its schema, and it would land once per table.
+  Which contributor takes which is #444's.
+- **A declaration with a lambda that is not bound is refused on the model,** by `Declare` and by
+  `Redeclare`: a lambda is bound from an entity type's facts, and the binding convention reads
+  the entity types alone.
+- **Nothing lands a declaration of the model yet, so a model that holds one is refused**
+  (`DeclaredObjects.Of`, until #445): at the diff on either side, a snapshot too, and by the
+  verifier before a connection is opened (`ModelDeclarationTests`). Passed over it would be
+  left out of every migration without a word. A test that needs a snapshot of such a model asks
+  the code generator alone (`Snapshots.Written`).
 - **`Declare` never replaces.** A key that is taken, on the entity type or earlier in the same call,
   throws before anything is stored. `Redeclare` is the only replacing path. Do not add an
   "or update" overload: the draft's identity lost a unique index that way without an error.

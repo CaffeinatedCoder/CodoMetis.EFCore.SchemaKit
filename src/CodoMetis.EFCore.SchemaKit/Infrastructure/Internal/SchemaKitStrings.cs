@@ -79,23 +79,24 @@ internal static class SchemaKitStrings
 
     // ---- declarations ---------------------------------------------------------------------------
 
-    public static string DeclaredTwice(string entityType, string first, string second)
-        => $"'{entityType}' declares the same schema object twice: {first} and {second}. One would replace the other " +
+    // "declaring" is where it is declared, as a sentence begins with it: an entity type's name in quotes, or "The model".
+    public static string DeclaredTwice(string declaring, string first, string second)
+        => $"{declaring} declares the same schema object twice: {first} and {second}. One would replace the other " +
            "without an error and the database would hold one object where the model declares two. Give them different " +
            "names, or remove one.";
 
-    public static string AlreadyDeclared(string entityType, string declaration)
-        => $"'{entityType}' already declares {declaration}. Declare() never replaces a declaration: the first would be " +
+    public static string AlreadyDeclared(string declaring, string declaration)
+        => $"{declaring} already declares {declaration}. Declare() never replaces a declaration: the first would be " +
            "gone without an error. Use Redeclare() to change the one that is there.";
 
-    public static string RedeclaredOntoOneKey(string entityType, string first, string second)
-        => $"Redeclare() on '{entityType}' would turn two declarations into one: {first} and {second}. Nothing was changed.";
+    public static string RedeclaredOntoOneKey(string declaring, string first, string second)
+        => $"Redeclare() on {declaring} would turn two declarations into one: {first} and {second}. Nothing was changed.";
 
-    public static string AmendReturnedNull(string entityType)
-        => $"The function passed to Redeclare() on '{entityType}' returned null. Return the declaration itself to leave it as it is.";
+    public static string AmendReturnedNull(string declaring)
+        => $"The function passed to Redeclare() on {declaring} returned null. Return the declaration itself to leave it as it is.";
 
-    public static string NameIsAmbiguous(string entityType, string owner, string name)
-        => $"'{entityType}' has more than one {owner} declaration named '{name}'. Read them with GetDeclarations() and pick by kind.";
+    public static string NameIsAmbiguous(string declaring, string owner, string name)
+        => $"{declaring} has more than one {owner} declaration named '{name}'. Read them with GetDeclarations() and pick by kind.";
 
     public static string InvalidOwner(Type type, string? owner)
         => $"'{type.FullName}' has the owner '{owner}'. An owner is the middle part of an annotation key, " +
@@ -114,8 +115,31 @@ internal static class SchemaKitStrings
     public static string InvalidEpoch(string owner, string kind, int epoch)
         => $"A {owner} {kind} declaration has the resolution epoch {epoch}. Epochs start at 1.";
 
-    public static string ReservedPropertyName(string name)
-        => $"A declaration wrote a property named '{name}'. '$kind', 'v', 'r' and 'name' are written by SchemaKit.";
+    public static string ReservedPropertyName(string name, bool ofTheModel)
+        => ofTheModel
+            ? $"A declaration of the model wrote a property named '{name}'. '$kind', 'v', 'r', 'schema', 'name' and 'signature' are written by SchemaKit, " +
+              "from the declaration's Schema, Name and Signature."
+            : $"A declaration wrote a property named '{name}'. '$kind', 'v', 'r' and 'name' are written by SchemaKit.";
+
+    public static string EmptyDeclarationSchema(string owner, string kind)
+        => $"A {owner} {kind} declaration has an empty schema. Leave the schema null for an object without one.";
+
+    public static string NullInSignature(string owner, string kind)
+        => $"A {owner} {kind} declaration has a null in its signature. A signature is the text that tells the object from another of its name, part by part.";
+
+    public static string DeclaredOnAnEntityType(string entityType, string declaration, Type type)
+        => $"'{entityType}' declares {declaration}, and {type.Name} is a declaration of the model: its object belongs to a schema or to the " +
+           "database, and to no table. On an entity type it would be stored without its schema and created once for each table the type is " +
+           "mapped to. Declare it on the model.";
+
+    public static string LambdaOnTheModel(string declaration)
+        => $"The model declares {declaration}, which holds a lambda. A lambda becomes SQL from an entity type's properties and columns when " +
+           "the model is finalized, and a declaration of the model is on none. Write the SQL itself.";
+
+    public static string ModelDeclarationsNotLanded(string annotation, string owner)
+        => $"The model carries a declaration of '{owner}' of its own, '{annotation}': an object of a schema or of the database, declared on " +
+           "the model and on no entity type. This version stores such a declaration and creates nothing for it yet, so it would be left out " +
+           "of every migration and of EnsureCreated() without an error. Take the declaration off the model.";
 
     public static string InvalidPropertyName(string name)
         => $"A declaration wrote a property named '{name}'. A property name is made of ASCII letters, digits and '_': " +

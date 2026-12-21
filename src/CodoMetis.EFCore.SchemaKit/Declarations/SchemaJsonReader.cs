@@ -61,6 +61,14 @@ public sealed class SchemaJsonReader
             => item.ValueKind == JsonValueKind.String ? item.GetString()! : throw Malformed(name, "a list of strings"))];
     }
 
+    /// <summary>A list of strings, or null when none was written: the kernel's own, for a signature. The writer has no method for it.</summary>
+    internal ValueList<string>? OptionalStrings(string name)
+    {
+        if (Find(name, JsonValueKind.Array) is not { } array) return null;
+        return [.. array.EnumerateArray().Select(item
+            => item.ValueKind == JsonValueKind.String ? item.GetString()! : throw Malformed(name, "a list of strings"))];
+    }
+
     /// <summary>SQL that was written with <see cref="SchemaJsonWriter.Template" />.</summary>
     /// <param name="name">The property name.</param>
     public SqlTemplate Template(string name) => OptionalTemplate(name) ?? throw Missing(name);

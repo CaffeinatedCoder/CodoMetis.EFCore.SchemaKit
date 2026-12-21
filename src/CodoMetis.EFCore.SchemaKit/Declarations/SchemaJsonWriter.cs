@@ -18,7 +18,8 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// </para>
 /// <para>
 /// A property name is written once per object, and is made of ASCII letters, digits and <c>_</c>.
-/// <c>$kind</c>, <c>v</c>, <c>r</c> and <c>name</c> are the kernel's.
+/// <c>$kind</c>, <c>v</c>, <c>r</c> and <c>name</c> are the kernel's, and for a declaration of
+/// the model (<see cref="IModelSchemaObject" />) <c>schema</c> and <c>signature</c> are too.
 /// </para>
 /// <para>
 /// <b>A string is written by one fixed rule,</b> the same on every runtime: <c>"</c>, <c>\</c> and
@@ -35,15 +36,20 @@ public sealed class SchemaJsonWriter
     private readonly bool _root;
     private readonly bool _forIdentity;
     private readonly bool _silent;
+    private readonly bool _ofTheModel;
 
     private readonly TemplateWriting _templates;
 
-    internal SchemaJsonWriter(Utf8JsonWriter json, bool forIdentity, TemplateWriting templates)
-        : this(json, new HashSet<string>(StringComparer.Ordinal), root: true, forIdentity, silent: false, templates)
+    /// <param name="json">Where the properties go.</param>
+    /// <param name="forIdentity">Whether the declaration's identity is written, which leaves out what is operational.</param>
+    /// <param name="templates">What is done with a template that is not bound.</param>
+    /// <param name="ofTheModel">Whether the declaration is the model's: then <c>schema</c> and <c>signature</c> are the kernel's too.</param>
+    internal SchemaJsonWriter(Utf8JsonWriter json, bool forIdentity, TemplateWriting templates, bool ofTheModel = false)
+        : this(json, new HashSet<string>(StringComparer.Ordinal), root: true, forIdentity, silent: false, templates, ofTheModel)
     {
     }
 
-    private SchemaJsonWriter(Utf8JsonWriter json, HashSet<string> names, bool root, bool forIdentity, bool silent, TemplateWriting templates)
+    private SchemaJsonWriter(Utf8JsonWriter json, HashSet<string> names, bool root, bool forIdentity, bool silent, TemplateWriting templates, bool ofTheModel)
     {
         _json = json;
         _names = names;
@@ -51,6 +57,7 @@ public sealed class SchemaJsonWriter
         _forIdentity = forIdentity;
         _silent = silent;
         _templates = templates;
+        _ofTheModel = ofTheModel;
     }
 
     /// <summary>
@@ -58,7 +65,7 @@ public sealed class SchemaJsonWriter
     /// stored like everything else and left out of the declaration's identity, so two declarations
     /// that differ only here are one object.
     /// </summary>
-    public SchemaJsonWriter Operational => new(_json, _names, _root, _forIdentity, silent: _silent || _forIdentity, _templates);
+    public SchemaJsonWriter Operational => new(_json, _names, _root, _forIdentity, silent: _silent || _forIdentity, _templates, _ofTheModel);
 
     /// <summary>A string.</summary>
     public void String(string name, string value)
@@ -209,7 +216,7 @@ public sealed class SchemaJsonWriter
         _json.WriteEndArray();
     }
 
-    private SchemaJsonWriter Nested() => new(_json, new HashSet<string>(StringComparer.Ordinal), root: false, _forIdentity, _silent, _templates);
+    private SchemaJsonWriter Nested() => new(_json, new HashSet<string>(StringComparer.Ordinal), root: false, _forIdentity, _silent, _templates, _ofTheModel);
 
     /// <summary>Checks the name and says whether the property is written at all.</summary>
     private bool Claim(string name)
@@ -217,8 +224,8 @@ public sealed class SchemaJsonWriter
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (!CanonicalJson.IsPropertyName(name))
             throw new InvalidOperationException(SchemaKitStrings.InvalidPropertyName(name));
-        if (_root && DeclarationCodecNames.IsReserved(name))
-            throw new InvalidOperationException(SchemaKitStrings.ReservedPropertyName(name));
+        if (_root && DeclarationCodecNames.IsReserved(name, _ofTheModel))
+            throw new InvalidOperationException(SchemaKitStrings.ReservedPropertyName(name, _ofTheModel));
         if (!_names.Add(name))
             throw new InvalidOperationException(SchemaKitStrings.PropertyWrittenTwice(name));
 
@@ -247,11 +254,24 @@ internal static class DeclarationCodecNames
     public const string Epoch = "r";
     public const string Name = "name";
 
+    /// <summary>Of a declaration of the model: the schema it is in.</summary>
+    public const string Schema = "schema";
+
+    /// <summary>Of a declaration of the model: what tells it from another of its name.</summary>
+    public const string Signature = "signature";
+
     /// <summary>In a template, the property of a segment that is a column: its property path.</summary>
     public const string Column = "col";
 
     /// <summary>In a template, the property of a segment that is SQL written by hand.</summary>
     public const string Raw = "raw";
 
-    public static bool IsReserved(string name) => name is Kind or Version or Epoch or Name;
+    /// <param name="name">The property's name.</param>
+    /// <param name="ofTheModel">
+    /// Whether the declaration is the model's. On an entity type <c>schema</c> and
+    /// <c>signature</c> are a declaration's own to write, as they were before the model had
+    /// declarations.
+    /// </param>
+    public static bool IsReserved(string name, bool ofTheModel)
+        => name is Kind or Version or Epoch or Name || (ofTheModel && name is Schema or Signature);
 }
