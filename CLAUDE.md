@@ -30,7 +30,9 @@ the model, an object of a schema or of the database, has its stored form and its
 first of four slices of #382) and a contributor's base class of its own, with a resolver that
 has no table (#444, the second), and is landed as one object in no table, planned and
 verified (#445, the third). The first real kind of the model is the PostgreSQL package's
-row guard function, `PgRowConstraintFunction` (#446, the fourth). `preview.6` is published and
+row guard function, `PgRowConstraintFunction` (#446, the fourth), and the first object that
+depends on another declared one is the guard that calls it, `pg.DeleteGuard(…)` (#47).
+`preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 the compile probes). The repository holds:
@@ -38,7 +40,7 @@ the compile probes). The repository holds:
 | Path | What |
 |---|---|
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
-| `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, the row guard's function `PgRowConstraintFunction` with the model's factory `PgModelSchema` and `DeclarePostgres` on `ModelBuilder`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
+| `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, the row guard `PgRowConstraint` with its one kind `DeleteGuard`, its function `PgRowConstraintFunction` with the model's factory `PgModelSchema` and `DeclarePostgres` on `ModelBuilder`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001` and `SK3002` (#400, #411). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
@@ -50,6 +52,7 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
+| `design/row-guard.md` | The design of the row guard on PostgreSQL (#47): what is permanent, what a migration does, what a guard does not hold |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
@@ -584,8 +587,22 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   and `Expression` for one in a template, and `SqlFragment.As` says `Condition` and `Included`
   where a contributor puts a fragment. Read in two ways, a column is two dependencies.
   `BaseChange.ColumnAltered` has a `ColumnAlteration`, read from the operation's two sides: the
-  type (a length is part of it), the nullability, the default, the collation, or `Other`, which
-  is never nothing. A fragment still compares by its text alone.
+  type (a length is part of it), a column that takes NULL from now on (`BecomesNullable`) or has
+  to have a value from now on (`BecomesRequired`), the default, the collation, and `Other`. A
+  fragment still compares by its text alone.
+- **The nullability says which way it went, and `Other` stands beside the other flags** (#402,
+  #408, decided by the maintainer on 2026-12-21). SQL Server takes the one way under an index and
+  refuses the other. And whatever the list has no flag for (an annotation, the comment, a row
+  version, a computation) sets `Other` also where a listed flag is set: said as a default alone,
+  a change of SQL Server's `SPARSE` with a default was answered by the default's row, and the
+  server refused the migration. One rule for every provider, whose cost is a rebuild for a
+  default beside a comment. The name of a default's constraint is `Other` too, on purpose: SQL
+  Server's generator writes an `ALTER COLUMN` for it, which a filter does not stand. EF Core
+  gives a column that becomes required a default for its rows, so that change mostly says
+  `Default` as well. `Nothing_an_operation_says_of_a_column_is_passed_over` reads the
+  properties from EF Core's type and fails for one `BaseChanges.Altered` does not compare; an
+  array, as a default of `byte[]` is, is compared by what it holds. Not taken: both sides of the
+  column on the change, and a rule per annotation in a dialect's `EffectOf`.
 - **A descriptor that names itself among its dependencies is refused by the base class** (#319),
   where `Resolve` answers, unless the contributor overrides `MayNeedItself`, as one for a
   recursive function does. The kernel's order and its check that a dependency is declared pass
@@ -1107,8 +1124,8 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   columns, in a database 5.x's script built among others, and compares the two character for
   character. The tests' own judge stays the server's text, which is the stronger one.
 - **The consumer smoke test asks it from the packed packages** (`App verify`): clean after
-  every path that builds the shop's database, the compiled model's among them, and five
-  `Missing` in the control, the row guard's function among them (#446), where the consumer's own design-time differ scaffolded the
+  every path that builds the shop's database, the compiled model's among them, and six
+  `Missing` in the control, the row guard (#47) and its function (#446) among them, where the consumer's own design-time differ scaffolded the
   migration. That control is the case the plan's section 3.2 says no plugin can guard.
 
 ## The lambda translator
@@ -1709,9 +1726,9 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of five PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of eleven PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
-  whose body is permanent), from the configured model and from its
+  whose body is permanent, and delete guards over every kind of JSON member), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.
@@ -2501,11 +2518,71 @@ what is still missing).
   the settings, each named where it differs. Not compared, since none changes what the function
   does when a trigger calls it: its owner, its privileges, its cost and rows, leakproof and
   parallel safety. `PgCatalogStatementTests` reads its query for a name without its schema.
-- **What needs the function is written in the tests against the public contract,** a trigger
-  (`Harness/RowConstraintModels.cs`, `RowTriggerContributor`), until #47's guard: it is
+- **What needs the function is written in the tests against the public contract as well,** a
+  trigger (`Harness/RowConstraintModels.cs`, `RowTriggerContributor`), as another package would
+  write one: it is
   created after the function and dropped before it, and a model that declares it without the
   function is refused with the kernel's message to declare it, as the target of Up and as the
   source of Down of the context's own model.
+- **`PgRowConstraint` is the row guard, and `DeleteGuard` its one kind** (#47, decided by the
+  maintainer on 2026-12-21; `design/row-guard.md`): `BEFORE DELETE … FOR EACH ROW [WHEN (…)]`,
+  one trigger for each table a declaration lands on, which calls `codometis_row_constraint()`
+  and raises 23514 under the trigger's name. Owner `Pg.RowConstraint`, kind `delete`, stored
+  `when` and `functionSchema`, each only where given; `PgDeleteGuardTests` holds two keys and
+  three values verbatim. The base record is no closed union, unlike `PgIndex`: update, truncate
+  and immutable columns are 11.x's, and a kind added to a closed one breaks a consumer's switch.
+- **A guard's name is required, and there is no default,** in the factory, the constructor, a
+  `with` and the reader: the application reads it from the error
+  (`A_guard_without_a_name_is_refused_where_it_is_written`, and the probe `guard-without-a-name`).
+- **A guard brings no function.** The model declares it, once. A guard whose function the model
+  does not declare is refused by the contributor's `Check` with the line to write
+  (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`). The
+  kernel refuses the missing dependency too, behind it, and cannot know the line. It is thrown,
+  an `InvalidOperationException`, and is no finding: the maintainer objected to a permanent id
+  for it (2026-12-21), so the package still ships none, and the model's other findings are read
+  once this one is out of the way.
+- **The function is the one in the model's default schema, and failing that in `public`,**
+  whatever schema the guarded table is in: `SchemaResolver.DefaultSchema`, the rule
+  `pg.RowConstraintFunction()` is resolved by, so one declaration serves the copies of a TPC
+  hierarchy in other schemas (`On_a_TPC_root_a_guard_is_one_in_each_table_and_all_call_one_function`).
+  A function that moves to another schema makes the guard another one, so it is dropped before
+  and created after, and never stays while its function goes (#384).
+- **Every column of the condition is written as `OLD`'s, by the contributor.** A trigger's
+  condition takes no bare column (42702) and none qualified by the table (42P01). The
+  resolver answers bare ones and has no way to be told a row, which is the contributor's
+  `Audit:`, so `PgRowConstraintContributor` walks the template's segments. A member of a JSON
+  document is qualified at its container, in each of the three forms
+  `NpgsqlSchemaDialect.JsonMember` begins with (the column, `CAST(`, `decode(`), and a form it
+  does not know is refused by name, never written without the row. A form added to that member is
+  added there: `A_member_of_a_document_is_read_of_the_old_row_in_every_form_the_dialect_writes`
+  compares each with the index's key. `PgJsonMembers` is not asked: a trigger takes the casts an
+  index refuses.
+- **The descriptor compares the condition's SQL and not what it reads:** the reads are in an
+  `Operational<>`, so a lambda and SQL written by hand that become one statement are one guard.
+- **`PgImpact`'s rows for a guard:** the renames and a table's move follow; a column the
+  condition reads that is altered or dropped is `RebuildAround`, since the server refuses a
+  change of its type, of its length alone too, of its collation (0A000), and its drop (2BP01). It
+  takes a change of the default and of the nullability, and the guard is rebuilt around those
+  as well: the change says what was altered at most, and the rebuild is two statements over the
+  catalog. `The_server_refuses_a_change_of_a_column_the_condition_reads` has the server's word.
+  No test holds the rows for a dropped and a rebuilt table, as for an index.
+- **A guard claims its name twice,** as a trigger of its table (`PgNameKinds.Trigger`) and as a
+  constraint of it. The server takes a CHECK constraint and a trigger of one name; both raise
+  23514 under it, and an application could not tell them apart, so the pair is `SK1001` (#47's
+  findings). The message says the database keeps a name once there, which is not true of this one
+  pair.
+- **Its probe reads `pg_trigger` (`PgTriggerCatalog`),** and is `Present` for a trigger enabled as a
+  new one is alone: `ENABLE ALWAYS` is a difference too, unlike the triggers of a deferrable
+  constraint. `tgtype`, the function with its schema and the number of arguments are compared
+  from the catalog's columns; `pg_get_expr` is asked for a trigger of the guard's own type alone, since it refuses
+  a condition that reads `NEW` (22023); two conditions go through the shadow, whose reader is a
+  parameter of `PgShadow.ReadAsync` since #47. What the function does is its own probe's to say.
+- **What a guard does not hold is said on the page and held as records:** `TRUNCATE`, one that
+  cascades among them, and a session with `session_replication_role = replica`
+  (`TRUNCATE_and_a_session_that_replicates_pass_a_guard`). A cascade does fire it, with the
+  child's table and guard.
+- **No `AndWhere` on a guard:** a condition added to a guard would guard fewer rows, which is
+  no convention's to do. `Map` changes it.
 
 Locally the integration tests go inconclusive without `SCHEMAKIT_TEST_PG`. When `CI` is set they
 fail instead: an unreachable server must not retire them while the build reports green.
@@ -2734,14 +2811,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   The package creates nothing on the heap and writes no rebuild of a table; its page names
   `ALTER TABLE … REBUILD` as a statement of the consumer's own, which the test runs.
   `LiveDatabase.Indexes` has no row for a heap, so only `LiveDatabase.Compressions` sees it.
-- **A change of `SPARSE` is refused under an index (Msg 5074), and is answered only by
-  itself** (a record from the same review). The kernel says such an alteration is of another
-  kind, no row fits and the index is out of the way
-  (`Making_a_column_the_index_reads_sparse`). In one migration with a default the kernel's
-  change says a default alone, the row for a default leaves the index, and the server refuses
-  the migration (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). It is the
-  kernel's reading of the operation, which says a default alone where more changed than its
-  list knows, and is #408's to change, beside #402; nothing of it is in this package.
+- **A change of `SPARSE` is refused under an index (Msg 5074), and has the index out of its way
+  by itself and beside a default** (#408). The kernel says such an alteration is of another kind,
+  `Other`, beside the default's flag too, and no row fits
+  (`Making_a_column_the_index_reads_sparse`,
+  `A_change_of_sparse_beside_a_default_has_the_index_out_of_its_way`). Nothing in this package
+  names the annotation.
 - **A property named twice in an index is refused where it is written, in `init`** (decided
   with the review of #407): two keys, a key that is also carried, a column carried twice, by
   the factory, a record's constructor, a `with` and the reader of a snapshot
@@ -2808,7 +2883,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   object's kind, the role the column is read in, the change and, for an altered column, what at
   most was altered. A renamed key or included column, a renamed table and a moved one follow;
   a dropped column is `RebuildAround`, since the server refuses the drop under an index
-  (Msg 5074, Msg 4922); a dropped table is `Lost`; a default alone is `Unaffected`. A change no
+  (Msg 5074, Msg 4922); a dropped table is `Lost`; a column that becomes optional, a default, and
+  the two together are `Unaffected`. A change no
   row answers is `RebuildAround`: every other alteration of a column. Each row has the
   server's word in `SqlServerImpactLiveTests`, for a nonclustered key, a column a nonclustered
   index carries and a clustered key, and the migration that rests on it in
@@ -2826,7 +2902,10 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `A_renamed_column_is_refused_while_a_filter_reads_it`), and so is every alteration but a
   default: the server refuses each `ALTER COLUMN` of it, to required, to optional, which it
   takes under a key, and to the definition the column has
-  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). A default alone is
+  (`Every_alteration_of_a_column_is_refused_while_a_filter_reads_it`). That has a row of its own
+  in front of the key's (#402): without it a key the filter reads too, or a key beside a filter
+  that is SQL by hand, would be answered as the key when it becomes optional
+  (`An_altered_column_the_filter_reads_is_a_rebuild_around_it`). A default alone is
   `Unaffected`: the server takes one on a column a filter reads, and the index is the one it
   was (`A_default_is_taken_on_a_column_a_filter_reads`). #379 expected a rebuild there; the
   row is the server's word. A filter with SQL written by hand depends on the whole table, so
@@ -2834,13 +2913,17 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`).
   `A_migration_over_what_a_filter_reads_leaves_what_EnsureCreated_builds` applies each, and
   tells by the index's storage whether it stayed.
-- **A change of nullability is a rebuild either way, and one of the two is not needed**
-  (#402). The server takes `ALTER COLUMN … NULL` under an index and refuses `… NOT NULL`
-  (Msg 5074), for a key, a carried column and a clustered key alike
-  (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`),
-  and `ColumnAlteration.Nullability` does not say which way it went. The second provider's
-  probe answered `Unaffected` and measured the taken way alone. A wider `nvarchar` is the one
-  change of type the server takes under an index, and the change does not say that either
+- **A column that becomes optional leaves the index where it is, and one that becomes
+  required is a rebuild** (#402). The server takes `ALTER COLUMN … NULL` under an index and
+  refuses `… NOT NULL` (Msg 5074), for a key, a carried column and a clustered key alike
+  (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`,
+  and the migrations, `Changing_whether_a_column_the_index_reads_may_be_null`). The storage
+  (`hobt_id`) does not say it: the server builds a nonclustered index again by itself when no
+  column of it could be null before, and keeps the storage of one that had such a column
+  (`The_first_column_that_may_be_null_in_an_index_has_the_server_build_its_storage_again`), so
+  these tests put an extended property on the index, which goes with a drop
+  (`LiveDatabase.Mark`). A wider `nvarchar` is the one
+  change of type the server takes under an index, and the change does not say that it is one
   (`A_wider_nvarchar_is_taken_under_an_index_and_the_change_does_not_say_that_it_is_one`).
 - **A string key without a length is the server's to refuse** (#405, a record). EF Core makes
   the column of its own index `nvarchar(450)`; a declared index is none of EF Core's, the
@@ -3094,11 +3177,10 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   constraints and sequences are compared with something.
 - **SQL Server's impact table is not PostgreSQL's.** A dropped column and a change of a column's
   type are refused under an index (Msg 5074, Msg 4922), so both are `RebuildAround`; `Lost` is
-  for a dropped table alone. A change of nullability alone and a default leave the index where
+  for a dropped table alone. A column that becomes optional and a default leave the index where
   it is, unless its filter reads the column: the change says what was altered, and the column's
-  role says whether the filter reads it (#117). For the nullability that was measured one way
-  alone, a column that becomes optional; one that becomes required is refused under an index,
-  and the SQL Server package answers a rebuild for both (#402).
+  role says whether the filter reads it (#117). One that becomes required is refused under an
+  index and is `RebuildAround` (#402, `Making_a_key_column_required`).
   The rename of a key or an included column follows, the rename of a column the filter reads is
   refused. The contributor finds a changed column by its name, never as
   `new Dependency.Column(change.Table, change.From)`: the change names the table as the target
@@ -3133,7 +3215,8 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 - **The live tests take a database each** (`SqlServerDatabase`, also with a collation of its own)
   and compare the indexes a migration leaves with what `EnsureCreated()` builds. An index that
   was renamed is told from one that was rebuilt by its storage (`hobt_id`); a change of
-  nullability rebuilds the storage by itself, so that oracle is not for an altered column.
+  nullability can rebuild the storage by itself (#402), so an altered column is judged by a
+  property on the index that goes with a drop (`SqlServerDatabase.Mark`).
 - **On SQLite every migration that rebuilds a table under an index is refused at the diff**
   (#145): the four that failed at apply and the three that applied and lost the index. One
   helper holds all seven, and that the database is not touched.

@@ -353,7 +353,7 @@ new core has one mechanism.
 
   | SQL Server 2022 | Rename column | Alter column, type | Alter column, nullability | Drop column | Rename table | Schema move | Drop table |
   |---|---|---|---|---|---|---|---|
-  | Index on the column, or with it in `INCLUDE` | Follows | Blocks | Unaffected | Blocks | Follows | Follows | Lost |
+  | Index on the column, or with it in `INCLUDE` | Follows | Blocks | Unaffected to nullable, blocks to required | Blocks | Follows | Follows | Lost |
   | Filtered index whose predicate reads the column | Blocks | Blocks | Blocks | Blocks | Follows | Follows | Lost |
   | Trigger whose body does not name the column | Unaffected | Unaffected | Unaffected | Unaffected | Follows | Follows | Lost |
   | Trigger whose body reads the column, `IF UPDATE` included | **Stale** | Unaffected | Unaffected | **Stale** | Follows | Follows | Lost |
@@ -384,9 +384,12 @@ new core has one mechanism.
     is for EF Core's statement, not for `DROP NOT NULL` alone.
   - **PostgreSQL rebuilds an index and an exclusion constraint under a new OID on a type change.**
     The object is the same by name and definition; a catalog check must not compare OIDs.
-  - **SQL Server refuses a type change under any index that reads the column (Msg 5074), but not a
-    change of nullability,** unless the index is filtered on the column. 5.x recorded the refusal
-    for `ALTER COLUMN` as a whole (its issues 84 and 141).
+  - **SQL Server refuses a type change under any index that reads the column (Msg 5074), and a
+    column that becomes required, but not one that becomes nullable,** unless the index is
+    filtered on the column. Spike E ran the nullable way alone; the other was measured with the
+    SQL Server package, for a key, an included column and a clustered key (#402), and
+    `ColumnAlteration` has a flag for each way. 5.x recorded the refusal for `ALTER COLUMN` as a
+    whole (its issues 84 and 141).
   - **SQL Server refuses `sp_rename` of a column under a filtered index** (Msg 5074), as 5.x found
     (its issue 182); a plain index follows the rename.
   - **A change of a column's computation is a drop and an add** (measured 2026-11-12 on
@@ -397,7 +400,7 @@ new core has one mechanism.
   - **A type change makes PostgreSQL rebuild the constraint's index under the new type,** which
     needs that type's operator class: an extension the object did not need before is ensured
     although nothing is created (#81).
-  - Not measured: a change from nullable to not null, a clustered index, and
+  - Not measured by the spike: on PostgreSQL a change from nullable to not null, and
     SQLite, whose table rebuild is `TableRebuilt` and has no statement to run here.
 
 - **Fail closed.** A convention test holds a table of every `MigrationOperation` type in EF Core
@@ -522,8 +525,11 @@ var report = await context.Database.VerifySchemaKitAsync(ct);
   other provider, logged once. Since the stamp already requires `UseSchemaKit()` on those options,
   a consumer testing on SQLite writes one argument. A warning by default, my first position, would
   let a suite pass on SQLite while saying nothing about the invariant; GPT held, and was right.
-- **11.0.0 creates no objects on SQLite.** SQLite enters with the row guard (CaffeinatedCoder/EFCore.ComplexIndexes#64), behind a
-  generator decorator with a fail-closed marker, as 5.x does it.
+- **11.0.0 creates no objects on SQLite,** and its row guard is PostgreSQL's alone (#47, decided
+  2026-12-03 and 2026-12-21): `pg.DeleteGuard(…)`, owner `Pg.RowConstraint`, with no kernel union
+  every provider renders. [row-guard.md](row-guard.md) has its design. SQL Server and SQLite get
+  one in 11.x, SQLite with slice D of #115: a generator decorator with a fail-closed marker, as
+  5.x does it.
 - **A statement after a rebuild has to be placed by the generator, not by the differ** (measured
   2026-11-12, #65). SQLite's generator moves a table rebuild to the end of the migration, behind
   every statement that follows the operation it was written for. The planner knows the rebuild

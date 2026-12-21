@@ -405,7 +405,8 @@ schema is the one your database finds under that name. One of that name in anoth
 `Different`. One you wrote with its schema is the one in that schema. A parameter set on a class
 by hand, such as `siglen`, is `Different` too. For a constraint it also compares the
 operators and the deferral, and that the triggers PostgreSQL checks a deferrable one through are
-enabled: a restore with `--disable-triggers` can leave them off. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
+enabled: a restore with `--disable-triggers` can leave them off. For a row guard it compares
+what the trigger fires on, whether it is enabled, the function it calls and the condition. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
 report says `Different` for it.
 
 Good to know:
@@ -456,41 +457,115 @@ Good to know:
 The consumer smoke test calls the check from the packed packages after every way of applying a
 migration.
 
-## The row guard's function
+## Keep rows from being deleted
 
-A row guard is a trigger that stops a delete of rows you want to keep. It raises an error your
-application can catch the way it catches a broken check constraint. The guard itself comes with a
-later preview ([#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47)).
-This preview has the function every guard calls, so you can declare it on your model now:
+A row guard on PostgreSQL stops the delete of a row you want to keep. You say which rows with a
+lambda. Declare the guard on the entity, and the function every guard calls on the model:
+
+```csharp
+modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+
+modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
+[
+    pg.DeleteGuard("rc_invoices_paid", when: x => x.PaidOn != null),
+]);
+```
+
+`migrations add` writes the function once, and a trigger for each guard:
+
+```sql
+CREATE TRIGGER rc_invoices_paid BEFORE DELETE ON invoices FOR EACH ROW WHEN (OLD."PaidOn" IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+```
+
+The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from
+`ExecuteDelete` or from SQL someone typed. The error is the one a check constraint raises,
+SQLSTATE 23514, with the guard's name. So your application catches it the same way:
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+public static class InvoiceDeletion
+{
+    /// <summary>False when the invoice is paid and stays.</summary>
+    public static async Task<bool> TryDeleteAsync(DbContext context, object invoice)
+    {
+        context.Remove(invoice);
+        try
+        {
+            await context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.CheckViolation,
+            ConstraintName: "rc_invoices_paid",
+        })
+        {
+            return false;
+        }
+    }
+}
+```
+
+Leave out `when:` to keep every row of the table.
+
+Good to know:
+
+- **Every guard has a name you choose.** Your application reads it from the error, so there is no
+  default. A guard and a constraint of one table cannot share a name: the model is rejected
+  (`SK1001`).
+- **Declare the function too.** Without it `migrations add` fails, and the message has the line to
+  write.
+- **Null works as in C#.** `x => x.Status != "Draft"` also keeps a row without a status.
+- **The delete of a parent fails when a child row is guarded.** A cascade deletes the child, so
+  its guard stops the whole delete. The error names the child's table and the child's guard.
+- **`TRUNCATE` is not stopped.** PostgreSQL runs no such trigger for it. The same holds for a
+  session with `session_replication_role = replica`, which logical replication uses, and for a
+  table whose owner disabled the trigger.
+- **A new name is a rename,** and the error has the new name from then on. Any other change drops
+  the guard and creates it again.
+- **Renamed columns and tables are followed.** When a migration changes or drops a column the
+  condition reads, it drops the guard first and creates it again afterwards. PostgreSQL would
+  reject the change of the column otherwise.
+- **SQL of your own** goes into the lambda, `when: x => Sql.Raw<bool>("{Reference} LIKE 'A-%'")`.
+  Write each column as its property in braces. A column you name yourself makes the migration
+  fail when it runs (42702).
+- **On a type of a TPC hierarchy** the guard is created in the table of every type below it,
+  under the one name. All of them call the one function.
+- **`VerifySchemaKitAsync()` checks each guard.** A trigger that someone disabled, or changed in
+  any way that matters, is `Different`. One with a condition needs the temporary table described
+  [above](#check-what-the-database-holds).
+
+`PgDeleteGuardTests` holds what `migrations add` writes and rejects, and `PgDeleteGuardLiveTests`
+the rest on PostgreSQL 16 and 18. The consumer smoke test declares a guard from the packed
+package and tries to delete a guarded row after every path it drives.
+
+### The row guard's function
+
+The function is `codometis_row_constraint()`. It is an object of its own, so you declare it on the
+model's builder and not on an entity type:
 
 ```csharp
 modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
 ```
 
-`migrations add` writes the function into the migration, after the tables:
+`migrations add` writes it into the migration, after the tables:
 
 ```sql
 CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
 ```
 
-A trigger that calls it rejects the row with SQLSTATE 23514. The error names the trigger as its
-constraint, and the row's table and schema. Its message is the trigger's first argument, or one
-made from the operation, the table and the trigger:
-
-```sql
-CREATE TRIGGER rc_tickets BEFORE DELETE ON tickets FOR EACH ROW EXECUTE FUNCTION public.codometis_row_constraint();
--- DELETE FROM tickets: ERROR 23514, "DELETE on table tickets violates row constraint rc_tickets"
-```
-
-`DeclarePostgres` on the model's builder takes the objects of the model, which belong to no
-table. An index goes on its entity type's builder, and the function does not compile there.
+The message of the error is made from the operation, the table and the guard:
+`DELETE on table invoices violates row constraint rc_invoices_paid`.
 
 Good to know:
 
-- **One function in each schema.** `pg.RowConstraintFunction()` puts it in the model's default
-  schema, or in `public` when the model sets none. `pg.RowConstraintFunction("billing")` puts it
-  in `billing`. Declare it once in each schema whose guards call it. A TPC hierarchy changes
-  nothing: the function is one object, wherever the tables are.
+- **Once is enough.** `pg.RowConstraintFunction()` puts the function in the model's default
+  schema, or in `public` when the model sets none. Every guard calls that one, whatever schema its
+  table is in.
+- **For another schema, name it in both places:** `pg.RowConstraintFunction("billing")`, and
+  `functionSchema: "billing"` on each guard that calls it.
 - **The function never changes.** Its name, its arguments and its body are SchemaKit's and stay
   as they are. The migration writes a plain `CREATE FUNCTION`, never `CREATE OR REPLACE`.
 - **A function of that name that is there already is kept.** The migration fails when it runs
@@ -502,17 +577,16 @@ Good to know:
   it, the migration fails when it runs (3F000). Add `migrationBuilder.EnsureSchema("guards");` at
   the top of the migration's `Up`.
 - **A function without a schema moves with the model's default schema.** The migration moves it
-  with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables. A trigger that calls it
-  keeps calling it.
-- **Dropping it fails while a trigger calls it** (2BP01). The migration keeps both. Drop the
-  trigger first.
+  with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables, and creates the guards
+  that call it again.
+- **Dropping it fails while a trigger of your own calls it** (2BP01). The migration keeps both.
+  Drop the trigger first.
 - **`VerifySchemaKitAsync()` checks it.** It reports the function as an object of the model, with
   no entity type. A function of the name with another body, return type, language, volatility,
   security or settings is `Different`, with what differs named.
 
 `PgRowConstraintFunctionLiveTests` holds each of these on PostgreSQL 16 and 18, after the
-migration's commands, the plain script and the idempotent script applied twice. The consumer
-smoke test declares the function from the packed package on every path it drives.
+migration's commands, the plain script and the idempotent script applied twice.
 
 ## SQL Server
 
@@ -581,8 +655,10 @@ Good to know:
   in either order, included columns, a condition on a nonclustered index, a fill factor and a
   compression ([above](#sql-server)).
 - **A check of the database,** `VerifySchemaKitAsync` ([above](#check-what-the-database-holds)).
-- **The function a row guard's trigger calls,** declared on the model with
-  `pg.RowConstraintFunction()`, once in each schema ([above](#the-row-guards-function)).
+- **Row guards on PostgreSQL,** `pg.DeleteGuard("rc_invoices_paid", when: x => x.PaidOn != null)`:
+  the delete of such a row fails with the guard's name, as a broken check constraint does
+  ([above](#keep-rows-from-being-deleted)). The function they call is declared on the model with
+  `pg.RowConstraintFunction()`.
 - **Every migration path,** on PostgreSQL 16 and 18. The live tests apply each diff to a server in CI
   and compare the catalog it leaves with what `EnsureCreated()` builds for the same model.
 - **Changes in place where PostgreSQL has one:** a renamed constraint is renamed. Anything else
@@ -624,6 +700,7 @@ Good to know:
 |---|---|
 | A 5.x project whose snapshot holds temporal foreign keys, or indexes on SQLite: the snapshot is refused, so the project stays on 5.x for now. A temporal constraint moves to Npgsql's `WithoutOverlaps()` by one migration that drops it and creates the key ([guide](docs/moving-from-complexindexes-5x.md#a-temporal-constraint-on-npgsqls-withoutoverlaps)) | [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478) |
 | A check of SQL Server's indexes with `VerifySchemaKitAsync`: each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
+| A row guard for updates or `TRUNCATE`, a message of your own on a guard, and row guards on SQL Server and SQLite | [#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47) |
 | SQLite: no contributor yet. A create on a table the same migration rebuilds is refused until it is placed after the rebuild | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
 | A table with a constraint that moves back to the default schema, `ToTable("x", "grants")` to `ToTable("x")`: refused, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and it is written | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
 | A cast in a lambda that changes the value, such as `(int)x.Amount == 2`: refused | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |

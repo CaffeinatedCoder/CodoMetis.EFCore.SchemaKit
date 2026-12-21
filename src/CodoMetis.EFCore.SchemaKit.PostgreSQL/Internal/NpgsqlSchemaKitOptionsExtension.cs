@@ -39,6 +39,7 @@ internal sealed class NpgsqlSchemaKitOptionsExtension : IDbContextOptionsExtensi
         services.AddSchemaContributor<PgIndexContributor>();
         services.AddSchemaContributor<PgExclusionContributor>();
         services.AddSchemaContributor<PgRowConstraintFunctionContributor>();
+        services.AddSchemaContributor<PgRowConstraintContributor>();
 
         // What only a 5.x snapshot holds, and no model declares: a temporal constraint, dropped by
         // the first migration after the move (#18).

@@ -173,12 +173,13 @@ internal sealed class ProbeIndexContributor(SchemaContributorDependencies depend
             // index follows the rename of a key and of an included column.
             BaseChange.ColumnRenamed renamed => descriptor.FilterReads(renamed.From) ? new Impact.RebuildAround() : new Impact.Follows(),
 
-            // A change of type is refused under any index that reads the column (Msg 5074). A
-            // change of nullability alone is taken, and a default is a constraint of its own, for
-            // which EF Core writes no ALTER COLUMN: the change says what was altered (issue 117),
-            // and for those two the index stays, unless its filter reads the column.
+            // A change of type is refused under any index that reads the column (Msg 5074), and
+            // so is a column that has to be there from now on (issue 402). One that may be null
+            // from now on is taken, and a default is a constraint of its own, for which EF Core
+            // writes no ALTER COLUMN: the change says what was altered (issue 117), and for those
+            // two the index stays, unless its filter reads the column.
             BaseChange.ColumnAltered altered
-                => (altered.What & ~(ColumnAlteration.Nullability | ColumnAlteration.Default)) == 0 && !descriptor.FilterReads(altered.Column)
+                => (altered.What & ~(ColumnAlteration.BecomesNullable | ColumnAlteration.Default)) == 0 && !descriptor.FilterReads(altered.Column)
                     ? new Impact.Unaffected()
                     : new Impact.RebuildAround(),
 
