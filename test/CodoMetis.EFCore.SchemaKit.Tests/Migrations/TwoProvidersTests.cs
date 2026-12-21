@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
@@ -101,6 +102,27 @@ public sealed class TwoProvidersTests
             "Thing carries a declaration of 'Pg.Index', and no contributor with that owner is registered");
         Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(sqlite), snapshot));
         Assert.ThrowsExactly<InvalidOperationException>(() => differ.HasDifferences(snapshot, SchemaOperationPlannerTests.Model(sqlite)));
+    }
+
+    /// <summary>
+    /// The record beside it: without <c>UseSchemaKit()</c> on SQLite's options nothing of
+    /// SchemaKit's is asked, so EF Core scaffolds a migration from PostgreSQL's snapshot, drops
+    /// nothing for the index, and the next snapshot holds no declaration. It is why the README
+    /// says to register it where migrations could be scaffolded with the wrong options.
+    /// </summary>
+    [TestMethod]
+    public void Without_SchemaKit_on_the_other_provider_its_snapshot_is_diffed_and_the_declarations_leave_it()
+    {
+        using var npgsql = OnNpgsql();
+        using var sqlite = new Checked(Options<Checked>().UseSqlite("Data Source=:memory:").Options);
+        var snapshot = SchemaOperationPlannerTests.Snapshot(npgsql);
+        var model    = SchemaOperationPlannerTests.Model(sqlite);
+
+        Assert.IsTrue(snapshot.Model.GetEntityTypes().Single().GetAnnotations().Any(annotation => annotation.Name.StartsWith("CodoMetis:Pg.Index:", StringComparison.Ordinal)));
+
+        var operations = sqlite.GetService<IMigrationsModelDiffer>().GetDifferences(snapshot, model);
+        Assert.IsFalse(operations.Any(operation => operation is SqlOperation or DropIndexOperation));
+        Assert.IsFalse(model.Model.GetEntityTypes().Single().GetAnnotations().Any(annotation => annotation.Name.StartsWith("CodoMetis:", StringComparison.Ordinal)));
     }
 
     // ---- an owner without a prefix ------------------------------------------------------------------------

@@ -847,7 +847,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `Without_the_check_the_model_fails_and_the_message_says_it`). An option would add a builder, a
   provider value, an event id and overloads for the same, and can be added later. PostgreSQL's
   snapshot on another provider stays refused, or its declarations would leave it with no drop
-  (`The_other_providers_snapshot_is_refused`).
+  (`The_other_providers_snapshot_is_refused`). That needs `UseSchemaKit()` on the other
+  provider's options: without it nothing of SchemaKit's is asked and they do leave it, which the
+  README says
+  (`Without_SchemaKit_on_the_other_provider_its_snapshot_is_diffed_and_the_declarations_leave_it`).
 - **An owner is a prefix and a name, and one without a prefix is reserved** for a declaration
   every provider's package can render (#22, decided 2026-12-03; `DeclarationCodec.IsReserved`).
   It is refused where it declares and at the first diff

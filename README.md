@@ -393,9 +393,12 @@ Good to know:
   constraint that only PostgreSQL has. Test the constraint on PostgreSQL.
 - **If you leave the check out, the model fails.** The error names your entity type and says to
   check the provider. SchemaKit never leaves a declaration out without an error.
-- **Run `migrations add` with the provider the migrations are for.** With the options of the
-  other one it fails, because the model snapshot holds PostgreSQL's declarations
-  (`The_other_providers_snapshot_is_refused`).
+- **Run `migrations add` with the provider the migrations are for.** With SQLite's options EF Core
+  compares PostgreSQL's snapshot with a model that has no declarations. The new snapshot loses
+  them, and no migration drops the objects.
+- **Add `UseSchemaKit()` to SQLite's options if that could happen,** as in
+  `options.UseSqlite("…").UseSchemaKit()`. `migrations add` then fails with those options, because
+  the snapshot holds PostgreSQL's declarations (`The_other_providers_snapshot_is_refused`).
 
 ## Check what the database holds
 
