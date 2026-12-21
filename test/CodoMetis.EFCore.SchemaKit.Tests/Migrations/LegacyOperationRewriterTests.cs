@@ -278,6 +278,45 @@ public sealed class AnswersWithAnothersAnnotation : LegacyOperationRewriter
     }
 }
 
+/// <summary>
+/// A rewriter whose answer is a created table that holds a foreign key (#454), which carries the
+/// annotation the value of the operation's says: the rewriter's own, another rewriter's, one of
+/// 5.x's that nobody names, or none. It counts how often it was asked.
+/// </summary>
+public sealed class AnswersWithATable : LegacyOperationRewriter
+{
+    public const string Mark = "Earlier:Table";
+
+    public static int Asked { get; set; }
+
+    public override IReadOnlyList<string> Annotations => [Mark];
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation)
+    {
+        Asked++;
+        var table = new CreateTableOperation { Name = "Answer" };
+        table.Columns.Add(new AddColumnOperation { Table = "Answer", Name = "Id", ClrType = typeof(int), ColumnType = "integer" });
+        table.Columns.Add(new AddColumnOperation { Table = "Answer", Name = "ThingId", ClrType = typeof(int), ColumnType = "integer" });
+        table.PrimaryKey = new AddPrimaryKeyOperation { Table = "Answer", Name = "PK_Answer", Columns = ["Id"] };
+        var foreignKey = new AddForeignKeyOperation
+        {
+            Table = "Answer", Name = "FK_Answer_Thing", Columns = ["ThingId"], PrincipalTable = "Thing", PrincipalColumns = ["Id"],
+        };
+        table.ForeignKeys.Add(foreignKey);
+
+        switch (operation[Mark])
+        {
+            case "its own":   foreignKey.AddAnnotation(Mark, "inside"); break;
+            case "another's": foreignKey.AddAnnotation(ReplaysOther.Mark, null); break;
+            case "5.x's":     foreignKey.AddAnnotation("CustomTemporal:ForeignKeyDependentPeriod", "During"); break;
+            case "plain":     break;
+            default:          throw new ArgumentOutOfRangeException(nameof(operation), operation[Mark], "No such answer.");
+        }
+
+        return [new SqlOperation { Sql = "SELECT 'table'" }, table];
+    }
+}
+
 /// <summary>A rewriter whose statement runs outside the migration's transaction.</summary>
 public sealed class ReplaysOutside : LegacyOperationRewriter
 {
@@ -363,6 +402,11 @@ public sealed class LegacyOperationRewriterTests
         => services.AddLegacyOperationRewriter<ReplaysOther>().AddLegacyOperationRewriter<AnswersWithAnothersAnnotation>();
 
     private static void AnswersAlone(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWithAnothersAnnotation>();
+
+    private static void Table(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWithATable>();
+
+    private static void TableAndOther(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<AnswersWithATable>().AddLegacyOperationRewriter<ReplaysOther>();
 
     private static void WrongForTwo(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWronglyForTwo>();
 
@@ -1005,5 +1049,143 @@ public sealed class LegacyOperationRewriterTests
 
         StringAssert.Contains(refused.Message, "The statement for CreateIndexOperation 'IX_Thing_Name' on table 'Thing', which the migration holds with the annotation 'Earlier:Outside'");
         StringAssert.Contains(refused.Message, "SELECT 'outside'");
+    }
+
+    // ---- an operation inside another (#454) ------------------------------------------------------------------
+
+    /// <summary>A created table that holds a foreign key, as EF Core's differ writes one.</summary>
+    private static CreateTableOperation Price(string? tableAnnotation = null, string? foreignKeyAnnotation = null, object? value = null)
+    {
+        var table = new CreateTableOperation { Name = "Price" };
+        table.Columns.Add(new AddColumnOperation { Table = "Price", Name = "Id", ClrType = typeof(int), ColumnType = "integer" });
+        table.Columns.Add(new AddColumnOperation { Table = "Price", Name = "ThingId", ClrType = typeof(int), ColumnType = "integer" });
+        table.PrimaryKey = new AddPrimaryKeyOperation { Table = "Price", Name = "PK_Price", Columns = ["Id"] };
+        var foreignKey = new AddForeignKeyOperation { Table = "Price", Name = "FK_Price_Thing", Columns = ["ThingId"], PrincipalTable = "Thing", PrincipalColumns = ["Id"] };
+        table.ForeignKeys.Add(foreignKey);
+        if (tableAnnotation is not null) table.AddAnnotation(tableAnnotation, value);
+        if (foreignKeyAnnotation is not null) foreignKey.AddAnnotation(foreignKeyAnnotation, value);
+        return table;
+    }
+
+    private const string PriceForeignKey = "AddForeignKeyOperation 'FK_Price_Thing' on table 'Price' inside CreateTableOperation on table 'Price'";
+
+    /// <summary>
+    /// A rewriter replaces an operation of the migration's list, and is not asked for one inside
+    /// another: a foreign key inside a created table has no place for several operations. So one
+    /// that carries an annotation a registered rewriter names is refused, with the rewriter and the
+    /// place named, also when the rewriter is the one that replays the table, and the rewriter is
+    /// not asked. Passed on, it was written inside <c>CREATE TABLE</c> as a plain foreign key.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "marked"), DataRow(Provider.SqlServer, "marked"), DataRow(Provider.Sqlite, "marked")]
+    [DataRow(Provider.Npgsql, "temporal"), DataRow(Provider.SqlServer, "temporal"), DataRow(Provider.Sqlite, "temporal")]
+    [DataRow(Provider.Npgsql, "the table's own"), DataRow(Provider.SqlServer, "the table's own"), DataRow(Provider.Sqlite, "the table's own")]
+    public void An_operation_inside_another_with_a_rewriters_annotation_is_refused_and_the_rewriter_is_not_asked(Provider provider, string which)
+    {
+        var (registered, rewriter, annotation, table) = which switch
+        {
+            "marked"   => ((Action<IServiceCollection>)One, typeof(ReplaysMarked), ReplaysMarked.Mark, Price(foreignKeyAnnotation: ReplaysMarked.Mark)),
+            "temporal" => (DependentPeriod, typeof(ReplaysTheDependentPeriod), ReplaysTheDependentPeriod.Mark, Price(foreignKeyAnnotation: ReplaysTheDependentPeriod.Mark, value: "During")),
+            _          => (Table, typeof(AnswersWithATable), AnswersWithATable.Mark, Price(AnswersWithATable.Mark, AnswersWithATable.Mark, "plain")),
+        };
+        using var context = Context(provider, registered);
+        AnswersWithATable.Asked = 0;
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, new SqlOperation { Sql = "SELECT 'before'" }, table));
+
+        StringAssert.StartsWith(refused.Message,
+            $"The migration holds {PriceForeignKey} with the annotation '{annotation}', which '{rewriter.FullName}' replays.");
+        StringAssert.EndsWith(refused.Message, "after CreateTableOperation on table 'Price'.");
+        Assert.AreEqual(0, AnswersWithATable.Asked);
+    }
+
+    /// <summary>The premise of the test above: without a rewriter the provider writes the foreign key inside the table, annotation and all.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Without_the_rewriter_the_provider_writes_the_foreign_key_inside_the_table(Provider provider)
+    {
+        using var context = Context(provider, _ => { });
+
+        var sql = Sql(context, Price(foreignKeyAnnotation: ReplaysMarked.Mark)).Single();
+
+        StringAssert.StartsWith(sql, "CREATE TABLE");
+        StringAssert.Contains(sql, "FOREIGN KEY");
+    }
+
+    /// <summary>
+    /// The control: with rewriters registered, a created table whose operations carry none of
+    /// their annotations is written as the provider writes it.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_table_whose_operations_carry_no_rewriters_annotation_is_generated_as_before(Provider provider)
+    {
+        using var context = Context(provider, MarkedAndOther);
+        using var without = Context(provider, _ => { });
+
+        CollectionAssert.AreEqual(Sql(without, Price(foreignKeyAnnotation: "Another:Annotation")), Sql(context, Price(foreignKeyAnnotation: "Another:Annotation")));
+    }
+
+    /// <summary>
+    /// A rewriter is asked for the table and not for the foreign key inside it, so an annotation of
+    /// 5.x there, which nobody names, is refused before the table is replaced: replaced, the table
+    /// would take it along, and the guard after the rewriters would never meet it.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_annotation_of_5x_inside_an_operation_a_rewriter_replaces_is_refused_before_it_is_replaced(Provider provider)
+    {
+        using var context = Context(provider, Table);
+        AnswersWithATable.Asked = 0;
+        var table = Price(AnswersWithATable.Mark, "CustomTemporal:ForeignKeyPrincipalPeriod", "plain");
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, table));
+
+        StringAssert.StartsWith(refused.Message,
+            $"The migration holds {PriceForeignKey} with the annotation 'CustomTemporal:ForeignKeyPrincipalPeriod' of EFCore.ComplexIndexes 5.x.");
+        StringAssert.Contains(refused.Message,
+            $"'{typeof(AnswersWithATable).FullName}' replays CreateTableOperation on table 'Price' for its annotation '{AnswersWithATable.Mark}', " +
+            "and is not asked for an operation inside it");
+        Assert.AreEqual(0, AnswersWithATable.Asked);
+    }
+
+    /// <summary>The control: the same table without the annotation inside it is replaced by the answer.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_answer_that_holds_operations_without_such_annotations_is_generated(Provider provider)
+    {
+        using var context = Context(provider, Table);
+
+        var sql = Sql(context, Price(AnswersWithATable.Mark, value: "plain"));
+
+        Assert.HasCount(2, sql);
+        Assert.AreEqual("SELECT 'table'", sql[0]);
+        StringAssert.StartsWith(sql[1], "CREATE TABLE");
+        StringAssert.Contains(sql[1], "FOREIGN KEY");
+    }
+
+    /// <summary>
+    /// What a rewriter answers is held to its own annotations, to another rewriter's and to 5.x's
+    /// list down to the operations it holds, each by the check that holds the answer's own
+    /// operations: the base class, the rewriters' refusal of #453 and the guard after them.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "its own"), DataRow(Provider.SqlServer, "its own"), DataRow(Provider.Sqlite, "its own")]
+    [DataRow(Provider.Npgsql, "another's"), DataRow(Provider.SqlServer, "another's"), DataRow(Provider.Sqlite, "another's")]
+    [DataRow(Provider.Npgsql, "5.x's"), DataRow(Provider.SqlServer, "5.x's"), DataRow(Provider.Sqlite, "5.x's")]
+    public void An_answer_that_holds_an_operation_with_such_an_annotation_is_refused(Provider provider, string answer)
+    {
+        using var context = Context(provider, TableAndOther);
+        const string inside = "AddForeignKeyOperation 'FK_Answer_Thing' on table 'Answer' inside CreateTableOperation on table 'Answer'";
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, Index(AnswersWithATable.Mark, answer)));
+
+        StringAssert.StartsWith(refused.Message, answer switch
+        {
+            "its own" =>
+                $"'{typeof(AnswersWithATable).FullName}'.Rewrite returned an operation that holds one that still carries the annotation " +
+                $"'{AnswersWithATable.Mark}': {inside}.",
+            "another's" =>
+                $"'{typeof(AnswersWithATable).FullName}'.Rewrite answered CreateIndexOperation 'IX_Thing_Name' on table 'Thing' with {inside}, " +
+                $"which carries the annotation '{ReplaysOther.Mark}' that '{typeof(ReplaysOther).FullName}' replays.",
+            _ =>
+                $"The migration holds {inside} with the annotation 'CustomTemporal:ForeignKeyDependentPeriod' of EFCore.ComplexIndexes 5.x.",
+        });
     }
 }

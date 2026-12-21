@@ -37,6 +37,23 @@ public sealed class LegacyHandoverTests
     }
 
     /// <summary>
+    /// Issue 347: the model declares 5.x's one-element SP-GiST constraint with the factory, and
+    /// the diff is empty whichever side it starts from: what <c>migrations add</c> scaffolds as
+    /// Up, and the Down it scaffolds beside an Up that is not empty.
+    /// </summary>
+    [TestMethod]
+    public void The_SP_GiST_constraint_of_5x_declared_with_the_factory_is_no_operations_both_ways()
+    {
+        using var context = LegacyFixture.Context<MovedModels.Declared>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var snapshot = LegacyFixture.Snapshot(context);
+
+        Assert.AreEqual("spgist", context.Model.FindEntityType(typeof(Slot))!.GetDeclarations<PgExclusion>().Single().Kind);
+        CollectionAssert.AreEqual(Array.Empty<string>(), differ.GetDifferences(snapshot, context.Relational()).Shape());
+        CollectionAssert.AreEqual(Array.Empty<string>(), differ.GetDifferences(context.Relational(), snapshot).Shape());
+    }
+
+    /// <summary>
     /// An expression 5.x took as SQL, kept as SQL in the model with <c>Sql.Raw</c>: the same
     /// constraint under the same default name, whichever side the diff starts from (#220).
     /// </summary>

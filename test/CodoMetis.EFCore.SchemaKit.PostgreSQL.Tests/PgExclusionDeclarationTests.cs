@@ -288,6 +288,94 @@ public sealed class PgExclusionDeclarationTests
         Assert.AreEqual(2, Contexts.Diff<Models.Bare, StartedByTheFactory>().Sql().Count(sql => sql.Contains("EXCLUDE USING gist", StringComparison.Ordinal)));
     }
 
+    private static PgExclusion.SpGist SpGistPeriod => new(Column("Period", ExclusionOperator.Overlaps));
+
+    private static Predicate NotRevoked => new(SqlTemplate.FromPlaceholders("{RevokedOn} IS NULL"));
+
+    /// <summary>
+    /// SP-GiST constraints as records, each property by its name: one with nothing but its
+    /// element, one with a condition and a name, one with a deferral and a name, one with all
+    /// three. Two without a name would both be <c>EX_role_grants_Period</c>.
+    /// </summary>
+    private sealed class SpGistAsRecords : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgresUnchecked(
+        [
+            SpGistPeriod,
+            SpGistPeriod with { Name = "ex_sp_covered", Where = NotRevoked },
+            SpGistPeriod with { Name = "ex_sp_deferred", Deferral = Deferral.InitiallyDeferred },
+            SpGistPeriod with { Name = "ex_sp_all", Where = NotRevoked, Deferral = Deferral.InitiallyImmediate },
+        ]);
+    }
+
+    /// <summary><see cref="SpGistAsRecords" /> through the factory.</summary>
+    private sealed class SpGistByTheFactory : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+        [
+            pg.SpGistExclusion(x => x.Period),
+            pg.SpGistExclusion(x => x.Period, where: x => x.RevokedOn == null, name: "ex_sp_covered"),
+            pg.SpGistExclusion(x => x.Period, deferral: Deferral.InitiallyDeferred, name: "ex_sp_deferred"),
+            pg.SpGistExclusion(x => x.Period, where: x => x.RevokedOn == null, deferral: Deferral.InitiallyImmediate, name: "ex_sp_all"),
+        ]);
+    }
+
+    /// <summary>A condition without a name, whose key is over the condition too: as a record.</summary>
+    private sealed class SpGistCoveredUnnamedAsRecord : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgresUnchecked(
+            [SpGistPeriod with { Where = NotRevoked }]);
+    }
+
+    /// <summary><see cref="SpGistCoveredUnnamedAsRecord" /> through the factory.</summary>
+    private sealed class SpGistCoveredUnnamedByTheFactory : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+            [pg.SpGistExclusion(x => x.Period, where: x => x.RevokedOn == null)]);
+    }
+
+    /// <summary>
+    /// Issue 347: the SP-GiST factory adds a way to write a declaration and no declaration. A
+    /// project that wrote the record before the factory existed has its key and value in its
+    /// snapshot; written with the factory, the model has the same ones, and the migration
+    /// between the two is empty, both ways.
+    /// </summary>
+    [TestMethod]
+    public void The_SP_GiST_factory_stores_the_constraint_the_records_say()
+    {
+        static List<string> StoredAs<TModel>() where TModel : ITestModel
+            => [.. Stored(Entity<TModel>()).Select(a => $"{a.Name} {a.Value}").Order(StringComparer.Ordinal)];
+
+        var records = StoredAs<SpGistAsRecords>();
+
+        Assert.AreEqual(4, records.Count);
+        CollectionAssert.AreEqual(records, StoredAs<SpGistByTheFactory>());
+        Assert.IsTrue(
+            records.Contains(
+                """CodoMetis:Pg.Exclusion:5a6aaec8080e85ff {"$kind":"spgist","v":3,"r":1,"name":"ex_sp_all","element":{"column":"Period","op":"&&"},"where":[{"col":"RevokedOn"}," IS NULL"],"deferral":"initiallyImmediate"}"""),
+            string.Join("\n", records));
+
+        Assert.AreEqual(0, Contexts.Diff<SpGistAsRecords, SpGistByTheFactory>().Count);
+        Assert.AreEqual(0, Contexts.Diff<SpGistByTheFactory, SpGistAsRecords>().Count);
+        // The diffs are of something: from a table without them, every constraint is created.
+        Assert.AreEqual(4, Contexts.Diff<Models.Bare, SpGistByTheFactory>().Sql().Count(sql => sql.Contains("EXCLUDE USING spgist", StringComparison.Ordinal)));
+
+        var unnamed = StoredAs<SpGistCoveredUnnamedAsRecord>();
+        CollectionAssert.AreEqual(unnamed, StoredAs<SpGistCoveredUnnamedByTheFactory>());
+        Assert.AreEqual(0, Contexts.Diff<SpGistCoveredUnnamedAsRecord, SpGistCoveredUnnamedByTheFactory>().Count);
+        Assert.AreEqual(0, Contexts.Diff<SpGistCoveredUnnamedByTheFactory, SpGistCoveredUnnamedAsRecord>().Count);
+        // Its key is not the bare one's: the condition is in it.
+        CollectionAssert.DoesNotContain(records, unnamed.Single());
+    }
+
+    /// <summary>The factory's range is a lambda like any other: one the translator refuses fails where it is written.</summary>
+    [TestMethod]
+    public void The_SP_GiST_factory_refuses_what_the_translator_refuses_where_it_is_written()
+    {
+        Assert.ThrowsExactly<NotSupportedException>(() => Pg.SpGistExclusion(x => x.Period, where: x => x.Note!.Normalize() == "a"));
+        Assert.ThrowsExactly<ArgumentNullException>(() => Pg.SpGistExclusion((System.Linq.Expressions.Expression<Func<RoleGrant, NpgsqlTypes.NpgsqlRange<DateOnly>>>)null!));
+    }
+
     private sealed class EveryCase : ITestModel
     {
         public static readonly PgExclusion[] Declared =

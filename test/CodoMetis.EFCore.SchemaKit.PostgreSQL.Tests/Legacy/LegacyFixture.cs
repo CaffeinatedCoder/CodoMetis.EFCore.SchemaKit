@@ -133,8 +133,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 [pg.Exclusion(pg.Equal(x => x.Code.ToLower()).Overlaps(x => x.Term.Span), deferral: Deferral.InitiallyImmediate)]);
 
         private static void Slots(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<Slot>().DeclarePostgresUnchecked(
-                [new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps))]);
+            => modelBuilder.Entity<Slot>().DeclarePostgres(pg => [pg.SpGistExclusion(x => x.During)]);
 
         private static PgDeclaration<Shift, PgExclusion.Gist> Active(PgSchema<Shift> pg) => pg.Exclusion(
             pg.Equal(x => x.WorkerId).Overlaps(x => x.During),
@@ -390,6 +389,18 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
 
         /// <summary>The two migrations in their order, as 5.x scaffolded them: <c>Initial</c>, then <c>Changed</c>.</summary>
         public static IReadOnlyList<Migration> Replay => CompiledReplay.Value;
+
+        /// <summary>Every migration of the fixtures, each by its folder and its name.</summary>
+        public static IReadOnlyList<(string Name, Migration Migration)> Scaffolded5x =>
+        [
+            ("Scaffolded/Initial", Compiled.Value.Migration),
+            ("ScaffoldedOtherKinds/Initial", CompiledOtherKinds.Value.Migration),
+            ("ScaffoldedTpc/Initial", CompiledTpc.Value.Migration),
+            ("ScaffoldedIndexes/Initial", CompiledIndexes.Value.Migration),
+            ("ScaffoldedConvention/Initial", CompiledConvention.Value.Migration),
+            ("ScaffoldedReplay/Initial", Replay[0]),
+            ("ScaffoldedReplay/Changed", Replay[1]),
+        ];
 
         /// <summary>What 5.x's generator wrote from nothing to the second migration, and back to nothing: statement by statement.</summary>
         public static (IReadOnlyList<string> Up, IReadOnlyList<string> Down) ReplayScripts { get; } =

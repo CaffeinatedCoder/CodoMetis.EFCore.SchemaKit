@@ -223,6 +223,11 @@ internal static class SchemaKitStrings
            $"name: the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, " +
            "with a lambda over that type.";
 
+    public static string LambdaForAnotherType(string lambda, string parameterType, string entityType)
+        => $"The lambda '{lambda}' is written for {parameterType}, and its declaration is on {entityType}, which is no " +
+           $"{parameterType}: each member the lambda reads would be read on {entityType} by its name, another property of " +
+           $"{entityType} or none. Write the lambda over {entityType}, a type it derives from, an interface it implements, or object.";
+
     public static string NeedsTheModel(string lambda)
         => $"The lambda '{lambda}' compares a property with a value only the model can write: an enum, or a value of a type with no " +
            "literal of its own. It becomes SQL when its model is finalized.";
@@ -639,6 +644,17 @@ internal static class SchemaKitStrings
            $"'{annotation}', which no other rewriter names either: replaced, the operation would take that annotation " +
            "along unread.";
 
+    public static string UnreplayedInsideReplayed(Type rewriter, IReadOnlyList<string> replayed, string operation)
+        => $"'{rewriter.FullName}' replays {operation} for its {Annotations(replayed)}, and is not asked for an operation " +
+           "inside it: replaced, the operation would take that annotation along unread.";
+
+    public static string RewritersAnnotationInside(string operation, string annotation, Type rewriter, string container)
+        => $"The migration holds {operation} with the annotation '{annotation}', which '{rewriter.FullName}' replays. A " +
+           "rewriter is asked for an operation in the migration's list, whose place its answer takes, and not for one inside " +
+           "another, which has no place for several operations: passed on, the provider's generator would write the " +
+           "operation as if the annotation were not there. Write it as an operation of its own in the migration's list, " +
+           $"after {container}.";
+
     public static string TwoRewritersForOneOperation(string operation, string firstAnnotation, Type first, string secondAnnotation, Type second)
         => $"Two rewriters replay {operation}: '{first.FullName}' for its annotation '{firstAnnotation}' and " +
            $"'{second.FullName}' for its annotation '{secondAnnotation}'. A rewriter is handed the whole operation, so " +
@@ -654,8 +670,10 @@ internal static class SchemaKitStrings
            $"the {Annotations(annotations)}. The operation stands for an object the migration builds: it is replaced by " +
            "what writes that object, or Rewrite throws.";
 
-    public static string LegacyRewriterPassedOn(Type rewriter, string annotation)
-        => $"'{rewriter.FullName}'.Rewrite returned an operation that still carries the annotation '{annotation}'. " +
+    public static string LegacyRewriterPassedOn(Type rewriter, string annotation, string? inside)
+        => (inside is null
+               ? $"'{rewriter.FullName}'.Rewrite returned an operation that still carries the annotation '{annotation}'. "
+               : $"'{rewriter.FullName}'.Rewrite returned an operation that holds one that still carries the annotation '{annotation}': {inside}. ") +
            "The provider's generator does not read it and would write the operation as if it were not there.";
 
     public static string LegacyRewriterAnsweredForAnother(Type rewriter, string operation, string answer, string annotation, Type other)

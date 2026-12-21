@@ -472,6 +472,42 @@ public sealed class PgExclusionLiveTests
         Assert.AreEqual(3, read.Set<Roster>().Count());
     }
 
+    /// <summary>
+    /// Issue 347: the SP-GiST constraint the factory declares reaches the catalog as written, the
+    /// verifier finds it (<see cref="LiveDatabase" /> asks it after the migration), and two rows
+    /// whose ranges overlap are refused among the rows the condition covers.
+    /// </summary>
+    [TestMethod]
+    public void An_SP_GiST_constraint_from_the_factory_refuses_overlapping_rows()
+    {
+        using var database = new LiveDatabase();
+        database.Create<Models.SpGistByTheFactory>();
+
+        CollectionAssert.AreEqual(
+            new[] { """public.role_grants | ex_range_sp | index ex_range_sp | EXCLUDE USING spgist ("Period" WITH &&) WHERE (("RevokedOn" IS NULL))""" },
+            database.Exclusions());
+
+        void Save(RoleGrant grant)
+        {
+            using var context = Contexts.Of<Models.SpGistByTheFactory>(database.ConnectionString);
+            context.Grants.Add(grant);
+            context.SaveChanges();
+        }
+
+        Save(Grant(grantee: 1, role: 1, from: 1, to: 10));
+
+        // Another grantee and another role: the range is the constraint's one element.
+        var refusal = Assert.ThrowsExactly<DbUpdateException>(() => Save(Grant(2, 2, 5, 15)));
+        Assert.AreEqual(PostgresErrorCodes.ExclusionViolation, ((PostgresException)refusal.InnerException!).SqlState);
+        Assert.AreEqual("ex_range_sp", ((PostgresException)refusal.InnerException!).ConstraintName);
+
+        Save(Grant(2, 2, 10, 20));                 // adjacent: a range ends before its upper bound
+        Save(Grant(2, 2, 5, 15, revoked: true));   // revoked: outside the condition
+
+        using var read = Contexts.Of<Models.SpGistByTheFactory>(database.ConnectionString);
+        Assert.AreEqual(3, read.Grants.Count());
+    }
+
     /// <summary><c>INITIALLY DEFERRED</c>: rows may overlap inside a transaction, and not when it commits.</summary>
     [TestMethod]
     public void A_deferred_constraint_is_checked_at_commit()
@@ -570,6 +606,10 @@ public sealed class PgExclusionLiveTests
 
     [TestMethod]
     public void Changing_the_access_method() => AssertMigratesTo<Models.RangeOnly, Models.RangeOnlySpGist>(
+        (migrated, _) => StringAssert.Contains(migrated.Exclusions().Single(), "USING spgist"));
+
+    [TestMethod]
+    public void Adding_an_SP_GiST_constraint_from_the_factory() => AssertMigratesTo<Models.Bare, Models.SpGistByTheFactory>(
         (migrated, _) => StringAssert.Contains(migrated.Exclusions().Single(), "USING spgist"));
 
     /// <summary>The constraint moves with its table; the catalog has it in the new schema, under its name.</summary>

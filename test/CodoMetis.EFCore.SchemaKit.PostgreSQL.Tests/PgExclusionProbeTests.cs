@@ -23,17 +23,21 @@ public sealed class PgExclusionProbeTests
             public int GuestId { get; set; }
             public DayRange Days { get; set; }
             public NpgsqlRange<DateOnly> Period { get; set; }
+            public NpgsqlRange<DateOnly>? Hold { get; set; }
+            public NpgsqlRange<DateOnly>[] Stays { get; set; } = [];
         }
         """;
 
-    private static string Declares(string elements) => $$"""
+    private static string Declares(string elements) => DeclaresAll($"pg.Exclusion({elements})");
+
+    private static string DeclaresAll(string declarations) => $$"""
         using Microsoft.EntityFrameworkCore;
         using CodoMetis.EFCore.SchemaKit;
         using CodoMetis.EFCore.SchemaKit.PostgreSQL;
 
         public static class Probe
         {
-            public static void Apply(ModelBuilder modelBuilder) => modelBuilder.Entity<Reservation>().DeclarePostgres(pg => [pg.Exclusion({{elements}})]);
+            public static void Apply(ModelBuilder modelBuilder) => modelBuilder.Entity<Reservation>().DeclarePostgres(pg => [{{declarations}}]);
         }
         """;
 
@@ -56,5 +60,28 @@ public sealed class PgExclusionProbeTests
         var refused = ConsumerCompileTests.Compile(Model, Declares(forbidden));
         Assert.IsTrue(refused.Count > 0, $"{probe} compiles: {forbidden}");
         Assert.IsTrue(refused.All(d => d.Id == diagnostic), $"{probe}:\n{string.Join("\n", refused)}");
+    }
+
+    /// <summary>
+    /// Issue 347: an SP-GiST index has one column, and PostgreSQL backs an exclusion constraint
+    /// with it only where the column's operator is not <c>=</c>. The factory takes one range: a
+    /// second element, an element compared by <c>=</c>, a multirange (SP-GiST has no operator
+    /// class for one) and a type the typed <c>Overlaps</c> does not take do not compile.
+    /// </summary>
+    [TestMethod]
+    [DataRow("spgist.second-range", """pg.SpGistExclusion(x => x.Period, where: x => x.RoomId > 0, deferral: Deferral.InitiallyDeferred, name: "ex_sp")""", "pg.SpGistExclusion(x => x.Period, x => x.Hold)", "CS0029,CS1662")]
+    [DataRow("spgist.two-elements", "pg.SpGistExclusion(x => x.Period)", "pg.SpGistExclusion(pg.Overlaps(x => x.Period).Equal(x => x.RoomId))", "CS0411")]
+    [DataRow("spgist.equality-element", "pg.SpGistExclusion(x => x.Period)", "pg.SpGistExclusion(x => x.RoomId)", "CS0411")]
+    [DataRow("spgist.equality-draft", "pg.SpGistExclusion(x => x.Hold)", "pg.SpGistExclusion(pg.Equal(x => x.RoomId))", "CS0411")]
+    [DataRow("spgist.multirange", """pg.Exclusion(pg.Overlaps(x => x.Stays))""", "pg.SpGistExclusion(x => x.Stays)", "CS0411")]
+    [DataRow("spgist.another-librarys-range", "pg.SpGistExclusion(x => x.Period)", "pg.SpGistExclusion(x => x.Days)", "CS0411")]
+    public void An_SP_GiST_constraint_has_one_range_and_nothing_else_compiles(string probe, string allowed, string forbidden, string diagnostics)
+    {
+        var compiles = ConsumerCompileTests.Compile(Model, DeclaresAll(allowed));
+        Assert.AreEqual(0, compiles.Count, $"{probe}, the allowed twin:\n{string.Join("\n", compiles)}");
+
+        var refused = ConsumerCompileTests.Compile(Model, DeclaresAll(forbidden));
+        Assert.IsTrue(refused.Count > 0, $"{probe} compiles: {forbidden}");
+        Assert.AreEqual(diagnostics, string.Join(",", refused.Select(d => d.Id).Distinct().Order(StringComparer.Ordinal)), $"{probe}:\n{string.Join("\n", refused)}");
     }
 }

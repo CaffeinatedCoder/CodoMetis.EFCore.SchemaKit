@@ -3,6 +3,7 @@ using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 
@@ -214,6 +215,94 @@ public sealed class SqlServerFilterTests
 
         Assert.ThrowsExactly<ArgumentNullException>(() => plain.AndWhere((ISqlServerPredicate<Ticket>)null!));
         Assert.ThrowsExactly<ArgumentNullException>(() => plain.AndWhere((Expression<Func<Ticket, bool>>)null!));
+    }
+
+    // ── A lambda written for another entity type (#452) ──
+
+    /// <summary>An entity type with columns of <see cref="Ticket" />'s names, which no model here maps.</summary>
+    public sealed class Incident
+    {
+        public int Id { get; set; }
+        public bool Open { get; set; }
+        public DateTime? DeletedOn { get; set; }
+    }
+
+    /// <summary>A consumer's own condition type, which can hand back any condition: the interface is public.</summary>
+    private sealed class Handed<TEntity>(Predicate predicate) : ISqlServerPredicate<TEntity>
+        where TEntity : class
+    {
+        public Predicate Predicate => predicate;
+    }
+
+    private static readonly SqlServerPredicate<Incident> IncidentOpen = SqlServerSchema.Where<Incident>(i => i.Open);
+
+    private static SqlServerIndex.Nonclustered QueueIndex => new([new SqlServerKey("QueueId")]) { Name = "IX_queue" };
+
+    /// <summary>
+    /// Issue 452, as on PostgreSQL: a condition written for <see cref="Incident" /> and put on
+    /// <see cref="Ticket" /> was bound to <c>Ticket</c>'s own <c>Open</c>, in a migration that
+    /// scaffolded and applied. Refused when the model is built, with the lambda and both types
+    /// named, through every route that takes a condition without its entity type: <c>Map</c>
+    /// with <c>Where</c>, a record's <c>Where</c>, a condition type of the consumer's own,
+    /// <c>AndWhereUnchecked</c> through <c>Map</c>, on a record and on what the factory hands
+    /// out (#457), and
+    /// <c>DeclareSqlServerUnchecked</c>. The control is the same condition written for
+    /// <c>Ticket</c>, which is stored.
+    /// </summary>
+    [TestMethod]
+    public void A_lambda_written_for_another_entity_type_is_refused_on_every_route()
+    {
+        List<string> bound = [];
+        foreach (var (route, declare) in new (string, Action<EntityTypeBuilder<Ticket>>)[]
+        {
+            ("Map with Where", tickets => tickets.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, name: "IX_queue").Map(d => d with { Where = IncidentOpen.Predicate })])),
+            ("a condition type of the consumer's own", tickets => tickets.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, name: "IX_queue").AndWhere(new Handed<Ticket>(IncidentOpen.Predicate))])),
+            ("AndWhereUnchecked through Map", tickets => tickets.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Rank > 0, name: "IX_queue").Map(d => d.AndWhereUnchecked(IncidentOpen.Predicate))])),
+            ("a record's Where", tickets => tickets.DeclareSqlServerUnchecked([QueueIndex with { Where = IncidentOpen.Predicate }])),
+            ("AndWhereUnchecked on a record", tickets => tickets.DeclareSqlServerUnchecked([QueueIndex.AndWhereUnchecked(IncidentOpen.Predicate)])),
+            ("AndWhereUnchecked on the factory's index", tickets => tickets.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, name: "IX_queue").AndWhereUnchecked(IncidentOpen.Predicate)])),
+        })
+        {
+            using var context = Tickets.Of(modelBuilder => declare(Tickets.Table(modelBuilder)));
+
+            try
+            {
+                _ = context.Model;
+                bound.Add(route);
+            }
+            catch (InvalidOperationException refusal)
+            {
+                StringAssert.Contains(refusal.Message, $"The lambda 'i => i.Open' is written for {typeof(Incident).FullName}, and its declaration is on Ticket, which is no {typeof(Incident).FullName}", route);
+            }
+        }
+
+        Assert.AreEqual(0, bound.Count, $"Bound on Ticket without a refusal: {string.Join("; ", bound)}");
+
+        using var control = Tickets.Of(modelBuilder => Tickets.Table(modelBuilder).DeclareSqlServerUnchecked([QueueIndex with { Where = SqlServerSchema.Where<Ticket>(x => x.Open).Predicate }]));
+        StringAssert.Contains((string)Stored(control.Entity()).Single().Value!, """
+            "where":[{"col":"Open"}," = CAST(1 AS bit)"]
+            """.Trim());
+    }
+
+    /// <summary>
+    /// What the entity type is passes as before: a lambda over an interface it implements and
+    /// over <see cref="object" /> is stored with the key and the value of the same lambda over
+    /// <see cref="Ticket" /> itself.
+    /// </summary>
+    [TestMethod]
+    public void A_lambda_over_an_interface_or_object_is_bound_as_over_the_entity_type()
+    {
+        foreach (var (over, itself) in new (Predicate, Predicate)[]
+        {
+            (NotDeleted.Predicate, SqlServerSchema.Where<Ticket>(x => x.DeletedOn == null).Predicate),
+            (SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{DeletedOn} IS NULL")).Predicate, SqlServerSchema.Where<Ticket>(x => Sql.Raw<bool>("{DeletedOn} IS NULL")).Predicate),
+        })
+        {
+            var stored = StoredOf(_ => Ss.Nonclustered(x => x.QueueId, name: "IX_queue").Map(d => d with { Where = over }));
+            var control = StoredOf(_ => Ss.Nonclustered(x => x.QueueId, name: "IX_queue").Map(d => d with { Where = itself }));
+            Assert.AreEqual(control.Name, stored.Name);
+            Assert.AreEqual(control.Value, stored.Value);
+        }
     }
 
     /// <summary>

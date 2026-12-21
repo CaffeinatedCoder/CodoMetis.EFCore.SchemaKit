@@ -39,6 +39,12 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// does not name is refused before it is replaced
 /// (<see cref="LegacyFormats.RequireReplayable" />, #288).
 /// </para>
+/// <para>
+/// A rewriter is not asked for an operation inside another, a foreign key inside a
+/// <see cref="CreateTableOperation" /> (<see cref="HeldOperations" />, #454): such an operation
+/// that carries an annotation a registered rewriter names is refused, in the migration's list and
+/// in an answer, and so is one in an answer that carries the answering rewriter's own.
+/// </para>
 /// </remarks>
 internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewriter> rewriters) : IMigrationOperationRewriter
 {
@@ -52,7 +58,9 @@ internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewrit
         for (var i = 0; i < operations.Count; i++)
         {
             var operation = operations[i];
-            if (For(operation) is not { } rewriter)
+            var rewriter = For(operation);
+            RequireNoneWithin(operation);
+            if (rewriter is null)
             {
                 rewritten?.Add(operation);
                 continue;
@@ -80,13 +88,32 @@ internal sealed class LegacyOperationRewriters(IEnumerable<LegacyOperationRewrit
     // names is refused on it, and not passed on, where the provider writes the operation as if the
     // annotation were not there (#453). The rewriter's own annotations are its base class's to refuse,
     // which it has done by now.
+    // An operation the answer holds is asked as one of the answer is: the provider writes a
+    // foreign key inside a created table as it writes one on its own (#454).
     private void RequireNoneOfAnother(MigrationOperation operation, LegacyOperationRewriter answering, MigrationOperation replaced)
     {
-        foreach (var annotation in replaced.GetAnnotations())
+        foreach (var held in HeldOperations.Of(replaced))
+        foreach (var annotation in held.Operation.GetAnnotations())
         {
             if (ByAnnotation.TryGetValue(annotation.Name, out var other) && !ReferenceEquals(other, answering))
                 throw new InvalidOperationException(SchemaKitStrings.LegacyRewriterAnsweredForAnother(
-                    answering.GetType(), LegacyFormats.Describe(operation), LegacyFormats.Describe(replaced), annotation.Name, other.GetType()));
+                    answering.GetType(), LegacyFormats.Describe(operation), held.Describe(), annotation.Name, other.GetType()));
+        }
+    }
+
+    // A rewriter is asked for an operation of the migration's list and its answer takes that
+    // operation's place. One inside another, a foreign key inside a created table, has no place
+    // for several operations, so it is not handed to a rewriter, whichever rewriter names its
+    // annotation, the one that replays the operation holding it included. Passed on, the provider
+    // would write it as if the annotation were not there (#454).
+    private void RequireNoneWithin(MigrationOperation operation)
+    {
+        foreach (var held in HeldOperations.Within(operation))
+        foreach (var annotation in held.Operation.GetAnnotations())
+        {
+            if (ByAnnotation.TryGetValue(annotation.Name, out var rewriter))
+                throw new InvalidOperationException(SchemaKitStrings.RewritersAnnotationInside(
+                    held.Describe(), annotation.Name, rewriter.GetType(), held.Container!.Describe()));
         }
     }
 

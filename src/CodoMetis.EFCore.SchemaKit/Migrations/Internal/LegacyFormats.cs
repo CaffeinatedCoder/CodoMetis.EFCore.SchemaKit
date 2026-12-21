@@ -145,6 +145,7 @@ internal static class LegacyFormats
     /// <para>
     /// The guard is the same on every provider, and holds an annotation whatever its value and
     /// whatever operation carries it: one in a shape 5.x never wrote is not passed through either.
+    /// That includes an operation inside another, which <see cref="HeldOperations" /> finds (#454).
     /// An annotation leaves the guard when an <see cref="IMigrationOperationRewriter" /> takes it off
     /// the operation, or replaces the operation (#28). An operation a package's rewriter replaces
     /// is held to the list before, for what goes with it (<see cref="RequireReplayable" />, #288).
@@ -169,44 +170,71 @@ internal static class LegacyFormats
         "CodoMetis.EFCore.SchemaKit.PostgreSQL replays the operation on PostgreSQL, when UseSchemaKit() is called on the " +
         "options builder of UseNpgsql; the kernel alone cannot replay the operation";
 
+    // Said of an operation inside another, where the advice for the annotation would name a
+    // rewriter that is not asked for it (#454).
+    private const string Inside =
+        "A rewriter is asked for an operation in the migration's list alone, and not for one inside another";
+
     /// <summary>
-    /// Throws when an operation still carries an annotation only 5.x's generators rendered. Called
-    /// with the list the rewriters return, so what a rewriter handled is not met here.
+    /// Throws when an operation still carries an annotation only 5.x's generators rendered, or an
+    /// operation it holds does (#454). Called with the list the rewriters return, so what a
+    /// rewriter handled is not met here.
     /// </summary>
+    /// <remarks>
+    /// An operation inside another is held to the list as one in the list is: the provider writes
+    /// a foreign key inside <c>CREATE TABLE</c> as if its annotation were not there, as it writes
+    /// one on its own. 5.x never nested its operations; it took a migration edited by hand, or a
+    /// rewriter's answer, to hold one there.
+    /// </remarks>
     public static void RequireRewritten(IReadOnlyList<MigrationOperation> operations)
     {
         foreach (var operation in operations)
+        foreach (var held in HeldOperations.Of(operation))
         {
             foreach (var (annotation, rendered, advice) in OnOperations)
             {
-                if (operation.FindAnnotation(annotation) is null) continue;
+                if (held.Operation.FindAnnotation(annotation) is null) continue;
 
-                throw new InvalidOperationException(SchemaKitStrings.UnreplayedLegacyOperation(Describe(operation), annotation, rendered, advice, Replay));
+                throw new InvalidOperationException(SchemaKitStrings.UnreplayedLegacyOperation(
+                    held.Describe(), annotation, rendered, held.Container is null ? advice : Inside, Replay));
             }
         }
     }
 
     /// <summary>
     /// Throws when an operation that <paramref name="rewriter" /> is about to replace carries an
-    /// annotation of the list that the rewriter does not name (#288, #311). Replaced, the
-    /// operation would take it along: the guard after the rewriters reads the list they hand
-    /// back, and would never meet it.
+    /// annotation of the list that the rewriter does not name (#288, #311), or an operation it
+    /// holds carries one at all (#454). Replaced, the operation would take it along: the guard
+    /// after the rewriters reads the list they hand back, and would never meet it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A rewriter names every annotation it replays, so what it does not name it has not read.
     /// One that another registered rewriter names never comes here: such an operation is refused
     /// as two rewriters for one operation, where its rewriter is looked for
     /// (<see cref="LegacyOperationRewriters" />). What is met here is named by nobody.
+    /// </para>
+    /// <para>
+    /// A rewriter is asked for the operation, and not for those it holds: one of them that carries
+    /// an annotation of the list is refused whoever names it. One that carries an annotation a
+    /// registered rewriter names has been refused before this, where the rewriters are looked for.
+    /// </para>
     /// </remarks>
     public static void RequireReplayable(MigrationOperation operation, LegacyOperationRewriter rewriter)
     {
-        foreach (var (annotation, rendered, advice) in OnOperations)
+        foreach (var held in HeldOperations.Of(operation))
         {
-            if (operation.FindAnnotation(annotation) is null || rewriter.Named.Contains(annotation, StringComparer.Ordinal)) continue;
+            foreach (var (annotation, rendered, advice) in OnOperations)
+            {
+                if (held.Operation.FindAnnotation(annotation) is null) continue;
+                if (held.Container is null && rewriter.Named.Contains(annotation, StringComparer.Ordinal)) continue;
 
-            throw new InvalidOperationException(
-                SchemaKitStrings.UnreplayedLegacyOperation(Describe(operation), annotation, rendered, advice, Replay) + " " +
-                SchemaKitStrings.UnreplayedBesideReplayed(rewriter.GetType(), rewriter.CarriedBy(operation), annotation));
+                throw new InvalidOperationException(
+                    SchemaKitStrings.UnreplayedLegacyOperation(held.Describe(), annotation, rendered, held.Container is null ? advice : Inside, Replay) + " " +
+                    (held.Container is null
+                        ? SchemaKitStrings.UnreplayedBesideReplayed(rewriter.GetType(), rewriter.CarriedBy(operation), annotation)
+                        : SchemaKitStrings.UnreplayedInsideReplayed(rewriter.GetType(), rewriter.CarriedBy(operation), Describe(operation))));
+            }
         }
     }
 
@@ -218,6 +246,9 @@ internal static class LegacyFormats
             CreateIndexOperation index              => index.Name,
             AddUniqueConstraintOperation constraint => constraint.Name,
             AddForeignKeyOperation foreignKey       => foreignKey.Name,
+            AddPrimaryKeyOperation key              => key.Name,
+            AddCheckConstraintOperation check       => check.Name,
+            ColumnOperation column                  => column.Name,
             _                                       => null,
         };
         var described = name is null ? operation.GetType().Name : $"{operation.GetType().Name} '{name}'";

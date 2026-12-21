@@ -32,7 +32,7 @@ has no table (#444, the second), and a model that holds one is refused at the di
 slice that lands it (#445). `preview.6` is published and
 `preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
-a factory for SP-GiST, the compile probes). The repository holds:
+the compile probes). The repository holds:
 
 | Path | What |
 |---|---|
@@ -465,6 +465,19 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for any other. The contributor's `Write` is all it needs, so the contract has no member for
   binding. A finalized model, its runtime model, a snapshot and a compiled model hold text
   alone, and a snapshot's model is finalized without the convention.
+- **A lambda is bound only on an entity type that is what its parameter is** (#452,
+  `LambdaParameters`, decided by the maintainer on 2026-12-21). Every member a lambda reads
+  is resolved on the entity type the declaration is on, by its name, so a condition written
+  for `Journal` and put on `Ledger` was bound to `Ledger`'s property of the same name. The
+  parameter has to be the entity type, a base type, an interface it implements or `object`
+  (a convention's condition of #249), and anything else is refused with the lambda and both
+  types named. It is asked in `DeclarationBinder.Bind`, for a condition and for a key that is
+  an expression, on every provider and every route, the unchecked ones included: those leave
+  a path's names unchecked, not whose lambda it is. The second binding of
+  `SchemaKitBindingCheckConvention` goes through the same method. A key or a column that is
+  one property is a path from where it is written and has no lambda left to ask. A snapshot
+  holds no lambda. `LambdaParameterTests` of the second provider holds the rule on SQL Server
+  and SQLite through the public contract, beside each package's route-by-route test.
 - **The refusal of a repeated declaration has two moments.** At the call: a name that is taken,
   bound or not, and a declaration without a name that equals one already held, lambda trees
   included. When the model is finalized: two that were written differently and are one key once
@@ -581,8 +594,27 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   Passed on, the provider wrote a plain `CREATE INDEX` and the other rewriter was never asked;
   replayed a second time, the answer would be an order of rewriters nobody declared. The
   rewriter's own annotations on its answer are its base class's to refuse, and are refused
-  first. Like the base class, the check reads the answer's operations and not what they hold,
-  a `CreateTableOperation`'s keys and constraints, which is #454's.
+  first. Both read the operations the answer's operations hold too, below.
+- **An operation inside another is asked as one in the migration's list is** (#454). A
+  `CreateTableOperation` holds its key, its columns and its constraints, and an alter its old
+  state; read off the list alone, a foreign key inside a created table that carried
+  `CustomTemporal:ForeignKeyDependentPeriod` was written inside `CREATE TABLE` as a plain one.
+  `HeldOperations` is the one walk, and every check that reads an operation's annotations asks
+  it: `RequireRewritten`, `RequireReplayable`, the base class's refusal of an answer that still
+  carries the rewriter's own annotation, and the refusal of #453. `HeldOperationsTests` reads
+  the operation types out of EF Core Relational's, Npgsql's, SQL Server's and SQLite's
+  assemblies and fails on a property that holds an operation and is not walked; only
+  Relational's create of a table and its four alters have one. A rewriter is not asked for an
+  operation inside another, which has no place for several operations: one there that carries
+  an annotation a registered rewriter names is refused with the rewriter and the place named,
+  the rewriter of the operation that holds it included
+  (`An_operation_inside_another_with_a_rewriters_annotation_is_refused_and_the_rewriter_is_not_asked`),
+  and one that carries an annotation of 5.x's list is refused before the operation that holds
+  it is replaced, whoever names it
+  (`An_annotation_of_5x_inside_an_operation_a_rewriter_replaces_is_refused_before_it_is_replaced`).
+  5.x put what it stamped in the migration's list, so no migration of the fixtures is refused
+  (`Every_migration_5x_scaffolded_holds_what_it_stamped_in_its_list_and_is_generated`). The
+  base class's putting back of the asked operation's annotations reads that operation alone.
 - **One annotation has one reader, as one owner has one contributor** (#108). Two reader classes
   for one annotation each read the same objects out of a snapshot: one copy pairs with the model's
   declaration and the other is dropped by the migration, while the model still declares it. The
@@ -1517,6 +1549,20 @@ what is still missing).
   to make an `ExclusionElements<TEntity>` was not taken: it would let a package pass the
   stages. `PgExclusionProbeTests` compiles each starting form against the shipped assembly
   beside the draft that must not compile.
+- **`SpGistExclusion` makes the one constraint SP-GiST backs** (#347): one range compared by
+  `&&`, typed like `Overlaps` and with `where:`, `deferral:` and `name:`, returning a
+  `PgDeclaration<TEntity, PgExclusion.SpGist>`, so `AndWhere` is offered as for GiST. It takes
+  the lambda and no stage type: a second element, an element compared by `=`, a multirange
+  (SP-GiST has no operator class for one) and a range of another library do not compile
+  (`An_SP_GiST_constraint_has_one_range_and_nothing_else_compiles`). It is the record a consumer
+  wrote before, key and value (`The_SP_GiST_factory_stores_the_constraint_the_records_say`), and
+  the 5.x fixture's SP-GiST constraint is declared with it
+  (`The_SP_GiST_constraint_of_5x_declared_with_the_factory_is_no_operations_both_ways`). A range
+  of another library has no unchecked form here (decided 2026-12-21 with #347, one public
+  method and not two): its package builds the same declaration from
+  the public surface, as `TypedOverlaps` of the ValueRanges tests does
+  (`An_SP_GiST_constraint_over_another_librarys_range_is_built_from_the_public_surface`), and a
+  consumer without one writes the record.
 - **A plain `ADD CONSTRAINT`, a drop without `IF EXISTS`.** A name that is taken fails (42P07, the
   constraint's index) and replaces nothing; 5.x's `DROP CONSTRAINT IF EXISTS` in front is gone.
 - **An operator is held as PostgreSQL names it** (#291). The lexer reads `!=` as `<>`, and the
@@ -1621,13 +1667,15 @@ what is still missing).
   hands out (#457), as `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
   (#249). Nothing stored moved
   (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
-- **What the typed condition closes is `AndWhere`, and #452 has the rest** (from the review
-  of #385's pull request). A record's `Where` takes a `Predicate` as before, being the stored
-  form, so `Map(d => d with { Where = other.Predicate })` compiles with a condition written
-  for another entity type and says nothing of it in its name, and so does a type of the
-  consumer's own that implements `IPgPredicate<T>` or `ISqlServerPredicate<T>`. Behind both
-  is the kernel's binding, which resolves a lambda's members by name and does not compare
-  the lambda's type with the entity type.
+- **What the typed condition closes is `AndWhere`, and the kernel's binding the rest** (from
+  the review of #385's pull request, #452). A record's `Where` takes a `Predicate` as before,
+  being the stored form, so `Map(d => d with { Where = other.Predicate })` compiles with a
+  condition written for another entity type, and so do a type of the consumer's own that
+  implements `IPgPredicate<T>` or `ISqlServerPredicate<T>` and `AndWhereUnchecked` on what
+  the factory hands out (#457), whose name gives up the compile-time check of the entity type
+  and the provider. Such a lambda is refused when the model is built, by the kernel's rule for a lambda's parameter, below with the binding
+  (`A_lambda_written_for_another_entity_type_is_refused_on_every_route`, beside
+  `JournalsConditionMapped` and the other routes).
 - **The typed `AndWhere` joins, and so does what a bare `Predicate` is added with.** A
   condition is joined to the one the declaration has, `(its own) AND (the added)`, for an
   exclusion constraint as for an index. A `Predicate` on what the factory hands out is
@@ -2420,7 +2468,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). Since that method,
   `AndWhereUnchecked` on a clustered record is `CS0411` and not `CS1061`: the compiler weighs
   the extension too. What the
-  typed condition closes and what it leaves to #452 is said with the PostgreSQL package.
+  typed condition closes and what the binding refuses on the other routes (#452) is said
+  with the PostgreSQL package, and held here by
+  `A_lambda_written_for_another_entity_type_is_refused_on_every_route` too.
   Nothing stored moved: the typed route and the record's make one key and one value
   (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and
   `SqlServerIndexProbeTests` has the two probe methods the PostgreSQL package's tests have,

@@ -39,4 +39,27 @@ public static class TypedOverlaps
     public static ExclusionElements<TEntity> Overlaps<TEntity>(this ExclusionDraft<TEntity> draft, Expression<Func<TEntity, DateRangeSet>> multirange)
         where TEntity : class
         => draft.WithUncheckedOperator(multirange, "&&");
+
+    /// <summary>
+    /// An SP-GiST constraint over a range of ValueRanges (#347). SchemaKit's <c>SpGistExclusion</c>
+    /// takes Npgsql's ranges alone; a package builds the same declaration from public parts: the
+    /// element the unchecked operator makes, the condition <c>PgSchema.Where</c> makes, and the
+    /// record in a <see cref="PgDeclaration{TEntity, TDeclaration}" />. Its lambdas carry no marker
+    /// here, so SchemaKit's analyzer does not look at them: a package marks each with an internal
+    /// attribute of its own named <c>DeclarationLambdaAttribute</c>, as
+    /// <c>[DeclarationLambda("PostgreSQL")]</c> (#426).
+    /// </summary>
+    public static PgDeclaration<TEntity, PgExclusion.SpGist> SpGistExclusion<TEntity>(
+        this PgSchema<TEntity> pg,
+        Expression<Func<TEntity, DateRange>> range,
+        Expression<Func<TEntity, bool>>? where = null,
+        Deferral? deferral = null,
+        string? name = null)
+        where TEntity : class
+        => new(new PgExclusion.SpGist(pg.WithUncheckedOperator(range, "&&").Elements.Single())
+        {
+            Where = where is null ? null : PgSchema.Where(where).Predicate,
+            Deferral = deferral ?? Deferral.NotDeferrable,
+            Name = name,
+        });
 }

@@ -165,6 +165,13 @@ public static class Models
             [new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)) { Name = "ex_range" }]);
     }
 
+    /// <summary>The range under SP-GiST through the factory (#347), among the grants not revoked.</summary>
+    public sealed class SpGistByTheFactory : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.SpGistExclusion(x => x.Period, where: x => x.RevokedOn == null, name: "ex_range_sp")]);
+    }
+
     /// <summary>A text column under SP-GiST, which has an operator class for text of its own.</summary>
     public sealed class TextSpGist : ITestModel
     {

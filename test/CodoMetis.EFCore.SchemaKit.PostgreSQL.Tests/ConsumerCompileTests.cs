@@ -74,6 +74,9 @@ public sealed class ConsumerCompileTests
                     pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "-|-"), name: "ex_adjacent"),
                     pg.Exclusion(pg.WithUncheckedOperator(x => x.Period, "&&").Equal(x => x.GranteeId), name: "ex_range_first"),
 
+                    // One range under SP-GiST (#347).
+                    pg.SpGistExclusion(x => x.Period, where: x => x.RevokedOn == null, name: "ex_sp").AndWhere(x => x.GranteeId > 0),
+
                     // SQL of the consumer's own, in a key, an element and a condition (#220).
                     pg.Exclusion(
                         pg.Overlaps(x => x.Period).WithUncheckedOperator(x => Sql.Raw<int>("abs({GranteeId})"), "="),
