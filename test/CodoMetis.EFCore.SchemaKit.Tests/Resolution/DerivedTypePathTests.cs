@@ -27,6 +27,19 @@ public class InnStay : Inn, IInnGuest
 {
     public int GuestId { get; set; }
     public InnAddress Home { get; set; } = new();
+    public InnSpot? Spot { get; set; }
+    public InnOpen? Open { get; set; }
+}
+
+public struct InnSpot
+{
+    public string Code { get; set; }
+}
+
+/// <summary>No member has to have a value: EF Core needs a discriminator, and tests it.</summary>
+public struct InnOpen
+{
+    public string? Note { get; set; }
 }
 
 public sealed class InnStay2 : Inn
@@ -96,6 +109,8 @@ public sealed class InnContext(DbContextOptions<InnContext> options) : DbContext
     {
         modelBuilder.Entity<Inn>().ToTable("inns");
         modelBuilder.Entity<InnStay>().ComplexProperty(x => x.Home);
+        modelBuilder.Entity<InnStay>().ComplexProperty(x => x.Spot);
+        modelBuilder.Entity<InnStay>().ComplexProperty<InnOpen>(x => x.Open, open => open.HasDiscriminator());
         modelBuilder.Entity<InnStay2>();
         modelBuilder.Entity<InnHold>();
         modelBuilder.Entity<InnLongStay>();
@@ -254,6 +269,32 @@ public sealed class DerivedTypePathTests
     private sealed class Translation(LambdaExpression lambda)
     {
         public string Path => LambdaTranslator.Expression(Expression.Lambda(((BinaryExpression)lambda.Body).Left is var left && left is UnaryExpression u ? u.Operand : left, lambda.Parameters), Shipped.Spelling)[1..^1];
+    }
+
+    /// <summary>
+    /// Where a path through a derived type ends on a complex property that can be null, the
+    /// refusal of #279 names what to write through the same type (#85, with #279): the member
+    /// read on the cast, and the discriminator's path with the type in it. Each form it names
+    /// resolves, on the model and on its snapshot; the snapshot has no CLR type to say that the
+    /// struct is a Nullable&lt;T&gt;, so its advice goes past it without the Value.
+    /// </summary>
+    [TestMethod, DynamicData(nameof(Providers))]
+    public void The_null_test_a_refusal_names_through_a_derived_type_names_that_type(Provider provider)
+    {
+        using var sides = Both(provider);
+
+        foreach (var (side, resolver) in sides.For<Inn>())
+        {
+            var member = Assert.ThrowsExactly<InvalidOperationException>(() => resolver.Column(P<InnStay>("Spot")), side).Message;
+            // A snapshot has no CLR type for the struct, so the way past its Nullable<T> is the
+            // model's alone to say; a snapshot holds such a path only by an edit by hand.
+            StringAssert.Contains(member, side == "model" ? "((InnStay)x).Spot!.Value.Code != null" : "((InnStay)x).Spot!", side);
+            Assert.IsNotNull(resolver.Column(P<InnStay>("Spot.Code")), side);
+
+            var discriminator = Assert.ThrowsExactly<InvalidOperationException>(() => resolver.Column(P<InnStay>("Open")), side).Message;
+            StringAssert.Contains(discriminator, "Sql.Raw<bool>(\"{" + P<InnStay>("Open.Discriminator") + "} IS NOT NULL\")", side);
+            Assert.IsNotNull(resolver.Column(P<InnStay>("Open.Discriminator")), side);
+        }
     }
 
     // ── The lambda ──

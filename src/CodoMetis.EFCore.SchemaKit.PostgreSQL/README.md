@@ -21,7 +21,9 @@ modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg =>
 ]);
 ```
 
-The migration adds `btree_gist` when an element needs it, then the constraint, as SQL.
+The migration adds `btree_gist` when an element needs it, then the constraint, as SQL. If your
+database gets its extensions some other way, call `modelBuilder.SuppressExtensionCreation()`:
+no migration then creates an extension, and each one has to be there before the migration runs.
 
 An index goes into the same list:
 
