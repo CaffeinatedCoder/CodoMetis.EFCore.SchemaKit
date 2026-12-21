@@ -45,7 +45,9 @@ public static class TypedOverlaps
     /// takes Npgsql's ranges alone; a package builds the same declaration from public parts: the
     /// element the unchecked operator makes, the condition <c>PgSchema.Where</c> makes, and the
     /// record in a <see cref="PgDeclaration{TEntity, TDeclaration}" />. Its lambdas carry no marker
-    /// for SchemaKit's analyzer, which is #426's.
+    /// here, so SchemaKit's analyzer does not look at them: a package marks each with an internal
+    /// attribute of its own named <c>DeclarationLambdaAttribute</c>, as
+    /// <c>[DeclarationLambda("PostgreSQL")]</c> (#426).
     /// </summary>
     public static PgDeclaration<TEntity, PgExclusion.SpGist> SpGistExclusion<TEntity>(
         this PgSchema<TEntity> pg,

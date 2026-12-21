@@ -225,9 +225,9 @@ public sealed class SchemaResolverTests
 {
     private static readonly TestGuard Declaration = new TestGuard.Trigger("Name");
 
-    private sealed record Sides(ResolverContext Context, SchemaResolver Model, SchemaResolver Snapshot, IReadOnlyEntityType SnapshotEntity) : IDisposable
+    private sealed record Sides(ResolverContext Context, TableResolver Model, TableResolver Snapshot, IReadOnlyEntityType SnapshotEntity) : IDisposable
     {
-        public IEnumerable<(string Side, SchemaResolver Resolver)> Both => [("model", Model), ("snapshot", Snapshot)];
+        public IEnumerable<(string Side, TableResolver Resolver)> Both => [("model", Model), ("snapshot", Snapshot)];
 
         public ISchemaDialect Dialect => Model.Dialect;
 
@@ -976,5 +976,5 @@ public sealed class SchemaResolverTests
 /// <summary>A template as a package's own text with placeholders, which is what these tests write.</summary>
 internal static class ResolverTemplates
 {
-    public static SqlFragment Template(this SchemaResolver resolver, string template) => resolver.Template(SqlTemplate.FromPlaceholders(template));
+    public static SqlFragment Template(this TableResolver resolver, string template) => resolver.Template(SqlTemplate.FromPlaceholders(template));
 }

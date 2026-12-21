@@ -49,7 +49,7 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
     // With the PostgreSQL package's indexes: neither reads the other.
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
 
-    protected override HnswDescriptor Resolve(HnswIndex declaration, SchemaResolver resolver)
+    protected override HnswDescriptor Resolve(HnswIndex declaration, TableResolver resolver)
     {
         declaration.RequireEfConstruction();
 

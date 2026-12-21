@@ -112,7 +112,7 @@ public sealed class SpikeContributor(SchemaContributorDependencies dependencies)
 {
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
 
-    protected override SpikeDescriptor Resolve(SpikeObject declaration, SchemaResolver resolver)
+    protected override SpikeDescriptor Resolve(SpikeObject declaration, TableResolver resolver)
     {
         var column = ((Dependency.Column)resolver.Column(declaration.Column).Dependencies.Single()).Name;
         var name   = resolver.Table.Qualify(resolver.Dialect.Identifier(declaration.Name ?? Forms.ObjectName));

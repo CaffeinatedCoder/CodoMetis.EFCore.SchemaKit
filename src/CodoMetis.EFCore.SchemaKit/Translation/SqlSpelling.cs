@@ -34,6 +34,19 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// another provider's SQL.
 /// </para>
 /// <para>
+/// A package marks each parameter of its own API through which a consumer's lambda reaches
+/// <see cref="KeyTarget.Of" /> or <see cref="Predicate.Of{TEntity}" /> for the kernel's analyzer,
+/// which then reports what the translator refuses where the lambda is compiled, and not only
+/// where it runs (<c>SK2001</c> to <c>SK2011</c>). The marker is an attribute of the package's
+/// own, internal and in any namespace, named <c>DeclarationLambdaAttribute</c>, whose one
+/// constructor argument is a string: the <see cref="Provider" /> of the spelling the lambda is
+/// translated with, <c>[DeclarationLambda("PostgreSQL")]</c>. An attribute of that name in another
+/// shape is no marker, and the analyzer passes its lambda over. A parameter over
+/// <c>Expression&lt;Func&lt;TEntity, bool&gt;&gt;</c> is read as a condition, any other as a key.
+/// The rules that read a spelling's tables are those of the spellings the kernel ships tables of,
+/// the PostgreSQL and the SQL Server packages'; a lambda of another provider is held to the rest.
+/// </para>
+/// <para>
 /// The kernel walks the lambda and keeps what is C#'s: which conversions keep a value, where a
 /// comparison can be null and how that is compensated, the comparison and boolean operators,
 /// which are the same on every database. Everything it writes besides those it asks of the
@@ -68,7 +81,10 @@ public abstract class SqlSpelling
         Provider = provider;
     }
 
-    /// <summary>The provider whose queries are spelled this way, for a message.</summary>
+    /// <summary>
+    /// The provider whose queries are spelled this way, for a message, and the argument of the
+    /// analyzer's marker on a parameter that takes a lambda for this spelling.
+    /// </summary>
     public string Provider { get; }
 
     /// <summary>

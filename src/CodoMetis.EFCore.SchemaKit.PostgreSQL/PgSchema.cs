@@ -498,6 +498,13 @@ public static class PgSchema
     /// character. For a package that adds PostgreSQL declarations of its own and takes lambdas
     /// for them; a consumer writes a lambda into a factory and never names a spelling.
     /// </summary>
+    /// <remarks>
+    /// Such a package marks each parameter that takes a lambda with an internal attribute of its
+    /// own named <c>DeclarationLambdaAttribute</c>, in any namespace, with this spelling's
+    /// provider as its one argument, <c>[DeclarationLambda("PostgreSQL")]</c>: the kernel's
+    /// analyzer then reports what the translator refuses there where it is compiled, as on this
+    /// package's factory. <see cref="SqlSpelling" /> says what the marker is.
+    /// </remarks>
     [Experimental("SK9001")]
     public static SqlSpelling Spelling => NpgsqlSpelling.Instance;
 }

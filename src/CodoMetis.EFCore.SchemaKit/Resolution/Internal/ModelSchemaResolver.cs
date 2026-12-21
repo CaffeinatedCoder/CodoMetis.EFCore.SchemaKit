@@ -46,7 +46,7 @@ internal static class MissingColumn
 /// to what any method here returns for an input it accepted before is a new epoch, not a fix.
 /// </para>
 /// </remarks>
-internal sealed class ModelSchemaResolver : SchemaResolver
+internal sealed class ModelSchemaResolver : TableResolver
 {
     private readonly IReadOnlyEntityType _entityType;
     private readonly StoreObjectIdentifier _storeObject;
@@ -83,9 +83,12 @@ internal sealed class ModelSchemaResolver : SchemaResolver
         Dialect = dialect;
         _ownTable = new TableRef(table.Schema is null ? null : dialect.Identifier(table.Schema), dialect.Identifier(table.Name));
         Table = renames?.Forward(_ownTable) ?? _ownTable;
+        DefaultSchema = DefaultSchemas.Of(entityType.Model, dialect);
     }
 
     public override TableRef Table { get; }
+
+    public override Identifier? DefaultSchema { get; }
 
     // A default name is built from what the model itself calls its table and its columns. Under a
     // rename the object's SQL takes the new names and its name does not, so that it differs from
@@ -529,6 +532,30 @@ internal static class ResolutionEpoch
 }
 
 /// <summary>
+/// The kernel's resolver for a declaration of the model (#444): the dialect and the schema an
+/// object without one is in, and no table.
+/// </summary>
+internal sealed class ModelDeclarationResolver(ISchemaDialect dialect, Identifier? defaultSchema) : SchemaResolver
+{
+    public override ISchemaDialect Dialect { get; } = dialect;
+
+    public override Identifier? DefaultSchema { get; } = defaultSchema;
+}
+
+/// <summary>The schema an object without one is in, for both resolvers and both sides of a diff.</summary>
+internal static class DefaultSchemas
+{
+    /// <summary>
+    /// The model's default schema, and failing that the dialect's: the rule of
+    /// <see cref="Migrations.Internal.NameClaims.DefaultSchemaOf" />, asked of the model a
+    /// declaration is resolved in, so that the descriptor and the claims put such an object in one
+    /// schema. The model's schema goes through the dialect, as a table's does.
+    /// </summary>
+    public static Identifier? Of(IReadOnlyModel model, ISchemaDialect dialect)
+        => model.GetDefaultSchema() is { } schema ? dialect.Identifier(schema) : dialect.DefaultSchema;
+}
+
+/// <summary>
 /// Makes the resolver a contributor's <c>Resolve</c> is handed, the same way for the model and for
 /// the snapshot.
 /// </summary>
@@ -542,7 +569,7 @@ internal sealed class SchemaResolverFactory(ISchemaDialect dialect, IRelationalT
     /// <param name="entityType">The entity type.</param>
     /// <param name="declaration">The declaration.</param>
     /// <param name="renames">For the source side of a diff, EF Core's renames to resolve under; null for a model as it is.</param>
-    public SchemaResolver Create(IReadOnlyEntityType entityType, ISchemaObject declaration, ISchemaRenames? renames = null)
+    public TableResolver Create(IReadOnlyEntityType entityType, ISchemaObject declaration, ISchemaRenames? renames = null)
         => Create(
             entityType,
             StoreObjectIdentifier.Create(entityType, StoreObjectType.Table)
@@ -556,7 +583,7 @@ internal sealed class SchemaResolverFactory(ISchemaDialect dialect, IRelationalT
     /// <param name="declaration">The declaration.</param>
     /// <param name="renames">For the source side of a diff, EF Core's renames to resolve under; null for a model as it is.</param>
     /// <param name="suffixed">Whether a name the declaration states gets the table's name behind it.</param>
-    public SchemaResolver Create(IReadOnlyEntityType entityType, StoreObjectIdentifier table, ISchemaObject declaration, ISchemaRenames? renames = null, bool suffixed = false)
+    public TableResolver Create(IReadOnlyEntityType entityType, StoreObjectIdentifier table, ISchemaObject declaration, ISchemaRenames? renames = null, bool suffixed = false)
     {
         // An epoch this version does not know is how a later version resolves. Resolving it as
         // epoch 1 would give the source side of a diff another answer than the version that wrote it.
@@ -564,6 +591,20 @@ internal sealed class SchemaResolverFactory(ISchemaDialect dialect, IRelationalT
             throw new InvalidOperationException(SchemaKitStrings.UnknownEpoch(entityType.ShortName(), Describe(declaration), declaration.Epoch, ResolutionEpoch.Current));
 
         return new ModelSchemaResolver(entityType, table, dialect, mappings, renames, suffixed);
+    }
+
+    /// <summary>
+    /// The resolver for a declaration of the model, which is on no table (#444). Nothing lands
+    /// such a declaration yet (#445); this is what will be handed to its contributor then.
+    /// </summary>
+    /// <param name="model">The model the declaration is on, either side of a diff.</param>
+    /// <param name="declaration">The declaration.</param>
+    public SchemaResolver Create(IReadOnlyModel model, ISchemaObject declaration)
+    {
+        if (declaration.Epoch != ResolutionEpoch.Current)
+            throw new InvalidOperationException(SchemaKitStrings.UnknownEpoch("the model", Describe(declaration), declaration.Epoch, ResolutionEpoch.Current));
+
+        return new ModelDeclarationResolver(dialect, DefaultSchemas.Of(model, dialect));
     }
 
     private static string Describe(ISchemaObject declaration)
