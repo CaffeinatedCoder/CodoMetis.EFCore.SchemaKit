@@ -123,6 +123,28 @@ internal sealed class ModelSchemaResolver : SchemaResolver
                ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
     }
 
+    public override string? Collation(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!IsPropertyPath(path))
+            throw new InvalidOperationException(SchemaKitStrings.NotAPropertyPath(_entityType.ShortName(), path));
+
+        // A member of a JSON document, and the document itself, are no column a model can state a
+        // collation for. The path is still walked, so a path that names nothing is refused.
+        var walked = PropertyPaths.Walk(_entityType, path);
+        if (walked.Document is not null) return null;
+
+        // Asked of the declared property in this table, as its type is. Only what the property
+        // states: a collation the model states for the database is the database's, which a
+        // column without one of its own does not name (Relational:Collation on the model). A
+        // snapshot holds the property's annotation as the model has it: one answer.
+        var property = walked.Property!;
+        if (property.GetColumnName(_storeObject) is null)
+            throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
+
+        return property.GetCollation(_storeObject);
+    }
+
     public override SqlFragment Template(SqlTemplate template)
     {
         ArgumentNullException.ThrowIfNull(template);

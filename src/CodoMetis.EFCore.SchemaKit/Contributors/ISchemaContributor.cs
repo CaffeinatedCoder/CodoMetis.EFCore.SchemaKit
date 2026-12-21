@@ -327,6 +327,22 @@ public abstract class SchemaResolver
     public abstract string StoreType(string path);
 
     /// <summary>
+    /// The collation a property path's column states, as the model states it, or null where the
+    /// column states none: <c>C</c> for a property configured with <c>UseCollation("C")</c>. For
+    /// what the database decides by a column's collation, such as whether a key that names one
+    /// names the column's own.
+    /// </summary>
+    /// <remarks>
+    /// The column's own statement alone. Null is not a name: a column that states none has the
+    /// collation of its type, which the database decides, and a collation the model states for the
+    /// whole database is not one the column states. A member of a JSON document, and the document
+    /// itself, state none. A snapshot records the property's collation, so both sides answer alike.
+    /// </remarks>
+    /// <param name="path">The property names from the entity type down, separated by dots.</param>
+    /// <exception cref="InvalidOperationException">The path names no property, or one with no column in the table.</exception>
+    public abstract string? Collation(string path);
+
+    /// <summary>
     /// The declared name, or the default <c>{prefix}_{table}_{parts}</c>. Either is checked by the
     /// dialect, so a name the database would shorten is refused here.
     /// </summary>

@@ -450,6 +450,8 @@ internal sealed class TestResolver(TableRef table, ISchemaDialect dialect) : Sch
     public override SqlFragment Template(SqlTemplate template) => throw new NotSupportedException();
 
     public override string StoreType(string path) => throw new NotSupportedException();
+
+    public override string? Collation(string path) => throw new NotSupportedException();
 }
 
 /// <summary>A package's options extension that adds services, which is how a contributor is registered.</summary>

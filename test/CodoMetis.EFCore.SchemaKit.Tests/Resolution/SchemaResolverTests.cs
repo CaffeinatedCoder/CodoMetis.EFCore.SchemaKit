@@ -164,8 +164,43 @@ public sealed class Gauge
     public Reading<GaugeState> Tier { get; set; }
 }
 
+/// <summary>Strings with and without a collation of their own, in a column, a complex property and a JSON document.</summary>
+public sealed class Memo
+{
+    public int Id { get; set; }
+    public string Plain { get; set; } = "";
+    public string Stated { get; set; } = "";
+    public Label Label { get; set; } = new();
+    public Label Doc { get; set; } = new();
+}
+
+public sealed class Label
+{
+    public string Text { get; set; } = "";
+}
+
+/// <summary>
+/// The model of <see cref="ResolverContext" /> for <see cref="Memo" />, and a collation stated for
+/// the whole database: a column that states none of its own does not take it.
+/// </summary>
+public sealed class CollatedResolverContext(DbContextOptions<CollatedResolverContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.UseCollation("the_databases");
+        ResolverContext.Memos(modelBuilder);
+    }
+}
+
 public sealed class ResolverContext(DbContextOptions<ResolverContext> options) : DbContext(options)
 {
+    public static void Memos(ModelBuilder modelBuilder) => modelBuilder.Entity<Memo>(memo =>
+    {
+        memo.Property(x => x.Stated).UseCollation("the_columns");
+        memo.ComplexProperty(x => x.Label, label => label.Property(x => x.Text).UseCollation("the_labels"));
+        memo.ComplexProperty(x => x.Doc, doc => doc.ToJson());
+    });
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Person>(person =>
@@ -194,6 +229,7 @@ public sealed class ResolverContext(DbContextOptions<ResolverContext> options) :
             parcel.ComplexProperty(x => x.Crate).ComplexProperty<Slot>(nameof(Crate.Value));
             parcel.Property(x => x.Dial).HasConversion(d => d.Value.Text, v => new Dial(new Stamp(v), ""));
         });
+        Memos(modelBuilder);
         modelBuilder.Entity<Gauge>(gauge =>
         {
             gauge.Property(x => x.Cut).HasConversion(new ValueConverter<Reading<decimal>, int>(r => (int)r.Value, v => new Reading<decimal>(v)));
@@ -225,7 +261,7 @@ public sealed class SchemaResolverTests
 {
     private static readonly TestGuard Declaration = new TestGuard.Trigger("Name");
 
-    private sealed record Sides(ResolverContext Context, SchemaResolver Model, SchemaResolver Snapshot, IReadOnlyEntityType SnapshotEntity) : IDisposable
+    private sealed record Sides(DbContext Context, SchemaResolver Model, SchemaResolver Snapshot, IReadOnlyEntityType SnapshotEntity) : IDisposable
     {
         public IEnumerable<(string Side, SchemaResolver Resolver)> Both => [("model", Model), ("snapshot", Snapshot)];
 
@@ -244,9 +280,11 @@ public sealed class SchemaResolverTests
     }
 
     private static Sides Resolve(Provider provider, Type? type = null)
+        => Resolve(new ResolverContext(new DbContextOptionsBuilder<ResolverContext>().UseProvider(provider).UseSchemaKit().Options), type);
+
+    private static Sides Resolve(DbContext context, Type? type = null)
     {
         type ??= typeof(Person);
-        var context = new ResolverContext(new DbContextOptionsBuilder<ResolverContext>().UseProvider(provider).UseSchemaKit().Options);
         var factory = context.GetService<SchemaResolverFactory>();
         var model = context.GetService<IDesignTimeModel>().Model.FindEntityType(type)!;
         var snapshot = Snapshots.Of(context).Model.FindEntityType(type.FullName!)!;
@@ -284,6 +322,35 @@ public sealed class SchemaResolverTests
 
                 Assert.AreEqual(sides.D(column), fragment.ToString(), $"{path} on the {side}");
                 CollectionAssert.AreEqual(new[] { sides.Column(column) }, fragment.Dependencies.ToList(), $"{path} on the {side}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A column's collation is what the property states, on the model and on its snapshot alike,
+    /// and nothing where it states none (#285). Not the database's: a collation the model states
+    /// for the database is not one a column without its own names. A member of a JSON document
+    /// has no column to state one, and a path that names nothing is refused as for its type.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_paths_collation_is_the_one_its_column_states_on_the_model_and_on_its_snapshot(Provider provider)
+    {
+        using var plain = Resolve(provider, typeof(Memo));
+        using var collated = Resolve(new CollatedResolverContext(new DbContextOptionsBuilder<CollatedResolverContext>().UseProvider(provider).UseSchemaKit().Options), typeof(Memo));
+        Assert.AreEqual("the_databases", collated.Context.GetService<IDesignTimeModel>().Model.GetCollation());
+
+        foreach (var sides in new[] { plain, collated })
+        {
+            foreach (var (side, resolver) in sides.Both)
+            {
+                Assert.IsNull(resolver.Collation("Plain"), side);
+                Assert.AreEqual("the_columns", resolver.Collation("Stated"), side);
+                Assert.AreEqual("the_labels", resolver.Collation("Label.Text"), side);
+                Assert.IsNull(resolver.Collation("Doc"), side);
+                Assert.IsNull(resolver.Collation("Doc.Text"), side);
+
+                StringAssert.Contains(Refused(() => resolver.Collation("Nope")), "Nope", side);
+                StringAssert.Contains(Refused(() => resolver.Collation("lower(Plain)")), "lower(Plain)", side);
             }
         }
     }
