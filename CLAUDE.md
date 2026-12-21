@@ -553,6 +553,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other`,
   `An_annotation_of_5x_beside_the_two_a_rewriter_names_is_refused_before_the_operation_is_replaced`).
   One that another rewriter names is the refusal above; what is met there nobody names.
+- **An answer is generated as it is, and never handed to the rewriters again** (#453): an
+  operation of the answer that carries an annotation another registered rewriter names is
+  refused, with both rewriters named
+  (`An_answer_that_carries_an_annotation_another_rewriter_names_is_refused_with_both_named`).
+  Passed on, the provider wrote a plain `CREATE INDEX` and the other rewriter was never asked;
+  replayed a second time, the answer would be an order of rewriters nobody declared. The
+  rewriter's own annotations on its answer are its base class's to refuse, and are refused
+  first. Like the base class, the check reads the answer's operations and not what they hold,
+  a `CreateTableOperation`'s keys and constraints, which is #454's.
 - **One annotation has one reader, as one owner has one contributor** (#108). Two reader classes
   for one annotation each read the same objects out of a snapshot: one copy pairs with the model's
   declaration and the other is dropped by the migration, while the model still declares it. The
