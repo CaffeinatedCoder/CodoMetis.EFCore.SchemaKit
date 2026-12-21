@@ -1285,8 +1285,10 @@ what is still missing: `[SchemaFunction]`).
   `A_negation_is_pushed_down_to_a_comparison_that_can_be_null` holds the kept forms). False on
   SQL Server: every negation of a lambda is pushed down to what it negates, and the kernel
   writes the complement, with the null rules it has for one that can be null, asked of the model
-  when it is finalized (`The_models_facts_decide_and_not_the_annotations`). SQL written by hand
-  keeps its `NOT`, since nothing knows its complement. The member is a yes or no and hands a
+  when it is finalized (`The_models_facts_decide_and_not_the_annotations`): a derived type's
+  column is NULL in its siblings' rows and is negated as one that can be null
+  (`A_negation_over_a_derived_types_property_keeps_the_siblings_rows_and_is_no_filter`). SQL
+  written by hand keeps its `NOT`, since nothing knows its complement. The member is a yes or no and hands a
   spelling no text (decided by the maintainer on 2026-12-21): with a method that is handed the
   condition and its complement, a spelling could return what is no negation, and each negation
   inside another would double what the kernel translates. It has a default, so a spelling

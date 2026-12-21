@@ -295,7 +295,8 @@ compressed clustered index, under "Good to know":
     `ss.Nonclustered(…)`.
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
     keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
-    the column, or a computed column. Write the comparison that holds instead, or the SQL with `Sql.Raw<bool>("…")`.
+    the column, or a computed column. Write the comparison that holds instead, or the SQL with
+    `Sql.Raw<bool>("…")`.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no
