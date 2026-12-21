@@ -51,6 +51,12 @@ internal sealed class PgRowConstraintFunctionContributor(SchemaContributorDepend
     // function is created after it and dropped before it by what it needs (Dependency.SchemaObject),
     // whatever the placements say. Before the tables would put its create ahead of EF Core's
     // EnsureSchema for a schema the same migration creates, which the planner refuses (#318).
+    //
+    // Audit: an object of the model needs its schema, and a dependency names a table, a column,
+    // an extension or another declared object, not a schema. EF Core ensures the schemas of its
+    // own objects alone, so the function in a schema none of the model's tables is in gets no
+    // EnsureSchema and fails when the migration runs (3F000), until #115's slice C places SchemaKit's
+    // statements among EF Core's.
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 0);
 
     protected override PgRowConstraintFunctionDescriptor Resolve(PgRowConstraintFunction declaration, SchemaResolver resolver)

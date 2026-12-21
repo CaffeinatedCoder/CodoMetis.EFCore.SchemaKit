@@ -194,7 +194,8 @@ public sealed class PgRowConstraintFunctionTests
     [TestMethod]
     public void The_function_is_no_migration_against_its_own_snapshot()
     {
-        foreach (var context in new DbContext[] { Contexts.Of<RowConstraintModels.InTheDefaultSchema>(), Contexts.Of<RowConstraintModels.TwoSchemas>(), Contexts.Of<RowConstraintModels.Guarded>() })
+        // The default schema the snapshot states is the one a function without a schema is in there.
+        foreach (var context in new DbContext[] { Contexts.Of<RowConstraintModels.InTheDefaultSchema>(), Contexts.Of<RowConstraintModels.DefaultLedger>(), Contexts.Of<RowConstraintModels.TwoSchemas>(), Contexts.Of<RowConstraintModels.Guarded>() })
         {
             using (context)
             {
