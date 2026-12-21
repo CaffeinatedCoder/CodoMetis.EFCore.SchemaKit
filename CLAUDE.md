@@ -358,6 +358,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   verifier before a connection is opened (`ModelDeclarationTests`). Passed over it would be
   left out of every migration without a word. A test that needs a snapshot of such a model asks
   the code generator alone (`Snapshots.Written`).
+- **The annotation's name is reserved on the model, as it is on an entity type** (decided
+  2026-12-21 with #443). Every annotation of the model named `CodoMetis:{X}:{Y}`, three parts,
+  is a declaration, whoever wrote it and whatever it holds: counted only when its owner is
+  registered or its value parses, a damaged declaration, and one whose owner's package was
+  taken off the context, would be passed over. `DeclarationCodec.OwnerOf` reads the name alone.
+  `An_annotation_of_the_model_named_like_a_declaration_is_one_whoever_wrote_it` holds it, with
+  names that are near the form (two parts, as the stamp has, four, an empty third, another
+  prefix) and the form itself on a property, which nothing reads, as the control.
 - **`Declare` never replaces.** A key that is taken, on the entity type or earlier in the same call,
   throws before anything is stored. `Redeclare` is the only replacing path. Do not add an
   "or update" overload: the draft's identity lost a unique index that way without an error.
