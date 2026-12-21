@@ -70,7 +70,9 @@ public sealed class SqlServerTriggerLiveTests
 
         // The body has its lines, as the statement had them. An idempotent script indents each
         // of them (The_idempotent_script_indents_the_lines_inside_the_constant), which is
-        // whitespace between the words, so they are compared without it.
+        // whitespace between the words, so they are compared without it. Created as the statement
+        // it is, by commands, the module keeps the statement's terminator and the line break
+        // behind it, which inside EXEC is no part of the statement.
         var body = database.Column($"SELECT OBJECT_DEFINITION(OBJECT_ID(N'[{Guards.Name.Replace("'", "''", StringComparison.Ordinal)}]'))").Single();
         CollectionAssert.AreEqual(
             new[]
@@ -82,7 +84,7 @@ public sealed class SqlServerTriggerLiveTests
                 "THROW 50000, N'it''s refused', 1;",
                 "END",
             },
-            body.ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).ToArray(),
+            body.ReplaceLineEndings("\n").TrimEnd().TrimEnd(';').Split('\n').Select(line => line.Trim()).ToArray(),
             body);
 
         CollectionAssert.AreEqual(
