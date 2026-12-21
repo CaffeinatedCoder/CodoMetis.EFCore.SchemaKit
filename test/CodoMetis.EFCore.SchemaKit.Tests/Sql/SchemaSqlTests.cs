@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -189,6 +190,92 @@ public sealed class SchemaSqlTests
         Add(sql, statement);
 
         Assert.AreEqual(statement + ";", Only(sql));
+    }
+
+    // ── A statement as one string constant (issue 156) ──
+
+    /// <summary>
+    /// A dialect that writes a constant as nobody's database does, so that what the kernel adds
+    /// is told from what the dialect writes: it records the text it was asked for.
+    /// </summary>
+    private sealed class Bracketing(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
+    {
+        public List<string> Asked { get; } = [];
+
+        public override string StatementConstant(string statement)
+        {
+            Asked.Add(statement);
+            return "<<" + statement + ">>";
+        }
+    }
+
+    private static (SchemaSql Sql, Bracketing Dialect) WithConstants(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = new Bracketing(new SchemaDialectDependencies(context.GetService<ISqlGenerationHelper>(), context.GetService<IRelationalTypeMappingSource>()));
+        return (new SchemaSql(dialect), dialect);
+    }
+
+    /// <summary>
+    /// The constant is the dialect's text, of the statement as it was composed, and a fragment
+    /// that reads what the statement reads: it goes into a statement through a hole like any
+    /// other, and an object whose statement it carries still has its dependencies.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_constant_is_the_dialects_text_and_reads_what_its_statement_reads(Provider provider)
+    {
+        var (sql, dialect) = WithConstants(provider);
+        var table = new TableRef(null, dialect.Identifier("things"));
+        var column = new SqlFragment(dialect.Delimit(dialect.Identifier("Name")), [new Dependency.Column(table, dialect.Identifier("Name"), ColumnRole.Condition)], nameToken: "Name", isColumn: true);
+        var statement = sql.Fragment($"  CREATE TRIGGER t ON {table} AS\nSELECT {column} FROM inserted\n");
+
+        var constant = sql.StatementConstant(statement);
+        sql.Statement($"EXEC({constant})");
+
+        CollectionAssert.AreEqual(new[] { statement.ToString().Trim() }, dialect.Asked, "The dialect is handed the statement, trimmed as a statement is.");
+        Assert.AreEqual("<<" + statement.ToString().Trim() + ">>", constant.ToString());
+        CollectionAssert.AreEqual(statement.Dependencies.ToList(), constant.Dependencies.ToList());
+        Assert.HasCount(1, constant.Dependencies);
+        Assert.IsFalse(constant.IsColumn);
+        Assert.AreEqual("EXEC(<<" + statement.ToString().Trim() + ">>);", Only(sql));
+    }
+
+    /// <summary>
+    /// The statement inside is held to what every statement is held to. Inside a constant the
+    /// statement that carries it could not see a terminator or a drop, which is quoted there.
+    /// The dialect is not asked.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void The_statement_inside_a_constant_is_held_to_what_a_statement_is_held_to(Provider provider)
+    {
+        var (sql, dialect) = WithConstants(provider);
+
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => sql.StatementConstant(sql.Fragment($"CREATE INDEX x ON t (c);"))).Message, "appends the provider's statement terminator");
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => sql.StatementConstant(sql.Fragment($"DROP INDEX IF EXISTS x"))).Message, "IF EXISTS");
+        Assert.AreEqual(SchemaKitStrings.EmptyStatement, Assert.ThrowsExactly<InvalidOperationException>(() => sql.StatementConstant(sql.Fragment($" \n "))).Message);
+        Assert.AreEqual(SchemaKitStrings.EmptyStatement, Assert.ThrowsExactly<InvalidOperationException>(() => sql.StatementConstant(SqlFragment.Empty)).Message);
+
+        Assert.IsEmpty(dialect.Asked);
+        Assert.IsEmpty(sql.Operations);
+
+        // The words of a drop in a value are no drop inside a constant either.
+        _ = sql.StatementConstant(sql.Fragment($"CREATE INDEX ix ON t (c) WHERE c = {sql.Literal("DROP TABLE IF EXISTS it's")}"));
+        Assert.HasCount(1, dialect.Asked);
+    }
+
+    /// <summary>
+    /// The kernel's own dialect writes no constant, on any provider: how a database reads one is
+    /// that database's rule, and nobody said it of a provider without a package.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void The_kernels_own_dialect_writes_no_constant(Provider provider)
+    {
+        using var context = Context(provider);
+        var sql = new SchemaSql(context.GetService<ISchemaDialect>());
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => sql.StatementConstant(sql.Fragment($"CREATE INDEX x ON t (c)")));
+
+        Assert.AreEqual(SchemaKitStrings.NoStatementConstant, refused.Message);
     }
 
     // Test-only: the text of a statement as one literal, the handler driven by hand. A contributor's

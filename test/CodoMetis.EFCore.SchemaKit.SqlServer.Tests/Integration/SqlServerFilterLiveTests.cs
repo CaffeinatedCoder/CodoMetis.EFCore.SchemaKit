@@ -246,10 +246,11 @@ public sealed class SqlServerFilterLiveTests
 
     /// <summary>
     /// <c>EXEC</c> takes a string constant and no function call (Msg 102), and the provider's
-    /// literal for a text with a line break is a <c>CONCAT</c>. So a statement with a line break
-    /// is refused where the migration is scaffolded
-    /// (<c>A_condition_by_hand_with_a_line_break_is_refused_at_the_diff</c>). A record: when the
-    /// contract writes a constant itself (issue 156), the refusal goes.
+    /// literal for a text with a line break is a <c>CONCAT</c>. Until the contract wrote a
+    /// constant itself (issue 156) a statement with a line break was refused where the migration
+    /// is scaffolded; now the dialect writes one constant
+    /// (<c>A_condition_by_hand_with_a_line_break_creates_the_index</c>). A record of the way it
+    /// replaced.
     /// </summary>
     [TestMethod]
     public void EXEC_takes_a_constant_and_no_CONCAT()
@@ -263,6 +264,28 @@ public sealed class SqlServerFilterLiveTests
 
         // The control: the same statement on one line, as one constant.
         Assert.IsNull(database.Refused("EXEC(N'CREATE INDEX [IX_exec] ON [Tickets] ([QueueId]) WHERE [Rank] > 1');"));
+    }
+
+    /// <summary>
+    /// SQL written by hand with a line break and a quote is written into one constant, and the
+    /// index is created with its condition, by the migrator's commands and from a script, where
+    /// it was refused at the diff until issue 156.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_with_a_line_break_creates_the_index()
+    {
+        static TicketDb Model(string? connection = null) => Tickets.Declaring(
+            ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1\n AND {Tag} <> N'it''s'"), name: "IX_filtered")],
+            connection: connection);
+
+        using var database = With(connection => Model(connection));
+        var created = database.Indexes().Single(index => index.Contains("| IX_filtered |", StringComparison.Ordinal));
+        StringAssert.Contains(created, "WHERE ([Rank]>(1) AND [Tag]<>N'it''s')");
+
+        using var scripted = new LiveDatabase();
+        using var context = Model();
+        scripted.ExecuteScript(context.Database.GenerateCreateScript());
+        CollectionAssert.AreEqual(database.Indexes(), scripted.Indexes());
     }
 
     // ── The planner ──

@@ -70,6 +70,24 @@ public sealed class NpgsqlWiringTests
     /// keeps is not the model's to say. Believed, a name of 64 bytes was written whole, the
     /// server shortened it, and the model went on naming an index that is not there (issue 223).
     /// </summary>
+    /// <summary>
+    /// PostgreSQL's dialect writes no statement as a string constant (issue 156): it keeps the
+    /// kernel's refusal. No statement of PostgreSQL's has to begin its batch, so nothing of the
+    /// package needs one, and where the server would run one, <c>EXECUTE</c> in a <c>DO</c>
+    /// block, nobody measured it beside the <c>DO</c> block Npgsql's idempotent script puts
+    /// every statement into. An answer is added with the server's word.
+    /// </summary>
+    [TestMethod]
+    public void PostgreSQL_writes_no_statement_as_a_constant()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        Assert.AreEqual("NpgsqlSchemaDialect", dialect.GetType().Name);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.StatementConstant("CREATE INDEX x ON t (a)"));
+        StringAssert.Contains(refused.Message, "No SchemaKit package for this provider says how its database reads a statement written as a string constant");
+    }
+
     [TestMethod]
     public void A_model_that_states_a_longer_limit_than_PostgreSQL_keeps_is_not_believed()
     {

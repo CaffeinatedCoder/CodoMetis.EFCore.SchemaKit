@@ -99,14 +99,16 @@ public sealed class SqlServerNameLiveTests
     /// <summary>
     /// The kernel's own dialect knows of no index behind a key, so the name passes the diff
     /// (<c>The_kernels_own_scopes_let_a_key_named_index_through</c>) and the server refuses the
-    /// migration.
+    /// migration. The kernel's own dialect writes no statement as a constant (issue 156), so the
+    /// filtered index is written as the statement it is, which commands apply.
     /// </summary>
     [TestMethod]
     public void Under_the_kernels_own_scopes_a_key_named_index_fails_at_the_server()
     {
         using var database = new SqlServerDatabase();
 
-        var refused = Assert.ThrowsExactly<SqlException>(() => database.Create<Sales.NamedLikeThePrimaryKey>(dialect: false));
+        var refused = Assert.ThrowsExactly<SqlException>(() =>
+            database.Create<Sales.NamedLikeThePrimaryKey>(dialect: false, arrange: contributor => contributor.CreateAsAPlainStatement = true));
 
         Assert.AreEqual(1913, refused.Number, refused.Message);
     }

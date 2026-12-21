@@ -143,7 +143,10 @@ internal sealed class SqlServerDatabase : IDisposable
         => Column($"SELECT p.hobt_id FROM sys.indexes i JOIN sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id WHERE i.name = N'{index}'").Single();
 
     /// <summary>Applies what the differ scaffolds for a new database: the first migration.</summary>
-    public void Create<TModel>(bool dialect = true) where TModel : ITestModel => Apply<TModel>(source: null, dialect, arrange: null);
+    /// <param name="dialect">False for the kernel's own dialect.</param>
+    /// <param name="arrange">Breaks a rule of the contributor, for a test that shows what the rule is for.</param>
+    public void Create<TModel>(bool dialect = true, Action<ProbeIndexContributor>? arrange = null) where TModel : ITestModel
+        => Apply<TModel>(source: null, dialect, arrange);
 
     /// <summary>Applies what the differ scaffolds to get from one model to the other, through the provider's generator.</summary>
     /// <param name="arrange">Breaks a rule of the contributor, for a test that shows what the rule is for.</param>

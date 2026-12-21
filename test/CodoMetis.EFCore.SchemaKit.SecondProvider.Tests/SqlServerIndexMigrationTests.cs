@@ -309,7 +309,16 @@ public sealed class SqlServerIndexMigrationTests
     private static SchemaValidationException? Collision<TModel>(bool dialect = true) where TModel : ITestModel
     {
         using var context = Contexts.SqlServer<TModel>(dialect: dialect);
+        WithoutAConstant(context, dialect);
         return context.Collisions();
+    }
+
+    // The kernel's own dialect writes no statement as a constant (issue 156), so a filtered
+    // index is refused there where it is created, after the names were compared. What these
+    // tests ask is the names, so the index is written as the statement it is.
+    private static void WithoutAConstant(DbContext context, bool dialect)
+    {
+        if (!dialect) context.Contributor<ProbeIndexContributor>().CreateAsAPlainStatement = true;
     }
 
     /// <summary>
@@ -408,6 +417,7 @@ public sealed class SqlServerIndexMigrationTests
         // schema, or the kernel's own kind where the kernel's dialect is asked.
         var kind = dialect ? ProbeSqlServerDialect.SchemaObjects : DefaultNameKinds.Relation;
         context.Contributor<ProbeIndexContributor>().ClaimedAs = index => [new NameClaim(kind, new SchemaScope.Schema(index.Table.Schema), identifier)];
+        WithoutAConstant(context, dialect);
         return context.Collisions();
     }
 

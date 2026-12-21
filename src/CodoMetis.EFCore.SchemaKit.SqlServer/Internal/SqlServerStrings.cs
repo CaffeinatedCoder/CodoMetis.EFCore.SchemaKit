@@ -132,9 +132,23 @@ internal static class SqlServerStrings
     public const string FilterHasAValueOfMax =
         "it compares with a value of a type with max, which SQL Server compares no column with in a filter (Msg 10612).";
 
-    public static string FilterNotOneConstant(string index, string statement)
-        => $"The index '{index}' has a condition, so its statement is written inside EXEC, as one string constant, and this one cannot be: '{statement}'. " +
-           "It has a line break, or is longer than 4000 characters, and SQL Server's EXEC takes a constant alone (Msg 102). Write SQL by hand on one line.";
+    // ── A statement as a string constant ──
+
+    public static string ConstantContinuesALine(string statement)
+        => $"The statement has a backslash at the end of a line, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
+           "SQL Server reads a backslash before a line break in a constant as a line that goes on, and takes both out, so EXEC would run " +
+           "another statement. Put something after the backslash on its line, or end the line elsewhere.";
+
+    public static string ConstantSeparatesABatch(string statement)
+        => $"The statement has a line that begins with GO, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
+           "A script is cut into batches at such a line by the tools that run one, sqlcmd among them, which read its lines and not its constants, " +
+           "and a constant cut in two is a batch that does not compile. " +
+           "Put something in front of GO on its line.";
+
+    public static string ConstantBreaksALineInAQuote(string statement)
+        => $"The statement has a line break inside a string or a delimited name, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
+           "EF Core writes the line breaks of a migration anew when it runs it by commands, as the machine's own, and as they are into a script, " +
+           "so the value or the name would be another one on each way. Write the line break as nchar(10), or keep the string on one line.";
 
     // ── The indexes of EFCore.ComplexIndexes 5.x ──
 
