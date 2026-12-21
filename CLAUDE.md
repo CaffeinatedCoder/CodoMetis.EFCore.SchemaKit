@@ -2427,8 +2427,10 @@ contributor of its own, and what the built-in index has is internal to the Postg
 
 - **Nothing under `src/` was changed for it.** The kernel and the PostgreSQL package grant the
   assembly no internals (`PublicContractTests`). Where the contributor needs something internal,
-  it copies the rule or goes without, and a comment that begins `Audit:` says which. The list,
-  with a proposed decision for each, is on #391; the decisions are the maintainer's.
+  it copies the rule or goes without, and a comment that begins `Audit:` says which. The list
+  is on #391, and each item has a decision since 2026-12-21 (#431): an issue for eight (#424,
+  #425, #426, #387, and #433 to #436, which are public helpers of the PostgreSQL package in
+  11.1), a copy that stays for the table of operator classes, and #120 for the version check.
 - **What the server takes for `hnsw` was measured first** (pgvector 1.0.0 on PostgreSQL 18.7): one
   key column, an operator class always (none is a type's default), no order, no `INCLUDE`, no
   `UNIQUE`; `m` 2 to 100, `ef_construction` 4 to 1000 and at least twice `m`. `HnswIndex`
