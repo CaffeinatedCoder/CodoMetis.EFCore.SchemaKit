@@ -67,7 +67,7 @@ public sealed class ContractValueTests
             .Order(StringComparer.Ordinal)];
 
         CollectionAssert.AreEqual(new[] { "DefaultSchema", "Dialect", "Sql" }, Members(typeof(SchemaResolver)));
-        CollectionAssert.AreEqual(new[] { "Column", "Name", "StoreType", "Table", "Template" }, Members(typeof(TableResolver)));
+        CollectionAssert.AreEqual(new[] { "Collation", "Column", "Name", "StoreType", "Table", "Template" }, Members(typeof(TableResolver)));
         Assert.AreEqual(typeof(SchemaResolver), typeof(TableResolver).BaseType);
     }
 

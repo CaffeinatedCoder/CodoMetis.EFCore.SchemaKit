@@ -301,6 +301,7 @@ public sealed class KernelProbeTests
                 public override SqlFragment Column(string path) => throw new NotSupportedException();
                 public override SqlFragment Template(SqlTemplate template) => throw new NotSupportedException();
                 public override string StoreType(string path) => throw new NotSupportedException();
+                public override string? Collation(string path) => throw new NotSupportedException();
             }
             """,
             "CS0122"),
@@ -328,6 +329,10 @@ public sealed class KernelProbeTests
             LtreeExtension,
             Changed(LtreeExtension, ": SchemaContributor<LtreeObject, LtreeDescriptor>(dependencies)", ": ModelSchemaContributor<LtreeObject, LtreeDescriptor>(dependencies)"),
             "CS0311"),
+        new("R5.no-column-collation-without-a-table", "R", ProbeShape.TopLevel,
+            RoutineExtension,
+            Changed(RoutineExtension, "/*SCHEMA*/declaration.Schema is { } s ? r.Dialect.Identifier(s) : r.DefaultSchema", "r.Dialect.Identifier(r.Collation(\"Name\")!)"),
+            "CS1061"),
 
         // ── M: Plan and ImpactOf are mandatory, and ImpactOf answers every base change ────
         new("M1.impact-is-mandatory", "M", ProbeShape.TopLevel,

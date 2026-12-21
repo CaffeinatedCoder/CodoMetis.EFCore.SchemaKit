@@ -272,6 +272,125 @@ public static class IndexModels
             => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("default")], name: "ix_n")]);
     }
 
+    // ── A key's collation and its column's (#285) ──
+
+    /// <summary>The note's column stating the collation <c>C</c>, and no index.</summary>
+    public sealed class CollatedNote : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => CollatedGrants(modelBuilder);
+    }
+
+    private static EntityTypeBuilder<RoleGrant> CollatedGrants(ModelBuilder modelBuilder)
+    {
+        var grants = Grants(modelBuilder);
+        grants.Property(x => x.Note).UseCollation("C");
+        return grants;
+    }
+
+    /// <summary>The note, stating no collation: the column's own, <c>default</c>.</summary>
+    public sealed class ByNoteInItsColumnsCollation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!)], name: "ix_n")]);
+    }
+
+    /// <summary>The note under <c>C</c>, which its column does not state: another collation.</summary>
+    public sealed class ByNoteInTheCollationC : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("C")], name: "ix_n")]);
+    }
+
+    /// <summary>The note under <c>C</c>, which is the collation the model states for the database and not one the column states.</summary>
+    public sealed class ByNoteInTheDatabasesCollation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.UseCollation("C");
+            Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("C")], name: "ix_n")]);
+        }
+    }
+
+    /// <summary>The model of <see cref="ByNoteInTheDatabasesCollation" /> with a key that states no collation.</summary>
+    public sealed class ByNoteInTheDatabaseCollatedModel : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.UseCollation("C");
+            Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!)], name: "ix_n")]);
+        }
+    }
+
+    /// <summary>The note's column states <c>C</c>, and the key none.</summary>
+    public sealed class CollatedByNote : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => CollatedGrants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!)], name: "ix_n")]);
+    }
+
+    /// <summary>The note's column states <c>C</c>, and the key the same.</summary>
+    public sealed class CollatedByNoteInTheCollationC : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => CollatedGrants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("C")], name: "ix_n")]);
+    }
+
+    /// <summary>The note's column states <c>C</c>, and the key <c>default</c>, which is not the column's own there.</summary>
+    public sealed class CollatedByNoteInTheDefaultCollation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => CollatedGrants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("default")], name: "ix_n")]);
+    }
+
+    /// <summary>An expression over the note, stating no collation. Its collation is not known where the descriptor is made.</summary>
+    public sealed class ByLowerNote : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!.ToLower())], name: "ix_n")]);
+    }
+
+    /// <summary>The same expression under <c>default</c>, which is the collation it has anyway.</summary>
+    public sealed class ByLowerNoteInTheDefaultCollation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!.ToLower()).Collate("default")], name: "ix_n")]);
+    }
+
+    /// <summary>The grantee by itself, beside <see cref="ByGranteeByHandInParentheses" />.</summary>
+    public sealed class ByGrantee : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.GranteeId)], name: "ix_n")]);
+    }
+
+    /// <summary>SQL written by hand that is the grantee's column in parentheses of its own, which the catalog keeps as the column.</summary>
+    public sealed class ByGranteeByHandInParentheses : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => Sql.Raw<int>("(\"GranteeId\")"))], name: "ix_n")]);
+    }
+
+    private static EntityTypeBuilder<RoleGrant> NamedGrants(ModelBuilder modelBuilder)
+    {
+        var grants = Grants(modelBuilder);
+        grants.Property(x => x.Note).HasColumnType("name");
+        return grants;
+    }
+
+    /// <summary>The note as a column of the type <c>name</c>, whose collation is <c>C</c>, and a key that states none.</summary>
+    public sealed class NamedByNote : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => NamedGrants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!)], name: "ix_n")]);
+    }
+
+    /// <summary>The same under <c>default</c>, which is not a <c>name</c> column's collation.</summary>
+    public sealed class NamedByNoteInTheDefaultCollation : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => NamedGrants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.Note!).Collate("default")], name: "ix_n")]);
+    }
+
     /// <summary>The note under an operator class named like a key's order. No database has one: the name is there to be refused.</summary>
     public sealed class ByNoteUnderAClassNamedLikeAnOrder : ITestModel
     {

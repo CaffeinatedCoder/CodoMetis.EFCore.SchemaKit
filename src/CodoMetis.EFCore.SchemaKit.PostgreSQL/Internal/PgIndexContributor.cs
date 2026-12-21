@@ -7,7 +7,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// so two keys that state it or not are one key here.
 /// </summary>
 /// <param name="Target">The column, or the expression without parentheses of its own.</param>
-/// <param name="Collation">The collation, where one is stated.</param>
+/// <param name="Collation">The collation, where one is stated and is not the column's own.</param>
 /// <param name="OpClass">The operator class, where one is stated.</param>
 /// <param name="Descending">Whether the key is ordered downwards. Of a B-tree key only.</param>
 /// <param name="NullsFirst">Whether nulls come first: stated, or what the direction brings.</param>
@@ -24,7 +24,7 @@ internal sealed record PgStorageParameter(SqlName Name, SqlFragment Value);
 /// <param name="Method">The access method.</param>
 /// <param name="IsUnique">Whether no two rows the index covers may share a key.</param>
 /// <param name="NullsNotDistinct">Whether two rows with a null in the key share it. Of a unique index only.</param>
-/// <param name="Keys">Each key: its column or expression, then its collation, its operator class and its order, each where it is stated and not the default.</param>
+/// <param name="Keys">Each key: its column or expression, then its collation, its operator class and its order, each where it is stated and not the default (a collation: not the column's own).</param>
 /// <param name="Include">The columns carried without being keys.</param>
 /// <param name="Parameters">The storage parameters that were given.</param>
 /// <param name="Where">The condition, or the empty fragment.</param>
@@ -179,7 +179,15 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             declaration is PgIndex.BTree { Unique.NullsDistinct: false },
             [.. keys.Select((key, index) => new PgIndexKey(
                 targets[index],
-                key.Collation is { } collation ? resolver.Dialect.Collation(collation) : null,
+                // A collation that is the column's own is not kept apart from none (#285): the
+                // index takes the column's collation unasked, and the catalog holds one index for
+                // both. Only a column's is known here, never an expression's. The name is asked of
+                // the dialect either way, so one the server would shorten is refused as before.
+                key.Collation is { } collation
+                && resolver.Dialect.Collation(collation) is var named
+                && !PgCollations.IsTheColumns(collation, key.Target, targets[index], resolver)
+                    ? named
+                    : null,
                 key.OpClass is { } opClass ? resolver.Dialect.Name(opClass) : null,
                 key.Descending,
                 // What PostgreSQL does unasked is not kept apart from what was stated: an
@@ -415,15 +423,71 @@ internal static class PgOperatorClasses
         var type = storeType.Trim();
         if (type.EndsWith("[]", StringComparison.Ordinal)) return !takes.Contains(Family.Array);
 
-        // "character varying(40)", "numeric(18,2)", "timestamp(3) with time zone".
-        var open = type.IndexOf('(');
-        if (open >= 0)
-        {
-            var close = type.IndexOf(')', open);
-            if (close < 0) return false;
-            type = string.Concat(type.AsSpan(0, open).TrimEnd(), type.AsSpan(close + 1));
-        }
+        return WithoutModifiers(type) is { } named && Types.TryGetValue(named, out var family) && !takes.Contains(family);
+    }
 
-        return Types.TryGetValue(type, out var family) && !takes.Contains(family);
+    /// <summary>
+    /// A store type without its modifiers: <c>character varying(40)</c> is <c>character varying</c>,
+    /// <c>timestamp(3) with time zone</c> is <c>timestamp with time zone</c>. Null where a
+    /// parenthesis is not closed.
+    /// </summary>
+    internal static string? WithoutModifiers(string storeType)
+    {
+        var type = storeType.Trim();
+        var open = type.IndexOf('(');
+        if (open < 0) return type;
+
+        var close = type.IndexOf(')', open);
+        return close < 0 ? null : string.Concat(type.AsSpan(0, open).TrimEnd(), type.AsSpan(close + 1));
+    }
+}
+
+/// <summary>
+/// Whether a collation a key states is the one its column has anyway (#285), so that the key is
+/// the same key as one that states none: the index takes the column's collation unasked, and
+/// the catalog holds one index for both.
+/// </summary>
+/// <remarks>
+/// It answers for a key that is a column by itself, whose collation the model says. An
+/// expression's collation and a member of a JSON document's are the server's to work out, and
+/// are not asked: a key over one that states a collation stays another key than one that states
+/// none. Each answer is held against the server in <c>PgIndexLiveTests</c>.
+/// </remarks>
+internal static class PgCollations
+{
+    /// <summary>What PostgreSQL calls the collation a column has where it states none and its type is one of <see cref="OfTheDefaultCollation" />.</summary>
+    public const string Default = "default";
+
+    // The store types whose collation is the one named default, the database's: a column of one
+    // that states no collation of its own has it. Not name, whose collation is C, nor a domain,
+    // which may have one of its own, nor a type an extension brings but citext: only what the
+    // server was asked (Each_type_a_collation_is_folded_for_has_the_collation_default).
+    private static readonly HashSet<string> OfTheDefaultCollation = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "text",
+        "character varying",
+        "varchar",
+        "character",
+        "char",
+        "bpchar",
+        "citext",
+    };
+
+    /// <summary>The types a stated <c>default</c> is the column's own for, for the test that asks the server.</summary>
+    public static IEnumerable<string> KnownTypes => OfTheDefaultCollation;
+
+    public static bool IsTheColumns(string stated, KeyTarget key, SqlFragment target, TableResolver resolver)
+    {
+        // A path into a JSON document resolves to an expression, which is no column with a
+        // collation of its own; a template is SQL.
+        if (key is not KeyTarget.Column column || !target.IsColumn) return false;
+
+        // A collation the column states is its own under that name, compared code point by code
+        // point, as both are written delimited: "C" and "c" are two collations to the server.
+        if (resolver.Collation(column.Path) is { } own) return string.Equals(stated, own, StringComparison.Ordinal);
+
+        return string.Equals(stated, Default, StringComparison.Ordinal)
+               && PgOperatorClasses.WithoutModifiers(resolver.StoreType(column.Path)) is { } type
+               && OfTheDefaultCollation.Contains(type);
     }
 }

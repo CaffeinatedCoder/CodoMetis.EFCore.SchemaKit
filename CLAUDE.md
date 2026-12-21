@@ -1441,6 +1441,22 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `SqlFragment` still compares by its text alone.
 - **`StoreType(path)` is the column's type as the model states it,** asked of the declared
   property in the table like its column. A snapshot records it, so both sides answer alike.
+- **`TableResolver.Collation(path)` is the collation the column states, and null where it states none**
+  (#285): the property's own `UseCollation`, asked of the declared property in the table,
+  never the model's collation for the database, which a column without its own does not name.
+  A snapshot records the property's collation, so both sides answer alike, on the three
+  providers (`A_paths_collation_is_the_one_its_column_states_on_the_model_and_on_its_snapshot`,
+  with a model that states a collation for the database), and under a diff's renames, which
+  move the column and not what it states
+  (`Under_renames_a_columns_collation_is_the_one_the_source_states`). A path with no column in
+  the table is refused with `MissingColumn`, as for its column and its type
+  (`A_collation_of_a_property_with_no_column_in_the_table_is_refused_as_its_column_is`). A
+  member of a JSON document and the document itself have no column: null, and a member the
+  model gives a collation anyway is refused, since a snapshot keeps the annotation and the
+  database holds no such collation
+  (`A_member_of_a_document_that_states_a_collation_is_refused_on_the_model_and_on_its_snapshot`).
+  Null is not a name: which collation a column that states none has is the database's to
+  say, by its type.
 - **A default name is built from tokens, not from SQL:** a column's name, a template's letters and
   digits. Rendering a part differently must not rename the object.
 - **Under EF Core's renames (`ISchemaRenames`) the SQL takes the new names and a default name does
@@ -1720,6 +1736,33 @@ what is still missing).
   key that states one and a key that states none are one index there and two descriptors here:
   the diff between them is a rebuild that was not needed, and no more. Unlike a key's order,
   which class is a type's default is not known where the descriptor is made.
+- **SQL written by hand that is the column in parentheses of its own is the same case**
+  (decided by the maintainer on 2026-12-21, with #285): `Sql.Raw<int>("(\"GranteeId\")")` is
+  an expression to the descriptor and the column to the catalog, which keeps it as
+  `("GranteeId")`, so beside the column it is a rebuild that was not needed, and the verifier
+  says `Present` for either against a database built from the other. Without the parentheses
+  the two are one key (#256, below). Held as a record:
+  `SQL_by_hand_that_is_the_column_in_parentheses_of_its_own_is_still_rebuilt` fails when the
+  two become one, and `What_is_not_folded_and_the_server_holds_as_one_index_is_present_to_the_verifier`
+  holds the verifier's side.
+- **A collation a key states that is its column's own is not kept apart from none** (#285,
+  decided by the maintainer on 2026-12-21; `PgCollations`). The server gives a key its
+  column's collation unasked, and `pg_get_indexdef` writes none for it, so the two are one
+  index. The descriptor holds null for it and `Create` writes no `COLLATE`, which builds the
+  same index: a model that changes between the two diffs to nothing both ways, from the model
+  and from its snapshot (`PgIndexCollationTests`), and a database built from either verifies
+  clean against the other (`A_key_in_its_columns_collation_is_one_index_with_a_key_that_states_none`).
+  The column's own is what `TableResolver.Collation(path)` says where the column states one,
+  compared code point by code point, and `default` where it states none and its store type is
+  one the server gives the collation `default`: text, `character varying`, `character` and
+  `citext`, each asked of the server
+  (`Each_type_a_collation_is_folded_for_has_the_collation_default`). Not folded: `default` on a
+  column that states another collation, on a `name` column (its collation is `C`) or a domain,
+  the database's collation under its own name (another collation in the catalog than
+  `default`), and a key that is an expression or a member of a JSON document, whose collation
+  is the server's to work out: `ByLowerNote` beside its twin in `default` stays a rebuild that
+  was not needed, as a record. The stated name is asked of the dialect either way, so one the
+  server would shorten is still refused. The declaration keeps the collation as written.
 - **A GiST index's key on a scalar column needs `btree_gist`,** by the exclusion constraint's
   rule for a column, unless the key names a class. An expression's type is not known, and an
   index has no operator to judge it by: the model declares the extension for one.
@@ -1888,7 +1931,7 @@ what is still missing).
   the models declared here, and without the convention's loop nine of them differ in their
   condition (`The_indexes_5x_built_are_the_ones_the_model_declares` and the two beside it).
 - **A descriptor holds its keys as values, not as SQL:** `PgIndexKey` (the column or expression,
-  the collation and operator class where stated, the order), `PgExclusionElement`,
+  the collation where stated and not the column's own, the operator class where stated, the order), `PgExclusionElement`,
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
   PostgreSQL has anyway is still not kept apart: `NullsFirst` is what was stated or what the
   direction brings.
