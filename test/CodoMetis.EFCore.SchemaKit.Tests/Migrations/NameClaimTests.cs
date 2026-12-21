@@ -14,7 +14,8 @@ public static class ClaimModels
         public static void Build(ModelBuilder modelBuilder)
         {
             modelBuilder.HasDefaultSchema("app");
-            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([new TestDomain("integer") { Name = "dom" }]);
             modelBuilder.Entity<Gadget>().ToTable("dom");
         }
     }
@@ -96,7 +97,8 @@ public static class ClaimModels
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Thing>().Metadata.Declare([new TestDomain("integer") { Name = "dom" }]);
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([new TestDomain("integer") { Name = "dom" }]);
             modelBuilder.Entity<Gadget>();
         }
     }

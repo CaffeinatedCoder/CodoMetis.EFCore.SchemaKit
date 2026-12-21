@@ -147,10 +147,22 @@ internal static class SchemaKitStrings
            "table of the entity type a declaration is on, and a declaration of the model is on none. Name the column in the SQL itself. " +
            "SQL whose braces are no placeholder is handed over as a segment, SqlTemplate.Of with a SqlSegment.Raw, where nothing is read as one.";
 
-    public static string ModelDeclarationsNotLanded(string annotation, string owner)
-        => $"The model carries a declaration of '{owner}' of its own, '{annotation}': an object of a schema or of the database, declared on " +
-           "the model and on no entity type. This version stores such a declaration and creates nothing for it yet, so it would be left out " +
-           "of every migration and of EnsureCreated() without an error. Take the declaration off the model.";
+    public static string StoredColumnOnTheModel(string declaration, string path)
+        => $"The model carries {declaration}, whose SQL names a column by the property path '{path}'. A path is resolved to a column in the " +
+           "table of the entity type a declaration is on, and a declaration of the model is on none, so nothing could write its statement. " +
+           "No declaration API stores one there: it was written by hand, as in a snapshot edited by hand. Name the column in the SQL " +
+           "itself, or take the declaration off the model.";
+
+    public static string ModelDeclaredTwice(string first, string second, QualifiedName name)
+        => $"The model declares the object '{name}' twice, as {first} and as {second}: one object under two annotations, as when one " +
+           "leaves its schema unsaid and the other names the schema it is then in. Each would be compared on its own, and the one left " +
+           "over dropped while the other still declares the object. Take one of the two declarations out of the model.";
+
+    public static string OneNameForTwoObjectsOfTheModel(string first, string second, string owner, QualifiedName name)
+        => $"The model declares two objects of '{owner}' under the one name '{name}': {first} and {second}. SchemaKit tells two " +
+           "objects of the model apart by their schema and their name, and by nothing else: two overloads of a function, or two objects " +
+           "the database keeps once under a name, would be paired with each other in a migration, or one dropped while the model still " +
+           "declares it. Give one of them another name, or take one out.";
 
     public static string InvalidPropertyName(string name)
         => $"A declaration wrote a property named '{name}'. A property name is made of ASCII letters, digits and '_': " +
@@ -365,7 +377,7 @@ internal static class SchemaKitStrings
            "provider writes no statement: the database would stay as it is while the model and the migration say otherwise, " +
            $"and the object would be created or kept where the table is not. {wayOut}";
 
-    public static string TheObject(string owner, object name, string entity) => $"{owner} '{name}' on {entity}";
+    public static string TheObject(string owner, object name, string place) => $"{owner} '{name}' {place}";
 
     public static string TheExtension(string name) => $"the extension '{name}'";
 

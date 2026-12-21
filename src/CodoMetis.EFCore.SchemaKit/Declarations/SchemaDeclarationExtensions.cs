@@ -289,6 +289,12 @@ public static class SchemaDeclarationExtensions
     }
 
     /// <summary>The declaration of one union on the model with this schema and this explicit name, or null.</summary>
+    /// <remarks>
+    /// It finds by the schema as written, as the store keeps it: <c>FindDeclaration(null, "touch")</c>
+    /// does not find a declaration written with the schema <c>public</c>, though on PostgreSQL the
+    /// two are one object. Which schema a declaration that names none is in is said at the diff,
+    /// where a model that declares both is refused as one object declared twice (#445).
+    /// </remarks>
     /// <param name="model">The model.</param>
     /// <param name="schema">The schema as it was written, or null for a declaration that states none. Compared code point by code point, as a declaration's key is made.</param>
     /// <param name="name">The explicit name, as it was written, compared the same way.</param>

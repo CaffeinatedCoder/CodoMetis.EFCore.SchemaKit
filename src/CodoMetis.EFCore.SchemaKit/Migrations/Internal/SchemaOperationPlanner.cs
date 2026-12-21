@@ -56,9 +56,10 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // One object under two declarations pairs once: the other copy is left over and dropped
         // while the model still declares it (#337). A snapshot holds that after a merge that kept
-        // both of two branches' declarations of one index, each under its own key.
-        DeclaredObjects.RequireEachOnce(from);
-        DeclaredObjects.RequireEachOnce(to);
+        // both of two branches' declarations of one index, each under its own key. Two of the
+        // model's are read as the one object they are, in any model but the consumer's (#445).
+        from = Declared.EachOnce(from, source);
+        to   = Declared.EachOnce(to, target);
 
         // What the consumer's model declares has to be something the database can hold: no name
         // taken twice, which fails at apply in the middle of a migration; nothing needed that the
@@ -234,7 +235,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     // What a statement is for, as the migration says it of one that runs outside a transaction:
     // the object by the name the database has for it, which a declaration without a name lacks.
     private static string Subject(DeclaredObject resolved, ISchemaDescriptor descriptor)
-        => SchemaKitStrings.TheObject(resolved.Declaration.Owner, descriptor.Name, resolved.EntityType.ShortName());
+        => SchemaKitStrings.TheObject(resolved.Declaration.Owner, descriptor.Name, resolved.Place);
 
     private static SchemaSql For(SchemaSql sql, DeclaredObject resolved, ISchemaDescriptor descriptor)
     {
@@ -278,7 +279,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         {
             if (TablesOf(create.Descriptor).FirstOrDefault(rebuilt.Contains) is { } table)
                 throw new InvalidOperationException(SchemaKitStrings.CreateOnARebuiltTable(
-                    create.EntityType.ShortName(), DeclarationCodec.Describe(create.Declaration), table));
+                    create.Declaring, DeclarationCodec.Describe(create.Declaration), table));
         }
     }
 
@@ -326,7 +327,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         foreach (var (was, becomes, statements) in changes)
         {
             List<NameClaims.Taken> gives = [.. Claims(was)];
-            List<NameClaims.Taken> takes = [.. NameClaims.Of(becomes.Contributor, becomes.Descriptor, becomes.EntityType, becomes.Declaration, party: was)];
+            List<NameClaims.Taken> takes = [.. NameClaims.Of(becomes.Contributor, becomes.Descriptor, becomes.Place, becomes.Declaration, party: was)];
 
             // A change that names nothing anew holds what it held: nothing to compare.
             if (gives.Select(taken => taken.Claim).ToHashSet().SetEquals(takes.Select(taken => taken.Claim)))
@@ -373,7 +374,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     /// <summary>What an object of the source takes as EF Core's operations leave it: under the new names of its table and columns, and its own name still.</summary>
     private static IEnumerable<NameClaims.Taken> Claims(DeclaredObject source)
-        => NameClaims.Of(source.Contributor, source.Descriptor, source.EntityType, source.Declaration, party: source);
+        => NameClaims.Of(source.Contributor, source.Descriptor, source.Place, source.Declaration, party: source);
 
     /// <summary>
     /// An object of the source side as EF Core's operations leave it. The contributor is asked
@@ -401,10 +402,12 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // An answer other than Follows to a rename says the object stays as it was, under the old
         // names: then it is compared as it was, and the difference is the contributor's to plan.
-        if (!renamed || !follows)
+        // A declaration of the model is resolved without a table, so the renames of EF Core's
+        // operations reach nothing it is resolved from, and it is compared as it is (#445).
+        if (!renamed || !follows || source is not { EntityType: { } entityType, Table: { } table })
             return source with { Impact = worst };
 
-        var resolver = Resolvers.Create(source.EntityType, source.Table, source.Declaration, changes, source.Suffixed);
+        var resolver = Resolvers.Create(entityType, table, source.Declaration, changes, source.Suffixed);
         return source with { Descriptor = source.Contributor.Resolve(source.Declaration, resolver), Before = source.Descriptor, Impact = worst };
 
         static int Weight(Impact impact) => impact switch
@@ -467,4 +470,7 @@ internal interface IDeclarationSource
     bool OfTheModel { get; }
 
     IReadOnlyList<ISchemaObject> Declarations(IReadOnlyEntityType entityType);
+
+    /// <summary>The contributor's declarations of the model, for a contributor that is <see cref="OfTheModel" />.</summary>
+    IReadOnlyList<ISchemaObject> Declarations(IReadOnlyModel model);
 }

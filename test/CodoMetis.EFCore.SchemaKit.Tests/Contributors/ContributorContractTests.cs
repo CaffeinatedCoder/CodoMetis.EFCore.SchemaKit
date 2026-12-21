@@ -193,14 +193,14 @@ public sealed class ContributorContractTests
         ISchemaContributor recursive = new RecursiveRoutineContributor(new SchemaContributorDependencies());
 
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => routines.Resolve(new TestRoutine(["Test.Routine:saw"]) { Name = "saw" }, resolver)).Message,
+            Assert.ThrowsExactly<InvalidOperationException>(() => routines.Resolve(new TestRoutine(["Test.Routine:saw"]) { Schema = "app", Name = "saw" }, resolver)).Message,
             "TestRoutineContributor'.Resolve answered 'app.saw' with a dependency on itself");
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => types.Resolve(new TestType(["Test.Type:plank"]) { Name = "plank" }, resolver)).Message,
+            Assert.ThrowsExactly<InvalidOperationException>(() => types.Resolve(new TestType(["Test.Type:plank"]) { Schema = "app", Name = "plank" }, resolver)).Message,
             "TestTypeContributor'.Resolve answered 'app.plank' with a dependency on itself");
 
-        Assert.IsNotNull(recursive.Resolve(new TestRoutine(["Test.Routine:saw"]) { Name = "saw" }, resolver));
-        Assert.IsNotNull(routines.Resolve(new TestRoutine(["Test.Type:saw"]) { Name = "saw" }, resolver));
+        Assert.IsNotNull(recursive.Resolve(new TestRoutine(["Test.Routine:saw"]) { Schema = "app", Name = "saw" }, resolver));
+        Assert.IsNotNull(routines.Resolve(new TestRoutine(["Test.Type:saw"]) { Schema = "app", Name = "saw" }, resolver));
     }
 
     private sealed record ScopedDescriptor(QualifiedName Name, SchemaScope Scope) : ISchemaDescriptor

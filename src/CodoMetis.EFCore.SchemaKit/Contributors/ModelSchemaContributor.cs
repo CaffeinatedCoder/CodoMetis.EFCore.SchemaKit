@@ -22,8 +22,19 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// type is refused at the diff.
 /// </para>
 /// <para>
-/// Nothing lands a declaration of the model yet (#445), so the kernel does not ask such a
-/// contributor to resolve, plan or create anything until then.
+/// A declaration of the model is one object, in no table, on either side of a diff (#445): a
+/// declaration that would be one per table hung on the root of a TPC hierarchy is one here. The
+/// planner's rules hold for it as for any object, and two more for the context's own model: two
+/// declarations that resolve to equal descriptors, as one that leaves its schema unsaid and one
+/// that names the schema it is then in do, are one object declared twice; and two that resolve to
+/// one scope and name and are not one object, as two overloads of a function, are refused, since
+/// the planner and a dependency tell objects apart by their scope and name and by nothing else.
+/// </para>
+/// <para>
+/// Two spellings of a type in a signature that the database takes for one, such as
+/// <c>integer</c> and <c>int4</c>, are the contributor's to make one: the descriptor holds the
+/// database's own spelling, or <c>Resolve</c> refuses one that is not it. The kernel does not know a
+/// database's types.
 /// </para>
 /// </remarks>
 /// <typeparam name="TDeclaration">The contributor's declaration union, of the model's.</typeparam>
@@ -123,4 +134,7 @@ public abstract class ModelSchemaContributor<TDeclaration, TDescriptor> : ISchem
     // refusal is what keeps such a declaration from being resolved in the entity type's table.
     IReadOnlyList<ISchemaObject> IDeclarationSource.Declarations(IReadOnlyEntityType entityType)
         => entityType.GetDeclarations<TDeclaration>();
+
+    IReadOnlyList<ISchemaObject> IDeclarationSource.Declarations(IReadOnlyModel model)
+        => model.GetDeclarations<TDeclaration>();
 }

@@ -96,7 +96,7 @@ internal sealed class SchemaVerifier(IServiceProvider services)
     }
 
     private static VerifiedObject Row(DeclaredObject declared, CatalogFinding finding) => new(
-        declared.EntityType.ShortName(),
+        declared.EntityType?.ShortName(),
         declared.Declaration.Owner,
         declared.Declaration.Kind,
         declared.Descriptor.Name.ToString(),

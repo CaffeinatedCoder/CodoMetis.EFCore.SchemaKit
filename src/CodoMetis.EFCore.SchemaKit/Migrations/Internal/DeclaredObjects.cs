@@ -10,12 +10,24 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// <summary>A declaration as what the database will hold, with the contributor that renders it.</summary>
 /// <param name="Contributor">The contributor of the declaration's owner.</param>
 /// <param name="Descriptor">What is compared: for the source side, the object as it is after EF Core's operations.</param>
-/// <param name="EntityType">The entity type the declaration is on.</param>
+/// <param name="EntityType">The entity type the declaration is on, or null for a declaration of the model (#445), which is on none.</param>
 /// <param name="Declaration">The declaration.</param>
-internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDescriptor Descriptor, IReadOnlyEntityType EntityType, ISchemaObject Declaration)
+internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDescriptor Descriptor, IReadOnlyEntityType? EntityType, ISchemaObject Declaration)
 {
-    /// <summary>The table of those the declaration lands on that this object is in.</summary>
-    public required StoreObjectIdentifier Table { get; init; }
+    /// <summary>
+    /// The table of those the declaration lands on that this object is in, or null for a
+    /// declaration of the model: one object, in no table.
+    /// </summary>
+    public StoreObjectIdentifier? Table { get; init; }
+
+    /// <summary>Whether the declaration is the model's own, and on no entity type.</summary>
+    public bool OfTheModel => EntityType is null;
+
+    /// <summary>Where a message says the declaration is: <c>on Thing</c>, or <c>of the model</c>.</summary>
+    public string Place => EntityType is { } entityType ? $"on {entityType.ShortName()}" : "of the model";
+
+    /// <summary>What declares the object, at the beginning of a sentence: the entity type, or <c>The model</c>.</summary>
+    public string Declaring => EntityType?.ShortName() ?? "The model";
 
     /// <summary>Whether a name the declaration states has the table's name behind it: a copy whose name is taken beyond its table.</summary>
     public bool Suffixed { get; init; }
@@ -121,6 +133,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// </remarks>
     public void RequireSound(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
     {
+        RequireEachOnce(objects);
+        RequireOneForEachName(objects);
         RequireNames(objects, model);
         RequireDependencies(objects);
         RequireOrder(objects);
@@ -133,7 +147,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// the database may take for one, which only it can say (<c>SK1002</c>).
     /// </summary>
     public void RequireNames(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
-        => NameClaims.Require([.. objects.Select(o => (o.Contributor, o.Descriptor, o.EntityType, o.Declaration))], model, Dialect);
+        => NameClaims.Require([.. objects.Select(o => (o.Contributor, o.Descriptor, o.Place, o.Declaration))], model, Dialect);
 
     /// <summary>Every object of the consumer's model that another one says it needs is declared in it.</summary>
     public static void RequireDependencies(IReadOnlyList<DeclaredObject> objects)
@@ -214,22 +228,86 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
     public static IEnumerable<Dependency.SchemaObject> Needs(ISchemaDescriptor descriptor) => descriptor.Dependencies.OfType<Dependency.SchemaObject>();
 
-    /// <summary>What a message calls an object: its declaration, and the entity type it is on.</summary>
-    public static string Named(DeclaredObject resolved) => $"{DeclarationCodec.Describe(resolved.Declaration)} on {resolved.EntityType.ShortName()}";
+    /// <summary>What a message calls an object: its declaration, and the entity type it is on or the model.</summary>
+    public static string Named(DeclaredObject resolved) => $"{DeclarationCodec.Describe(resolved.Declaration)} {resolved.Place}";
 
     /// <summary>
     /// Refuses a model that declares one object twice: two declarations of one contributor that
-    /// resolve to equal descriptors in one table. The consumer's own model cannot (a repeated
-    /// declaration and a name taken twice are refused before), a snapshot can, after a merge or a
-    /// hand edit, and the planner pairs one copy and drops the other (#337). Nothing is replaced
-    /// silently: one of the two is deleted from the snapshot, by hand.
+    /// resolve to equal descriptors in one table, or, of the model, in none. On an entity type the
+    /// consumer's own model cannot (a repeated declaration and a name taken twice are refused
+    /// before), a snapshot can, after a merge or a hand edit, and the planner pairs one copy and
+    /// drops the other (#337). Nothing is replaced silently: one of the two is deleted from the
+    /// snapshot, by hand.
     /// </summary>
+    /// <remarks>
+    /// Of the model the consumer's own model can (#445): the store keeps a schema as written, so a
+    /// declaration that leaves its schema unsaid and one that names the schema it is then in are
+    /// two keys, and the resolver puts both in that schema. Refused here and not as a name taken
+    /// twice (<c>SK1001</c>), as the maintainer decided on 2026-12-21: the way out is to take one
+    /// of them out, not to rename one.
+    /// </remarks>
     public static void RequireEachOnce(IReadOnlyList<DeclaredObject> objects)
     {
         for (var i = 0; i < objects.Count; i++)
             for (var j = i + 1; j < objects.Count; j++)
                 if (objects[i].EqualTo(objects[j]) && objects[i].Table == objects[j].Table)
-                    throw new InvalidOperationException(SchemaKitStrings.DeclaredTwice(Named(objects[i]), Named(objects[j]), objects[i].Descriptor.Name));
+                    throw new InvalidOperationException(objects[i].OfTheModel
+                        ? SchemaKitStrings.ModelDeclaredTwice(Named(objects[i]), Named(objects[j]), objects[i].Descriptor.Name)
+                        : SchemaKitStrings.DeclaredTwice(Named(objects[i]), Named(objects[j]), objects[i].Descriptor.Name));
+    }
+
+    /// <summary>
+    /// One side of a diff with each object once: <see cref="RequireEachOnce" /> for the context's
+    /// own model, and for any other the same, but for two declarations of the model that are one
+    /// object, which are read as that one object.
+    /// </summary>
+    /// <remarks>
+    /// A snapshot that holds such a pair is read, as the maintainer decided on 2026-12-21 (#445):
+    /// it describes one object of the database under two annotations, as after a merge that kept
+    /// both of two branches' spellings of its schema. Read as two, the one left over after the
+    /// pairing would be dropped while the model still declares the object, so the second is
+    /// passed over: it is the first, and nothing is lost by it. A pair of declarations on a table
+    /// is refused in a snapshot as before (#337).
+    /// </remarks>
+    public List<DeclaredObject> EachOnce(List<DeclaredObject> objects, IRelationalModel? model)
+    {
+        if (objects.Count == 0 || IsOwn(model!))
+        {
+            RequireEachOnce(objects);
+            return objects;
+        }
+
+        List<DeclaredObject> once = [];
+        foreach (var item in objects)
+        {
+            if (item.OfTheModel && once.Any(earlier => earlier.OfTheModel && earlier.EqualTo(item))) continue;
+            once.Add(item);
+        }
+
+        RequireEachOnce(once);
+        return once;
+    }
+
+    /// <summary>
+    /// Refuses two objects of the model of one contributor under one scope and name that are not
+    /// one object: two overloads of a function, or two objects of a kind the database keeps once
+    /// under a name.
+    /// </summary>
+    /// <remarks>
+    /// The planner pairs an object of the source with one of the target by its scope and its name,
+    /// and a dependency names an object by the same two: neither carries a signature. Two such
+    /// objects would be paired with each other's counterparts, or one would be dropped while the
+    /// model declares it. Decided by the maintainer on 2026-12-21 (#445): refused at the diff,
+    /// with no signature in the contract. Asked of the context's own model alone; a snapshot that
+    /// holds two is read, and the planner pairs each with what is left of the same name.
+    /// </remarks>
+    public static void RequireOneForEachName(IReadOnlyList<DeclaredObject> objects)
+    {
+        for (var i = 0; i < objects.Count; i++)
+            for (var j = i + 1; j < objects.Count; j++)
+                if (objects[i].OfTheModel && objects[j].OfTheModel && objects[i].SameObjectAs(objects[j]) && !objects[i].EqualTo(objects[j]))
+                    throw new InvalidOperationException(SchemaKitStrings.OneNameForTwoObjectsOfTheModel(
+                        Named(objects[i]), Named(objects[j]), objects[i].Declaration.Owner, objects[i].Descriptor.Name));
     }
 
     /// <summary>
@@ -368,31 +446,62 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             : contributor;
     }
 
-    /// <summary>Every declaration of a model as a descriptor, in the order of its entity types and of their annotation keys.</summary>
+    /// <summary>
+    /// Every declaration of the model's own, each as one object in no table (#445), in the order
+    /// of their owners and of their annotation keys, as on an entity type.
+    /// </summary>
+    /// <remarks>
+    /// Every annotation of the model under a name of a declaration's form is one, whoever wrote it
+    /// and whatever it holds, as on an entity type (decided 2026-12-21, #443): an owner without a
+    /// contributor is refused, and a value that does not parse is refused by the store's reader.
+    /// </remarks>
+    private IEnumerable<DeclaredObject> OfTheModel(IReadOnlyModel model)
+    {
+        List<(string Owner, ISchemaContributor Contributor)> owners = [];
+        foreach (var annotation in model.GetAnnotations().OrderBy(annotation => annotation.Name, StringComparer.Ordinal))
+        {
+            if (DeclarationCodec.OwnerOf(annotation.Name) is not { } owner || owners.Any(known => known.Owner == owner)) continue;
+
+            var contributor = Registry.Find(owner)
+                              ?? throw new InvalidOperationException(SchemaKitStrings.NoContributorForOwner("The model", owner));
+
+            // An owner whose contributor resolves in a table, on the model: only a hand edit puts
+            // it there, since Declare refuses it (#444), and it has no table to be resolved in.
+            if (!((IDeclarationSource)contributor).OfTheModel)
+                throw new InvalidOperationException(SchemaKitStrings.TableOwnerAnnotationOnTheModel(annotation.Name, owner));
+
+            owners.Add((owner, contributor));
+        }
+
+        foreach (var (_, contributor) in owners.OrderBy(known => known.Owner, StringComparer.Ordinal))
+        {
+            foreach (var declaration in ((IDeclarationSource)contributor).Declarations(model))
+            {
+                // A column by a property path is resolved in the table of an entity type, and a
+                // declaration of the model is on none. Declare and Redeclare refuse one where it is
+                // written; a value edited by hand can still hold one, and nothing could write the
+                // statement its contributor is handed it for. Refused before anything resolves it,
+                // on either side of a diff, as the place of an owner is (#444).
+                if (DeclarationCodec.ColumnOf(declaration) is { } path)
+                    throw new InvalidOperationException(SchemaKitStrings.StoredColumnOnTheModel(DeclarationCodec.Describe(declaration), path));
+
+                yield return new DeclaredObject(contributor, contributor.Resolve(declaration, Resolvers.Create(model, declaration)), EntityType: null, declaration);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every declaration of a model as a descriptor: first the model's own, then those of its
+    /// entity types, each in the order of its owners and of their annotation keys.
+    /// </summary>
     public List<DeclaredObject> Of(IRelationalModel? model)
     {
         List<DeclaredObject> resolved = [];
         if (model is null) return resolved;
 
         // A declaration of the model's own: an object of a schema or of the database, on no
-        // entity type. The store holds it (#443) and nothing here lands it yet (#445). Passed
-        // over, it would be left out of every migration, in silence, so the model that holds
-        // one is refused, on whichever side of a diff it stands and before the verifier reads a
-        // database. Every annotation of the model under a name of that form is one, whoever
-        // wrote it and whatever it holds, as on an entity type below (decided 2026-12-21, #443):
-        // counted only when its value parses, a damaged one would be passed over.
-        foreach (var annotation in model.Model.GetAnnotations())
-        {
-            if (DeclarationCodec.OwnerOf(annotation.Name) is not { } owner) continue;
-
-            // An owner whose contributor resolves in a table, on the model: only a hand edit puts
-            // it there, since Declare refuses it (#444), and it has no table to be resolved in.
-            // Asked before the refusal below, which goes with #445, and this one stays.
-            if (Registry.Find(owner) is IDeclarationSource { OfTheModel: false })
-                throw new InvalidOperationException(SchemaKitStrings.TableOwnerAnnotationOnTheModel(annotation.Name, owner));
-
-            throw new InvalidOperationException(SchemaKitStrings.ModelDeclarationsNotLanded(annotation.Name, owner));
-        }
+        // entity type and in no table, so one object wherever the model's tables are (#445).
+        resolved.AddRange(OfTheModel(model.Model));
 
         foreach (var entityType in model.Model.GetEntityTypes())
         {

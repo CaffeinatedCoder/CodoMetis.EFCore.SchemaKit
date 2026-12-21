@@ -226,4 +226,9 @@ public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaCont
 
     IReadOnlyList<ISchemaObject> IDeclarationSource.Declarations(IReadOnlyEntityType entityType)
         => entityType.GetDeclarations<TDeclaration>();
+
+    // The planner refuses an annotation of this owner on the model before it asks for its
+    // declarations there (DeclaredObjects.Of): it has no table to be resolved in.
+    IReadOnlyList<ISchemaObject> IDeclarationSource.Declarations(IReadOnlyModel model)
+        => throw new System.Diagnostics.UnreachableException($"'{GetType().FullName}' resolves in a table and is not asked for the model's declarations.");
 }

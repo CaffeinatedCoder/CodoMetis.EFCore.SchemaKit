@@ -624,8 +624,8 @@ internal sealed class SchemaResolverFactory(ISchemaDialect dialect, IRelationalT
     }
 
     /// <summary>
-    /// The resolver for a declaration of the model, which is on no table (#444). Nothing lands
-    /// such a declaration yet (#445); this is what will be handed to its contributor then.
+    /// The resolver for a declaration of the model, which is on no table (#444): what its
+    /// contributor is handed when the declaration is landed (#445), on either side of a diff.
     /// </summary>
     /// <param name="model">The model the declaration is on, either side of a diff.</param>
     /// <param name="declaration">The declaration.</param>
