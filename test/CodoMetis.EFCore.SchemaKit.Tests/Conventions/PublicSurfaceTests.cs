@@ -459,8 +459,8 @@ public sealed class PublicSurfaceTests
                 "SchemaDialect.Literal(String)",
                 "SchemaDialect.Literal(String, Boolean)",
                 "SchemaDialect.TypeName(String)",
-                "SchemaResolver.Column(String)",
                 "SchemaSql.Literal(String)",
+                "TableResolver.Column(String)",
             },
             fromText,
             string.Join("\n", fromText));
