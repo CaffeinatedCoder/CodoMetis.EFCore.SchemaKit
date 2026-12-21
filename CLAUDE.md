@@ -1436,7 +1436,8 @@ what is still missing).
   wrote before, key and value (`The_SP_GiST_factory_stores_the_constraint_the_records_say`), and
   the 5.x fixture's SP-GiST constraint is declared with it
   (`The_SP_GiST_constraint_of_5x_declared_with_the_factory_is_no_operations_both_ways`). A range
-  of another library has no unchecked form here: its package builds the same declaration from
+  of another library has no unchecked form here (decided 2026-12-21 with #347, one public
+  method and not two): its package builds the same declaration from
   the public surface, as `TypedOverlaps` of the ValueRanges tests does
   (`An_SP_GiST_constraint_over_another_librarys_range_is_built_from_the_public_surface`), and a
   consumer without one writes the record.
