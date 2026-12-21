@@ -537,8 +537,9 @@ Good to know:
   any way that matters, is `Different`. One with a condition needs the temporary table described
   [above](#check-what-the-database-holds).
 
-`PgDeleteGuardLiveTests` holds each of these on PostgreSQL 16 and 18. The consumer smoke test
-declares a guard from the packed package and deletes a guarded row after every path it drives.
+`PgDeleteGuardTests` holds what `migrations add` writes and rejects, and `PgDeleteGuardLiveTests`
+the rest on PostgreSQL 16 and 18. The consumer smoke test declares a guard from the packed
+package and tries to delete a guarded row after every path it drives.
 
 ### The row guard's function
 
