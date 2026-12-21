@@ -55,7 +55,7 @@ the compile probes). The repository holds:
 | `design/row-guard.md` | The design of the row guard on PostgreSQL (#47): what is permanent, what a migration does, what a guard does not hold |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
-| `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
+| `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers every public entry point of 5.6.0 (#73) |
 | `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with Roslyn and its diagnostic asserted, beside an allowed twin |
 
@@ -3587,6 +3587,13 @@ in scope:
   project file, which is less: nothing says whose member it is, and a name that lingers in a
   comment counts. Write each as it is, a placeholder of a command in angle brackets, and a
   name that is another library's and that the source does not use on the test's short list.
+- **The guide is complete, and each of its rows names a test** (`MovingGuideTests`, #73, #10).
+  `ComplexIndexes5xEntryPoints.txt` is the public API of the published 5.6.0, read from its
+  assemblies by reflection: every name in it has a row in a table headed `5.x`, and every call such
+  a column names is in it. Such a table ends in a column `Held by`, which names a test or begins
+  with "No test"; one of what has no replacement has `Why it is gone` in its place. A test that a
+  README or the guide names exists. `GuideRowTests` holds the rows the 5.x fixtures do not reach,
+  from snapshots written there.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.
 - **The voice of a page a consumer reads is the skill `plain-docs`.** The README and the guide
