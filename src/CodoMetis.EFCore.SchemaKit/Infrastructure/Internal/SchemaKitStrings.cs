@@ -223,6 +223,11 @@ internal static class SchemaKitStrings
            $"name: the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, " +
            "with a lambda over that type.";
 
+    public static string LambdaForAnotherType(string lambda, string parameterType, string entityType)
+        => $"The lambda '{lambda}' is written for {parameterType}, and its declaration is on {entityType}, which is no " +
+           $"{parameterType}: each member the lambda reads would be read on {entityType} by its name, another property of " +
+           $"{entityType} or none. Write the lambda over {entityType}, a type it derives from, an interface it implements, or object.";
+
     public static string NeedsTheModel(string lambda)
         => $"The lambda '{lambda}' compares a property with a value only the model can write: an enum, or a value of a type with no " +
            "literal of its own. It becomes SQL when its model is finalized.";

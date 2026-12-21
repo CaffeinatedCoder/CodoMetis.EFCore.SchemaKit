@@ -465,6 +465,19 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for any other. The contributor's `Write` is all it needs, so the contract has no member for
   binding. A finalized model, its runtime model, a snapshot and a compiled model hold text
   alone, and a snapshot's model is finalized without the convention.
+- **A lambda is bound only on an entity type that is what its parameter is** (#452,
+  `LambdaParameters`, decided by the maintainer on 2026-12-21). Every member a lambda reads
+  is resolved on the entity type the declaration is on, by its name, so a condition written
+  for `Journal` and put on `Ledger` was bound to `Ledger`'s property of the same name. The
+  parameter has to be the entity type, a base type, an interface it implements or `object`
+  (a convention's condition of #249), and anything else is refused with the lambda and both
+  types named. It is asked in `DeclarationBinder.Bind`, for a condition and for a key that is
+  an expression, on every provider and every route, the unchecked ones included: those leave
+  a path's names unchecked, not whose lambda it is. The second binding of
+  `SchemaKitBindingCheckConvention` goes through the same method. A key or a column that is
+  one property is a path from where it is written and has no lambda left to ask. A snapshot
+  holds no lambda. `LambdaParameterTests` of the second provider holds the rule on SQL Server
+  and SQLite through the public contract, beside each package's route-by-route test.
 - **The refusal of a repeated declaration has two moments.** At the call: a name that is taken,
   bound or not, and a declaration without a name that equals one already held, lambda trees
   included. When the model is finalized: two that were written differently and are one key once
@@ -1605,13 +1618,15 @@ what is still missing).
   hands out (#457), as `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
   (#249). Nothing stored moved
   (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
-- **What the typed condition closes is `AndWhere`, and #452 has the rest** (from the review
-  of #385's pull request). A record's `Where` takes a `Predicate` as before, being the stored
-  form, so `Map(d => d with { Where = other.Predicate })` compiles with a condition written
-  for another entity type and says nothing of it in its name, and so does a type of the
-  consumer's own that implements `IPgPredicate<T>` or `ISqlServerPredicate<T>`. Behind both
-  is the kernel's binding, which resolves a lambda's members by name and does not compare
-  the lambda's type with the entity type.
+- **What the typed condition closes is `AndWhere`, and the kernel's binding the rest** (from
+  the review of #385's pull request, #452). A record's `Where` takes a `Predicate` as before,
+  being the stored form, so `Map(d => d with { Where = other.Predicate })` compiles with a
+  condition written for another entity type, and so do a type of the consumer's own that
+  implements `IPgPredicate<T>` or `ISqlServerPredicate<T>` and `AndWhereUnchecked` on what
+  the factory hands out (#457), whose name gives up the compile-time check of the entity type
+  and the provider. Such a lambda is refused when the model is built, by the kernel's rule for a lambda's parameter, below with the binding
+  (`A_lambda_written_for_another_entity_type_is_refused_on_every_route`, beside
+  `JournalsConditionMapped` and the other routes).
 - **The typed `AndWhere` joins, and so does what a bare `Predicate` is added with.** A
   condition is joined to the one the declaration has, `(its own) AND (the added)`, for an
   exclusion constraint as for an index. A `Predicate` on what the factory hands out is
@@ -2377,7 +2392,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). Since that method,
   `AndWhereUnchecked` on a clustered record is `CS0411` and not `CS1061`: the compiler weighs
   the extension too. What the
-  typed condition closes and what it leaves to #452 is said with the PostgreSQL package.
+  typed condition closes and what the binding refuses on the other routes (#452) is said
+  with the PostgreSQL package, and held here by
+  `A_lambda_written_for_another_entity_type_is_refused_on_every_route` too.
   Nothing stored moved: the typed route and the record's make one key and one value
   (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and
   `SqlServerIndexProbeTests` has the two probe methods the PostgreSQL package's tests have,
