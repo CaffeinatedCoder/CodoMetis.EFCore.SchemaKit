@@ -26,13 +26,16 @@ internal static class SchemaKitModelStamp
     public const string Annotation = "CodoMetis:SchemaKit";
     public const string Value = "1";
 
-    private static readonly ConditionalWeakTable<object, HashSet<string>> Owners = new();
+    private static readonly ConditionalWeakTable<object, HashSet<(string Owner, bool OfTheModel)>> Owners = new();
 
-    /// <summary>Stamps a model, with the owners the context has a contributor for.</summary>
-    public static void Stamp(IMutableModel model, IEnumerable<string> owners)
+    /// <summary>
+    /// Stamps a model, with the owners the context has a contributor for and where each one's
+    /// declarations belong: on the model, or on an entity type.
+    /// </summary>
+    public static void Stamp(IMutableModel model, IEnumerable<(string Owner, bool OfTheModel)> owners)
     {
         model.SetAnnotation(Annotation, Value);
-        Owners.AddOrUpdate(model, new HashSet<string>(owners, StringComparer.Ordinal));
+        Owners.AddOrUpdate(model, [.. owners]);
     }
 
     /// <param name="model">The model being configured.</param>
@@ -55,8 +58,33 @@ internal static class SchemaKitModelStamp
     public static void Require(IReadOnlyModel model, string declaring, string owner, Type declaration)
     {
         Require(model, declaring);
-        if (!Owners.TryGetValue(model, out var owners) || !owners.Contains(owner))
+        if (!Owners.TryGetValue(model, out var owners) || !owners.Any(registered => registered.Owner == owner))
             throw new InvalidOperationException(SchemaKitStrings.NotWiredForOwner(
                 declaring, owner, declaration, declaration.Assembly.GetName().Name ?? declaration.Assembly.ToString()));
+    }
+
+    /// <summary>
+    /// Requires a contributor for the declaration's owner, as the overload without a place does,
+    /// and that the contributor takes its declarations where this one is written (#444): on the
+    /// model for a <see cref="ModelSchemaContributor{TDeclaration, TDescriptor}" />, on an entity
+    /// type for a <see cref="SchemaContributor{TDeclaration, TDescriptor}" />. Stored in the other
+    /// place, the declaration would be resolved by a contributor that cannot: one of the model's
+    /// handed a table, one of a table's handed none.
+    /// </summary>
+    /// <param name="model">The model being configured.</param>
+    /// <param name="declaring">What declares, for the message: an entity type's display name, or the model.</param>
+    /// <param name="owner">The declaration's owner.</param>
+    /// <param name="declaration">The declaration's type.</param>
+    /// <param name="onTheModel">Whether the declaration is written on the model.</param>
+    public static void Require(IReadOnlyModel model, string declaring, string owner, Type declaration, bool onTheModel)
+    {
+        Require(model, declaring, owner, declaration);
+
+        // An owner registered in both places is two contributors, which the registry refuses at
+        // the first diff, naming both; here either place is taken.
+        if (!Owners.TryGetValue(model, out var owners) || !owners.Contains((owner, onTheModel)))
+            throw new InvalidOperationException(onTheModel
+                ? SchemaKitStrings.TableOwnerOnTheModel(owner, declaration)
+                : SchemaKitStrings.ModelOwnerOnAnEntityType(declaring, owner, declaration));
     }
 }
