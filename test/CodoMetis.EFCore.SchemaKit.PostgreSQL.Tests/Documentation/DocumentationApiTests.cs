@@ -42,7 +42,7 @@ public sealed partial class DocumentationApiTests
         "HasConversion", "IsRequired", "HasMaxLength", "EnsureSchema",
         // Npgsql
         "UseNpgsql", "AddEntityFrameworkNpgsql", "HasPostgresExtension",
-        "AreNullsDistinct", "WithoutOverlaps", "WithPeriod", "HasPostgresRange", "MapRange",
+        "AreNullsDistinct", "WithoutOverlaps", "WithPeriod", "HasPostgresRange", "MapRange", "SetPostgresVersion",
         // CodoMetis.ValueRanges, in the pages' section on its ranges (#4)
         "UseValueRanges",
         // SQL Server

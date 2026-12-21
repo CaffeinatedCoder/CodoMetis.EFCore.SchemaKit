@@ -42,7 +42,7 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001` and `SK3002` (#400, #411). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
-| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
+| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
@@ -826,8 +826,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   own model the annotation is an error, with a reader for it or without one: nothing renders it
   from a model, and beside a declaration of the same object it would be a second one. In a
   snapshot, an annotation of 5.x that declares an object and has no reader (its temporal
-  constraints, and its indexes and exclusion constraints on a context without the PostgreSQL
-  package) is refused (`LegacyFormats`, #93): passed over, its objects would be created a second
+  foreign keys, #478, and its indexes, exclusion constraints and temporal constraints on a
+  context without the package that reads them) is refused (`LegacyFormats`, #93): passed over, its objects would be created a second
   time or never dropped. This applies to a context that declares nothing as well, since the
   snapshot alone says the objects exist. A reader leaves the guard by being registered.
 - **An extension a created object depends on is ensured once and first.** The planner collects
@@ -2402,6 +2402,30 @@ what is still missing).
   `NativeIndexHandoverTests`): the reader drops it out of the snapshot and EF Core creates its
   own under the same name with the same DDL, a default name included. Nothing pairs the two,
   since EF Core's index is no declaration. The guide says so.
+- **A 5.x temporal constraint moves to Npgsql's `WithoutOverlaps()` by one migration, a drop and
+  a create** (#18, decided by the maintainer on 2026-12-21: no handover matcher, nothing takes an
+  operation of EF Core's out of a diff). SchemaKit has no temporal declaration, so
+  `Legacy/Internal/ComplexIndexes5xTemporalReader` reads `CustomTemporal:Constraints` into
+  `ComplexIndexes5xTemporalConstraint`, internal, with an owner of its own,
+  `Pg.ComplexIndexes5x.Temporal`, which the maintainer allowed on the condition that nothing
+  stores it: only the reader makes one, no model can declare it, so no annotation is ever written
+  with that owner. Its contributor drops the constraint, and creates it for Down as 5.x's differ
+  wrote it, `UNIQUE (…, period WITHOUT OVERLAPS)` under `AK_{table}_{keys}_{period}`, which is
+  also EF Core's default name and Npgsql's statement for the key. Up is the drop ahead of EF
+  Core's operations, EF Core's `CREATE EXTENSION IF NOT EXISTS btree_gist CASCADE` (Npgsql's
+  convention adds it to the model for the key, and 5.x's snapshot lacks it) and its
+  `ADD CONSTRAINT`; Down the planner's extension, the drop of EF Core's key and the create
+  (`TemporalHandoverTests`, and on PostgreSQL 18 `TemporalHandoverLiveTests`: the catalog
+  `EnsureCreated()` builds, and an overlap rejected before, after and back; on 16 it holds that
+  the server rejects 5.x's own statement). A `PgExclusion` in its place, for a period that has to
+  change (the native key makes it a key property EF Core will not change on a tracked entity) or
+  a multirange (which Npgsql's key rejects), is the drop and the `EXCLUDE`. A model with nothing
+  in its place gets the drop alone, as a record; whether that is refused is #479, a rule of the
+  planner. Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
+  the period among the keys, a property it never wrote), and a constraint on a TPC type with
+  derived types, whose tables depend on 5.x's version and were not measured. A temporal foreign
+  key is in the published 5.6.0 and is still refused (#478); it references the constraint, so
+  the drop could not run beside it.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a

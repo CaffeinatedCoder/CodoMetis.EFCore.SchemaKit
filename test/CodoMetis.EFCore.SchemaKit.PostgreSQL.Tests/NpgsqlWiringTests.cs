@@ -473,8 +473,9 @@ public sealed class NpgsqlWiringTests
             using var context = new Db<Models.Scheduling>(builder.Options);
 
             Assert.AreEqual("NpgsqlSchemaDialect", context.GetService<ISchemaDialect>().GetType().Name);
-            // One for the indexes, one for the exclusion constraints and one for the row guard's function, each once.
-            Assert.AreEqual(3, context.GetService<IEnumerable<ISchemaContributor>>().Count());
+            // One for the indexes, one for the exclusion constraints, one for the row guard's function
+            // and one for 5.x's temporal constraints read out of a snapshot (#18), each once.
+            Assert.AreEqual(4, context.GetService<IEnumerable<ISchemaContributor>>().Count());
             StringAssert.Contains(Script(context), $"ADD CONSTRAINT {Models.Name} EXCLUDE");
         }
     }

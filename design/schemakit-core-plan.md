@@ -544,13 +544,28 @@ var report = await context.Database.VerifySchemaKitAsync(ct);
 
 - **Readers, forever:** every 5.x annotation and historical JSON form, resolved by the 5.x rules
   frozen in a `Legacy` namespace that is never edited again (rendering versions 1 to 3).
-- **Handover matcher, one way:** a 5.x descriptor and an operation of the inner differ that are
-  equal in full physical terms (name, keys, order, filter, provider options) cancel out. That is how
-  a `HasComplexIndex` moved to native `HasIndex`, or a temporal constraint moved to
-  `WithoutOverlaps()`, costs no DDL.
-- **A mismatch never discards.** A 5.x temporal constraint the native key cannot represent (a
-  mutable period, a multirange) is a refusal with the documented path, not a silent drop. The
-  draft reads temporal annotations "only for handover" and does not say what happens otherwise.
+- **~~Handover matcher, one way~~** (decided against by the maintainer on 2026-12-21, on #18,
+  Q11 of the plan for `preview.7`): a 5.x object moved to EF Core's or Npgsql's own API costs one
+  documented migration, a drop and a create under the same name, and nothing takes an operation of
+  EF Core's out of a diff. The reader reads the 5.x object out of the snapshot; no model declares
+  it, so the migration drops it ahead of EF Core's operations, and EF Core creates its own. For an
+  index moved to `HasIndex` that is #346 (`NativeIndexHandoverTests`). For a temporal constraint
+  moved to `WithoutOverlaps()` it is #18: SchemaKit has no temporal declaration, so the PostgreSQL
+  package reads `CustomTemporal:Constraints` into an internal declaration with an owner of its
+  own (`Pg.ComplexIndexes5x.Temporal`) that only the reader makes. Its contributor drops the
+  constraint and, for Down, creates it as 5.x wrote it. No model can declare it, so its owner and
+  stored form are never written into a snapshot (`TemporalHandoverTests`, and
+  `TemporalHandoverLiveTests` on PostgreSQL 18). The migration has a third statement, EF Core's
+  `CREATE EXTENSION IF NOT EXISTS btree_gist CASCADE`: Npgsql adds the extension to the model for
+  the key, and 5.x's snapshot does not hold it.
+- **A mismatch never discards** stays a question without the matcher (#479). Nothing is
+  discarded by SchemaKit: the migration drops 5.x's constraint and creates what the model
+  declares. A model that declares nothing in its place gets the drop alone, and whether the diff
+  should refuse that needs both sides of the diff, a rule of the planner. "A mutable period" is
+  not in 5.x's format (`keys`, `period`, `name`): it is what the native key costs the
+  application, since EF Core refuses to change a key property of a tracked entity. The way for
+  such a period, and for a multirange, which Npgsql's key refuses, is a `PgExclusion`. A temporal
+  foreign key, which the published 5.6.0 has, is still refused (#478).
 - **Replay:** the generator decorators of [3.3](#33-the-seam) and [3.12](#312-other-providers-and-sqlite).
 
 **2026-11-12, from the exclusion reader (#92), not yet confirmed by the maintainer:** the reader
