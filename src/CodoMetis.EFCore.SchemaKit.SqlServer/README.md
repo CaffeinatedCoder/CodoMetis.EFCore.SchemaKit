@@ -148,6 +148,22 @@ modelBuilder.Entity<Invoice>().Metadata.Redeclare<SqlServerIndex>(
     index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhereUnchecked(notDeleted.Predicate) : index);
 ```
 
+You may also hold a condition as a `Predicate` where you know the index, say one that another
+package hands you. Add it to what the factory hands out with `AndWhereUnchecked`. It joins the
+condition to the index's own, as `AndWhere` does, and you get the index back in its own type:
+
+```csharp
+Predicate notDeleted = SqlServerSchema.Where<Invoice>(x => x.DeletedOn == null).Predicate;
+
+modelBuilder.Entity<Invoice>().DeclareSqlServer(ss =>
+[
+    ss.Nonclustered(x => x.Number, where: x => x.PaidOn == null, name: "IX_invoices_unpaid").AndWhereUnchecked(notDeleted),
+]);
+```
+
+`Map(d => d with { Where = notDeleted })` would replace the index's own condition instead, and
+the index would cover other rows.
+
 `AndWhereUnchecked` says in its name what you give up: nothing checks at compile time that the
 condition was written for the entity type the index is on. SchemaKit looks up each property of
 the condition by its name on that entity type when your model is built.
