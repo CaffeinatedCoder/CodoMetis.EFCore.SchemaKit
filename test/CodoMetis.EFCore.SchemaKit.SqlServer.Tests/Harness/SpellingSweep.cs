@@ -167,7 +167,7 @@ internal static class SpellingSweep
         return spelling.Methods.Keys.Select(MethodKey)
             .Concat(spelling.Members.Keys.Select(MemberKey))
             .Concat(spelling.LiteralTypes.Select(type => $"literal:{type.Name}"))
-            .Concat(["form:Concatenation", "form:ConcatenationOperand", "form:Coalesce", "form:Condition", "form:UnlessTrue"]);
+            .Concat(["form:Concatenation", "form:ConcatenationOperand", "form:Coalesce", "form:Condition", "form:UnlessTrue", "form:KeepsNegation"]);
     }
 
     // The rows that are written out: the compiler's own trees, with the conversions it adds.
@@ -200,9 +200,46 @@ internal static class SpellingSweep
         // The negation of a comparison that can be null.
         yield return Where(x => !(x.NInt < 5), "form:UnlessTrue");
         yield return Where(x => !(x.NInt >= 5), "form:UnlessTrue");
-        yield return Where(x => !(x.Int < 5));
+        yield return Where(x => !(x.Int < 5), "form:KeepsNegation");
         yield return Where(x => !(x.NStr == "a"));
         yield return Where(x => !(x.NStr != "a"));
+
+        // The negation of what cannot be null: the condition that holds instead (#412).
+        yield return Where(x => !(x.Int <= 5));
+        yield return Where(x => !(x.Int > 5));
+        yield return Where(x => !(x.Int >= 5));
+        yield return Where(x => !(x.Int == 5));
+        yield return Where(x => !(x.Int != 5));
+        yield return Where(x => !(x.Str == x.Str2));
+        yield return Where(x => !(x.Long > x.Int));
+        yield return Where(x => !(5 < x.Int));
+        yield return Where(x => !(x.Int == 5L));
+        yield return Where(x => !(x.Double > 1.5));
+        yield return Where(x => !(x.Day == new DateOnly(2026, 1, 1)));
+        yield return Where(x => !(x.State == SweptState.Final));
+        yield return Where(x => !(x.Stage == SweptState.Final));
+        yield return Where(x => !(x.Bool == true));
+        yield return Where(x => !(x.NStr == null));
+        yield return Where(x => !(x.NStr != null));
+        yield return Where(x => !(x.Str.Trim() == "a"));
+        yield return Where(x => !(x.Str + x.NStr2 == "ab"));
+        yield return Where(x => !((x.NInt ?? 5) > 1));
+
+        // Negations inside each other, and over a group.
+        yield return Where(x => !!(x.Int > 5));
+        yield return Where(x => !!x.Bool);
+        yield return Where(x => !!!x.Bool);
+        yield return Where(x => !!x.NBool!.Value);
+        yield return Where(x => !!(x.NInt > 5));
+        yield return Where(x => x.Bool && !(x.Int > 1));
+        yield return Where(x => !(x.Int > 1 && x.Short > 2));
+        yield return Where(x => !(x.Int > 1 || x.Str == "a"));
+        yield return Where(x => !(x.Bool && x.Int > 1));
+        yield return Where(x => !(x.Int > 1 && !(x.Int > 9)));
+        yield return Where(x => !(x.NInt.HasValue && x.Int > 1));
+        yield return Where(x => !(x.NBool!.Value && x.Int > 1));
+        yield return Where(x => !(x.NBool!.Value || x.NInt > 3));
+        yield return Where(x => !(x.Int > 1 || x.NInt > 5));
 
         // The boolean structure, which is the kernel's, over this provider's conditions.
         yield return Where(x => x.Int > 1 && x.Bool);

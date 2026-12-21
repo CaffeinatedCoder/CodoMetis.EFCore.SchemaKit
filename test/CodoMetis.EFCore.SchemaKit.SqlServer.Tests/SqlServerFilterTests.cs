@@ -384,7 +384,7 @@ public sealed class SqlServerFilterTests
     /// <summary>
     /// What only the model says is refused at the diff, of the context's own model, on either
     /// side of it (#411): a comparison that keeps its null rows with an <c>OR</c>, a column cast
-    /// to a wider type, a negation that stays a <c>NOT</c> or becomes a <c>CASE</c>. The model
+    /// to a wider type, a negation that becomes an <c>OR</c> or a <c>CASE</c>. The model
     /// itself builds, so an application that only builds it hears nothing; the first
     /// <c>migrations add</c>, <c>EnsureCreated()</c> and the verifier refuse it.
     /// </summary>
@@ -479,6 +479,14 @@ public sealed class SqlServerFilterTests
 
         using var optional = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Title != "spam", name: "IX_filtered")], tickets => tickets.Property(x => x.Title).IsRequired(false));
         StringAssert.Contains(optional.RefusedBothWays().Message, "it has an OR (Msg 156)");
+
+        // A negation is the comparison that holds instead only where the model says that no side
+        // can be null, whatever the property's type says (#412).
+        Assert.AreEqual("[Tag] <> N'spam'", FilterOf(x => !(x.Tag == "spam"), tickets => tickets.Property(x => x.Tag).IsRequired()));
+        Assert.AreEqual("[Score] <= 5", FilterOf(x => !(x.Score > 5), tickets => tickets.Property(x => x.Score).IsRequired()));
+
+        using var negated = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => !(x.Title == "spam"), name: "IX_filtered")], tickets => tickets.Property(x => x.Title).IsRequired(false));
+        StringAssert.Contains(negated.RefusedBothWays().Message, "it has an OR (Msg 156)");
 
         // An int compared with a long is cast to bigint, unless its column is one.
         Assert.AreEqual("[Rank] = CAST(5 AS bigint)", FilterOf(x => x.Rank == 5L, tickets => tickets.Property(x => x.Rank).HasColumnType("bigint")));
@@ -619,5 +627,67 @@ public sealed class SqlServerFilterTests
         CollectionAssert.AreEqual(
             new[] { "DROP INDEX [IX_old] ON [Tickets];", "EXEC(N'CREATE NONCLUSTERED INDEX [IX_old] ON [Tickets] ([QueueId]) WHERE ([Tag] <> N''spam'' OR [Tag] IS NULL)');" },
             differ.GetDifferences(now.Relational(), snapshot).Sql());
+    }
+
+    /// <summary>
+    /// The text the spelling had for a negation before #412, <c>NOT ({Rank} &gt; 1)</c>, in a
+    /// snapshot. No published version could scaffold it: <c>preview.6</c> refused such a lambda
+    /// when the model was built, and what came after it at the diff. Read all the same it is an
+    /// index of another condition, dropped and created with the one that holds, with a name and
+    /// without; and once the snapshot has the new text there is nothing to do.
+    /// </summary>
+    [TestMethod]
+    [DataRow("IX_ranked", DisplayName = "With a name")]
+    [DataRow(null, DisplayName = "Without one")]
+    public void A_snapshot_with_the_negation_as_it_was_written_before_is_rebuilt_as_the_complement(string? name)
+    {
+        using var now = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => !(x.Rank > 1), name: name)]);
+        using var before = Tickets.Of(modelBuilder => Tickets.Table(modelBuilder).DeclareSqlServerUnchecked(
+        [
+            new SqlServerIndex.Nonclustered([new SqlServerKey("QueueId")]) { Name = name, Where = Predicate.Of<Ticket>(x => !(x.Rank > 1), KeepsNot.Instance) },
+        ]));
+
+        // The premise: the snapshot holds the former text, as the package's own segments.
+        var snapshot = before.WrittenSnapshot();
+        Assert.AreEqual(
+            "NOT ({Rank} > 1)",
+            snapshot.Model.GetEntityTypes().Single().GetDeclarations<SqlServerIndex>().OfType<SqlServerIndex.Nonclustered>().Single().Where!.Template.ToString());
+
+        var index = name ?? "IX_Tickets_QueueId";
+        var differ = now.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(
+            new[] { $"DROP INDEX [{index}] ON [Tickets];", $"EXEC(N'CREATE NONCLUSTERED INDEX [{index}] ON [Tickets] ([QueueId]) WHERE [Rank] <= 1');" },
+            differ.GetDifferences(snapshot, now.Relational()).Sql());
+
+        Assert.IsEmpty(differ.GetDifferences(now.WrittenSnapshot(), now.Relational()));
+        Assert.IsEmpty(differ.GetDifferences(now.Relational(), now.WrittenSnapshot()));
+    }
+
+    // The package's spelling with the answer it gave before #412.
+    private sealed class KeepsNot : SqlSpelling
+    {
+        private static readonly SqlSpelling Package = SqlServerSchema.Spelling;
+
+        private KeepsNot() : base(Package.Provider) { }
+
+        public static KeepsNot Instance { get; } = new();
+
+        public override IReadOnlyDictionary<System.Reflection.MethodInfo, SpelledCall> Methods => Package.Methods;
+
+        public override IReadOnlyDictionary<System.Reflection.MemberInfo, Func<string, string>> Members => Package.Members;
+
+        public override IReadOnlySet<Type> LiteralTypes => Package.LiteralTypes;
+
+        public override string Literal(object value) => Package.Literal(value);
+
+        public override string ConcatenationOperand(string operand, Type type, bool canBeNull) => Package.ConcatenationOperand(operand, type, canBeNull);
+
+        public override string Concatenation(string left, string right) => Package.Concatenation(left, right);
+
+        public override string Coalesce(string left, string right) => Package.Coalesce(left, right);
+
+        public override string Condition(string value, bool negated) => Package.Condition(value, negated);
+
+        public override string UnlessTrue(string comparison) => Package.UnlessTrue(comparison);
     }
 }

@@ -52,6 +52,9 @@ internal sealed class ProbeSqlServerSpelling : SqlSpelling
 
     public override string UnlessTrue(string comparison) => $"CASE WHEN {comparison} THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END = CAST(1 AS bit)";
 
+    // This database's queries have no NOT over a comparison, and the filter of an index takes none.
+    public override bool KeepsNegation => false;
+
     private static string Start(SpelledArgument start)
         => $"{start.Sql} + 1";
 }

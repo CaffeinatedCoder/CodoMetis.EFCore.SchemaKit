@@ -1267,7 +1267,8 @@ what is still missing: `[SchemaFunction]`).
   comparison and boolean operators, `NULL`. Everything else it asks of the provider's
   `SqlSpelling` (#184): the methods and members it accepts and what each is written as, the
   literals it writes without a column, concatenation and its operands, `??`, a boolean where a
-  condition stands, and the negation of a comparison that can be null. PostgreSQL's is
+  condition stands, the negation of a comparison that can be null, and whether a negation stays
+  around what cannot be null (`KeepsNegation`, below). PostgreSQL's is
   `NpgsqlSpelling` in its package, handed out as `PgSchema.Spelling` for a package that adds
   PostgreSQL declarations of its own; SQL Server's comes with #29.
 - **A spelling is one object,** and what its methods and members write is null exactly when an
@@ -1277,6 +1278,20 @@ what is still missing: `[SchemaFunction]`).
   of the tables in the tests would be what they hold instead.
 - **A comparison that can be NULL is written as EF Core writes it.** `x.Tag != "blocked"` keeps the
   rows whose tag is null, as C# does; a negation over such a comparison is pushed down to it.
+- **Whether `NOT (…)` stays around what cannot be null is the spelling's to say**
+  (`SqlSpelling.KeepsNegation`, #412). True unless a spelling says otherwise, which is
+  PostgreSQL's and moves nothing it stored: `!(x.Rank > 5)` stays `NOT ({Rank} > 5)`, as 5.x wrote
+  it before 5.5.0, and PostgreSQL's planner reads the two as one (`waivers.txt`, `negator`;
+  `A_negation_is_pushed_down_to_a_comparison_that_can_be_null` holds the kept forms). False on
+  SQL Server: every negation of a lambda is pushed down to what it negates, and the kernel
+  writes the complement, with the null rules it has for one that can be null, asked of the model
+  when it is finalized (`The_models_facts_decide_and_not_the_annotations`). SQL written by hand
+  keeps its `NOT`, since nothing knows its complement. The member is a yes or no and hands a
+  spelling no text (decided by the maintainer on 2026-12-21): with a method that is handed the
+  condition and its complement, a spelling could return what is no negation, and each negation
+  inside another would double what the kernel translates. It has a default, so a spelling
+  written before it writes what it wrote
+  (`A_spelling_that_does_not_say_keeps_the_negation_of_what_cannot_be_null`).
 - **The accepted constructs are data:** the spelling's `Methods`, `Members` and `LiteralTypes`,
   and the kernel's `NullableMembers`, operator sets and `SilentConversions`. Add a construct to
   a table, not only to the dispatch: the sweep and the analyzer read the tables.
@@ -2847,7 +2862,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   full: `LOWER`, `UPPER`, `LTRIM(RTRIM(…))`, `REPLACE`, `SUBSTRING(…, start + 1, …)` with the
   sum not folded, `CAST(LEN(…) AS int)`, `+` with a `CAST` to `nvarchar(max)` for an operand
   that is no string, `ISNULL` for a `??` and for an operand that can be null, a bit compared
-  with `CAST(1 AS bit)`, and the `CASE` of a negated comparison that can be null. It is
+  with `CAST(1 AS bit)`, the `CASE` of a negated comparison that can be null, and the
+  complement of one that cannot (`KeepsNegation` is false, #412). It is
   `SqlServerSchema.Spelling` for a package that adds SQL Server declarations of its own. The
   second provider's `ProbeSqlServerSpelling` was the evidence it started from, not its code.
 - **The sweep is what says the spelling is right** (`SqlServerSpellingParityTests`,
@@ -2855,9 +2871,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   be null and one that can, every literal type, and each form the kernel asks of it, compared
   with `ToQueryString()` of EF Core's SQL Server provider as one expression
   (`Harness/TSqlShape.cs` writes both with every group in parentheses). A construct added to a
-  table is swept with no edit. Five rows are waived and two refused, each with its reason, and
-  none is the spelling's: the kernel keeps `NOT (…)` over a comparison that cannot be null
-  (#412), keeps `<> CAST(1 AS bit)` where the query compares with what false is, and hands the
+  table is swept with no edit. Four rows are waived and two refused, each with its reason, and
+  none is the spelling's: the kernel keeps `<> CAST(1 AS bit)` where the query compares with
+  what false is, for `x.Bool != true` and for `!(x.Bool == true)`, and hands the
   spelling the `int` the compiler made of a value beside a `short`; and a `char` is stored
   through a converter on this provider, so a value beside one is refused (#338).
   `SqlServerSpellingLiveTests` runs every row both sides write on SQL Server 2022 and holds
@@ -2887,9 +2903,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `SqlServerFilter` (#409, `SqlServerAnalyzerTests`). At the diff, of the context's own
   model, on either side of it, the contributor's `Check` reads each condition as it is stored
   and refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
-  comparison that keeps its null rows, the `CASE` or the `NOT` of a negation, the cast of a
-  column the compiler widened, and a column the relational model says is computed, as
-  `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
+  comparison that keeps its null rows, the `CASE` of a negated one, the `NOT` in front of SQL
+  written by hand, the cast of a column the compiler widened, and a column the relational
+  model says is computed, as `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
   `A_form_only_the_model_knows_is_refused_at_the_diff`). A member of a document is the
   dialect's to refuse, wherever an index reads it. The second is the rule and the first the
   same rule earlier: `What_is_refused_where_it_is_written_is_refused_at_the_diff_too`.
@@ -2905,6 +2921,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   fragment records, in the relational table the index landed on. A snapshot that holds such a
   condition is read on either side of a diff
   (`A_snapshot_with_a_condition_the_server_takes_no_filter_of_is_read_both_ways`).
+- **`!(x.Rank > 1)` is the filter `[Rank] <= 1`** (#412), and `!(a || b)` the `AND` of the
+  complements; until then the stored text was `NOT ({Rank} > 1)`, which no filter is. No
+  published version could scaffold an index with it: `preview.6` refused it when the model was
+  built. A snapshot that holds it anyway is read as an index of another condition, dropped and
+  created by the next migration
+  (`A_snapshot_with_the_negation_as_it_was_written_before_is_rebuilt_as_the_complement`), and so
+  is an object of another package that spelled its condition with `SqlServerSchema.Spelling`.
+  It is no new epoch: what an epoch writes is fixed at `11.0.0`, and nothing a published
+  version wrote for this package moved.
 - **SQL written by hand is not judged:** alone or as a part, `Sql.Raw<bool>("{Rank} IN (1, 2)")`
   is the server's to take or refuse (`SQL_written_by_hand_is_not_judged`). Only a lambda is
   promised a refusal before a migration exists.

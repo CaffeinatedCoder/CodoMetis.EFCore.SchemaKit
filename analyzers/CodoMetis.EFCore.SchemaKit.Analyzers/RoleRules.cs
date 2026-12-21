@@ -130,10 +130,10 @@ internal static class RoleRules
     /// </summary>
     private sealed class Filter(IParameterSymbol entity, Action<Diagnostic> report)
     {
-        // Under a negation the translator writes NOT (…), or pushes the negation down, which turns
-        // an AND into an OR: an || that is not negated is an OR, and an && under a negation is
-        // one or stands under a NOT. An || under a negation may become an AND, which the model
-        // says, and is not judged here.
+        // The translator pushes every negation down to what it negates (SqlServerSpelling's
+        // KeepsNegation, #412): an || that is not negated is an OR, and an && under a negation is
+        // one. An || under a negation is an AND. Whether the complement of a comparison keeps
+        // null rows is the model's to say, and is not judged here.
         public void Walk(IOperation node, bool negated)
         {
             node = Operations.Unconverted(node);

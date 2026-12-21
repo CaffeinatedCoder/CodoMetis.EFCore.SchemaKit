@@ -136,6 +136,11 @@ internal sealed class SqlServerSpelling : SqlSpelling
     public override string UnlessTrue(string comparison)
         => $"CASE WHEN {comparison} THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END = CAST(1 AS bit)";
 
+    // The provider's queries have no NOT over a comparison, and the filter of an index takes none
+    // (Msg 156): !(x.Rank > 1) is [Rank] <= 1 in both (#412).
+    /// <inheritdoc />
+    public override bool KeepsNegation => false;
+
     // 5 is 5.0E0 and 5.5 is 5.5E0, as the provider's mapping writes a double; 1E+30 has its own.
     private static string Exponent(string digits)
         => digits.Contains('E', StringComparison.Ordinal) ? digits

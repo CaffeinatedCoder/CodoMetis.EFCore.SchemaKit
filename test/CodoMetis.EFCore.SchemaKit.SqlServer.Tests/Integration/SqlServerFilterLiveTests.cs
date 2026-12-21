@@ -351,6 +351,8 @@ public sealed class SqlServerFilterLiveTests
             (x => x.Tag == "urgent", "WHERE [t].[Tag] = N'urgent'", false),
             (x => x.State == TicketState.Closed, "WHERE [t].[State] = N'Closed'", false),
             (x => x.Rank > 3, "WHERE [t].[Rank] > 3", false),
+            (x => !(x.Rank <= 3), "WHERE [t].[Rank] > 3", false),
+            (x => !(x.Tag == null), "WHERE [t].[Tag] IS NOT NULL", false),
             (x => x.Open && x.Rank > 3, "WHERE [t].[Open] = CAST(1 AS bit) AND [t].[Rank] > 3", false),
             (x => x.Open && x.ClosedOn == null, "WHERE [t].[Open] = CAST(1 AS bit) AND [t].[ClosedOn] IS NULL", true),
         ];
