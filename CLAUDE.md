@@ -156,8 +156,8 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
    build without one.
 8. **Contributors answer `Plan` and `ImpactOf`,** both mandatory, both closed unions.
 9. **No `IF EXISTS` on a drop, no `DROP … IF EXISTS` before an `ADD`.** A collision fails.
-10. **A declaration for a provider that is not the active one is an error,** unless the options
-    ignore that provider explicitly.
+10. **A declaration for a provider that is not the active one is an error.** The way out is EF
+    Core's own check of the provider around it, `if (Database.IsNpgsql())`, and no option.
 
 ## The host
 
@@ -837,8 +837,20 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
   Of the model the context's own model can hold the pair, and a snapshot's is read as the one
   object (#445, with the declarations above).
-- **A declaration whose owner has no contributor is refused,** on either side. #22 adds the
-  explicit way out.
+- **A declaration whose owner has no contributor is refused,** on either side, and there is no
+  option that ignores one (#22, decided by the maintainer on 2026-12-22 against 2026-11-11). A
+  model used on two databases declares inside `if (Database.IsNpgsql())`, which both messages
+  say without naming a provider
+  (`One_model_with_a_check_of_the_provider_works_on_both`,
+  `Without_the_check_the_model_fails_and_the_message_says_it`). An option would add a builder, a
+  provider value, an event id and overloads for the same, and can be added later. PostgreSQL's
+  snapshot on another provider stays refused, or its declarations would leave it with no drop
+  (`The_other_providers_snapshot_is_refused`).
+- **An owner is a prefix and a name, and one without a prefix is reserved** for a declaration
+  every provider's package can render (#22, decided 2026-12-03; `DeclarationCodec.IsReserved`).
+  It is refused where it declares and at the first diff
+  (`An_owner_without_a_prefix_is_reserved`), so that no package has its keys in snapshots when
+  the kernel gets such a declaration.
 - **A declaration in the place its contributor does not resolve is refused before anything
   resolves it,** on either side, the snapshot too (#444). `Declare` refuses it where it is
   written, so only an edit by hand puts one there: an owner of a `ModelSchemaContributor<,>` on

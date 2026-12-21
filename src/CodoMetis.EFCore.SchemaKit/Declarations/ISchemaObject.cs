@@ -117,7 +117,11 @@ public interface IModelSchemaObject : ISchemaObject
 public interface ISchemaDeclaration<TSelf> : ISchemaObject
     where TSelf : class, ISchemaDeclaration<TSelf>
 {
-    /// <summary>The owner of every declaration of this union.</summary>
+    /// <summary>
+    /// The owner of every declaration of this union: <c>Prefix.Name</c>, with a prefix of the
+    /// package's own. A name without a prefix is kept for a declaration every provider's package
+    /// can render, and is refused.
+    /// </summary>
     static abstract string OwnerId { get; }
 
     /// <summary>

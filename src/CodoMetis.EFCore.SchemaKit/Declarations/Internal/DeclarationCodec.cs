@@ -218,11 +218,20 @@ internal static class DeclarationCodec
         }
     }
 
+    /// <summary>
+    /// Whether the owner has no prefix in front of its name. Such a name is kept for a declaration
+    /// every provider's package can render (decided 2026-12-03, #22). There is none yet, and a
+    /// package that took one would have its annotation keys in consumers' snapshots by then.
+    /// </summary>
+    public static bool IsReserved(string owner) => owner.IndexOf('.') is var dot && (dot <= 0 || dot == owner.Length - 1);
+
     private static void Validate(ISchemaObject declaration)
     {
         var owner = declaration.Owner;
         if (string.IsNullOrEmpty(owner) || owner.Any(c => c == ':' || char.IsWhiteSpace(c) || char.IsControl(c)))
             throw new InvalidOperationException(SchemaKitStrings.InvalidOwner(declaration.GetType(), owner));
+        if (IsReserved(owner))
+            throw new InvalidOperationException(SchemaKitStrings.ReservedOwner(declaration.GetType(), owner));
         if (string.IsNullOrEmpty(declaration.Kind))
             throw new InvalidOperationException(SchemaKitStrings.DeclarationWithoutKind(declaration.GetType()));
 
