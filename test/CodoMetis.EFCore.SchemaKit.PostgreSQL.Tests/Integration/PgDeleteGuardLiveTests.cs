@@ -235,6 +235,22 @@ public sealed class PgDeleteGuardLiveTests
         Assert.AreEqual(1, Count(tpt, "tugs"), "the two deletes are one transaction");
     }
 
+    /// <summary>A guard over a column only one derived type has holds for that type's rows, and a sibling's with the same value go.</summary>
+    [TestMethod]
+    public void A_guard_over_a_derived_types_column_holds_for_that_types_rows_alone()
+    {
+        using var database = new LiveDatabase();
+        database.Create<DeleteGuardModels.OnADerivedTypesColumn>();
+        using var context = Contexts.Of<DeleteGuardModels.OnADerivedTypesColumn>(database.ConnectionString);
+        context.AddRange(new Kite { Rating = 5 }, new Kite { Rating = 4 }, new Glider { Rating = 5 });
+        context.SaveChanges();
+
+        AssertGuards(Refusal(() => context.Set<Kite>().Where(x => x.Rating == 5).ExecuteDelete()), "rc_crafts", "crafts");
+        Assert.AreEqual(1, context.Set<Glider>().ExecuteDelete());
+        Assert.AreEqual(1, context.Set<Kite>().Where(x => x.Rating == 4).ExecuteDelete());
+        Assert.AreEqual(1, Count(database, "crafts"));
+    }
+
     /// <summary>
     /// A condition over a member of a JSON document, of every kind the dialect writes, a date and
     /// a time among them, which no index takes: the server creates each trigger, the verifier
@@ -699,6 +715,21 @@ public sealed class PgDeleteGuardLiveTests
         Assert.AreEqual(0, context.Database.SqlQueryRaw<int>("""SELECT count(*)::int AS "Value" FROM pg_class WHERE relpersistence = 't'""").AsEnumerable().Single());
         transaction.Commit();
         Assert.AreEqual(1, Count(database, "dossiers"));
+    }
+
+    /// <summary>
+    /// A table without a schema is the one the session finds, and no other of its name: were both
+    /// read, each guard would be answered twice and the second take the first one's answer. Two
+    /// guards, whose tables have a namesake without one in another schema.
+    /// </summary>
+    [TestMethod]
+    public void Tables_of_the_same_name_in_another_schema_are_not_read()
+    {
+        using var database = new LiveDatabase();
+        database.Create<DeleteGuardModels.OneNameOnTwoTables>();
+        database.Execute("CREATE SCHEMA other; CREATE TABLE other.dossiers (id integer); CREATE TABLE other.entries (id integer)");
+
+        Assert.IsTrue(Verify<DeleteGuardModels.OneNameOnTwoTables>(database).IsClean);
     }
 
     /// <summary>

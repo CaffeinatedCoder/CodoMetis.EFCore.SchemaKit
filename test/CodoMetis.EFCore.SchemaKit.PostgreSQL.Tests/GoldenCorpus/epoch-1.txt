@@ -123,3 +123,12 @@ CREATE TRIGGER rc_tags BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs -> 
 CREATE TRIGGER rc_theme BEFORE DELETE ON people FOR EACH ROW WHEN ((OLD.prefs ->> 'Theme') IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
 CREATE TRIGGER rc_zip BEFORE DELETE ON people FOR EACH ROW WHEN ((CAST(OLD.prefs #>> '{addr,Zip}' AS integer)) IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
 
+# DerivedTypeModels.Declared
+ALTER TABLE lodgings ADD CONSTRAINT ex_stay EXCLUDE USING gist ("LodgingStay_GuestId" WITH =, "Period" WITH &&);
+CREATE INDEX ix_city ON lodgings ("Home_City");
+CREATE INDEX ix_floor ON lodgings ("Floor");
+CREATE INDEX ix_hold ON lodgings ("RoomId") WHERE ("GuestId" <> 5 OR "GuestId" IS NULL);
+CREATE INDEX ix_nights ON lodgings ("RoomId") WHERE "Nights" > 2;
+CREATE INDEX ix_stay_guest ON lodgings ("LodgingStay_GuestId");
+CREATE UNIQUE INDEX "IX_lodgings_LodgingStay2_GuestId" ON lodgings ("LodgingStay2_GuestId");
+

@@ -52,6 +52,8 @@ public sealed class GoldenCorpusTests
         yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.UnlessDraft), Contexts.Of<DeleteGuardModels.UnlessDraft>());
         yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.OnATpcRoot), Contexts.Of<DeleteGuardModels.OnATpcRoot>());
         yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.OnEveryMember), Contexts.Of<DeleteGuardModels.OnEveryMember>());
+        // A path that names a derived type that shares the table (#85): its form is permanent.
+        yield return (nameof(DerivedTypeModels) + "." + nameof(DerivedTypeModels.Declared), Contexts.Of<DerivedTypeModels.Declared>());
     }
 
     private static string Corpus()

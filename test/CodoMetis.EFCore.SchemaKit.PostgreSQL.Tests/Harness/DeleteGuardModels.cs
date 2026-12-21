@@ -56,6 +56,22 @@ public sealed class Tug : Vessel
     public int Power { get; set; }
 }
 
+/// <summary>Two types of one table, each with a rating of its own.</summary>
+public class Craft
+{
+    public int Id { get; set; }
+}
+
+public sealed class Kite : Craft
+{
+    public int Rating { get; set; }
+}
+
+public sealed class Glider : Craft
+{
+    public int Rating { get; set; }
+}
+
 /// <summary>The models of the declared delete guard (#47).</summary>
 public static class DeleteGuardModels
 {
@@ -347,6 +363,20 @@ public static class DeleteGuardModels
             modelBuilder.Function().Entity<Reservation>().ToTable("reservations").DeclarePostgres(pg => [pg.DeleteGuard("rc_reservations", when: x => x.RoomId > 0)]);
             modelBuilder.Entity<Stay>();
             modelBuilder.Entity<Hold>();
+        }
+    }
+
+    /// <summary>
+    /// A guard on the base type of a shared table that reads a column only one derived type has
+    /// (#85), beside a sibling with a property of the same name.
+    /// </summary>
+    public sealed class OnADerivedTypesColumn : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Function().Entity<Craft>().ToTable("crafts").DeclarePostgres(pg => [pg.DeleteGuard("rc_crafts", when: x => ((Kite)x).Rating == 5)]);
+            modelBuilder.Entity<Kite>();
+            modelBuilder.Entity<Glider>();
         }
     }
 

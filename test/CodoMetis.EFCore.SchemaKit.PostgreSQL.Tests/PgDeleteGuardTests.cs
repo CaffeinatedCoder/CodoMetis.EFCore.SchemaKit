@@ -225,6 +225,7 @@ public sealed class PgDeleteGuardTests
                      Contexts.Of<DeleteGuardModels.OnClosedDossiers>(), Contexts.Of<DeleteGuardModels.Always>(), Contexts.Of<DeleteGuardModels.Composed>(),
                      Contexts.Of<DeleteGuardModels.ByHand>(), Contexts.Of<DeleteGuardModels.FunctionElsewhere>(), Contexts.Of<DeleteGuardModels.DefaultLedger>(),
                      Contexts.Of<DeleteGuardModels.OnATpcRoot>(), Contexts.Of<DeleteGuardModels.OnEveryMember>(), Contexts.Of<DeleteGuardModels.OnMembers>(),
+                     Contexts.Of<DeleteGuardModels.OnADerivedTypesColumn>(),
                  })
         {
             using (context)
@@ -377,6 +378,17 @@ public sealed class PgDeleteGuardTests
         Assert.IsTrue(Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnTheBaseOfASharedTable>().Sql()
             .Contains("""CREATE TRIGGER rc_reservations BEFORE DELETE ON reservations FOR EACH ROW WHEN (OLD."RoomId" > 0) EXECUTE FUNCTION public.codometis_row_constraint();"""));
     }
+
+    /// <summary>
+    /// A column only a derived type has is read through that type from the base type, which owns
+    /// the table (#85), and is <c>OLD</c>'s like any other. The sibling's column of the same
+    /// property is another one.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_reads_a_derived_types_column_of_the_old_row()
+        => StringAssert.Contains(
+            string.Join("\n", Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnADerivedTypesColumn>().Sql()),
+            """CREATE TRIGGER rc_crafts BEFORE DELETE ON crafts FOR EACH ROW WHEN (OLD."Kite_Rating" = 5) EXECUTE""");
 
     /// <summary>A trigger's condition reads the row of its own table: a column of another is refused, under TPT and for a split entity.</summary>
     [TestMethod]
