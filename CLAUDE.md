@@ -25,8 +25,8 @@ dialect, `SqlServerIndex`, clustered and nonclustered, which reaches the databas
 path on SQL Server 2022, a condition on a nonclustered index, spelled as the provider's
 queries spell it and held to the forms SQL Server takes in a filter, the readers for 5.x's
 indexes, whose snapshot moves to the same model declared here with no operations, and a
-consumer smoke test of its own, which the release runs on the folder it pushes. `preview.5` is published and
-`preview.6` is what is being prepared** (what is left of
+consumer smoke test of its own, which the release runs on the folder it pushes. `preview.6` is published and
+`preview.7` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 a factory for SP-GiST, the compile probes). The repository holds:
 
@@ -649,7 +649,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   finding, and the certain one where they are one name in the one and may be in the other.
   The id is the next free one of #44's scheme, confirmed by the maintainer on 2026-12-04
   after a check that no tag, branch, pull request or design page uses it, and is permanent
-  once `preview.6` ships it. A rename in place takes a name that may be held for held, and is a rebuild
+  since `preview.6` shipped it. A rename in place takes a name that may be held for held, and is a rebuild
   (`A_rename_whose_old_name_EF_Core_may_take_is_a_drop_before_and_a_create_after`). The
   verifier refuses such a model too, since it asks `RequireSound`
   (`A_model_with_two_names_that_may_be_one_is_refused_as_the_planner_refuses_it`): it reports
@@ -2460,7 +2460,7 @@ contributor of its own, and what the built-in index has is internal to the Postg
 test project that hold them, ported from 5.x (#35). The guards of 5.x whose subject does not exist
 here yet are listed in #152, each with what has to exist first.
 
-- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.6]`,
+- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.7]`,
   and so does the SQL Server package.
   Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in each
   package's project file brackets it. It hooks `_GetProjectReferenceVersions`, a name of NuGet's
