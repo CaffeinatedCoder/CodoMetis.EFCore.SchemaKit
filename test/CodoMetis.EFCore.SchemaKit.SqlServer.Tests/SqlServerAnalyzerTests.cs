@@ -1,7 +1,7 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using CodoMetis.EFCore.SchemaKit.Analyzers;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -112,7 +112,7 @@ public sealed class SqlServerAnalyzerTests
     // lambdas read, as SqlServerFilterForms declares them.
     private static (List<Row> Rows, List<string> Fields) FilterForms()
     {
-        var root = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(Here(), "Harness", "SqlServerFilterForms.cs"))).GetRoot();
+        var root = CSharpSyntaxTree.ParseText(File.ReadAllText(Source("Harness/SqlServerFilterForms.cs"))).GetRoot();
         var forms = root.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.Text == nameof(SqlServerFilterForms));
 
         List<Row> rows = [];
@@ -142,7 +142,7 @@ public sealed class SqlServerAnalyzerTests
     // The declarations the key tests hold refused: each `() => Ss.…(…)` they hand an assertion.
     private static List<Row> RefusedKeys()
     {
-        var root = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(Here(), "SqlServerIndexDeclarationTests.cs"))).GetRoot();
+        var root = CSharpSyntaxTree.ParseText(File.ReadAllText(Source("SqlServerIndexDeclarationTests.cs"))).GetRoot();
         string[] tests = ["A_key_that_is_more_than_one_property_is_refused_where_it_is_written", "An_included_column_is_a_property_and_nothing_more"];
 
         return [.. root.DescendantNodes().OfType<MethodDeclarationSyntax>()
@@ -165,7 +165,14 @@ public sealed class SqlServerAnalyzerTests
         }
     }
 
-    private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+    // A file of this project, from the checkout's root as git tracks it: a path the compiler
+    // recorded is /_/… in a build for CI, which names no file on the runner.
+    private static string Source(string path)
+    {
+        var file = Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.SqlServer.Tests", path.Replace('/', Path.DirectorySeparatorChar));
+        Assert.Contains(file, RepositoryLayout.Files(), $"{path} is not a file git tracks.");
+        return file;
+    }
 
     private static readonly Lazy<List<MetadataReference>> References = new(
         () => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
