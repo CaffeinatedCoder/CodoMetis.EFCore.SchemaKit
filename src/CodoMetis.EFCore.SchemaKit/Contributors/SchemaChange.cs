@@ -344,8 +344,10 @@ public closed record SchemaPlacement
     private sealed record AfterTablesCase(int Order) : SchemaPlacement;
 
     /// <summary>
-    /// Created before EF Core's <c>CREATE TABLE</c> and dropped after its <c>DROP TABLE</c>: what a
-    /// table's columns are made of, such as a domain.
+    /// Created and changed before EF Core's first <c>CREATE TABLE</c> and before it adds or alters a
+    /// column, and behind the schemas, the sequences and the extensions of the model it creates in
+    /// the same migration; dropped after everything else: what a table's columns are made of, such
+    /// as a domain.
     /// </summary>
     public static SchemaPlacement BeforeTables { get; } = new BeforeTablesCase();
 

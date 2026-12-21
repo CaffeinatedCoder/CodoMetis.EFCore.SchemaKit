@@ -1122,26 +1122,20 @@ public sealed class SchemaOperationPlannerTests
     }
 
     /// <summary>
-    /// What tables are made of is created ahead of every operation of EF Core's, and so ahead of
-    /// the <c>EnsureSchema</c> of a schema the same migration creates: the create failed at apply
-    /// (#318). It is refused with the object and the schema named, also where the schema is the
-    /// model's default one. Where the schema is there already, nothing is ensured and the
-    /// domain is created as before.
+    /// What tables are made of is created behind the <c>EnsureSchema</c> of a schema the same
+    /// migration creates and ahead of the table (#115), also where the schema is the model's
+    /// default one. Ahead of every operation, where it stood before, the create failed at apply,
+    /// and was refused for that (#318). Where the schema is there already, nothing is ensured.
     /// </summary>
     [TestMethod]
-    public void What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates()
+    public void What_tables_are_made_of_is_created_in_a_schema_the_same_migration_creates()
     {
-        using (var context = Context<PlanModels.DomainInBilling>())
-        {
-            var error = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
-            StringAssert.Contains(error.Message, "creates 'billing.dom' before the tables");
-            StringAssert.Contains(error.Message, "its schema 'billing' with an EnsureSchema that runs after it");
-        }
+        string[] expected = [nameof(EnsureSchemaOperation), "CREATE DOMAIN billing.dom AS integer;", nameof(CreateTableOperation)];
 
+        using (var context = Context<PlanModels.DomainInBilling>())
+            CollectionAssert.AreEqual(expected, Describe(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))));
         using (var context = Context<PlanModels.DomainInTheDefaultSchemaBilling>())
-            StringAssert.Contains(
-                Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))).Message,
-                "its schema 'billing' with an EnsureSchema");
+            CollectionAssert.AreEqual(expected, Describe(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))));
 
         CollectionAssert.AreEqual(new[] { "CREATE DOMAIN billing.dom AS integer;" }, Diff<PlanModels.BareInBilling, PlanModels.DomainInBilling>());
     }

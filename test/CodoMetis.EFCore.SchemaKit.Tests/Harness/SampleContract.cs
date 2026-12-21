@@ -155,6 +155,11 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
     /// <summary>The same for <see cref="ImpactOf" />.</summary>
     public Func<BaseChange, Impact>? ImpactOverride { get; set; }
 
+    /// <summary>What <see cref="OrderOf" /> answers in place of the default, for the tests of a contributor's own order.</summary>
+    public Func<TestGuardDescriptor, int>? OrderOverride { get; set; }
+
+    protected override int OrderOf(TestGuardDescriptor descriptor) => OrderOverride?.Invoke(descriptor) ?? base.OrderOf(descriptor);
+
     /// <summary>Every change <see cref="ImpactOf" /> was asked about, in order.</summary>
     public List<BaseChange> Asked { get; } = [];
 
@@ -509,6 +514,7 @@ public sealed class DirectContributor : ISchemaContributor
     public void Drop(ISchemaDescriptor descriptor, SchemaSql sql) { }
     public SchemaChange Plan(ISchemaDescriptor from, ISchemaDescriptor to, SchemaSql sql) => new SchemaChange.InPlace();
     public Impact ImpactOf(ISchemaDescriptor descriptor, BaseChange change) => null!;
+    public int OrderOf(ISchemaDescriptor descriptor) => 0;
     public IEnumerable<NameClaim> Claims(ISchemaDescriptor descriptor) => null!;
     public IReadOnlyList<SchemaDiagnostic> Check(SchemaCheck<ISchemaObject, ISchemaDescriptor> model) => null!;
 }

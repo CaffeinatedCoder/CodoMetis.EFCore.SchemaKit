@@ -317,6 +317,10 @@ drops and rebuild-drops (source names, dependents first)
   → creates and rebuild-creates (dependencies first)
 ```
 
+**As built (#115, slice C):** one list, with what tables are made of created and changed among the
+inner differ's operations, ahead of the first that uses it, and the schemas of declared objects
+ensured there.
+
 ### 3.7 Dependencies and impact
 
 5.x fixed the interaction with EF's own operations one bug at a time: a renamed table, a renamed

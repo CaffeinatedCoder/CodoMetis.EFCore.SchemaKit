@@ -84,6 +84,7 @@ internal sealed class BaseChanges : ISchemaRenames
     private readonly Dictionary<TableRef, TableRef> _renamed = [];
     private readonly Dictionary<(TableRef Table, Identifier Column), Identifier> _renamedColumns = [];
     private readonly Dictionary<BaseObject, BaseObject> _moved = [];
+    private readonly Dictionary<BaseObject, int> _dropped = [];
 
     // An operation names a schema only where the model has one, so one it leaves unsaid is the
     // schema the database puts an object without one in.
@@ -185,8 +186,10 @@ internal sealed class BaseChanges : ISchemaRenames
         List<Type> unknown = [];
         var result = new BaseChanges(changes, unknown, dialect.DefaultSchema);
 
-        foreach (var operation in operations)
+        for (var at = 0; at < operations.Count; at++)
         {
+            var operation = operations[at];
+
             // What an operation does is the dialect's to say: the provider's package knows what
             // its generator writes (#116).
             switch (dialect.EffectOf(operation) ?? throw new InvalidOperationException(SchemaKitStrings.EffectOfReturnedNull(dialect.GetType())))
@@ -207,6 +210,9 @@ internal sealed class BaseChanges : ISchemaRenames
                                 break;
                             case BaseChange.BaseObjectChanged { To: { } to } moved when !to.Equals(moved.From):
                                 result._moved[moved.From.In(result._unsaid)] = to.In(result._unsaid);
+                                break;
+                            case BaseChange.BaseObjectChanged { To: null } gone:
+                                result._dropped.TryAdd(gone.From.In(result._unsaid), at);
                                 break;
                         }
 
@@ -363,6 +369,12 @@ internal sealed class BaseChanges : ISchemaRenames
 
     private static IEnumerable<BaseObject> Needs(ISchemaDescriptor descriptor, Identifier? unsaid)
         => DeclaredObjects.NeededBaseObjects(descriptor).Select(needed => needed.In(unsaid));
+
+    /// <summary>The place of the first operation that drops an object a descriptor of the source side needs, or null.</summary>
+    /// <param name="descriptor">The descriptor.</param>
+    /// <param name="unsaid">The schema an object without one is in, in the source's model.</param>
+    public int? DropOfWhatItNeeds(ISchemaDescriptor descriptor, Identifier? unsaid)
+        => Needs(descriptor, unsaid).Where(_dropped.ContainsKey).Select(needed => (int?)_dropped[needed]).Min();
 
     /// <summary>The object of those an operation is about that a descriptor needs, or null.</summary>
     /// <param name="descriptor">A descriptor of either side.</param>

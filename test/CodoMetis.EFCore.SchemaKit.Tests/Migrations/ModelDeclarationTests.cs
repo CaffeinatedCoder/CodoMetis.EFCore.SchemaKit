@@ -251,7 +251,7 @@ public sealed class ModelDeclarationTests
     /// A declaration of the model is created, changed and dropped, and against the snapshot
     /// <c>migrations add</c> scaffolded for it the model is no migration, Up and Down. Created
     /// after the tables, as its placement says, and on the same terms beside a declaration of an
-    /// entity type.
+    /// entity type. Its schema, which no table is in, is ensured ahead of the table (#115).
     /// </summary>
     [TestMethod]
     [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
@@ -263,12 +263,12 @@ public sealed class ModelDeclarationTests
         using var renamed = Context<ModelDeclarationModels.Renamed>(provider);
         using var rebuilt = Context<ModelDeclarationModels.ReturnsAnInteger>(provider);
 
-        CollectionAssert.AreEqual(new[] { nameof(CreateTableOperation), Create }, Statements(Differ(touched).GetDifferences(null, Own(touched))));
+        CollectionAssert.AreEqual(new[] { nameof(EnsureSchemaOperation), nameof(CreateTableOperation), Create }, Statements(Differ(touched).GetDifferences(null, Own(touched))));
         CollectionAssert.AreEqual(new[] { Drop, nameof(DropTableOperation) }, Statements(Differ(touched).GetDifferences(Own(touched), null)));
-        CollectionAssert.AreEqual(new[] { Create }, Statements(Differ(touched).GetDifferences(Own(bare), Own(touched))));
+        CollectionAssert.AreEqual(new[] { nameof(EnsureSchemaOperation), Create }, Statements(Differ(touched).GetDifferences(Own(bare), Own(touched))));
         CollectionAssert.AreEqual(new[] { Drop }, Statements(Differ(touched).GetDifferences(Own(touched), Own(bare))));
         CollectionAssert.AreEqual(
-            new[] { nameof(CreateTableOperation), Create, "CREATE TRIGGER tr_name ON Thing (Name);" },
+            new[] { nameof(EnsureSchemaOperation), nameof(CreateTableOperation), Create, "CREATE TRIGGER tr_name ON Thing (Name);" },
             Statements(Differ(beside).GetDifferences(null, Own(beside))));
 
         foreach (var context in new DbContext[] { touched, beside })

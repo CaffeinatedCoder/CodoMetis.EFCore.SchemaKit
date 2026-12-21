@@ -94,7 +94,7 @@ internal sealed class TestPlanner(ISchemaDialect dialect, IDatabaseProvider prov
         foreach (var (_, d) in after.Where(d => !before.ContainsKey(d.Key)))
             creates.Statement($"CREATE INDEX {d.Index} ON {d.Table} ({d.Column})");
 
-        return new SchemaOperationPlan(drops.Operations, creates.Operations);
+        return new SchemaOperationPlan([.. drops.Operations, .. inner, .. creates.Operations]);
     }
 
     private Dictionary<string, (Identifier Index, TableRef Table, Identifier Column)> Declarations(IRelationalModel? model)
