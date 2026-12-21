@@ -370,7 +370,7 @@ internal static class PropertyPaths
         var walked = Walk(entityType, path, mapping);
         return walked.Property is { } property
             ? (property, walked.Through)
-            : throw new InvalidOperationException(SchemaKitStrings.PathEndsOnComplexProperty(entityType.ShortName(), path));
+            : throw new InvalidOperationException(SchemaKitStrings.PathEndsOnDocument(entityType.ShortName(), path));
     }
 
     /// <summary>
@@ -456,18 +456,24 @@ internal static class PropertyPaths
 
     /// <summary>
     /// What a consumer writes to ask whether a complex property spread over columns of its own
-    /// is null (#279): the null test on the member EF Core's own query tests for
-    /// <c>x.Place.HasValue</c> and <c>x.Place != null</c>, which is the first of the complex
-    /// type's properties that has to have a value, in the order the model keeps them. Null
-    /// where the property cannot be null, or where no member is that column: a complex type
-    /// with a discriminator, which EF Core tests in its place, or one without such a member.
+    /// is null (#279): what EF Core's own query tests for <c>x.Place.HasValue</c> and
+    /// <c>x.Place != null</c>. That is the complex type's discriminator where it has one, which
+    /// no lambda names and SQL with its path does, and otherwise the first of its properties
+    /// that has to have a value, in the order the model keeps them, which is by name: a member
+    /// that can itself be null selects other rows, and another required one the same rows under
+    /// a condition no query has. Null where the property cannot be null. EF Core refuses an
+    /// optional complex property that has neither, so there is always one.
     /// </summary>
     /// <param name="chain">The complex properties of the path, the one it ends on last.</param>
-    internal static string? NullTest(IReadOnlyList<IReadOnlyComplexProperty> chain)
+    internal static NullTestAdvice? NullTest(IReadOnlyList<IReadOnlyComplexProperty> chain)
     {
         var complex = chain[^1];
-        if (!complex.IsNullable || complex.ComplexType.FindDiscriminatorProperty() is not null)
+        if (!complex.IsNullable)
             return null;
+
+        var path = string.Join('.', chain.Select(step => step.Name));
+        if (complex.ComplexType.FindDiscriminatorProperty() is { } discriminator)
+            return new NullTestAdvice.Discriminator($"{path}.{discriminator.Name}");
 
         if (complex.ComplexType.GetProperties().FirstOrDefault(p => !p.IsNullable && !p.IsShadowProperty()) is not { } member)
             return null;
@@ -476,7 +482,17 @@ internal static class PropertyPaths
         // class that can be null with the operator that says it is not.
         var access = string.Join('.', chain.Select(step => step.Name + (!step.IsNullable ? ""
             : Nullable.GetUnderlyingType(step.ClrType) is not null ? "!.Value" : "!")));
-        return $"x.{access}.{member.Name}";
+        return new NullTestAdvice.Member($"x.{access}.{member.Name}");
+    }
+
+    /// <summary>What a refusal names for a null test on a complex property.</summary>
+    internal abstract record NullTestAdvice
+    {
+        /// <summary>The member to test with <c>!= null</c> and <c>== null</c>, as C# reaches it.</summary>
+        public sealed record Member(string Access) : NullTestAdvice;
+
+        /// <summary>The path of the discriminator, which SQL tests.</summary>
+        public sealed record Discriminator(string Path) : NullTestAdvice;
     }
 
     /// <summary>

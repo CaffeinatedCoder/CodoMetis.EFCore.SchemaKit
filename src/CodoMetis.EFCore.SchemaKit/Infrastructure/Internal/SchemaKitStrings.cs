@@ -288,11 +288,28 @@ internal static class SchemaKitStrings
         => $"The path '{path}' on {entity} cannot be resolved: '{type}' has no property '{segment}'. A path goes through " +
            "complex properties to a mapped property; a navigation is another table and cannot be part of one.";
 
-    public static string PathEndsOnComplexProperty(string entity, string path, string? nullTest = null)
-        => $"The path '{path}' on {entity} ends on a complex property, which is several columns. Name one of its properties." +
-           (nullTest is null ? "" :
-               $" To ask whether it is null, test the member EF Core's own query tests for that: {nullTest} != null where it " +
-               $"has a value, and {nullTest} == null where it is null.");
+    public static string PathEndsOnComplexProperty(string entity, string path, Resolution.Internal.PropertyPaths.NullTestAdvice? nullTest = null)
+        => $"The path '{path}' on {entity} ends on a complex property, which is several columns. Name one of its properties." + nullTest switch
+        {
+            Resolution.Internal.PropertyPaths.NullTestAdvice.Member member =>
+                $" To ask whether it is null, test the member EF Core's own query tests for that: {member.Access} != null where it " +
+                $"has a value, and {member.Access} == null where it is null.",
+            Resolution.Internal.PropertyPaths.NullTestAdvice.Discriminator discriminator =>
+                " To ask whether it is null, test its discriminator, which EF Core's own query tests for that and no lambda names: " +
+                $"Sql.Raw<bool>(\"{{{discriminator.Path}}} IS NOT NULL\") where it has a value, and " +
+                $"Sql.Raw<bool>(\"{{{discriminator.Path}}} IS NULL\") where it is null.",
+            _ => "",
+        };
+
+    public static string PathEndsOnDocument(string entity, string path)
+        => $"The path '{path}' on {entity} ends on a JSON document, or on an object or a collection inside one, which has no value " +
+           "a condition can compare or order. In a condition a document is asked whether it is null alone; compare one of its members.";
+
+    public static string NullTestInsideDocument(string entity, string path, string document)
+        => $"The path '{path}' on {entity} ends on an object or a collection inside the JSON document '{document}', and whether it " +
+           "is null cannot be asked in a condition. A dialect writes such a member as JSON, where EF Core's query on PostgreSQL " +
+           "reads it as text ('->' against '->>'), and a member that holds JSON null is no SQL NULL as JSON: the condition would " +
+           "hold for other rows than the query's. A null test on the document itself is taken.";
 
     public static string PathPastScalar(string entity, string path, string property, string member)
         => $"The path '{path}' on {entity} goes past the property '{property}' to '{member}'. That resolves to the property's " +

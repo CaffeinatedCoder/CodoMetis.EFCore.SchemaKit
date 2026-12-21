@@ -54,6 +54,37 @@ public sealed class StopNote
     public string? Remark { get; set; }
 }
 
+/// <summary>
+/// The members of <see cref="StopPlace" /> with its middle one renamed: Alpha sorts first now,
+/// and it is a number. The member named has to follow the names, not where a member stands.
+/// </summary>
+public struct StopSpot
+{
+    public string? Aa { get; set; }
+    public int Alpha { get; set; }
+    public string Beta { get; set; }
+}
+
+public struct StopInner
+{
+    public string X { get; set; }
+}
+
+/// <summary>A struct whose first property by name is a required complex property: EF Core passes over it, to the scalar Zz.</summary>
+public struct StopNest
+{
+    public StopInner In { get; set; }
+    public string? A { get; set; }
+    public string Zz { get; set; }
+}
+
+/// <summary>No member has to have a value, so EF Core needs a discriminator for it, and tests that.</summary>
+public struct StopOpen
+{
+    public string? Street { get; set; }
+    public int? Floor { get; set; }
+}
+
 public struct StopLeg
 {
     public StopPlace? To { get; set; }
@@ -66,6 +97,9 @@ public sealed class Stop
     public StopPlace? Place { get; set; }
     public StopNote? Note { get; set; }
     public StopLeg Leg { get; set; }
+    public StopSpot? Spot { get; set; }
+    public StopNest? Nest { get; set; }
+    public StopOpen? Open { get; set; }
 }
 
 public sealed class Badge
@@ -393,6 +427,9 @@ public sealed class RefusalAdviceTests
             stop.ComplexProperty(x => x.Place);
             stop.ComplexProperty(x => x.Note);
             stop.ComplexProperty(x => x.Leg, leg => leg.ComplexProperty(x => x.To));
+            stop.ComplexProperty(x => x.Spot);
+            stop.ComplexProperty<StopNest>(x => x.Nest, nest => nest.ComplexProperty(x => x.In));
+            stop.ComplexProperty<StopOpen>(x => x.Open, open => open.HasDiscriminator());
             T.Declare(stop);
         }
     }
@@ -407,6 +444,11 @@ public sealed class RefusalAdviceTests
     private sealed class LegToHasValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Leg.To.HasValue); }
     private sealed class LegToIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Leg.To == null); }
 
+    private sealed class SpotHasValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Spot.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Spot.HasValue); }
+    private sealed class NestHasValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Nest.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Nest.HasValue); }
+    private sealed class OpenHasValue : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Open.HasValue, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Open.HasValue); }
+    private sealed class OpenIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Open == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q.Where(x => x.Open == null); }
+
     // What the message says to write, each compiled here as the message spells it.
     private sealed class PlaceMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place!.Value.Beta != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
     private sealed class PlaceMemberIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Place!.Value.Beta == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
@@ -414,6 +456,14 @@ public sealed class RefusalAdviceTests
     private sealed class NoteMemberIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Note!.Text == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
     private sealed class LegToMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To!.Value.Beta != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
     private sealed class LegToMemberIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Leg.To!.Value.Beta == null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+
+    // A number compared with null: the warning says it is always true in C#, and over a struct that can be null it is not.
+#pragma warning disable CS0472
+    private sealed class SpotMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Spot!.Value.Alpha != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+#pragma warning restore CS0472
+    private sealed class NestMemberIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Nest!.Value.Zz != null, name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class OpenDiscriminatorIsNotNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Open.Discriminator} IS NOT NULL"), name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
+    private sealed class OpenDiscriminatorIsNull : INullTest { public static void Declare(EntityTypeBuilder<Stop> s) => s.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Open.Discriminator} IS NULL"), name: "ix")]); public static IQueryable<Stop> Query(IQueryable<Stop> q) => q; }
 
     private static Outcome BindStop<T>()
         where T : INullTest
@@ -462,6 +512,16 @@ public sealed class RefusalAdviceTests
         NullTestOf<NoteIsNull, NoteMemberIsNull>("x.Note!.Text == null"),
         NullTestOf<LegToHasValue, LegToMemberIsNotNull>("x.Leg.To!.Value.Beta != null"),
         NullTestOf<LegToIsNull, LegToMemberIsNull>("x.Leg.To!.Value.Beta == null"),
+
+        // Renamed so that another member sorts first, a number: the one named follows the names.
+        NullTestOf<SpotHasValue, SpotMemberIsNotNull>("x.Spot!.Value.Alpha != null"),
+
+        // A required complex property sorts first and is passed over, as EF Core passes over it.
+        NullTestOf<NestHasValue, NestMemberIsNotNull>("x.Nest!.Value.Zz != null"),
+
+        // No member has to have a value: the discriminator EF Core tests, which only SQL names.
+        NullTestOf<OpenHasValue, OpenDiscriminatorIsNotNull>("Sql.Raw<bool>(\"{Open.Discriminator} IS NOT NULL\")"),
+        NullTestOf<OpenIsNull, OpenDiscriminatorIsNull>("Sql.Raw<bool>(\"{Open.Discriminator} IS NULL\")"),
     ];
 
     /// <summary>
