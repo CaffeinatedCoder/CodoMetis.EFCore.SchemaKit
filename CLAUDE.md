@@ -750,8 +750,24 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   in a schema the same migration ensures is refused by name (#318,
   `What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates`): it runs ahead of
   the `EnsureSchema` and failed at apply. A schema left unsaid is compared as the model's
-  default one, and failing that the dialect's. An object that stays while what it
-  needs is rebuilt is not looked at either.
+  default one, and failing that the dialect's.
+- **An object that stays while a declared object it needs does not is refused** (#384,
+  `StaleDependentTests`; the rebuild of such an object is 11.x's). An object stays when it is
+  on both sides and neither dropped nor created, a change in place included: nothing orders it
+  around what it needs. Asked after `KeepInPlace`, of both sides' edges, by
+  `DeclaredObjects.Is`: what it needs as the database has it (`Before`) must not be dropped,
+  whether created again or not, nor `Lost`; what it needs afterwards must not be created after
+  the tables, since a change in place runs ahead of those creates. One created before the
+  tables is there when the change runs, and is not refused
+  (`A_need_that_appears_is_refused_only_on_what_is_created_after_the_tables`). A change in
+  place of what is needed, a rename included, keeps it: an object that names it differs with
+  the name, and its own contributor is asked
+  (`A_rename_in_place_of_what_is_needed_is_not_refused`). What needs an object refused here is
+  refused with it, to any depth, every one in one message
+  (`What_needs_an_object_that_stays_over_one_that_is_rebuilt_is_refused_with_it`). Both ways of
+  a diff and in a snapshot alike: it is about the plan, not one model. The way out is two
+  migrations, the objects that stay taken out with the change and then declared again
+  (`The_way_out_is_two_migrations`). An `InvalidOperationException`, no id: those are #44's.
 - **A rename in place whose name is held when it runs is a rebuild** (`KeepInPlace`, #99). A
   change in place runs after EF Core's operations: an index EF Core creates under the name a
   constraint gives up fails with 42P07. Both names are compared, through `NameClaims`, with what

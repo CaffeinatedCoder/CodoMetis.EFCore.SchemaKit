@@ -173,6 +173,10 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         if (inPlaceChanges.Count > 0)
             KeepInPlace(inPlaceChanges, sourceOrder, dropped, created, target!, inPlace);
 
+        // An object that stays is neither dropped nor created, so nothing orders it around what it
+        // needs: refused while what it needs is dropped, created again or taken away (#384).
+        RefuseWhatStaysWhileWhatItNeedsDoesNot([.. same, .. changed], sourceOrder, targetOrder, dropped, created);
+
         List<DeclaredObject> drops = [.. sourceOrder.Where(dropped.Contains)];
         List<DeclaredObject> creates = [.. targetOrder.Where(created.Contains)];
 
@@ -267,6 +271,93 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
             if (schema is not null && ensured.Contains(schema))
                 throw new InvalidOperationException(SchemaKitStrings.CreateAheadOfItsSchema(Named(create), create.Descriptor.Name, schema));
+        }
+    }
+
+    /// <summary>
+    /// Refuses a plan in which a declared object stays while a declared object it needs does not
+    /// (#384): every such object at once, and those that need one of them, to any depth.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An object stays when it is on both sides and neither dropped nor created: equal, changed in
+    /// place, or changed with nothing to do. Its drop and its create are what the planner orders
+    /// around what it needs (<see cref="DeclaredObjects.DependentsFirst" />,
+    /// <see cref="DeclaredObjects.DependenciesFirst" />), so an object that has neither is not
+    /// ordered at all.
+    /// </para>
+    /// <para>
+    /// Both sides' edges count. What it needs as the database has it, read from <c>Before</c> as a
+    /// drop is, must not be dropped (to be created again or not) nor taken away by an operation of
+    /// EF Core's (<see cref="Impact.Lost" />): the object would be left on what is gone, or the
+    /// drop would fail while it holds on. What it needs afterwards must not be created after the
+    /// tables: a change in place runs ahead of those creates, and the object as it stays was made
+    /// on the object before it. One created before the tables exists when a change in place runs,
+    /// and is not refused. So a need that disappears in the diff is refused when what it named is
+    /// dropped, and a need that appears when what it names is created after the tables.
+    /// </para>
+    /// <para>
+    /// A change in place of what is needed, a rename included, keeps it: the contributor said the
+    /// object is the one it was. An object that needs it by its name differs with the name, so its
+    /// own contributor is asked how it gets from the one to the other.
+    /// </para>
+    /// <para>
+    /// An object that needs one refused here is refused with it: rebuilding the one, which is the
+    /// way out today and the planner's own answer later, is what it then stays around.
+    /// </para>
+    /// </remarks>
+    private static void RefuseWhatStaysWhileWhatItNeedsDoesNot(
+        List<(DeclaredObject Source, DeclaredObject Target)> pairs,
+        List<DeclaredObject> sources,
+        List<DeclaredObject> targets,
+        HashSet<DeclaredObject> dropped,
+        HashSet<DeclaredObject> created)
+    {
+        var staying = pairs.Where(pair => !dropped.Contains(pair.Source) && !created.Contains(pair.Target)).ToList();
+        if (staying.Count == 0) return;
+
+        HashSet<DeclaredObject> gone = new(sources.Where(source => dropped.Contains(source) || source.Impact is Impact.Lost), ReferenceEqualityComparer.Instance);
+        HashSet<DeclaredObject> made = new(targets.Where(target => created.Contains(target) && !target.Contributor.Placement.IsBeforeTables), ReferenceEqualityComparer.Instance);
+        HashSet<DeclaredObject> refused = new(ReferenceEqualityComparer.Instance);
+        List<string> stale = [];
+
+        for (var found = true; found;)
+        {
+            found = false;
+            foreach (var pair in staying.ToList())
+            {
+                if (Stale(pair) is not { } needed) continue;
+
+                stale.Add(SchemaKitStrings.StaysWhileItNeeds(Named(pair.Target), Named(needed.Object), needed.What));
+                staying.Remove(pair);
+                refused.Add(pair.Source);
+                refused.Add(pair.Target);
+                gone.Add(pair.Source);
+                made.Add(pair.Target);
+                found = true;
+            }
+        }
+
+        if (stale.Count > 0)
+            throw new InvalidOperationException(SchemaKitStrings.StaysWhileWhatItNeedsDoesNot([.. stale.Distinct()]));
+
+        (DeclaredObject Object, string What)? Stale((DeclaredObject Source, DeclaredObject Target) pair)
+        {
+            foreach (var need in DeclaredObjects.Needs(pair.Source.Before))
+            {
+                if (sources.FirstOrDefault(source => gone.Contains(source) && DeclaredObjects.Is(source, source.Before, need)) is { } source)
+                    return (source, refused.Contains(source) ? "which stays too and is named here"
+                        : source.Impact is Impact.Lost ? "which an operation of EF Core's in the migration takes away"
+                        : "which the migration drops");
+            }
+
+            foreach (var need in DeclaredObjects.Needs(pair.Target.Descriptor))
+            {
+                if (targets.FirstOrDefault(target => made.Contains(target) && DeclaredObjects.Is(target, target.Descriptor, need)) is { } target)
+                    return (target, refused.Contains(target) ? "which stays too and is named here" : "which the migration creates after the tables");
+            }
+
+            return null;
         }
     }
 
