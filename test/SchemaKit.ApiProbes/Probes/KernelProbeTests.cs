@@ -129,6 +129,9 @@ public sealed class KernelProbeTests
 
             protected override IEnumerable<NameClaim> Claims(LtreeDescriptor d) =>
                 [new NameClaim(d.IsTrigger ? Triggers : DefaultNameKinds.Constraint, new SchemaScope.Table(d.Table), d.Name.Name)];
+
+            // Nothing of the model as a whole: each object is its own table's.
+            /*CHECK*/protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<LtreeObject, LtreeDescriptor> model) => [];/*END-CHECK*/
         }
 
         public static class LtreeUse
@@ -182,6 +185,7 @@ public sealed class KernelProbeTests
             protected override SchemaChange Plan(RoutineDescriptor from, RoutineDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
             protected override Impact ImpactOf(RoutineDescriptor d, BaseChange change) => new Impact.Unaffected();
             protected override IEnumerable<NameClaim> Claims(RoutineDescriptor d) => [new NameClaim(DefaultNameKinds.Relation, d.Scope, d.Name.Name)];
+            protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<Routine, RoutineDescriptor> model) => [];
         }
         """;
 
@@ -352,6 +356,10 @@ public sealed class KernelProbeTests
         new("M2.plan-is-mandatory", "M", ProbeShape.TopLevel,
             LtreeExtension,
             Without(LtreeExtension, "/*PLAN*/", "/*END-PLAN*/"),
+            "CS0534"),
+        new("M4.check-is-mandatory", "M", ProbeShape.TopLevel,
+            LtreeExtension,
+            Without(LtreeExtension, "/*CHECK*/", "/*END-CHECK*/"),
             "CS0534"),
         new("M3.impact-misses-a-base-change", "M", ProbeShape.TopLevel,
             LtreeExtension,

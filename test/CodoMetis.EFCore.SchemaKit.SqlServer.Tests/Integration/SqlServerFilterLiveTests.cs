@@ -68,14 +68,14 @@ public sealed class SqlServerFilterLiveTests
     /// Every condition the package refuses is one the server refuses: the SQL the lambda
     /// becomes, written by the spelling as it would be for the index, is sent as a filter and
     /// refused with the message the row names. Refused by the package where the lambda is
-    /// written or when the model is built, the migration would otherwise fail here, at apply.
+    /// written or at the diff, the migration would otherwise fail here, at apply.
     /// </summary>
     [TestMethod]
     public void Every_condition_the_package_refuses_is_a_filter_the_server_refuses()
     {
         using var database = With(connection => Tickets.Bare(connection: connection));
 
-        var refused = SqlServerFilterForms.RefusedWhereWritten.Concat(SqlServerFilterForms.RefusedWhenBuilt).ToList();
+        var refused = SqlServerFilterForms.RefusedWhereWritten.Concat(SqlServerFilterForms.RefusedAtTheDiff).ToList();
         Assert.IsGreaterThan(15, refused.Count);
 
         foreach (var (where, _, message, shows) in refused)
@@ -106,7 +106,7 @@ public sealed class SqlServerFilterLiveTests
 
     /// <summary>
     /// A computed column is refused in a filter, persisted or not (Msg 10609), which is why the
-    /// package refuses a condition on one when the model is built, and why a computed column is
+    /// package refuses a condition on one at the diff, and why a computed column is
     /// no way round a function in a filter.
     /// </summary>
     [TestMethod]

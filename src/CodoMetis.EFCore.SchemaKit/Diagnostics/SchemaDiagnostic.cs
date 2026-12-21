@@ -9,6 +9,16 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// switch over the kinds needs a case for the ones it does not know, <c>_ =&gt; diagnostic.Message</c>.
 /// What every kind has is here: <see cref="Id" />, <see cref="Message" /> and <see cref="Details" />,
 /// so a consumer can log or route a finding it has no case for.
+/// <para>
+/// A package derives the kinds of its own findings, which its contributor's <c>Check</c>
+/// answers, through the protected constructor, with an id of the package's own block. The
+/// blocks are a thousand each (#44, decided 2026-12-21): <c>SK1xxx</c> the kernel's findings,
+/// <c>SK2xxx</c> the analyzer's, <c>SK3xxx</c> the SQL Server package's, <c>SK4xxx</c> kept for
+/// the PostgreSQL package, <c>SK5xxx</c> to <c>SK8xxx</c> for later packages of SchemaKit's
+/// repository, and <c>SK9001</c> the contract's experimental mark. A package outside it uses a
+/// prefix of its own and never <c>SK</c>. A contributor's finding with an id of the kernel's
+/// blocks, <c>SK1xxx</c>, <c>SK2xxx</c> or <c>SK9xxx</c> in any case, is refused.
+/// </para>
 /// </remarks>
 public abstract record SchemaDiagnostic
 {

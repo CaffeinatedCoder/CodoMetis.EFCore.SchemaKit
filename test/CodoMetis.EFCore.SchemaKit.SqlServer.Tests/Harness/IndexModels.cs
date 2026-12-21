@@ -902,4 +902,109 @@ public static class IndexModels
         public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder, heap: true).DeclareSqlServer(ss =>
             [ByIssued, ss.Clustered(x => x.Number, name: "CX_invoices_number")]);
     }
+
+    /// <summary>The same two beside a primary key that says nothing: two findings at once, each naming the key.</summary>
+    public sealed class TwoClusteredBesideAClusteredPrimaryKey : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).DeclareSqlServer(ss =>
+            [ByIssued, ss.Clustered(x => x.Number, name: "CX_invoices_number")]);
+    }
+
+    /// <summary>A primary key the model says is clustered, beside a declared clustered index.</summary>
+    public sealed class ClusteredBesideAKeySaidClustered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.HasKey(x => x.Id).IsClustered();
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
+    /// <summary>The table with a primary key the model says is clustered, and nothing declared.</summary>
+    public sealed class BareKeySaidClustered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder).HasKey(x => x.Id).IsClustered();
+    }
+
+    /// <summary>A clustered index of EF Core's own on a table whose primary key is not, and nothing declared.</summary>
+    public sealed class ClusteredNativeIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder, heap: true).HasIndex(x => x.Number).IsClustered();
+    }
+
+    /// <summary>A unique constraint of EF Core's said to be clustered, on a table whose primary key is not.</summary>
+    public sealed class ClusteredAlternateKey : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Invoices(modelBuilder, heap: true).HasAlternateKey(x => x.Number).IsClustered();
+    }
+
+    /// <summary>The same constraint beside a declared clustered index.</summary>
+    public sealed class ClusteredBesideAClusteredAlternateKey : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder, heap: true);
+            invoices.HasAlternateKey(x => x.Number).IsClustered();
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
+    /// <summary>The same constraint, not said to be clustered, beside a declared clustered index: a unique constraint is nonclustered unless said.</summary>
+    public sealed class ClusteredBesideAnAlternateKey : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder, heap: true);
+            invoices.HasAlternateKey(x => x.Number);
+            invoices.DeclareSqlServer(_ => [ByIssued]);
+        }
+    }
+
+    /// <summary>A clustered index declared on the root of two TPC types, each with a table whose primary key says nothing.</summary>
+    public sealed class TpcClustered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Document>(document =>
+            {
+                document.UseTpcMappingStrategy();
+                document.Property(x => x.Code).HasMaxLength(20);
+                document.DeclareSqlServer(ss => [ss.Clustered(x => x.Code, name: "CX_documents_code")]);
+            });
+            modelBuilder.Entity<Letter>().ToTable("Letters");
+            modelBuilder.Entity<Memo>().ToTable("Memos");
+        }
+    }
+
+    /// <summary>The same with the key said to be nonclustered, in both tables.</summary>
+    public sealed class TpcClusteredOnHeaps : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Document>(document =>
+            {
+                document.UseTpcMappingStrategy();
+                document.HasKey(x => x.Id).IsClustered(false);
+                document.Property(x => x.Code).HasMaxLength(20);
+                document.DeclareSqlServer(ss => [ss.Clustered(x => x.Code, name: "CX_documents_code")]);
+            });
+            modelBuilder.Entity<Letter>().ToTable("Letters");
+            modelBuilder.Entity<Memo>().ToTable("Memos");
+        }
+    }
+
+    /// <summary>
+    /// Invoices split over two tables, the note in a table of its own, and a clustered index on
+    /// the note: it lands on the table that has the note's column, whose primary key says nothing.
+    /// </summary>
+    public sealed class SplitClustered : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var invoices = Invoices(modelBuilder);
+            invoices.SplitToTable("InvoiceNotes", table => table.Property(x => x.Note));
+            invoices.DeclareSqlServer(ss => [ss.Clustered(x => x.Note, name: "CX_invoice_notes")]);
+        }
+    }
 }

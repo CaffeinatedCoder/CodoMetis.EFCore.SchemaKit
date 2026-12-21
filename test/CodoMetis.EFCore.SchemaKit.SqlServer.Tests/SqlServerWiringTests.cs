@@ -200,7 +200,9 @@ public sealed class SqlServerWiringTests
     /// compression, the factory, what the factory hands out, and the entry point. None of it
     /// carries the mark of the experimental contract (decided 2026-11-12): a consumer declares,
     /// reads and amends with nothing suppressed. The dialect, the contributor and the impact
-    /// table are internal. Beside them are the kinds of name the dialect claims under (#396),
+    /// table are internal. The package's two findings, which a consumer reads out of a
+    /// <c>SchemaValidationException</c>, are public and unmarked too (#400, #411). Beside them
+    /// are the kinds of name the dialect claims under (#396),
     /// which a package that adds SQL Server objects of its own claims under too: they are the
     /// contract's, and marked.
     /// </summary>
@@ -232,6 +234,8 @@ public sealed class SqlServerWiringTests
                 "ISqlServerPredicate`1",
                 "SqlServerPredicate`1",
                 nameof(SqlServerIndexDeclarationExtensions),
+                nameof(SecondClusteredIndex),
+                nameof(FilterNotTaken),
             },
             exported.Select(type => type.Name).ToList());
 
@@ -287,5 +291,27 @@ public sealed class SqlServerWiringTests
             foreach (var type in method.GetParameters().Select(parameter => parameter.ParameterType).Append(method.ReturnType))
                 Assert.IsFalse(Marked(type), $"{method.DeclaringType!.Name}.{method.Name} shows {type.Name}, which carries the experimental mark.");
         }
+    }
+
+    /// <summary>
+    /// The package's findings have ids of its own block, <c>SK3xxx</c> (#44, decided
+    /// 2026-12-21). The kernel names no provider and cannot say which package has which block,
+    /// so the package holds its own kinds to it here: each kind's <c>DiagnosticId</c> is in the
+    /// block, the id a finding carries is that constant, and no two kinds share one.
+    /// </summary>
+    [TestMethod]
+    public void Each_finding_of_the_package_has_an_id_of_its_own_block()
+    {
+        var kinds = typeof(SchemaKitSqlServerDbContextOptionsBuilderExtensions).Assembly.GetTypes()
+            .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
+            .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
+
+        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken) }, kinds.Keys.ToList());
+        foreach (var (kind, id) in kinds)
+            Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK3[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK3xxx.");
+        Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
+
+        Assert.AreEqual(SecondClusteredIndex.DiagnosticId, new SecondClusteredIndex("t", "i", "h", "w").Id);
+        Assert.AreEqual(FilterNotTaken.DiagnosticId, new FilterNotTaken("t", "i", "c", "r").Id);
     }
 }

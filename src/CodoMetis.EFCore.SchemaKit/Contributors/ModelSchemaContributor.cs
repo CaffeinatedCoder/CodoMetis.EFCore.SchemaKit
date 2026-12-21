@@ -88,6 +88,13 @@ public abstract class ModelSchemaContributor<TDeclaration, TDescriptor> : ISchem
     /// <inheritdoc cref="ISchemaContributor.Claims" />
     protected abstract IEnumerable<NameClaim> Claims(TDescriptor descriptor);
 
+    /// <inheritdoc cref="SchemaContributor{TDeclaration, TDescriptor}.Check" />
+    /// <remarks>
+    /// Its objects are in no table: <see cref="CheckedObject{TDeclaration, TDescriptor}.Table" />
+    /// is null for each, and the relational model is the whole of what the model holds beside them.
+    /// </remarks>
+    protected abstract IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TDeclaration, TDescriptor> model);
+
     ISchemaDescriptor ISchemaContributor.Resolve(ISchemaObject declaration, SchemaResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
@@ -126,6 +133,9 @@ public abstract class ModelSchemaContributor<TDeclaration, TDescriptor> : ISchem
     IEnumerable<NameClaim> ISchemaContributor.Claims(ISchemaDescriptor descriptor)
         => Claims(ContributorAnswers.Own<TDescriptor>(Owner, descriptor))
            ?? throw new InvalidOperationException(SchemaKitStrings.ClaimsReturnedNull(GetType()));
+
+    IReadOnlyList<SchemaDiagnostic> ISchemaContributor.Check(SchemaCheck<ISchemaObject, ISchemaDescriptor> model)
+        => ContributorAnswers.Checked<TDeclaration, TDescriptor>(this, model, Check);
 
     bool IDeclarationSource.OfTheModel => true;
 

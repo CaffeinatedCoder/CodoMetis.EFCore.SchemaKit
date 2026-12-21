@@ -54,10 +54,10 @@ internal static class SqlServerStrings
 
     // ── The filter of an index ──
 
-    private const string WhatAFilterTakes =
+    public const string WhatAFilterTakes =
         "SQL Server takes in the filter of an index a property compared with a value, with the property first, and a test for null, joined by &&.";
 
-    private const string ByHand =
+    public const string ByHand =
         "What SQL Server takes otherwise, such as IN with a list of values, is written by hand: where: x => Sql.Raw<bool>(\"…\"), with a column as {Property}.";
 
     public static string FilterTakesNoOr(string lambda, string part)
@@ -74,16 +74,33 @@ internal static class SqlServerStrings
     public static string FilterHasTheColumnFirst(string lambda, string part)
         => $"'{part}' in '{lambda}' has the value first, and SQL Server takes the column first in the filter of an index (Msg 10735). Write the comparison the other way round.";
 
-    public static string FilterNotTaken(string entityType, string index, string filter, string reason)
-        => $"The condition of the index '{index}' on '{entityType}' is '{filter}', and SQL Server takes no such filter: {reason} {WhatAFilterTakes} {ByHand}";
+    public static string FilterReadsAComputedColumn(string column)
+        => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
-    public static string FilterReadsAMember(string entityType, string index, string path, string document)
-        => $"The condition of the index '{index}' on '{entityType}' reads '{path}', a member of the JSON document '{document}'. " +
-           "SQL Server compares a column in the filter of an index and nothing computed from one (Msg 10735), and takes no computed column there either (Msg 10609).";
+    public static string SecondClusteredBesideTheKey(string key)
+        => $"the primary key '{key}'";
 
-    public static string FilterReadsAComputedColumn(string entityType, string index, string path)
-        => $"The condition of the index '{index}' on '{entityType}' reads '{path}', whose column is computed. " +
-           "SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
+    public static string SecondClusteredBesideAConstraint(string constraint)
+        => $"the unique constraint '{constraint}', which the model says is clustered,";
+
+    public static string SecondClusteredBesideAnIndex(string index)
+        => $"EF Core's index '{index}', which the model says is clustered,";
+
+    public const string WayOutOfAKeyThatSaysNothing =
+        "A primary key is the table's clustered index unless the model says otherwise: say HasKey(…).IsClustered(false) on the entity type, " +
+        "or declare the index with ss.Nonclustered(…).";
+
+    public const string WayOutOfAClusteredKey =
+        "The model says the primary key is clustered: say HasKey(…).IsClustered(false) instead, or declare the index with ss.Nonclustered(…).";
+
+    public const string WayOutOfAClusteredConstraint =
+        "Take IsClustered() off the alternate key, or declare the index with ss.Nonclustered(…).";
+
+    public const string WayOutOfAClusteredIndex =
+        "Take IsClustered() off EF Core's index, or declare the declared one with ss.Nonclustered(…).";
+
+    public const string WayOutOfTwoDeclared =
+        "Declare all but one of them with ss.Nonclustered(…).";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 

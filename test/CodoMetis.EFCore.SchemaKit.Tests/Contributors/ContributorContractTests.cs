@@ -46,6 +46,7 @@ public sealed class ContributorContractTests
         protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
         protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
         protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+        protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<LooseGuard, TestGuardDescriptor> model) => [];
         protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => throw new NotSupportedException();
     }
 
@@ -220,6 +221,7 @@ public sealed class ContributorContractTests
         protected override void Drop(ScopedDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
         protected override SchemaChange Plan(ScopedDescriptor from, ScopedDescriptor to, SchemaSql sql) => throw new NotSupportedException();
         protected override Impact ImpactOf(ScopedDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+        protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestRoutine, ScopedDescriptor> model) => [];
         protected override IEnumerable<NameClaim> Claims(ScopedDescriptor descriptor) => [];
     }
 

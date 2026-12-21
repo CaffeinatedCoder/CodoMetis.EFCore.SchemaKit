@@ -158,7 +158,7 @@ public static class SqlServerIndexDeclarationExtensions
     /// provider, so nothing says at compile time that it was made for the entity type the index
     /// is put on, spelled for SQL Server or in a form SQL Server takes in a filter. Its paths
     /// are resolved against that entity type by name, and what a lambda in it became is held
-    /// to the forms of a filter when the model is built. It is the route of a condition a convention or another package
+    /// to the forms of a filter at the first diff. It is the route of a condition a convention or another package
     /// holds as a <see cref="SchemaKit.Predicate" />, and joins as
     /// <see cref="SqlServerIndex.Nonclustered.AndWhereUnchecked" /> does, where
     /// <c>Map(d => d with { Where = … })</c> replaces the condition the index has. Where the

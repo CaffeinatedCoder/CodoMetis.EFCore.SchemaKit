@@ -167,6 +167,10 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
     protected override Impact ImpactOf(PgExclusionDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.ExclusionConstraint, descriptor.Dependencies, change);
 
+    // Nothing of the model as a whole: PostgreSQL holds an exclusion constraint within its own
+    // table, and a name it takes twice is the kernel's to find.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgExclusion, PgExclusionDescriptor> model) => [];
+
     // A constraint's name is unique within its table, and its backing index is a relation, whose
     // name is unique within the schema.
     protected override IEnumerable<NameClaim> Claims(PgExclusionDescriptor descriptor) =>

@@ -76,6 +76,52 @@ internal static class ContributorAnswers
         return change;
     }
 
+    /// <summary>
+    /// What <c>Check</c> answered, held to what a finding is: a list, of findings that are not
+    /// null, none with an id of a range of the kernel's own. A finding under <c>SK1001</c> would be
+    /// read as a name taken twice by a consumer that routes by the id, whatever it said.
+    /// </summary>
+    public static IReadOnlyList<SchemaDiagnostic> Checked<TDeclaration, TDescriptor>(
+        ISchemaContributor contributor,
+        SchemaCheck<ISchemaObject, ISchemaDescriptor> model,
+        Func<SchemaCheck<TDeclaration, TDescriptor>, IEnumerable<SchemaDiagnostic>?> check)
+        where TDeclaration : class, ISchemaObject
+        where TDescriptor : class, ISchemaDescriptor
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        var typed = new SchemaCheck<TDeclaration, TDescriptor>(
+            [.. model.Objects.Select(item => new CheckedObject<TDeclaration, TDescriptor>(
+                Own<TDeclaration>(contributor.Owner, item.Declaration), Own<TDescriptor>(contributor.Owner, item.Descriptor), item.Table, item.Description))],
+            model.Model);
+
+        var answer = check(typed) ?? throw new InvalidOperationException(SchemaKitStrings.CheckReturnedNull(contributor.GetType()));
+
+        List<SchemaDiagnostic> findings = [];
+        foreach (var finding in answer)
+        {
+            if (finding is null)
+                throw new InvalidOperationException(SchemaKitStrings.CheckReturnedANullFinding(contributor.GetType()));
+            if (IsTheKernels(finding.Id))
+                throw new InvalidOperationException(SchemaKitStrings.CheckAnsweredAKernelId(contributor.GetType(), finding.Id));
+
+            findings.Add(finding);
+        }
+
+        return findings;
+    }
+
+    // SK1xxx the kernel's findings, SK2xxx the analyzer's, SK9xxx the contract's mark (#44). In
+    // any case: a reader that routes by id without minding the case would take sk1001 for a name
+    // collision. Which package has which other block is no code of the kernel's, which names no
+    // provider: SchemaDiagnostic's documentation says it, and each package's tests hold it. An
+    // empty or blank id never arrives here, since SchemaDiagnostic's constructor refuses it.
+    private static bool IsTheKernels(string id)
+        => id.Length > 3
+           && id.StartsWith("SK", StringComparison.OrdinalIgnoreCase)
+           && id[2] is '1' or '2' or '9'
+           && !id.AsSpan(2).ContainsAnyExceptInRange('0', '9');
+
     /// <summary>A value the kernel routed to a contributor, as the contributor's own type.</summary>
     public static T Own<T>(string owner, object? value) where T : class
     {
