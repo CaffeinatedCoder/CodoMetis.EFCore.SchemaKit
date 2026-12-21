@@ -594,8 +594,27 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   Passed on, the provider wrote a plain `CREATE INDEX` and the other rewriter was never asked;
   replayed a second time, the answer would be an order of rewriters nobody declared. The
   rewriter's own annotations on its answer are its base class's to refuse, and are refused
-  first. Like the base class, the check reads the answer's operations and not what they hold,
-  a `CreateTableOperation`'s keys and constraints, which is #454's.
+  first. Both read the operations the answer's operations hold too, below.
+- **An operation inside another is asked as one in the migration's list is** (#454). A
+  `CreateTableOperation` holds its key, its columns and its constraints, and an alter its old
+  state; read off the list alone, a foreign key inside a created table that carried
+  `CustomTemporal:ForeignKeyDependentPeriod` was written inside `CREATE TABLE` as a plain one.
+  `HeldOperations` is the one walk, and every check that reads an operation's annotations asks
+  it: `RequireRewritten`, `RequireReplayable`, the base class's refusal of an answer that still
+  carries the rewriter's own annotation, and the refusal of #453. `HeldOperationsTests` reads
+  the operation types out of EF Core Relational's, Npgsql's, SQL Server's and SQLite's
+  assemblies and fails on a property that holds an operation and is not walked; only
+  Relational's create of a table and its four alters have one. A rewriter is not asked for an
+  operation inside another, which has no place for several operations: one there that carries
+  an annotation a registered rewriter names is refused with the rewriter and the place named,
+  the rewriter of the operation that holds it included
+  (`An_operation_inside_another_with_a_rewriters_annotation_is_refused_and_the_rewriter_is_not_asked`),
+  and one that carries an annotation of 5.x's list is refused before the operation that holds
+  it is replaced, whoever names it
+  (`An_annotation_of_5x_inside_an_operation_a_rewriter_replaces_is_refused_before_it_is_replaced`).
+  5.x put what it stamped in the migration's list, so no migration of the fixtures is refused
+  (`Every_migration_5x_scaffolded_holds_what_it_stamped_in_its_list_and_is_generated`). The
+  base class's putting back of the asked operation's annotations reads that operation alone.
 - **One annotation has one reader, as one owner has one contributor** (#108). Two reader classes
   for one annotation each read the same objects out of a snapshot: one copy pairs with the model's
   declaration and the other is dropped by the migration, while the model still declares it. The

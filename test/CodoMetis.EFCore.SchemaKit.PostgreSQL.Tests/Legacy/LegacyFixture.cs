@@ -390,6 +390,18 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         /// <summary>The two migrations in their order, as 5.x scaffolded them: <c>Initial</c>, then <c>Changed</c>.</summary>
         public static IReadOnlyList<Migration> Replay => CompiledReplay.Value;
 
+        /// <summary>Every migration of the fixtures, each by its folder and its name.</summary>
+        public static IReadOnlyList<(string Name, Migration Migration)> Scaffolded5x =>
+        [
+            ("Scaffolded/Initial", Compiled.Value.Migration),
+            ("ScaffoldedOtherKinds/Initial", CompiledOtherKinds.Value.Migration),
+            ("ScaffoldedTpc/Initial", CompiledTpc.Value.Migration),
+            ("ScaffoldedIndexes/Initial", CompiledIndexes.Value.Migration),
+            ("ScaffoldedConvention/Initial", CompiledConvention.Value.Migration),
+            ("ScaffoldedReplay/Initial", Replay[0]),
+            ("ScaffoldedReplay/Changed", Replay[1]),
+        ];
+
         /// <summary>What 5.x's generator wrote from nothing to the second migration, and back to nothing: statement by statement.</summary>
         public static (IReadOnlyList<string> Up, IReadOnlyList<string> Down) ReplayScripts { get; } =
             (Statements(Path.Combine(ReplayFolder, "Up.sql")), Statements(Path.Combine(ReplayFolder, "Down.sql")));
