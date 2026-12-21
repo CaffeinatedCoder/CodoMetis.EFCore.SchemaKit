@@ -40,6 +40,16 @@ public static class ClaimModels
         }
     }
 
+    /// <summary>The name the model gives a default constraint, which PostgreSQL has none of.</summary>
+    public sealed class LikeANamedDefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Grants(modelBuilder).DeclarePostgres(_ => [Named("df_shared")]);
+            Bookings(modelBuilder).Property(x => x.RoomId).HasDefaultValue(1).Metadata.SetDefaultConstraintName("df_shared");
+        }
+    }
+
     public sealed class LikeATable : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
@@ -345,7 +355,7 @@ public sealed class NameClaimTests
         CollectionAssert.AreEqual(
             new[] { "the primary key 'PK_role_grants' of 'role_grants'", "the table 'bookings'" },
             refused.Diagnostics.Cast<SchemaDiagnostic.NameCollision>().Select(collision => collision.Second).ToList());
-        StringAssert.StartsWith(refused.Message, "The model declares 2 things the database would refuse:");
+        StringAssert.StartsWith(refused.Message, "The model declares 2 things that are refused:");
         StringAssert.Contains(refused.Message, refused.Diagnostics[0].Message);
         StringAssert.Contains(refused.Message, refused.Diagnostics[1].Message);
     }
@@ -397,5 +407,20 @@ public sealed class NameClaimTests
         Assert.AreSame(asked, askedAgain, "A kind is made once, and handed out.");
         var (extension, extensionAgain) = (PgBaseObjectKinds.Extension, PgBaseObjectKinds.Extension);
         Assert.AreSame(extension, extensionAgain, "A kind is made once, and handed out.");
+    }
+
+    /// <summary>
+    /// A default is no constraint on PostgreSQL and takes no name, whatever name the model gives
+    /// it: Npgsql writes none, and nothing collides with it (#392). On SQL Server it is
+    /// <c>SK1001</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_default_takes_no_name()
+    {
+        using var context = Contexts.Of<ClaimModels.LikeANamedDefault>();
+        var script = context.Database.GenerateCreateScript();
+
+        StringAssert.Contains(script, "CONSTRAINT df_shared EXCLUDE");
+        StringAssert.Contains(script, "\"RoomId\" integer NOT NULL DEFAULT 1");
     }
 }

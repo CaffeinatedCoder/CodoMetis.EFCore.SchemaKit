@@ -429,7 +429,7 @@ public sealed class SchemaVerifierTests
         using var database = new Database();
         using var context = database.Context<VerifiedModels.Refused>();
 
-        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+        var error = await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync());
 
         StringAssert.Contains(error.Message, "Dog");
         StringAssert.Contains(error.Message, "Animal");
@@ -498,7 +498,7 @@ public sealed class SchemaVerifierTests
             more: services => services.AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>(),
             connection: "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1");
 
-        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+        var error = await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync());
 
         StringAssert.Contains(error.Message, "needs the object 'vise' of Test.Routine, and the model declares no such object");
     }
@@ -525,7 +525,7 @@ public sealed class SchemaVerifierTests
     {
         var planner = PlannerRefuses<NeedyModels.ATypeThatNeedsARoutine>();
         StringAssert.Contains(planner,
-            "Test.Type type {\"name\":\"plank\"} of the model is created before the tables and needs Test.Routine routine {\"name\":\"saw\"} of the model, which is created after them");
+            "Test.Type type 'plank' of the model is created before the tables and needs Test.Routine routine 'saw' of the model, which is created after them");
 
         Assert.AreEqual(planner, await VerifierRefuses<NeedyModels.ATypeThatNeedsARoutine>());
     }
@@ -533,7 +533,7 @@ public sealed class SchemaVerifierTests
     private static string PlannerRefuses<TModel>() where TModel : IPlanModel
     {
         using var context = SchemaOperationPlannerTests.Context<TModel>(Provider.Sqlite, PresentNeedy);
-        return Assert.ThrowsExactly<InvalidOperationException>(
+        return Assert.ThrowsExactly<SchemaValidationException>(
             () => context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().GetDifferences(null, SchemaOperationPlannerTests.Model(context))).Message;
     }
 
@@ -541,7 +541,7 @@ public sealed class SchemaVerifierTests
     {
         using var database = new Database();
         using var context = SchemaOperationPlannerTests.Context<TModel>(Provider.Sqlite, PresentNeedy, database.ConnectionString);
-        return (await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync())).Message;
+        return (await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync())).Message;
     }
 
     /// <summary>The control: models of the same objects that the planner orders are verified, and clean.</summary>

@@ -97,6 +97,8 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.NameClaimKind",
         "CodoMetis.EFCore.SchemaKit.NameComparison",
         "CodoMetis.EFCore.SchemaKit.Operational`1",
+        // A name the provider's model takes and the kernel has no word for (#392).
+        "CodoMetis.EFCore.SchemaKit.ProviderNameClaim",
         "CodoMetis.EFCore.SchemaKit.QualifiedName",
         "CodoMetis.EFCore.SchemaKit.SchemaChange",
         "CodoMetis.EFCore.SchemaKit.SchemaChange+InPlace",
@@ -162,7 +164,14 @@ public sealed class PublicSurfaceTests
     private static readonly string[] Diagnostics =
     [
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+BelongsToBaseType",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+DeclaredTwice",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+LegacyAnnotation",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+MissingDependency",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NameCollision",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NoCreationOrder",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NoSingleTable",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+OneNameForTwoObjects",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+PossibleNameCollision",
         "CodoMetis.EFCore.SchemaKit.SchemaValidationException",
     ];

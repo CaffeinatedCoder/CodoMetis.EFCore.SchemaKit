@@ -111,9 +111,9 @@ public sealed class UnreadLegacyAnnotationTests
             using var context = SchemaOperationPlannerTests.Context<StillInThe5xFormat>(more: more);
             var differ = context.GetService<IMigrationsModelDiffer>();
 
-            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(null, SchemaOperationPlannerTests.Model(context)));
+            var refused = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, SchemaOperationPlannerTests.Model(context)));
             StringAssert.Contains(refused.Message, "Animal carries the annotation 'CustomIndex:CompositeIndexes' in the context's own model");
-            Assert.ThrowsExactly<InvalidOperationException>(() => differ.HasDifferences(null, SchemaOperationPlannerTests.Model(context)));
+            Assert.ThrowsExactly<SchemaValidationException>(() => differ.HasDifferences(null, SchemaOperationPlannerTests.Model(context)));
         }
     }
 

@@ -605,10 +605,10 @@ public sealed class SchemaOperationPlannerTests
         using var context = Context<PlanModels.OnADerivedTypeOfASharedTable>(provider);
         var differ = context.GetService<IMigrationsModelDiffer>();
 
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(null, Model(context)));
+        var error = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, Model(context)));
         StringAssert.Contains(error.Message, "Dog declares Test.Guard unique 'ux_animal'");
         StringAssert.Contains(error.Message, "Declare it on Animal");
-        Assert.ThrowsExactly<InvalidOperationException>(() => differ.HasDifferences(null, Model(context)));
+        Assert.ThrowsExactly<SchemaValidationException>(() => differ.HasDifferences(null, Model(context)));
     }
 
     [TestMethod]
@@ -807,10 +807,9 @@ public sealed class SchemaOperationPlannerTests
     {
         using var context = Context<PlanModels.AcrossTheTablesOfASplitEntity>();
 
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
         StringAssert.Contains(refused.Message, "Parcel declares Test.Guard unique 'ux_code_weight', and Parcel is split over the tables Parcels, ParcelDetails");
-        Assert.IsInstanceOfType<InvalidOperationException>(refused.InnerException);
-        StringAssert.Contains(refused.InnerException.Message, "has no column in the table");
+        StringAssert.Contains(refused.Message, "has no column in the table", "The first path without a column in the first table is named.");
     }
 
     /// <summary>
@@ -838,7 +837,7 @@ public sealed class SchemaOperationPlannerTests
         using var inherited = Context<PlanModels.OnAnInheritedColumnOfATypeWithItsOwnTable>();
         using var own = Context<PlanModels.OnADerivedTypeWithItsOwnTable>();
 
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => inherited.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(inherited)));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => inherited.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(inherited)));
         StringAssert.Contains(refused.Message, "Dog declares Test.Guard unique 'ux_dog_name', which reads 'Name'. Dog inherits that property from Animal");
         StringAssert.Contains(refused.Message, "declare it on Animal");
 
@@ -851,7 +850,7 @@ public sealed class SchemaOperationPlannerTests
     {
         using var context = Context<PlanModels.OnATypeWithoutATable>();
 
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
         StringAssert.Contains(refused.Message, "Animal declares Test.Guard unique 'ux_animal', but is not mapped to a table");
     }
 
@@ -1001,7 +1000,7 @@ public sealed class SchemaOperationPlannerTests
     {
         using var context = Context<PlanModels.TwoDomainsOfAnExtension>(provider);
 
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
+        var error = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
         StringAssert.Contains(error.Message, "'citext'");
     }
 

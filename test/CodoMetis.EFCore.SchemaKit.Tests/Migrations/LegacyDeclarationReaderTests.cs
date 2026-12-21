@@ -141,7 +141,7 @@ public sealed class LegacyDeclarationReaderTests
     [TestMethod]
     public void The_old_format_in_the_contexts_own_model_is_refused()
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<LegacyModels.Undeclared, LegacyModels.InTheOldFormat>(WithTheReader));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => Diff<LegacyModels.Undeclared, LegacyModels.InTheOldFormat>(WithTheReader));
 
         StringAssert.Contains(refused.Message, "Animal carries the annotation 'Old:Guard' in the context's own model");
     }

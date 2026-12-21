@@ -991,7 +991,8 @@ Roslyn.
   collisions, provider-wide rules such as one clustered index per table).
 - **Shape.** (Superseded by #317: an open base type with `Id`, `Message` and `Details`, so that a
   later kind breaks no consumer's switch.) A closed `SchemaDiagnostic` union with one case per finding and a stable id
-  (`SK1001` name collision, …), each carrying a `DeclarationRef`: the entity type, the owner, and the
+  (`SK1001` name collision, …; the ids are in the plan, section 7, and no finding has a
+  `DeclarationRef`, #44), each carrying a `DeclarationRef`: the entity type, the owner, and the
   explicit name or, for a default-named declaration, its resolved name and its first key. The
   prototype has `NameCollision`; its message is
   `SK1001: Pg.Index 'ex_role_grant_active_period' on 'role_grants' and Pg.Exclusion 'ex_role_grant_active_period' on 'role_grants' both claim the relation name …`.

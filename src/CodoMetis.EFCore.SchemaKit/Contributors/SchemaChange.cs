@@ -242,7 +242,16 @@ public closed record Dependency
     /// <param name="Owner">The owner of the contributor that renders it.</param>
     /// <param name="Scope">Where it lives, as its descriptor says.</param>
     /// <param name="Name">Its name, as its descriptor says.</param>
-    public sealed record SchemaObject(string Owner, SchemaScope Scope, QualifiedName Name) : Dependency;
+    public sealed record SchemaObject(string Owner, SchemaScope Scope, QualifiedName Name) : Dependency
+    {
+        /// <summary>
+        /// The code a consumer declares the object with, <c>modelBuilder.DeclarePostgres(pg => …);</c>,
+        /// or nothing. A model that needs the object and does not declare it is refused with it
+        /// (<c>SK1005</c>), since the kernel knows what is missing and not what declares it. It is
+        /// no part of which object this is, and never compared.
+        /// </summary>
+        public Operational<string?> DeclaredWith { get; init; }
+    }
 
     /// <summary>
     /// An object of EF Core's or of the provider's that is no table and no column: a sequence, a

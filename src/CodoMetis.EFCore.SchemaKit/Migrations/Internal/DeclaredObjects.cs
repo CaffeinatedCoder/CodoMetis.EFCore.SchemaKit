@@ -29,6 +29,9 @@ internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDes
     /// <summary>What declares the object, at the beginning of a sentence: the entity type, or <c>The model</c>.</summary>
     public string Declaring => EntityType?.ShortName() ?? "The model";
 
+    /// <summary>What a finding calls the object: its owner, its kind, its name and where it is declared.</summary>
+    public string Description => $"{Declaration.Owner} {Declaration.Kind} '{Descriptor.Name}' {Place}";
+
     /// <summary>Whether a name the declaration states has the table's name behind it: a copy whose name is taken beyond its table.</summary>
     public bool Suffixed { get; init; }
 
@@ -53,6 +56,28 @@ internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDes
     // A contributor never sees another's descriptors, so two of different owners are never one.
     private bool SameKindAs(DeclaredObject other)
         => ReferenceEquals(Contributor, other.Contributor) && Descriptor.GetType() == other.Descriptor.GetType();
+}
+
+/// <summary>
+/// What a model declares, as it was read: the objects, and, of the context's own model alone, what
+/// was refused in reading it.
+/// </summary>
+internal sealed class DeclaredModel
+{
+    /// <summary>The objects the database holds for the declarations.</summary>
+    public List<DeclaredObject> Objects { get; init; } = [];
+
+    /// <summary>The findings of the reading. Of any model but the context's own there are none: what cannot be read there is thrown.</summary>
+    public List<SchemaDiagnostic> Findings { get; } = [];
+
+    /// <summary>
+    /// The owners of the declarations a finding was made of instead of an object. What is asked
+    /// about the objects of such an owner as a whole would be answered from a part of them.
+    /// </summary>
+    public HashSet<string> LeftOut { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Whether the model declares nothing: no object, and nothing refused.</summary>
+    public bool IsEmpty => Objects.Count == 0 && Findings.Count == 0;
 }
 
 /// <summary>
@@ -119,55 +144,65 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     private ISchemaDialect Dialect => field ??= services.GetRequiredService<ISchemaDialect>();
 
     /// <summary>
-    /// What the consumer's own model is held to before anything is made of it or said about it:
-    /// no name taken twice, what each contributor says of its objects in the model as a whole,
-    /// nothing needed that the model does not declare, and an order to create it in. The planner
-    /// asks it of that model on whichever side of a diff it stands, and the verifier asks it
-    /// before it reads a database.
+    /// What the consumer's own model is held to before anything is made of it or said about it,
+    /// every finding at once in one <see cref="SchemaValidationException" /> (#44): what was refused
+    /// in reading it, no object declared twice and no two under one name, no name taken twice,
+    /// what each contributor says of its objects in the model as a whole, nothing needed that the
+    /// model does not have, and an order to create it in. The planner asks it of that model on
+    /// whichever side of a diff it stands, and the verifier asks it before it reads a database.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// One method for both readers (#289). Asked by one and not by the other, a model no
     /// migration can be made of would be verified: under a name its declaration shares with an
     /// index of EF Core's own, that index would be taken for the declared one, and the report
     /// would be clean for a database that holds none of it; two objects that need each other
     /// were found where a database held them, and the report was clean.
+    /// </para>
+    /// <para>
+    /// No finding is a consequence of another, or a consumer would look for a second mistake
+    /// where there is one. So the second of two declarations of one object is left out of what
+    /// follows; two objects under one name are not compared by that name again, and neither
+    /// stands for what the other needs; and a declaration that was refused in reading is no
+    /// object, so nothing is said to be missing that may be one, and its contributor is not asked
+    /// about a model it would see a part of.
+    /// </para>
     /// </remarks>
-    public void RequireSound(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+    public void RequireSound(DeclaredModel declared, IRelationalModel model)
     {
-        RequireEachOnce(objects);
-        RequireOneForEachName(objects);
-        RequireFindings(objects, model);
-        RequireDependencies(objects);
-        RequireBaseObjects(objects, model);
-        RequireOrder(objects);
+        List<SchemaDiagnostic> findings = [.. declared.Findings];
+
+        var objects = EachOnce(declared.Objects, findings);
+        OneForEachName(objects, findings);
+        findings.AddRange(NameClaims.Findings(objects, model, Dialect));
+        Checked(objects, model, declared.LeftOut, findings);
+        Needed(objects, model, declared, findings);
+        Ordered(objects, findings);
+
+        if (findings.Count > 0) throw new SchemaValidationException(findings);
     }
 
     /// <summary>
-    /// Every finding about the model, at once, in one <see cref="SchemaValidationException" />:
-    /// each name taken twice where the database keeps a name once, between two declared objects
-    /// or between one and an object of EF Core's own (<c>SK1001</c>), each two names the database
-    /// may take for one, which only it can say (<c>SK1002</c>), and behind them what each
-    /// contributor finds in its own objects of the model as a whole (<c>Check</c>, #400, #411).
+    /// What each contributor finds in its own objects of the model as a whole (<c>Check</c>, #400,
+    /// #411).
     /// </summary>
     /// <remarks>
     /// A contributor is asked once, with every object of its owner in the order of the model, and
     /// the contributors in the order their first objects are met. One without an object here is
-    /// not asked: it has nothing in the model to hold.
+    /// not asked: it has nothing in the model to hold. Nor is one of whose declarations one was
+    /// refused in reading: it is promised every object of its owner.
     /// </remarks>
-    public void RequireFindings(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+    private static void Checked(List<DeclaredObject> objects, IRelationalModel model, HashSet<string> leftOut, List<SchemaDiagnostic> findings)
     {
-        var findings = NameClaims.Findings([.. objects.Select(o => (o.Contributor, o.Descriptor, o.Place, o.Declaration))], model, Dialect);
-
         foreach (var owned in objects.GroupBy(item => item.Contributor, ReferenceEqualityComparer.Instance))
         {
             var contributor = (ISchemaContributor)owned.Key!;
+            if (leftOut.Contains(contributor.Owner)) continue;
+
             findings.AddRange(contributor.Check(new SchemaCheck<ISchemaObject, ISchemaDescriptor>(
-                [.. owned.Select(item => new CheckedObject<ISchemaObject, ISchemaDescriptor>(
-                    item.Declaration, item.Descriptor, TableOf(item, model), NameClaims.Describe(item.Declaration, item.Descriptor, item.Place)))],
+                [.. owned.Select(item => new CheckedObject<ISchemaObject, ISchemaDescriptor>(item.Declaration, item.Descriptor, TableOf(item, model), item.Description))],
                 model)));
         }
-
-        if (findings.Count > 0) throw new SchemaValidationException(findings);
     }
 
     // The relational table an object landed on; none for a declaration of the model.
@@ -176,42 +211,65 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             ? model.FindTable(table.Name, table.Schema) ?? throw new System.Diagnostics.UnreachableException($"No table '{table.DisplayName()}' in the model it was landed on.")
             : null;
 
-    /// <summary>Every object of the consumer's model that another one says it needs is declared in it.</summary>
-    public static void RequireDependencies(IReadOnlyList<DeclaredObject> objects)
-    {
-        foreach (var target in objects)
-        {
-            foreach (var needed in Needs(target.Descriptor))
-            {
-                if (!objects.Any(candidate => Is(candidate, candidate.Descriptor, needed)))
-                    throw new InvalidOperationException(SchemaKitStrings.DependsOnAnUndeclaredObject(Named(target), needed.Owner, needed.Name));
-            }
-        }
-    }
-
     /// <summary>
-    /// Everything of EF Core's or the provider's that an object of the consumer's model says it
-    /// needs comes from somewhere, as the dialect says (#383): a sequence the model does not have
-    /// is a create that fails at apply or one on a leftover, and a kind the dialect does not know
-    /// is a dependency nobody follows.
+    /// What objects of the consumer's model say they need and the model does not have
+    /// (<c>SK1005</c>), a finding for each missing thing with everything that needs it: another
+    /// declared object, and an object of EF Core's or the provider's that comes from nowhere, as
+    /// the dialect says (#383). A sequence the model does not have is a create that fails at apply
+    /// or one on a leftover, and a kind the dialect does not know is a dependency nobody follows.
     /// </summary>
-    public void RequireBaseObjects(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+    private void Needed(List<DeclaredObject> objects, IRelationalModel model, DeclaredModel declared, List<SchemaDiagnostic> findings)
     {
+        // By the dependency itself, which compares by the object it names and not by what it says
+        // about how to declare it.
+        OrderedDictionary<Dependency.SchemaObject, List<DeclaredObject>> undeclared = [];
+        foreach (var target in objects)
+            foreach (var needed in Needs(target.Descriptor))
+                if (!declared.LeftOut.Contains(needed.Owner) && !objects.Any(candidate => Is(candidate, candidate.Descriptor, needed)))
+                    Add(undeclared, needed, target);
+
+        foreach (var (needed, by) in undeclared)
+        {
+            var neededBy = Descriptions(by);
+            var declaredWith = by.SelectMany(target => Needs(target.Descriptor)).Where(needed.Equals).Select(need => need.DeclaredWith.Value).FirstOrDefault(code => code is not null);
+            findings.Add(new SchemaDiagnostic.MissingDependency(
+                needed.Owner, needed.Name.ToString(), neededBy, SchemaKitStrings.DependsOnAnUndeclaredObject(neededBy, needed.Owner, needed.Name, declaredWith)));
+        }
+
+        var unsaid = NameClaims.DefaultSchemaOf(model, Dialect);
+        OrderedDictionary<BaseObject, List<DeclaredObject>> missing = [];
         foreach (var target in objects)
         {
             foreach (var needed in NeededBaseObjects(target.Descriptor))
             {
                 // The schema of a declared object is ensured by the migration that creates the
-                // object (#115), whatever the dialect knows of EF Core's own.
+                // object (#115), whatever the dialect knows of EF Core's own. One that was refused
+                // in reading may be what is in it.
                 if (ReferenceEquals(needed.Kind, BaseObjectKinds.Schema)
-                    && objects.Any(item => SchemaOf(item.Descriptor, NameClaims.DefaultSchemaOf(model, Dialect)) == needed.Name.Name))
+                    && (declared.LeftOut.Count > 0 || objects.Any(item => SchemaOf(item.Descriptor, unsaid) == needed.Name.Name)))
                     continue;
 
-                if (Dialect.SourceOf(needed, model) is BaseObjectSource.None)
-                    throw new InvalidOperationException(SchemaKitStrings.NeedsWhatNothingBrings(Named(target), needed));
+                if (Dialect.SourceOf(needed, model) is BaseObjectSource.None) Add(missing, needed.In(unsaid), target);
             }
         }
+
+        foreach (var (needed, by) in missing)
+        {
+            var neededBy = Descriptions(by);
+            findings.Add(new SchemaDiagnostic.MissingDependency(
+                needed.Kind.Name, needed.QualifiedName, neededBy, SchemaKitStrings.NeedsWhatNothingBrings(neededBy, needed)));
+        }
+
+        static void Add<TNeeded>(OrderedDictionary<TNeeded, List<DeclaredObject>> found, TNeeded needed, DeclaredObject by) where TNeeded : notnull
+        {
+            if (!found.TryGetValue(needed, out var all)) found.Add(needed, all = []);
+            all.Add(by);
+        }
     }
+
+    // A declaration that lands in several tables of a hierarchy is several objects, which may
+    // have one description: named once.
+    private static ValueList<string> Descriptions(IEnumerable<DeclaredObject> objects) => [.. objects.Select(item => item.Description).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// The schema an object of a schema is in, or null: an object of the database is in none, and
@@ -226,16 +284,67 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         => descriptor.Dependencies.OfType<Dependency.OnBaseObject>().Select(dependency => dependency.Object);
 
     /// <summary>
-    /// The objects can be created from nothing: none needs another in a circle, and none created
-    /// before the tables needs one created after them. Asked through the ordering the planner
-    /// writes the creates of a migration in, as it orders the creates of one that builds the
-    /// whole model, so the refusal is the planner's, in its words.
+    /// What no order creates from nothing (<c>SK1006</c>): an object created before the tables that
+    /// needs one created after them, and each circle of objects that need each other. By the
+    /// phases the planner writes the creates of a migration in, as for one that builds the whole
+    /// model.
     /// </summary>
-    public static void RequireOrder(IReadOnlyList<DeclaredObject> objects)
+    /// <remarks>
+    /// A circle through both phases has the first in it, so circles are looked for within a phase.
+    /// </remarks>
+    private static void Ordered(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
     {
-        List<DeclaredObject> all = [.. objects];
-        _ = PlanOrder.Creates(all, created: all);
+        foreach (var (early, late) in NeedsWhatIsLater(objects, objects))
+            findings.Add(new SchemaDiagnostic.NoCreationOrder([early.Description, late.Description], SchemaKitStrings.NeedsWhatIsCreatedLater(early.Description, late.Description)));
+
+        foreach (var phase in objects.GroupBy(item => item.Contributor.Placement.IsBeforeTables).OrderByDescending(phase => phase.Key))
+        {
+            // Two objects of the model under one name are a finding already, and which of the
+            // two a dependency means is not known: an overload of a function that calls itself
+            // is no circle.
+            foreach (var circle in Circles([.. phase], (item, other) => !OneNameForTwo(item, other) && NeedsIt(item, other)))
+            {
+                var members = Descriptions(circle);
+                findings.Add(new SchemaDiagnostic.NoCreationOrder(members, SchemaKitStrings.DependencyCycle(members)));
+            }
+        }
     }
+
+    /// <summary>Each circle among the items: those that need one another, directly or through others. An item that only waits for a circle is in none.</summary>
+    private static IEnumerable<List<DeclaredObject>> Circles(List<DeclaredObject> items, Func<DeclaredObject, DeclaredObject, bool> waitsFor)
+    {
+        var left = Ordering(items, waitsFor).Left;
+        while (left.Count > 0)
+        {
+            var reached = Reached(left[0]);
+            List<DeclaredObject> circle = [.. left.Where(item => reached.Contains(item) && Reached(item).Contains(left[0]))];
+            if (circle.Count > 0) yield return circle;
+
+            // The rest: an item is in one circle at most, and the first may be in none.
+            left = [.. left.Skip(1).Where(item => !circle.Contains(item, ReferenceEqualityComparer.Instance))];
+        }
+
+        HashSet<DeclaredObject> Reached(DeclaredObject from)
+        {
+            HashSet<DeclaredObject> reached = new(ReferenceEqualityComparer.Instance);
+            Stack<DeclaredObject> open = new([from]);
+            while (open.TryPop(out var item))
+                foreach (var next in items.Where(other => !ReferenceEquals(other, item) && waitsFor(item, other)))
+                    if (reached.Add(next)) open.Push(next);
+
+            return reached;
+        }
+    }
+
+    private static IEnumerable<(DeclaredObject Early, DeclaredObject Late)> NeedsWhatIsLater(IEnumerable<DeclaredObject> creates, List<DeclaredObject> created)
+        => from early in creates
+           where early.Contributor.Placement.IsBeforeTables
+           from late in created
+           where !late.Contributor.Placement.IsBeforeTables && NeedsIt(early, late)
+           select (early, late);
+
+    /// <summary>Whether an object needs another, as the two are after the migration.</summary>
+    private static bool NeedsIt(DeclaredObject item, DeclaredObject other) => Needs(item.Descriptor).Any(needed => Is(other, other.Descriptor, needed));
 
     /// <summary>
     /// The creates of one phase, each after the creates of what it needs; otherwise in the order
@@ -244,16 +353,10 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// </summary>
     public static List<DeclaredObject> DependenciesFirst(List<DeclaredObject> creates, List<DeclaredObject> created)
     {
-        foreach (var create in creates.Where(create => create.Contributor.Placement.IsBeforeTables))
-        {
-            foreach (var needed in Needs(create.Descriptor))
-            {
-                if (created.FirstOrDefault(candidate => Is(candidate, candidate.Descriptor, needed)) is { } later && !later.Contributor.Placement.IsBeforeTables)
-                    throw new InvalidOperationException(SchemaKitStrings.NeedsWhatIsCreatedLater(Named(create), Named(later)));
-            }
-        }
+        foreach (var (early, late) in NeedsWhatIsLater(creates, created))
+            throw new InvalidOperationException(SchemaKitStrings.NeedsWhatIsCreatedLater(Named(early), Named(late)));
 
-        return InOrder(creates, (item, other) => Needs(item.Descriptor).Any(needed => Is(other, other.Descriptor, needed)));
+        return InOrder(creates, NeedsIt);
     }
 
     /// <summary>The drops of one phase, each before the drops of what it needs, as the database has them before the migration.</summary>
@@ -267,20 +370,23 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// </summary>
     private static List<DeclaredObject> InOrder(List<DeclaredObject> items, Func<DeclaredObject, DeclaredObject, bool> waitsFor)
     {
+        var (ordered, left) = Ordering(items, waitsFor);
+        return left.Count == 0 ? ordered : throw new InvalidOperationException(SchemaKitStrings.DependencyCycle([.. left.Select(Named)]));
+    }
+
+    /// <summary>The items in that order, and those left over: a circle, and what waits for one.</summary>
+    private static (List<DeclaredObject> Ordered, List<DeclaredObject> Left) Ordering(List<DeclaredObject> items, Func<DeclaredObject, DeclaredObject, bool> waitsFor)
+    {
         List<DeclaredObject> left = [.. items];
         List<DeclaredObject> ordered = [];
 
-        while (left.Count > 0)
+        while (left.FirstOrDefault(item => !left.Any(other => !ReferenceEquals(other, item) && waitsFor(item, other))) is { } next)
         {
-            var next = left.FirstOrDefault(item => !left.Any(other => !ReferenceEquals(other, item) && waitsFor(item, other)));
-            if (next is null)
-                throw new InvalidOperationException(SchemaKitStrings.DependencyCycle([.. left.Select(Named)]));
-
             ordered.Add(next);
             left.Remove(next);
         }
 
-        return ordered;
+        return (ordered, left);
     }
 
     /// <summary>Whether an object, under a descriptor of its own, is the one another object says it needs: by its owner, its scope and its name.</summary>
@@ -295,66 +401,76 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     public static string Named(DeclaredObject resolved) => $"{DeclarationCodec.Describe(resolved.Declaration)} {resolved.Place}";
 
     /// <summary>
-    /// Refuses a model that declares one object twice: two declarations of one contributor that
-    /// resolve to equal descriptors in one table, or, of the model, in none. On an entity type the
-    /// consumer's own model cannot (a repeated declaration and a name taken twice are refused
-    /// before), a snapshot can, after a merge or a hand edit, and the planner pairs one copy and
-    /// drops the other (#337). Nothing is replaced silently: one of the two is deleted from the
-    /// snapshot, by hand.
+    /// The objects of the consumer's own model with each once: two declarations of one contributor
+    /// that resolve to equal descriptors in one table, or, of the model, in none, are one object
+    /// declared twice (<c>SK1003</c>), and the first stands for both.
     /// </summary>
     /// <remarks>
-    /// Of the model the consumer's own model can (#445): the store keeps a schema as written, so a
-    /// declaration that leaves its schema unsaid and one that names the schema it is then in are
-    /// two keys, and the resolver puts both in that schema. Refused here and not as a name taken
-    /// twice (<c>SK1001</c>), as the maintainer decided on 2026-12-21: the way out is to take one
-    /// of them out, not to rename one.
+    /// Of the model (#445): the store keeps a schema as written, so a declaration that leaves its
+    /// schema unsaid and one that names the schema it is then in are two keys, and the resolver
+    /// puts both in that schema. Of a table: two without a name that differ in what the database
+    /// does not keep. No name taken twice (<c>SK1001</c>), as the maintainer decided on
+    /// 2026-12-21: the way out is to take one of them out, not to rename one.
     /// </remarks>
-    public static void RequireEachOnce(IReadOnlyList<DeclaredObject> objects)
+    private static List<DeclaredObject> EachOnce(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
     {
-        for (var i = 0; i < objects.Count; i++)
-            for (var j = i + 1; j < objects.Count; j++)
-                if (objects[i].EqualTo(objects[j]) && objects[i].Table == objects[j].Table)
-                    throw new InvalidOperationException(objects[i].OfTheModel
-                        ? SchemaKitStrings.ModelDeclaredTwice(Named(objects[i]), Named(objects[j]), objects[i].Descriptor.Name)
-                        : SchemaKitStrings.DeclaredTwice(Named(objects[i]), Named(objects[j]), objects[i].Descriptor.Name));
+        List<DeclaredObject> once = [];
+        HashSet<(IReadOnlyEntityType?, ISchemaObject, ISchemaObject)> found = [];
+        foreach (var item in objects)
+        {
+            if (once.FirstOrDefault(earlier => IsOneObject(earlier, item)) is not { } first)
+            {
+                once.Add(item);
+                continue;
+            }
+
+            // One pair of one entity type, in however many tables of a hierarchy it lands.
+            if (found.Add((item.EntityType, first.Declaration, item.Declaration)))
+                findings.Add(new SchemaDiagnostic.DeclaredTwice(item.Descriptor.Name.ToString(), Named(first), Named(item)));
+        }
+
+        return once;
     }
 
+    private static bool IsOneObject(DeclaredObject first, DeclaredObject second) => first.EqualTo(second) && first.Table == second.Table;
+
     /// <summary>
-    /// One side of a diff with each object once: <see cref="RequireEachOnce" /> for the context's
-    /// own model, and for any other the same, but for two declarations of the model that are one
-    /// object, which are read as that one object.
+    /// The objects of a model that is not the consumer's own, such as a snapshot, with each once.
+    /// Two declarations of the model that are one object are read as that one object; two on a
+    /// table are refused.
     /// </summary>
     /// <remarks>
-    /// A snapshot that holds such a pair is read, as the maintainer decided on 2026-12-21 (#445):
+    /// <para>
+    /// A snapshot holds two on a table after a merge or a hand edit, and the planner would pair
+    /// one copy and drop the other (#337). Nothing is replaced silently: one of the two is deleted
+    /// from the snapshot, by hand.
+    /// </para>
+    /// <para>
+    /// One that holds two of the model is read, as the maintainer decided on 2026-12-21 (#445):
     /// it describes one object of the database under two annotations, as after a merge that kept
     /// both of two branches' spellings of its schema. Read as two, the one left over after the
     /// pairing would be dropped while the model still declares the object, so the second is
-    /// passed over: it is the first, and nothing is lost by it. A pair of declarations on a table
-    /// is refused in a snapshot as before (#337).
+    /// passed over: it is the first, and nothing is lost by it.
+    /// </para>
     /// </remarks>
-    public List<DeclaredObject> EachOnce(List<DeclaredObject> objects, IRelationalModel? model)
+    public static List<DeclaredObject> EachOnce(List<DeclaredObject> objects)
     {
-        if (objects.Count == 0 || IsOwn(model!))
-        {
-            RequireEachOnce(objects);
-            return objects;
-        }
-
         List<DeclaredObject> once = [];
         foreach (var item in objects)
         {
-            if (item.OfTheModel && once.Any(earlier => earlier.OfTheModel && earlier.EqualTo(item))) continue;
-            once.Add(item);
+            if (once.FirstOrDefault(earlier => IsOneObject(earlier, item)) is not { } first)
+                once.Add(item);
+            else if (!item.OfTheModel)
+                throw new InvalidOperationException(SchemaKitStrings.DeclaredTwice(Named(first), Named(item), first.Descriptor.Name));
         }
 
-        RequireEachOnce(once);
         return once;
     }
 
     /// <summary>
-    /// Refuses two objects of the model of one contributor under one scope and name that are not
-    /// one object: two overloads of a function, or two objects of a kind the database keeps once
-    /// under a name.
+    /// Two objects of the model of one contributor under one scope and name that are not one
+    /// object (<c>SK1004</c>): two overloads of a function, or two objects of a kind the database
+    /// keeps once under a name.
     /// </summary>
     /// <remarks>
     /// The planner pairs an object of the source with one of the target by its scope and its name,
@@ -364,14 +480,19 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// with no signature in the contract. Asked of the context's own model alone; a snapshot that
     /// holds two is read, and the planner pairs each with what is left of the same name.
     /// </remarks>
-    public static void RequireOneForEachName(IReadOnlyList<DeclaredObject> objects)
+    private static void OneForEachName(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
     {
         for (var i = 0; i < objects.Count; i++)
-            for (var j = i + 1; j < objects.Count; j++)
-                if (objects[i].OfTheModel && objects[j].OfTheModel && objects[i].SameObjectAs(objects[j]) && !objects[i].EqualTo(objects[j]))
-                    throw new InvalidOperationException(SchemaKitStrings.OneNameForTwoObjectsOfTheModel(
-                        Named(objects[i]), Named(objects[j]), objects[i].Declaration.Owner, objects[i].Descriptor.Name));
+        {
+            // Each against the first of its name: three overloads are two findings, not three.
+            if (objects.Take(i).FirstOrDefault(earlier => OneNameForTwo(earlier, objects[i])) is { } first)
+                findings.Add(new SchemaDiagnostic.OneNameForTwoObjects(first.Descriptor.Name.ToString(), first.Declaration.Owner, Named(first), Named(objects[i])));
+        }
     }
+
+    /// <summary>Whether two objects are two of the model under one name, which is one finding (<c>SK1004</c>) and never a second one.</summary>
+    public static bool OneNameForTwo(DeclaredObject first, DeclaredObject second)
+        => first.OfTheModel && second.OfTheModel && first.SameObjectAs(second) && !first.EqualTo(second);
 
     /// <summary>
     /// The base type whose table the entity type shares, the topmost one, or null when its table is
@@ -397,13 +518,14 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// mapped with TPC and types derived from it have tables. The same on both sides of a diff, so
     /// a derived type that is added gets its copy by the next migration, and one that goes loses it.
     /// </summary>
+    /// <exception cref="Refusal">There is no one table for the declaration, or it belongs on a base type.</exception>
     private IEnumerable<DeclaredObject> Land(ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration)
     {
         var landings = Landings.Of(entityType);
 
         // A declaration nothing lands would produce nothing, without an error.
         if (landings.Count == 0)
-            throw new InvalidOperationException(SchemaKitStrings.DeclaredOnUnmappedType(entityType.ShortName(), DeclarationCodec.Describe(declaration)));
+            throw NoTable(SchemaKitStrings.DeclaredOnUnmappedType(entityType.ShortName(), DeclarationCodec.Describe(declaration)), entityType, declaration, []);
 
         // An entity split over tables: the declaration is in the one that has its columns.
         if (landings is [{ IsCopy: false }] && Landings.Fragments(entityType) is { Count: > 1 } fragments)
@@ -444,8 +566,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         }
         catch (InvalidOperationException missing) when (MissingColumn.PathOf(missing) is { } path && InheritedFrom(entityType, path) is { } owner)
         {
-            throw new InvalidOperationException(
-                SchemaKitStrings.ReadsAnInheritedColumn(entityType.ShortName(), DeclarationCodec.Describe(declaration), path, owner.ShortName()), missing);
+            throw OfTheBaseType(SchemaKitStrings.ReadsAnInheritedColumn(entityType.ShortName(), DeclarationCodec.Describe(declaration), path, owner.ShortName()), entityType, declaration, owner, missing);
         }
     }
 
@@ -482,14 +603,59 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             }
         }
 
-        var tables = string.Join(", ", fragments.Select(table => table.Name));
+        ValueList<string> names = [.. fragments.Select(table => table.Name)];
+        var tables = string.Join(", ", names);
         if (fits.Count == 0)
-            throw new InvalidOperationException(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), first);
+            throw NoTable(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names, first);
 
         if (fits.Count > 1 && fits[0].Descriptor.Dependencies.Any(dependency => dependency is Dependency.WholeTable))
-            throw new InvalidOperationException(SchemaKitStrings.HandWrittenSqlOnASplitEntity(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables));
+            throw NoTable(SchemaKitStrings.HandWrittenSqlOnASplitEntity(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names);
 
         return fits[0];
+    }
+
+    /// <summary>
+    /// A declaration for which there is no object, with the finding it is in the context's own
+    /// model. In any other model it is thrown on with its text, as what cannot be read there is.
+    /// </summary>
+    private sealed class Refusal(string text, SchemaDiagnostic finding, Exception? inner = null) : Exception(text, inner)
+    {
+        public SchemaDiagnostic Finding { get; } = finding;
+    }
+
+    private static Refusal NoTable(string text, IReadOnlyEntityType entityType, ISchemaObject declaration, ValueList<string> tables, Exception? inner = null)
+        => new(text, new SchemaDiagnostic.NoSingleTable(
+            entityType.ShortName(), DeclarationCodec.Describe(declaration), tables,
+            // Which path has no column is the resolver's to say, and a finding has no inner exception.
+            inner is null ? text : $"{text} {inner.Message}"), inner);
+
+    private static Refusal OfTheBaseType(string text, IReadOnlyEntityType entityType, ISchemaObject declaration, IReadOnlyEntityType baseType, Exception? inner = null)
+        => new(text, new SchemaDiagnostic.BelongsToBaseType(entityType.ShortName(), DeclarationCodec.Describe(declaration), baseType.ShortName(), text), inner);
+
+    /// <summary>The declaration's objects, or in the context's own model the finding in their place.</summary>
+    private void Read(DeclaredModel read, IRelationalModel model, ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration)
+    {
+        try
+        {
+            // Only in the consumer's own model: a snapshot that holds such a declaration, from
+            // an earlier version or from 5.x, describes an object that exists, and refusing
+            // it would leave no way to migrate off it, nor back to it.
+            if (TableOwner(entityType) is { } owner && IsOwn(model))
+                throw OfTheBaseType(
+                    SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable(entityType.ShortName(), DeclarationCodec.Describe(declaration), owner.ShortName()),
+                    entityType, declaration, owner);
+
+            // All of them or none: a copy refused in one table leaves no object in another.
+            List<DeclaredObject> landed = [.. Land(contributor, entityType, declaration)];
+            read.Objects.AddRange(landed);
+        }
+        catch (Refusal refused)
+        {
+            if (!IsOwn(model)) throw new InvalidOperationException(refused.Message, refused.InnerException);
+
+            read.Findings.Add(refused.Finding);
+            read.LeftOut.Add(contributor.Owner);
+        }
     }
 
     /// <summary>
@@ -555,29 +721,26 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
     /// <summary>
     /// Every declaration of a model as a descriptor: first the model's own, then those of its
-    /// entity types, each in the order of its owners and of their annotation keys.
+    /// entity types, each in the order of its owners and of their annotation keys. What the
+    /// context's own model declares and has no object is a finding beside them, for
+    /// <see cref="RequireSound" />.
     /// </summary>
-    public List<DeclaredObject> Of(IRelationalModel? model)
+    public DeclaredModel Of(IRelationalModel? model)
     {
-        List<DeclaredObject> resolved = [];
-        if (model is null) return resolved;
+        DeclaredModel read = new();
+        if (model is null) return read;
 
         // A declaration of the model's own: an object of a schema or of the database, on no
         // entity type and in no table, so one object wherever the model's tables are (#445).
-        resolved.AddRange(OfTheModel(model.Model));
+        read.Objects.AddRange(OfTheModel(model.Model));
 
         foreach (var entityType in model.Model.GetEntityTypes())
         {
             // What 5.x declared. In the consumer's own model it is nobody's: nothing renders the
             // old format, with a reader or without one. In any other model it describes objects
             // the database has, and what nothing here reads is not passed over.
-            if (LegacyFormats.DeclaredIn(entityType) is { } legacy)
-            {
-                if (IsOwn(model))
-                    throw new InvalidOperationException(SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), legacy));
-
-                LegacyFormats.RequireRead(entityType, Legacy);
-            }
+            List<string> legacy = [.. LegacyFormats.DeclaredIn(entityType)];
+            if (legacy.Count > 0 && !IsOwn(model)) LegacyFormats.RequireRead(entityType, Legacy);
 
             var owners = entityType.GetAnnotations()
                 .Select(annotation => DeclarationCodec.OwnerOf(annotation.Name))
@@ -590,16 +753,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                 var contributor = OnAnEntityType(entityType, owner);
 
                 foreach (var declaration in ((IDeclarationSource)contributor).Declarations(entityType))
-                {
-                    // Only in the consumer's own model: a snapshot that holds such a declaration, from
-                    // an earlier version or from 5.x, describes an object that exists, and refusing
-                    // it would leave no way to migrate off it, nor back to it.
-                    if (TableOwner(entityType) is { } tableOwner && IsOwn(model))
-                        throw new InvalidOperationException(SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable(
-                            entityType.ShortName(), DeclarationCodec.Describe(declaration), tableOwner.ShortName()));
-
-                    resolved.AddRange(Land(contributor, entityType, declaration));
-                }
+                    Read(read, model, contributor, entityType, declaration);
             }
 
             // What an earlier package wrote, in a model that is not the consumer's own: the
@@ -617,16 +771,24 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
                 // Nothing renders the old format from a model, and nothing writes it any more.
                 if (IsOwn(model))
-                    throw new InvalidOperationException(SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), reader.Annotation));
+                {
+                    legacy.Add(reader.Annotation);
+                    read.LeftOut.Add(reader.Owner);
+                    continue;
+                }
 
                 var contributor = OnAnEntityType(entityType, reader.Owner);
 
                 foreach (var (path, property, value) in found)
                 foreach (var declaration in reader.Read(entityType, path, property, value))
-                    resolved.AddRange(Land(contributor, entityType, declaration));
+                    Read(read, model, contributor, entityType, declaration);
             }
+
+            if (legacy.Count > 0 && IsOwn(model))
+                read.Findings.AddRange(legacy.Distinct(StringComparer.Ordinal).Select(annotation => new SchemaDiagnostic.LegacyAnnotation(
+                    entityType.ShortName(), annotation, SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), annotation))));
         }
 
-        return resolved;
+        return read;
     }
 }

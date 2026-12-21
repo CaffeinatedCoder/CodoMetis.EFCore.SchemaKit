@@ -309,17 +309,20 @@ public sealed class ModelDeclarationTests
     private static void IsRefused(Action diff, string expected, string because)
         => StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(diff, because).Message, expected, because);
 
+    private static void IsAFinding(Action diff, string expected, string because)
+        => StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(diff, because).Diagnostics.Single().Message, expected, because);
+
     /// <summary>Refused in the context's own model, wherever it stands in a diff, and by the verifier before a connection is opened.</summary>
     private static async Task RefusedOnEitherSide(DbContext context, DbContext bare, string expected)
     {
         var differ = Differ(context);
-        IsRefused(() => differ.GetDifferences(null, Own(context)), expected, "from nothing");
-        IsRefused(() => differ.GetDifferences(Own(context), null), expected, "to nothing");
-        IsRefused(() => differ.GetDifferences(Own(bare), Own(context)), expected, "as the target");
-        IsRefused(() => differ.GetDifferences(Own(context), Own(bare)), expected, "as the source");
-        IsRefused(() => differ.HasDifferences(Own(context), Own(bare)), expected, "asked whether it differs");
+        IsAFinding(() => differ.GetDifferences(null, Own(context)), expected, "from nothing");
+        IsAFinding(() => differ.GetDifferences(Own(context), null), expected, "to nothing");
+        IsAFinding(() => differ.GetDifferences(Own(bare), Own(context)), expected, "as the target");
+        IsAFinding(() => differ.GetDifferences(Own(context), Own(bare)), expected, "as the source");
+        IsAFinding(() => differ.HasDifferences(Own(context), Own(bare)), expected, "asked whether it differs");
 
-        StringAssert.Contains((await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync())).Message, expected, "the verifier");
+        StringAssert.Contains((await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync())).Message, expected, "the verifier");
         Assert.AreEqual(System.Data.ConnectionState.Closed, context.Database.GetDbConnection().State);
     }
 
@@ -346,7 +349,7 @@ public sealed class ModelDeclarationTests
 
         await RefusedOnEitherSide(twice, bare, $"The model declares the object '{schema}.touch' twice, as Test.Model function");
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => Differ(twice).GetDifferences(null, Own(twice))).Message,
+            Assert.ThrowsExactly<SchemaValidationException>(() => Differ(twice).GetDifferences(null, Own(twice))).Message,
             "as when one leaves its schema unsaid and the other names the schema it is then in");
     }
 

@@ -178,22 +178,25 @@ public sealed class PublicContractTests
 
     /// <summary>
     /// The dialect is asked where the names of EF Core's objects are taken, for the kinds of a
-    /// closed list. A default of SQL Server is a constraint with a name of its own in the schema,
-    /// EF Core names it when the model says so, and the list has no kind for it: the dialect is
-    /// not asked, and an object of the schema that takes the name could not be seen colliding.
+    /// closed list, and says itself what its provider's model takes beyond them (#392): a default
+    /// of SQL Server is a constraint with a name of its own in the schema, which the list has no
+    /// kind for. The audit of #119 found that an object of the schema that takes the name could
+    /// not be seen colliding.
     /// </summary>
     [TestMethod]
-    public void The_dialect_is_never_asked_about_a_named_default()
+    public void A_dialect_of_ones_own_says_the_name_of_a_default()
     {
         using var context = Contexts.SqlServer<Sales.WithANamedDefault>();
-        var total = context.Relational().Tables.Single().Columns.Single(column => column.Name == "Total");
-        var name = total.PropertyMappings.Single().Property.GetDefaultConstraintName(StoreObjectIdentifier.Table("Orders"));
-        Assert.AreEqual("DF_Orders_Total", name);
+        var probe = context.Contributor<ProbeIndexContributor>();
+        var dialect = (ProbeSqlServerDialect)context.GetService<ISchemaDialect>();
 
-        _ = context.FirstMigration();
-        var asked = ((ProbeSqlServerDialect)context.GetService<ISchemaDialect>()).Asked;
+        // The control: an index is no object of the schema, and the kernel asks about no default.
+        Assert.IsNull(context.Collisions());
+        CollectionAssert.Contains(dialect.Asked, (SchemaModelObject.PrimaryKey, "PK_Orders"));
+        Assert.IsFalse(dialect.Asked.Any(question => question.Name == "DF_Orders_Total"), string.Join(", ", dialect.Asked));
 
-        CollectionAssert.Contains(asked, (SchemaModelObject.PrimaryKey, "PK_Orders"));
-        Assert.IsFalse(asked.Any(question => question.Name == name), string.Join(", ", asked));
+        probe.ClaimedAs = index => [new NameClaim(ProbeSqlServerDialect.SchemaObjects, new SchemaScope.Schema(index.Table.Schema), dialect.Identifier("DF_Orders_Total"))];
+        var collision = (SchemaDiagnostic.NameCollision)context.Collisions()!.Diagnostics.Single();
+        Assert.AreEqual("the default 'DF_Orders_Total' of 'Orders'", collision.Second);
     }
 }

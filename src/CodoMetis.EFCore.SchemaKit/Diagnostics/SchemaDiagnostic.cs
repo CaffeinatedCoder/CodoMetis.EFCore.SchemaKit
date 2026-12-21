@@ -20,7 +20,7 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// blocks, <c>SK1xxx</c>, <c>SK2xxx</c> or <c>SK9xxx</c> in any case, is refused.
 /// </para>
 /// </remarks>
-public abstract record SchemaDiagnostic
+public abstract partial record SchemaDiagnostic
 {
     /// <summary>A kind of finding, with its id.</summary>
     /// <param name="id">The kind's id, such as <c>SK1001</c>: permanent once it ships.</param>
@@ -116,8 +116,11 @@ public abstract record SchemaDiagnostic
 }
 
 /// <summary>
-/// The model a migration leads to declares something the database would refuse. Every finding of
-/// the model is here at once, so they are fixed in one pass.
+/// The context's own model declares something the database would refuse, or something no
+/// migration can be made of. Every finding of the model is here at once, so they are fixed in one
+/// pass, and none is a consequence of another. Thrown where a model is diffed
+/// (<c>migrations add</c>, <c>EnsureCreated()</c>, the check for pending changes) and by
+/// <c>VerifySchemaKitAsync()</c>.
 /// </summary>
 public sealed class SchemaValidationException : InvalidOperationException
 {
@@ -125,12 +128,16 @@ public sealed class SchemaValidationException : InvalidOperationException
         : base(Text(diagnostics))
         => Diagnostics = diagnostics;
 
-    /// <summary>The findings, in the order of the model.</summary>
+    /// <summary>
+    /// The findings: what was found reading the declarations, then objects declared twice or under
+    /// one name, names taken twice, what each package finds in its own objects, and last what is
+    /// needed and missing or in no order. Of one kind, in the order of the model.
+    /// </summary>
     public IReadOnlyList<SchemaDiagnostic> Diagnostics { get; }
 
     private static string Text(IReadOnlyList<SchemaDiagnostic> diagnostics)
         => diagnostics.Count == 1
             ? diagnostics[0].Message
-            : $"The model declares {diagnostics.Count} things the database would refuse:{Environment.NewLine}"
+            : $"The model declares {diagnostics.Count} things that are refused:{Environment.NewLine}"
               + string.Join(Environment.NewLine, diagnostics.Select(diagnostic => diagnostic.Message));
 }

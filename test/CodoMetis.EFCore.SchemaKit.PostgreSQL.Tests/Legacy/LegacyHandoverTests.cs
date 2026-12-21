@@ -199,7 +199,7 @@ public sealed class LegacyHandoverTests
     [TestMethod]
     public void The_5x_annotation_in_the_contexts_own_model_is_refused()
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => LegacyFixture.DiffTo<MovedModels.DeclaredAndTheOldAnnotationKept>());
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => LegacyFixture.DiffTo<MovedModels.DeclaredAndTheOldAnnotationKept>());
 
         StringAssert.Contains(refused.Message, "Slot carries the annotation 'CustomExclusion:Constraints' in the context's own model");
     }
