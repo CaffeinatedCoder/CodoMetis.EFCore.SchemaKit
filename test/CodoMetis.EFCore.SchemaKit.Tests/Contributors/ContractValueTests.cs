@@ -88,6 +88,43 @@ public sealed class ContractValueTests
     }
 
     /// <summary>
+    /// The check of the context's own model as a whole (#400, #411) is one member, abstract on
+    /// both base classes, as <c>Plan</c> and <c>ImpactOf</c> are: no default answer, and no
+    /// optional hook a contributor compiled against an older contract would lack. It is handed
+    /// one value the kernel makes, so a member added to it later breaks no contributor, and it
+    /// answers findings.
+    /// </summary>
+    [TestMethod]
+    public void The_check_of_the_model_is_abstract_on_both_base_classes_and_handed_one_value_the_kernel_makes()
+    {
+        foreach (var contributor in new[] { typeof(SchemaContributor<,>), typeof(ModelSchemaContributor<,>) })
+        {
+            var check = contributor.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance).Single(m => m.Name == "Check");
+            Assert.IsTrue(check.IsAbstract && check.IsFamily, contributor.Name);
+            Assert.AreEqual(typeof(IEnumerable<SchemaDiagnostic>), check.ReturnType, contributor.Name);
+            Assert.AreEqual(typeof(SchemaCheck<,>), check.GetParameters().Single().ParameterType.GetGenericTypeDefinition(), contributor.Name);
+        }
+
+        var asked = typeof(ISchemaContributor).GetMethod(nameof(ISchemaContributor.Check))!;
+        Assert.AreEqual(typeof(IReadOnlyList<SchemaDiagnostic>), asked.ReturnType);
+        Assert.AreEqual(typeof(SchemaCheck<ISchemaObject, ISchemaDescriptor>), asked.GetParameters().Single().ParameterType);
+
+        static string[] Members(Type type) => [.. type
+            .GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m is PropertyInfo || m is MethodInfo { IsSpecialName: false })
+            .Select(m => m.Name)
+            .Order(StringComparer.Ordinal)];
+
+        CollectionAssert.AreEqual(new[] { "Model", "Objects" }, Members(typeof(SchemaCheck<,>)));
+        CollectionAssert.AreEqual(new[] { "Declaration", "Description", "Descriptor", "Table", "ToString" }, Members(typeof(CheckedObject<,>)));
+        foreach (var type in new[] { typeof(SchemaCheck<,>), typeof(CheckedObject<,>) })
+        {
+            Assert.IsTrue(type.IsSealed, type.Name);
+            Assert.IsEmpty(type.GetConstructors(), $"{type.Name} is made by the kernel alone.");
+        }
+    }
+
+    /// <summary>
     /// <see cref="NameClaim" /> is one record of a kind, a scope and a name, and no union
     /// (#396; decided with #200 on 2026-12-04, past the plan's "one extensible case each"): its
     /// four cases were all namespaces, PostgreSQL's by name, and kept beside a fifth they would

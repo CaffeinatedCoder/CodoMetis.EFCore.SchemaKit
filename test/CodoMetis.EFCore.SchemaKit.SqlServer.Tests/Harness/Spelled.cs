@@ -167,6 +167,6 @@ internal sealed class SpelledSqlContributor(SchemaContributorDependencies depend
     protected override SchemaChange Plan(SpelledSqlDescriptor from, SpelledSqlDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
 
     protected override Impact ImpactOf(SpelledSqlDescriptor descriptor, BaseChange change) => new Impact.RebuildAround();
-
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<SpelledSql, SpelledSqlDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(SpelledSqlDescriptor descriptor) => [];
 }

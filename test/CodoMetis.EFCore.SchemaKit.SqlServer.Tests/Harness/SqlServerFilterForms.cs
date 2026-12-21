@@ -74,10 +74,10 @@ internal static class SqlServerFilterForms
     ];
 
     /// <summary>
-    /// A condition refused when the model is built, a part of the message, and the number of the
-    /// message SQL Server refuses its SQL with.
+    /// A condition refused at the diff, of the context's own model (#411), a part of the reason,
+    /// and the number of the message SQL Server refuses its SQL with.
     /// </summary>
-    public static readonly (Expression<Func<Ticket, bool>> Where, string Expected, int Message, string Shows)[] RefusedWhenBuilt =
+    public static readonly (Expression<Func<Ticket, bool>> Where, string Expected, int Message, string Shows)[] RefusedAtTheDiff =
     [
         (x => x.Tag != "spam", "it has an OR (Msg 156)", 156, "an inequality of a column that can be null keeps its null rows"),
         (x => x.Score != 5, "it has an OR (Msg 156)", 156, "the same for a number"),

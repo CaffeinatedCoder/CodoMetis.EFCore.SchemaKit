@@ -155,6 +155,9 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
             => descriptor.Dependencies.OfType<Dependency.Column>().Any(read => read.Name.Equals(column));
     }
 
+    // Nothing of the model as a whole: PostgreSQL keeps any number of indexes on a table.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<HnswIndex, HnswDescriptor> model) => [];
+
     // An index is a relation of its table's schema. The kind is the PostgreSQL package's own,
     // public for this (#200), so a native index or a PgIndex under the same name collides.
     protected override IEnumerable<NameClaim> Claims(HnswDescriptor descriptor)

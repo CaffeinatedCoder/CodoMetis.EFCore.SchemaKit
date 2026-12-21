@@ -157,6 +157,10 @@ internal sealed class ProbeTriggerContributor(SchemaContributorDependencies depe
         _                       => new Impact.RebuildAround(),
     };
 
+    // Nothing of the model as a whole: SQL Server keeps any number of triggers on a table, and a
+    // name taken twice is the kernel's to find.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<ProbeTrigger, ProbeTriggerDescriptor> model) => [];
+
     // A trigger is an object of its schema, as a table and a constraint are (sys.objects).
     protected override IEnumerable<NameClaim> Claims(ProbeTriggerDescriptor descriptor)
         => [new NameClaim(ProbeSqlServerDialect.SchemaObjects, new SchemaScope.Schema(descriptor.Table.Schema), descriptor.Name.Name)];

@@ -22,11 +22,12 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// </para>
 /// <para>
 /// Two moments. Where the lambda is written, <see cref="RequireForm" /> refuses what no model
-/// can make a filter of: it reads the tree, so the refusal is on the consumer's line. When the
-/// model is finalized, <see cref="RequireTaken" /> reads the condition as it is stored, which
-/// is the SQL that would be sent: whether a comparison keeps its null rows with an <c>OR</c>,
-/// whether a column is cast to a wider type and how a value is written are the model's facts.
-/// The second is the rule; the first is the same rule where it can be known earlier.
+/// can make a filter of: it reads the tree, so the refusal is on the consumer's line. At the
+/// diff, of the context's own model, <see cref="RequireTaken" /> reads the condition as it is
+/// stored, which is the SQL that would be sent: whether a comparison keeps its null rows with an
+/// <c>OR</c>, whether a column is cast to a wider type and how a value is written are the
+/// model's facts (<see cref="WhyNotTaken" />, #411). The second is the rule; the first is the
+/// same rule where it can be known earlier.
 /// </para>
 /// <para>
 /// SQL written by hand is not judged: it is the consumer's own, and the server's to take or
@@ -162,45 +163,30 @@ internal static class SqlServerFilters
         }
     }
 
-    // ── When the model is finalized ──
+    // ── At the diff, of the context's own model ──
 
     /// <summary>
-    /// Refuses a filter the server takes no form of, as the condition is stored: of the index
-    /// <paramref name="index" /> on <paramref name="entityType" />, in the context's own model.
+    /// Why SQL Server takes no filter of the condition of a declared index, as the context's own
+    /// model makes SQL of it, or null where it takes one: the form of the condition as it is
+    /// stored, and then whether a column it reads is computed, which the relational model says.
     /// </summary>
-    /// <exception cref="NotSupportedException">The stored condition is no filter of SQL Server's.</exception>
-    public static void Require(IReadOnlyEntityType entityType, SqlServerIndex.Nonclustered index, SqlTemplate filter)
+    /// <remarks>
+    /// Asked by the contributor's <c>Check</c>, of the context's own model alone, wherever it
+    /// stands in a diff (#411). A member of a JSON document is not looked for here: the dialect
+    /// refuses one wherever an index reads it, before anything is checked.
+    /// </remarks>
+    /// <param name="index">The declaration, whose condition is bound in the context's own model.</param>
+    /// <param name="descriptor">The index as it was resolved in <paramref name="table" />: the columns its condition reads.</param>
+    /// <param name="table">The table the index landed on, with its columns as EF Core maps them.</param>
+    public static string? WhyNotTaken(SqlServerIndex.Nonclustered index, SqlServerIndexDescriptor descriptor, ITable table)
     {
-        var name = index.Name ?? string.Join(", ", index.Keys.Select(key => key.Path));
+        if (index.Where is not { Template: { IsBound: true } filter }) return null;
+        if (RequireTaken(filter) is { } reason) return reason;
 
-        if (RequireTaken(filter) is { } reason)
-            throw new NotSupportedException(SqlServerStrings.FilterNotTaken(entityType.DisplayName(), name, filter.ToString(), reason));
-
-        foreach (var path in filter.Segments.OfType<SqlSegment.Column>().Select(column => column.Path).Distinct(StringComparer.Ordinal))
+        foreach (var column in descriptor.Where.Dependencies.OfType<Dependency.Column>())
         {
-            switch (Read(entityType, path))
-            {
-                case IReadOnlyComplexProperty document:
-                    throw new NotSupportedException(SqlServerStrings.FilterReadsAMember(entityType.DisplayName(), name, path, document.Name));
-
-                case IReadOnlyProperty property when property.GetComputedColumnSql() is not null:
-                    throw new NotSupportedException(SqlServerStrings.FilterReadsAComputedColumn(entityType.DisplayName(), name, path));
-            }
-        }
-    }
-
-    // The property a path's column is, or the document the path goes into; null for a path the
-    // model does not have, which is the resolver's to refuse. A step past a property is a member
-    // its converter stores, and the column is the property's.
-    private static IReadOnlyPropertyBase? Read(IReadOnlyTypeBase type, string path)
-    {
-        foreach (var segment in path.Split('.'))
-        {
-            if (type.FindProperty(segment) is { } property) return property;
-            if (type.FindComplexProperty(segment) is not { } complex) return null;
-            if (complex.ComplexType.IsMappedToJson()) return complex;
-
-            type = complex.ComplexType;
+            if (table.FindColumn(column.Name.Name) is { ComputedColumnSql: not null })
+                return SqlServerStrings.FilterReadsAComputedColumn(column.Name.Name);
         }
 
         return null;

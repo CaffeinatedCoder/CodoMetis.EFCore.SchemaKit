@@ -75,6 +75,7 @@ public sealed class TableScopedModelContributor(SchemaContributorDependencies de
     protected override void Drop(TableScopedDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TableScopedDescriptor from, TableScopedDescriptor to, SchemaSql sql) => throw new NotSupportedException();
     protected override Impact ImpactOf(TableScopedDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestModelObject, TableScopedDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TableScopedDescriptor descriptor) => [];
 }
 

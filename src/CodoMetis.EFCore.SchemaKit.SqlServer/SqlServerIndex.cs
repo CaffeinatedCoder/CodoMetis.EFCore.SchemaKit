@@ -190,7 +190,8 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
 
     /// <summary>
     /// A clustered index: the order the table's rows are kept in. A table has one, and the
-    /// primary key is it unless the model says <c>HasKey(…).IsClustered(false)</c>.
+    /// primary key is it unless the model says <c>HasKey(…).IsClustered(false)</c>: a second is
+    /// refused at the diff (<see cref="SecondClusteredIndex" />).
     /// </summary>
     /// <param name="Keys">The keys, in their order. At least one.</param>
     public sealed record Clustered(ValueList<SqlServerKey> Keys) : SqlServerIndex
@@ -245,8 +246,8 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
         /// <para>
         /// SQL Server takes few forms in a filter: a column compared with a value, a test for
         /// null, and those joined by <c>AND</c>. A condition from a lambda that is anything else
-        /// is refused where the lambda is written or when the model is built, never when the
-        /// migration is applied. SQL written by hand is the server's to judge.
+        /// is refused where the lambda is written or at the first diff (<see cref="FilterNotTaken" />),
+        /// never when the migration is applied. SQL written by hand is the server's to judge.
         /// </para>
         /// <para>
         /// Nothing adds a condition. A unique index over a column that can be null takes two

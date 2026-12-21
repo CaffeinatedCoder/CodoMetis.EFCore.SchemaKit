@@ -87,6 +87,16 @@ internal static class Contexts
             .Initialize(Snapshots.Of(context).Model, designTime: true, validationLogger: null)
             .GetRelationalModel();
 
+    /// <summary>
+    /// The model's snapshot as EF Core's snapshot generator writes it, compiled, loaded and
+    /// initialized, without a migration scaffolded beside it: for a model SchemaKit refuses at the
+    /// diff, whose snapshot an earlier version scaffolded.
+    /// </summary>
+    public static IRelationalModel WrittenSnapshot(this DbContext context)
+        => context.GetService<IModelRuntimeInitializer>()
+            .Initialize(Snapshots.Written(context).Model, designTime: true, validationLogger: null)
+            .GetRelationalModel();
+
     /// <summary>What <c>migrations add</c> would scaffold to get from one model to the other.</summary>
     public static IReadOnlyList<MigrationOperation> Diff<TFrom, TTo>()
         where TFrom : ITestModel

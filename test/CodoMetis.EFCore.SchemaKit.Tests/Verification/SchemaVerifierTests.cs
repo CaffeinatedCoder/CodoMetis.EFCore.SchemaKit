@@ -64,7 +64,7 @@ public sealed class ProbedIndexContributor(SchemaContributorDependencies depende
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
 
     protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
-
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<ProbedIndex, TestGuardDescriptor> model) => [];
     // SQLite names an index within the database, so a copy in another table needs a name of its own.
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 

@@ -41,7 +41,8 @@ public readonly struct SqlServerSchema<TEntity>
     /// <summary>A clustered index on one key: the order the table's rows are kept in.</summary>
     /// <remarks>
     /// A table has one clustered index, and its primary key is that index unless the model says
-    /// <c>HasKey(…).IsClustered(false)</c>. A clustered index has no included columns: it holds
+    /// <c>HasKey(…).IsClustered(false)</c>, and a second is refused at the diff
+    /// (<see cref="SecondClusteredIndex" />). A clustered index has no included columns: it holds
     /// every column already.
     /// </remarks>
     /// <param name="key">A property. Its column is the key.</param>
@@ -184,8 +185,8 @@ public static class SqlServerSchema
     /// <para>
     /// The condition is a filter of an index, and SQL Server takes few forms in one: a property
     /// compared with a value, a null test, and those joined by <c>&amp;&amp;</c>. Anything else is
-    /// refused here, or when the model is built where only the model says what the condition
-    /// becomes. SQL written by hand, <c>Sql.Raw&lt;bool&gt;("…")</c>, is the server's to judge.
+    /// refused here, or at the first diff where only the model says what the condition becomes
+    /// (<see cref="FilterNotTaken" />). SQL written by hand, <c>Sql.Raw&lt;bool&gt;("…")</c>, is the server's to judge.
     /// </para>
     /// </remarks>
     /// <param name="condition">The condition.</param>

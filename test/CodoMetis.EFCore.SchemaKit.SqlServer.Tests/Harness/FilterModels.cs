@@ -127,6 +127,23 @@ internal static class Tickets
     public static IReadOnlyList<MigrationOperation> First(this DbContext to)
         => to.GetService<IMigrationsModelDiffer>().GetDifferences(null, to.Relational());
 
+    /// <summary>What the migration back to nothing holds: the Down of the first, with the context's own model as its source.</summary>
+    public static IReadOnlyList<MigrationOperation> Last(this DbContext from)
+        => from.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), null);
+
+    /// <summary>
+    /// The refusal of a context's own model at the diff, on either side of it: as the target of
+    /// its first migration, and as the source of the way back, which is how EF Core's scaffolder
+    /// asks for a Down. The two say the same.
+    /// </summary>
+    public static SchemaValidationException RefusedBothWays(this DbContext context)
+    {
+        var up = Assert.ThrowsExactly<SchemaValidationException>(() => context.First());
+        var down = Assert.ThrowsExactly<SchemaValidationException>(() => context.Last());
+        Assert.AreEqual(up.Message, down.Message, "The model is refused alike on either side of the diff.");
+        return up;
+    }
+
     /// <summary>The model's one entity type, as the finalized model has it.</summary>
     public static IEntityType Entity(this TicketDb context) => context.DesignTimeModel().FindEntityType(typeof(Ticket))!;
 

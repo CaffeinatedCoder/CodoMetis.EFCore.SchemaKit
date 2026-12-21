@@ -1,0 +1,239 @@
+using CodoMetis.EFCore.SchemaKit.Contributors.Internal;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
+
+/// <summary>A finding of a package's own, as a package derives one: an id of its own range, and its details by name.</summary>
+internal sealed record TableFinding(string Table, string Object) : SchemaDiagnostic(TableFinding.DiagnosticId)
+{
+    public const string DiagnosticId = "TEST1001";
+
+    public override string Message => $"{Id}: {Object} is not wanted on '{Table}'.";
+
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["table"] = Table,
+        ["object"] = Object,
+    };
+}
+
+/// <summary>A finding under an id it should not have, for the refusal of the base class.</summary>
+internal sealed record FindingUnder(string Under) : SchemaDiagnostic(Under)
+{
+    public override string Message => $"{Id}: a finding.";
+
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal);
+}
+
+/// <summary>
+/// A contributor's check of the context's own model as a whole (#400, #411): asked once, with
+/// every object of its owner as the planner lands it and the relational model, where the kernel
+/// holds that model to its own rules (<c>DeclaredObjects.RequireSound</c>), so by the planner on
+/// either side of a diff and by the verifier; never of a snapshot. Its findings arrive in the one
+/// <see cref="SchemaValidationException" /> beside the kernel's. With the sample contract, which
+/// is written against the public contract alone, on every provider.
+/// </summary>
+[TestClass]
+public sealed class ModelCheckTests
+{
+    private static TestGuardContributor Guards(DbContext context)
+        => (TestGuardContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Guard")!;
+
+    private static IRelationalModel Model(DbContext context) => SchemaOperationPlannerTests.Model(context);
+
+    /// <summary>A finding for each object on its table: what a check that refuses everything answers.</summary>
+    private static IEnumerable<SchemaDiagnostic> EveryObject(SchemaCheck<TestGuard, TestGuardDescriptor> model)
+        => model.Objects.Select(item => new TableFinding(item.Table!.Name, item.Description));
+
+    /// <summary>
+    /// What a contributor finds is refused at the diff, on either side of it, in the one exception
+    /// beside the kernel's findings: behind a name taken twice (<c>SK1001</c>), in the order of the
+    /// model, every finding at once.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_contributors_findings_are_refused_beside_the_kernels_on_either_side_of_a_diff(Provider provider)
+    {
+        using var context = SchemaOperationPlannerTests.Context<ClaimModels.OneNameOnTwoTables>(provider);
+        Guards(context).CheckOverride = EveryObject;
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var up = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, Model(context)));
+        var down = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(Model(context), null));
+
+        CollectionAssert.AreEqual(
+            new[] { "SK1001", "TEST1001 Thing Test.Guard unique 'ux_shared' on Thing", "TEST1001 Animal Test.Guard unique 'ux_shared' on Animal" },
+            up.Diagnostics.Select(finding => finding is TableFinding own ? $"{own.Id} {own.Table} {own.Object}" : finding.Id).ToList(),
+            up.Message);
+        Assert.AreEqual(up.Message, down.Message);
+        StringAssert.StartsWith(up.Message, "The model declares 3 things the database would refuse:");
+    }
+
+    /// <summary>
+    /// The check is asked once for a contributor, with every object of its owner in the order of
+    /// the model, each with its declaration as stored, its descriptor, the relational table it
+    /// landed on and the words a finding names it by; and with the context's own relational
+    /// model, the one that holds EF Core's keys and indexes of those tables.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void The_check_is_handed_every_object_of_its_owner_and_the_relational_model(Provider provider)
+    {
+        using var context = SchemaOperationPlannerTests.Context<ClaimModels.TwoNamesThatDifferInCase>(provider);
+        var guards = Guards(context);
+        guards.CheckOverride = _ => [];
+        var model = Model(context);
+
+        // Two names that differ in case are refused as names that may be one where the dialect
+        // does not decide them, and taken where it does: either way the check is asked.
+        try
+        {
+            _ = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model);
+        }
+        catch (SchemaValidationException)
+        {
+        }
+
+        var check = guards.Checked.Single();
+        Assert.AreSame(model, check.Model);
+        CollectionAssert.AreEqual(
+            new[] { "Test.Guard unique 'UX_SHARED' on Thing", "Test.Guard unique 'ux_shared' on Animal" },
+            check.Objects.Select(item => item.Description).ToList());
+
+        foreach (var item in check.Objects)
+        {
+            Assert.AreSame(model.FindTable(item.Table!.Name, item.Table.Schema), item.Table, "The table is the relational model's own.");
+            Assert.AreEqual(item.Descriptor.Table.Name.Name, item.Table.Name, "The table is the one the object was resolved in.");
+            Assert.IsInstanceOfType<TestGuard.Unique>(item.Declaration);
+            Assert.AreEqual(item.Description, item.ToString());
+        }
+
+        // A contributor with no object in the model is not asked.
+        Assert.IsEmpty(((TestDomainContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).Checked);
+    }
+
+    /// <summary>A declaration on the root of a TPC hierarchy is one object in each table it lands on, and the check is handed each.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void The_check_is_handed_an_object_for_each_table_a_declaration_lands_on(Provider provider)
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.OnTheRootOfTpc>(provider);
+        var guards = Guards(context);
+
+        _ = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context));
+
+        CollectionAssert.AreEquivalent(
+            new[] { "Cars", "Roadsters", "Trucks" },
+            guards.Checked.Single().Objects.Select(item => item.Table!.Name).ToList());
+    }
+
+    /// <summary>A contributor of the model is handed its objects in no table.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_contributor_of_the_model_is_handed_its_objects_in_no_table(Provider provider)
+    {
+        using var context = SchemaOperationPlannerTests.Context<ClaimModels.ADomainBesideATable>(provider);
+        var domains = (TestDomainContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Domain")!;
+
+        _ = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context));
+
+        var item = domains.Checked.Single().Objects.Single();
+        Assert.IsNull(item.Table);
+        StringAssert.EndsWith(item.Description, " of the model");
+    }
+
+    /// <summary>
+    /// Only the context's own model is checked. A snapshot that holds what the check refuses is
+    /// read on either side of a diff, and the check is asked of the context's own model alone,
+    /// with its objects and not the snapshot's.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_snapshot_is_never_checked(Provider provider)
+    {
+        using var before = SchemaOperationPlannerTests.Context<ClaimModels.TwoNamesThatDifferInCase>(provider);
+        using var now = SchemaOperationPlannerTests.Context<PlanModels.Guarded>(provider);
+        var guards = Guards(now);
+        guards.CheckOverride = model => model.Objects.Where(item => item.Declaration is TestGuard { Name: "ux_shared" or "UX_SHARED" }).Select(item => new TableFinding(item.Table!.Name, item.Description));
+        var differ = now.GetService<IMigrationsModelDiffer>();
+        var snapshot = Model(before);
+
+        _ = differ.GetDifferences(snapshot, Model(now));
+        _ = differ.GetDifferences(Model(now), snapshot);
+
+        Assert.HasCount(2, guards.Checked);
+        Assert.IsTrue(guards.Checked.TrueForAll(check => ReferenceEquals(check.Model, Model(now))));
+        Assert.IsFalse(guards.Checked.SelectMany(check => check.Objects).Any(item => item.Declaration is TestGuard { Name: "ux_shared" or "UX_SHARED" }));
+    }
+
+    /// <summary>The verifier asks the check before it reads a database, as the planner does.</summary>
+    [TestMethod]
+    public void The_verifier_refuses_what_the_check_finds_before_it_reads_a_database()
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>(Provider.Sqlite);
+        Guards(context).CheckOverride = EveryObject;
+
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult());
+        Assert.IsTrue(refused.Diagnostics.All(finding => finding is TableFinding));
+        Assert.AreEqual(System.Data.ConnectionState.Closed, context.Database.GetDbConnection().State);
+    }
+
+    /// <summary>
+    /// What the base class holds an answer to: a list, of findings, none with an id of the
+    /// kernel's blocks, <c>SK1xxx</c>, <c>SK2xxx</c> and <c>SK9xxx</c>, in any case, with the
+    /// contributor named. A reader that routes by id would take such a finding for the kernel's.
+    /// </summary>
+    [TestMethod]
+    [DataRow("SK1001")]
+    [DataRow("SK1003")]
+    [DataRow("SK2001")]
+    [DataRow("SK9001")]
+    [DataRow("sk1001")]
+    [DataRow("Sk2016")]
+    public void A_finding_under_an_id_of_SchemaKits_own_is_refused(string id)
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+        Guards(context).CheckOverride = _ => [new FindingUnder(id)];
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
+        StringAssert.Contains(refused.Message, $"'{typeof(TestGuardContributor).FullName}'.Check answered a finding with the id '{id}', which is in a range of SchemaKit's own");
+    }
+
+    /// <summary>
+    /// An id of a package's own block, or of a prefix of its own, is taken: the kernel does not
+    /// say which package has which block, since it names no provider. An empty or blank id cannot
+    /// be made at all.
+    /// </summary>
+    [TestMethod]
+    [DataRow("SK3001")]
+    [DataRow("SK4001")]
+    [DataRow("SK8999")]
+    [DataRow("PROBE1001")]
+    [DataRow("SKX1001")]
+    public void A_finding_under_an_id_of_a_package_block_or_prefix_is_taken(string id)
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+        Guards(context).CheckOverride = _ => [new FindingUnder(id)];
+
+        Assert.AreEqual(id, Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))).Diagnostics.Single().Id);
+
+        Assert.ThrowsExactly<ArgumentException>(() => new FindingUnder(""));
+        Assert.ThrowsExactly<ArgumentException>(() => new FindingUnder("  "));
+    }
+
+    [TestMethod]
+    public void An_answer_that_is_null_or_holds_a_null_is_refused_and_an_empty_one_is_taken()
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+        var guards = Guards(context);
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        guards.CheckOverride = _ => null!;
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(null, Model(context))).Message, ".Check returned null");
+
+        guards.CheckOverride = _ => [null!];
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(null, Model(context))).Message, "answered a null among its findings");
+
+        guards.CheckOverride = _ => [];
+        Assert.IsNotEmpty(differ.GetDifferences(null, Model(context)));
+    }
+}

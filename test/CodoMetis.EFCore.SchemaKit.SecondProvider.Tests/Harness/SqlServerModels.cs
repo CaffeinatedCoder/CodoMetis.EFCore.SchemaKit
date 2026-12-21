@@ -103,6 +103,28 @@ public static class Sales
             => Orders(modelBuilder).DeclareProbe(new ProbeIndex(["Number", "CustomerId"]) { Include = ["Note", "Total"] });
     }
 
+    /// <summary>The same index, with the column its filter reads computed: SQL Server takes no computed column in a filter (Msg 10609).</summary>
+    public sealed class FilteredOnAComputedColumn : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var orders = Orders(modelBuilder);
+            orders.Property(x => x.ShippedAt).HasComputedColumnSql("CAST(NULL AS datetime2)");
+            orders.DeclareProbe(Open);
+        }
+    }
+
+    /// <summary>The computed column as a key, which SQL Server takes: only a filter is refused.</summary>
+    public sealed class KeyedOnAComputedColumn : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var orders = Orders(modelBuilder);
+            orders.Property(x => x.ShippedAt).HasComputedColumnSql("CAST(NULL AS datetime2)");
+            orders.DeclareProbe(new ProbeIndex(["ShippedAt"]) { Name = Name });
+        }
+    }
+
     // ── A filter that names its column itself, with no placeholder: it is taken to read every column ──
 
     public sealed class FilteredByRawSql : ITestModel

@@ -130,6 +130,10 @@ internal sealed class ProbeSqliteIndexContributor(SchemaContributorDependencies 
         };
     }
 
+    // Nothing of the model as a whole: SQLite keeps any number of indexes on a table, and a
+    // name taken twice is the kernel's to find.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<ProbeSqliteIndex, ProbeSqliteIndexDescriptor> model) => [];
+
     // One namespace per database for tables and indexes alike: the dialect's own kind, in the
     // scope of the database (#396). The audit of #119 wrote it as a relation of no schema,
     // PostgreSQL's word, since the union had no scope for a database.

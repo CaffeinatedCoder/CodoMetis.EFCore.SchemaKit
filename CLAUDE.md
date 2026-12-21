@@ -40,7 +40,7 @@ the compile probes). The repository holds:
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`) until it freezes at rc.1; the rest is internal |
 | `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, the row guard's function `PgRowConstraintFunction` with the model's factory `PgModelSchema` and `DeclarePostgres` on `ModelBuilder`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
-| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`). Written against the kernel's public contract alone, as the PostgreSQL package is |
+| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001` and `SK3002` (#400, #411). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint, which nothing reads yet, `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
@@ -475,7 +475,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `entity.Declare(…)` does not write the class. Mark the method.
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
   and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision,
-  and `SK1002` two names that may be one (#396, below).
+  and `SK1002` two names that may be one (#396, below). A package's own findings have a range
+  of the package's own, `SK3xxx` for SQL Server's (#44, with `Check` below).
   `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
   added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
   `Details` (its values by name, permanent like the id) on the base, and derives through the
@@ -545,6 +546,35 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **Nothing in the contract binds a lambda without a model.** A package's test of what a lambda
   is spelled as declares it on a model and reads it from the finalized one, as
   `Harness/Bound.cs` of the second provider's tests does.
+- **A contributor checks the context's own model as a whole, through `Check`** (#400, #411,
+  decided by the maintainer on 2026-12-21). Abstract on both base classes, like `Plan` and
+  `ImpactOf`: a contributor with nothing to check answers an empty list and says so. It is
+  handed a `SchemaCheck<TDeclaration, TDescriptor>`, a value the kernel makes: every object of
+  its owner the model lands (`CheckedObject`: the declaration as stored, the descriptor, the
+  relational `ITable` it landed on or none for an object of the model, and the words a
+  finding names it by), and the relational model, which has EF Core's own keys, indexes and
+  columns with the provider's annotations. Asked once for each contributor that has an object,
+  in `DeclaredObjects.RequireFindings`, inside `RequireSound`: so by the planner of the
+  context's own model on either side of a diff, and by the verifier, never of a snapshot
+  (`ModelCheckTests`, on the three providers with the sample contract). Its findings arrive
+  in the one `SchemaValidationException` behind the kernel's `SK1001` and `SK1002`. There is no
+  member at finalization; one can be added later. The second provider's SQL Server
+  contributor uses it for a filter on a computed column, through the public contract alone
+  (`A_filter_on_a_computed_column_is_refused_by_the_contributors_own_check`).
+- **A package's finding is a kind of `SchemaDiagnostic` of its own, with an id of the
+  package's own block** (#44, decided by the maintainer on 2026-12-21). A thousand for each
+  package of this repository: `SK1xxx` the kernel's findings, `SK2xxx` the analyzer's,
+  `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
+  server takes in no form, `SecondClusteredIndex` and `FilterNotTaken`, public and unmarked),
+  `SK4xxx` kept for the PostgreSQL package, `SK5xxx` to `SK8xxx` for later packages here, and
+  `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
+  its own and never `SK`. Which package has which block is a convention the kernel cannot
+  check without naming a provider, so it is written in `SchemaDiagnostic`'s documentation and
+  here, and each package holds its own kinds to its block in its tests
+  (`Each_finding_of_the_package_has_an_id_of_its_own_block`). The base class refuses a null
+  answer, a null finding and an id in the kernel's blocks, in any case, with the contributor
+  named (`A_finding_under_an_id_of_SchemaKits_own_is_refused`); an empty or blank id cannot be
+  made, since the base type's constructor refuses it.
 - **`Plan` and `ImpactOf` are abstract on the base class.** No optional hook, no default answer.
   The base class refuses an `InPlace` with no statement and statements beside another answer.
   A table of measured answers is a provider package's own, read by its contributors' `ImpactOf`
@@ -1006,7 +1036,8 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   own, and a model no migration could be made of is refused with the planner's words.
 - **The planner's refusals for the consumer's own model are the verifier's too**
   (`DeclaredObjects.RequireSound`): one object declared twice and two objects of the model
-  under one name (#445), a name taken twice (`SK1001`), an object that needs one
+  under one name (#445), a name taken twice (`SK1001`), what a contributor's `Check` finds
+  (#400, #411), an object that needs one
   the model does not declare, and objects no order creates: a circle, and an object created
   before the tables that needs one created after them (#289), asked through the planner's own
   ordering, so the refusal is the planner's in its words
@@ -1428,8 +1459,8 @@ refusal stays, for a compiler that runs no analyzer.
   something computed from a property (`SK2014`), two properties (`SK2015`), a value first
   (`SK2016`), ids in the order #409 lists them. A comparison with a value that may be null is
   not judged, since the package passes a null over and only a constant or a value type is
-  known at compile time; neither is SQL written by hand. What `RequireTaken` refuses when the
-  model is built is no rule.
+  known at compile time; neither is SQL written by hand. What `RequireTaken` refuses at the
+  diff is no rule.
 - **The agreement is with the package's factory, in both directions:** `SqlServerAnalyzerTests`
   reads the rows of `SqlServerFilterForms` and the refused declarations of
   `SqlServerIndexDeclarationTests` from their source and runs each through the shipped
@@ -2490,8 +2521,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   path is one. `SqlServerSchemaDialect.JsonMember` says so in the index's words, for whatever
   of an index reads the path. The filter did not change that (#379): SQL Server's queries
   write a member as a function of its column, which a filter takes none of (Msg 10735), so a
-  condition on a member is refused too, when the model is built
-  (`A_computed_column_and_a_member_of_a_document_are_refused_when_the_model_is_built`).
+  condition on a member is refused too, by the dialect, at the diff
+  (`A_computed_column_and_a_member_of_a_document_are_refused_at_the_diff`).
 - **What the factory hands out carries its entity type** (#316), as `PgSchema<TEntity>`'s
   does: `SqlServerDeclaration<TEntity, TDeclaration>` with `Map`, taken by `DeclareSqlServer`
   through `ISqlServerDeclaration<TEntity>`, and keys through `ISqlServerKey<TEntity>`. A record
@@ -2591,25 +2622,30 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   not on two (`A_declared_index_whose_name_may_be_another_ones_is_refused_as_SK1002`). A TPC
   copy keeps a stated name in every table, since the claim's scope is a table
   (`An_index_on_a_TPC_root_is_one_in_each_table_under_one_name`).
-- **Nothing here refuses a second clustered index on a table** (#400; the slice was accepted
-  without the rule by the maintainer on #378, 2026-12-04). The contract hands a contributor
-  one declaration and a resolver, never the table's other objects or the model's keys, and a
-  name claim is no word for it. The contributor says so in a comment that begins `Audit:`,
-  where the check would stand. Every order a table can come to it in is a record:
-  `A_second_clustered_index_is_scaffolded_in_every_order` at the diff, and on the server
-  `A_second_clustered_index_is_the_servers_to_refuse` for the six the server refuses when the
-  migration is applied (Msg 1902: beside a primary key that is clustered because the model
-  says nothing, beside another declared clustered index, beside a clustered index of EF
-  Core's own, each in the migration that creates the table and in a later one).
-- **Two orders apply without an error, and that is the silent part of #400.** The declared
-  clustered index is there first, and the table then gets a primary key that says nothing: a
-  key added to a table that had none, or `IsClustered(false)` taken away. EF Core writes
-  `PRIMARY KEY` without the word, SQL Server makes it nonclustered where a clustered index is
-  there already, and the migration applies. Nothing declared is unenforced; the model is what
-  is off, since no path builds it from nothing (Msg 1902 from `EnsureCreated()`, the create
-  script and a first migration):
-  `A_primary_key_that_says_nothing_beside_a_declared_clustered_index_applies_and_the_model_builds_from_nothing_no_more`.
-  Whether the kernel gets a hook for the rule is decided with #400, after #396.
+- **A second clustered index on a table is refused at the diff, `SK3001`** (#400,
+  `SecondClusteredIndex`, decided by the maintainer on 2026-12-21 with #411). SQL Server keeps
+  one clustered index for a table (Msg 1902), and the primary key is it unless the model says
+  `IsClustered(false)`. The contributor's `Check` reads each table its clustered indexes land
+  on: what holds the table's clustered index first is EF Core's primary key unless its
+  annotation `SqlServer:Clustered` says false, then a unique constraint or an index of EF
+  Core's said to be clustered, then the declared ones in the order of the model, and each
+  declared one behind the holder is a finding with the way out named
+  (`A_second_clustered_index_is_refused_at_the_diff_both_ways`, every finding at once
+  `Two_clustered_indexes_beside_a_clustered_key_are_two_findings_at_once`, each table a TPC
+  root or a split entity lands on `A_clustered_index_is_checked_in_each_table_it_lands_on`).
+  A unique constraint that says nothing is nonclustered and is no holder. The annotation is
+  read from the relational model, which is what EF Core's generator writes `CLUSTERED` from.
+  The server's word for each holder, the clustered alternate key that #400 had not measured
+  among them, is `The_server_keeps_one_clustered_index_beside_each_holder_the_check_names`.
+- **The two orders the server takes are refused too.** The declared clustered index is there
+  first, and the table then gets a primary key that says nothing: a key added to a table that
+  had none, or `IsClustered(false)` taken away. SQL Server makes such a key nonclustered
+  without an error, and the model the migration leads to is one no path builds from nothing.
+  The check reads the model and not the migration, so either migration is refused
+  (`A_primary_key_that_says_nothing_beside_a_declared_clustered_index_is_refused_whichever_migration_leads_to_it`),
+  before anything reaches the server
+  (`A_second_clustered_index_is_refused_before_the_server_is_asked`). A snapshot that holds a
+  table with two is read both ways (`A_snapshot_with_a_second_clustered_index_is_read_both_ways`).
 - **`ImpactOf` is the package's one measured table, `SqlServerImpact`** (#117), keyed by the
   object's kind, the role the column is read in, the change and, for an altered column, what at
   most was altered. A renamed key or included column, a renamed table and a moved one follow;
@@ -2731,21 +2767,27 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `||`, an `&&` under a negation, anything computed from a property, two properties, a value
   on the left (`A_form_no_model_makes_a_filter_of_is_refused_where_it_is_written`), and the
   analyzer reports each where it is compiled, `SK2013` to `SK2016`, under the role
-  `SqlServerFilter` (#409, `SqlServerAnalyzerTests`). When the
-  model is finalized, `SqlServerFilterConvention` reads each condition as it was bound and
-  refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
+  `SqlServerFilter` (#409, `SqlServerAnalyzerTests`). At the diff, of the context's own
+  model, on either side of it, the contributor's `Check` reads each condition as it is stored
+  and refuses what `SqlServerFilters.RequireTaken` cannot read as a filter: the `OR` of a
   comparison that keeps its null rows, the `CASE` or the `NOT` of a negation, the cast of a
-  column the compiler widened, and a column that is computed or a member of a document
-  (`A_form_only_the_model_knows_is_refused_when_the_model_is_built`). The second is the rule
-  and the first the same rule earlier:
-  `What_is_refused_where_it_is_written_is_refused_when_the_model_is_built_too`.
+  column the compiler widened, and a column the relational model says is computed, as
+  `FilterNotTaken`, `SK3002` (#411, `SqlServerFilters.WhyNotTaken`,
+  `A_form_only_the_model_knows_is_refused_at_the_diff`). A member of a document is the
+  dialect's to refuse, wherever an index reads it. The second is the rule and the first the
+  same rule earlier: `What_is_refused_where_it_is_written_is_refused_at_the_diff_too`.
   `SqlServerFilterLiveTests` sends the SQL of every refused lambda to the server and holds the
   message it is refused with, and creates an index for every lambda that is taken.
-- **The convention is the package's own, and an `Audit:`** (#411): the kernel binds through
-  the declaration's `Write`, which sees no segment, and `Resolve` is asked for a snapshot too.
-  A snapshot's model is finalized without conventions, so
-  a condition in it that no lambda is now is read
-  (`A_snapshot_that_holds_a_condition_no_lambda_is_now_is_read_and_not_judged`).
+- **The refusal moved from when the model is built to the first diff** (#411, decided by the
+  maintainer on 2026-12-21; the package's EF Core convention that held it, and its `Audit:`,
+  are gone). An application that only builds its model no longer hears of such a filter;
+  `migrations add`, `EnsureCreated()`, the pending-changes check and the verifier do. A
+  condition that passes both moments is written inside `EXEC` as one constant, through
+  `sql.StatementConstant` (below, #156). No resolver says that a
+  column is computed, and none needs to: the check reads the column by the name the filter's
+  fragment records, in the relational table the index landed on. A snapshot that holds such a
+  condition is read on either side of a diff
+  (`A_snapshot_with_a_condition_the_server_takes_no_filter_of_is_read_both_ways`).
 - **SQL written by hand is not judged:** alone or as a part, `Sql.Raw<bool>("{Rank} IN (1, 2)")`
   is the server's to take or refuse (`SQL_written_by_hand_is_not_judged`). Only a lambda is
   promised a refusal before a migration exists.

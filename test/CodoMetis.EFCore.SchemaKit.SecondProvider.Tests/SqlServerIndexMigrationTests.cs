@@ -581,4 +581,42 @@ public sealed class SqlServerIndexMigrationTests
         StringAssert.Contains(code, "b.HasAnnotation(\"CodoMetis:Probe.SqlServerIndex:");
         StringAssert.Contains(code, """{\"$kind\":\"nonclustered\",\"v\":3,\"r\":1,\"name\":\"IX_orders_open\",\"keys\":[\"CustomerId\"],\"include\":[\"Total\"],\"where\":[{\"col\":\"ShippedAt\"},\" IS NULL\"],\"unique\":false}""");
     }
+
+    /// <summary>
+    /// The contract carries a package's check of the model as a whole without internals (#400,
+    /// #411): this contributor, written against the public contract alone, refuses a filter that
+    /// reads a computed column at the diff, from the relational model's column, on either side
+    /// of it, with a finding of its own kind and range. A key on the same column is taken, and a
+    /// snapshot that holds the filter is read.
+    /// </summary>
+    [TestMethod]
+    public void A_filter_on_a_computed_column_is_refused_by_the_contributors_own_check()
+    {
+        using var bare = Contexts.SqlServer<Sales.Bare>();
+        using var computed = Contexts.SqlServer<Sales.FilteredOnAComputedColumn>();
+        var differ = computed.GetService<IMigrationsModelDiffer>();
+
+        var up = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(bare.Relational(), computed.Relational()));
+        var down = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(computed.Relational(), bare.Relational()));
+        Assert.AreEqual(up.Message, down.Message);
+
+        var finding = up.Diagnostics.Single();
+        Assert.AreEqual("PROBE1001", finding.Id);
+        Assert.AreEqual("ShippedAt", finding.Details["column"]);
+        Assert.AreEqual("Orders", finding.Details["table"]);
+        StringAssert.Contains(finding.Message, "(Msg 10609)");
+
+        // The controls: the column as a key, and the filter on a column that is not computed.
+        using var keyed = Contexts.SqlServer<Sales.KeyedOnAComputedColumn>();
+        Assert.HasCount(1, bare.DiffTo(keyed).Shape().Where(operation => operation.StartsWith("CREATE NONCLUSTERED INDEX", StringComparison.Ordinal)));
+        Assert.AreEqual(Create, Shape<Sales.Bare, Sales.Indexed>().Single());
+
+        // A snapshot that holds it is read, both ways: only the context's own model is checked.
+        var snapshot = computed.GetService<IModelRuntimeInitializer>()
+            .Initialize(CodoMetis.EFCore.SchemaKit.Tests.Harness.Snapshots.Written(computed).Model, designTime: true, validationLogger: null)
+            .GetRelationalModel();
+        var bareDiffer = bare.GetService<IMigrationsModelDiffer>();
+        CollectionAssert.Contains(bareDiffer.GetDifferences(snapshot, bare.Relational()).Shape(), Drop);
+        Assert.IsNotEmpty(bareDiffer.GetDifferences(bare.Relational(), snapshot));
+    }
 }

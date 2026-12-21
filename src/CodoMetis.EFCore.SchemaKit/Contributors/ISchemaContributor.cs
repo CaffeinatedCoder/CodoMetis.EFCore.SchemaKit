@@ -109,6 +109,20 @@ public interface ISchemaContributor
 
     /// <summary>The namespaces the object's name occupies.</summary>
     IEnumerable<NameClaim> Claims(ISchemaDescriptor descriptor);
+
+    /// <summary>
+    /// What the database would refuse, or hold otherwise than the model says, of this
+    /// contributor's objects in the context's own model as a whole: a rule of a table or of the
+    /// model that no one declaration can be held to, such as a second clustered index on a table.
+    /// Asked once, with every object of the owner, where the kernel holds that model to its own
+    /// rules, and never of a snapshot.
+    /// </summary>
+    /// <returns>
+    /// Every finding at once, each a kind of <see cref="SchemaDiagnostic" /> with an id of the
+    /// package's own range: the kernel raises them beside its own in one
+    /// <see cref="SchemaValidationException" />. Empty where there is nothing to say.
+    /// </returns>
+    IReadOnlyList<SchemaDiagnostic> Check(SchemaCheck<ISchemaObject, ISchemaDescriptor> model);
 }
 
 /// <summary>
@@ -185,6 +199,23 @@ public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaCont
     /// <inheritdoc cref="ISchemaContributor.Claims" />
     protected abstract IEnumerable<NameClaim> Claims(TDescriptor descriptor);
 
+    /// <summary>
+    /// What the database would refuse, or hold otherwise than the model says, of this
+    /// contributor's objects in the context's own model as a whole: a rule of a table that no one
+    /// declaration can be held to, such as a second clustered index on it beside EF Core's
+    /// clustered primary key. Mandatory, like every member: a contributor with no such rule
+    /// answers an empty list, and says so where it does.
+    /// </summary>
+    /// <remarks>
+    /// Asked of the context's own model alone, wherever it stands in a diff, and by the verifier,
+    /// with every object of the owner, each in the table it lands on: never of a snapshot, which
+    /// is read as it is. A finding is a kind of <see cref="SchemaDiagnostic" /> the package derives,
+    /// with an id of its own range: the kernel's are refused here.
+    /// </remarks>
+    /// <param name="model">The objects, and the relational model they land in.</param>
+    /// <returns>Every finding at once, in the order of the objects. Empty where there is nothing to say.</returns>
+    protected abstract IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TDeclaration, TDescriptor> model);
+
     ISchemaDescriptor ISchemaContributor.Resolve(ISchemaObject declaration, SchemaResolver resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
@@ -221,6 +252,9 @@ public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaCont
     IEnumerable<NameClaim> ISchemaContributor.Claims(ISchemaDescriptor descriptor)
         => Claims(ContributorAnswers.Own<TDescriptor>(Owner, descriptor))
            ?? throw new InvalidOperationException(SchemaKitStrings.ClaimsReturnedNull(GetType()));
+
+    IReadOnlyList<SchemaDiagnostic> ISchemaContributor.Check(SchemaCheck<ISchemaObject, ISchemaDescriptor> model)
+        => ContributorAnswers.Checked<TDeclaration, TDescriptor>(this, model, Check);
 
     bool IDeclarationSource.OfTheModel => false;
 

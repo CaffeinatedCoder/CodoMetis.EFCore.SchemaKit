@@ -56,6 +56,8 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableRebuilt",
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableRenamed",
         "CodoMetis.EFCore.SchemaKit.CatalogProbeContext",
+        // What a contributor's check of the context's own model as a whole is handed (#400, #411).
+        "CodoMetis.EFCore.SchemaKit.CheckedObject`2",
         "CodoMetis.EFCore.SchemaKit.ColumnAlteration",
         "CodoMetis.EFCore.SchemaKit.ColumnRole",
         "CodoMetis.EFCore.SchemaKit.DefaultNameKinds",
@@ -94,6 +96,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.SchemaChange+InPlace",
         "CodoMetis.EFCore.SchemaKit.SchemaChange+None",
         "CodoMetis.EFCore.SchemaKit.SchemaChange+Rebuild",
+        "CodoMetis.EFCore.SchemaKit.SchemaCheck`2",
         "CodoMetis.EFCore.SchemaKit.SchemaContributor`2",
         "CodoMetis.EFCore.SchemaKit.SchemaContributorDependencies",
         "CodoMetis.EFCore.SchemaKit.SchemaDeclarationHeader",

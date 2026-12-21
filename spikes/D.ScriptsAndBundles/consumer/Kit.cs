@@ -268,6 +268,9 @@ public sealed class SpikeContributor(SchemaContributorDependencies dependencies)
 
     protected override Impact ImpactOf(SpikeDescriptor descriptor, BaseChange change) => new Impact.RebuildAround();
 
+    // Nothing of the model as a whole: the spike's object is one statement of its own.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<SpikeObject, SpikeDescriptor> model) => [];
+
     protected override IEnumerable<NameClaim> Claims(SpikeDescriptor descriptor)
     {
         if (descriptor.Form.StartsWith(Forms.DatabaseOption, StringComparison.Ordinal))
