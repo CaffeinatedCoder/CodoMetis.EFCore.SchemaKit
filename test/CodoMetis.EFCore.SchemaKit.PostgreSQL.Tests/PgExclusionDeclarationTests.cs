@@ -161,13 +161,13 @@ public sealed class PgExclusionDeclarationTests
         var active = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL"));
         var unfiltered = Models.ActivePeriod.Declaration with { Where = null };
 
-        Assert.AreEqual(active, unfiltered.AndWhere(active).Where);
-        Assert.AreEqual(unfiltered.AndWhere(active), unfiltered.AndWhere(active).AndWhere(active));
+        Assert.AreEqual(active, unfiltered.AndWhereUnchecked(active).Where);
+        Assert.AreEqual(unfiltered.AndWhereUnchecked(active), unfiltered.AndWhereUnchecked(active).AndWhereUnchecked(active));
 
-        var both = Models.ActivePeriod.Declaration.AndWhere(active);
+        var both = Models.ActivePeriod.Declaration.AndWhereUnchecked(active);
         // The first condition is a lambda that is not bound yet, and is added to all the same.
         Assert.AreEqual("(x => (x.RevokedOn == null)) AND ({Note} IS NOT NULL)", both.Where!.Template.ToString());
-        Assert.AreEqual(both, both.AndWhere(active));
+        Assert.AreEqual(both, both.AndWhereUnchecked(active));
     }
 
     // ── What is stored ──

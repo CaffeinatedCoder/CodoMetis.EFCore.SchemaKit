@@ -25,6 +25,10 @@ public interface IPgDeclaration<in TEntity>
 /// What a method of <see cref="PgSchema{TEntity}" /> returns: the declaration, and the entity type
 /// it was made for. A value: compare it, keep it in a field, change it with <see cref="Map" />.
 /// </summary>
+/// <remarks>
+/// A declaration that has a condition, an index or an exclusion constraint, has <c>AndWhere</c>
+/// too (<see cref="PgIndexDeclarationExtensions" />, <see cref="PgExclusionDeclarationExtensions" />).
+/// </remarks>
 /// <param name="Declaration">The declaration as it is stored.</param>
 /// <typeparam name="TEntity">The entity type the declaration was made for.</typeparam>
 /// <typeparam name="TDeclaration">The declaration's type, such as <see cref="PgIndex.BTree" />.</typeparam>
@@ -50,43 +54,152 @@ public sealed record PgDeclaration<TEntity, TDeclaration>(TDeclaration Declarati
         ArgumentNullException.ThrowIfNull(change);
         return new PgDeclaration<TEntity, TDeclaration>(change(Declaration));
     }
+}
+
+/// <summary>
+/// A condition for <typeparamref name="TEntity" />: what <c>AndWhere</c> takes on a declaration
+/// made for that entity type.
+/// </summary>
+/// <remarks>
+/// Contravariant: a condition made over a base type or an interface of
+/// <typeparamref name="TEntity" /> serves it too, and one made over <see cref="object" /> every
+/// entity type. A <see cref="SchemaKit.Predicate" /> carries no entity type and is no such
+/// condition; it is added to a record, by <see cref="PgIndex.AndWhereUnchecked" /> or
+/// <see cref="PgExclusion.AndWhereUnchecked" />.
+/// </remarks>
+/// <typeparam name="TEntity">The entity type the condition was made for.</typeparam>
+public interface IPgPredicate<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The condition as it is stored.</summary>
+    Predicate Predicate { get; }
+}
+
+/// <summary>
+/// What <see cref="PgSchema.Where{TEntity}" /> returns: a condition spelled for PostgreSQL, and
+/// the entity type it was made for. A value: compare it, keep it in a field, share it between
+/// declarations.
+/// </summary>
+/// <typeparam name="TEntity">The entity type the condition was made for, or an interface or a base type of it.</typeparam>
+public sealed record PgPredicate<TEntity> : IPgPredicate<TEntity>
+    where TEntity : class
+{
+    internal PgPredicate(Predicate predicate) => Predicate = predicate;
 
     /// <summary>
-    /// The same declaration over fewer rows: its condition and <paramref name="where" />, for the
-    /// same entity type. One that is already the condition, or its last conjunct, is not added
-    /// again.
+    /// The condition as it is stored. It carries no entity type: what takes it does not check
+    /// which entity type it was made for.
     /// </summary>
-    /// <param name="where">The condition to add, over the entity type the declaration was made for.</param>
-    /// <exception cref="NotSupportedException">The declaration is of a kind that has no condition.</exception>
-    public PgDeclaration<TEntity, TDeclaration> AndWhere([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> where)
+    public Predicate Predicate { get; }
+}
+
+/// <summary><c>AndWhere</c> on an index the factory handed out.</summary>
+/// <remarks>
+/// The method is offered where the declaration's type has a condition, and so is no method of
+/// <see cref="PgDeclaration{TEntity, TDeclaration}" /> itself: on a declaration of another
+/// package's kind it does not compile.
+/// </remarks>
+public static class PgIndexDeclarationExtensions
+{
+    /// <summary>
+    /// The same index over fewer rows: its condition and <paramref name="where" />, for the same
+    /// entity type. One that is already the condition, or its last conjunct, is not added again.
+    /// </summary>
+    /// <param name="declaration">The index.</param>
+    /// <param name="where">The condition to add, over the entity type the index was made for.</param>
+    /// <typeparam name="TEntity">The entity type the index was made for.</typeparam>
+    /// <typeparam name="TDeclaration">The index's type, such as <see cref="PgIndex.BTree" />.</typeparam>
+    public static PgDeclaration<TEntity, TDeclaration> AndWhere<TEntity, TDeclaration>(
+        this PgDeclaration<TEntity, TDeclaration> declaration,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> where)
+        where TEntity : class
+        where TDeclaration : PgIndex
     {
         ArgumentNullException.ThrowIfNull(where);
-        return AndWhere(PgSchema.Where(where));
+        return declaration.AndWhere(PgSchema.Where(where));
     }
 
     /// <summary>
-    /// The same declaration over fewer rows: its condition and <paramref name="predicate" />, for
+    /// The same index over fewer rows: its condition and <paramref name="predicate" />, for the
+    /// same entity type. One that is already the condition, or its last conjunct, is not added
+    /// again.
+    /// </summary>
+    /// <remarks>
+    /// A condition made for another entity type does not compile here. One made with
+    /// <see cref="PgSchema.Where{TEntity}" /> over an interface or a base type of this one does,
+    /// and its paths are resolved against the entity type the index is put on.
+    /// </remarks>
+    /// <param name="declaration">The index.</param>
+    /// <param name="predicate">The condition to add, as <see cref="PgSchema.Where{TEntity}" /> makes one.</param>
+    /// <typeparam name="TEntity">The entity type the index was made for.</typeparam>
+    /// <typeparam name="TDeclaration">The index's type, such as <see cref="PgIndex.BTree" />.</typeparam>
+    public static PgDeclaration<TEntity, TDeclaration> AndWhere<TEntity, TDeclaration>(
+        this PgDeclaration<TEntity, TDeclaration> declaration,
+        IPgPredicate<TEntity> predicate)
+        where TEntity : class
+        where TDeclaration : PgIndex
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        // `with` keeps the case, so the result is of the type this one holds. A condition of
+        // another package's type that holds none is refused by the record, as a null.
+        return declaration.Map(index => (TDeclaration)index.AndWhereUnchecked(predicate.Predicate));
+    }
+}
+
+/// <summary><c>AndWhere</c> on an exclusion constraint the factory handed out.</summary>
+/// <remarks>
+/// The method is offered where the declaration's type has a condition, and so is no method of
+/// <see cref="PgDeclaration{TEntity, TDeclaration}" /> itself: on a declaration of another
+/// package's kind it does not compile.
+/// </remarks>
+public static class PgExclusionDeclarationExtensions
+{
+    /// <summary>
+    /// The same constraint over fewer rows: its condition and <paramref name="where" />, for the
+    /// same entity type. One that is already the condition, or its last conjunct, is not added
+    /// again.
+    /// </summary>
+    /// <param name="declaration">The constraint.</param>
+    /// <param name="where">The condition to add, over the entity type the constraint was made for.</param>
+    /// <typeparam name="TEntity">The entity type the constraint was made for.</typeparam>
+    /// <typeparam name="TDeclaration">The constraint's type, such as <see cref="PgExclusion.Gist" />.</typeparam>
+    public static PgDeclaration<TEntity, TDeclaration> AndWhere<TEntity, TDeclaration>(
+        this PgDeclaration<TEntity, TDeclaration> declaration,
+        [DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> where)
+        where TEntity : class
+        where TDeclaration : PgExclusion
+    {
+        ArgumentNullException.ThrowIfNull(where);
+        return declaration.AndWhere(PgSchema.Where(where));
+    }
+
+    /// <summary>
+    /// The same constraint over fewer rows: its condition and <paramref name="predicate" />, for
     /// the same entity type. One that is already the condition, or its last conjunct, is not
     /// added again.
     /// </summary>
     /// <remarks>
-    /// A predicate carries no entity type: one made with <see cref="PgSchema.Where{TEntity}" />
-    /// over an interface serves every entity type that implements it, and its paths are resolved
-    /// against the entity type the declaration is put on.
+    /// A condition made for another entity type does not compile here. One made with
+    /// <see cref="PgSchema.Where{TEntity}" /> over an interface or a base type of this one does,
+    /// and its paths are resolved against the entity type the constraint is put on.
     /// </remarks>
-    /// <param name="predicate">The condition to add.</param>
-    /// <exception cref="NotSupportedException">The declaration is of a kind that has no condition.</exception>
-    public PgDeclaration<TEntity, TDeclaration> AndWhere(Predicate predicate)
+    /// <param name="declaration">The constraint.</param>
+    /// <param name="predicate">The condition to add, as <see cref="PgSchema.Where{TEntity}" /> makes one.</param>
+    /// <typeparam name="TEntity">The entity type the constraint was made for.</typeparam>
+    /// <typeparam name="TDeclaration">The constraint's type, such as <see cref="PgExclusion.Gist" />.</typeparam>
+    public static PgDeclaration<TEntity, TDeclaration> AndWhere<TEntity, TDeclaration>(
+        this PgDeclaration<TEntity, TDeclaration> declaration,
+        IPgPredicate<TEntity> predicate)
+        where TEntity : class
+        where TDeclaration : PgExclusion
     {
+        ArgumentNullException.ThrowIfNull(declaration);
         ArgumentNullException.ThrowIfNull(predicate);
 
-        // `with` keeps the case, so the result is of the type this one holds.
-        IPostgresObject narrowed = Declaration switch
-        {
-            PgIndex index         => index.AndWhere(predicate),
-            PgExclusion exclusion => exclusion.AndWhere(predicate),
-            _                     => throw new NotSupportedException(PgStrings.NoCondition(Declaration.GetType().Name)),
-        };
-        return new PgDeclaration<TEntity, TDeclaration>((TDeclaration)narrowed);
+        // `with` keeps the case, so the result is of the type this one holds. A condition of
+        // another package's type that holds none is refused by the record, as a null.
+        return declaration.Map(exclusion => (TDeclaration)exclusion.AndWhereUnchecked(predicate.Predicate));
     }
 }

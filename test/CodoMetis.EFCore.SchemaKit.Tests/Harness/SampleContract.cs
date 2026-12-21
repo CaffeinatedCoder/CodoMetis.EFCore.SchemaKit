@@ -584,3 +584,81 @@ public class TestTypeContributor(SchemaContributorDependencies dependencies)
 
     protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => [];
 }
+
+/// <summary>
+/// A declaration whose numbers are 64 bits wide, as a sequence's start, increment and bounds are:
+/// two that are always there and two that may be left unsaid.
+/// </summary>
+public sealed record TestSequence(long Start, long Increment) : ISchemaDeclaration<TestSequence>
+{
+    public static string OwnerId => "Test.Sequence";
+
+    public string Owner => OwnerId;
+
+    public string Kind => "sequence";
+
+    public string? Name { get; init; }
+
+    public int Epoch { get; init; } = 1;
+
+    public long? MinValue { get; init; }
+
+    public long? MaxValue { get; init; }
+
+    public void Write(SchemaJsonWriter writer)
+    {
+        writer.Int64("start", Start);
+        writer.Int64("increment", Increment);
+        writer.OptionalInt64("minValue", MinValue);
+        writer.OptionalInt64("maxValue", MaxValue);
+    }
+
+    public static TestSequence Read(SchemaDeclarationHeader header, SchemaJsonReader reader)
+        => new(reader.Int64("start"), reader.Int64("increment"))
+        {
+            Name = header.Name,
+            Epoch = header.Epoch,
+            MinValue = reader.OptionalInt64("minValue"),
+            MaxValue = reader.OptionalInt64("maxValue"),
+        };
+}
+
+public sealed record TestSequenceDescriptor(QualifiedName Name, long Start, long Increment, long? MinValue, long? MaxValue) : ISchemaDescriptor
+{
+    public SchemaScope Scope => new SchemaScope.Schema(Name.Schema);
+
+    public ValueList<Dependency> Dependencies => [];
+
+    public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
+}
+
+/// <summary>A contributor whose statements carry each number through the handler's hole for a <c>long</c>.</summary>
+public sealed class TestSequenceContributor(SchemaContributorDependencies dependencies)
+    : SchemaContributor<TestSequence, TestSequenceDescriptor>(dependencies)
+{
+    public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 20);
+
+    protected override TestSequenceDescriptor Resolve(TestSequence declaration, SchemaResolver resolver) => new(
+        resolver.Table.Qualify(resolver.Dialect.Identifier(declaration.Name ?? "seq")),
+        declaration.Start,
+        declaration.Increment,
+        declaration.MinValue,
+        declaration.MaxValue);
+
+    protected override void Create(TestSequenceDescriptor descriptor, SchemaSql sql)
+    {
+        var options = sql.Fragment($"START WITH {descriptor.Start} INCREMENT BY {descriptor.Increment}");
+        if (descriptor.MinValue is { } min) options = sql.Fragment($"{options} MINVALUE {min}");
+        if (descriptor.MaxValue is { } max) options = sql.Fragment($"{options} MAXVALUE {max}");
+
+        sql.Statement($"CREATE SEQUENCE {descriptor.Name} {options}");
+    }
+
+    protected override void Drop(TestSequenceDescriptor descriptor, SchemaSql sql) => sql.Statement($"DROP SEQUENCE {descriptor.Name}");
+
+    protected override SchemaChange Plan(TestSequenceDescriptor from, TestSequenceDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
+
+    protected override Impact ImpactOf(TestSequenceDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
+
+    protected override IEnumerable<NameClaim> Claims(TestSequenceDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
+}

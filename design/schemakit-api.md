@@ -329,8 +329,13 @@ argument and resolved same-named members against the wrong entity without an err
 pg.BTree(x => x.Name, where: (Order o) => !o.Cancelled);   // CS1661  P7.filter-of-another-entity
 ```
 
-`Predicate.Of<TEntity>` stays free on purpose, for conventions over an interface
-([section 7](#conventions-are-functions)); its paths are checked against each entity it is applied to.
+A condition as a value is typed too (#385): `PgSchema.Where<TEntity>` returns a
+`PgPredicate<TEntity>` and `SqlServerSchema.Where<TEntity>` a `SqlServerPredicate<TEntity>`,
+contravariant through `IPgPredicate<in TEntity>` and `ISqlServerPredicate<in TEntity>`, and
+`AndWhere` on what a factory hands out takes one made for that entity type, an interface it
+implements, a base type or `object`. For a convention over an interface
+([section 7](#conventions-are-functions)) the stored `Predicate` is its `.Predicate`, added to a
+record with `AndWhereUnchecked`; its paths are checked against each entity it is applied to.
 
 ### P8. Declarations are values
 
@@ -389,14 +394,14 @@ types an operator takes, which provider a declaration belongs to. These stay che
 | Key | `PgKey<TValue>`, `BTreeKey`, `GinKey`, `GistKey`, `SpGistKey`, `HashKey`, `BrinKey` (PostgreSQL); `SqlServerKey` | A key target plus the options its method allows |
 | Operator class | `BTreeOpClass`, `GinOpClass`, … | Typed by method; well-known ones as statics, any other by name |
 | Exclusion element | `ExclusionElement`, `ExclusionOperator`, stages `ExclusionDraft<T>` → `ExclusionElements<T>` | A key and the operator two rows must not both satisfy |
-| Predicate | `Predicate` (stored as placeholder SQL); `Predicate.Of<T>(…)` | A partial-index or constraint condition |
+| Predicate | `Predicate` (stored as segments); `PgPredicate<TEntity>`, `SqlServerPredicate<TEntity>` from `PgSchema.Where<T>(…)`, `SqlServerSchema.Where<T>(…)` | A partial-index or constraint condition; the typed one carries the entity type and the provider it was written for, and holds the stored one as `.Predicate` |
 | Expression tree | `SchemaExpression`, `SchemaFunction`, `[SchemaFunction]` | The closed tree lambdas translate into ([9.3](#93-expression-translation)) |
 | Raw SQL | `Sql.Raw<T>("…")` | The one escape hatch, inside a lambda |
 | Fixed option | `Deferral`, `GistBuffering`, `NullOrder`, `Compression` | Closed singletons, never enums |
 | Factory | `PgSchema<TEntity>`, `SqlServerSchema<TEntity>` | Stateless struct of pure functions; `PgSchema.For<T>()` outside a configuration |
 | Apply | `DeclarePostgres`, `DeclareSqlServer` (on `EntityTypeBuilder<T>`); `Declare` (on `IMutableEntityType`) | Stores each declaration as one annotation |
 | Read model | `GetDeclarations<T>()`, `FindDeclaration<T>(name)` | Returns the values that were declared; the differ reads the same |
-| Amend | `Redeclare<T>(Func<T, T>)`, `AndWhere(Predicate)` | Replace declarations with a function of themselves |
+| Amend | `Redeclare<T>(Func<T, T>)`; `AndWhereUnchecked(Predicate)` on a record; `AndWhere(…)` with a lambda or a typed condition, and `Map`, on what a factory hands out | Replace declarations with a function of themselves |
 | Store identity | `ISchemaObject.Identity` | Same identity on an entity replaces; hashed into the annotation key |
 | Descriptor | `ISchemaDescriptor`; `PgIndexDescriptor`, … | A resolved declaration; its value equality is the diff identity, `WithName` detects renames |
 | Operational flag | `Operational<T>` | A descriptor field never compared (`CONCURRENTLY`) |
@@ -499,18 +504,21 @@ two calls on `IMutableEntityType`: `Declare` takes values, `Redeclare` maps them
 unique index and exclusion constraint on a withdrawable aggregate ignores revoked rows" is:
 
 ```csharp
-var notRevoked = Predicate.Of<IWithdrawable>(x => x.RevokedAt == null);
+var notRevoked = PgSchema.Where<IWithdrawable>(x => x.RevokedAt == null).Predicate;
 
 foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => e.ClrType.IsAssignableTo(typeof(IWithdrawable))))
 {
-    entity.Redeclare<PgIndex>(ix => ix is PgIndex.BTree { Unique: not null } ? ix.AndWhere(notRevoked) : ix);
-    entity.Redeclare<PgExclusion>(ex => ex.AndWhere(notRevoked));
+    entity.Redeclare<PgIndex>(ix => ix is PgIndex.BTree { Unique: not null } ? ix.AndWhereUnchecked(notRevoked) : ix);
+    entity.Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(notRevoked));
 }
 ```
 
-`AndWhere` keeps 5.x's idempotence rule (a predicate already present as the whole filter or as the
-last conjunct is not added twice). Like 5.x, it amends what is declared at the time of the call, so it
-belongs after the configurations.
+`AndWhereUnchecked` keeps 5.x's idempotence rule (a predicate already present as the whole filter or
+as the last conjunct is not added twice). Like 5.x, it amends what is declared at the time of the call,
+so it belongs after the configurations. Its name says that nothing compares the condition's entity type
+with the record's: a loop over the model knows none at compile time. Where the entity type is known,
+`pg.BTree(…).AndWhere(notRevoked)` in `DeclarePostgres` takes the typed condition, and one made for
+another entity type does not compile there (#385).
 
 ### Reading declarations back
 
@@ -1274,7 +1282,7 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `GetDeclaredComplexIndexes()`, `GetComplexIndexes()` (entity and model) | `GetDeclarations<PgIndex>()` / `GetDeclarations<SqlServerIndex>()` on the declaring type; an overload over the hierarchy, base types first, as `GetComplexIndexes()` does |
 | `FindComplexIndex(name)` | `FindDeclaration<PgIndex>(name)` |
 | `IMutableEntityType.AddComplexIndex(CompositeIndexDefinition)` | `entityType.Declare([index])` |
-| `AddComplexIndexFilter(string, where)` | `entityType.Redeclare<PgIndex>(ix => …ix.AndWhere(Predicate.Raw("…")))` |
+| `AddComplexIndexFilter(string, where)` | `entityType.Redeclare<PgIndex>(ix => …ix.AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>("…")).Predicate))` |
 | `UseComplexIndexes()`, `UseComplexIndexes<TContext>()`, `AddComplexIndexes()` | `UseSchemaKit()` (kernel only, for a provider without a SchemaKit package) |
 | `CustomDesignTimeServices` | Internal; still injected by the `.targets` |
 | `CustomMigrationsModelDiffer` and its virtuals (`ValidateCreateIndexOperation`, `ValidateCreatedIndexes`, `CanRenameIndexes`, `IndexNameScope`, `IsForwardedIndexAnnotation`, `ToOperationAnnotationName`, `TransformIndexAnnotation`, `ResolveUnmappedPart`, `ResolveTemplatePart`, `ResolveFilter`, `QuoteIdentifier`, `MeasureIdentifier`, `ThrowIfIdentifierTooLong`, `ThrowIfDeclaredOnUnmappedType`, `ResolveColumnName`, `ResolveProperty`) | Dropped as public API; replaced by `ISchemaContributor` and `ISchemaDialect` ([section 9.10](#910-the-contributor-contract-at-a-glance-7)) |
@@ -1297,7 +1305,7 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `HasExpressionIndex(Action<ExpressionIndexBuilder>)`; `ExpressionIndexBuilder.Expression`, `Descending`, `NullsFirst`, `NullsLast`, `IsUnique`, `HasFilter`, `HasName` | A key list: `pg.BTree([pg.Key(…), pg.Key(…).Desc().NullsLast()], where: …, name: …)` |
 | `ComplexIndexBuilder.HasFilter<TEntity>(predicate)`, `ExpressionIndexBuilder.HasFilter<TEntity>(predicate)` | `where: x => …`, bound to the configured entity (P7) |
 | Typed-filter overloads of `HasComplexIndex`, `HasComplexCompositeIndex`, `HasExpressionIndex`, `HasExclusionConstraint` | `where:` on every factory |
-| `AddComplexIndexFilter<TEntity>(predicate, where)` | `Redeclare<PgIndex>(ix => ix.AndWhere(Predicate.Of<TEntity>(…)))` |
+| `AddComplexIndexFilter<TEntity>(predicate, where)` | `Redeclare<PgIndex>(ix => ix.AndWhereUnchecked(PgSchema.Where<TEntity>(…).Predicate))`; `pg.BTree(…).AndWhere(…)` where the entity type is known |
 | `HasExclusionConstraint(equalityColumns, overlapsColumn, filter, name)` | `pg.Exclusion(pg.Equal(x => x.A).Equal(x => x.B).Overlaps(x => x.Period), where: …, name: …)` |
 | `HasExclusionConstraint(Action<ExclusionConstraintBuilder<T>>)` | The same, built in the order written |
 | `ExclusionConstraintBuilder.WithEquality`, `WithOverlaps` | `.Equal(x => …)`, `.Overlaps(x => …)` (typed operand, P3) |
@@ -1306,7 +1314,7 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `ExclusionConstraintBuilder.HasFilter(string)`, `HasFilter(predicate)`, `HasName`, `IsDeferrable(initiallyDeferred)` | `where:`, `name:`, `deferral: Deferral.InitiallyImmediate` / `Deferral.InitiallyDeferred` |
 | `ExclusionConstraintDeclaration`, `ExclusionPartDefinition`, `ExclusionConstraintDefinition` | `PgExclusion`, `ExclusionElement` |
 | `GetDeclaredExclusionConstraints()`, `GetExclusionConstraints()`, `FindExclusionConstraint(name)` | `GetDeclarations<PgExclusion>()`, `FindDeclaration<PgExclusion>(name)` |
-| `AddExclusionConstraintFilter(string)`, `AddExclusionConstraintFilter<TEntity>(predicate)` | `Redeclare<PgExclusion>(ex => ex.AndWhere(…))` |
+| `AddExclusionConstraintFilter(string)`, `AddExclusionConstraintFilter<TEntity>(predicate)` | `Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(…))` |
 | `HasTemporalConstraint(keys, period, name)` | **Native**: `HasAlternateKey(x => new { x.RoomId, x.Period }).WithoutOverlaps()` (Npgsql 11) |
 | `HasTemporalForeignKey(…)` | **Native**: `HasOne(…).WithMany(…).HasForeignKey(…).WithPeriod()` (Npgsql 11) |
 | `UseBtreeGist()` | **Native**: `HasPostgresExtension("btree_gist")` |

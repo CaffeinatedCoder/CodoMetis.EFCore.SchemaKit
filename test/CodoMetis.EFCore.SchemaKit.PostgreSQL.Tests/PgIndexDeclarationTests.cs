@@ -122,12 +122,12 @@ public sealed class PgIndexDeclarationTests
         var noted = new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL"));
         var unfiltered = IndexModels.Active.Declaration with { Where = null };
 
-        Assert.AreEqual(noted, unfiltered.AndWhere(noted).Where);
-        Assert.AreEqual(unfiltered.AndWhere(noted), unfiltered.AndWhere(noted).AndWhere(noted));
+        Assert.AreEqual(noted, unfiltered.AndWhereUnchecked(noted).Where);
+        Assert.AreEqual(unfiltered.AndWhereUnchecked(noted), unfiltered.AndWhereUnchecked(noted).AndWhereUnchecked(noted));
 
-        var both = IndexModels.Active.Declaration.AndWhere(noted);
+        var both = IndexModels.Active.Declaration.AndWhereUnchecked(noted);
         Assert.AreEqual("(x => (x.RevokedOn == null)) AND ({Note} IS NOT NULL)", both.Where!.Template.ToString());
-        Assert.AreEqual(both, both.AndWhere(noted));
+        Assert.AreEqual(both, both.AndWhereUnchecked(noted));
         // The case is kept: what comes back is the index it was, with its keys and its uniqueness.
         Assert.AreEqual(IndexModels.Active.Declaration.Unique, ((PgIndex.BTree)both).Unique);
     }

@@ -206,8 +206,10 @@ public sealed record HnswIndex : IPostgresObject, ISchemaDeclaration<HnswIndex>
 /// <c>HnswMigrationTests</c>' <c>A_key_made_over_an_interface_is_refused_by_DeclarePostgres</c>.
 /// Passed through, as it was, its key was resolved by the member's name and landed on another
 /// column. Nothing in the contract lets a declaration say which members it reads.
-/// <c>PgDeclaration&lt;,&gt;</c> cannot carry this record either: its
-/// <c>AndWhere</c> knows the package's two records and throws for any other.
+/// <c>PgDeclaration&lt;,&gt;</c> could carry this record, with <c>Map</c> and without
+/// <c>AndWhere</c>: that is an extension for the package's two unions and is not offered on
+/// any other kind (#387), where it compiled and threw. A condition is added to this index by
+/// <c>Map</c>, or by a method the satellite writes for its own type.
 /// </remarks>
 public sealed record HnswDeclaration<TEntity>(HnswIndex Declaration) : IPgDeclaration<TEntity>
     where TEntity : class
@@ -252,7 +254,7 @@ public static class PgSchemaHnswExtensions
             Name = name,
             M = m,
             EfConstruction = efConstruction,
-            Where = where is null ? null : PgSchema.Where(where),
+            Where = where is null ? null : PgSchema.Where(where).Predicate,
         };
         index.RequireEfConstruction();
         return new HnswDeclaration<TEntity>(index);

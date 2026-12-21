@@ -437,19 +437,31 @@ public static class PgSchema
 
     /// <summary>
     /// A condition as a value, spelled for PostgreSQL where it is written: for one that several
-    /// declarations share, or that a convention adds to each of them with <c>AndWhere</c>.
+    /// declarations share, or that a convention adds to each of them. <c>AndWhere</c> on what the
+    /// factory hands out takes it.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The condition carries <typeparamref name="TEntity" />, so it is added only to a declaration
+    /// made for that entity type, or for one that implements or derives from it.
     /// <typeparamref name="TEntity" /> may be an interface, so that one condition serves every
-    /// entity type that implements it. Its paths are resolved against each entity type it is
-    /// declared on. A comparison that can be NULL is written as EF Core writes it in a query, so
-    /// the condition keeps the rows C# keeps.
+    /// entity type that implements it, or <see cref="object" /> for SQL written by hand, which
+    /// serves every entity type. Its paths are resolved against each entity type it is declared
+    /// on. A comparison that can be NULL is written as EF Core writes it in a query, so the
+    /// condition keeps the rows C# keeps.
+    /// </para>
+    /// <para>
+    /// A loop over the model's entity types knows no entity type where it is compiled. It adds
+    /// the condition's <see cref="PgPredicate{TEntity}.Predicate" /> to a record, with
+    /// <see cref="PgIndex.AndWhereUnchecked" /> or <see cref="PgExclusion.AndWhereUnchecked" />.
+    /// </para>
     /// </remarks>
     /// <param name="condition">The condition.</param>
-    /// <typeparam name="TEntity">The entity type, or an interface of it.</typeparam>
+    /// <typeparam name="TEntity">The entity type, or an interface or a base type of it.</typeparam>
     /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for.</exception>
-    public static Predicate Where<TEntity>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
-        => Predicate.Of(condition, Spelling);
+    public static PgPredicate<TEntity> Where<TEntity>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
+        where TEntity : class
+        => new(Predicate.Of(condition, Spelling));
 
     /// <summary>
     /// How this package spells a lambda: as Npgsql's query translation does, character for
