@@ -25,10 +25,19 @@ public readonly record struct BadgeScore(decimal Value)
     public static bool operator <(BadgeScore left, BadgeScore right) => left.Value < right.Value;
 }
 
+/// <summary>A value object over a date, with an order of its own (issue 294).</summary>
+public readonly record struct BadgeSince(DateOnly Value)
+{
+    public static bool operator >(BadgeSince left, BadgeSince right) => left.Value > right.Value;
+    public static bool operator <(BadgeSince left, BadgeSince right) => left.Value < right.Value;
+}
+
 /// <summary>What a library generates for a value object: the conversion is a call, and no member is named in it.</summary>
 public static class GeneratedBadge
 {
     public static BadgeLevel Unwrap(BadgeTier tier) => tier.Value;
+
+    public static DateOnly Unwrap(BadgeSince since) => since.Value;
 }
 
 public sealed class Badge
@@ -37,6 +46,7 @@ public sealed class Badge
     public NpgsqlRange<DateOnly> During { get; set; }
     public BadgeTier Tier { get; set; }
     public BadgeScore Score { get; set; }
+    public BadgeSince Since { get; set; }
 }
 
 /// <summary>
@@ -66,6 +76,7 @@ public sealed class RefusalAdviceTests
         {
             badge.Property(x => x.Tier).HasConversion(new ValueConverter<BadgeTier, BadgeLevel>(tier => tier.Value, level => new BadgeTier(level)));
             badge.Property(x => x.Score).HasConversion(new ValueConverter<BadgeScore, decimal>(score => score.Value, value => new BadgeScore(value)));
+            badge.Property(x => x.Since).HasConversion(new ValueConverter<BadgeSince, DateOnly>(since => since.Value, value => new BadgeSince(value)));
         }
     }
 
@@ -76,6 +87,7 @@ public sealed class RefusalAdviceTests
         {
             badge.Property(x => x.Tier).HasConversion(new ValueConverter<BadgeTier, BadgeLevel>(tier => GeneratedBadge.Unwrap(tier), level => new BadgeTier(level)));
             badge.Property(x => x.Score).HasConversion(new ValueConverter<BadgeScore, decimal>(score => score.Value, value => new BadgeScore(value)));
+            badge.Property(x => x.Since).HasConversion(new ValueConverter<BadgeSince, DateOnly>(since => GeneratedBadge.Unwrap(since), value => new BadgeSince(value)));
         }
     }
 
@@ -86,6 +98,7 @@ public sealed class RefusalAdviceTests
         {
             badge.Property(x => x.Tier).HasConversion(new ValueConverter<BadgeTier, BadgeLevel>(tier => tier.Value, level => new BadgeTier(level)));
             badge.Property(x => x.Score).HasConversion(new ValueConverter<BadgeScore, int>(score => (int)score.Value, value => new BadgeScore(value)));
+            badge.Property(x => x.Since).HasConversion(new ValueConverter<BadgeSince, DateOnly>(since => since.Value, value => new BadgeSince(value)));
         }
     }
 
@@ -132,6 +145,11 @@ public sealed class RefusalAdviceTests
     private sealed class ScoreAboveOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Score > new BadgeScore(2.5m), name: "ix"); }
     private sealed class ScoreAboveAsSql : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Score} > 2"), name: "ix"); }
     private sealed class ScoreAloneOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Score, name: "ix"); }
+
+    // Through the member of Since, a date (issue 294), on the property, and as SQL.
+    private sealed class SinceAbove : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Since.Value > new DateOnly(2026, 1, 1), name: "ix"); }
+    private sealed class SinceAboveOnTheProperty : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => x.Since > new BadgeSince(new DateOnly(2026, 1, 1)), name: "ix"); }
+    private sealed class SinceAboveAsSql : IWritten { public static IPgDeclaration<Badge> Index(PgSchema<Badge> pg) => pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Since} > DATE '2026-01-01'"), name: "ix"); }
 
     // ── binding ──
 
@@ -228,6 +246,7 @@ public sealed class RefusalAdviceTests
     private const string IsNot = """CREATE INDEX ix ON "Badge" ("Id") WHERE "Tier" <> 2;""";
     private const string Above = """CREATE INDEX ix ON "Badge" ("Id") WHERE "Tier" > 0;""";
     private const string Alone = """CREATE INDEX ix ON "Badge" ("Tier");""";
+    private const string SinceAboveMeant = """CREATE INDEX ix ON "Badge" ("Id") WHERE "Since" > DATE '2026-01-01';""";
 
     private static readonly Case[] Cases =
     [
@@ -253,6 +272,12 @@ public sealed class RefusalAdviceTests
         Of<WrittenAsTheMember, TierAboveOnTheProperty, TierAboveOnTheProperty, TierAboveAsSql>("Tier", Comparison.Order, Above),
         Of<Generated, TierAboveOnTheProperty, TierAboveOnTheProperty, TierAboveAsSql>("Tier", Comparison.Order, Above),
         Of<ChangingTheMember, ScoreAboveOnTheProperty, ScoreAboveOnTheProperty, ScoreAboveAsSql>("Score", Comparison.Order, """CREATE INDEX ix ON "Badge" ("Id") WHERE "Score" > 2;"""),
+
+        // An order through a date member: taken where the converter is written as the member,
+        // which it was not until #294, and sent to SQL where the converter is generated.
+        Of<WrittenAsTheMember, SinceAbove, SinceAboveOnTheProperty, SinceAboveAsSql>("Since", Comparison.Order, SinceAboveMeant),
+        Of<Generated, SinceAbove, SinceAboveOnTheProperty, SinceAboveAsSql>("Since", Comparison.Order, SinceAboveMeant),
+        Of<WrittenAsTheMember, SinceAboveOnTheProperty, SinceAboveOnTheProperty, SinceAboveAsSql>("Since", Comparison.Order, SinceAboveMeant),
     ];
 
     /// <summary>
@@ -317,7 +342,7 @@ public sealed class RefusalAdviceTests
         }
 
         // The premise: the cases that are refused are the ones this test is about.
-        Assert.AreEqual(11, refusals, "The lambdas through a member written as the member are taken, and nothing else here is.");
+        Assert.AreEqual(13, refusals, "The lambdas through a member written as the member are taken, and nothing else here is.");
         Assert.AreEqual(0, failures.Count, string.Join("\n", failures));
     }
 }

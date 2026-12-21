@@ -182,7 +182,10 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // A member that is the column is ordered as the member is, and the same is asked of it: of
     // x.Grade.Value over an enum stored as its number the property's own type, Grade, is no
     // number, and the comparison was refused (#262). A member that is no enum is the column's
-    // own value here: the walk has refused one its converter changes (#272).
+    // own value here: the walk has refused one its converter changes (#272). A member stored as
+    // its own type, with no conversion around it but to and from Nullable<T>, is the column
+    // whatever the type: the rule asked for two numbers, and x.Starts.Value >= a DateOnly was
+    // refused where x.Starts.Value == the same DateOnly was bound (#294).
     //
     // A converter of the property itself keeps the order only where its own expression says so:
     // the property under conversions that keep every value (Npgsql stores an sbyte as a smallint
@@ -197,7 +200,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
             return true;
 
         return stored is not null
-            ? IsNumber(stored.Type) && IsNumber(converter.ProviderClrType)
+            ? (IsNumber(stored.Type) && IsNumber(converter.ProviderClrType)) || Conversions.StoresTheMemberAsItIs(stored.Conversion, stored.Access)
             : Conversions.StoresTheValue(converter.ConvertToProviderExpression, exactFloats: true);
 
         static bool IsNumber(Type type)

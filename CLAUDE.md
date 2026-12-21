@@ -572,6 +572,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other`,
   `An_annotation_of_5x_beside_the_two_a_rewriter_names_is_refused_before_the_operation_is_replaced`).
   One that another rewriter names is the refusal above; what is met there nobody names.
+- **An answer is generated as it is, and never handed to the rewriters again** (#453): an
+  operation of the answer that carries an annotation another registered rewriter names is
+  refused, with both rewriters named
+  (`An_answer_that_carries_an_annotation_another_rewriter_names_is_refused_with_both_named`).
+  Passed on, the provider wrote a plain `CREATE INDEX` and the other rewriter was never asked;
+  replayed a second time, the answer would be an order of rewriters nobody declared. The
+  rewriter's own annotations on its answer are its base class's to refuse, and are refused
+  first. Like the base class, the check reads the answer's operations and not what they hold,
+  a `CreateTableOperation`'s keys and constraints, which is #454's.
 - **One annotation has one reader, as one owner has one contributor** (#108). Two reader classes
   for one annotation each read the same objects out of a snapshot: one copy pairs with the model's
   declaration and the other is dropped by the migration, while the model still declares it. The
@@ -1003,10 +1012,23 @@ what is still missing: `[SchemaFunction]`).
   a value compared with the member is made the member's type, the conversions the converter
   has around the member are done to it (an enum to its number, which EF Core adds), and the
   mapping writes the result as what the column holds (`StoredLiteral`); the order is kept when
-  member and column are both numbers; and a boolean member is a boolean column, a condition
-  by itself. Asked as the property, whose type is the value object, an enum was refused when
-  the model was finalized, and a boolean member by itself was stored as `{Active.Value} = `
-  with nothing behind the sign.
+  member and column are both numbers, or when the converter stores the member as its own type
+  with no conversion around it but to and from `Nullable<T>`, whatever the type
+  (`Conversions.StoresTheMemberAsItIs`, #294); and a boolean member is a boolean column, a
+  condition by itself. Asked as the property, whose type is the value object, an enum was
+  refused when the model was finalized, and a boolean member by itself was stored as
+  `{Active.Value} = ` with nothing behind the sign.
+- **An order through a date or a time member is bound** (#294): the rule asked for two numbers,
+  and `x.Starts.Value >= day` over a `DateOnly` stored as itself was refused where
+  `x.Starts.Value == day` was bound. `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` and
+  `TimeSpan` are rows of
+  `An_order_through_a_member_stored_as_its_own_type_is_bound_whatever_the_type`, each held to
+  EF Core's query for the comparison on the property, through the value object's own operator
+  (`Each_order_is_what_EF_Core_writes_for_the_comparison_on_the_property`). A member its
+  converter makes another type, a `DateTime` stored as a `DateTimeOffset`, is still the walk's
+  refusal of #272 (`An_order_through_a_member_its_converter_makes_another_type_is_refused`).
+  That the conversions around the member are to and from `Nullable<T>` alone is held by no
+  test: the walk refuses every other conversion that is not between two numbers first.
 - **A value the translator has a literal of its own for is still the translator's to write
   through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
   writes `5.0` for the same comparison on the property. Handing every value to the mapping

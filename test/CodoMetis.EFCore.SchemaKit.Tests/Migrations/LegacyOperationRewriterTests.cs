@@ -260,6 +260,24 @@ public sealed class AnswersWrongly : LegacyOperationRewriter
     }
 }
 
+/// <summary>
+/// A rewriter that answers with an index which carries the annotation of <see cref="ReplaysOther" />
+/// (#453), by itself or behind a statement of its own, by the value of its annotation.
+/// </summary>
+public sealed class AnswersWithAnothersAnnotation : LegacyOperationRewriter
+{
+    public const string Mark = "Earlier:Answers";
+
+    public override IReadOnlyList<string> Annotations => [Mark];
+
+    protected override IReadOnlyList<MigrationOperation> Rewrite(MigrationOperation operation)
+    {
+        var index = new CreateIndexOperation { Table = "Thing", Name = "IX_Thing_Answer", Columns = ["Name"] };
+        index.AddAnnotation(ReplaysOther.Mark, null);
+        return operation[Mark] is "behind a statement" ? [new SqlOperation { Sql = "SELECT 'answer'" }, index] : [index];
+    }
+}
+
 /// <summary>A rewriter whose statement runs outside the migration's transaction.</summary>
 public sealed class ReplaysOutside : LegacyOperationRewriter
 {
@@ -337,6 +355,14 @@ public sealed class LegacyOperationRewriterTests
     private static void MarkedAndOther(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysMarked>().AddLegacyOperationRewriter<ReplaysOther>();
 
     private static void OtherAndMarked(IServiceCollection services) => services.AddLegacyOperationRewriter<ReplaysOther>().AddLegacyOperationRewriter<ReplaysMarked>();
+
+    private static void AnswersAndOther(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<AnswersWithAnothersAnnotation>().AddLegacyOperationRewriter<ReplaysOther>();
+
+    private static void OtherAndAnswers(IServiceCollection services)
+        => services.AddLegacyOperationRewriter<ReplaysOther>().AddLegacyOperationRewriter<AnswersWithAnothersAnnotation>();
+
+    private static void AnswersAlone(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWithAnothersAnnotation>();
 
     private static void WrongForTwo(IServiceCollection services) => services.AddLegacyOperationRewriter<AnswersWronglyForTwo>();
 
@@ -776,6 +802,48 @@ public sealed class LegacyOperationRewriterTests
         var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, index));
 
         StringAssert.Contains(refused.Message, $"returned an operation that still carries the annotation '{AnswersWronglyForTwo.Second}'");
+    }
+
+    /// <summary>
+    /// The issue's probe (#453): a rewriter answers with an index that carries the annotation of a
+    /// second registered rewriter. The answer was generated as it was, the provider wrote a plain
+    /// <c>CREATE INDEX</c> and the second rewriter was never asked: the object its annotation stands
+    /// for was not built, in a migration that applied. Refused with both rewriters named, wherever
+    /// in the answer the index stands and whichever was registered first. Not handed to the
+    /// rewriters again either, which would be an order of rewriters nobody declared.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "alone", true), DataRow(Provider.SqlServer, "alone", true), DataRow(Provider.Sqlite, "alone", true)]
+    [DataRow(Provider.Npgsql, "behind a statement", true), DataRow(Provider.SqlServer, "behind a statement", true), DataRow(Provider.Sqlite, "behind a statement", true)]
+    [DataRow(Provider.Npgsql, "alone", false), DataRow(Provider.SqlServer, "alone", false), DataRow(Provider.Sqlite, "alone", false)]
+    public void An_answer_that_carries_an_annotation_another_rewriter_names_is_refused_with_both_named(Provider provider, string answer, bool answeringFirst)
+    {
+        using var context = Context(provider, answeringFirst ? AnswersAndOther : OtherAndAnswers);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Sql(context, new SqlOperation { Sql = "SELECT 'before'" }, Index(AnswersWithAnothersAnnotation.Mark, answer)));
+
+        StringAssert.StartsWith(refused.Message,
+            $"'{typeof(AnswersWithAnothersAnnotation).FullName}'.Rewrite answered CreateIndexOperation 'IX_Thing_Name' on table 'Thing' with " +
+            $"CreateIndexOperation 'IX_Thing_Answer' on table 'Thing', which carries the annotation '{ReplaysOther.Mark}' that '{typeof(ReplaysOther).FullName}' replays.");
+    }
+
+    /// <summary>
+    /// The premise of the test above and its control. With no rewriter for it the annotation on
+    /// the answer is nobody's, as on any operation, and the provider writes the index; and the
+    /// second rewriter answers for an operation of the migration that carries its annotation.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Without_a_rewriter_for_it_the_annotation_on_an_answer_is_nobodys_and_with_one_the_migrations_own_is_replayed(Provider provider)
+    {
+        using var alone = Context(provider, AnswersAlone);
+        using var both = Context(provider, AnswersAndOther);
+
+        var sql = Sql(alone, Index(AnswersWithAnothersAnnotation.Mark, "behind a statement"));
+
+        Assert.HasCount(2, sql);
+        Assert.AreEqual("SELECT 'answer'", sql[0]);
+        StringAssert.StartsWith(sql[1], "CREATE INDEX");
+        CollectionAssert.AreEqual(new[] { "SELECT 'other'" }, Sql(both, Index(ReplaysOther.Mark)));
     }
 
     /// <summary>An annotation of 5.x by itself, with its rewriter, is replayed as any other: nothing beside it, nothing to refuse.</summary>

@@ -56,8 +56,10 @@ public abstract class LegacyOperationRewriter
 
     /// <summary>
     /// The operations to generate in place of <paramref name="operation" />, in their order. None
-    /// of them carries one of <see cref="Annotations" />, and <paramref name="operation" /> is left
-    /// as it came: it is generated from again.
+    /// of them carries one of <see cref="Annotations" />, nor an annotation another registered
+    /// rewriter names: the answer is generated as it is, by the provider's generator, and is not
+    /// handed to the rewriters again. <paramref name="operation" /> is left as it came: it is
+    /// generated from again.
     /// </summary>
     /// <remarks>
     /// The operation's annotations are held to that, every one: a rewriter that took one off,
