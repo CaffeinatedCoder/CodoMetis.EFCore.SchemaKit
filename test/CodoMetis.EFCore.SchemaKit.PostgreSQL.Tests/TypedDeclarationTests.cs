@@ -456,6 +456,18 @@ public sealed class TypedDeclarationTests
             [new PgExclusion.Gist([new ExclusionElement(Col("Id"), new ExclusionOperator("<>"))]) { Name = "ex_live" }.AndWhereUnchecked(JournalClosed.Predicate)]);
     }
 
+    private sealed class JournalsConditionAddedToTheFactorysIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.BTree(x => x.Id, name: "ix_live").AndWhereUnchecked(JournalClosed.Predicate)]);
+    }
+
+    private sealed class JournalsConditionAddedToTheFactorysConstraint : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Ledger>().DeclarePostgres(pg =>
+            [pg.Exclusion(pg.WithUncheckedOperator(x => x.Id, "<>"), name: "ex_live").AndWhereUnchecked(JournalClosed.Predicate)]);
+    }
+
     private sealed class JournalsKeyOnLedger : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
@@ -468,8 +480,8 @@ public sealed class TypedDeclarationTests
     /// was bound to <c>Ledger</c>'s own <c>ClosedOn</c>, and the index covered rows nobody
     /// declared, in a migration that scaffolded and applied. Refused when the model is built,
     /// with the lambda and both types named, through every route that takes a condition
-    /// without its entity type, the ones named unchecked included, and for a key that is an
-    /// expression.
+    /// without its entity type, the ones named unchecked included (<c>AndWhereUnchecked</c> on
+    /// a record and on what the factory hands out, #457), and for a key that is an expression.
     /// </summary>
     [TestMethod]
     public void A_lambda_written_for_another_entity_type_is_refused_on_every_route()
@@ -483,6 +495,8 @@ public sealed class TypedDeclarationTests
             ("AndWhereUnchecked", Design<JournalsConditionAddedUnchecked>),
             ("AndWhereUnchecked beside a condition of Ledger's", Design<JournalsConditionJoinedToLedgers>),
             ("an exclusion constraint", Design<JournalsConditionOnAConstraint>),
+            ("AndWhereUnchecked on the factory's index", Design<JournalsConditionAddedToTheFactorysIndex>),
+            ("AndWhereUnchecked on the factory's exclusion constraint", Design<JournalsConditionAddedToTheFactorysConstraint>),
             ("a key", Design<JournalsKeyOnLedger>),
         })
         {
@@ -498,7 +512,7 @@ public sealed class TypedDeclarationTests
             }
         }
 
-        Assert.AreEqual("", string.Join(", ", bound), "Bound on Ledger without a refusal");
+        Assert.AreEqual(0, bound.Count, $"Bound on Ledger without a refusal: {string.Join("; ", bound)}");
 
         StringAssert.Contains(
             Assert.ThrowsExactly<InvalidOperationException>(() => Design<JournalsConditionMapped>()).Message,

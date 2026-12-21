@@ -244,7 +244,8 @@ public sealed class SqlServerFilterTests
     /// scaffolded and applied. Refused when the model is built, with the lambda and both types
     /// named, through every route that takes a condition without its entity type: <c>Map</c>
     /// with <c>Where</c>, a record's <c>Where</c>, a condition type of the consumer's own,
-    /// <c>AndWhereUnchecked</c> through <c>Map</c> and on a record, and
+    /// <c>AndWhereUnchecked</c> through <c>Map</c>, on a record and on what the factory hands
+    /// out (#457), and
     /// <c>DeclareSqlServerUnchecked</c>. The control is the same condition written for
     /// <c>Ticket</c>, which is stored.
     /// </summary>
@@ -259,6 +260,7 @@ public sealed class SqlServerFilterTests
             ("AndWhereUnchecked through Map", tickets => tickets.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Rank > 0, name: "IX_queue").Map(d => d.AndWhereUnchecked(IncidentOpen.Predicate))])),
             ("a record's Where", tickets => tickets.DeclareSqlServerUnchecked([QueueIndex with { Where = IncidentOpen.Predicate }])),
             ("AndWhereUnchecked on a record", tickets => tickets.DeclareSqlServerUnchecked([QueueIndex.AndWhereUnchecked(IncidentOpen.Predicate)])),
+            ("AndWhereUnchecked on the factory's index", tickets => tickets.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, name: "IX_queue").AndWhereUnchecked(IncidentOpen.Predicate)])),
         })
         {
             using var context = Tickets.Of(modelBuilder => declare(Tickets.Table(modelBuilder)));
@@ -274,7 +276,7 @@ public sealed class SqlServerFilterTests
             }
         }
 
-        Assert.AreEqual("", string.Join(", ", bound), "Bound on Ticket without a refusal");
+        Assert.AreEqual(0, bound.Count, $"Bound on Ticket without a refusal: {string.Join("; ", bound)}");
 
         using var control = Tickets.Of(modelBuilder => Tickets.Table(modelBuilder).DeclareSqlServerUnchecked([QueueIndex with { Where = SqlServerSchema.Where<Ticket>(x => x.Open).Predicate }]));
         StringAssert.Contains((string)Stored(control.Entity()).Single().Value!, """
