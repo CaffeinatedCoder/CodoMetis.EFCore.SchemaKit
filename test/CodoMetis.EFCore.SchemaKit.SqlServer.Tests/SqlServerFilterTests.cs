@@ -142,11 +142,11 @@ public sealed class SqlServerFilterTests
 
     // ── A condition several declarations share ──
 
-    public static readonly Predicate NotDeleted = SqlServerSchema.Where<IArchived>(x => x.DeletedOn == null);
+    public static readonly SqlServerPredicate<IArchived> NotDeleted = SqlServerSchema.Where<IArchived>(x => x.DeletedOn == null);
 
     /// <summary>
     /// The route a convention's loop takes (decided with #29): a condition made once, over an
-    /// interface, and added to the record of each index with <c>AndWhere</c> through
+    /// interface, and added to the record of each index with <c>AndWhereUnchecked</c> through
     /// <c>Redeclare</c>. Added to an index that has none it is the condition; added to one that
     /// has one it is joined to it; added a second time it changes nothing.
     /// </summary>
@@ -164,7 +164,7 @@ public sealed class SqlServerFilterTests
 
             // The loop of a convention, over the entity types of a model: here the one, twice.
             for (var pass = 0; pass < 2; pass++)
-                tickets.Metadata.Redeclare<SqlServerIndex>(index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhere(NotDeleted) : index);
+                tickets.Metadata.Redeclare<SqlServerIndex>(index => index is SqlServerIndex.Nonclustered nonclustered ? nonclustered.AndWhereUnchecked(NotDeleted.Predicate) : index);
         });
 
         CollectionAssert.AreEqual(
@@ -174,6 +174,46 @@ public sealed class SqlServerFilterTests
                 "EXEC(N'CREATE NONCLUSTERED INDEX [IX_rank] ON [Tickets] ([Rank]) WHERE ([Open] = CAST(1 AS bit)) AND ([DeletedOn] IS NULL)');",
             },
             context.First().Sql().Order(StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// Issue 385: the same on what the factory hands out, where the condition carries its entity
+    /// type. Written as a lambda, as a value over the entity type and as one over an interface
+    /// it implements, the index is the one the record's route makes, and the one <c>where:</c>
+    /// makes where it is the only condition: the key and the value are the same, so nothing of
+    /// the typed route is stored. Added a second time it changes nothing.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets()
+    {
+        var open = SqlServerSchema.Where<Ticket>(x => x.Open);
+        var plain = Ss.Nonclustered(x => x.QueueId, name: "IX_queue");
+        var ranked = Ss.Nonclustered(x => x.Rank, where: x => x.Open, name: "IX_rank");
+
+        // The only condition: what where: makes of the same lambda.
+        Assert.AreEqual(Ss.Nonclustered(x => x.QueueId, where: x => x.Open, name: "IX_queue"), plain.AndWhere(x => x.Open));
+        Assert.AreEqual(plain.AndWhere(x => x.Open), plain.AndWhere(open));
+
+        // Joined to the one the index has: what the record's route makes.
+        SqlServerDeclaration<Ticket, SqlServerIndex.Nonclustered> narrowed = ranked.AndWhere(NotDeleted);
+        Assert.AreEqual(ranked.Declaration.AndWhereUnchecked(NotDeleted.Predicate), narrowed.Declaration);
+        Assert.AreEqual(narrowed, narrowed.AndWhere(NotDeleted));
+        Assert.AreNotEqual(ranked, narrowed);
+
+        var typed = StoredOf(_ => ranked.AndWhere(NotDeleted));
+        var asARecord = StoredOf(_ => ranked.Map(index => index.AndWhereUnchecked(NotDeleted.Predicate)));
+        Assert.AreEqual(asARecord.Name, typed.Name);
+        Assert.AreEqual(asARecord.Value, typed.Value);
+        StringAssert.Contains((string)typed.Value!, """
+            "where":["(",{"col":"Open"}," = CAST(1 AS bit)) AND (",{"col":"DeletedOn"}," IS NULL)"]
+            """.Trim());
+
+        // The typed condition is a value, and holds what SqlServerSchema.Where made and nothing else.
+        Assert.AreEqual(open, SqlServerSchema.Where<Ticket>(x => x.Open));
+        Assert.AreNotEqual(open, SqlServerSchema.Where<Ticket>(x => x.ClosedOn == null));
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => plain.AndWhere((ISqlServerPredicate<Ticket>)null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => plain.AndWhere((Expression<Func<Ticket, bool>>)null!));
     }
 
     // ── What a filter of SQL Server takes ──
@@ -192,7 +232,8 @@ public sealed class SqlServerFilterTests
 
     /// <summary>
     /// What no model can make a filter of is refused where the lambda is written, by the
-    /// factory and by <c>SqlServerSchema.Where</c>, with the part named: on the consumer's line.
+    /// factory, by <c>SqlServerSchema.Where</c> and by <c>AndWhere</c> on what the factory hands
+    /// out, with the part named: on the consumer's line.
     /// </summary>
     [TestMethod]
     public void A_form_no_model_makes_a_filter_of_is_refused_where_it_is_written()
@@ -205,6 +246,9 @@ public sealed class SqlServerFilterTests
 
             var asAValue = Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where(where), where.ToString());
             Assert.AreEqual(byTheFactory.Message, asAValue.Message);
+
+            var added = Assert.ThrowsExactly<NotSupportedException>(() => Ss.Nonclustered(x => x.QueueId).AndWhere(where), where.ToString());
+            Assert.AreEqual(byTheFactory.Message, added.Message);
         }
     }
 

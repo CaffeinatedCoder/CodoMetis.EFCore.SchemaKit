@@ -1,3 +1,6 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
+
 namespace CodoMetis.EFCore.SchemaKit.SqlServer;
 
 /// <summary>
@@ -23,6 +26,10 @@ public interface ISqlServerDeclaration<in TEntity>
 /// entity type it was made for. A value: compare it, keep it in a field, change it with
 /// <see cref="Map" />.
 /// </summary>
+/// <remarks>
+/// A declaration that has a condition, a nonclustered index, has <c>AndWhere</c> too
+/// (<see cref="SqlServerIndexDeclarationExtensions" />).
+/// </remarks>
 /// <param name="Declaration">The declaration as it is stored.</param>
 /// <typeparam name="TEntity">The entity type the declaration was made for.</typeparam>
 /// <typeparam name="TDeclaration">The declaration's type, such as <see cref="SqlServerIndex.Nonclustered" />.</typeparam>
@@ -47,6 +54,96 @@ public sealed record SqlServerDeclaration<TEntity, TDeclaration>(TDeclaration De
     {
         ArgumentNullException.ThrowIfNull(change);
         return new SqlServerDeclaration<TEntity, TDeclaration>(change(Declaration));
+    }
+}
+
+/// <summary>
+/// A condition for <typeparamref name="TEntity" />: what <c>AndWhere</c> takes on a declaration
+/// made for that entity type.
+/// </summary>
+/// <remarks>
+/// Contravariant: a condition made over a base type or an interface of
+/// <typeparamref name="TEntity" /> serves it too, and one made over <see cref="object" /> every
+/// entity type. A <see cref="SchemaKit.Predicate" /> carries no entity type and is no such
+/// condition; it is added to a record, by <see cref="SqlServerIndex.Nonclustered.AndWhereUnchecked" />.
+/// </remarks>
+/// <typeparam name="TEntity">The entity type the condition was made for.</typeparam>
+public interface ISqlServerPredicate<in TEntity>
+    where TEntity : class
+{
+    /// <summary>The condition as it is stored.</summary>
+    Predicate Predicate { get; }
+}
+
+/// <summary>
+/// What <see cref="SqlServerSchema.Where{TEntity}" /> returns: a condition spelled for SQL Server,
+/// and the entity type it was made for. A value: compare it, keep it in a field, share it between
+/// declarations.
+/// </summary>
+/// <typeparam name="TEntity">The entity type the condition was made for, or an interface or a base type of it.</typeparam>
+public sealed record SqlServerPredicate<TEntity> : ISqlServerPredicate<TEntity>
+    where TEntity : class
+{
+    internal SqlServerPredicate(Predicate predicate) => Predicate = predicate;
+
+    /// <summary>
+    /// The condition as it is stored. It carries no entity type: what takes it does not check
+    /// which entity type it was made for.
+    /// </summary>
+    public Predicate Predicate { get; }
+}
+
+/// <summary><c>AndWhere</c> on a nonclustered index the factory handed out.</summary>
+/// <remarks>
+/// The method is offered where the declaration's type has a condition, and so is no method of
+/// <see cref="SqlServerDeclaration{TEntity, TDeclaration}" /> itself: a clustered index is the
+/// table's rows and has none, and on one it does not compile.
+/// </remarks>
+public static class SqlServerIndexDeclarationExtensions
+{
+    /// <summary>
+    /// The same index over fewer rows: its condition and <paramref name="where" />, for the same
+    /// entity type. One that is already the condition, or its last conjunct, is not added again.
+    /// </summary>
+    /// <param name="declaration">The index.</param>
+    /// <param name="where">
+    /// The condition to add, over the entity type the index was made for, in a form SQL Server
+    /// takes in a filter, as for <see cref="SqlServerSchema.Where{TEntity}" />.
+    /// </param>
+    /// <typeparam name="TEntity">The entity type the index was made for.</typeparam>
+    /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for, or a form SQL Server takes in no filter.</exception>
+    public static SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> AndWhere<TEntity>(
+        this SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> declaration,
+        [DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>> where)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(where);
+        return declaration.AndWhere(SqlServerSchema.Where(where));
+    }
+
+    /// <summary>
+    /// The same index over fewer rows: its condition and <paramref name="predicate" />, for the
+    /// same entity type. One that is already the condition, or its last conjunct, is not added
+    /// again.
+    /// </summary>
+    /// <remarks>
+    /// A condition made for another entity type does not compile here. One made with
+    /// <see cref="SqlServerSchema.Where{TEntity}" /> over an interface or a base type of this one
+    /// does, and its paths are resolved against the entity type the index is put on.
+    /// </remarks>
+    /// <param name="declaration">The index.</param>
+    /// <param name="predicate">The condition to add, as <see cref="SqlServerSchema.Where{TEntity}" /> makes one.</param>
+    /// <typeparam name="TEntity">The entity type the index was made for.</typeparam>
+    public static SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> AndWhere<TEntity>(
+        this SqlServerDeclaration<TEntity, SqlServerIndex.Nonclustered> declaration,
+        ISqlServerPredicate<TEntity> predicate)
+        where TEntity : class
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        // A condition of another package's type that holds none is refused by the record, as a null.
+        return declaration.Map(index => index.AndWhereUnchecked(predicate.Predicate));
     }
 }
 
