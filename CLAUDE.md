@@ -46,7 +46,7 @@ the compile probes). The repository holds:
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
-| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
+| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.3`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
@@ -1404,7 +1404,10 @@ refusal stays, for a compiler that runs no analyzer.
   refused line and on no other.
 - **`netstandard2.0`, Roslyn 4.14.0 as the floor** (SDK 9.0.300, Visual Studio 17.14): Visual
   Studio runs an analyzer on .NET Framework. No list pattern and no index from the end: they
-  need `System.Index`. Dependabot leaves the floor alone.
+  need `System.Index`. Dependabot leaves the floor alone: every NuGet entry whose projects
+  reach the analyzer ignores `Microsoft.CodeAnalysis*` (`DependabotConventionTests`), and the
+  packed analyzer's references are held at 4.14.0.0
+  (`The_packed_analyzer_references_Roslyn_at_its_floor`, #481).
 - **A lambda is a declaration's when its parameter carries an attribute named
   `DeclarationLambdaAttribute`, in any namespace,** with the spelling's provider as its
   argument (#426, decided by the maintainer on 2026-12-21: by name, and no public attribute in
@@ -1592,6 +1595,38 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **A path through a collection is refused,** and a path into an owned type mapped with
   `ToJson()` names no property: that one is a navigation, and stays out until its snapshot's
   paths are measured.
+- **A path that ends on a complex property spread over columns is refused, and where the
+  property can be null the refusal names the null test to write** (#279, decided by the
+  maintainer on 2026-12-21: parity with EF Core's query for `x.Place.HasValue` and
+  `x.Place != null` is 11.x's). EF Core's query tests the complex type's discriminator where
+  it has one, and otherwise the first of its scalar properties that has to have a value, in
+  the model's order, which is by name: struct `{string? Aa; int Zeta; string Beta}` is
+  `"Place_Beta" IS NOT NULL`, and a required complex property among the members is passed
+  over (measured on the three providers). EF Core refuses an optional complex property that
+  has neither. `PropertyPaths.NullTest` names it from the model: the member as C# reaches it
+  (`x.Place!.Value.Beta`, `x.Note!.Text`, `x.Leg.To!.Value.Beta`), or the discriminator by
+  its path in `Sql.Raw<bool>("{Open.Discriminator} IS NOT NULL")`, which no lambda names. A
+  member that can itself be null selects other rows, and another required one the same rows
+  under a condition no query has. `RefusalAdviceTests`'
+  `A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named` binds
+  each form the message names and holds its statement to EF Core's `ToQueryString()` for the
+  lambda that was written, with a struct whose members are declared out of the model's order
+  and one where a renamed member sorts first. The refusal stays where the model is finalized:
+  the C# types do not tell a complex property from a converted scalar one, so the analyzer
+  has no rule for it.
+- **A null test on a document mapped with `ToJson()` is its column's** (#279, decided by the
+  maintainer on 2026-12-21 to take in preview.7). The resolver took the path that ends at a
+  document as a column already (#208); `ModelFacts.CanBeNull` asks the walk, so `x.Extra != null`,
+  `x.Extra == null` and `x.Card.HasValue` over a struct are `"Extra" IS NOT NULL` and the rest,
+  read as any column is, a condition's where the contributor puts it
+  (`DocumentNullTestTests`, on the three providers, on the model and on its snapshot, against
+  `ToQueryString()`). An object or a collection inside a document is refused with its reason:
+  the dialect writes it as JSON (`->` on PostgreSQL) where EF Core's query reads it as text
+  (`->>`), and a member that holds JSON null is no SQL NULL as JSON. A document compared with
+  anything but null is refused by `PropertyPaths.Find` as a document. Nothing that was taken
+  before moved, so no epoch: both forms were refused until then. The parity sweep does not
+  carry it: its operands are scalars crossed with constructs, and a null test of a document is
+  neither.
 - **A default name takes the container and the JSON names,** `IX_people_prefsRank`, 5.x's rule,
   never the SQL. Under a rename of the container column the SQL takes the new name and the
   name does not: a rename of the index in place
@@ -1909,7 +1944,8 @@ what is still missing).
   path finds (`PgCatalogKey.IsOpClass`), and calls either `Present` against an index built
   from the other where the two are one object (`PgQualifiedNameLiveTests`). An exclusion
   constraint's element names neither, so nothing changed there. 5.x stored no schema beside a
-  class or a collation, and its readers leave it out.
+  class or a collation: its readers take a collation as one name, and a class as the server
+  read it (#471, with the reader below).
 - **`PgOperatorClasses` refuses at the diff one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
@@ -2025,9 +2061,19 @@ what is still missing).
   operator, GiST only), in an `Operational<>` field: it says how the constraint comes to be, not
   what it is, so a column whose type changes does not rebuild the constraint for it. The dialect
   writes `CREATE EXTENSION IF NOT EXISTS btree_gist`, and nothing when the model declares the
-  extension with `HasPostgresExtension` or calls `SuppressBtreeGistInjection()`, which sets 5.x's
+  extension with `HasPostgresExtension` or calls `SuppressExtensionCreation()`, which sets 5.x's
   annotation `CustomTemporal:SuppressAutoExtension`. The test models declare no extension, so
   every live test that creates a constraint measures it.
+- **`SuppressExtensionCreation()` turns off every extension, not `btree_gist` alone** (#388,
+  decided by the maintainer on 2026-12-21). `EnsureExtension` reads the annotation before each
+  extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
+  second extension, `pg_trgm`, which an index of a contributor written in the tests against the
+  public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
+  `ExtensionSuppressionLiveTests` that the server refuses the index without it. The former
+  name, `SuppressBtreeGistInjection()`, is an `[Obsolete]` alias for `preview.7` alone and is
+  removed at `rc.1`; every warning is an error here, so the model that is its test calls it
+  under `#pragma warning disable CS0618`, and `ConsumerCompileTests` holds the message a
+  consumer gets.
 - **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
@@ -2251,6 +2297,25 @@ what is still missing).
   `path` is a column key, an `expr` SQL written by hand, a `tmpl` the package's own text with
   the doubled braces of its literals written once; a `filter` is SQL written by hand, as an
   exclusion constraint's is, since its format does not say whether a lambda wrote it.
+- **An operator class of a 5.x index is read as the server read the statement it was built by**
+  (#471, decided by the maintainer on 2026-12-21). Two generators wrote that statement, and
+  which one did is told by the parts (`ComplexIndexes5xIndexes.WrittenBy5x`): 5.x's own for an
+  index with an expression or a null order, the ones it stamped `CustomIndex:IndexParts`, and
+  Npgsql's for every other. 5.x's wrote the class raw, as its replay still does, so one plain
+  word is the name and two with a dot are the schema and the name, each folded as the server
+  folds an identifier without quotes: the ASCII capitals alone, which is the server's rule on
+  every encoding. A plain word is ASCII letters, digits, underscores and dollar signs, the first
+  a letter or an underscore. Anything else is refused by name, with the way off it (declare the
+  index afresh, one migration): a quote, a blank, a second dot, a letter outside ASCII, whose
+  folding the database's encoding decides, a word of `PgReservedWords`, and a word longer than
+  63 bytes, which the server shortened. Npgsql's generator (6.0 to 10.0, read from its tags)
+  parts the text at its first dot and delimits each part with its helper, which keeps both as
+  written, so that text is the name, or the schema and the rest, as written. A collation was delimited by both
+  generators, and is one name. `ComplexIndexes5xOperatorClassTests` holds each shape, the
+  handover with no operations both ways, Npgsql's statement for the same text, and that
+  `PgOperatorClasses` judges the folded name; `LegacyOperatorClassLiveTests` builds the index
+  each way with `pg_trgm` in `extensions` and compares the catalog. A lower-case word reads as
+  before, so nothing stored moved.
 - **The oracle for the index readers is 5.x's own SQL.** The fixture's `Initial.sql` is the
   script the published 5.6.0 generated for its 32 indexes. `LegacyIndexHandoverLiveTests`
   applies it and compares the catalog with what `EnsureCreated()` builds for the model
@@ -2998,7 +3063,7 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 ## The cross-tests with ValueRanges
 
 `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` (#4): a consumer of SchemaKit and of
-CodoMetis.ValueRanges `11.0.0-preview.2`, the same maintainer's range types, mapped to
+CodoMetis.ValueRanges `11.0.0-preview.3`, the same maintainer's range types, mapped to
 PostgreSQL's range and multirange columns. The mirror tests on the other side are
 CaffeinatedCoder/CodoMetis.ValueRanges#333.
 

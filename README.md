@@ -312,7 +312,7 @@ Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql
 order. Neither package references the other. SchemaKit reads the column's type, `daterange`
 here, and needs nothing else from ValueRanges.
 
-This is tested against ValueRanges `11.0.0-preview.2`, on PostgreSQL 16 and 18, for a
+This is tested against ValueRanges `11.0.0-preview.3`, on PostgreSQL 16 and 18, for a
 `DateRange`, a `DateRangeSet`, a `TimeRange` and the `LocalDateRange` of its
 NodaTime package (`ValueRangesLiveTests`). For each of them the migration leaves the database
 `EnsureCreated()` builds, PostgreSQL rejects a row that overlaps (23P01), and it accepts one that
@@ -598,7 +598,9 @@ Good to know:
 - **An entity split over two tables:** a constraint is created in the table that has the columns
   it reads. One that reads a column of each table is refused, since a constraint is in one table.
 - **`btree_gist`** is installed by the migration that first needs it, unless the model declares it
-  with `HasPostgresExtension("btree_gist")` or calls `SuppressBtreeGistInjection()`.
+  with `HasPostgresExtension("btree_gist")` or calls `SuppressExtensionCreation()`. That call
+  stops the migrations from creating any extension a declared object needs, so install each one
+  yourself before the migration runs.
 - **The move from `EFCore.ComplexIndexes` 5.x for exclusion constraints and indexes:** a snapshot
   5.x scaffolded is read, and a model that declares the same objects with SchemaKit scaffolds no
   operations.

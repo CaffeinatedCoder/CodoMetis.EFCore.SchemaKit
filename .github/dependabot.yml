@@ -34,6 +34,9 @@ updates:
     ignore:
       - dependency-name: "Microsoft.EntityFrameworkCore*"
       - dependency-name: "Npgsql.EntityFrameworkCore.PostgreSQL*"
+      # The analyzer's Roslyn floor (below): an entry updates every project file its directories
+      # reference, under its own ignores, and three of these projects reference the analyzer (#481).
+      - dependency-name: "Microsoft.CodeAnalysis*"
 
   # src/ has no version updates: its EF Core floor is a release decision. The entry exists so that
   # security updates there honour the same ignores.
@@ -45,9 +48,13 @@ updates:
     open-pull-requests-limit: 0
     ignore:
       - dependency-name: "Microsoft.EntityFrameworkCore*"
+      # The kernel's project references the analyzer, so a security update here would reach it.
+      - dependency-name: "Microsoft.CodeAnalysis*"
 
   # The analyzer (#31) has no version updates either: its Roslyn reference is the oldest compiler
   # that runs it, and raising it drops the consumers on an older SDK or Visual Studio.
+  # This entry's ignores hold only for its own job: every entry whose projects reference the
+  # analyzer ignores Microsoft.CodeAnalysis* too (#481, DependabotConventionTests).
   - package-ecosystem: nuget
     directories:
       - /analyzers/*
