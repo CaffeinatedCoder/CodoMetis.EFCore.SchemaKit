@@ -222,6 +222,21 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
     /// <summary>What <see cref="Claims" /> answers in place of its own, for the tests of what a claim's scope decides.</summary>
     public Func<TestGuardDescriptor, IEnumerable<NameClaim>>? ClaimsOverride { get; set; }
 
+    /// <summary>
+    /// What <see cref="Check" /> answers in place of nothing, for the tests of the check of the
+    /// model as a whole; it is handed what the kernel handed the contributor.
+    /// </summary>
+    public Func<SchemaCheck<TestGuard, TestGuardDescriptor>, IEnumerable<SchemaDiagnostic>>? CheckOverride { get; set; }
+
+    /// <summary>Every check the kernel asked of this contributor, in its order.</summary>
+    public List<SchemaCheck<TestGuard, TestGuardDescriptor>> Checked { get; } = [];
+
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestGuard, TestGuardDescriptor> model)
+    {
+        Checked.Add(model);
+        return CheckOverride is { } answer ? answer(model) : [];
+    }
+
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor)
         => ClaimsOverride?.Invoke(descriptor) ?? (descriptor.IsTrigger
             ? [SampleClaims.Trigger(descriptor.Table, descriptor.Name.Name)]
@@ -299,6 +314,9 @@ public sealed class LooseGuardContributor(SchemaContributorDependencies dependen
     /// <summary>As PostgreSQL treats an index: it follows a rename and is otherwise left as it is.</summary>
     protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change)
         => change is BaseChange.ColumnRenamed or BaseChange.TableRenamed or BaseChange.TableMoved ? new Impact.Follows() : new Impact.Unaffected();
+
+    // Nothing of the model as a whole to hold.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<LooseGuard, TestGuardDescriptor> model) => [];
 
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }
@@ -404,6 +422,15 @@ public sealed class TestDomainContributor(SchemaContributorDependencies dependen
     /// <summary>What <see cref="Claims" /> answers in place of nothing, for the tests that need a domain to hold a name.</summary>
     public Func<TestDomainDescriptor, IEnumerable<NameClaim>>? ClaimsOverride { get; set; }
 
+    /// <summary>Every check the kernel asked of this contributor, in its order.</summary>
+    public List<SchemaCheck<TestDomain, TestDomainDescriptor>> Checked { get; } = [];
+
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestDomain, TestDomainDescriptor> model)
+    {
+        Checked.Add(model);
+        return [];
+    }
+
     protected override IEnumerable<NameClaim> Claims(TestDomainDescriptor descriptor) => ClaimsOverride?.Invoke(descriptor) ?? [];
 }
 
@@ -417,6 +444,7 @@ public sealed class RivalGuardContributor(SchemaContributorDependencies dependen
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
     protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestGuard, TestGuardDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => throw new NotSupportedException();
 }
 
@@ -430,6 +458,7 @@ public sealed class UnplacedContributor(SchemaContributorDependencies dependenci
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
     protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<LooseGuard, TestGuardDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => throw new NotSupportedException();
 }
 
@@ -451,6 +480,7 @@ public sealed class ReferenceDescriptorContributor(SchemaContributorDependencies
     protected override void Drop(ReferenceDescriptor descriptor, SchemaSql sql) { }
     protected override SchemaChange Plan(ReferenceDescriptor from, ReferenceDescriptor to, SchemaSql sql) => new SchemaChange.None();
     protected override Impact ImpactOf(ReferenceDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestGuard, ReferenceDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(ReferenceDescriptor descriptor) => [];
 }
 
@@ -468,6 +498,7 @@ public sealed class DirectContributor : ISchemaContributor
     public SchemaChange Plan(ISchemaDescriptor from, ISchemaDescriptor to, SchemaSql sql) => new SchemaChange.InPlace();
     public Impact ImpactOf(ISchemaDescriptor descriptor, BaseChange change) => null!;
     public IEnumerable<NameClaim> Claims(ISchemaDescriptor descriptor) => null!;
+    public IReadOnlyList<SchemaDiagnostic> Check(SchemaCheck<ISchemaObject, ISchemaDescriptor> model) => null!;
 }
 
 /// <summary>A base of a package's own between its contributors and the kernel's base class.</summary>
@@ -486,6 +517,7 @@ public sealed class DerivedTwiceContributor(SchemaContributorDependencies depend
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql) => throw new NotSupportedException();
     protected override SchemaChange Plan(TestGuardDescriptor from, TestGuardDescriptor to, SchemaSql sql) => throw new NotSupportedException();
     protected override Impact ImpactOf(TestGuardDescriptor descriptor, BaseChange change) => throw new NotSupportedException();
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<LooseGuard, TestGuardDescriptor> model) => null!;
     protected override IEnumerable<NameClaim> Claims(TestGuardDescriptor descriptor) => null!;
 }
 
@@ -628,7 +660,7 @@ public class TestRoutineContributor(SchemaContributorDependencies dependencies)
     protected override SchemaChange Plan(TestNeedyDescriptor from, TestNeedyDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
 
     protected override Impact ImpactOf(TestNeedyDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
-
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestRoutine, TestNeedyDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => [];
 }
 
@@ -648,7 +680,7 @@ public class TestTypeContributor(SchemaContributorDependencies dependencies)
     protected override SchemaChange Plan(TestNeedyDescriptor from, TestNeedyDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
 
     protected override Impact ImpactOf(TestNeedyDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
-
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestType, TestNeedyDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TestNeedyDescriptor descriptor) => [];
 }
 
@@ -726,7 +758,7 @@ public sealed class TestSequenceContributor(SchemaContributorDependencies depend
     protected override SchemaChange Plan(TestSequenceDescriptor from, TestSequenceDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
 
     protected override Impact ImpactOf(TestSequenceDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
-
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestSequence, TestSequenceDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TestSequenceDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }
 
@@ -876,6 +908,6 @@ public sealed class TestModelObjectContributor(SchemaContributorDependencies dep
 
     /// <summary>Nothing of EF Core's touches an object that reads no table.</summary>
     protected override Impact ImpactOf(TestModelObjectDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
-
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<TestModelObject, TestModelObjectDescriptor> model) => [];
     protected override IEnumerable<NameClaim> Claims(TestModelObjectDescriptor descriptor) => [SampleClaims.Relation(descriptor.Name.Schema, descriptor.Name.Name)];
 }

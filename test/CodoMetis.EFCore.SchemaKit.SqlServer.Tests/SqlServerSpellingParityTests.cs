@@ -134,7 +134,7 @@ public sealed class SqlServerSpellingParityTests
     /// are one value to the server
     /// (<c>A_text_with_a_line_break_is_one_value_however_it_is_written</c>). No filter has
     /// either: a value compared with a property is the mapping's, and its <c>CONCAT</c> is a
-    /// function, which a filter takes none of (Msg 10735).
+    /// function, which a filter takes none of (Msg 10735), refused at the diff.
     /// </summary>
     [TestMethod]
     public void A_text_with_a_line_break_is_a_CONCAT_to_the_mapping_and_one_constant_to_the_spelling()
@@ -143,8 +143,8 @@ public sealed class SqlServerSpellingParityTests
         Assert.AreEqual("CONCAT(CAST(N'a' AS nvarchar(max)), nchar(10), N'b')", Mapped("a\nb"));
 
         using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Title == "a\nb", name: "IX_filtered")]);
-        var refusal = Assert.ThrowsExactly<NotSupportedException>(() => context.Model);
-        StringAssert.Contains(refusal.Message, "'CONCAT' is nothing a filter has there");
+        _ = context.Model;
+        StringAssert.Contains(context.RefusedBothWays().Message, "'CONCAT' is nothing a filter has there");
     }
 
     /// <summary>SQL Server's float is finite: a NaN and an infinity have no literal, and are refused where the lambda is written.</summary>

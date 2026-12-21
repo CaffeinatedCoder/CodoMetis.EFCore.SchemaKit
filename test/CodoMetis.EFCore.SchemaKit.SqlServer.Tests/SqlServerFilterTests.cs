@@ -382,31 +382,36 @@ public sealed class SqlServerFilterTests
     }
 
     /// <summary>
-    /// What only the model says is refused when the model is built: a comparison that keeps its
-    /// null rows with an <c>OR</c>, a column cast to a wider type, a negation that stays a
-    /// <c>NOT</c>. The application's own model is refused too, not only <c>migrations add</c>.
+    /// What only the model says is refused at the diff, of the context's own model, on either
+    /// side of it (#411): a comparison that keeps its null rows with an <c>OR</c>, a column cast
+    /// to a wider type, a negation that stays a <c>NOT</c> or becomes a <c>CASE</c>. The model
+    /// itself builds, so an application that only builds it hears nothing; the first
+    /// <c>migrations add</c>, <c>EnsureCreated()</c> and the verifier refuse it.
     /// </summary>
     [TestMethod]
-    public void A_form_only_the_model_knows_is_refused_when_the_model_is_built()
+    public void A_form_only_the_model_knows_is_refused_at_the_diff()
     {
-        foreach (var (where, expected, _, _) in SqlServerFilterForms.RefusedWhenBuilt)
+        foreach (var (where, expected, _, _) in SqlServerFilterForms.RefusedAtTheDiff)
         {
             using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: where, name: "IX_filtered")]);
 
-            var refusal = Assert.ThrowsExactly<NotSupportedException>(() => context.Model, where.ToString());
-            StringAssert.Contains(refusal.Message, "The condition of the index 'IX_filtered' on 'Ticket' is", where.ToString());
-            StringAssert.Contains(refusal.Message, expected, where.ToString());
+            _ = context.Model;
+            var finding = (FilterNotTaken)context.RefusedBothWays().Diagnostics.Single();
+            Assert.AreEqual("SK3002", finding.Id, where.ToString());
+            Assert.AreEqual("Tickets", finding.Table, where.ToString());
+            Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Index, where.ToString());
+            StringAssert.Contains(finding.Reason, expected, where.ToString());
+            StringAssert.Contains(finding.Message, "and SQL Server takes no such filter", where.ToString());
         }
     }
 
     /// <summary>
-    /// The second line: what is refused where it is written is refused when the model is built
-    /// too, for a condition that reaches a record around the factory, through
-    /// <c>Predicate.Of</c>. So the rule is the stored condition's, and the refusal at the call is
-    /// the same rule earlier.
+    /// The second line: what is refused where it is written is refused at the diff too, for a
+    /// condition that reaches a record around the factory, through <c>Predicate.Of</c>. So the
+    /// rule is the stored condition's, and the refusal at the call is the same rule earlier.
     /// </summary>
     [TestMethod]
-    public void What_is_refused_where_it_is_written_is_refused_when_the_model_is_built_too()
+    public void What_is_refused_where_it_is_written_is_refused_at_the_diff_too()
     {
         foreach (var (where, _, _, _) in SqlServerFilterForms.RefusedWhereWritten)
         {
@@ -415,9 +420,27 @@ public sealed class SqlServerFilterTests
                 new SqlServerIndex.Nonclustered([new SqlServerKey("QueueId")]) { Name = "IX_filtered", Where = Predicate.Of(where, SqlServerSchema.Spelling) },
             ]));
 
-            var refusal = Assert.ThrowsExactly<NotSupportedException>(() => context.Model, where.ToString());
-            StringAssert.Contains(refusal.Message, "SQL Server takes no such filter", where.ToString());
+            var finding = context.RefusedBothWays().Diagnostics.Single();
+            Assert.IsInstanceOfType<FilterNotTaken>(finding, where.ToString());
         }
+    }
+
+    /// <summary>
+    /// Every finding at once: two indexes whose conditions the server takes in no form, on one
+    /// table, are two findings in one exception, in the order of the model.
+    /// </summary>
+    [TestMethod]
+    public void Two_conditions_the_server_takes_no_filter_of_are_two_findings_at_once()
+    {
+        using var context = Tickets.Declaring(ss =>
+        [
+            ss.Nonclustered(x => x.QueueId, where: x => x.Tag != "spam", name: "IX_first"),
+            ss.Nonclustered(x => x.Rank, where: x => x.Rank == 5L, name: "IX_second"),
+        ]);
+
+        CollectionAssert.AreEqual(
+            new[] { "SqlServer.Index nonclustered 'IX_first' on Ticket", "SqlServer.Index nonclustered 'IX_second' on Ticket" },
+            context.RefusedBothWays().Diagnostics.Select(finding => finding.Details["index"]).ToList());
     }
 
     /// <summary>
@@ -455,7 +478,7 @@ public sealed class SqlServerFilterTests
         Assert.AreEqual("[Tag] <> N'spam'", FilterOf(x => x.Tag != "spam", tickets => tickets.Property(x => x.Tag).IsRequired()));
 
         using var optional = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Title != "spam", name: "IX_filtered")], tickets => tickets.Property(x => x.Title).IsRequired(false));
-        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => optional.Model).Message, "it has an OR (Msg 156)");
+        StringAssert.Contains(optional.RefusedBothWays().Message, "it has an OR (Msg 156)");
 
         // An int compared with a long is cast to bigint, unless its column is one.
         Assert.AreEqual("[Rank] = CAST(5 AS bigint)", FilterOf(x => x.Rank == 5L, tickets => tickets.Property(x => x.Rank).HasColumnType("bigint")));
@@ -502,23 +525,36 @@ public sealed class SqlServerFilterTests
     /// <summary>
     /// SQL Server takes no computed column in a filter, persisted or not (Msg 10609), and no
     /// member of a JSON document, which is a function of its column (Msg 10735). Both are the
-    /// model's facts, refused when the model is built.
+    /// model's facts, and both are refused at the diff: the computed column by the contributor's
+    /// check, from the relational model's column, on either side of the diff; the member by the
+    /// dialect, which writes no member wherever an index reads one, before anything is checked.
+    /// No resolver says that a column is computed: the relational model the check is handed does.
     /// </summary>
     [TestMethod]
-    public void A_computed_column_and_a_member_of_a_document_are_refused_when_the_model_is_built()
+    public void A_computed_column_and_a_member_of_a_document_are_refused_at_the_diff()
     {
         using var computed = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")], computed: true);
-        var refusal = Assert.ThrowsExactly<NotSupportedException>(() => computed.Model);
-        StringAssert.Contains(refusal.Message, "The condition of the index 'IX_filtered' on 'Ticket' reads 'Doubled', whose column is computed");
-        StringAssert.Contains(refusal.Message, "(Msg 10609)");
+        _ = computed.Model;
+        var finding = (FilterNotTaken)computed.RefusedBothWays().Diagnostics.Single();
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Index);
+        StringAssert.Contains(finding.Reason, "it reads the column 'Doubled', which is computed");
+        StringAssert.Contains(finding.Reason, "(Msg 10609)");
 
         // The control: the same column, not computed.
         using var stored = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")]);
         Assert.AreEqual("EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Doubled] > 4');", stored.First().Sql().Single());
 
+        // SQL written by hand that names the computed column by its path reads it too.
+        using var byHand = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Doubled} > 4"), name: "IX_filtered")], computed: true);
+        StringAssert.Contains(byHand.RefusedBothWays().Message, "it reads the column 'Doubled', which is computed");
+
         using var member = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Settings.Level > 4, name: "IX_filtered")], document: true);
-        refusal = Assert.ThrowsExactly<NotSupportedException>(() => member.Model);
-        StringAssert.Contains(refusal.Message, "The condition of the index 'IX_filtered' on 'Ticket' reads 'Settings.Level', a member of the JSON document 'Settings'");
+        _ = member.Model;
+        foreach (var diff in new Func<IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation>>[] { () => member.First(), () => member.Last() })
+        {
+            var refusal = Assert.ThrowsExactly<InvalidOperationException>(diff);
+            StringAssert.Contains(refusal.Message, "'Level' is a member of the JSON document in the column 'Settings'");
+        }
     }
 
     // ── A snapshot ──
@@ -540,5 +576,31 @@ public sealed class SqlServerFilterTests
 
         Assert.AreEqual("({Tag} <> N'spam' OR {Tag} IS NULL)", read.Where!.Template.ToString());
         Assert.IsNotNull(Internal.SqlServerFilters.RequireTaken(read.Where.Template), "The premise: the condition is one the package refuses in a model of its own.");
+    }
+
+    /// <summary>
+    /// A snapshot that holds a condition the server takes no filter of, as one scaffolded before
+    /// the check could be, is read on either side of a diff: the way off it is a migration that
+    /// drops that index and creates the one the model declares, and back. Only the context's own
+    /// model is checked (#411).
+    /// </summary>
+    [TestMethod]
+    public void A_snapshot_with_a_condition_the_server_takes_no_filter_of_is_read_both_ways()
+    {
+        using var before = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Tag != "spam", name: "IX_old")]);
+        using var now = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Tag != null, name: "IX_old")]);
+        _ = before.RefusedBothWays();
+
+        // Written by EF Core's snapshot generator alone: scaffolded as a migration, the model is
+        // refused first, as it is now.
+        var snapshot = before.WrittenSnapshot();
+
+        var differ = now.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX [IX_old] ON [Tickets];", "EXEC(N'CREATE NONCLUSTERED INDEX [IX_old] ON [Tickets] ([QueueId]) WHERE [Tag] IS NOT NULL');" },
+            differ.GetDifferences(snapshot, now.Relational()).Sql());
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX [IX_old] ON [Tickets];", "EXEC(N'CREATE NONCLUSTERED INDEX [IX_old] ON [Tickets] ([QueueId]) WHERE ([Tag] <> N''spam'' OR [Tag] IS NULL)');" },
+            differ.GetDifferences(now.Relational(), snapshot).Sql());
     }
 }

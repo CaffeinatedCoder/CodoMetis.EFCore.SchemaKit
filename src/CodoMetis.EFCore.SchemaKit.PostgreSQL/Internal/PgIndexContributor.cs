@@ -342,6 +342,10 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     protected override Impact ImpactOf(PgIndexDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.Index, descriptor.Dependencies, change);
 
+    // Nothing of the model as a whole: PostgreSQL keeps any number of indexes on a table, and a name
+    // taken twice is the kernel's to find.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model) => [];
+
     // An index is a relation: its name is unique within its schema, among tables, views,
     // sequences and every other index.
     protected override IEnumerable<NameClaim> Claims(PgIndexDescriptor descriptor)

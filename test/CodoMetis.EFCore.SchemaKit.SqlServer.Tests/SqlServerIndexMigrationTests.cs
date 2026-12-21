@@ -709,33 +709,152 @@ public sealed class SqlServerIndexMigrationTests
         CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Diff<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnSparseWithADefault>());
     }
 
+    // ── A second clustered index (#400) ──
+
     /// <summary>
-    /// A record, and what nothing here refuses (issue 400; accepted for this slice on issue 378,
-    /// 2026-12-04). SQL Server keeps one clustered index for a table, and the primary key is it
-    /// unless the model says otherwise. The contract hands a contributor one declaration and no
-    /// other object of its table, so each of these diffs scaffolds. What the server makes of
-    /// each is <c>A_second_clustered_index_is_the_servers_to_refuse</c> and the test beside it:
-    /// it refuses the first three, and takes the last two. When the contract has the word,
-    /// this test fails and becomes the refusal's.
+    /// The context's own model refused at the diff, on either side of it: as the target of a
+    /// migration from <typeparamref name="TFrom" />, from its snapshot too, and as the source of
+    /// the way back, which is how EF Core's scaffolder asks for a Down. The three say the same.
+    /// </summary>
+    private static List<SchemaDiagnostic> RefusedBothWays<TFrom, TTo>()
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var from = Contexts.Of<TFrom>();
+        using var to = Contexts.Of<TTo>();
+        var differ = to.GetService<IMigrationsModelDiffer>();
+
+        var up = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(from.Relational(), to.Relational()), typeof(TTo).Name);
+        var fromTheSnapshot = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(from.Snapshot(), to.Relational()), typeof(TTo).Name);
+        var down = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(to.Relational(), from.Relational()), typeof(TTo).Name);
+
+        Assert.AreEqual(up.Message, fromTheSnapshot.Message);
+        Assert.AreEqual(up.Message, down.Message);
+        return [.. up.Diagnostics];
+    }
+
+    private static SecondClusteredIndex RefusedOnce<TFrom, TTo>()
+        where TFrom : ITestModel
+        where TTo : ITestModel
+        => (SecondClusteredIndex)RefusedBothWays<TFrom, TTo>().Single();
+
+    private const string Declared = "SqlServer.Index clustered 'CX_invoices_issued' on Invoice";
+
+    /// <summary>
+    /// SQL Server keeps one clustered index for a table (Msg 1902), and a declared clustered index
+    /// is refused at the diff wherever the table has one already: beside a primary key that is
+    /// clustered because the model says nothing, beside one the model says is clustered, beside
+    /// another declared clustered index, beside a clustered unique constraint and beside a
+    /// clustered index of EF Core's own. Each finding names the way out.
     /// </summary>
     [TestMethod]
-    public void A_second_clustered_index_is_scaffolded_in_every_order()
+    public void A_second_clustered_index_is_refused_at_the_diff_both_ways()
     {
-        CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>());
-        CollectionAssert.AreEqual(
-            new[] { CreateByIssued, "CREATE CLUSTERED INDEX [CX_invoices_number] ON [Invoices] ([Number]) WITH (DATA_COMPRESSION = NONE);" },
-            Diff<IndexModels.BareHeap, IndexModels.TwoClustered>());
-        CollectionAssert.AreEqual(
-            new[] { "CreateIndexOperation", CreateByIssued },
-            Diff<IndexModels.BareHeap, IndexModels.ClusteredBesideAClusteredNativeIndex>());
+        var besideTheKey = RefusedOnce<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>();
+        Assert.AreEqual("SK3001", besideTheKey.Id);
+        Assert.AreEqual("Invoices", besideTheKey.Table);
+        Assert.AreEqual(Declared, besideTheKey.Index);
+        Assert.AreEqual("the primary key 'PK_Invoices'", besideTheKey.Holder);
+        StringAssert.Contains(besideTheKey.WayOut, "say HasKey(…).IsClustered(false)");
+        StringAssert.Contains(besideTheKey.Message, "SQL Server keeps one clustered index for a table (Msg 1902)");
 
-        // The two the server takes: a key that says nothing, added beside the declared index.
-        // Nothing of SchemaKit's is in either migration.
-        CollectionAssert.AreEqual(
-            new[] { "AddPrimaryKeyOperation" },
-            Diff<IndexModels.ClusteredWithoutAKey, IndexModels.ClusteredAndAKeyThatSaysNothing>());
-        CollectionAssert.AreEqual(
-            new[] { "DropPrimaryKeyOperation", "AddPrimaryKeyOperation" },
-            Diff<IndexModels.ClusteredAndAKeyThatSaysNonclustered, IndexModels.ClusteredAndAKeyThatSaysNothing>());
+        var besideAKeySaidClustered = RefusedOnce<IndexModels.Bare, IndexModels.ClusteredBesideAKeySaidClustered>();
+        Assert.AreEqual("the primary key 'PK_Invoices'", besideAKeySaidClustered.Holder);
+        StringAssert.Contains(besideAKeySaidClustered.WayOut, "The model says the primary key is clustered: say HasKey(…).IsClustered(false) instead");
+
+        var besideAnother = RefusedOnce<IndexModels.BareHeap, IndexModels.TwoClustered>();
+        Assert.AreEqual(Declared, besideAnother.Holder);
+        Assert.AreEqual("SqlServer.Index clustered 'CX_invoices_number' on Invoice", besideAnother.Index);
+        StringAssert.Contains(besideAnother.WayOut, "Declare all but one of them with ss.Nonclustered(…)");
+
+        var besideAConstraint = RefusedOnce<IndexModels.BareHeap, IndexModels.ClusteredBesideAClusteredAlternateKey>();
+        Assert.AreEqual("the unique constraint 'AK_Invoices_Number', which the model says is clustered,", besideAConstraint.Holder);
+        StringAssert.Contains(besideAConstraint.WayOut, "Take IsClustered() off the alternate key");
+
+        var besideANativeIndex = RefusedOnce<IndexModels.BareHeap, IndexModels.ClusteredBesideAClusteredNativeIndex>();
+        Assert.AreEqual("EF Core's index 'IX_Invoices_Number', which the model says is clustered,", besideANativeIndex.Holder);
+        StringAssert.Contains(besideANativeIndex.WayOut, "Take IsClustered() off EF Core's index");
+
+        // The control of each: the key said to be nonclustered, a unique constraint that says
+        // nothing, which SQL Server makes nonclustered, and one declared clustered index alone.
+        CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<IndexModels.BareHeap, IndexModels.Clustered>());
+        CollectionAssert.AreEqual(new[] { "AddUniqueConstraintOperation", CreateByIssued }, Diff<IndexModels.BareHeap, IndexModels.ClusteredBesideAnAlternateKey>());
+        CollectionAssert.AreEqual(new[] { "AddUniqueConstraintOperation" }, Diff<IndexModels.BareHeap, IndexModels.ClusteredAlternateKey>());
+    }
+
+    /// <summary>
+    /// The two orders the server takes are refused too (#400). The table has the declared
+    /// clustered index first and then gets a primary key that says nothing: added to a table
+    /// that had none, or <c>IsClustered(false)</c> taken away. SQL Server makes such a key
+    /// nonclustered without an error, and the model the migration leads to is one no path builds
+    /// from nothing. The check reads the model it leads to, so it does not matter which
+    /// migration leads there.
+    /// </summary>
+    [TestMethod]
+    public void A_primary_key_that_says_nothing_beside_a_declared_clustered_index_is_refused_whichever_migration_leads_to_it()
+    {
+        var added = RefusedOnce<IndexModels.ClusteredWithoutAKey, IndexModels.ClusteredAndAKeyThatSaysNothing>();
+        var takenAway = RefusedOnce<IndexModels.ClusteredAndAKeyThatSaysNonclustered, IndexModels.ClusteredAndAKeyThatSaysNothing>();
+
+        Assert.AreEqual(added, takenAway);
+        Assert.AreEqual("the primary key 'PK_Invoices'", added.Holder);
+
+        // The control: the same model with the word said, from either table.
+        CollectionAssert.AreEqual(new[] { "AddPrimaryKeyOperation" }, Diff<IndexModels.ClusteredWithoutAKey, IndexModels.ClusteredAndAKeyThatSaysNonclustered>());
+    }
+
+    /// <summary>
+    /// Every finding at once, in one exception beside the kernel's own: two declared clustered
+    /// indexes beside a clustered primary key are two findings, each naming the key, which holds
+    /// the table's clustered index first.
+    /// </summary>
+    [TestMethod]
+    public void Two_clustered_indexes_beside_a_clustered_key_are_two_findings_at_once()
+    {
+        var findings = RefusedBothWays<IndexModels.Bare, IndexModels.TwoClusteredBesideAClusteredPrimaryKey>().Cast<SecondClusteredIndex>().ToList();
+
+        CollectionAssert.AreEqual(new[] { Declared, "SqlServer.Index clustered 'CX_invoices_number' on Invoice" }, findings.Select(finding => finding.Index).ToList());
+        Assert.IsTrue(findings.TrueForAll(finding => finding.Holder == "the primary key 'PK_Invoices'"));
+    }
+
+    /// <summary>
+    /// A declaration lands where the planner lands it, and the check reads each table it lands
+    /// on: on the root of a TPC hierarchy it is one in each table, and each table's primary key
+    /// is clustered, so two findings; on a split entity it is in the table that has its columns,
+    /// and that table's key is the one named.
+    /// </summary>
+    [TestMethod]
+    public void A_clustered_index_is_checked_in_each_table_it_lands_on()
+    {
+        var tpc = RefusedBothWays<IndexModels.TpcBare, IndexModels.TpcClustered>().Cast<SecondClusteredIndex>().ToList();
+        CollectionAssert.AreEqual(new[] { "Letters", "Memos" }, tpc.Select(finding => finding.Table).ToList());
+        CollectionAssert.AreEqual(new[] { "the primary key 'PK_Letters'", "the primary key 'PK_Memos'" }, tpc.Select(finding => finding.Holder).ToList());
+
+        // The control: the key said to be nonclustered in both tables.
+        Assert.HasCount(2, Diff<IndexModels.TpcBare, IndexModels.TpcClusteredOnHeaps>().Where(operation => operation.StartsWith("CREATE CLUSTERED INDEX", StringComparison.Ordinal)));
+
+        var split = RefusedOnce<IndexModels.Bare, IndexModels.SplitClustered>();
+        Assert.AreEqual("InvoiceNotes", split.Table);
+        Assert.AreEqual("the primary key 'PK_InvoiceNotes'", split.Holder);
+    }
+
+    /// <summary>
+    /// A snapshot that holds a table with two clustered indexes, as one scaffolded before the
+    /// check, is read on either side of a diff: only the context's own model is checked. The
+    /// way off it is the key said to be nonclustered.
+    /// </summary>
+    [TestMethod]
+    public void A_snapshot_with_a_second_clustered_index_is_read_both_ways()
+    {
+        using var before = Contexts.Of<IndexModels.ClusteredBesideAClusteredPrimaryKey>();
+        using var now = Contexts.Of<IndexModels.Clustered>();
+
+        // Written by EF Core's snapshot generator alone: scaffolded as a migration, the model is
+        // refused first, as it is now.
+        var snapshot = before.WrittenSnapshot();
+
+        var differ = now.GetService<IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(new[] { "DropPrimaryKeyOperation", "AddPrimaryKeyOperation" }, differ.GetDifferences(snapshot, now.Relational()).Shape());
+        CollectionAssert.AreEqual(new[] { "DropPrimaryKeyOperation", "AddPrimaryKeyOperation" }, differ.GetDifferences(now.Relational(), snapshot).Shape());
     }
 }

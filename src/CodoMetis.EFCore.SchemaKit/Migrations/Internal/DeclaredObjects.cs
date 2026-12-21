@@ -120,9 +120,10 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
     /// <summary>
     /// What the consumer's own model is held to before anything is made of it or said about it:
-    /// no name taken twice, nothing needed that the model does not declare, and an order to
-    /// create it in. The planner asks it of that model on whichever side of a diff it stands,
-    /// and the verifier asks it before it reads a database.
+    /// no name taken twice, what each contributor says of its objects in the model as a whole,
+    /// nothing needed that the model does not declare, and an order to create it in. The planner
+    /// asks it of that model on whichever side of a diff it stands, and the verifier asks it
+    /// before it reads a database.
     /// </summary>
     /// <remarks>
     /// One method for both readers (#289). Asked by one and not by the other, a model no
@@ -135,19 +136,44 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     {
         RequireEachOnce(objects);
         RequireOneForEachName(objects);
-        RequireNames(objects, model);
+        RequireFindings(objects, model);
         RequireDependencies(objects);
         RequireOrder(objects);
     }
 
     /// <summary>
-    /// No name of the model is taken twice where the database keeps a name once: every collision
-    /// between two declared objects, and between one and an object of EF Core's own, at once
-    /// (<see cref="SchemaValidationException" />, <c>SK1001</c>), and beside them every two names
-    /// the database may take for one, which only it can say (<c>SK1002</c>).
+    /// Every finding about the model, at once, in one <see cref="SchemaValidationException" />:
+    /// each name taken twice where the database keeps a name once, between two declared objects
+    /// or between one and an object of EF Core's own (<c>SK1001</c>), each two names the database
+    /// may take for one, which only it can say (<c>SK1002</c>), and behind them what each
+    /// contributor finds in its own objects of the model as a whole (<c>Check</c>, #400, #411).
     /// </summary>
-    public void RequireNames(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
-        => NameClaims.Require([.. objects.Select(o => (o.Contributor, o.Descriptor, o.Place, o.Declaration))], model, Dialect);
+    /// <remarks>
+    /// A contributor is asked once, with every object of its owner in the order of the model, and
+    /// the contributors in the order their first objects are met. One without an object here is
+    /// not asked: it has nothing in the model to hold.
+    /// </remarks>
+    public void RequireFindings(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+    {
+        var findings = NameClaims.Findings([.. objects.Select(o => (o.Contributor, o.Descriptor, o.Place, o.Declaration))], model, Dialect);
+
+        foreach (var owned in objects.GroupBy(item => item.Contributor, ReferenceEqualityComparer.Instance))
+        {
+            var contributor = (ISchemaContributor)owned.Key!;
+            findings.AddRange(contributor.Check(new SchemaCheck<ISchemaObject, ISchemaDescriptor>(
+                [.. owned.Select(item => new CheckedObject<ISchemaObject, ISchemaDescriptor>(
+                    item.Declaration, item.Descriptor, TableOf(item, model), NameClaims.Describe(item.Declaration, item.Descriptor, item.Place)))],
+                model)));
+        }
+
+        if (findings.Count > 0) throw new SchemaValidationException(findings);
+    }
+
+    // The relational table an object landed on; none for a declaration of the model.
+    private static ITable? TableOf(DeclaredObject item, IRelationalModel model)
+        => item.Table is { StoreObjectType: StoreObjectType.Table } table
+            ? model.FindTable(table.Name, table.Schema) ?? throw new System.Diagnostics.UnreachableException($"No table '{table.DisplayName()}' in the model it was landed on.")
+            : null;
 
     /// <summary>Every object of the consumer's model that another one says it needs is declared in it.</summary>
     public static void RequireDependencies(IReadOnlyList<DeclaredObject> objects)

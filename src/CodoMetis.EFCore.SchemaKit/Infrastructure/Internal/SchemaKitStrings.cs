@@ -561,6 +561,17 @@ internal static class SchemaKitStrings
     public static string ClaimsReturnedNull(Type contributor)
         => $"'{contributor.FullName}'.Claims returned null. Answer the names the object occupies, or an empty list for none.";
 
+    public static string CheckReturnedNull(Type contributor)
+        => $"'{contributor.FullName}'.Check returned null. Answer the findings about the model, or an empty list for none.";
+
+    public static string CheckReturnedANullFinding(Type contributor)
+        => $"'{contributor.FullName}'.Check answered a null among its findings. Answer each finding as a kind of SchemaDiagnostic.";
+
+    public static string CheckAnsweredAKernelId(Type contributor, string id)
+        => $"'{contributor.FullName}'.Check answered a finding with the id '{id}', which is in a range of SchemaKit's own: " +
+           "SK1xxx for the kernel's findings, SK2xxx for the analyzer's, SK9xxx for the contract's mark. " +
+           "A package's finding carries an id of the package's own range.";
+
     public static string LegacyReaderNotDerived(Type reader)
         => $"'{reader.FullName}' does not derive from LegacyDeclarationReader<TDeclaration>. A reader of another format's " +
            "annotation derives from it.";

@@ -485,6 +485,11 @@ Good to know:
 - **`VerifySchemaKitAsync()` does not check SQL Server's indexes yet.** It reports each one as
   `Unverifiable` and opens no connection for it, so `IsClean` is false for a model with such an
   index. The check reads PostgreSQL's catalog in this release.
+- **`migrations add` refuses what SQL Server would.** A second clustered index on a table is
+  `SK3001`, with what has the table's clustered index already and what to change, and a
+  condition SQL Server takes no filter of is `SK3002`, with the reason. Both arrive in one
+  `SchemaValidationException` with every other finding of the model, `SK1001` and `SK1002`
+  among them.
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database
   update`, a bundle and `Migrate()` need nothing.

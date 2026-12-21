@@ -37,10 +37,10 @@ internal static class NameClaims
     internal sealed record Taken(NameClaim Claim, string By, object Party, bool Ours);
 
     /// <summary>
-    /// Throws with every finding between the declared objects, and between one of them and one of
-    /// EF Core's: a name taken twice, and two names the database may take for one.
+    /// Every finding between the declared objects, and between one of them and one of EF Core's:
+    /// a name taken twice, and two names the database may take for one.
     /// </summary>
-    public static void Require(
+    public static List<SchemaDiagnostic> Findings(
         IReadOnlyList<(ISchemaContributor Contributor, ISchemaDescriptor Descriptor, string Place, ISchemaObject Declaration)> declared,
         IRelationalModel model,
         ISchemaDialect dialect)
@@ -74,13 +74,11 @@ internal static class NameClaims
             }
         }
 
-        if (order.Count == 0) return;
-
-        throw new SchemaValidationException([.. order.Select(pair => found[pair]).Select(SchemaDiagnostic (finding) => finding.Said == NameComparison.OneName
+        return [.. order.Select(pair => found[pair]).Select(SchemaDiagnostic (finding) => finding.Said == NameComparison.OneName
             ? new SchemaDiagnostic.NameCollision(finding.First.Claim.Name.Name, dialect.Describe(finding.First.Claim), finding.First.By, finding.Second.By)
             : new SchemaDiagnostic.PossibleNameCollision(
                 finding.First.Claim.Name.Name, dialect.Describe(finding.First.Claim), finding.First.By,
-                finding.Second.Claim.Name.Name, dialect.Describe(finding.Second.Claim), finding.Second.By))]);
+                finding.Second.Claim.Name.Name, dialect.Describe(finding.Second.Claim), finding.Second.By))];
     }
 
     /// <summary>What a declared object takes, as its contributor says.</summary>
@@ -91,9 +89,13 @@ internal static class NameClaims
     /// <param name="party">What stands for the object: claims of one party do not collide with each other.</param>
     public static IEnumerable<Taken> Of(ISchemaContributor contributor, ISchemaDescriptor descriptor, string place, ISchemaObject declaration, object party)
     {
-        var by = $"{declaration.Owner} {declaration.Kind} '{descriptor.Name}' {place}";
+        var by = Describe(declaration, descriptor, place);
         return contributor.Claims(descriptor).Distinct().Select(claim => new Taken(claim, by, party, Ours: true));
     }
+
+    /// <summary>What a finding calls a declared object: its owner, its kind, its name and where it is declared.</summary>
+    public static string Describe(ISchemaObject declaration, ISchemaDescriptor descriptor, string place)
+        => $"{declaration.Owner} {declaration.Kind} '{descriptor.Name}' {place}";
 
     /// <summary>
     /// Whether two parties' claims may be one name in one namespace: the dialect says they are, or

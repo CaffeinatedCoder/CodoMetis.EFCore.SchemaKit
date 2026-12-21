@@ -1,4 +1,29 @@
+using Microsoft.EntityFrameworkCore.Metadata;
+
 namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
+
+/// <summary>
+/// A filter that reads a computed column, which SQL Server refuses (Msg 10609): a finding of the
+/// model as a whole, of a package's own kind, derived through the protected constructor of
+/// <see cref="SchemaDiagnostic" /> with an id outside SchemaKit's ranges.
+/// </summary>
+/// <param name="Index">The index, as the kernel describes it.</param>
+/// <param name="Table">Its table.</param>
+/// <param name="Column">The computed column its filter reads.</param>
+internal sealed record ProbeFilterOnAComputedColumn(string Index, string Table, string Column) : SchemaDiagnostic(ProbeFilterOnAComputedColumn.DiagnosticId)
+{
+    public const string DiagnosticId = "PROBE1001";
+
+    public override string Message
+        => $"{Id}: the filter of {Index} reads the column '{Column}' of '{Table}', which is computed, and SQL Server takes none in a filter (Msg 10609).";
+
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["index"] = Index,
+        ["table"] = Table,
+        ["column"] = Column,
+    };
+}
 
 /// <summary>A nonclustered index as SQL Server holds it.</summary>
 /// <param name="Table">The table.</param>
@@ -167,6 +192,25 @@ internal sealed class ProbeIndexContributor(SchemaContributorDependencies depend
             // Not something SQL Server's provider does.
             BaseChange.TableRebuilt => new Impact.Lost(),
         };
+    }
+
+    // SQL Server takes no computed column in the filter of an index, persisted or not
+    // (Msg 10609), and the resolver does not say that a column is computed: the relational model
+    // does, which the kernel hands the check with the table each index landed on. Read through
+    // the public contract alone, by the column's name the filter's fragment records. The finding
+    // is a kind of this assembly's own, with an id of a range that is not SchemaKit's.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<ProbeIndex, ProbeIndexDescriptor> model)
+    {
+        foreach (var item in model.Objects)
+        {
+            if (item.Table is not { } table) continue;
+
+            foreach (var read in item.Descriptor.Where.Dependencies.OfType<Dependency.Column>())
+            {
+                if (table.FindColumn(read.Name.Name) is { ComputedColumnSql: not null })
+                    yield return new ProbeFilterOnAComputedColumn(item.Description, table.Name, read.Name.Name);
+            }
+        }
     }
 
     // An index is named within its table: the kernel's own kind for an index, which SQL Server's

@@ -2,7 +2,6 @@ using CodoMetis.EFCore.SchemaKit.SqlServer.Legacy.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,7 +10,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 
 /// <summary>
 /// What the SQL Server package adds to a context's services beside the kernel's: its dialect, its
-/// contributor and the convention that holds a filter to what the server takes. It touches neither of the two EF Core services the kernel decorates.
+/// contributor and the readers of 5.x's indexes. It touches neither of the two EF Core services the kernel decorates.
 /// </summary>
 internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExtension
 {
@@ -43,10 +42,6 @@ internal sealed class SqlServerSchemaKitOptionsExtension : IDbContextOptionsExte
         // 5.x on SQL Server scaffolded EF Core's own operations, which EF Core's generator writes.
         services.AddLegacyDeclarationReader<ComplexIndexes5xIndexReader>();
         services.AddLegacyDeclarationReader<ComplexIndexes5xPropertyIndexReader>();
-
-        // What a filter is held to when a model is finalized. Beside the kernel's own plugin, and
-        // once, however often the services are added.
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IConventionSetPlugin, SqlServerConventionSetPlugin>());
     }
 
     private sealed class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)

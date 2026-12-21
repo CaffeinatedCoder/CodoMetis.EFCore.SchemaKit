@@ -19,7 +19,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 /// <remarks>
 /// The rows are the ones the package's tests already hold, read from their source, so a row
 /// added there is a row here: every condition of <see cref="SqlServerFilterForms" />, those taken,
-/// those refused where they are written and those refused only when the model is built, which
+/// those refused where they are written and those refused only at the diff, which
 /// the analyzer must not report; and every declaration the key tests of
 /// <c>SqlServerIndexDeclarationTests</c> refuse. Beside them, taken keys and carried columns of
 /// this test's own. Each row is run as the consumer's code calls it, through the shipped
@@ -54,7 +54,7 @@ public sealed class SqlServerAnalyzerTests
         List<Row> rows = [.. forms, .. keys, .. TakenKeys.Select(call => new Row(call, "taken keys"))];
 
         // The premise: the rows are read, both kinds of each.
-        Assert.AreEqual(SqlServerFilterForms.Taken.Length + SqlServerFilterForms.RefusedWhereWritten.Length + SqlServerFilterForms.RefusedWhenBuilt.Length, forms.Count, "Not every condition of SqlServerFilterForms is read.");
+        Assert.AreEqual(SqlServerFilterForms.Taken.Length + SqlServerFilterForms.RefusedWhereWritten.Length + SqlServerFilterForms.RefusedAtTheDiff.Length, forms.Count, "Not every condition of SqlServerFilterForms is read.");
         Assert.IsGreaterThan(8, keys.Count, "The key tests' refused declarations are not read.");
 
         List<string> lines =
@@ -102,7 +102,7 @@ public sealed class SqlServerAnalyzerTests
         // lambda is written, and takes the rest, those the model refuses later among them.
         Assert.AreEqual(SqlServerFilterForms.RefusedWhereWritten.Length, refused.GetValueOrDefault(nameof(SqlServerFilterForms.RefusedWhereWritten)));
         Assert.AreEqual(0, refused.GetValueOrDefault(nameof(SqlServerFilterForms.Taken)));
-        Assert.AreEqual(0, refused.GetValueOrDefault(nameof(SqlServerFilterForms.RefusedWhenBuilt)));
+        Assert.AreEqual(0, refused.GetValueOrDefault(nameof(SqlServerFilterForms.RefusedAtTheDiff)));
         Assert.AreEqual(keys.Count, refused.GetValueOrDefault("key tests"));
         Assert.AreEqual(0, refused.GetValueOrDefault("taken keys"));
         Assert.IsEmpty(disagreements, string.Join("\n", disagreements));
@@ -126,7 +126,7 @@ public sealed class SqlServerAnalyzerTests
                 continue;
             }
 
-            if (variable.Identifier.Text is not (nameof(SqlServerFilterForms.Taken) or nameof(SqlServerFilterForms.RefusedWhereWritten) or nameof(SqlServerFilterForms.RefusedWhenBuilt)))
+            if (variable.Identifier.Text is not (nameof(SqlServerFilterForms.Taken) or nameof(SqlServerFilterForms.RefusedWhereWritten) or nameof(SqlServerFilterForms.RefusedAtTheDiff)))
                 continue;
 
             foreach (var element in collection.Elements.OfType<ExpressionElementSyntax>())

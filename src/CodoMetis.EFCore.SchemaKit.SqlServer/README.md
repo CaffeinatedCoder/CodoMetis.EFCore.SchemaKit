@@ -93,16 +93,17 @@ SQL Server accepts few forms in such a condition, and so does `where:`:
 - **A test for null.** `x.PaidOn == null`, `x.Reference != null` and `x.Score.HasValue`.
 - **Several of those joined by `&&`.**
 
-Anything else throws before a migration exists (`NotSupportedException`). Some forms throw in
-`OnModelCreating`, on the line of the lambda:
+Anything else is refused before a migration exists. Some forms throw in `OnModelCreating`, on
+the line of the lambda (`NotSupportedException`), and your build reports them too:
 
 - **`||`.** SQL Server takes no `OR` in a filtered index (Msg 156).
 - **Anything computed from a property.** That covers a method such as `x.Number.ToLower()`,
   `x.Number.Length`, `+` and `??` (Msg 10735).
 - **Two properties compared with each other, or the value written first** (Msg 10735).
 
-The other forms depend on your model, so they throw when the model is built, which is the first
-time your application or `dotnet ef` uses the context:
+The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
+`VerifySchemaKitAsync()` refuse them with a `SchemaValidationException` that holds a
+`FilterNotTaken`, `SK3002`. Your application builds its model as before:
 
 - **`!=` on a property that can be null.** In C#, `x.Reference != "none"` is true for a row
   without a reference. EF Core keeps those rows with `OR [Reference] IS NULL`, and SQL Server
@@ -202,20 +203,19 @@ compressed clustered index, under "Good to know":
 
 - **A table has one clustered index, and its primary key is that index unless you say
   otherwise.** Call `HasKey(…).IsClustered(false)` on every table you declare `ss.Clustered(…)`
-  for. Nothing checks this when you run `migrations add` yet
-  ([#400](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/400)). What
-  happens instead was measured on SQL Server 2022:
-  - **Most of the time the migration fails when it runs (Msg 1902).** That is the case when
-    the primary key is already clustered, when you declare two clustered indexes on one table,
-    and when the table has a clustered `HasIndex` index of EF Core's own. It fails the same way
-    whether the migration creates the table or changes it later, and it changes nothing in the
-    database (`A_second_clustered_index_is_the_servers_to_refuse`).
-  - **In one case the migration runs without an error.** The table has your clustered index
-    first, and then gets a primary key without `IsClustered(false)`: you add a key to a table
-    that had none, or you take `IsClustered(false)` away. SQL Server then makes the key
-    nonclustered on its own. Your index and your key both work. But `EnsureCreated()`, the
-    create script and a first migration for the same model fail on a new database (Msg 1902)
-    (`A_primary_key_that_says_nothing_beside_a_declared_clustered_index_applies_and_the_model_builds_from_nothing_no_more`).
+  for. `migrations add` refuses a second clustered index on a table with a
+  `SecondClusteredIndex`, `SK3001`, that names what has the table's clustered index already
+  and what to change: a primary key, a unique constraint or a `HasIndex` index of EF Core's
+  with `IsClustered()`, or another `ss.Clustered(…)`
+  (`A_second_clustered_index_is_refused_at_the_diff_both_ways`). SQL Server would refuse most
+  of these when the migration runs (Msg 1902). Two it would take: your clustered index is
+  there first, and the table then gets a primary key without `IsClustered(false)`, because you
+  add a key or take `IsClustered(false)` away. SQL Server makes such a key nonclustered on its
+  own, and a new database for the same model cannot be built (Msg 1902). Those two are refused
+  too
+  (`A_primary_key_that_says_nothing_beside_a_declared_clustered_index_is_refused_whichever_migration_leads_to_it`).
+  If your database came through one of them, say `IsClustered(false)` on the key: that is what
+  the database holds.
 - **A key is one property.** SQL Server has no index on an expression. A lambda that is more
   than a property throws in `OnModelCreating` (`NotSupportedException`). Give the expression a
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that
@@ -271,10 +271,19 @@ compressed clustered index, under "Good to know":
 - **Keep SQL in `Sql.Raw` on one line.** A condition with a line break cannot be written inside
   `EXEC`, and `migrations add` fails for it
   ([#156](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/156)).
-- **The analyzer does not know SQL Server's forms yet.** It reports what no provider can
-  translate (`SK2001` to `SK2011`). A key that is more than a property, or a condition SQL
-  Server rejects, still throws when your code runs
+- **Your build reports what it can, and `migrations add` the rest.** The analyzer reports what
+  no provider can translate (`SK2001` to `SK2011`), a key that is more than a property
+  (`SK2012`) and a condition in a form SQL Server never takes (`SK2013` to `SK2016`)
   ([#409](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/409)).
+  What depends on your model is refused when you run `migrations add`, and by
+  `EnsureCreated()` and `VerifySchemaKitAsync()`, with a `SchemaValidationException`:
+  - **`SK3001`, a second clustered index on a table.** The message names what has the
+    table's clustered index already. Say `HasKey(…).IsClustered(false)`, take `IsClustered()`
+    off the unique constraint or `HasIndex` index, or declare all but one index with
+    `ss.Nonclustered(…)`.
+  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
+    keeps the rows where a property is null, a `NOT`, a cast of the column, or a computed
+    column. Write the comparison that holds instead, or the SQL with `Sql.Raw<bool>("…")`.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 
 /// <summary>One key of an index, as the database holds it: a column and its order.</summary>
@@ -56,24 +59,10 @@ internal sealed record SqlServerIndexDescriptor(
 /// 378, decided with issue 29).
 /// </para>
 /// <para>
-/// Audit: SQL Server keeps one clustered index for a table, and the primary key is it unless the
-/// model says otherwise. Whether a table has two is a fact of the whole table, and this class is
-/// handed one declaration and a resolver that knows the table's name, its columns and their
-/// types: not the table's other objects, and not the model's keys. Name claims are the one
-/// place where the objects of the context's own model meet, and a collision there says to give
-/// one of the two another name, which is no way out of this one; nor is the dialect told which
-/// key it is asked about, so it could not say that a primary key is clustered. So nothing here
-/// refuses a second clustered index, where <c>Resolve</c> would if it could see the table
-/// (accepted for this slice on issue 378, 2026-12-04; what the contract lacks is issue 400).
-/// </para>
-/// <para>
-/// What the server does is measured for every order and held as records in
-/// <c>SqlServerIndexLiveTests</c>. Beside a clustered primary key, another declared clustered
-/// index or a clustered index of EF Core's own it refuses the migration when it is applied
-/// (Msg 1902). It refuses nothing when the declared index is there first and the table then
-/// gets a primary key that does not say <c>IsClustered(false)</c>: the key becomes nonclustered
-/// without a word, the migration applies, and the model it leads to cannot be built from
-/// nothing.
+/// SQL Server keeps one clustered index for a table, and the primary key is it unless the model
+/// says otherwise. Whether a table has two is a fact of the whole table, which no one declaration
+/// says, so <see cref="Check" /> holds it, with the table's keys and indexes as the relational
+/// model has them (#400), and with it the forms of a condition that only the model knows (#411).
 /// </para>
 /// </remarks>
 internal sealed class SqlServerIndexContributor(SchemaContributorDependencies dependencies)
@@ -211,4 +200,70 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
     // primary key and its unique constraints (Msg 1913), and nowhere else.
     protected override IEnumerable<NameClaim> Claims(SqlServerIndexDescriptor descriptor)
         => [new NameClaim(SqlServerNameKinds.Index, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name)];
+    // Of the context's own model as a whole, wherever it stands in a diff: a table with two
+    // clustered indexes, and a condition the server takes no filter of. Each finding at once.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<SqlServerIndex, SqlServerIndexDescriptor> model)
+    {
+        foreach (var table in model.Objects.Where(item => item.Table is not null).GroupBy(item => item.Table!, ReferenceEqualityComparer.Instance))
+        {
+            foreach (var finding in SecondClustered((ITable)table.Key!, [.. table])) yield return finding;
+        }
+
+        foreach (var item in model.Objects)
+        {
+            if (item is { Declaration: SqlServerIndex.Nonclustered index, Table: { } table }
+                && SqlServerFilters.WhyNotTaken(index, item.Descriptor, table) is { } reason)
+                yield return new FilterNotTaken(Named(table), item.Description, index.Where!.Template.ToString(), reason);
+        }
+    }
+
+    // SQL Server keeps one clustered index for a table (Msg 1902). EF Core's primary key holds it
+    // first, unless the model says it is not clustered: SQL Server makes a key clustered where
+    // the statement says nothing and the table has no clustered index yet, which is so on every
+    // path that builds a table from nothing. Then a unique constraint or an index of EF Core's
+    // said to be clustered, then the declared clustered indexes in the order of the model; each
+    // declared one behind the first is a finding.
+    //
+    // The order the table comes to it in does not matter. Where the declared index is there
+    // first and a key that says nothing comes later, by a key added to a table that had none or
+    // IsClustered(false) taken off, the server makes the key nonclustered without an error and
+    // the migration applies (#400): the database then holds what EnsureCreated() of the same
+    // model refuses to build, so the model is refused here too.
+    private static IEnumerable<SchemaDiagnostic> SecondClustered(ITable table, IReadOnlyList<CheckedObject<SqlServerIndex, SqlServerIndexDescriptor>> declared)
+    {
+        var clustered = declared.Where(item => item.Descriptor.IsClustered).ToList();
+        if (clustered.Count == 0) yield break;
+
+        var (holder, wayOut, beyond) = HolderOf(table) is { } own
+            ? (own.Holder, own.WayOut, clustered)
+            : (clustered[0].Description, SqlServerStrings.WayOutOfTwoDeclared, clustered[1..]);
+
+        foreach (var item in beyond)
+            yield return new SecondClusteredIndex(Named(table), item.Description, holder, wayOut);
+    }
+
+    // What of EF Core's own holds the table's clustered index, and how to make it give it up.
+    // Read from the provider's annotation on the relational model, which is what EF Core's
+    // generator reads when it writes CLUSTERED or NONCLUSTERED: true, false, or not said.
+    private static (string Holder, string WayOut)? HolderOf(ITable table)
+    {
+        if (table.PrimaryKey is { } key && Clustered(key) is not false)
+            return (SqlServerStrings.SecondClusteredBesideTheKey(key.Name),
+                    Clustered(key) is true ? SqlServerStrings.WayOutOfAClusteredKey : SqlServerStrings.WayOutOfAKeyThatSaysNothing);
+
+        if (table.UniqueConstraints.FirstOrDefault(constraint => constraint != table.PrimaryKey && Clustered(constraint) is true) is { } unique)
+            return (SqlServerStrings.SecondClusteredBesideAConstraint(unique.Name), SqlServerStrings.WayOutOfAClusteredConstraint);
+
+        if (table.Indexes.FirstOrDefault(index => Clustered(index) is true) is { } native)
+            return (SqlServerStrings.SecondClusteredBesideAnIndex(native.Name), SqlServerStrings.WayOutOfAClusteredIndex);
+
+        return null;
+    }
+
+    // The provider's annotation, SqlServer:Clustered. A name and no type of the provider's: the
+    // type that holds the name is in an internal namespace of EF Core's (EF1001).
+    private static bool? Clustered(IAnnotatable item) => item.FindAnnotation("SqlServer:Clustered")?.Value as bool?;
+
+    // A table as the database names it.
+    private static string Named(ITable table) => table.Schema is { } schema ? $"{schema}.{table.Name}" : table.Name;
 }
