@@ -97,7 +97,7 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
                         NullOrder.Last  => "last",
                         _               => null,
                     });
-                    WriteClasses(key, value.Collation, value.OpClass?.Name);
+                    WriteClasses(key, value.Collation, value.CollationSchema, value.OpClass?.Name, value.OpClass?.Schema);
                 });
                 writer.OptionalObject("unique", index.Unique, static (unique, value) => unique.Boolean("nullsDistinct", value.NullsDistinct));
                 writer.Strings("include", index.Include);
@@ -106,31 +106,31 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
                 break;
 
             case Hash index:
-                writer.Object("key", key => WriteKey(key, index.Key.Target, index.Key.Collation, index.Key.OpClass?.Name));
+                writer.Object("key", key => WriteKey(key, index.Key.Target, index.Key.Collation, index.Key.CollationSchema, index.Key.OpClass?.Name, index.Key.OpClass?.Schema));
                 writer.OptionalInt32("fillFactor", index.FillFactor);
                 break;
 
             case Gist index:
-                writer.Array("keys", index.Keys, static (key, value) => WriteKey(key, value.Target, value.Collation, value.OpClass?.Name));
+                writer.Array("keys", index.Keys, static (key, value) => WriteKey(key, value.Target, value.Collation, value.CollationSchema, value.OpClass?.Name, value.OpClass?.Schema));
                 writer.Strings("include", index.Include);
                 writer.OptionalInt32("fillFactor", index.FillFactor);
                 writer.OptionalString("buffering", index.Buffering?.Token);
                 break;
 
             case SpGist index:
-                writer.Object("key", key => WriteKey(key, index.Key.Target, index.Key.Collation, index.Key.OpClass?.Name));
+                writer.Object("key", key => WriteKey(key, index.Key.Target, index.Key.Collation, index.Key.CollationSchema, index.Key.OpClass?.Name, index.Key.OpClass?.Schema));
                 writer.Strings("include", index.Include);
                 writer.OptionalInt32("fillFactor", index.FillFactor);
                 break;
 
             case Gin index:
-                writer.Array("keys", index.Keys, static (key, value) => WriteKey(key, value.Target, value.Collation, value.OpClass?.Name));
+                writer.Array("keys", index.Keys, static (key, value) => WriteKey(key, value.Target, value.Collation, value.CollationSchema, value.OpClass?.Name, value.OpClass?.Schema));
                 writer.OptionalBoolean("fastUpdate", index.FastUpdate);
                 writer.OptionalInt32("pendingListLimit", index.PendingListLimit);
                 break;
 
             case Brin index:
-                writer.Array("keys", index.Keys, static (key, value) => WriteKey(key, value.Target, value.Collation, value.OpClass?.Name));
+                writer.Array("keys", index.Keys, static (key, value) => WriteKey(key, value.Target, value.Collation, value.CollationSchema, value.OpClass?.Name, value.OpClass?.Schema));
                 writer.OptionalInt32("pagesPerRange", index.PagesPerRange);
                 writer.OptionalBoolean("autosummarize", index.Autosummarize);
                 break;
@@ -160,8 +160,9 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
                     "last"    => NullOrder.Last,
                     var token => throw new InvalidOperationException(PgStrings.UnknownNullOrder(token)),
                 },
-                Collation = key.OptionalString("collation"),
-                OpClass = key.OptionalString("ops") is { } ops ? new BTreeOpClass(ops) : null,
+                Collation = ReadCollation(key, out var collationSchema),
+                CollationSchema = collationSchema,
+                OpClass = ReadClass(key, static (name, schema) => new BTreeOpClass(name) { Schema = schema }),
             }))
             {
                 Unique = reader.OptionalObject("unique", static unique => new Uniqueness(unique.Boolean("nullsDistinct"))),
@@ -171,16 +172,18 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
             },
             "hash" => new Hash(reader.Object("key", static key => new HashKey(ReadTarget(key))
             {
-                Collation = key.OptionalString("collation"),
-                OpClass = key.OptionalString("ops") is { } ops ? new HashOpClass(ops) : null,
+                Collation = ReadCollation(key, out var collationSchema),
+                CollationSchema = collationSchema,
+                OpClass = ReadClass(key, static (name, schema) => new HashOpClass(name) { Schema = schema }),
             }))
             {
                 FillFactor = reader.OptionalInt32("fillFactor"),
             },
             "gist" => new Gist(reader.Array("keys", static key => new GistKey(ReadTarget(key))
             {
-                Collation = key.OptionalString("collation"),
-                OpClass = key.OptionalString("ops") is { } ops ? new GistOpClass(ops) : null,
+                Collation = ReadCollation(key, out var collationSchema),
+                CollationSchema = collationSchema,
+                OpClass = ReadClass(key, static (name, schema) => new GistOpClass(name) { Schema = schema }),
             }))
             {
                 Include = reader.Strings("include"),
@@ -189,8 +192,9 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
             },
             "spgist" => new SpGist(reader.Object("key", static key => new SpGistKey(ReadTarget(key))
             {
-                Collation = key.OptionalString("collation"),
-                OpClass = key.OptionalString("ops") is { } ops ? new SpGistOpClass(ops) : null,
+                Collation = ReadCollation(key, out var collationSchema),
+                CollationSchema = collationSchema,
+                OpClass = ReadClass(key, static (name, schema) => new SpGistOpClass(name) { Schema = schema }),
             }))
             {
                 Include = reader.Strings("include"),
@@ -198,8 +202,9 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
             },
             "gin" => new Gin(reader.Array("keys", static key => new GinKey(ReadTarget(key))
             {
-                Collation = key.OptionalString("collation"),
-                OpClass = key.OptionalString("ops") is { } ops ? new GinOpClass(ops) : null,
+                Collation = ReadCollation(key, out var collationSchema),
+                CollationSchema = collationSchema,
+                OpClass = ReadClass(key, static (name, schema) => new GinOpClass(name) { Schema = schema }),
             }))
             {
                 FastUpdate = reader.OptionalBoolean("fastUpdate"),
@@ -207,8 +212,9 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
             },
             "brin" => new Brin(reader.Array("keys", static key => new BrinKey(ReadTarget(key))
             {
-                Collation = key.OptionalString("collation"),
-                OpClass = key.OptionalString("ops") is { } ops ? new BrinOpClass(ops) : null,
+                Collation = ReadCollation(key, out var collationSchema),
+                CollationSchema = collationSchema,
+                OpClass = ReadClass(key, static (name, schema) => new BrinOpClass(name) { Schema = schema }),
             }))
             {
                 PagesPerRange = reader.OptionalInt32("pagesPerRange"),
@@ -234,16 +240,45 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
         writer.OptionalTemplate("sql", (target as KeyTarget.Template)?.Sql);
     }
 
-    private static void WriteClasses(SchemaJsonWriter writer, string? collation, string? opClass)
+    // A schema is stored ahead of the name of what is in it, as the kernel stores a declaration
+    // of the model's (#212), and only where one was stated: a key without one is stored, and
+    // hashed, as before the schema could be said.
+    private static void WriteClasses(SchemaJsonWriter writer, string? collation, string? collationSchema, string? opClass, string? opClassSchema)
     {
+        if (collationSchema is not null && collation is null) throw new InvalidOperationException(PgStrings.CollationSchemaWithoutACollation);
+
+        writer.OptionalString("collationSchema", collationSchema);
         writer.OptionalString("collation", collation);
+        writer.OptionalString("opsSchema", opClassSchema);
         writer.OptionalString("ops", opClass);
     }
 
-    private static void WriteKey(SchemaJsonWriter writer, KeyTarget target, string? collation, string? opClass)
+    private static void WriteKey(SchemaJsonWriter writer, KeyTarget target, string? collation, string? collationSchema, string? opClass, string? opClassSchema)
     {
         WriteTarget(writer, target);
-        WriteClasses(writer, collation, opClass);
+        WriteClasses(writer, collation, collationSchema, opClass, opClassSchema);
+    }
+
+    // Each schema is read whether or not its name is there, so that one without the other is
+    // refused by name rather than passed over.
+    private static string? ReadCollation(SchemaJsonReader reader, out string? schema)
+    {
+        schema = reader.OptionalString("collationSchema");
+        var collation = reader.OptionalString("collation");
+        return schema is not null && collation is null ? throw new InvalidOperationException(PgStrings.StoredSchemaWithoutAName) : collation;
+    }
+
+    private static TClass? ReadClass<TClass>(SchemaJsonReader reader, Func<string, string?, TClass> make)
+        where TClass : class
+    {
+        var schema = reader.OptionalString("opsSchema");
+        var name = reader.OptionalString("ops");
+        return (name, schema) switch
+        {
+            ({ } ops, _)  => make(ops, schema),
+            (null, null)  => null,
+            (null, _)     => throw new InvalidOperationException(PgStrings.StoredSchemaWithoutAName),
+        };
     }
 
     private static KeyTarget ReadTarget(SchemaJsonReader reader)

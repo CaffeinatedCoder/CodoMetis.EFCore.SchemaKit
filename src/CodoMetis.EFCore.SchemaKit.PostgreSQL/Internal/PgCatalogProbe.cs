@@ -126,7 +126,9 @@ internal static class PgCatalogProbe
             same = string.Equals(written.Column, held.Column, StringComparison.Ordinal)
                    && string.Equals(written.Text, held.Text, StringComparison.Ordinal)
                    && string.Equals(written.OpClass, held.OpClass, StringComparison.Ordinal)
-                   && string.Equals(written.Collation, held.Collation, StringComparison.Ordinal);
+                   && string.Equals(written.OpClassSchema, held.OpClassSchema, StringComparison.Ordinal)
+                   && string.Equals(written.Collation, held.Collation, StringComparison.Ordinal)
+                   && string.Equals(written.CollationSchema, held.CollationSchema, StringComparison.Ordinal);
         }
 
         if (!same)
@@ -142,7 +144,7 @@ internal static class PgCatalogProbe
         static string InFull(PgCatalogKey key)
             => key.Column is not null
                 ? Written(key)
-                : $"({key.Text})" + (key.Collation is { } collation and not "default" ? $" COLLATE {collation}" : "") + $" {key.OpClass}" + Order(key.Descending, key.NullsFirst);
+                : $"({key.Text})" + (key.CollationText is { } collation and not "default" ? $" COLLATE {collation}" : "") + $" {key.OpClassText}" + Order(key.Descending, key.NullsFirst);
     }
 
     /// <summary>
@@ -185,7 +187,8 @@ internal static class PgCatalogProbe
     }
 
     // What both kinds have in common, so that a key is compared one way.
-    private readonly record struct DeclaredKey(SqlFragment Target, string? Collation, string? OpClass, bool Descending, bool NullsFirst, string? Operator);
+    private readonly record struct DeclaredKey(
+        SqlFragment Target, string? Collation, string? OpClass, bool Descending, bool NullsFirst, string? Operator, string? CollationSchema = null, string? OpClassSchema = null);
 
     private static Compared Compare(PgIndexDescriptor declared, PgCatalogAnswer answer)
     {
@@ -204,7 +207,8 @@ internal static class PgCatalogProbe
 
         Shared(
             declared.Method.Name,
-            [.. declared.Keys.Select(key => new DeclaredKey(key.Target, key.Collation?.Name, key.OpClass?.Name, key.Descending, key.NullsFirst, null))],
+            [.. declared.Keys.Select(key => new DeclaredKey(
+                key.Target, key.Collation?.Name, key.OpClass?.Name, key.Descending, key.NullsFirst, null, key.CollationSchema?.Name, key.OpClassSchema?.Name))],
             declared.Where,
             found,
             differences,
@@ -308,8 +312,10 @@ internal static class PgCatalogProbe
             else if (key.Operator is not null && !string.Equals(key.Operator, held.Operator, StringComparison.Ordinal)) same = false;
             else if (key.Target.IsColumn)
             {
-                if (key.OpClass is { } opClass ? !string.Equals(opClass, held.OpClass, StringComparison.Ordinal) : held.OpClassIsDefault != true) same = false;
-                else if (key.Collation is { } collation ? !string.Equals(collation, held.Collation, StringComparison.Ordinal) : held.CollationIsTheColumns != true) same = false;
+                // A class or a collation the declaration names with its schema is the one in that
+                // schema, and one it names without is the one the search path finds (#212).
+                if (key.OpClass is { } opClass ? !held.IsOpClass(opClass, key.OpClassSchema) : held.OpClassIsDefault != true) same = false;
+                else if (key.Collation is { } collation ? !held.IsCollation(collation, key.CollationSchema) : held.CollationIsTheColumns != true) same = false;
             }
             else
             {
@@ -356,17 +362,19 @@ internal static class PgCatalogProbe
     // collation, its class and its order where they are not what PostgreSQL has anyway.
     private static string Written(DeclaredKey key)
         => (key.Target.IsColumn ? ColumnOf(key.Target) : $"({key.Target})")
-           + (key.Collation is { } collation ? $" COLLATE {collation}" : "")
-           + (key.OpClass is { } opClass ? $" {opClass}" : "")
+           + (key.Collation is { } collation ? $" COLLATE {Qualified(key.CollationSchema, collation)}" : "")
+           + (key.OpClass is { } opClass ? $" {Qualified(key.OpClassSchema, opClass)}" : "")
            + Order(key.Descending, key.NullsFirst)
            + (key.Operator is { } op ? $" WITH {op}" : "");
 
     private static string Written(PgCatalogKey key)
         => (key.Column ?? $"({key.Text})")
-           + (key.CollationIsTheColumns == false && key.Collation is { } collation ? $" COLLATE {collation}" : "")
-           + (key.OpClassIsDefault == false ? $" {key.OpClass}" : "")
+           + (key.CollationIsTheColumns == false && key.CollationText is { } collation ? $" COLLATE {collation}" : "")
+           + (key.OpClassIsDefault == false ? $" {key.OpClassText}" : "")
            + Order(key.Descending, key.NullsFirst)
            + (key.Operator is { } op ? $" WITH {op}" : "");
+
+    private static string Qualified(string? schema, string name) => schema is null ? name : $"{schema}.{name}";
 
     private static string Order(bool descending, bool nullsFirst) => (descending, nullsFirst) switch
     {

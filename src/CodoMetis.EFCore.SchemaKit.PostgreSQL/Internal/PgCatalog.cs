@@ -8,12 +8,16 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <param name="Text">The key as the server writes it: the column, or the expression.</param>
 /// <param name="Descending">Whether it is ordered downwards.</param>
 /// <param name="NullsFirst">Whether nulls come first.</param>
-/// <param name="OpClass">Its operator class: by its name where the session's search path finds it under that name, which is how a declaration names it, and with its schema otherwise.</param>
+/// <param name="OpClass">Its operator class's name, without its schema.</param>
 /// <param name="OpClassIsDefault">Whether that is the class PostgreSQL takes for the column's type unasked; null for an expression, whose type is not read.</param>
-/// <param name="Collation">Its collation, or null where the key's type has none: by its name where the search path finds it, with its schema otherwise.</param>
+/// <param name="Collation">Its collation's name without its schema, or null where the key's type has none.</param>
 /// <param name="CollationIsTheColumns">Whether that is the column's own collation; null for an expression.</param>
 /// <param name="Operator">For an element of an exclusion constraint, its operator.</param>
 /// <param name="OpClassOptions">The operator class's parameters, <c>siglen=64</c>, or null: a declaration states none.</param>
+/// <param name="OpClassSchema">The schema the operator class is in.</param>
+/// <param name="OpClassIsVisible">Whether the session's search path finds the class under its name alone (<c>pg_opclass_is_visible</c>).</param>
+/// <param name="CollationSchema">The schema the collation is in, or null where there is none.</param>
+/// <param name="CollationIsVisible">Whether the session's search path finds the collation under its name alone (<c>pg_collation_is_visible</c>).</param>
 internal sealed record PgCatalogKey(
     string? Column,
     string Text,
@@ -24,7 +28,31 @@ internal sealed record PgCatalogKey(
     string? Collation,
     bool? CollationIsTheColumns,
     string? Operator,
-    string? OpClassOptions = null);
+    string? OpClassOptions = null,
+    string OpClassSchema = PgOperatorClasses.Catalog,
+    bool OpClassIsVisible = true,
+    string? CollationSchema = null,
+    bool CollationIsVisible = true)
+{
+    /// <summary>The class as a person reads it: by its name where the search path finds it under that name, which is how a declaration without a schema names it, and with its schema otherwise.</summary>
+    public string OpClassText => OpClassIsVisible ? OpClass : $"{OpClassSchema}.{OpClass}";
+
+    /// <summary>The collation as a person reads it, by the same rule; null where there is none.</summary>
+    public string? CollationText => Collation is null ? null : CollationIsVisible ? Collation : $"{CollationSchema}.{Collation}";
+
+    /// <summary>
+    /// Whether the class is the one a declaration names: in the schema it names, or, naming none,
+    /// the one the search path finds under the name (#212).
+    /// </summary>
+    public bool IsOpClass(string name, string? schema)
+        => string.Equals(name, OpClass, StringComparison.Ordinal)
+           && (schema is null ? OpClassIsVisible : string.Equals(schema, OpClassSchema, StringComparison.Ordinal));
+
+    /// <summary>Whether the collation is the one a declaration names, by the rule of <see cref="IsOpClass" />.</summary>
+    public bool IsCollation(string name, string? schema)
+        => string.Equals(name, Collation, StringComparison.Ordinal)
+           && (schema is null ? CollationIsVisible : string.Equals(schema, CollationSchema, StringComparison.Ordinal));
+}
 
 /// <summary>An index as the catalog states it, with the constraint it backs where it backs one.</summary>
 /// <param name="Table">The table it is on, with its schema.</param>
@@ -131,7 +159,7 @@ internal static class PgCatalog
                      ORDER BY k),
                ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid, k, false) FROM pg_catalog.generate_series(1, i.indnatts) k ORDER BY k),
                ARRAY(SELECT i.indoption[k - 1]::pg_catalog.int4 FROM pg_catalog.generate_series(1, i.indnkeyatts) k ORDER BY k),
-               ARRAY(SELECT CASE WHEN pg_catalog.pg_opclass_is_visible(o.oid) THEN o.opcname::pg_catalog.text ELSE m.nspname || '.' || o.opcname END
+               ARRAY(SELECT o.opcname::pg_catalog.text
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
                      JOIN pg_catalog.pg_opclass o ON o.oid = i.indclass[k - 1]
                      JOIN pg_catalog.pg_namespace m ON m.oid = o.opcnamespace
@@ -164,10 +192,9 @@ internal static class PgCatalog
                                             SELECT y.typbasetype, base.depth + 1 FROM base JOIN pg_catalog.pg_type y ON y.oid = base.oid WHERE y.typtype = 'd')
                                         SELECT y.* FROM base JOIN pg_catalog.pg_type y ON y.oid = base.oid ORDER BY base.depth DESC LIMIT 1) b ON a.attnum IS NOT NULL
                      ORDER BY k),
-               ARRAY(SELECT CASE WHEN l.oid IS NULL THEN '' WHEN pg_catalog.pg_collation_is_visible(l.oid) THEN l.collname::pg_catalog.text ELSE m.nspname || '.' || l.collname END
+               ARRAY(SELECT coalesce(l.collname::pg_catalog.text, '')
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
                      LEFT JOIN pg_catalog.pg_collation l ON l.oid = i.indcollation[k - 1]
-                     LEFT JOIN pg_catalog.pg_namespace m ON m.oid = l.collnamespace
                      ORDER BY k),
                ARRAY(SELECT i.indcollation[k - 1] = a.attcollation
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
@@ -181,7 +208,25 @@ internal static class PgCatalog
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
                      LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indexrelid AND a.attnum = k
                      ORDER BY k),
-               ARRAY(SELECT DISTINCT g.tgenabled::pg_catalog.text FROM pg_catalog.pg_trigger g WHERE g.tgconstraint = own.oid ORDER BY 1)
+               ARRAY(SELECT DISTINCT g.tgenabled::pg_catalog.text FROM pg_catalog.pg_trigger g WHERE g.tgconstraint = own.oid ORDER BY 1),
+               ARRAY(SELECT m.nspname::pg_catalog.text
+                     FROM pg_catalog.generate_series(1, i.indnkeyatts) k
+                     JOIN pg_catalog.pg_opclass o ON o.oid = i.indclass[k - 1]
+                     JOIN pg_catalog.pg_namespace m ON m.oid = o.opcnamespace
+                     ORDER BY k),
+               ARRAY(SELECT pg_catalog.pg_opclass_is_visible(o.oid)
+                     FROM pg_catalog.generate_series(1, i.indnkeyatts) k
+                     JOIN pg_catalog.pg_opclass o ON o.oid = i.indclass[k - 1]
+                     ORDER BY k),
+               ARRAY(SELECT coalesce(m.nspname::pg_catalog.text, '')
+                     FROM pg_catalog.generate_series(1, i.indnkeyatts) k
+                     LEFT JOIN pg_catalog.pg_collation l ON l.oid = i.indcollation[k - 1]
+                     LEFT JOIN pg_catalog.pg_namespace m ON m.oid = l.collnamespace
+                     ORDER BY k),
+               ARRAY(SELECT coalesce(pg_catalog.pg_collation_is_visible(l.oid), true)
+                     FROM pg_catalog.generate_series(1, i.indnkeyatts) k
+                     LEFT JOIN pg_catalog.pg_collation l ON l.oid = i.indcollation[k - 1]
+                     ORDER BY k)
         FROM ROWS FROM (pg_catalog.unnest(@schemas), pg_catalog.unnest(@tables), pg_catalog.unnest(@names)) WITH ORDINALITY AS q(schema, tbl, name, ord)
         LEFT JOIN pg_catalog.pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
              AND CASE WHEN q.schema IS NULL THEN pg_catalog.pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_catalog.pg_namespace n WHERE n.nspname = q.schema) END
@@ -282,6 +327,10 @@ internal static class PgCatalog
             var collationIsTheColumns = reader.GetFieldValue<bool?[]>(14);
             var operators = reader.GetFieldValue<string[]>(20);
             var classOptions = reader.GetFieldValue<string[]>(21);
+            var classSchemas = reader.GetFieldValue<string[]>(23);
+            var classIsVisible = reader.GetFieldValue<bool[]>(24);
+            var collationSchemas = reader.GetFieldValue<string[]>(25);
+            var collationIsVisible = reader.GetFieldValue<bool[]>(26);
 
             answers.Add(new PgCatalogAnswer(
                 new PgCatalogIndex(
@@ -302,7 +351,11 @@ internal static class PgCatalog
                         collations[k].Length == 0 ? null : collations[k],
                         collationIsTheColumns[k],
                         k < operators.Length ? operators[k] : null,
-                        classOptions[k].Length == 0 ? null : classOptions[k]))],
+                        classOptions[k].Length == 0 ? null : classOptions[k],
+                        classSchemas[k],
+                        classIsVisible[k],
+                        collations[k].Length == 0 ? null : collationSchemas[k],
+                        collationIsVisible[k]))],
                     [.. columns.Skip(keyCount)],
                     reader.IsDBNull(15) ? null : reader.GetString(15),
                     reader.GetFieldValue<string[]>(16),
