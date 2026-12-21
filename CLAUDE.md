@@ -444,27 +444,50 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_property_is_read_where_it_is_declared`). An annotation of a property and one of an
   entity type are two annotations, whatever their names.
 - **A `LegacyOperationRewriter` replays an operation of a migration an earlier package
-  scaffolded** (`AddLegacyOperationRewriter`, marked like the rest of the contract; #28). It is
-  asked for an operation that carries its `Annotation`, and what it returns is generated in
-  that operation's place. The operation itself is not changed: a migration's operations are
-  compiled code, generated from again each time. The base class refuses an answer that is
-  empty or still carries the annotation, since either is an object the database does not get,
-  and a rewriter that took the annotation off the operation it was asked for: generated a
-  second time, that operation went to the provider alone.
-  Two rewriter classes for one annotation are refused when the first migration is generated,
-  and of two annotations on one operation the first the operation holds decides, not the
-  order of two registrations. Its rewriter is handed the whole operation and the other
-  rewriter is not asked; an annotation of 5.x's list beside it that no rewriter replays is
-  refused before the operation is replaced (`LegacyFormats.RequireReplayable`, #288), since
-  the guard after the rewriters reads the list they hand back and never met it
-  (`A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other`).
-  A rewriter that took its annotation off is refused and the annotation is put back, also
-  when the rewriter threw: left off, the next `Generate` of the same operation was the
-  provider's alone
-  (`An_operation_whose_annotation_a_rewriter_took_off_is_refused_the_second_time_too`). A statement it writes with the transaction suppressed is
-  stamped as SchemaKit's own are, so `StatementStamp.RequireCarried` asks the dialect about
-  it. It takes no model and no dialect. `LegacyOperationRewriterTests` holds each rule on the
-  three providers.
+  scaffolded** (`AddLegacyOperationRewriter`, marked like the rest of the contract; #28). It
+  names every annotation it replays (`Annotations`, #311), is asked for an operation that
+  carries one of them, and what it returns is generated in that operation's place. The
+  operation itself is not changed: a migration's operations are compiled code, generated from
+  again each time. The base class refuses an answer that is empty or still carries one of the
+  rewriter's annotations, since either is an object the database does not get, and a rewriter
+  that took one off the operation it was asked for: generated a second time, that operation
+  went to the provider alone. A rewriter that took an annotation off is refused and the
+  annotation is put back, also when the rewriter threw: left off, the next `Generate` of the
+  same operation was the provider's alone
+  (`An_operation_whose_annotation_a_rewriter_took_off_is_refused_the_second_time_too`, and for
+  the second of two
+  `A_rewriter_that_takes_its_second_annotation_off_the_operation_is_refused_and_the_annotation_is_put_back`).
+  A statement it writes with the transaction suppressed is stamped as SchemaKit's own are, so
+  `StatementStamp.RequireCarried` asks the dialect about it. It takes no model and no dialect.
+  `LegacyOperationRewriterTests` holds each rule on the three providers.
+- **A rewriter names every annotation it replays, and an operation has one rewriter** (#311,
+  decided 2026-12-21). `Annotations` is the one member that says it, a list, abstract like
+  `Rewrite`: the contract has no optional hook, and a member for one annotation beside the
+  list could disagree with it. A rewriter for one annotation is as long as it was,
+  `=> [IndexParts]`. The list is asked once for a rewriter
+  (`A_rewriters_annotations_are_asked_once`), and one that names nothing is refused
+  (`A_rewriter_that_names_no_annotation_is_refused`). Two rewriter classes that name one
+  annotation are refused when the first migration is generated, also where one of them names
+  more (`Two_rewriters_that_name_one_annotation_among_others_are_refused`). An operation that
+  carries annotations of two registered rewriters is refused where it is met, with both
+  named, whether the kernel knows the annotations or not. The first annotation the operation
+  holds decided until then, which is the one whose name sorts first: which package wrote the
+  database was the spelling of two names, and the other package's rewriter was passed over
+  without a word
+  (`Two_rewriters_that_each_name_one_annotation_of_a_temporal_foreign_key_are_refused_with_both_named`,
+  whose rows have each package's annotation the first by name and each package registered
+  first, and `An_operation_with_annotations_of_two_rewriters_is_refused_with_both_named`).
+  So the operation of 5.x with two annotations has one rewriter that names both
+  (`One_rewriter_that_names_both_annotations_of_a_temporal_foreign_key_replays_it`). It is
+  asked for an operation that carries one of them alone too, and which of them make the
+  object the earlier package wrote is the rewriter's to say
+  (`A_rewriter_that_names_two_annotations_is_asked_for_an_operation_with_one_of_them`).
+- **An annotation of 5.x's list that the answering rewriter does not name is refused before
+  the operation is replaced** (`LegacyFormats.RequireReplayable`, #288, #311): the guard after
+  the rewriters reads the list they hand back and never met it
+  (`A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other`,
+  `An_annotation_of_5x_beside_the_two_a_rewriter_names_is_refused_before_the_operation_is_replaced`).
+  One that another rewriter names is the refusal above; what is met there nobody names.
 - **One annotation has one reader, as one owner has one contributor** (#108). Two reader classes
   for one annotation each read the same objects out of a snapshot: one copy pairs with the model's
   declaration and the other is dropped by the migration, while the model still declares it. The
