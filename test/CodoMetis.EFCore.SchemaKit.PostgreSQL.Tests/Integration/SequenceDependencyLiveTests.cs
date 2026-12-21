@@ -14,13 +14,16 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 [DoNotParallelize]
 public sealed class SequenceDependencyLiveTests
 {
-    /// <summary>Every sequence with its type, start and increment, and the view as the server writes it.</summary>
+    /// <summary>
+    /// The model's sequence with its schema, type, start and increment, and the view as the server
+    /// writes it. The table's identity column has a sequence of its own, which is no part of this.
+    /// </summary>
     private static List<string> Catalog(LiveDatabase database)
     {
         using var connection = database.Open();
         return connection.Column(
             """
-            SELECT 'sequence ' || schemaname || '.' || sequencename || ' ' || data_type::text || ' from ' || start_value || ' by ' || increment_by FROM pg_catalog.pg_sequences
+            SELECT 'sequence ' || schemaname || '.' || sequencename || ' ' || data_type::text || ' from ' || start_value || ' by ' || increment_by FROM pg_catalog.pg_sequences WHERE sequencename = 'numbers'
             UNION ALL
             SELECT 'view ' || schemaname || '.' || viewname || ' ' || definition FROM pg_catalog.pg_views WHERE viewname = 'last_number'
             ORDER BY 1
