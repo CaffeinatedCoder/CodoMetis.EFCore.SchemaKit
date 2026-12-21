@@ -616,29 +616,6 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// A record. EF Core gives a string under an index of its own the type <c>nvarchar(450)</c>,
-    /// since SQL Server takes no <c>nvarchar(max)</c> for a key. A declared index is none of EF
-    /// Core's, so the column keeps the type it has without one, the diff scaffolds, and the
-    /// server refuses the index (<c>A_key_without_a_length_is_the_servers_to_refuse</c>).
-    /// Whether the package refuses it first is issue 405's to decide.
-    /// </summary>
-    [TestMethod]
-    public void A_string_key_gets_no_length_from_a_declared_index()
-    {
-        static string TypeOfTheName<TModel>() where TModel : ITestModel
-        {
-            using var context = Contexts.Of<TModel>();
-            return context.Relational().Tables.Single().Columns.Single(column => column.Name == "Name").StoreType;
-        }
-
-        Assert.AreEqual("nvarchar(450)", TypeOfTheName<IndexModels.ByAStringWithoutALengthNatively>());
-        Assert.AreEqual("nvarchar(max)", TypeOfTheName<IndexModels.ByAStringWithoutALength>());
-
-        using var declared = Contexts.Of<IndexModels.ByAStringWithoutALength>();
-        StringAssert.Contains(declared.Database.GenerateCreateScript(), "CREATE NONCLUSTERED INDEX [IX_Customers_Name] ON [Customers] ([Name]);");
-    }
-
-    /// <summary>
     /// The verifier is in <c>11.0.0</c> for the PostgreSQL kinds (decided with #29): this
     /// package's contributor has no catalog probe, so each index is unverifiable and the report
     /// is not clean. With no probe to ask no connection is opened: the server of this context's

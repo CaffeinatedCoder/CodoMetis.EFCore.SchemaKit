@@ -200,8 +200,8 @@ public sealed class SqlServerWiringTests
     /// compression, the factory, what the factory hands out, and the entry point. None of it
     /// carries the mark of the experimental contract (decided 2026-11-12): a consumer declares,
     /// reads and amends with nothing suppressed. The dialect, the contributor and the impact
-    /// table are internal. The package's two findings, which a consumer reads out of a
-    /// <c>SchemaValidationException</c>, are public and unmarked too (#400, #411). Beside them
+    /// table are internal. The package's three findings, which a consumer reads out of a
+    /// <c>SchemaValidationException</c>, are public and unmarked too (#400, #411, #405). Beside them
     /// are the kinds of name the dialect claims under (#396),
     /// which a package that adds SQL Server objects of its own claims under too: they are the
     /// contract's, and marked.
@@ -236,6 +236,7 @@ public sealed class SqlServerWiringTests
                 nameof(SqlServerIndexDeclarationExtensions),
                 nameof(SecondClusteredIndex),
                 nameof(FilterNotTaken),
+                nameof(KeyNotTaken),
             },
             exported.Select(type => type.Name).ToList());
 
@@ -306,12 +307,13 @@ public sealed class SqlServerWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken) }, kinds.Keys.ToList());
+        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken), nameof(KeyNotTaken) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK3[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK3xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
 
         Assert.AreEqual(SecondClusteredIndex.DiagnosticId, new SecondClusteredIndex("t", "i", "h", "w").Id);
         Assert.AreEqual(FilterNotTaken.DiagnosticId, new FilterNotTaken("t", "i", "c", "r").Id);
+        Assert.AreEqual(KeyNotTaken.DiagnosticId, new KeyNotTaken("t", "i", "p", "s", "w").Id);
     }
 }
