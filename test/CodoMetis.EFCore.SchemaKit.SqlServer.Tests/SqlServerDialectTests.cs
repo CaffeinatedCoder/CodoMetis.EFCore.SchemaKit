@@ -415,6 +415,11 @@ public sealed class SqlServerDialectTests
     [DataRow("SELECT 1\r\n  go 2\r\nSELECT 2", "GO", DisplayName = "a line that is GO and a count")]
     [DataRow("GO\nSELECT 2", "GO", DisplayName = "GO first")]
     [DataRow("SELECT 1\n\tGO", "GO", DisplayName = "GO last, behind a tab")]
+    [DataRow("SELECT N'a\nb'", "inside a string", DisplayName = "a line break in a string")]
+    [DataRow("SELECT N'it''s\r\n'", "inside a string", DisplayName = "a line break in a string behind a doubled quote")]
+    [DataRow("SELECT 1 AS [a\nb]", "delimited name", DisplayName = "a line break in a name in brackets")]
+    [DataRow("SELECT 1 AS [a]]\nb]", "delimited name", DisplayName = "a line break in a name behind a doubled bracket")]
+    [DataRow("SELECT 1 AS \"a\r\nb\"", "delimited name", DisplayName = "a line break in a name in double quotes")]
     public void A_text_the_constant_cannot_carry_as_it_is_is_refused(string text, string reason)
     {
         using var context = Contexts.Of<Models.Bare>();
@@ -424,8 +429,16 @@ public sealed class SqlServerDialectTests
         StringAssert.Contains(refused.Message, reason);
     }
 
-    /// <summary>A word that begins with GO, GO later on a line, and a backslash before anything but a line break are taken.</summary>
+    /// <summary>
+    /// A word that begins with GO, GO later on a line, a backslash before anything but a line
+    /// break, and a line break between the words of the statement are taken: a quote in a
+    /// comment opens no string, and a doubled quote or bracket ends none.
+    /// </summary>
     [TestMethod]
+    [DataRow("SELECT N'it''s'\nAS [x]]y]\nFROM t")]
+    [DataRow("-- it's\nSELECT 1")]
+    [DataRow("/* it's\n[ */ SELECT 1\nAS x")]
+    [DataRow("SELECT N'--'\nAS x")]
     [DataRow("SELECT 1\nGOTO x")]
     [DataRow("SELECT 1 GO\nSELECT 2")]
     [DataRow("SELECT N'a\\b'\nAS x")]
@@ -434,5 +447,26 @@ public sealed class SqlServerDialectTests
     {
         using var context = Contexts.Of<Models.Bare>();
         Assert.AreEqual("N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'", context.Dialect().StatementConstant(text));
+    }
+
+    /// <summary>
+    /// Why a line break inside a string or a delimited name is refused: EF Core's generator writes
+    /// every line break of a migration's text anew when it runs the migration by commands, as the
+    /// runtime's own, and writes the text into a script as it is. A string with a carriage return
+    /// and a line feed in it is another string on each way. A record of EF Core's: when the
+    /// commands keep the text, the refusal can go.
+    /// </summary>
+    [TestMethod]
+    public void A_line_break_is_written_anew_by_EF_Cores_commands()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var operation = new SqlOperation { Sql = "EXEC(N'SELECT N''a\r\nb''');" };
+        string Written(MigrationsSqlGenerationOptions options)
+            => context.GetService<IMigrationsSqlGenerator>().Generate([operation], context.DesignTimeModel(), options).Single().CommandText;
+
+        StringAssert.Contains(Written(MigrationsSqlGenerationOptions.Script), "N''a\r\nb''");
+        var byCommands = Written(MigrationsSqlGenerationOptions.Default);
+        StringAssert.Contains(byCommands, "N''a" + Environment.NewLine + "b''");
+        if (Environment.NewLine != "\r\n") Assert.IsFalse(byCommands.Contains("a\r\nb", StringComparison.Ordinal), byCommands);
     }
 }

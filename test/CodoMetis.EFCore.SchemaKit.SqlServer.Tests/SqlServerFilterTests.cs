@@ -366,7 +366,8 @@ public sealed class SqlServerFilterTests
 
     /// <summary>
     /// What one constant cannot carry as it is, SQL written by hand is refused for at the diff,
-    /// in the dialect's words: a backslash at the end of a line. And a condition by hand that
+    /// in the dialect's words: a backslash at the end of a line, and a line break inside a string,
+    /// which EF Core writes anew by commands and as it is into a script. And a condition by hand that
     /// ends with a terminator, which the statement inside the constant is held to as every
     /// statement is; inside <c>EXEC</c> the server took it until issue 156, so a model that
     /// diffed before is refused now.
@@ -376,6 +377,9 @@ public sealed class SqlServerFilterTests
     {
         using var continued = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 \\\n AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
         StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => continued.First()).Message, "backslash at the end of a line");
+
+        using var broken = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Tag} <> N'a\r\nb'"), name: "IX_filtered")]);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => broken.First()).Message, "line break inside a string");
 
         using var terminated = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1;"), name: "IX_filtered")]);
         StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => terminated.First()).Message, "appends the provider's statement terminator");

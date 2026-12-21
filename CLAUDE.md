@@ -2063,7 +2063,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant`) and EF Core's generator
   takes out of a migration's text before it runs it, and a line that is `GO`, at which a script
   is cut into batches by its lines. EF Core's generator passes over such a line inside a string
-  when it runs commands, and nobody measured `sqlcmd` with one: the cautious answer. Spike D
+  when it runs commands, and nobody measured `sqlcmd` with one: the cautious answer. And a line
+  break inside a string or a delimited name: EF Core's generator writes every line break of a
+  migration's text anew by commands, as the runtime's own, and as it is into a script
+  (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), so the value would be another
+  on each way; the scan reads comments as EF Core's does. A line break between the words is no
+  part of the statement. Spike D
   found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off
   with it; nothing is built for that.
 - **`EffectOf` holds SQL Server's own rules** (the rest of #116 for SQL Server), each against

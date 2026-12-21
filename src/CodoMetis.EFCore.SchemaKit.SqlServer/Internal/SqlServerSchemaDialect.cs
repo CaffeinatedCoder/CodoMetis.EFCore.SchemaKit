@@ -94,8 +94,12 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // a batch where a script is cut into batches by its lines, as sqlcmd cuts one, which knows
     // nothing of a constant: EF Core's generator passes over such a line inside a string when it
     // runs a migration by commands, and writes it into a script as it is. Nobody measured sqlcmd
-    // with one, so the answer is the cautious one
-    // (A_text_the_constant_cannot_carry_as_it_is_is_refused).
+    // with one, so the answer is the cautious one. A line break inside a string or a delimited
+    // name is a third: EF Core's generator writes every line break of a migration's text anew
+    // when it runs the migration by commands, as the runtime's own, and as it is into a script
+    // (A_line_break_is_written_anew_by_EF_Cores_commands), so the value or the name would be
+    // another one on each way (A_text_the_constant_cannot_carry_as_it_is_is_refused). A line
+    // break between the words of the statement is no part of it.
     public override string StatementConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
@@ -103,6 +107,8 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
             throw new InvalidOperationException(SqlServerStrings.ConstantContinuesALine(statement));
         if (BatchSeparator().IsMatch(statement))
             throw new InvalidOperationException(SqlServerStrings.ConstantSeparatesABatch(statement));
+        if (BreaksALineInAQuote(statement))
+            throw new InvalidOperationException(SqlServerStrings.ConstantBreaksALineInAQuote(statement));
 
         return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
     }
@@ -115,6 +121,58 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // line, past blanks, in any case, and followed by a blank or the line's end.
     [GeneratedRegex(@"(?:\A|[\r\n])\s*GO(?:\s|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BatchSeparator();
+
+    // Whether a line break stands inside a string, a name in brackets or one in double quotes of
+    // the statement, which is where it is part of a value or a name. Read as EF Core's generator
+    // reads a migration's text: a comment, to the end of its line or to its end, holds nothing.
+    private static bool BreaksALineInAQuote(string statement)
+    {
+        char? closing = null;
+        var comment = Comment.None;
+        for (var i = 0; i < statement.Length; i++)
+        {
+            var c = statement[i];
+            var next = i + 1 < statement.Length ? statement[i + 1] : '\0';
+            if (comment == Comment.Line)
+            {
+                if (c is '\r' or '\n') comment = Comment.None;
+                continue;
+            }
+
+            if (comment == Comment.Block)
+            {
+                if (c == '*' && next == '/') (comment, i) = (Comment.None, i + 1);
+                continue;
+            }
+
+            if (closing is { } end)
+            {
+                if (c is '\r' or '\n') return true;
+                if (c != end) continue;
+                if (next == end) i++;
+                else closing = null;
+                continue;
+            }
+
+            switch (c)
+            {
+                case '\'': closing = '\''; break;
+                case '"': closing = '"'; break;
+                case '[': closing = ']'; break;
+                case '-' when next == '-': (comment, i) = (Comment.Line, i + 1); break;
+                case '/' when next == '*': (comment, i) = (Comment.Block, i + 1); break;
+            }
+        }
+
+        return false;
+    }
+
+    private enum Comment
+    {
+        None,
+        Line,
+        Block,
+    }
 
     // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …
     // SET ALLOW_SNAPSHOT_ISOLATION ON, which the server refuses in a transaction (Msg 226),

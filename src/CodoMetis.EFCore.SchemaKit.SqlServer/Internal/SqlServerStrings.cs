@@ -128,6 +128,11 @@ internal static class SqlServerStrings
            "and a constant cut in two is a batch that does not compile. " +
            "Put something in front of GO on its line.";
 
+    public static string ConstantBreaksALineInAQuote(string statement)
+        => $"The statement has a line break inside a string or a delimited name, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
+           "EF Core writes the line breaks of a migration anew when it runs it by commands, as the machine's own, and as they are into a script, " +
+           "so the value or the name would be another one on each way. Write the line break as nchar(10), or keep the string on one line.";
+
     // ── The indexes of EFCore.ComplexIndexes 5.x ──
 
     public static string LegacyIndexUnreadable(string entity, string why)

@@ -41,7 +41,9 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
     // as it is is refused, as the SQL Server package refuses it: a backslash at the end of a
     // line, which the server and EF Core's generator take out with the line break, and a line
     // that is GO, at which a script is cut into batches
-    // (A_dialect_of_ones_own_writes_a_statement_as_one_constant).
+    // (A_dialect_of_ones_own_writes_a_statement_as_one_constant). The package refuses a line
+    // break inside a string or a delimited name as well, which EF Core writes anew by commands;
+    // no statement of this probe's has one, and the probe does not read its strings.
     public override string StatementConstant(string statement)
     {
         if (statement.Contains("\\\n", StringComparison.Ordinal) || statement.Contains("\\\r", StringComparison.Ordinal))
