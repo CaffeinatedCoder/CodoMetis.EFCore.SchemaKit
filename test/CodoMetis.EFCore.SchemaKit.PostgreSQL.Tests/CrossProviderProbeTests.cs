@@ -59,6 +59,15 @@ public sealed class CrossProviderProbeTests
         """people.DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Name"))])]);""",
         """people.DeclarePostgresUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Name")])]);""",
         "CS0029,CS1503")]
+    // A condition is typed by its provider too (issue 385): one spelled for the other provider is not added.
+    [DataRow("postgres-condition-on-sqlserver",
+        """people.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Name).AndWhere(SqlServerSchema.Where<Person>(x => x.Name != ""))]);""",
+        """people.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Name).AndWhere(PgSchema.Where<Person>(x => x.Name != ""))]);""",
+        "CS1503")]
+    [DataRow("sqlserver-condition-on-postgres",
+        """people.DeclarePostgres(pg => [pg.BTree(x => x.Name).AndWhere(PgSchema.Where<Person>(x => x.Name != ""))]);""",
+        """people.DeclarePostgres(pg => [pg.BTree(x => x.Name).AndWhere(SqlServerSchema.Where<Person>(x => x.Name != ""))]);""",
+        "CS1503")]
     public void A_declaration_of_one_provider_does_not_go_into_the_others_list(string probe, string allowed, string forbidden, string diagnostics)
     {
         var compiles = Compile(allowed);

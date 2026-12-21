@@ -75,8 +75,8 @@ public sealed class ShippedMarkerTests
         var taken = refused.Select(line => line.Replace("(int)x.Amount", "x.Count", StringComparison.Ordinal)).ToArray();
         string[] standalone =
         [
-            "public static readonly Predicate Refused = PgSchema.Where<Doc>(x => (int)x.Amount == 2);",
-            "public static readonly Predicate Taken = PgSchema.Where<Doc>(x => x.Count == 2);",
+            "public static readonly PgPredicate<Doc> Refused = PgSchema.Where<Doc>(x => (int)x.Amount == 2);",
+            "public static readonly PgPredicate<Doc> Taken = PgSchema.Where<Doc>(x => x.Count == 2);",
         ];
 
         var lines = new List<string>
@@ -166,15 +166,16 @@ public sealed class ShippedMarkerTests
             "ss.Nonclustered(x => x.Count, where: x => (int)x.Amount == 2),",
             "ss.Nonclustered([ss.Key(x => x.Count)], where: x => (int)x.Amount == 2),",
             "ss.Nonclustered(x => x.Count, include: [x => (int)x.Amount]),",
+            "ss.Nonclustered(x => x.Count).AndWhere(x => (int)x.Amount == 2),",
         ];
 
         var taken = refused.Select(line => line.Replace("(int)x.Amount", "x.Count", StringComparison.Ordinal)).ToArray();
         string[] standalone =
         [
-            "public static readonly Predicate Refused = SqlServerSchema.Where<Doc>(x => (int)x.Amount == 2);",
-            "public static readonly Predicate Taken = SqlServerSchema.Where<Doc>(x => x.Count == 2);",
-            "public static readonly Predicate NoLiteral = SqlServerSchema.Where<Doc>(x => (x.Level ?? Floor) == x.Level);",
-            "public static readonly Predicate ALiteral = SqlServerSchema.Where<Doc>(x => (x.Rank ?? Count) == x.Rank);",
+            "public static readonly SqlServerPredicate<Doc> Refused = SqlServerSchema.Where<Doc>(x => (int)x.Amount == 2);",
+            "public static readonly SqlServerPredicate<Doc> Taken = SqlServerSchema.Where<Doc>(x => x.Count == 2);",
+            "public static readonly SqlServerPredicate<Doc> NoLiteral = SqlServerSchema.Where<Doc>(x => (x.Level ?? Floor) == x.Level);",
+            "public static readonly SqlServerPredicate<Doc> ALiteral = SqlServerSchema.Where<Doc>(x => (x.Rank ?? Count) == x.Rank);",
         ];
 
         var lines = new List<string>

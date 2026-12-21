@@ -115,11 +115,50 @@ public sealed class TypedDeclarationTests
         Assert.AreEqual(7, Contexts.Diff<Models.Bare, Typed>().Sql().Count(sql => sql.StartsWith("CREATE", StringComparison.Ordinal) || sql.Contains("EXCLUDE", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// Issue 385: a condition added on the typed path is the one the record's unchecked route
+    /// adds, for an index and for an exclusion constraint, written as a lambda, as a value over
+    /// the entity type and as one over an interface it implements. The typed condition is a way
+    /// to write one and nothing that is stored. Added a second time it changes nothing, as on the
+    /// record.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_added_on_the_typed_path_is_the_one_the_record_gets()
+    {
+        var pg = PgSchema.For<Invoice>();
+        var open = PgSchema.Where<Invoice>(x => x.ArchivedOn == null);
+
+        var index = pg.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_live");
+        var constraint = pg.Exclusion(pg.WithUncheckedOperator(x => x.Id, "<>"), name: "ex_live");
+
+        // Each form is the record with the stored condition added, and of the type it was.
+        PgDeclaration<Invoice, PgIndex.BTree> narrowed = index.AndWhere(NotArchived);
+        Assert.AreEqual<PgIndex>(index.Declaration.AndWhereUnchecked(NotArchived.Predicate), narrowed.Declaration);
+        Assert.AreEqual<PgIndex>(index.Declaration.AndWhereUnchecked(open.Predicate), index.AndWhere(open).Declaration);
+        Assert.AreEqual(index.AndWhere(open), index.AndWhere(x => x.ArchivedOn == null));
+        Assert.AreEqual(narrowed, narrowed.AndWhere(NotArchived));
+        Assert.AreNotEqual(index, narrowed);
+
+        PgDeclaration<Invoice, PgExclusion.Gist> covered = constraint.AndWhere(NotArchived);
+        Assert.AreEqual<PgExclusion>(constraint.Declaration.AndWhereUnchecked(NotArchived.Predicate), covered.Declaration);
+        Assert.AreEqual(NotArchived.Predicate, covered.Declaration.Where);
+        Assert.AreEqual(constraint.AndWhere(open), constraint.AndWhere(x => x.ArchivedOn == null));
+        Assert.AreEqual(covered, covered.AndWhere(NotArchived));
+
+        // The typed condition is a value, and holds what PgSchema.Where made and nothing else.
+        Assert.AreEqual(open, PgSchema.Where<Invoice>(x => x.ArchivedOn == null));
+        Assert.AreNotEqual(open, PgSchema.Where<Invoice>(x => x.ArchivedOn != null));
+        Assert.IsFalse(open.Predicate.Template.IsBound);
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => index.AndWhere((IPgPredicate<Invoice>)null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => constraint.AndWhere((System.Linq.Expressions.Expression<Func<Invoice, bool>>)null!));
+    }
+
     // ---- a declaration over an interface or a base type ----------------------------------------------
 
     private static readonly PgDeclaration<IArchivable, PgIndex.BTree> Live = PgSchema.For<IArchivable>().BTree(x => x.ArchivedOn, name: "ix_archived");
 
-    private static readonly Predicate NotArchived = PgSchema.Where<IArchivable>(x => x.ArchivedOn == null);
+    private static readonly PgPredicate<IArchivable> NotArchived = PgSchema.Where<IArchivable>(x => x.ArchivedOn == null);
 
     private sealed class OnInvoice : ITestModel
     {
@@ -146,7 +185,7 @@ public sealed class TypedDeclarationTests
     private sealed class ConditionOnLedgerUnchecked : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(Col("Id"))]) { Name = "ix_live", Where = NotArchived }]);
+            => modelBuilder.Entity<Ledger>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(Col("Id"))]) { Name = "ix_live", Where = NotArchived.Predicate }]);
     }
 
     /// <summary>

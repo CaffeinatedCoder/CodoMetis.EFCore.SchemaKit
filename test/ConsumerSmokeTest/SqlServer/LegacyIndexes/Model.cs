@@ -159,9 +159,9 @@ public sealed class IndexesContext(DbContextOptions<IndexesContext> options) : D
         ]);
 
         // The condition 5.x's AddComplexIndexFilter added to every unique index of Member.
-        var stayed = SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{LeftOn} IS NULL"));
+        var stayed = SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{LeftOn} IS NULL")).Predicate;
         modelBuilder.Entity<Member>().Metadata.Redeclare<SqlServerIndex>(index =>
-            index is SqlServerIndex.Nonclustered { Unique: true } unique ? unique.AndWhere(stayed) : index);
+            index is SqlServerIndex.Nonclustered { Unique: true } unique ? unique.AndWhereUnchecked(stayed) : index);
 
         modelBuilder.Entity<Vehicle>().DeclareSqlServer(ss =>
         [

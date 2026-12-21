@@ -83,7 +83,7 @@ public sealed class ConsumerCompileTests
 
                 foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => e.ClrType.IsAssignableTo(typeof(IWithdrawable))))
                 {
-                    var changed = entity.Redeclare<PgExclusion>(constraint => constraint.AndWhere(notRevoked));
+                    var changed = entity.Redeclare<PgExclusion>(constraint => constraint.AndWhereUnchecked(notRevoked.Predicate));
 
                     foreach (var constraint in entity.GetDeclarations<PgExclusion>())
                     {

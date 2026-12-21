@@ -126,7 +126,7 @@ public sealed class SqlServerFilterMigrationTests
             ss => ss.Nonclustered(x => x.QueueId, where: x => x.State == TicketState.Closed && x.Owner == new Guid("00000000-0000-0000-0000-000000000005")),
             ss => ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} IN (1, 2)"), name: Name),
             ss => ss.Nonclustered(x => x.QueueId, where: x => x.Open && Sql.Raw<bool>("[Rank] IN (1, 2)")),
-            ss => ss.Nonclustered(x => x.QueueId, where: x => x.Open, name: Name).Map(index => index.AndWhere(SqlServerFilterTests.NotDeleted)),
+            ss => ss.Nonclustered(x => x.QueueId, where: x => x.Open, name: Name).AndWhere(SqlServerFilterTests.NotDeleted),
         ];
 
         foreach (var index in indexes)

@@ -143,7 +143,7 @@ public readonly struct SqlServerSchema<TEntity>
         => new(new SqlServerIndex.Nonclustered(Indexes.Keys(keys))
         {
             Unique = unique,
-            Where = where is null ? null : SqlServerSchema.Where(where),
+            Where = where is null ? null : SqlServerSchema.Where(where).Predicate,
             Include = Indexes.Paths(include),
             FillFactor = fillFactor,
             Online = online,
@@ -164,14 +164,22 @@ public static class SqlServerSchema
 
     /// <summary>
     /// A condition as a value, spelled for SQL Server where it is written: for one that several
-    /// declarations share, or that a convention adds to each of them with
-    /// <see cref="SqlServerIndex.Nonclustered.AndWhere" />.
+    /// declarations share, or that a convention adds to each of them. <c>AndWhere</c> on a
+    /// nonclustered index the factory hands out takes it.
     /// </summary>
     /// <remarks>
     /// <para>
+    /// The condition carries <typeparamref name="TEntity" />, so it is added only to a declaration
+    /// made for that entity type, or for one that implements or derives from it.
     /// <typeparamref name="TEntity" /> may be an interface, so that one condition serves every
-    /// entity type that implements it. Its paths are resolved against each entity type it is
-    /// declared on.
+    /// entity type that implements it, or <see cref="object" /> for SQL written by hand, which
+    /// serves every entity type. Its paths are resolved against each entity type it is declared
+    /// on.
+    /// </para>
+    /// <para>
+    /// A loop over the model's entity types knows no entity type where it is compiled. It adds
+    /// the condition's <see cref="SqlServerPredicate{TEntity}.Predicate" /> to a record, with
+    /// <see cref="SqlServerIndex.Nonclustered.AndWhereUnchecked" />.
     /// </para>
     /// <para>
     /// The condition is a filter of an index, and SQL Server takes few forms in one: a property
@@ -181,9 +189,10 @@ public static class SqlServerSchema
     /// </para>
     /// </remarks>
     /// <param name="condition">The condition.</param>
-    /// <typeparam name="TEntity">The entity type, or an interface of it.</typeparam>
+    /// <typeparam name="TEntity">The entity type, or an interface or a base type of it.</typeparam>
     /// <exception cref="NotSupportedException">The lambda holds something the translator has no SQL for, or a form SQL Server takes in no filter.</exception>
-    public static Predicate Where<TEntity>([DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
+    public static SqlServerPredicate<TEntity> Where<TEntity>([DeclarationLambda(SqlServerSpelling.ProviderName)] Expression<Func<TEntity, bool>> condition)
+        where TEntity : class
     {
         ArgumentNullException.ThrowIfNull(condition);
 
@@ -191,7 +200,7 @@ public static class SqlServerSchema
         // analyzer's too. Then the form, of a lambda it took.
         var predicate = Predicate.Of(condition, Spelling);
         SqlServerFilters.RequireForm(condition);
-        return predicate;
+        return new SqlServerPredicate<TEntity>(predicate);
     }
 
     /// <summary>

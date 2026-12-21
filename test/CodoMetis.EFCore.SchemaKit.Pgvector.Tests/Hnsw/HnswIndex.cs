@@ -252,7 +252,7 @@ public static class PgSchemaHnswExtensions
             Name = name,
             M = m,
             EfConstruction = efConstruction,
-            Where = where is null ? null : PgSchema.Where(where),
+            Where = where is null ? null : PgSchema.Where(where).Predicate,
         };
         index.RequireEfConstruction();
         return new HnswDeclaration<TEntity>(index);
