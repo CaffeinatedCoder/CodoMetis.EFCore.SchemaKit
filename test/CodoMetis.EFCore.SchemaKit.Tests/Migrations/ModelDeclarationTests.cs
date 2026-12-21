@@ -31,6 +31,34 @@ public static class ModelDeclarationModels
         }
     }
 
+    /// <summary>
+    /// An annotation of the model under a name of a declaration's form, which no declaration API
+    /// wrote: its owner has no contributor, and its value is no declaration.
+    /// </summary>
+    public sealed class NamedLikeADeclaration : IPlanModel
+    {
+        public const string Annotation = "CodoMetis:Elsewhere:Setting";
+
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.SetAnnotation(Annotation, "a setting of another package");
+        }
+    }
+
+    /// <summary>The control: names that are near the form and not of it, and the form itself where nothing reads it, on a property.</summary>
+    public sealed class NamedOtherwise : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Property(x => x.Name).Metadata.SetAnnotation(NamedLikeADeclaration.Annotation, "a setting of another package");
+            modelBuilder.Model.SetAnnotation("CodoMetis:Elsewhere", "two parts, as the stamp has");
+            modelBuilder.Model.SetAnnotation("CodoMetis:Elsewhere:Setting:More", "four parts");
+            modelBuilder.Model.SetAnnotation("CodoMetis:Elsewhere:", "no third part");
+            modelBuilder.Model.SetAnnotation("Other:Elsewhere:Setting", "another prefix");
+        }
+    }
+
     /// <summary>The control: the entity type's declaration alone.</summary>
     public sealed class WithoutIt : IPlanModel
     {
@@ -90,6 +118,42 @@ public sealed class ModelDeclarationTests
         var control = without.GetService<IMigrationsModelDiffer>();
         Assert.AreEqual(1, control.GetDifferences(null, Own(without)).OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Count());
         Assert.IsFalse(control.HasDifferences(Own(without), Own(without)));
+    }
+
+    /// <summary>
+    /// The name is reserved on the model, as it is on an entity type (decided 2026-12-21, #443):
+    /// an annotation of the model named <c>CodoMetis:{X}:{Y}</c> is a declaration, whoever wrote
+    /// it and whatever it holds. Counted only when its owner is registered or its value parses, a
+    /// damaged declaration, and one whose owner's package was taken off the context, would be
+    /// passed over without a word.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_annotation_of_the_model_named_like_a_declaration_is_one_whoever_wrote_it(Provider provider)
+    {
+        using var context = Context<ModelDeclarationModels.NamedLikeADeclaration>(provider);
+        using var otherwise = Context<ModelDeclarationModels.NamedOtherwise>(provider);
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        void IsRefused(Action diff, string because)
+        {
+            var error = Assert.ThrowsExactly<InvalidOperationException>(diff, because);
+            StringAssert.Contains(error.Message, Refusal, because);
+            StringAssert.Contains(error.Message, "a declaration of 'Elsewhere'", because);
+            StringAssert.Contains(error.Message, $"'{ModelDeclarationModels.NamedLikeADeclaration.Annotation}'", because);
+        }
+
+        IsRefused(() => differ.GetDifferences(null, Own(context)), "from nothing");
+        IsRefused(() => differ.GetDifferences(Own(context), null), "to nothing");
+        IsRefused(() => differ.GetDifferences(Own(otherwise), Own(context)), "as the target");
+        IsRefused(() => differ.GetDifferences(Own(context), Own(otherwise)), "as the source");
+        IsRefused(() => differ.HasDifferences(Own(context), Own(context)), "against itself");
+
+        // And it is the name's form that decides: two parts, four, an empty third, another prefix,
+        // and the form itself on a property, where nothing reads it, are no declaration.
+        var control = otherwise.GetService<IMigrationsModelDiffer>();
+        Assert.AreEqual(0, control.GetDifferences(null, Own(otherwise)).OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Count());
+        Assert.IsFalse(control.HasDifferences(Own(otherwise), Own(otherwise)));
     }
 
     /// <summary>What <c>migrations add</c> and <c>EnsureCreated()</c> run: the scaffolder, and the create script.</summary>

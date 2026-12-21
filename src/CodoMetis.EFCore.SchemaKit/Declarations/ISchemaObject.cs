@@ -17,6 +17,13 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// same key cannot both be declared: the second is refused, never taken for a replacement.
 /// </para>
 /// <para>
+/// The name is a declaration's and no other's, on an entity type and on the model: an annotation
+/// there named <c>CodoMetis:</c> and two more parts between colons is read as a declaration,
+/// whoever wrote it and whatever it holds, and one that is none refuses every migration of its
+/// model. A package that keeps an annotation of its own on an entity type or on the model names
+/// it otherwise. An annotation of a property is not read.
+/// </para>
+/// <para>
 /// The name is hashed as it is written, for every provider: nothing folds its case. Two
 /// declarations are one by their names when the names are equal code point by code point. Whether
 /// two names that differ are one name to the database is not a declaration's to say: no database
@@ -57,7 +64,8 @@ public interface ISchemaObject
 /// <summary>
 /// A declaration of the model: an object that belongs to a schema or to the database as a whole
 /// and to no table, such as a function, a domain or a type. It is declared on the model and
-/// stored as one annotation there, <c>CodoMetis:{Owner}:{hash}</c>.
+/// stored as one annotation there, <c>CodoMetis:{Owner}:{hash}</c>, a name that is a
+/// declaration's alone on the model as it is on an entity type (<see cref="ISchemaObject" />).
 /// </summary>
 /// <remarks>
 /// <para>

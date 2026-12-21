@@ -60,6 +60,12 @@ public static class SchemaDeclarationExtensions
     /// one whose SQL names a column by a property path, a <c>{Path}</c> or a column segment: a
     /// path is resolved in a table, and a declaration of the model is on none. SQL written by
     /// hand and a package's own text are taken as they are.
+    /// <para>
+    /// The annotation's name, <c>CodoMetis:{Owner}:{hash}</c>, is a declaration's and no other's
+    /// on the model, as on an entity type: an annotation of the model of that form which this
+    /// method did not write is read as a declaration all the same, and refuses every migration
+    /// of the model.
+    /// </para>
     /// </remarks>
     /// <param name="model">The model the objects belong to.</param>
     /// <param name="declarations">The declarations.</param>
