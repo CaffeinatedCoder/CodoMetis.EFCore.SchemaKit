@@ -125,6 +125,36 @@ public sealed class SqlServerImpactLiveTests
     }
 
     /// <summary>
+    /// What the server does to the storage of an index it leaves where it is. The rows of an
+    /// index hold which of their columns are null only when one of them can be, so an index in
+    /// which no column could be null is built again by the server when one may, and one that had
+    /// such a column keeps its storage. Neither index is dropped: what was attached to it is
+    /// still there. SchemaKit has nothing to write for either, and a drop and a create around the
+    /// alteration would build the index a second time.
+    /// </summary>
+    [TestMethod]
+    public void The_first_column_that_may_be_null_in_an_index_has_the_server_build_its_storage_again()
+    {
+        using var database = new LiveDatabase();
+        database.Create<IndexModels.Bare>();
+        database.Execute("CREATE NONCLUSTERED INDEX [IX_none] ON [Invoices] ([Number]) INCLUDE ([Total]);");
+        database.Execute("CREATE NONCLUSTERED INDEX [IX_one] ON [Invoices] ([Number]) INCLUDE ([Total], [Note]);");
+        database.Mark("IX_none");
+        database.Mark("IX_one");
+        var (none, one) = (database.StorageOf("IX_none"), database.StorageOf("IX_one"));
+
+        CollectionAssert.AreEqual(Array.Empty<int>(), database.Messages("ALTER TABLE [Invoices] ALTER COLUMN [Number] nvarchar(20) NULL;"));
+
+        Assert.AreNotEqual(none, database.StorageOf("IX_none"));
+        Assert.AreEqual(one, database.StorageOf("IX_one"));
+        Assert.IsTrue(database.IsMarked("IX_none") && database.IsMarked("IX_one"));
+
+        // The control: the mark goes with the index.
+        database.Execute("DROP INDEX [IX_one] ON [Invoices]; CREATE NONCLUSTERED INDEX [IX_one] ON [Invoices] ([Number]) INCLUDE ([Total], [Note]);");
+        Assert.IsFalse(database.IsMarked("IX_one"));
+    }
+
+    /// <summary>
     /// A default is a constraint of its own: added and dropped under an index that reads the
     /// column as a key, as a column it carries and as the clustered key, and the indexes are the
     /// ones they were.

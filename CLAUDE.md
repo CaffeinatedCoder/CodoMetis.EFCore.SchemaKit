@@ -2809,12 +2809,16 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`).
   `A_migration_over_what_a_filter_reads_leaves_what_EnsureCreated_builds` applies each, and
   tells by the index's storage whether it stayed.
-- **A column that becomes optional leaves the index the one it was, and one that becomes
+- **A column that becomes optional leaves the index where it is, and one that becomes
   required is a rebuild** (#402). The server takes `ALTER COLUMN … NULL` under an index and
   refuses `… NOT NULL` (Msg 5074), for a key, a carried column and a clustered key alike
   (`A_column_that_may_be_null_from_now_on_is_taken_and_one_that_has_to_be_there_is_refused`,
-  and the migrations, by the index's storage,
-  `Changing_whether_a_column_the_index_reads_may_be_null`). A wider `nvarchar` is the one
+  and the migrations, `Changing_whether_a_column_the_index_reads_may_be_null`). The storage
+  (`hobt_id`) does not say it: the server builds a nonclustered index again by itself when no
+  column of it could be null before, and keeps the storage of one that had such a column
+  (`The_first_column_that_may_be_null_in_an_index_has_the_server_build_its_storage_again`), so
+  these tests put an extended property on the index, which goes with a drop
+  (`LiveDatabase.Mark`). A wider `nvarchar` is the one
   change of type the server takes under an index, and the change does not say that it is one
   (`A_wider_nvarchar_is_taken_under_an_index_and_the_change_does_not_say_that_it_is_one`).
 - **A string key without a length is the server's to refuse** (#405, a record). EF Core makes
@@ -3097,7 +3101,8 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 - **The live tests take a database each** (`SqlServerDatabase`, also with a collation of its own)
   and compare the indexes a migration leaves with what `EnsureCreated()` builds. An index that
   was renamed is told from one that was rebuilt by its storage (`hobt_id`); a change of
-  nullability rebuilds the storage by itself, so that oracle is not for an altered column.
+  nullability can rebuild the storage by itself (#402), so an altered column is judged by a
+  property on the index that goes with a drop (`SqlServerDatabase.Mark`).
 - **On SQLite every migration that rebuilds a table under an index is refused at the diff**
   (#145): the four that failed at apply and the three that applied and lost the index. One
   helper holds all seven, and that the database is not touched.

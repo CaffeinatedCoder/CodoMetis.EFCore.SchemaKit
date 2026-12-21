@@ -51,8 +51,10 @@ internal static class SqlServerImpact
         // 379 expected a rebuild there).
         //
         // A column that may be null from now on is taken under a key and under a column the index
-        // carries, and the index is the one it was, also with a default that comes or goes in
-        // the same migration. Under a filter that reads the column the server refuses every
+        // carries, and the index stays, also with a default that comes or goes in the same
+        // migration. Its storage the server builds again by itself where no column of a
+        // nonclustered index could be null before; a drop and a create around that would build
+        // it a second time. Under a filter that reads the column the server refuses every
         // ALTER COLUMN, either way and to the type the column has (Msg 4922), so the filter says
         // so in a row of its own, in front of the key's: without it, a column that is a key and
         // is read by the filter would be answered as the key.

@@ -443,17 +443,19 @@ public sealed class SqlServerIndexLiveTests
     /// alone there, the server refuses the alteration, so the index is taken out of its way.
     /// </summary>
     [TestMethod]
-    public void A_column_made_optional_leaves_the_index_the_one_it_was_and_a_filters_column_does_not()
+    public void A_column_made_optional_leaves_the_index_where_it_is_and_a_filters_column_does_not()
     {
         using var database = new SqlServerDatabase();
         using var created = new SqlServerDatabase();
         using (var context = Contexts.SqlServer<Sales.IndexedByAnOptionalNumber>(created.ConnectionString)) context.Database.EnsureCreated();
         database.Create<Sales.IndexedByNumber>();
-        var storage = database.StorageOf("IX_orders_number");
+        database.Mark("IX_orders_number");
 
         database.Migrate<Sales.IndexedByNumber, Sales.IndexedByAnOptionalNumber>();
 
-        Assert.AreEqual(storage, database.StorageOf("IX_orders_number"));
+        // By a property on it, which goes with a drop, and not by its storage: the server builds
+        // that again by itself where no column of the index could be null before.
+        Assert.IsTrue(database.IsMarked("IX_orders_number"));
         CollectionAssert.AreEqual(created.Indexes(), database.Indexes());
         CollectionAssert.AreEqual(new[] { ByNumber }, database.Declared());
 

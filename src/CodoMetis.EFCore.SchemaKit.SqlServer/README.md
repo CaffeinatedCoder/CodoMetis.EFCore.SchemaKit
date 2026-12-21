@@ -195,8 +195,9 @@ compressed clustered index, under "Good to know":
   first and creates it again afterwards. SQL Server rejects a dropped column, a column that
   becomes required and most changes of type under an index that reads the column (Msg 5074). It
   takes a wider `nvarchar`, and the migration rebuilds the index for that too.
-- **You make a column optional.** The index stays as it is, unless its condition reads the
-  column.
+- **You make a column optional.** The migration leaves the index in place, unless its condition
+  reads the column. SQL Server may still rewrite the index itself: it does so for a nonclustered
+  index in which no column could be null before.
 - **You give a column a default.** The index stays as it is, also when its condition reads the
   column. A default whose constraint has a name, as in `HasDefaultValue("none", "DF_name")`,
   rebuilds the index: EF Core then alters the column as well.

@@ -566,8 +566,8 @@ public sealed class SqlServerIndexLiveTests
     /// <summary>
     /// A column that has to be there from now on is refused under an index, and one that may be
     /// null from now on is taken. The change says which (issue 402): the first has the index out
-    /// of the way, the second leaves it the one it was, by its storage, also with a default that
-    /// comes or goes in the same migration.
+    /// of the way, the second leaves it where it is, also with a default that comes or goes in the
+    /// same migration.
     /// </summary>
     [TestMethod]
     public void Changing_whether_a_column_the_index_reads_may_be_null()
@@ -586,15 +586,15 @@ public sealed class SqlServerIndexLiveTests
         AssertMigratesTo<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>(Leaves(ByNumber));
         AssertMigratesTo<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>(Leaves(ByNumber));
 
-        Assert.IsTrue(KeepsTheIndex<IndexModels.Indexed, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
-        Assert.IsTrue(KeepsTheIndex<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>(IndexModels.ByNumberName));
-        Assert.IsTrue(KeepsTheIndex<IndexModels.ByNoteRequired, IndexModels.ByNote>("CX_invoices_note"));
-        Assert.IsTrue(KeepsTheIndex<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>(IndexModels.ByNumberName));
-        Assert.IsTrue(KeepsTheIndex<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
+        Assert.IsTrue(LeavesTheIndexThere<IndexModels.Indexed, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
+        Assert.IsTrue(LeavesTheIndexThere<IndexModels.IncludedColumnRequired, IndexModels.WithTheNoteIncluded>(IndexModels.ByNumberName));
+        Assert.IsTrue(LeavesTheIndexThere<IndexModels.ByNoteRequired, IndexModels.ByNote>("CX_invoices_note"));
+        Assert.IsTrue(LeavesTheIndexThere<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>(IndexModels.ByNumberName));
+        Assert.IsTrue(LeavesTheIndexThere<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
 
-        Assert.IsFalse(KeepsTheIndex<IndexModels.KeyColumnOptional, IndexModels.Indexed>(IndexModels.ByNumberName));
-        Assert.IsFalse(KeepsTheIndex<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnRequired>(IndexModels.ByNumberName));
-        Assert.IsFalse(KeepsTheIndex<IndexModels.ByNote, IndexModels.ByNoteRequired>("CX_invoices_note"));
+        Assert.IsFalse(LeavesTheIndexThere<IndexModels.KeyColumnOptional, IndexModels.Indexed>(IndexModels.ByNumberName));
+        Assert.IsFalse(LeavesTheIndexThere<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnRequired>(IndexModels.ByNumberName));
+        Assert.IsFalse(LeavesTheIndexThere<IndexModels.ByNote, IndexModels.ByNoteRequired>("CX_invoices_note"));
     }
 
     /// <summary>The same two migrations from the snapshot of the first model, which is what a consumer's next migration starts from.</summary>
@@ -606,18 +606,36 @@ public sealed class SqlServerIndexLiveTests
         AssertMigratesFromSnapshotTo<IndexModels.IncludedColumnSparse, IndexModels.WithTheNoteIncludedAndADefault>(stays: false);
     }
 
+    /// <summary>
+    /// Whether the index a migration leaves was never dropped: by a property on it that goes with
+    /// a drop. <see cref="KeepsTheIndex" /> asks for the storage too, which the server builds
+    /// again by itself under a column that may be null from now on, in an index that had none.
+    /// </summary>
+    private static bool LeavesTheIndexThere<TFrom, TTo>(string name)
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var database = new LiveDatabase();
+        database.Create<TFrom>();
+        database.Mark(name);
+
+        database.Migrate<TFrom, TTo>();
+
+        return database.IsMarked(name);
+    }
+
     private static void AssertMigratesFromSnapshotTo<TFrom, TTo>(bool stays)
         where TFrom : ITestModel
         where TTo : ITestModel
     {
         using var database = new LiveDatabase();
         database.Create<TFrom>();
-        var storage = database.StorageOf(IndexModels.ByNumberName);
+        database.Mark(IndexModels.ByNumberName);
 
         database.MigrateFromSnapshot<TFrom, TTo>();
 
         CollectionAssert.AreEqual(Created<TTo>(), database.Indexes());
-        Assert.AreEqual(stays, storage == database.StorageOf(IndexModels.ByNumberName));
+        Assert.AreEqual(stays, database.IsMarked(IndexModels.ByNumberName));
     }
 
     /// <summary>
