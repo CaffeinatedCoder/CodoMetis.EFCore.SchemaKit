@@ -130,6 +130,49 @@ public sealed class PackagingConventionTests
         // (measured on SDK 11.0.100), so nothing in the nuspec says whether it does.
     }
 
+    // The analyzer's Roslyn floor (CLAUDE.md, the analyzer): the oldest compiler that runs it, SDK
+    // 9.0.300 and Visual Studio 17.14. Stated here and not read from the project file, which is
+    // what a bump changes (#481).
+    private const string RoslynFloor = "4.14.0.0";
+
+    [TestMethod(DisplayName = "The packed analyzer references Roslyn at its floor, 4.14.0")]
+    public void The_packed_analyzer_references_Roslyn_at_its_floor()
+    {
+        const string analyzer = "analyzers/dotnet/cs/CodoMetis.EFCore.SchemaKit.Analyzers.dll";
+
+        using var package = ZipFile.OpenRead(PackagePath(Kernel, ".nupkg"));
+        var entry = package.GetEntry(analyzer);
+        Assert.IsNotNull(entry, $"{Kernel}'s package holds no {analyzer}.");
+
+        // What a consumer's compiler loads is the assembly's references, whatever the project
+        // file said: a compiler older than one of them does not run the analyzer at all (CS8032).
+        using var memory = new MemoryStream();
+        using (var stream = entry.Open())
+            stream.CopyTo(memory);
+        memory.Position = 0;
+        using var pe = new System.Reflection.PortableExecutable.PEReader(memory);
+        var metadata = pe.GetMetadataReader();
+        var roslyn = metadata.AssemblyReferences
+            .Select(metadata.GetAssemblyReference)
+            .Select(reference => (Name: metadata.GetString(reference.Name), reference.Version))
+            .Where(reference => reference.Name.StartsWith("Microsoft.CodeAnalysis", StringComparison.Ordinal))
+            .ToList();
+
+        // The reading is of something: the analyzer is built on the compiler's two assemblies.
+        CollectionAssert.AreEquivalent(
+            new[] { "Microsoft.CodeAnalysis", "Microsoft.CodeAnalysis.CSharp" },
+            roslyn.Select(reference => reference.Name).ToList(),
+            "The analyzer's references to Roslyn: " + string.Join(", ", roslyn));
+
+        foreach (var (name, version) in roslyn)
+            Assert.AreEqual(
+                RoslynFloor,
+                version.ToString(),
+                $"The packed analyzer references {name} {version}. Its floor is {RoslynFloor}: a consumer on an older "
+                + "SDK or Visual Studio would lose every SK2xxx diagnostic. A Dependabot entry that raised it is "
+                + "DependabotConventionTests' to refuse.");
+    }
+
     [TestMethod(DisplayName = "Each package carries the README its nuspec names")]
     public void Each_package_carries_its_readme()
     {

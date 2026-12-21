@@ -46,7 +46,7 @@ the compile probes). The repository holds:
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
-| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.2`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
+| `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0-preview.3`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
@@ -751,8 +751,27 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   in a schema the same migration ensures is refused by name (#318,
   `What_tables_are_made_of_is_refused_in_a_schema_the_same_migration_creates`): it runs ahead of
   the `EnsureSchema` and failed at apply. A schema left unsaid is compared as the model's
-  default one, and failing that the dialect's. An object that stays while what it
-  needs is rebuilt is not looked at either.
+  default one, and failing that the dialect's.
+- **An object that stays while a declared object it needs does not is refused** (#384,
+  `StaleDependentTests`; the rebuild of such an object is 11.x's). An object stays when it is
+  on both sides and neither dropped nor created, a change in place included: nothing orders it
+  around what it needs. Asked after `KeepInPlace`, of both sides' edges, by
+  `DeclaredObjects.Is`: what it needs as the database has it (`Before`) must not be dropped,
+  whether created again or not, nor `Lost`; what it needs afterwards must not be created after
+  the tables, since a change in place runs ahead of those creates. One created before the
+  tables is there when the change runs, and is not refused
+  (`A_need_that_appears_is_refused_only_on_what_is_created_after_the_tables`), and the mirror:
+  one dropped after the tables, and not lost, that the object no longer needs afterwards is
+  given up by the change before the drop runs
+  (`A_need_given_up_on_what_is_dropped_after_the_tables_is_refused_only_where_the_target_still_names_it`). A change in
+  place of what is needed, a rename included, keeps it: an object that names it differs with
+  the name, and its own contributor is asked
+  (`A_rename_in_place_of_what_is_needed_is_not_refused`). What needs an object refused here is
+  refused with it, to any depth, every one in one message
+  (`What_needs_an_object_that_stays_over_one_that_is_rebuilt_is_refused_with_it`). Both ways of
+  a diff and in a snapshot alike: it is about the plan, not one model. The way out is two
+  migrations, the objects that stay taken out with the change and then declared again
+  (`The_way_out_is_two_migrations`). An `InvalidOperationException`, no id: those are #44's.
 - **A rename in place whose name is held when it runs is a rebuild** (`KeepInPlace`, #99). A
   change in place runs after EF Core's operations: an index EF Core creates under the name a
   constraint gives up fails with 42P07. Both names are compared, through `NameClaims`, with what
@@ -1385,7 +1404,10 @@ refusal stays, for a compiler that runs no analyzer.
   refused line and on no other.
 - **`netstandard2.0`, Roslyn 4.14.0 as the floor** (SDK 9.0.300, Visual Studio 17.14): Visual
   Studio runs an analyzer on .NET Framework. No list pattern and no index from the end: they
-  need `System.Index`. Dependabot leaves the floor alone.
+  need `System.Index`. Dependabot leaves the floor alone: every NuGet entry whose projects
+  reach the analyzer ignores `Microsoft.CodeAnalysis*` (`DependabotConventionTests`), and the
+  packed analyzer's references are held at 4.14.0.0
+  (`The_packed_analyzer_references_Roslyn_at_its_floor`, #481).
 - **A lambda is a declaration's when its parameter carries an attribute named
   `DeclarationLambdaAttribute`, in any namespace,** with the spelling's provider as its
   argument (#426, decided by the maintainer on 2026-12-21: by name, and no public attribute in
@@ -3072,7 +3094,7 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
 ## The cross-tests with ValueRanges
 
 `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` (#4): a consumer of SchemaKit and of
-CodoMetis.ValueRanges `11.0.0-preview.2`, the same maintainer's range types, mapped to
+CodoMetis.ValueRanges `11.0.0-preview.3`, the same maintainer's range types, mapped to
 PostgreSQL's range and multirange columns. The mirror tests on the other side are
 CaffeinatedCoder/CodoMetis.ValueRanges#333.
 
