@@ -107,10 +107,24 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => x.Count > 1 && !(x.NFlag ?? false)"),
         new(ParityKind.Filter, "x => (x.NFlag ?? true) == true"),
         new(ParityKind.Expression, "x => x.NFlag ?? true"),
+
+        // A property of a derived type that shares the table (#85): a cast or `as` to the derived
+        // class is a step of the path, read for a member; not read for a member, it is a
+        // conversion, refused as before.
+        new(ParityKind.Expression, "x => ((ThingPlus)x).Extra"),
+        new(ParityKind.Expression, "x => (x as ThingPlus)!.Extra"),
+        new(ParityKind.Expression, "x => ((ThingPlus)x).Note!.ToLower()"),
+        new(ParityKind.Expression, "x => (long)((ThingPlus)x).Extra"),
+        new(ParityKind.Filter, "x => ((ThingPlus)x).Extra != 5"),
+        new(ParityKind.Filter, "x => ((ThingPlus)x).Note == null && x.Count > 1"),
+        new(ParityKind.Filter, "x => (x as ThingPlus)!.Extra > x.Count"),
+        new(ParityKind.Filter, "x => (ThingPlus)x == null"),
+        new(ParityKind.Filter, "x => (x as ThingPlus) == null"),
     ];
 
     private const string ShapeModel =
-        "public sealed class Thing { public int Count { get; set; } public int? NCount { get; set; } public string Str { get; set; } = \"\"; "
+        "public interface IThing { int Count { get; } } public sealed class ThingPlus : Thing { public int Extra { get; set; } public string? Note { get; set; } } "
+        + "public class Thing : IThing { public int Count { get; set; } public int? NCount { get; set; } public string Str { get; set; } = \"\"; "
         + "public bool Flag { get; set; } public bool Other { get; set; } public bool? NFlag { get; set; } public DateTime Date { get; set; } public DateTime? NDate { get; set; } "
         + "public Guid Guid { get; set; } public Guid? NGuid { get; set; } public int[] Tags { get; set; } = []; public char Chr { get; set; } }";
 
@@ -363,6 +377,9 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Expression, "x => x.Count > 1"),
         new(ParityKind.Expression, "x => 5"),
         new(ParityKind.Expression, "x => limit", "int limit = 3;"),
+        new(ParityKind.Expression, "x => ((ItemPlus)x).Extra"),
+        new(ParityKind.Expression, "x => (x as ItemPlus)!.Extra"),
+        new(ParityKind.Expression, "x => ((ItemPlus)x).Extra + 1"),
     ];
 
     /// <summary>
@@ -406,11 +423,15 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => 5 < x.Count"),
         new(ParityKind.Filter, "x => \"a\" == x.Str"),
         new(ParityKind.Filter, "x => limit < x.Count", "int limit = 3;"),
+        new(ParityKind.Filter, "x => ((ItemPlus)x).Extra > 1"),
+        new(ParityKind.Filter, "x => (x as ItemPlus)!.Extra > 1"),
+        new(ParityKind.Filter, "x => ((ItemPlus)x).Extra + 1 > 2"),
     ];
 
     private const string RoleModel =
         "public sealed class Part { public string Name { get; set; } = \"\"; } "
-        + "public sealed class Item { public int Count { get; set; } public int Small { get; set; } public int? NCount { get; set; } public decimal Amount { get; set; } "
+        + "public sealed class ItemPlus : Item { public int Extra { get; set; } } "
+        + "public class Item { public int Count { get; set; } public int Small { get; set; } public int? NCount { get; set; } public decimal Amount { get; set; } "
         + "public string Str { get; set; } = \"\"; public string? Other { get; set; } public bool Flag { get; set; } public DateTime? NDate { get; set; } public Part Inner { get; set; } = new(); }";
 
     /// <summary>

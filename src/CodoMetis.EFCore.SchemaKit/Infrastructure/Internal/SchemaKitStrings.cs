@@ -284,6 +284,18 @@ internal static class SchemaKitStrings
     public static string NotAPropertyPath(string entity, string path)
         => $"'{path}' on {entity} is not a property path. A path is property names separated by dots, such as 'Address.City'.";
 
+    public static string PathNamesTheDeclaringType(string entity, string path, string name)
+        => $"The path '{path}' on {entity} names the type '{name}', which is the entity type the declaration is on. Write the " +
+           "path without it: a type in parentheses names a derived type that shares the table.";
+
+    public static string PathNamesNoDerivedType(string entity, string path, string name)
+        => $"The path '{path}' on {entity} names the type '{name}', which is no entity type derived from {entity}. A type in " +
+           "parentheses names a derived type that shares the table, by its full name as EF Core names it.";
+
+    public static string PathNamesATypeOfAnotherTable(string entity, string path, string derived)
+        => $"The path '{path}' on {entity} names {derived}, which has a table of its own, so its column is not in the table " +
+           $"of {entity}. Declare the object on {derived}, the type that owns that table.";
+
     public static string PathNotFound(string entity, string path, string segment, string type)
         => $"The path '{path}' on {entity} cannot be resolved: '{type}' has no property '{segment}'. A path goes through " +
            "complex properties to a mapped property; a navigation is another table and cannot be part of one.";

@@ -70,3 +70,12 @@ ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_note EXCLUDE USING gist ("G
 CREATE FUNCTION audit.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
 CREATE FUNCTION billing.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
 
+# DerivedTypeModels.Declared
+ALTER TABLE lodgings ADD CONSTRAINT ex_stay EXCLUDE USING gist ("LodgingStay_GuestId" WITH =, "Period" WITH &&);
+CREATE INDEX ix_city ON lodgings ("Home_City");
+CREATE INDEX ix_floor ON lodgings ("Floor");
+CREATE INDEX ix_hold ON lodgings ("RoomId") WHERE ("GuestId" <> 5 OR "GuestId" IS NULL);
+CREATE INDEX ix_nights ON lodgings ("RoomId") WHERE "Nights" > 2;
+CREATE INDEX ix_stay_guest ON lodgings ("LodgingStay_GuestId");
+CREATE UNIQUE INDEX "IX_lodgings_LodgingStay2_GuestId" ON lodgings ("LodgingStay2_GuestId");
+

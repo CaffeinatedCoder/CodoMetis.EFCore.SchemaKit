@@ -45,6 +45,8 @@ public sealed class GoldenCorpusTests
         yield return (nameof(Harness.Models) + "." + nameof(Harness.Models.WithAnExpressionOverTheNote), Contexts.Of<Harness.Models.WithAnExpressionOverTheNote>());
         // The row guard's function (#446): its body is part of its statement, and permanent.
         yield return (nameof(RowConstraintModels) + "." + nameof(RowConstraintModels.TwoSchemas), Contexts.Of<RowConstraintModels.TwoSchemas>());
+        // A path that names a derived type that shares the table (#85): its form is permanent.
+        yield return (nameof(DerivedTypeModels) + "." + nameof(DerivedTypeModels.Declared), Contexts.Of<DerivedTypeModels.Declared>());
     }
 
     private static string Corpus()

@@ -595,6 +595,13 @@ Good to know:
   type's table keeps a name you give, and a derived type's table gets it with the table's name
   behind it (`ex_reservation_stays`). Each table refuses its own overlapping rows; a row of one
   table and a row of another are not compared, since no constraint holds across tables.
+- **A column only a derived type has,** where the derived type shares its base type's table: you
+  declare the object on the base type, which owns the table, and name the column through the
+  derived type, `pg.BTree(x => ((Stay)x).GuestId)` or `(x as Stay)!.GuestId`. Each sibling's
+  property of the same name is its own column. The column is NULL in the rows of the other
+  types, so a comparison on it gets the null test EF Core's query has for the same lambda. A
+  declaration on the derived type itself is refused, since the object would cover its siblings'
+  rows too.
 - **An entity split over two tables:** a constraint is created in the table that has the columns
   it reads. One that reads a column of each table is refused, since a constraint is in one table.
 - **`btree_gist`** is installed by the migration that first needs it, unless the model declares it
@@ -617,7 +624,6 @@ Good to know:
 | A check of SQL Server's indexes with `VerifySchemaKitAsync`: each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
 | SQLite: no contributor yet. A create on a table the same migration rebuilds is refused until it is placed after the rebuild | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
 | A table with a constraint that moves back to the default schema, `ToTable("x", "grants")` to `ToTable("x")`: refused, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and it is written | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
-| A declaration on a column only a derived type has, while the type shares its table: refused | [#85](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/85) |
 | A cast in a lambda that changes the value, such as `(int)x.Amount == 2`: refused | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
 | A member of an element of a JSON collection, and an owned type mapped with `ToJson()`: refused | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 

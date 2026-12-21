@@ -30,6 +30,59 @@ internal static class MissingColumn
     public static string? PathOf(Exception exception) => exception.Data[Key] as string;
 }
 
+
+/// <summary>
+/// A derived entity type named in a property path (#85, decided by the maintainer on
+/// 2026-12-21): the type's full name as EF Core names it, in parentheses, before the property
+/// names, <c>(Shop.Stay).GuestId</c>. A declaration sits on the type that owns the table (#82),
+/// and this is how it reads a column only a derived type that shares the table has. The name is
+/// the same text in a configured model and in its compiled snapshot, on every provider, where a
+/// short name may be two types of one hierarchy.
+/// </summary>
+internal static class DerivedType
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, string> Names = new();
+
+    /// <summary>The type and the property names of a path that names a derived type; null for any other path.</summary>
+    public static (string Type, string Names)? Split(ReadOnlySpan<char> path)
+    {
+        // A property name holds no parenthesis, and an entity type's name none either (a tuple
+        // is System.ValueTuple<…> to EF Core), so the type ends at the last ").".
+        if (path.IsEmpty || path[0] != '(') return null;
+        var end = path.LastIndexOf(").");
+        return end < 0 ? null : (path[1..end].ToString(), path[(end + 2)..].ToString());
+    }
+
+    /// <summary>
+    /// The name EF Core gives an entity type of this CLR type, which a model and its snapshot
+    /// share: asked of a model builder with no conventions, so that the rule is EF Core's own.
+    /// A lambda that reads a derived type's property becomes a path where it is written, before
+    /// any model exists.
+    /// </summary>
+    public static string NameOf(Type type)
+        => Names.GetOrAdd(type, static clr => new ModelBuilder().Entity(clr).Metadata.Name);
+
+    /// <summary>
+    /// The derived type a path names, matched whole against the entity type's derived types:
+    /// one that shares its table. Anything else is refused with both types named.
+    /// </summary>
+    public static IReadOnlyEntityType Find(IReadOnlyEntityType entityType, string path, string name)
+    {
+        if (name == entityType.Name)
+            throw new InvalidOperationException(SchemaKitStrings.PathNamesTheDeclaringType(entityType.ShortName(), path, name));
+
+        var derived = entityType.GetDerivedTypes().FirstOrDefault(type => type.Name == name)
+                      ?? throw new InvalidOperationException(SchemaKitStrings.PathNamesNoDerivedType(entityType.ShortName(), path, name));
+
+        // Where a derived type has a table of its own (TPT, TPC), its property's column is in that
+        // table and not in the one a declaration on this type lands on.
+        if (derived.GetTableName() is not { } table || table != entityType.GetTableName() || derived.GetSchema() != entityType.GetSchema())
+            throw new InvalidOperationException(SchemaKitStrings.PathNamesATypeOfAnotherTable(entityType.ShortName(), path, derived.ShortName()));
+
+        return derived;
+    }
+}
+
 /// <summary>
 /// The kernel's resolver: one declaration's paths and templates, turned into the SQL of one table.
 /// </summary>
@@ -284,8 +337,22 @@ internal sealed class ModelSchemaResolver : TableResolver
                ?? throw new InvalidOperationException(SchemaKitStrings.JsonMemberWithoutAMapping(_entityType.ShortName(), path));
     }
 
-    /// <summary>Dotted segments, each a letter or an underscore followed by letters, digits and underscores.</summary>
+    /// <summary>
+    /// Dotted segments, each a letter or an underscore followed by letters, digits and underscores;
+    /// or such segments behind a derived entity type's full name in parentheses,
+    /// <c>(Shop.Stay).GuestId</c> (#85). A segment holds no parenthesis, so the type ends at the
+    /// last <c>).</c>. No name EF Core gives an entity type holds a parenthesis (a tuple is
+    /// <c>System.ValueTuple&lt;…&gt;</c>), a brace, a quote or a line break.
+    /// </summary>
     internal static bool IsPropertyPath(ReadOnlySpan<char> text)
+    {
+        if (DerivedType.Split(text) is var (type, rest))
+            return type.Length > 0 && type.AsSpan().IndexOfAny("(){}'\"\n\r") < 0 && IsPlainPath(rest);
+
+        return IsPlainPath(text);
+    }
+
+    private static bool IsPlainPath(ReadOnlySpan<char> text)
     {
         if (text.IsEmpty) return false;
 
@@ -331,7 +398,15 @@ internal static class PropertyPaths
         IReadOnlyList<IReadOnlyComplexProperty> Through,
         IReadOnlyComplexProperty? Document,
         IReadOnlyList<string> JsonNames,
-        StoredMember? Stored = null);
+        StoredMember? Stored = null)
+    {
+        /// <summary>
+        /// The derived entity type the path names its property on (#85), which shares the
+        /// declaring type's table: its column is NULL for the rows of every other type there.
+        /// Null for a path on the declaring type's own properties.
+        /// </summary>
+        public IReadOnlyEntityType? Derived { get; init; }
+    }
 
     /// <summary>The member a converter stores and nothing else, as its own expression has it.</summary>
     /// <param name="Conversion">The converter's expression: the member, under the conversions that keep it one.</param>
@@ -383,8 +458,24 @@ internal static class PropertyPaths
     /// <param name="mapping">Where a property's mapping comes from; null to ask the property.</param>
     public static Walked Walk(IReadOnlyEntityType entityType, string path, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping = null)
     {
-        var segments = path.Split('.');
-        IReadOnlyTypeBase current = entityType;
+        if (DerivedType.Split(path) is not var (type, rest))
+            return Walk(entityType, entityType, path, "", path, mapping);
+
+        var derived = DerivedType.Find(entityType, path, type);
+        return Walk(entityType, derived, rest, path[..(path.Length - rest.Length)], path, mapping) with { Derived = derived };
+    }
+
+    /// <param name="entityType">The entity type the declaration is on, which messages name.</param>
+    /// <param name="start">Where the property names start: the entity type, or a derived type the path names.</param>
+    /// <param name="propertyNames">The property names.</param>
+    /// <param name="prefix">What stands before the names in the path: the derived type in parentheses and a dot, or nothing.</param>
+    /// <param name="path">The whole path, as messages name it.</param>
+    /// <param name="mapping">Where a property's mapping comes from; null to ask the property.</param>
+    private static Walked Walk(
+        IReadOnlyEntityType entityType, IReadOnlyEntityType start, string propertyNames, string prefix, string path, Func<IReadOnlyProperty, CoreTypeMapping?>? mapping)
+    {
+        var segments = propertyNames.Split('.');
+        IReadOnlyTypeBase current = start;
         List<IReadOnlyComplexProperty> through = [];
         IReadOnlyComplexProperty? document = null;
         List<string> names = [];
@@ -443,9 +534,9 @@ internal static class PropertyPaths
             throw new InvalidOperationException(current.FindProperty(segment) is null
                 ? SchemaKitStrings.PathNotFound(entityType.ShortName(), path, segment, current.ShortName())
                 : unnamed
-                    ? SchemaKitStrings.PathPastConverterWithoutMember(entityType.ShortName(), path, segment, segments[i + 1], string.Join('.', segments[..(i + 1)]))
+                    ? SchemaKitStrings.PathPastConverterWithoutMember(entityType.ShortName(), path, segment, segments[i + 1], prefix + string.Join('.', segments[..(i + 1)]))
                     : changed is not null
-                        ? SchemaKitStrings.PathPastConvertedMember(entityType.ShortName(), path, segment, segments[i + 1], string.Join('.', segments[..(i + 1)]), changed.Operand.Type, changed.Type)
+                        ? SchemaKitStrings.PathPastConvertedMember(entityType.ShortName(), path, segment, segments[i + 1], prefix + string.Join('.', segments[..(i + 1)]), changed.Operand.Type, changed.Type)
                         : SchemaKitStrings.PathPastScalar(entityType.ShortName(), path, segment, segments[i + 1]));
         }
 

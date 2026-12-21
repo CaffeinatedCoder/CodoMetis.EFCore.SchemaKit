@@ -233,6 +233,23 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// A cast of the lambda's parameter to a class derived from its type, by <c>(Stay)x</c> or
+    /// <c>x as Stay</c>: no conversion of a value but a step of a property path, to a property
+    /// of a derived type that shares the table (#85). Neither silent nor refused: what it names
+    /// is held to the model by the walk. Null for any other node.
+    /// </summary>
+    internal static Type? DerivedStep(Expression node, out ParameterExpression parameter)
+    {
+        parameter = null!;
+        if (node is not UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs, Operand: ParameterExpression operand } cast
+            || !operand.Type.IsClass || !cast.Type.IsClass || cast.Type == operand.Type || !operand.Type.IsAssignableFrom(cast.Type))
+            return null;
+
+        parameter = operand;
+        return cast.Type;
+    }
+
+    /// <summary>
     /// <c>Value</c> of a <c>Nullable&lt;T&gt;</c>: C#'s way to the value, told by the member's
     /// declaring type and not by its name, since a struct may have a member of its own that is
     /// named <c>Value</c>.

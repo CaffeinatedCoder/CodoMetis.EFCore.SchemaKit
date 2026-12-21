@@ -807,8 +807,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   context's own model only** (#82). An object is the table's: declared on a derived type it would
   hold among the sibling types' rows too. A snapshot is read as it is, since one that holds such a
   declaration describes an object that exists; moved to the base type it is the same object and
-  the migration is empty, Up and Down. The cost for now: a column only the derived type has cannot be
-  named from the base type, so nothing can be declared on it while the two share a table.
+  the migration is empty, Up and Down. A column only the derived type has is named from the base
+  type through the derived type in the path (#85, below with the resolver).
 - **A declaration lands on every table `Landings.Of` names** (#118, #187; it replaced the refusal
   of #101). A type has one table, its own, unless it is mapped with TPC: then the declaration is
   one object in its own table and in the table of every type derived from it that has one, as
@@ -1472,6 +1472,11 @@ refusal stays, for a compiler that runs no analyzer.
   any other `Path`, and that PostgreSQL's `include:` states `Path` and nothing else of it a
   role. Under SQL Server's markers a `??` compared is `SK2014` beside `SK2010`, since the
   package refuses it at the call for its form.
+- **A cast of the entity to a derived class that a member is read on is a step of a path,**
+  `((Stay)x).GuestId` and `(x as Stay)!.GuestId` (#85, `Operations.IsDerivedStep`), as the
+  translator takes it, and no `SK2002`; one that is not read for a member is a conversion as
+  before. Under the role `Path` such a lambda is one property, so `SK2012` passes it. The SQL
+  Server package's `SqlServerFilters` takes the `as` form for a property beside the cast.
 - **A value beside no column is judged as the translator writes it** (#410): a struct the
   compiler boxed, as into a concatenation (`x.Str + c` with a `Guid`, or a `ushort` under SQL
   Server's spelling), as the struct, since the translator evaluates the box; and an enum like
@@ -1553,6 +1558,32 @@ what is still missing: a member of a collection's element, an owned type mapped 
   a condition whose value the conversion does not change and for a condition kept as SQL, and
   a drop and a create for the condition that compared 2.5 with a column of integers. A key
   that is such a member by itself is refused at the diff, a condition when the model is built.
+- **A path names a derived type that shares the table by its full name in parentheses,**
+  `(Shop.Stay).GuestId` (#85, decided by the maintainer on 2026-12-21 with #43). A declaration
+  sits on the type that owns the table (#82), and two siblings may each have a property of one
+  name, which EF Core maps to two columns. The name is the entity type's `Name`, the same text in
+  a configured model and in its compiled snapshot on the three providers (measured: a nested
+  class `Shop.Outer+Nested`, a generic `Shop.Gen<int>`, a tuple argument
+  `System.ValueTuple<int, string>`); a short name can be two types of one hierarchy. No name EF
+  Core gives holds a parenthesis, and no property name does, so the type ends at the last `).`
+  (`DerivedType.Split`), and `ModelSchemaResolver.IsPropertyPath` refuses a parenthesis, a brace,
+  a quote and a line break in it. No path of before began with `(`, so no stored path, key or
+  corpus line moved, and it stays in epoch 1: nothing that was taken resolves otherwise. The walk
+  matches the name whole against the declaring type's derived types (`DerivedType.Find`) and
+  starts there, and refuses with both types named the declaring type itself, a type that is not
+  derived from it and a derived type with a table of its own (TPT, TPC)
+  (`DerivedTypePathTests` of the kernel, on the three providers, on the model and its snapshot).
+  The column is NULL in the rows of every other type whatever the property says, so
+  `ModelFacts.CanBeNull` answers true for such a path, and `!=` gets EF Core's null test.
+  In a lambda `((Stay)x).GuestId` and `(x as Stay)!.GuestId` are that path, as EF Core's query
+  writes them alike (`Conversions.DerivedStep`, `PathTo`, and the conversion check skips the cast
+  where a member is read on it); `DerivedType.NameOf` asks a `ModelBuilder` with no conventions for
+  the name, since a key becomes a path where it is written, before any model exists. A 5.x
+  snapshot with the object on the derived type is read and is the model on the base type, no
+  operations both ways (`A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways`).
+  5.x took `{…}` for a placeholder only around dotted identifiers, and a filter of 5.x with
+  `{(Ns.Type).Name}` in it is a column to `SqlTemplate.Raw` now, held as a record
+  (`A_5x_filter_with_a_type_in_braces_is_a_column_now_where_5x_took_it_for_text`).
 - **The column is asked of the declared property** (`GetColumnName(storeObject)`), never looked up
   by name in the table.
 - **A path into a JSON document is the provider's to write** (#208). `PropertyPaths.Walk` is

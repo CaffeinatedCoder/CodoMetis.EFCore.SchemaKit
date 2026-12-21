@@ -104,6 +104,12 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
     public override bool? CanBeNull(string path)
     {
+        // A property of a derived type that shares the table is NULL in the rows of every other
+        // type there, whatever the property says (#85): EF Core's query writes x.GuestId <> 5 on
+        // such a column with its null test, and the column is nullable in the model.
+        var walked = PropertyPaths.Walk(entityType, path, Mapping);
+        if (walked.Derived is not null && walked.Property is not null) return true;
+
         var (property, through) = Find(path);
         return property.IsNullable || through.Any(complex => complex.IsNullable);
     }
