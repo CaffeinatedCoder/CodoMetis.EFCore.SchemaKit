@@ -553,6 +553,15 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`A_rewriter_for_one_annotation_of_a_temporal_foreign_key_has_not_replayed_the_other`,
   `An_annotation_of_5x_beside_the_two_a_rewriter_names_is_refused_before_the_operation_is_replaced`).
   One that another rewriter names is the refusal above; what is met there nobody names.
+- **An answer is generated as it is, and never handed to the rewriters again** (#453): an
+  operation of the answer that carries an annotation another registered rewriter names is
+  refused, with both rewriters named
+  (`An_answer_that_carries_an_annotation_another_rewriter_names_is_refused_with_both_named`).
+  Passed on, the provider wrote a plain `CREATE INDEX` and the other rewriter was never asked;
+  replayed a second time, the answer would be an order of rewriters nobody declared. The
+  rewriter's own annotations on its answer are its base class's to refuse, and are refused
+  first. Like the base class, the check reads the answer's operations and not what they hold,
+  a `CreateTableOperation`'s keys and constraints, which is #454's.
 - **One annotation has one reader, as one owner has one contributor** (#108). Two reader classes
   for one annotation each read the same objects out of a snapshot: one copy pairs with the model's
   declaration and the other is dropped by the migration, while the model still declares it. The
@@ -984,10 +993,23 @@ what is still missing: `[SchemaFunction]`).
   a value compared with the member is made the member's type, the conversions the converter
   has around the member are done to it (an enum to its number, which EF Core adds), and the
   mapping writes the result as what the column holds (`StoredLiteral`); the order is kept when
-  member and column are both numbers; and a boolean member is a boolean column, a condition
-  by itself. Asked as the property, whose type is the value object, an enum was refused when
-  the model was finalized, and a boolean member by itself was stored as `{Active.Value} = `
-  with nothing behind the sign.
+  member and column are both numbers, or when the converter stores the member as its own type
+  with no conversion around it but to and from `Nullable<T>`, whatever the type
+  (`Conversions.StoresTheMemberAsItIs`, #294); and a boolean member is a boolean column, a
+  condition by itself. Asked as the property, whose type is the value object, an enum was
+  refused when the model was finalized, and a boolean member by itself was stored as
+  `{Active.Value} = ` with nothing behind the sign.
+- **An order through a date or a time member is bound** (#294): the rule asked for two numbers,
+  and `x.Starts.Value >= day` over a `DateOnly` stored as itself was refused where
+  `x.Starts.Value == day` was bound. `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` and
+  `TimeSpan` are rows of
+  `An_order_through_a_member_stored_as_its_own_type_is_bound_whatever_the_type`, each held to
+  EF Core's query for the comparison on the property, through the value object's own operator
+  (`Each_order_is_what_EF_Core_writes_for_the_comparison_on_the_property`). A member its
+  converter makes another type, a `DateTime` stored as a `DateTimeOffset`, is still the walk's
+  refusal of #272 (`An_order_through_a_member_its_converter_makes_another_type_is_refused`).
+  That the conversions around the member are to and from `Nullable<T>` alone is held by no
+  test: the walk refuses every other conversion that is not between two numbers first.
 - **A value the translator has a literal of its own for is still the translator's to write
   through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
   writes `5.0` for the same comparison on the property. Handing every value to the mapping
@@ -1539,9 +1561,9 @@ what is still missing).
   name without an error; it does not compile, and neither does a condition of the SQL Server
   package's (`CrossProviderProbeTests`). The typed condition wraps the `Predicate` that is
   stored. It has no public constructor and no conversion either way, so its `Predicate`
-  property is the one way to the stored value, and the method that adds that value to a
-  record says so in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, as
-  `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
+  property is the one way to the stored value, and the method that adds that value says so
+  in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, and on what the factory
+  hands out (#457), as `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
   (#249). Nothing stored moved
   (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
 - **What the typed condition closes is `AndWhere`, and #452 has the rest** (from the review
@@ -1553,22 +1575,28 @@ what is still missing).
   the lambda's type with the entity type.
 - **The typed `AndWhere` joins, and so does what a bare `Predicate` is added with.** A
   condition is joined to the one the declaration has, `(its own) AND (the added)`, for an
-  exclusion constraint as for an index. A `Predicate` on what the factory hands out is `Map`
-  with the record's `AndWhereUnchecked`, which joins; `d with { Where = … }` replaces the
-  declaration's condition and is another object. The changelog first named the second for a
-  caller coming from `preview.6`, whose `AndWhere(Predicate)` joined
-  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`).
+  exclusion constraint as for an index. A `Predicate` on what the factory hands out is
+  `AndWhereUnchecked` there (#457, decided by the maintainer on 2026-12-21), beside
+  `AndWhere` and for the same kinds, which joins as the record's does and returns the
+  declaration in its own type; the typed `AndWhere` goes through it. Before it, the form
+  that joined was `Map` with the record's method and a cast to the declaration's own case,
+  and the form that needed no cast, `d with { Where = … }`, replaces the declaration's
+  condition and is another object; the changelog first named that one for a caller coming
+  from `preview.6`, whose `AndWhere(Predicate)` joined
+  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`,
+  `A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it`,
+  which holds the keys and values of the three routes as one).
   `TypedDeclarationProbeTests` compiles each refusal beside its twin
   (`A_condition_made_for_another_entity_type_does_not_compile`,
-  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built:
-  `AndWhereUnchecked` on what the factory hands out, where `Map` is, and a way to join two
-  typed conditions before they are added.
-- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385).
-  It is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
+  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built: a way
+  to join two typed conditions before they are added.
+- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385),
+  and `AndWhereUnchecked` with it (#457).
+  Each is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
   `PgIndex` (`PgIndexDeclarationExtensions`) or a `PgExclusion`
   (`PgExclusionDeclarationExtensions`): two classes, since two methods that differ in a
-  constraint alone are one signature. On a declaration of another package's kind it does not
-  compile, where it compiled and threw `NotSupportedException` when the model was built
+  constraint alone are one signature. On a declaration of another package's kind neither
+  compiles, where it compiled and threw `NotSupportedException` when the model was built
   (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). The shape is SQL
   Server's: a clustered index has no condition, so `AndWhere` is no method of
   `SqlServerDeclaration<TEntity, TDeclaration>`, and the two packages have one shape. An
@@ -2304,8 +2332,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   A lambda goes through `SqlServerSchema.Where`, so it is held to a filter's forms where it is
   written, as `where:` is. One made for another entity type, a bare `Predicate` and a
   condition of the PostgreSQL package's do not compile there, and neither does `AndWhere` on
-  a clustered index. The untyped `Predicate` goes to the record, by `AndWhereUnchecked`,
-  through `Map` on what the factory hands out, which joins as `AndWhere` does. What the
+  a clustered index. The untyped `Predicate` goes in by `AndWhereUnchecked`, on the record
+  and on a nonclustered index the factory hands out (#457), which joins as `AndWhere` does,
+  and on a clustered index or a declaration of another package's kind does not compile
+  (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). Since that method,
+  `AndWhereUnchecked` on a clustered record is `CS0411` and not `CS1061`: the compiler weighs
+  the extension too. What the
   typed condition closes and what it leaves to #452 is said with the PostgreSQL package.
   Nothing stored moved: the typed route and the record's make one key and one value
   (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and

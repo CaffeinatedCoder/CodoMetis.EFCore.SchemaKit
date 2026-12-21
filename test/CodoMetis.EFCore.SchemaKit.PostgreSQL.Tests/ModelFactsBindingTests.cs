@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -672,6 +674,104 @@ public sealed class ModelFactsBindingTests
         }
 
         TheSnapshotIsTheModel(context);
+    }
+
+    /// <summary>
+    /// An order through a member that is its property's whole column, of a date or a time (issue
+    /// 294). The rule asked for two numbers, so <c>x.Starts.Value &gt;= day</c> was refused where
+    /// <c>x.Starts.Value == day</c> was bound; a member stored as its own type is the column,
+    /// whatever the type, and orders as the column does. The value is written by the property's
+    /// mapping, as the equality's is (issue 262).
+    /// </summary>
+    [TestMethod]
+    public void An_order_through_a_member_stored_as_its_own_type_is_bound_whatever_the_type()
+    {
+        using var context = Contexts.Of<Meetings.OrderedThroughTheMember>();
+        var meeting = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Meeting))!;
+
+        foreach (var (name, _, bound, _) in Meetings.Ordered)
+            Assert.AreEqual(bound, meeting.FindDeclaration<PgIndex>(name)!.Where!.Template.ToString(), name);
+    }
+
+    /// <summary>
+    /// The oracle, as for the equality: EF Core has no query for a member of a converted
+    /// property, so the same comparison on the property is asked, through the value object's own
+    /// operator, which is the query a consumer writes.
+    /// </summary>
+    [TestMethod]
+    public void Each_order_is_what_EF_Core_writes_for_the_comparison_on_the_property()
+    {
+        using var context = Contexts.Of<Meetings.OrderedThroughTheMember>();
+        var meeting = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Meeting))!;
+        var compared = 0;
+
+        foreach (var (name, condition, _, onTheProperty) in Meetings.Ordered)
+        {
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.Set<Meeting>().Where(condition).ToQueryString(), name);
+            if (onTheProperty is null) continue;
+
+            var bound = meeting.FindDeclaration<PgIndex>(name)!.Where!.Template.ToString();
+            var ours = System.Text.RegularExpressions.Regex.Replace(bound, @"\{(\w+)\.Value\}", "m.\"$1\"");
+            if (ours.StartsWith('(') && ours.EndsWith(')')) ours = ours[1..^1];
+
+            var query = context.Set<Meeting>().Where(onTheProperty).ToQueryString();
+            var where = query[(query.IndexOf("WHERE ", StringComparison.Ordinal) + 6)..].Trim();
+
+            Assert.AreEqual(where, ours, name);
+            compared++;
+        }
+
+        Assert.AreEqual(Meetings.Ordered.Length, compared);
+    }
+
+    /// <summary>The statements, and the model against the snapshot EF Core scaffolds for it, which has no converter to ask.</summary>
+    [TestMethod]
+    public void An_order_through_a_member_is_the_same_on_the_model_and_on_its_snapshot()
+    {
+        using var context = Contexts.Of<Meetings.OrderedThroughTheMember>();
+        var created = Contexts.Diff<Meetings.Bare, Meetings.OrderedThroughTheMember>().Sql();
+
+        CollectionAssert.AreEqual(created, TheSnapshotIsTheModel(context).Where(sql => sql.StartsWith("CREATE INDEX", StringComparison.Ordinal)).ToList());
+        CollectionAssert.Contains(created, """CREATE INDEX starts_from ON "Meeting" ("Id") WHERE "Starts" >= DATE '2026-01-01';""");
+        CollectionAssert.Contains(created, """CREATE INDEX starts_first ON "Meeting" ("Id") WHERE "Starts" < "Ends";""");
+    }
+
+    /// <summary>
+    /// What stays refused: a member whose converter makes it another type on its way to the
+    /// column, a DateTime stored as a DateTimeOffset, is refused as a converter that changes the
+    /// member (issue 272), and not taken for one that stores it as it is.
+    /// </summary>
+    [TestMethod]
+    public void An_order_through_a_member_its_converter_makes_another_type_is_refused()
+    {
+        using var context = Contexts.Of<Meetings.OrderedThroughAMemberMadeAnotherType>();
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IDesignTimeModel>().Model);
+        StringAssert.Contains(refused.Message, "stores it converted from DateTime to DateTimeOffset");
+    }
+
+    /// <summary>
+    /// The server's word: the index is created, and the planner takes it for the query EF Core
+    /// writes for the same comparison on the property.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void The_planner_takes_an_index_ordered_through_a_member_for_the_query_EF_Core_writes()
+    {
+        using var database = new LiveDatabase();
+        database.Create<Meetings.OrderedThroughTheMember>();
+        using var context = Contexts.Of<Meetings.OrderedThroughTheMember>(database.ConnectionString);
+
+        using var connection = database.Open();
+        // An empty table is read in sequence whatever indexes it has; without that choice the plan says whether the index can serve the query.
+        connection.Execute("SET enable_seqscan = off");
+
+        foreach (var (name, _, _, onTheProperty) in Meetings.Ordered)
+        {
+            var query = context.Set<Meeting>().Where(onTheProperty!).Select(x => x.Id).ToQueryString();
+            StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + query)), name, query);
+        }
     }
 
     /// <summary>

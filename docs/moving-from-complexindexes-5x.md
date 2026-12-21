@@ -604,6 +604,12 @@ foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(e => e.Find
   know the entity type, write `pg.BTree(…).AndWhere(…)` in `DeclarePostgres`. A condition
   written for another entity type does not compile there
   (`A_condition_made_for_another_entity_type_does_not_compile`).
+- A condition you already hold as a `Predicate`, like `live`, also goes onto what `pg` hands
+  out: `pg.BTree(x => x.Number, where: x => x.PaidOn == null).AndWhereUnchecked(live)`. It
+  joins `live` to the index's own condition, as `AndWhere` does, and you get the index back in
+  its own type. `Map(d => d with { Where = live })` replaces the index's own condition instead,
+  so the index covers other rows
+  (`A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it`).
 - Run the loop after the declarations it is for. It changes what is declared when it runs.
 - `Redeclare` returns how many declarations it changed, as 5.x's two calls did.
 - `AndWhereUnchecked` does not add a condition that is the declaration's last one already, so a
