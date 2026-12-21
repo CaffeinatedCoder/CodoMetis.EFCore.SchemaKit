@@ -14,8 +14,8 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// <para>
 /// The list is 5.x's and is finished. It is taken from its source and held against a snapshot the
 /// published 5.6.0 scaffolded (<c>test/Fixtures/ComplexIndexes5x/ScaffoldedOtherKinds</c>), which
-/// says where each annotation sits. A temporal foreign key is in 5.x's source and in no published
-/// version; it is listed all the same.
+/// says where each annotation sits. A temporal foreign key is in the published 5.6.0 too, which
+/// that snapshot does not hold (#478).
 /// </para>
 /// <para>
 /// Not on it, since they declare nothing: <c>CustomIndex:RenderingVersion</c> and
@@ -43,8 +43,10 @@ internal static class LegacyFormats
     private static readonly (string Annotation, string What, string Advice)[] OnEntityTypes =
     [
         ("CustomIndex:CompositeIndexes", "indexes", IndexAdvice),
-        ("CustomTemporal:Constraints", "temporal constraints", NotYet + TakeOver + "18"),
-        ("CustomTemporal:ForeignKeys", "temporal foreign keys", NotYet + TakeOver + "18"),
+        ("CustomTemporal:Constraints", "temporal constraints",
+            "CodoMetis.EFCore.SchemaKit.PostgreSQL reads them, and the first migration after the move drops them: call UseSchemaKit() on the options builder of UseNpgsql. " +
+            "Their way on is Npgsql's WithoutOverlaps() on a key, or an exclusion constraint of that package (" + TakeOver + "18)."),
+        ("CustomTemporal:ForeignKeys", "temporal foreign keys", NotYet + TakeOver + "478"),
         ("CustomExclusion:Constraints", "exclusion constraints",
             "CodoMetis.EFCore.SchemaKit.PostgreSQL reads them: call UseSchemaKit() on the options builder of UseNpgsql."),
     ];
