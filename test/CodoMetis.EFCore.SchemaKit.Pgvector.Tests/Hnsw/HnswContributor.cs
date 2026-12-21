@@ -23,14 +23,14 @@ public sealed record HnswDescriptor(
     int? M,
     int? EfConstruction,
     SqlFragment Where,
-    SqlName Extension) : ISchemaDescriptor
+    BaseObject Extension) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
 
     public ValueList<Dependency> Dependencies =>
     [
         .. new[] { Key, Where }.SelectMany(part => part.Dependencies).Distinct(),
-        new Dependency.Extension(Extension),
+        new Dependency.OnBaseObject(Extension),
     ];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
@@ -85,7 +85,7 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
             declaration.M,
             declaration.EfConstruction,
             where,
-            resolver.Dialect.Name(VectorExtension));
+            new BaseObject(PgBaseObjectKinds.Extension, new SchemaScope.Database(), resolver.Dialect.Identifier(VectorExtension)));
     }
 
     // No IF NOT EXISTS: a name that is taken fails (42P07) and nothing is passed over.
@@ -148,6 +148,9 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
 
             BaseChange.TableDropped => new Impact.Lost(),
             BaseChange.TableRebuilt => new Impact.Lost(),
+
+            // The one object the index needs is pgvector's extension, which Npgsql never drops.
+            BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
         };
 
         // By the column's name: the change names the table as the target has it.

@@ -932,8 +932,11 @@ public sealed class SchemaOperationPlannerTests
     /// <summary>A dialect as a provider's package brings it: it can install an extension.</summary>
     private sealed class InstallingDialect(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
     {
-        public override void EnsureExtension(SqlName extension, IReadOnlyModel model, SchemaSql sql)
-            => sql.Statement($"CREATE EXTENSION {extension} FOR {model.GetEntityTypes().Count()}");
+        public override BaseObjectSource SourceOf(BaseObject needed, IRelationalModel model)
+            => ReferenceEquals(needed.Kind, SampleBaseObjects.Extension) ? BaseObjectSource.Ensured : base.SourceOf(needed, model);
+
+        public override void Ensure(BaseObject needed, IReadOnlyModel model, SchemaSql sql)
+            => sql.Statement($"CREATE EXTENSION {needed.Name} FOR {model.GetEntityTypes().Count()}");
     }
 
     private static void Installing(IServiceCollection services)
@@ -990,7 +993,8 @@ public sealed class SchemaOperationPlannerTests
 
     /// <summary>
     /// The kernel's own dialect, of a provider without a SchemaKit package, has no statement for an
-    /// extension. It refuses, since the alternative is an object created as if its dependency were met.
+    /// extension and does not know the kind. The model is refused, since the alternative is an
+    /// object created as if its dependency were met.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void The_kernels_dialect_refuses_a_dependency_on_an_extension(Provider provider)

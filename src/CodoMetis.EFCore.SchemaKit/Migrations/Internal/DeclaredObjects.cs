@@ -138,6 +138,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         RequireOneForEachName(objects);
         RequireFindings(objects, model);
         RequireDependencies(objects);
+        RequireBaseObjects(objects, model);
         RequireOrder(objects);
     }
 
@@ -187,6 +188,27 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             }
         }
     }
+
+    /// <summary>
+    /// Everything of EF Core's or the provider's that an object of the consumer's model says it
+    /// needs comes from somewhere, as the dialect says (#383): a sequence the model does not have
+    /// is a create that fails at apply or one on a leftover, and a kind the dialect does not know
+    /// is a dependency nobody follows.
+    /// </summary>
+    public void RequireBaseObjects(IReadOnlyList<DeclaredObject> objects, IRelationalModel model)
+    {
+        foreach (var target in objects)
+        {
+            foreach (var needed in NeededBaseObjects(target.Descriptor))
+            {
+                if (Dialect.SourceOf(needed, model) is BaseObjectSource.None)
+                    throw new InvalidOperationException(SchemaKitStrings.NeedsWhatNothingBrings(Named(target), needed));
+            }
+        }
+    }
+
+    public static IEnumerable<BaseObject> NeededBaseObjects(ISchemaDescriptor descriptor)
+        => descriptor.Dependencies.OfType<Dependency.OnBaseObject>().Select(dependency => dependency.Object);
 
     /// <summary>
     /// The objects can be created from nothing: none needs another in a circle, and none created

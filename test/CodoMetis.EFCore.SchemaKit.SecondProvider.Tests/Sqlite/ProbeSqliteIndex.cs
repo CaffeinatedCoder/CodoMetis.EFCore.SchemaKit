@@ -127,6 +127,9 @@ internal sealed class ProbeSqliteIndexContributor(SchemaContributorDependencies 
 
             // The new table has none of the old one's indexes but those EF Core's model holds.
             BaseChange.TableRebuilt => new Impact.Lost(),
+
+            // The index needs no object but its table and its columns.
+            BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
         };
     }
 

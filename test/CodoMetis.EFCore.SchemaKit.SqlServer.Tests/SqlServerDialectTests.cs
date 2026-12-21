@@ -343,7 +343,9 @@ public sealed class SqlServerDialectTests
         using var context = Contexts.Of<Models.Bare>();
         var dialect = context.Dialect();
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.EnsureExtension(dialect.Name("btree_gist"), context.DesignTimeModel(), null!));
+        BaseObject extension = new(new BaseObjectKind("extension"), new SchemaScope.Database(), dialect.Identifier("btree_gist"));
+        Assert.AreEqual(BaseObjectSource.None, dialect.SourceOf(extension, context.Relational()));
+        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Ensure(extension, context.DesignTimeModel(), null!));
         Assert.ThrowsExactly<InvalidOperationException>(() => dialect.JsonMember(
             new JsonMember(dialect.Identifier("Prefs"), ["Rank"], JsonMemberKind.Scalar, "int", null), null!));
     }

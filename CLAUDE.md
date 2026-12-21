@@ -833,12 +833,44 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   context without the package that reads them) is refused (`LegacyFormats`, #93): passed over, its objects would be created a second
   time or never dropped. This applies to a context that declares nothing as well, since the
   snapshot alone says the objects exist. A reader leaves the guard by being registered.
-- **An extension a created object depends on is ensured once and first.** The planner collects
-  `Dependency.Extension` over what it creates and asks `ISchemaDialect.EnsureExtension` for each,
-  with the target model, ahead of every other statement. The kernel's own dialect refuses: an
-  object must not be created as if a dependency nothing can satisfy were met. An object that
-  stays counts too, for what its target descriptor depends on and its source did not: a column's
-  type change makes the database rebuild an index under the new type (#81).
+- **What a declared object needs of EF Core's or the provider's is one case,
+  `Dependency.OnBaseObject`** (#383, the shape decided by the maintainer on 2026-12-21): a
+  `BaseObject` of a kind, a `SchemaScope` and a name. It is a sequence, a schema or an extension,
+  which had a case of its own until then. A kind is a value a package hands out and never text at a call,
+  as a `NameClaimKind` is (`A_kind_is_the_value_it_was_made_as`): `BaseObjectKinds` in the
+  kernel, `PgBaseObjectKinds` in the PostgreSQL package. A package adds a kind with its dialect's
+  answer for it, and no case. **No object that ships needs a sequence or a schema:** the rows are
+  measured with objects of the tests' own.
+- **The dialect says where it comes from, with three answers** (`ISchemaDialect.SourceOf`): the
+  model has it, the dialect ensures it, or nothing brings it. The last is refused in the
+  context's own model, on either side of a diff, and by the verifier, since
+  `DeclaredObjects.RequireSound` asks it
+  (`What_nothing_brings_is_refused_in_the_contexts_own_model_on_either_side`,
+  `The_verifier_refuses_such_a_model_as_the_planner_does`); any other model is read
+  (`A_snapshot_that_needs_what_nothing_brings_is_read`). A kind the dialect does not know is
+  "nothing", never a guess. A schema comes from the model when a table, a view or a sequence is
+  in it, or when it is the dialect's `DefaultSchema`.
+- **What the dialect ensures is written once and first** (`ISchemaDialect.Ensure`, with the
+  target model, ahead of every other statement): what a created object needs, and what an object
+  that stays needs now and its source did not, since a column's type change makes the database
+  rebuild an index under the new type (#81).
+- **EF Core's operations on a sequence are changes, `BaseChange.BaseObjectChanged`,** with the
+  object before and after: no after is a drop, another schema a move, the same an alteration or a
+  restart. What was altered is not said, so a contributor's cautious answer can be a rebuild that
+  was not needed. Measured on EF Core 11.0.0: it renames no sequence and changes no sequence's
+  type, but drops one and creates the other, in the second case under one name, and what needs it
+  hears of the drop
+  (`A_sequence_that_is_dropped_and_created_under_its_name_is_a_dropped_one`). It moves a sequence
+  first and names it as the target has it in what follows, so a source's object is carried
+  forward for an alteration and not for a drop
+  (`A_sequence_moved_and_altered_reaches_the_object_that_names_it_where_it_was`). It neither
+  renames nor drops a schema: one that changes in the model is a new schema and the moves out of
+  the old one. A schema left unsaid by an operation is the dialect's `DefaultSchema`, by a
+  descriptor its own model's default one.
+- **An object that follows a moved sequence is still planned as a changed one** (#493): its
+  descriptor names the sequence where the model has it, nothing resolves the source's under EF
+  Core's move as a column is, and the contributor's `Plan` sees two sequences. A rebuild there is
+  right and was not needed.
 - **A declaration on a derived type that shares its table with a base type is refused, in the
   context's own model only** (#82). An object is the table's: declared on a derived type it would
   hold among the sibling types' rows too. A snapshot is read as it is, since one that holds such a
@@ -1004,7 +1036,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`OperationEffect.NotWritten`, #105). The database would stay as it was while the model and
   the migration say otherwise. The effect carries the way out as a sentence of the provider's
   package, since only that package knows it. A context that declares nothing on the table is
-  not touched.
+  not touched. The effect names other objects beside tables, and an object that needs one is
+  refused the same way (#383): a sequence Npgsql does not move.
 - **`ImpactOf` is asked for each change that touches what an object depends on,** tables and
   columns carried forward through EF Core's renames, and the answer that asks most decides:
   `RebuildAround` drops before and creates after even when both sides are equal, `Lost` creates
@@ -1860,7 +1893,11 @@ what is still missing).
   object on the table the migration is refused, and the way out is to name the schema,
   `ToTable("x", "public")`, which Npgsql writes
   (`Moving_the_table_back_with_the_default_schema_named`). When the provider writes the move,
-  the test of the rule fails and the rule and its refusal go.
+  the test of the rule fails and the rule and its refusal go. The same holds for a sequence
+  under an object that needs it (#383,
+  `The_dialect_says_a_sequences_move_is_not_written_where_the_generator_writes_none`). Npgsql
+  writes no drop of an extension a model stops declaring, so there is none to hear of
+  (`Npgsql_drops_no_extension_the_model_stops_declaring`).
 - **`Plan` is a rename or a rebuild.** PostgreSQL alters nothing else about an exclusion constraint.
 - **`ImpactOf` is the package's one measured table, `PgImpact`** (#117; plan, section 3.7), keyed
   by the object's kind, the role the column is read in and the change. Renames follow, except
@@ -2130,7 +2167,7 @@ what is still missing).
   annotation `CustomTemporal:SuppressAutoExtension`. The test models declare no extension, so
   every live test that creates a constraint measures it.
 - **`SuppressExtensionCreation()` turns off every extension, not `btree_gist` alone** (#388,
-  decided by the maintainer on 2026-12-21). `EnsureExtension` reads the annotation before each
+  decided by the maintainer on 2026-12-21). `Ensure` reads the annotation before each
   extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
   second extension, `pg_trgm`, which an index of a contributor written in the tests against the
   public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
@@ -2699,7 +2736,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `A_move_back_to_the_default_schema_is_written` fails when the provider stops writing it, and
   `A_move_back_to_the_default_schema_lands_in_dbo` holds where the table lands. That is the
   case of a migration with its designer file, whose target model says which EF Core
-  scaffolded it.
+  scaffolded it. A sequence's move back is written too
+  (`A_sequence_moved_back_to_the_default_schema_is_written`).
+- **SQL Server refuses a drop and a move of a sequence under a default that draws from it**
+  (Msg 3729, Msg 15348) and takes an alteration and a restart (#383,
+  `SequenceDependencyLiveTests`, with a contributor of the tests' own). PostgreSQL refuses the
+  drop under a view that reads the sequence (2BP01) and follows the move.
 - **Without a target model the move back is not written, and that is a record, not a rule.**
   EF Core's generator reads an operation without a new schema as "the schema stays" unless
   the target model carries a product version (`HasLegacyRenameOperations`), which a migration

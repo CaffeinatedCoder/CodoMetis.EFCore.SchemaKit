@@ -241,6 +241,24 @@ public sealed class SqlServerOperationEffectTests
         Assert.AreEqual("sales.Orders -> Orders", $"{moved.From} -> {moved.To}");
     }
 
+    /// <summary>
+    /// The same for a sequence (#383): the provider writes its move back to the default schema, so
+    /// the kernel's answer stands, a sequence that moved. Npgsql writes nothing there, and its
+    /// dialect says so.
+    /// </summary>
+    [TestMethod]
+    public void A_sequence_moved_back_to_the_default_schema_is_written()
+    {
+        static RenameSequenceOperation Moved(string? from, string? to) => new() { Name = "Numbers", Schema = from, NewName = "Numbers", NewSchema = to };
+
+        StringAssert.Contains(Asked(Moved(null, "sales")).Sql, "ALTER SCHEMA [sales] TRANSFER [Numbers];");
+
+        var back = Asked(Moved("sales", null));
+        StringAssert.Contains(back.Sql, "TRANSFER [sales].[Numbers];");
+        var moved = (BaseChange.BaseObjectChanged)((OperationEffect.Changes)back.Effect).List.Single();
+        Assert.AreEqual("the sequence 'sales.Numbers' -> the sequence 'Numbers'", $"{moved.From} -> {moved.To}");
+    }
+
     /// <summary>A migration as it is without its designer file: nothing builds its target model.</summary>
     private sealed class WithoutItsDesigner : Migration
     {

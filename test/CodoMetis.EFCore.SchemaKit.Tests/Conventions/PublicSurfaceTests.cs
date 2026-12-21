@@ -48,6 +48,7 @@ public sealed class PublicSurfaceTests
     private static readonly string[] ContributorContract =
     [
         "CodoMetis.EFCore.SchemaKit.BaseChange",
+        "CodoMetis.EFCore.SchemaKit.BaseChange+BaseObjectChanged",
         "CodoMetis.EFCore.SchemaKit.BaseChange+ColumnAltered",
         "CodoMetis.EFCore.SchemaKit.BaseChange+ColumnDropped",
         "CodoMetis.EFCore.SchemaKit.BaseChange+ColumnRenamed",
@@ -55,6 +56,11 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableMoved",
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableRebuilt",
         "CodoMetis.EFCore.SchemaKit.BaseChange+TableRenamed",
+        // What a declared object can need that is neither a table nor SchemaKit's (#383).
+        "CodoMetis.EFCore.SchemaKit.BaseObject",
+        "CodoMetis.EFCore.SchemaKit.BaseObjectKind",
+        "CodoMetis.EFCore.SchemaKit.BaseObjectKinds",
+        "CodoMetis.EFCore.SchemaKit.BaseObjectSource",
         "CodoMetis.EFCore.SchemaKit.CatalogProbeContext",
         // What a contributor's check of the context's own model as a whole is handed (#400, #411).
         "CodoMetis.EFCore.SchemaKit.CheckedObject`2",
@@ -63,7 +69,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.DefaultNameKinds",
         "CodoMetis.EFCore.SchemaKit.Dependency",
         "CodoMetis.EFCore.SchemaKit.Dependency+Column",
-        "CodoMetis.EFCore.SchemaKit.Dependency+Extension",
+        "CodoMetis.EFCore.SchemaKit.Dependency+OnBaseObject",
         "CodoMetis.EFCore.SchemaKit.Dependency+SchemaObject",
         "CodoMetis.EFCore.SchemaKit.Dependency+WholeTable",
         "CodoMetis.EFCore.SchemaKit.JsonMember",

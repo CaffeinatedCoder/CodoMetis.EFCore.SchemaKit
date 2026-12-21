@@ -182,22 +182,46 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
             ? PgStrings.NotInAnIdempotentScript
             : null;
 
-    public override void EnsureExtension(SqlName extension, IReadOnlyModel model, SchemaSql sql)
+    // An extension the model declares is Npgsql's to create, and Npgsql does. It never drops one:
+    // for a model that stops declaring it the generator writes nothing, so there is no change of
+    // an extension to hear of.
+    /// <inheritdoc />
+    public override BaseObjectSource SourceOf(BaseObject needed, IRelationalModel model)
     {
-        ArgumentNullException.ThrowIfNull(extension);
+        ArgumentNullException.ThrowIfNull(needed);
+        ArgumentNullException.ThrowIfNull(model);
+
+        return ReferenceEquals(needed.Kind, PgBaseObjectKinds.Extension) && needed.Scope is SchemaScope.Database
+            ? Declares(model.Model, needed.Name) ? BaseObjectSource.Model : BaseObjectSource.Ensured
+            : base.SourceOf(needed, model);
+    }
+
+    private static bool Declares(IReadOnlyModel model, Identifier extension)
+        => model.GetPostgresExtensions().Any(declared => string.Equals(declared.Name, extension.Name, StringComparison.Ordinal));
+
+    /// <inheritdoc />
+    public override void Ensure(BaseObject needed, IReadOnlyModel model, SchemaSql sql)
+    {
+        ArgumentNullException.ThrowIfNull(needed);
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(sql);
+
+        if (!ReferenceEquals(needed.Kind, PgBaseObjectKinds.Extension))
+        {
+            base.Ensure(needed, model, sql);
+            return;
+        }
 
         // Every extension, whatever its name: SuppressExtensionCreation() says so (#388).
         if (model.FindAnnotation(SuppressExtensions)?.Value is true) return;
 
-        // Declared with HasPostgresExtension, it is Npgsql's to create, and Npgsql does.
-        if (model.GetPostgresExtensions().Any(declared => string.Equals(declared.Name, extension.Name, StringComparison.Ordinal))) return;
+        // Declared with HasPostgresExtension, it is Npgsql's to create.
+        if (Declares(model, needed.Name)) return;
 
         // IF NOT EXISTS, unlike everything SchemaKit creates: the extension is not the model's
         // object. Another migration, another context or the operator may have installed it, and
         // none of them would be wrong.
-        sql.Statement($"CREATE EXTENSION IF NOT EXISTS {extension}");
+        sql.Statement($"CREATE EXTENSION IF NOT EXISTS {needed.Name}");
     }
 
     /// <summary>
@@ -246,7 +270,15 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
             case RenameTableOperation { Schema: { } schema, NewSchema: null } rename when !Identifier(schema).Equals(DefaultSchema):
                 return new OperationEffect.NotWritten(
                     [TableOf(rename.Schema, rename.Name), TableOf(null, rename.NewName ?? rename.Name)],
+                    [],
                     PgStrings.MoveToTheDefaultSchemaNotWritten(schema, DefaultSchema!.Name));
+
+            // The same for a sequence (issue 383; measured on 11.0.0).
+            case RenameSequenceOperation { Schema: { } schema, NewSchema: null } rename when !Identifier(schema).Equals(DefaultSchema):
+                return new OperationEffect.NotWritten(
+                    [],
+                    [Sequence(schema, rename.Name), Sequence(null, rename.NewName ?? rename.Name)],
+                    PgStrings.SequenceMoveToTheDefaultSchemaNotWritten(schema, DefaultSchema!.Name));
 
             // Databases are no object a declaration is attached to.
             case NpgsqlCreateDatabaseOperation or NpgsqlDropDatabaseOperation:
@@ -255,6 +287,9 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
             default:
                 return base.EffectOf(operation);
         }
+
+        BaseObject Sequence(string? schema, string name)
+            => new(BaseObjectKinds.Sequence, new SchemaScope.Schema(schema is null ? null : Identifier(schema)), Identifier(name));
     }
 
     // A table, a sequence and an index are relations: their names are taken in the schema, among

@@ -23,14 +23,14 @@ internal sealed record PgExclusionDescriptor(
     ValueList<PgExclusionElement> Elements,
     SqlFragment Where,
     Deferral Deferral,
-    Operational<SqlName?> Extension) : ISchemaDescriptor
+    Operational<BaseObject?> Extension) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
 
     public ValueList<Dependency> Dependencies =>
     [
         .. ElementReads.Concat(Where.Dependencies).Distinct(),
-        .. Extension.Value is { } extension ? new Dependency[] { new Dependency.Extension(extension) } : [],
+        .. Extension.Value is { } extension ? new Dependency[] { new Dependency.OnBaseObject(extension) } : [],
     ];
 
     /// <summary>What the elements read, apart from the condition.</summary>
@@ -87,10 +87,12 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
             // when one of them goes.
             declaration.Where is { } where ? resolver.Template(where.Template).As(ColumnRole.Condition) : SqlFragment.Empty,
             declaration.Deferral,
-            new Operational<SqlName?>(NeedsBtreeGist(declaration, resolver) ? resolver.Dialect.Name(BtreeGist) : null));
+            new Operational<BaseObject?>(NeedsBtreeGist(declaration, resolver) ? BtreeGistOf(resolver.Dialect) : null));
     }
 
     internal const string BtreeGist = "btree_gist";
+
+    internal static BaseObject BtreeGistOf(ISchemaDialect dialect) => new(PgBaseObjectKinds.Extension, new SchemaScope.Database(), dialect.Identifier(BtreeGist));
 
     // 5.x's rule, unchanged. Under GiST every element needs a default GiST operator class for its
     // type, whatever its operator. A scalar has one only through btree_gist, and without it

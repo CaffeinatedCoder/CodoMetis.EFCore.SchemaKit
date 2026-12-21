@@ -39,8 +39,8 @@ public sealed class ContractValueTests
     [TestMethod]
     [DataRow(typeof(SchemaChange), "InPlace,None,Rebuild")]
     [DataRow(typeof(Impact), "Follows,Lost,RebuildAround,Unaffected")]
-    [DataRow(typeof(BaseChange), "ColumnAltered,ColumnDropped,ColumnRenamed,TableDropped,TableMoved,TableRebuilt,TableRenamed")]
-    [DataRow(typeof(Dependency), "Column,Extension,SchemaObject,WholeTable")]
+    [DataRow(typeof(BaseChange), "BaseObjectChanged,ColumnAltered,ColumnDropped,ColumnRenamed,TableDropped,TableMoved,TableRebuilt,TableRenamed")]
+    [DataRow(typeof(Dependency), "Column,OnBaseObject,SchemaObject,WholeTable")]
     [DataRow(typeof(OperationEffect), "Changes,NotWritten,Unknown")]
     [DataRow(typeof(SchemaScope), "Database,Schema,Table")]
     public void A_closed_union_has_the_cases_it_was_decided_with(Type union, string cases)

@@ -313,8 +313,11 @@ public sealed class NpgsqlWiringTests
         }
 
         // The kernel's dialect refuses an extension; this one says which it was asked for.
-        public override void EnsureExtension(SqlName extension, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyModel model, SchemaSql sql)
-            => Extensions.Add(extension.Name);
+        public override BaseObjectSource SourceOf(BaseObject needed, Microsoft.EntityFrameworkCore.Metadata.IRelationalModel model)
+            => ReferenceEquals(needed.Kind, PgBaseObjectKinds.Extension) ? BaseObjectSource.Ensured : base.SourceOf(needed, model);
+
+        public override void Ensure(BaseObject needed, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyModel model, SchemaSql sql)
+            => Extensions.Add(needed.Name.Name);
     }
 
     /// <summary>What a migration from the bare model to this one is with that dialect in PostgreSQL's place, and what the dialect was asked for.</summary>
@@ -377,7 +380,6 @@ public sealed class NpgsqlWiringTests
         StringAssert.Contains(string.Join("\n", constraint), $"ADD CONSTRAINT {Models.Name} EXCLUDE USING gist");
         Assert.AreEqual("", string.Join(", ", asked.Collations));
         CollectionAssert.Contains(asked.Names, "gist");
-        CollectionAssert.Contains(asked.Names, "btree_gist");
         CollectionAssert.AreEqual(new[] { "btree_gist" }, asked.Extensions, "The premise: the constraint needs the extension.");
 
         var (index, askedForTheIndex) = WithBareCollations<ScalarUnderGist>();
@@ -385,7 +387,6 @@ public sealed class NpgsqlWiringTests
         Assert.AreEqual("", string.Join(", ", askedForTheIndex.Collations));
         CollectionAssert.Contains(askedForTheIndex.Names, "gist");
         CollectionAssert.Contains(askedForTheIndex.Names, "fillfactor");
-        CollectionAssert.Contains(askedForTheIndex.Names, "btree_gist");
         CollectionAssert.AreEqual(new[] { "btree_gist" }, askedForTheIndex.Extensions, "The premise: the index needs the extension.");
     }
 

@@ -80,17 +80,21 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // An operation the provider writes nothing for leaves its table as it was, and an object
         // on that table would be compared, created or kept as if it had run (#105).
+        var (fromUnsaid, toUnsaid) = (UnsaidIn(source), UnsaidIn(target));
         foreach (var (operation, nothing) in changes.NotWritten)
         {
-            foreach (var declared in from.Select(source => (Object: source, source.Descriptor)).Concat(to.Select(target => (Object: target, target.Descriptor))))
+            foreach (var declared in from.Select(source => (Object: source, source.Descriptor, Unsaid: fromUnsaid)).Concat(to.Select(target => (Object: target, target.Descriptor, Unsaid: toUnsaid))))
             {
+                // And one about a sequence, for an object that needs it (#383).
+                if (changes.NeededOf(declared.Descriptor, nothing.Objects, declared.Unsaid) is { } needed)
+                    throw new InvalidOperationException(SchemaKitStrings.OperationNotWritten(Named(declared.Object), needed, operation, nothing.WayOut));
                 if (TablesOf(declared.Descriptor).FirstOrDefault(nothing.Tables.Contains) is { } table)
                     throw new InvalidOperationException(SchemaKitStrings.OperationNotWritten(Named(declared.Object), table, operation, nothing.WayOut));
             }
         }
 
         // The source side as EF Core's operations leave it, which is what the target is compared with.
-        from = [.. from.Select(source => AfterOperations(source, changes))];
+        from = [.. from.Select(source => AfterOperations(source, changes, fromUnsaid))];
 
         // The order statements are written in is the order of the models, whatever the matching
         // below takes out of the two lists.
@@ -197,22 +201,23 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         var before = new SchemaSql(Dialect);
         var after  = new SchemaSql(Dialect);
 
-        // Ahead of everything: the extensions what is created depends on. One statement for each,
-        // however many objects need it, and whether one is needed at all is the dialect's answer
-        // for the model the migration leads to. A dependency left unanswered here is an object
-        // whose creation fails at apply, or on the one database that lacks the extension.
+        // Ahead of everything: what the dialect ensures of what a created object needs, an
+        // extension for one. One statement for each, however many objects need it, and whether one
+        // is needed at all is the dialect's answer for the model the migration leads to. That
+        // everything needed comes from somewhere was asked of the context's own model above; a
+        // snapshot is read as it is.
         //
         // An object that stays can come to need one too: a column's type changes, the database
         // rebuilds the object's index under the new type, and the operator class it then needs is
         // an extension's (#81). So what a target object depends on and its source did not counts
         // as well, though nothing is created.
-        var needed = creates.SelectMany(create => Extensions(create.Descriptor))
-            .Concat(same.Concat(changed).SelectMany(pair => Extensions(pair.Target.Descriptor).Except(Extensions(pair.Source.Before))))
+        var neededNow = creates.SelectMany(create => DeclaredObjects.NeededBaseObjects(create.Descriptor))
+            .Concat(same.Concat(changed).SelectMany(pair => DeclaredObjects.NeededBaseObjects(pair.Target.Descriptor).Except(DeclaredObjects.NeededBaseObjects(pair.Source.Before))))
             .Distinct();
-        foreach (var extension in needed)
+        foreach (var needed in neededNow.Where(needed => Dialect.SourceOf(needed, target!) is BaseObjectSource.Ensured))
         {
-            before.Subject = SchemaKitStrings.TheExtension(extension.Name);
-            Dialect.EnsureExtension(extension, target!.Model, before);
+            before.Subject = needed.ToString();
+            Dialect.Ensure(needed, target!.Model, before);
         }
 
         // Before EF Core's operations: what is attached to tables goes first, the latest placement
@@ -486,13 +491,13 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     /// the answer that asks most is kept. When the object follows every rename that touches it,
     /// its declaration is resolved again under the new names.
     /// </summary>
-    private DeclaredObject AfterOperations(DeclaredObject source, BaseChanges changes)
+    private DeclaredObject AfterOperations(DeclaredObject source, BaseChanges changes, Identifier? unsaid)
     {
         Impact worst = new Impact.Unaffected();
         var renamed = false;
         var follows = true;
 
-        foreach (var change in changes.Touching(source.Descriptor))
+        foreach (var change in changes.Touching(source.Descriptor, unsaid))
         {
             var impact = source.Contributor.ImpactOf(source.Descriptor, change);
             if (Weight(impact) > Weight(worst)) worst = impact;
@@ -558,8 +563,8 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         return pairs;
     }
 
-    private static IEnumerable<SqlName> Extensions(ISchemaDescriptor descriptor)
-        => descriptor.Dependencies.OfType<Dependency.Extension>().Select(extension => extension.Name);
+    // The schema an object of the model without one is in: none for no model.
+    private Identifier? UnsaidIn(IRelationalModel? model) => model is null ? null : NameClaims.DefaultSchemaOf(model, Dialect);
 }
 
 /// <summary>

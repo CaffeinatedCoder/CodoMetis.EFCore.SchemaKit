@@ -102,11 +102,11 @@ public sealed record TrigramIndex : ISchemaDeclaration<TrigramIndex>
 }
 
 /// <param name="Extension"><c>pg_trgm</c>, which has the operator class.</param>
-public sealed record TrigramIndexDescriptor(TableRef Table, QualifiedName Name, SqlFragment Key, SqlName Extension) : ISchemaDescriptor
+public sealed record TrigramIndexDescriptor(TableRef Table, QualifiedName Name, SqlFragment Key, BaseObject Extension) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
 
-    public ValueList<Dependency> Dependencies => [.. Key.Dependencies, new Dependency.Extension(Extension)];
+    public ValueList<Dependency> Dependencies => [.. Key.Dependencies, new Dependency.OnBaseObject(Extension)];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
@@ -145,7 +145,7 @@ public sealed class TrigramIndexContributor(SchemaContributorDependencies depend
     protected override TrigramIndexDescriptor Resolve(TrigramIndex declaration, TableResolver resolver)
     {
         var key = resolver.Column(declaration.Column);
-        return new(resolver.Table, resolver.Table.Qualify(resolver.Name(declaration.Name, "IX", [key])), key, resolver.Dialect.Name(TrigramExtension));
+        return new(resolver.Table, resolver.Table.Qualify(resolver.Name(declaration.Name, "IX", [key])), key, new BaseObject(PgBaseObjectKinds.Extension, new SchemaScope.Database(), resolver.Dialect.Identifier(TrigramExtension)));
     }
 
     protected override void Create(TrigramIndexDescriptor descriptor, SchemaSql sql)

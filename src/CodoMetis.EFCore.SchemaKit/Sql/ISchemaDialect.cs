@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -102,18 +103,33 @@ public interface ISchemaDialect
     string StatementTerminator { get; }
 
     /// <summary>
-    /// Writes what makes a database extension present, for an object about to be created that
-    /// lists it as a <see cref="Dependency.Extension" />. The kernel calls it once per extension
-    /// and migration, ahead of every other statement.
+    /// Where an object that a declared one needs comes from: the model has it, this dialect sees to
+    /// it, or nothing does. Asked of everything the objects of the context's own model list as a
+    /// <see cref="Dependency.OnBaseObject" />, by the planner on either side of a diff and by the
+    /// verifier.
     /// </summary>
     /// <remarks>
-    /// Whether anything has to be written is the provider's to say: a model may install the
-    /// extension through the provider's own API, or state that it is installed some other way.
+    /// A kind the dialect does not know is <see cref="BaseObjectSource.None" />, never a guess: an
+    /// object said to be followed that nobody follows is dropped, or left broken, without a word.
     /// </remarks>
-    /// <param name="extension">The extension.</param>
+    /// <param name="needed">The object.</param>
+    /// <param name="model">The model the object that needs it is declared in.</param>
+    BaseObjectSource SourceOf(BaseObject needed, IRelationalModel model);
+
+    /// <summary>
+    /// Writes what makes an object present that <see cref="SourceOf" /> answers
+    /// <see cref="BaseObjectSource.Ensured" /> for. The kernel calls it once per object and
+    /// migration, ahead of every other statement, for what a created object needs, and for what one
+    /// that stays needs now and did not before.
+    /// </summary>
+    /// <remarks>
+    /// Whether anything has to be written is the provider's to say: a model may state that an
+    /// extension is installed some other way.
+    /// </remarks>
+    /// <param name="needed">The object.</param>
     /// <param name="model">The model the migration leads to.</param>
     /// <param name="sql">Where the statement goes, if there is one.</param>
-    void EnsureExtension(SqlName extension, IReadOnlyModel model, SchemaSql sql);
+    void Ensure(BaseObject needed, IReadOnlyModel model, SchemaSql sql);
 
     /// <summary>
     /// The namespaces the name of one of EF Core's own objects occupies in this database. A declared
@@ -473,13 +489,41 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
 
     /// <inheritdoc />
     /// <remarks>
-    /// Refused here: what installs an extension is a provider's own statement, and an object whose
-    /// dependency nothing satisfies must not be created as if something had.
+    /// A sequence the model has and a schema something of the model is in, a table, a view or a
+    /// sequence, come from the model, and so does the schema a stock database has
+    /// (<see cref="DefaultSchema" />). Names are compared as they are written. Every other kind is
+    /// a provider's own, whose package's dialect answers for it.
     /// </remarks>
-    public virtual void EnsureExtension(SqlName extension, IReadOnlyModel model, SchemaSql sql)
+    public virtual BaseObjectSource SourceOf(BaseObject needed, IRelationalModel model)
     {
-        ArgumentNullException.ThrowIfNull(extension);
-        throw new InvalidOperationException(SchemaKitStrings.NoExtensions(extension.Name));
+        ArgumentNullException.ThrowIfNull(needed);
+        ArgumentNullException.ThrowIfNull(model);
+
+        if (ReferenceEquals(needed.Kind, BaseObjectKinds.Sequence) && needed.In(DefaultSchemas.Of(model.Model, this)).Scope is SchemaScope.Schema scope)
+            return From(model.Sequences.Any(sequence => sequence.Name == needed.Name.Name && (sequence.Schema ?? DefaultSchema?.Name) == scope.Name?.Name));
+
+        if (ReferenceEquals(needed.Kind, BaseObjectKinds.Schema) && needed.Scope is SchemaScope.Database)
+            return From(model.Tables.Select(table => table.Schema)
+                .Concat(model.Views.Select(view => view.Schema))
+                .Concat(model.Sequences.Select(sequence => sequence.Schema))
+                .Append(DefaultSchema?.Name)
+                .Contains(needed.Name.Name));
+
+        return BaseObjectSource.None;
+
+        static BaseObjectSource From(bool model) => model ? BaseObjectSource.Model : BaseObjectSource.None;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Refused here, as this dialect answers <see cref="BaseObjectSource.Ensured" /> for nothing:
+    /// what installs an extension is a provider's own statement, and an object whose dependency
+    /// nothing satisfies must not be created as if something had.
+    /// </remarks>
+    public virtual void Ensure(BaseObject needed, IReadOnlyModel model, SchemaSql sql)
+    {
+        ArgumentNullException.ThrowIfNull(needed);
+        throw new InvalidOperationException(SchemaKitStrings.NothingEnsures(needed));
     }
 
     /// <summary>

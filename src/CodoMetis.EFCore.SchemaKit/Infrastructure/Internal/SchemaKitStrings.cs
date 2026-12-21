@@ -54,9 +54,14 @@ internal static class SchemaKitStrings
     public static string NotAnOperator(string token)
         => $"'{token}' is not an operator: an operator is one to 63 of + - * / < > = ~ ! @ # % ^ & | ` ? and contains no comment start.";
 
-    public static string NoExtensions(string extension)
-        => $"A declared object depends on the database extension '{extension}', and the dialect in use cannot install one. " +
-           "A provider's SchemaKit package brings the dialect that can; without one, nothing declares an object that needs an extension.";
+    public static string NothingEnsures(BaseObject needed)
+        => $"A declared object needs {needed}, and the dialect in use has no statement that brings one. A provider's SchemaKit " +
+           "package has the dialect that knows its database's objects.";
+
+    public static string NeedsWhatNothingBrings(string declaration, BaseObject needed)
+        => $"{declaration} needs {needed}, and nothing brings it: the model does not have it, and the dialect in use does not " +
+           $"create it. The object would be created without it, or left behind when it changes. Add the {needed.Kind} to the " +
+           "model. If this is a kind of object only a provider's SchemaKit package knows, register that package.";
 
     public const string NoStringMapping = "The provider maps no string type, so SchemaKit cannot write a string literal.";
 
@@ -423,7 +428,10 @@ internal static class SchemaKitStrings
 
     public static string TheObject(string owner, object name, string place) => $"{owner} '{name}' {place}";
 
-    public static string TheExtension(string name) => $"the extension '{name}'";
+    public static string OperationNotWritten(string declaration, BaseObject needed, Type operation, string wayOut)
+        => $"{declaration} needs {needed}, and this migration holds a {operation.Name} for it for which the provider writes no " +
+           "statement: the database would stay as it is while the model and the migration say otherwise, and the object would be " +
+           $"created or kept on what is not there. {wayOut}";
 
     public const string NoStatementConstant =
         "No SchemaKit package for this provider says how its database reads a statement written as a string constant, and a " +
