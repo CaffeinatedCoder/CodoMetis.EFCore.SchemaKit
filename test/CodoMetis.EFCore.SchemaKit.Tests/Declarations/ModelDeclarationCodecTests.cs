@@ -73,6 +73,30 @@ public sealed class ModelDeclarationCodecTests
         public void Write(SchemaJsonWriter writer) => Content(writer);
     }
 
+    /// <summary>
+    /// A column is looked for in everything a declaration writes: an operational property is part
+    /// of the stored value, and a nested object and an item of a list hold SQL too. The first one
+    /// met is the one a refusal names.
+    /// </summary>
+    [TestMethod]
+    public void A_column_segment_is_found_wherever_a_declaration_writes_SQL()
+    {
+        var column = SqlTemplate.FromPlaceholders("lower({A.B})");
+        var text = SqlTemplate.Raw("SELECT 1");
+
+        Assert.AreEqual("A.B", DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.Template("sql", column))));
+        Assert.AreEqual("A.B", DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.OptionalTemplate("sql", column))));
+        Assert.AreEqual("A.B", DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => { w.String("a", "x"); w.Operational.Template("sql", column); })));
+        Assert.AreEqual("A.B", DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.Object("o", o => o.Template("sql", column)))));
+        Assert.AreEqual("A.B", DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.Array("items", [text, column], (item, sql) => item.Template("sql", sql)))));
+        Assert.AreEqual("A.B", DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => { w.Template("first", column); w.Template("second", SqlTemplate.FromPlaceholders("{C}")); })));
+
+        Assert.IsNull(DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.Template("sql", text))));
+        Assert.IsNull(DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.Template("sql", SqlTemplate.FromPlaceholders("SELECT '{A}'")))), "Inside a literal a brace is text.");
+        Assert.IsNull(DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.Template("sql", SqlTemplate.Of([new SqlSegment.Raw("{A}")])))), "A segment is what it was handed over as.");
+        Assert.IsNull(DeclarationCodec.ColumnOf(new WrittenOnTheModel(w => w.String("a", "{A}"))));
+    }
+
     /// <summary>A declaration of an entity type that has a property of its own under each of the two names, as one could before the model had declarations.</summary>
     private sealed record OnAnEntityType(string Schema, ValueList<string> Signature) : ISchemaDeclaration<OnAnEntityType>
     {

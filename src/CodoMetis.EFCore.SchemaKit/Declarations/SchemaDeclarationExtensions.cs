@@ -56,13 +56,17 @@ public static class SchemaDeclarationExtensions
     /// <remarks>
     /// Two declarations of one kind and one name are two when their schemas differ, or their
     /// signatures (<see cref="IModelSchemaObject" />). A declaration that holds a lambda is
-    /// refused: a lambda becomes SQL from an entity type's columns, and the model has none.
+    /// refused: a lambda becomes SQL from an entity type's columns, and the model has none. So is
+    /// one whose SQL names a column by a property path, a <c>{Path}</c> or a column segment: a
+    /// path is resolved in a table, and a declaration of the model is on none. SQL written by
+    /// hand and a package's own text are taken as they are.
     /// </remarks>
     /// <param name="model">The model the objects belong to.</param>
     /// <param name="declarations">The declarations.</param>
     /// <exception cref="InvalidOperationException">
     /// <c>UseSchemaKit()</c> is not on the context's options, they register no contributor for a
-    /// declaration's owner, a declaration's key is taken, or a declaration holds a lambda.
+    /// declaration's owner, a declaration's key is taken, or a declaration holds a lambda or
+    /// names a column by a property path.
     /// </exception>
     [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
     public static void Declare(this IMutableModel model, IEnumerable<IModelSchemaObject> declarations)
@@ -98,6 +102,11 @@ public static class SchemaDeclarationExtensions
             // Nothing binds a lambda without an entity type, so one held here would never be stored.
             if (isUnbound && home.IsModel)
                 throw new InvalidOperationException(SchemaKitStrings.LambdaOnTheModel(DeclarationCodec.Describe(declaration)));
+
+            // A column segment is a property path, resolved in the table a declaration lands on.
+            // A declaration of the model lands on none, so the path would name nothing.
+            if (home.IsModel && DeclarationCodec.ColumnOf(declaration) is { } path)
+                throw new InvalidOperationException(SchemaKitStrings.ColumnOnTheModel(DeclarationCodec.Describe(declaration), path));
 
             if (isUnbound && declaration.Name is null)
             {
@@ -180,6 +189,8 @@ public static class SchemaDeclarationExtensions
             var isUnbound = DeclarationCodec.IsUnbound(amended);
             if (isUnbound && home.IsModel)
                 throw new InvalidOperationException(SchemaKitStrings.LambdaOnTheModel(DeclarationCodec.Describe(amended)));
+            if (home.IsModel && DeclarationCodec.ColumnOf(amended) is { } path)
+                throw new InvalidOperationException(SchemaKitStrings.ColumnOnTheModel(DeclarationCodec.Describe(amended), path));
 
             var key = isUnbound && amended.Name is null ? null : DeclarationCodec.Key(amended);
 
@@ -268,7 +279,10 @@ public static class SchemaDeclarationExtensions
     /// <param name="schema">The schema as it was written, or null for a declaration that states none. Compared code point by code point, as a declaration's key is made.</param>
     /// <param name="name">The explicit name, as it was written, compared the same way.</param>
     /// <typeparam name="TDeclaration">The contributor's declaration union, of the model's.</typeparam>
-    /// <exception cref="InvalidOperationException">More than one declaration has the schema and the name, which two cases of a union and two signatures may.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// More than one declaration has the schema and the name, which two cases of a union and two
+    /// signatures may. <c>GetDeclarations</c> has them all, and a kind and a signature together name one.
+    /// </exception>
     public static TDeclaration? FindDeclaration<TDeclaration>(this IReadOnlyModel model, string? schema, string name)
         where TDeclaration : class, ISchemaDeclaration<TDeclaration>, IModelSchemaObject
     {
@@ -283,8 +297,8 @@ public static class SchemaDeclarationExtensions
         {
             0 => null,
             1 => found[0],
-            _ => throw new InvalidOperationException(SchemaKitStrings.NameIsAmbiguous(
-                Home.Of(model).First, TDeclaration.OwnerId, schema is null ? name : $"{schema}.{name}")),
+            _ => throw new InvalidOperationException(SchemaKitStrings.ModelNameIsAmbiguous(
+                TDeclaration.OwnerId, schema is null ? name : $"{schema}.{name}")),
         };
     }
 

@@ -251,6 +251,10 @@ or of the database that is on no table.
   when there is one. `v` is still 3: no value that existed changed, and no key on an entity type.
 - **A lambda that is not bound is refused on the model.** A lambda is bound from an entity type's
   facts ([3.5](#35-resolution-and-renderer-epochs)), and the model has none.
+- **SQL that names a column by a property path is refused on the model too,** a `{Path}` or a
+  column segment, where it is written: a path is resolved in the table a declaration lands on,
+  and a declaration of the model lands on none. SQL written by hand and a package's own text
+  are taken as they are, and SQL whose braces are no placeholder goes in as a segment.
 - Until the slice that lands such a declaration (#445), a model that holds one is refused at the
   diff and by the verifier.
 

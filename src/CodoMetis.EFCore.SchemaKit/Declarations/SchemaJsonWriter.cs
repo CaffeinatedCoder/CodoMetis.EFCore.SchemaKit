@@ -162,6 +162,7 @@ public sealed class SchemaJsonWriter
                     _json.WriteCanonicalStringValue(name, text.Sql);
                     break;
                 case SqlSegment.Column column:
+                    _templates.Column ??= column.Path;
                     _json.WriteStartObject();
                     _json.WriteCanonicalString(DeclarationCodecNames.Column, column.Path);
                     _json.WriteEndObject();
@@ -245,6 +246,9 @@ internal sealed class TemplateWriting
 
     /// <summary>Whether the declaration that was written holds such a template, in any property.</summary>
     public bool SawUnbound { get; set; }
+
+    /// <summary>The path of the first column segment the declaration that was written holds, in any property, or null.</summary>
+    public string? Column { get; set; }
 }
 
 internal static class DeclarationCodecNames

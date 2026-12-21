@@ -255,6 +255,96 @@ public sealed class ModelDeclarationStoreTests
         Assert.AreEqual(Touch, model.GetDeclarations<TestModelObject>().Single());
     }
 
+    /// <summary>
+    /// A column segment is a property path, resolved in the table a declaration lands on. A
+    /// declaration of the model lands on none, so the path would name nothing: refused where it
+    /// is written, whichever call made the segment (the review of #447).
+    /// </summary>
+    [TestMethod]
+    [DataRow("a package's text with a placeholder")]
+    [DataRow("SQL by hand with a placeholder")]
+    [DataRow("a column segment")]
+    public void A_declaration_whose_SQL_names_a_column_by_a_path_is_refused_on_the_model(string made)
+    {
+        var template = made switch
+        {
+            "a package's text with a placeholder" => SqlTemplate.FromPlaceholders("SELECT $1 || {Name}"),
+            "SQL by hand with a placeholder"      => SqlTemplate.Raw("SELECT $1 || {Name}"),
+            _                                     => SqlTemplate.Of([new SqlSegment.Raw("SELECT $1 || "), new SqlSegment.Column("Name")]),
+        };
+        Assert.IsTrue(template.IsBound, "The template of this test is segments, and no lambda.");
+        Assert.IsTrue(template.Segments.Any(segment => segment is SqlSegment.Column), "The template of this test has to hold a column segment.");
+
+        var model = Model();
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => model.Declare([German, Touch with { Body = template }]));
+
+        StringAssert.Contains(error.Message, "names a column by the property path 'Name'");
+        StringAssert.Contains(error.Message, "a declaration of the model is on none");
+        Assert.AreEqual(0, Stored(model).Count, "Nothing of the call is stored, the collation before it included.");
+
+        // Without a name too, where the key is over the content.
+        error = Assert.ThrowsExactly<InvalidOperationException>(() => model.Declare([Touch with { Name = null, Body = template }]));
+        StringAssert.Contains(error.Message, "names a column by the property path 'Name'");
+        Assert.AreEqual(0, Stored(model).Count);
+
+        // And where a declaration is amended into one.
+        model.Declare([Touch]);
+        error = Assert.ThrowsExactly<InvalidOperationException>(
+            () => model.Redeclare<TestModelObject>(d => d is TestModelObject.Function f ? f with { Body = template } : d));
+        StringAssert.Contains(error.Message, "names a column by the property path 'Name'");
+        Assert.AreEqual(Touch, model.GetDeclarations<TestModelObject>().Single());
+    }
+
+    /// <summary>
+    /// What the refusal leaves, and the way it names: SQL written by hand and a package's own
+    /// text are taken, and SQL whose braces are no placeholder goes in as a segment, where
+    /// nothing is read as one. It is stored and read back as it was written.
+    /// </summary>
+    [TestMethod]
+    public void SQL_without_a_column_path_is_taken_on_the_model_also_with_braces_handed_over_as_a_segment()
+    {
+        var model = Model();
+        var byHand = Touch;
+        var ownText = Touch with { Schema = "billing", Body = SqlTemplate.FromPlaceholders("SELECT $2 || $1") };
+        var braces = Touch with { Schema = "braces", Body = SqlTemplate.Of([new SqlSegment.Raw("SELECT $1 || {Name}")]) };
+        Assert.IsTrue(SqlTemplate.Raw("SELECT $1 || {Name}").Segments.Any(segment => segment is SqlSegment.Column),
+            "The same text through Raw has a column segment: that is the form the refusal sends away from.");
+
+        model.Declare([byHand, ownText, braces]);
+
+        CollectionAssert.AreEquivalent(
+            new TestModelObject[] { byHand, ownText, braces },
+            model.GetDeclarations<TestModelObject>().ToList());
+        StringAssert.Contains(
+            (string)model.FindAnnotation(Key(braces))!.Value!,
+            "\"body\":[{\"raw\":\"SELECT $1 || {Name}\"}]");
+        StringAssert.Contains(
+            (string)model.FindAnnotation(Key(ownText))!.Value!,
+            "\"body\":[\"SELECT $2 || $1\"]");
+    }
+
+    /// <summary>On an entity type a column path is what a template is for: the refusal is the model's alone.</summary>
+    [TestMethod]
+    public void A_column_path_on_an_entity_type_is_taken_as_before()
+    {
+        var model = Model();
+        var entity = model.FindEntityType(typeof(Thing))!;
+
+        entity.Declare([new OnATable(SqlTemplate.Raw("{Name} IS NOT NULL"))]);
+
+        StringAssert.Contains((string)Stored(entity).Single().Value!, "\"sql\":[{\"col\":\"Name\"},{\"raw\":\" IS NOT NULL\"}]");
+    }
+
+    /// <summary>A declaration of an entity type that holds SQL.</summary>
+    private sealed record OnATable(SqlTemplate Sql) : ISchemaObject
+    {
+        public string Owner => "Test.Guard";
+        public string Kind => "sql";
+        public string? Name => null;
+        public int Epoch => 1;
+        public void Write(SchemaJsonWriter writer) => writer.Template("sql", Sql);
+    }
+
     // ---- the wiring ---------------------------------------------------------------------------------
 
     [TestMethod]
@@ -331,6 +421,53 @@ public sealed class ModelDeclarationStoreTests
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => model.FindDeclaration<TestModelObject>("audit", "touch"));
 
         StringAssert.StartsWith(error.Message, "The model has more than one Test.Model declaration named 'audit.touch'");
+    }
+
+    /// <summary>
+    /// The refusal names a way to the one that was meant, and the way has to work (the review of
+    /// #447): two overloads are of one kind, so "pick by kind", the advice for an entity type,
+    /// picks two. The kind and the signature together are one, since a key is over both.
+    /// </summary>
+    [TestMethod]
+    public void What_the_refusal_of_two_under_one_name_says_to_pick_by_picks_one()
+    {
+        var model = Model();
+        var twoArguments = Touch;
+        var oneArgument = Touch with { Arguments = ["integer"] };
+        var collation = German with { Name = "touch" };
+        model.Declare([twoArguments, oneArgument, collation]);
+
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => model.FindDeclaration<TestModelObject>("audit", "touch"));
+
+        StringAssert.Contains(error.Message, "Read them with GetDeclarations() and pick by kind and signature");
+        Assert.IsFalse(error.Message.Contains("pick by kind.", StringComparison.Ordinal), "By the kind alone, two overloads are still two.");
+
+        var named = model.GetDeclarations<TestModelObject>().Where(d => d.Schema == "audit" && d.Name == "touch").ToList();
+        Assert.AreEqual(3, named.Count);
+        Assert.AreEqual(2, named.Count(d => d.Kind == twoArguments.Kind), "The premise: the kind alone does not pick one of two overloads.");
+        foreach (var meant in new TestModelObject[] { twoArguments, oneArgument, collation })
+        {
+            Assert.AreEqual(
+                meant,
+                named.Single(d => d.Kind == meant.Kind && Equals(d.Signature, meant.Signature)),
+                $"The kind and the signature pick {meant.Kind} {meant.Signature}.");
+        }
+    }
+
+    /// <summary>On an entity type the kind does pick one, and the message there is the one it was.</summary>
+    [TestMethod]
+    public void On_an_entity_type_two_under_one_name_are_two_kinds_and_the_message_says_so()
+    {
+        var model = Model();
+        var entity = model.FindEntityType(typeof(Thing))!;
+        entity.Declare([new TestGuard.Unique([new GuardKey("Name")]) { Name = "one" }, new TestGuard.Trigger("Name") { Name = "one" }]);
+
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => entity.FindDeclaration<TestGuard>("one"));
+
+        Assert.AreEqual(
+            "'Thing' has more than one Test.Guard declaration named 'one'. Read them with GetDeclarations() and pick by kind.",
+            error.Message);
+        Assert.AreEqual(2, entity.GetDeclarations<TestGuard>().Where(d => d.Name == "one").Select(d => d.Kind).Distinct().Count());
     }
 
     // ---- Redeclare: the one replacing path ------------------------------------------------------------

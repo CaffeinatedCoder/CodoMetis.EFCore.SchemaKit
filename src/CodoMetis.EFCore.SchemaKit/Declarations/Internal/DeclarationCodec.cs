@@ -74,6 +74,19 @@ internal static class DeclarationCodec
         return templates.SawUnbound;
     }
 
+    /// <summary>
+    /// The property path of the first column segment the declaration holds, in any property, an
+    /// operational one included, or null when its SQL is text throughout. A lambda that is not
+    /// bound has no segments yet and is not asked.
+    /// </summary>
+    public static string? ColumnOf(ISchemaObject declaration)
+    {
+        Validate(declaration);
+        TemplateWriting templates = new() { AsWritten = true };
+        Json(declaration, forIdentity: false, templates);
+        return templates.Column;
+    }
+
     /// <param name="declaration">The declaration.</param>
     /// <param name="bind">What makes segments of a lambda, for a declaration that is not bound yet; null for one that is.</param>
     public static string Key(ISchemaObject declaration, Func<UnboundLambda, SqlTemplate>? bind = null)

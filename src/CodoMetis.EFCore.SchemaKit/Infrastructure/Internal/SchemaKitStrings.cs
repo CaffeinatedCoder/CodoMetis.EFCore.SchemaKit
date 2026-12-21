@@ -98,6 +98,12 @@ internal static class SchemaKitStrings
     public static string NameIsAmbiguous(string declaring, string owner, string name)
         => $"{declaring} has more than one {owner} declaration named '{name}'. Read them with GetDeclarations() and pick by kind.";
 
+    // On an entity type the kind picks one: a key there is over a kind and a name. On the model two
+    // of one kind share a schema and a name when their signatures differ, so the kind alone does not.
+    public static string ModelNameIsAmbiguous(string owner, string name)
+        => $"The model has more than one {owner} declaration named '{name}': two kinds may share a schema and a name, and so may two " +
+           "signatures of one kind. Read them with GetDeclarations() and pick by kind and signature, which together name one.";
+
     public static string InvalidOwner(Type type, string? owner)
         => $"'{type.FullName}' has the owner '{owner}'. An owner is the middle part of an annotation key, " +
            "CodoMetis:{Owner}:{hash}: it is not empty and holds no colon and no white space.";
@@ -135,6 +141,11 @@ internal static class SchemaKitStrings
     public static string LambdaOnTheModel(string declaration)
         => $"The model declares {declaration}, which holds a lambda. A lambda becomes SQL from an entity type's properties and columns when " +
            "the model is finalized, and a declaration of the model is on none. Write the SQL itself.";
+
+    public static string ColumnOnTheModel(string declaration, string path)
+        => $"The model declares {declaration}, whose SQL names a column by the property path '{path}'. A path is resolved to a column in the " +
+           "table of the entity type a declaration is on, and a declaration of the model is on none. Name the column in the SQL itself. " +
+           "SQL whose braces are no placeholder is handed over as a segment, SqlTemplate.Of with a SqlSegment.Raw, where nothing is read as one.";
 
     public static string ModelDeclarationsNotLanded(string annotation, string owner)
         => $"The model carries a declaration of '{owner}' of its own, '{annotation}': an object of a schema or of the database, declared on " +
