@@ -110,6 +110,13 @@ internal sealed class PgRowConstraintFunctionContributor(SchemaContributorDepend
     // does to a table or a column touches a function that reads neither.
     protected override Impact ImpactOf(PgRowConstraintFunctionDescriptor descriptor, BaseChange change) => new Impact.Unaffected();
 
+    // Nothing of the model as a whole: the function is one object in each schema it is declared
+    // in, two declarations of it in one schema are the kernel's to find, and it reads nothing of
+    // EF Core's. A function in a schema none of the model's tables is in fails when the migration
+    // runs (3F000) until #115; refused here, it would also refuse the way round it, an
+    // EnsureSchema the consumer writes into the migration.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgRowConstraintFunction, PgRowConstraintFunctionDescriptor> model) => [];
+
     // A routine is named within its schema. A relation of the same name is in another namespace
     // to the server, and so is a type.
     //

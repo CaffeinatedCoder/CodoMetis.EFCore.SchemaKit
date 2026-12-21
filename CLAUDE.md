@@ -2334,7 +2334,9 @@ what is still missing).
   Core's is in it gets no `EnsureSchema` and fails at apply (3F000), a record until #115's
   slice C (`A_function_in_a_schema_no_table_is_in_fails_until_the_schema_is_ensured`).
 - **`ImpactOf` answers `Unaffected`, and the planner never asks:** the descriptor has no
-  dependency. The name is claimed under `PgNameKinds.Routine`, scoped to the schema; a claim
+  dependency. `Check` answers nothing: two declarations in one schema are the kernel's to
+  find, and a function in a schema none of the model's tables is in is not refused there,
+  since that would refuse the `EnsureSchema` a consumer writes into the migration until #115. The name is claimed under `PgNameKinds.Routine`, scoped to the schema; a claim
   carries no argument types, so two routines of one name in one schema are one claim, where
   the server takes an overload
   (`A_routine_of_the_name_without_arguments_collides_and_a_table_or_an_overload_does_not`).

@@ -261,6 +261,8 @@ public sealed class RowTriggerContributor(SchemaContributorDependencies dependen
     };
 
     protected override IEnumerable<NameClaim> Claims(RowTriggerDescriptor descriptor) => [];
+
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<RowTrigger, RowTriggerDescriptor> model) => [];
 }
 
 /// <summary>Registers <see cref="RowTriggerContributor" />, as a package for the trigger would.</summary>
