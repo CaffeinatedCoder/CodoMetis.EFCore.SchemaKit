@@ -4,7 +4,10 @@ using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
@@ -326,24 +329,50 @@ public sealed class PgRowConstraintFunctionLiveTests
     }
 
     /// <summary>
-    /// A record, as #445 found for any object of the model: EF Core ensures the schemas of its own
-    /// objects alone, so the function in a schema no table is in fails at apply (3F000), and
-    /// nothing of the migration stays. Until #115's slice C a consumer puts
-    /// <c>migrationBuilder.EnsureSchema("guards")</c> at the top of the migration's <c>Up</c>,
-    /// which is what the second half does.
+    /// The function in a schema no table is in (#115): the migration and the create script create
+    /// the schema, and <c>EnsureCreated()</c> does. A line of the consumer's own beside it, which
+    /// was the way round the missing one (3F000), is no trouble, and neither is a schema that is
+    /// there already.
     /// </summary>
     [TestMethod]
-    public void A_function_in_a_schema_no_table_is_in_fails_until_the_schema_is_ensured()
+    public void A_function_in_a_schema_no_table_is_in_is_created_with_its_schema()
     {
-        using var database = new LiveDatabase();
+        string[] expected = ["guards.codometis_row_constraint() trigger plpgsql"];
 
-        var refusal = Refusal(() => database.Create<RowConstraintModels.InASchemaOfItsOwn>());
-        Assert.AreEqual(PostgresErrorCodes.InvalidSchemaName, refusal.SqlState);
-        Assert.IsEmpty(Functions(database));
+        using (var migrated = new LiveDatabase())
+        {
+            migrated.Create<RowConstraintModels.Bare>();
+            migrated.Migrate<RowConstraintModels.Bare, RowConstraintModels.InASchemaOfItsOwn>();
+            CollectionAssert.AreEqual(expected, Functions(migrated));
 
-        database.Execute("CREATE SCHEMA IF NOT EXISTS guards");
-        database.Create<RowConstraintModels.InASchemaOfItsOwn>();
-        CollectionAssert.AreEqual(new[] { "guards.codometis_row_constraint() trigger plpgsql" }, Functions(database));
+            migrated.Migrate<RowConstraintModels.InASchemaOfItsOwn, RowConstraintModels.Bare>();
+            Assert.IsEmpty(Functions(migrated));
+            migrated.Migrate<RowConstraintModels.Bare, RowConstraintModels.InASchemaOfItsOwn>();
+            CollectionAssert.AreEqual(expected, Functions(migrated));
+        }
+
+        using (var created = new LiveDatabase())
+        using (var context = Contexts.Of<RowConstraintModels.InASchemaOfItsOwn>(created.ConnectionString))
+        {
+            context.Database.EnsureCreated();
+            CollectionAssert.AreEqual(expected, Functions(created));
+        }
+
+        using (var scripted = new LiveDatabase())
+        using (var context = Contexts.Of<RowConstraintModels.InASchemaOfItsOwn>())
+        {
+            scripted.Execute(context.Database.GenerateCreateScript());
+            CollectionAssert.AreEqual(expected, Functions(scripted));
+        }
+
+        using var beside = new LiveDatabase();
+        using var own = Contexts.Of<RowConstraintModels.InASchemaOfItsOwn>(beside.ConnectionString);
+        IReadOnlyList<MigrationOperation> operations =
+            [new EnsureSchemaOperation { Name = "guards" }, .. own.GetService<IMigrationsModelDiffer>().GetDifferences(null, own.Relational())];
+        Assert.AreEqual(2, operations.OfType<EnsureSchemaOperation>().Count());
+        own.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(
+            own.GetService<IMigrationsSqlGenerator>().Generate(operations, own.GetService<IDesignTimeModel>().Model), own.GetService<IRelationalConnection>());
+        CollectionAssert.AreEqual(expected, Functions(beside));
     }
 
     /// <summary>

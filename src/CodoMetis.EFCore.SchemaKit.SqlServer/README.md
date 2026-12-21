@@ -182,6 +182,9 @@ Each of these was applied on SQL Server 2022. The indexes afterwards were the on
 `EnsureCreated()` builds for the new model. The one exception is a table that loses a
 compressed clustered index, under "Good to know":
 
+- **You add or remove several indexes of a table.** The migration creates the clustered index
+  first and drops it last. SQL Server rebuilds every other index of the table when the clustered
+  one is created after it or dropped before it.
 - **You rename an index.** The migration renames it in place, through `sp_rename`.
 - **You change anything else about an index.** The migration drops it and creates it again. That
   covers a key, its order, an included column, `unique:`, the fill factor, the compression, and

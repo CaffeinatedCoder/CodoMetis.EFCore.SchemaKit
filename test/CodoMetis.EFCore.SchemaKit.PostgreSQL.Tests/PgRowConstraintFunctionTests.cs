@@ -271,17 +271,18 @@ public sealed class PgRowConstraintFunctionTests
     }
 
     /// <summary>
-    /// A record, as #445 recorded for any object of the model: the function in a schema no table
-    /// of EF Core's is in gets no <c>EnsureSchema</c>, since EF Core ensures the schemas of its own
-    /// objects alone, and the create fails at apply (3F000, which
-    /// <c>PgRowConstraintFunctionLiveTests</c> holds). Until #115's slice C, a consumer puts
-    /// <c>migrationBuilder.EnsureSchema("guards")</c> at the top of the migration's <c>Up</c>.
+    /// The function in a schema no table of EF Core's is in: EF Core ensures the schemas of its
+    /// own objects alone, and the migration ensures this one with EF Core's own operation (#115).
+    /// Until then the create failed at apply (3F000). Down leaves the schema, as EF Core does.
     /// </summary>
     [TestMethod]
-    public void A_function_in_a_schema_no_table_is_in_gets_no_EnsureSchema()
+    public void A_function_in_a_schema_no_table_is_in_gets_its_EnsureSchema()
     {
-        var shape = Contexts.Diff<RowConstraintModels.Bare, RowConstraintModels.InASchemaOfItsOwn>().Shape();
-        CollectionAssert.AreEqual(new[] { RowConstraintModels.CreateIn("guards") }, shape, string.Join("\n", shape));
+        var up = Contexts.Diff<RowConstraintModels.Bare, RowConstraintModels.InASchemaOfItsOwn>();
+        CollectionAssert.AreEqual(new[] { nameof(EnsureSchemaOperation), RowConstraintModels.CreateIn("guards") }, up.Shape(), string.Join("\n", up.Shape()));
+        Assert.AreEqual("guards", ((EnsureSchemaOperation)up[0]).Name);
+
+        CollectionAssert.AreEqual(new[] { RowConstraintModels.DropIn("guards") }, Contexts.Diff<RowConstraintModels.InASchemaOfItsOwn, RowConstraintModels.Bare>().Shape());
     }
 
     // ---- what needs it -------------------------------------------------------------------------

@@ -120,8 +120,8 @@ public sealed class SqlServerIndexMigrationTests
         CollectionAssert.AreEqual(
             new[]
             {
-                "CREATE NONCLUSTERED INDEX [IX_Invoices_CustomerId_Number] ON [Invoices] ([CustomerId], [Number]);",
                 "CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);",
+                "CREATE NONCLUSTERED INDEX [IX_Invoices_CustomerId_Number] ON [Invoices] ([CustomerId], [Number]);",
             },
             Diff<IndexModels.BareHeap, IndexModels.Unnamed>());
 
@@ -129,6 +129,46 @@ public sealed class SqlServerIndexMigrationTests
         CollectionAssert.AreEquivalent(
             new[] { "IX_Invoices_CustomerId_Number", "IX_Invoices_IssuedOn" },
             context.Relational().Tables.Single().Indexes.Select(index => index.Name).ToList());
+    }
+
+    /// <summary>
+    /// The clustered index of a table is created ahead of its others and dropped behind them
+    /// (#406), whatever their names and keys: the server builds every other one again when it
+    /// comes after them or goes ahead of them
+    /// (<c>The_server_builds_the_others_again_under_a_clustered_index_that_comes_or_goes</c>).
+    /// The names here run through the order of the stored keys, which decided it before.
+    /// </summary>
+    [TestMethod]
+    public void The_clustered_index_is_built_first_and_dropped_last()
+    {
+        for (var at = 0; at < 8; at++)
+        {
+            Between.At = at;
+            using var from = Contexts.Uncached<IndexModels.BareHeap>();
+            using var to = Contexts.Uncached<Between>();
+            var differ = to.GetService<IMigrationsModelDiffer>();
+
+            var created = differ.GetDifferences(from.Relational(), to.Relational()).Sql();
+            Assert.AreEqual(3, created.Count);
+            StringAssert.StartsWith(created[0], "CREATE CLUSTERED INDEX", string.Join("\n", created));
+
+            var dropped = differ.GetDifferences(to.Relational(), from.Relational()).Sql();
+            Assert.AreEqual(3, dropped.Count);
+            Assert.AreEqual($"DROP INDEX [CX_{at}] ON [Invoices];", dropped[2], string.Join("\n", dropped));
+        }
+    }
+
+    /// <summary>A clustered index and two others, under names that are other keys each time.</summary>
+    private sealed class Between : ITestModel
+    {
+        public static int At { get; set; }
+
+        public static void Build(ModelBuilder modelBuilder) => IndexModels.Invoices(modelBuilder, heap: true).DeclareSqlServer(ss =>
+        [
+            ss.Nonclustered(x => x.Number, name: $"IX_{At}_number"),
+            ss.Clustered(x => x.IssuedOn, name: $"CX_{At}"),
+            ss.Nonclustered(x => x.CustomerId, name: $"IX_{At}_customer"),
+        ]);
     }
 
     /// <summary>The indexes of <see cref="IndexModels.Unnamed" /> as EF Core's own, for the names it gives them.</summary>

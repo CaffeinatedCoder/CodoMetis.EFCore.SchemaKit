@@ -73,6 +73,22 @@ public abstract class ModelSchemaContributor<TDeclaration, TDescriptor> : ISchem
     /// <inheritdoc cref="SchemaContributor{TDeclaration, TDescriptor}.MayNeedItself" />
     protected virtual bool MayNeedItself => false;
 
+    /// <summary>
+    /// Where an object stands among this contributor's own that one migration creates or drops:
+    /// lower is created earlier and dropped later. It says nothing about another contributor's
+    /// objects, and what an object needs goes before it. Without an answer the objects are created
+    /// in the order of the model, which is the order of the stored keys.
+    /// </summary>
+    /// <remarks>
+    /// For what costs the database less one way than the other, and never for what is right only
+    /// one way: that is a <see cref="Dependency.SchemaObject" />. SQL Server builds a table's
+    /// nonclustered indexes again when its clustered index is created after them or dropped ahead
+    /// of them. That is why this member has a default where <c>Plan</c> and <c>ImpactOf</c> have
+    /// none: a contributor that never heard of it writes a migration that is as right as before.
+    /// </remarks>
+    /// <param name="descriptor">The object.</param>
+    protected virtual int OrderOf(TDescriptor descriptor) => 0;
+
     /// <inheritdoc cref="ISchemaContributor.Create" />
     protected abstract void Create(TDescriptor descriptor, SchemaSql sql);
 
@@ -129,6 +145,8 @@ public abstract class ModelSchemaContributor<TDeclaration, TDescriptor> : ISchem
         return ImpactOf(ContributorAnswers.Own<TDescriptor>(Owner, descriptor), change)
                ?? throw new InvalidOperationException(SchemaKitStrings.ImpactReturnedNull(GetType()));
     }
+
+    int ISchemaContributor.OrderOf(ISchemaDescriptor descriptor) => OrderOf(ContributorAnswers.Own<TDescriptor>(Owner, descriptor));
 
     IEnumerable<NameClaim> ISchemaContributor.Claims(ISchemaDescriptor descriptor)
         => Claims(ContributorAnswers.Own<TDescriptor>(Owner, descriptor))

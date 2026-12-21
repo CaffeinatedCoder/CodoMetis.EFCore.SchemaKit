@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 
 /// <summary>
-/// What the host asks of the planning layer: the operations SchemaKit adds around the inner
-/// differ's. The host knows nothing of declarations, descriptors or contributors; they sit behind
+/// What the host asks of the planning layer: the migration's operations, the inner differ's with
+/// SchemaKit's among them. The host knows nothing of declarations, descriptors or contributors; they sit behind
 /// this.
 /// </summary>
 /// <remarks>
@@ -21,12 +21,8 @@ internal interface ISchemaOperationPlanner
 }
 
 /// <summary>
-/// SchemaKit's operations, by where they go: <see cref="Before" /> the inner differ's (drops, and
-/// the drop half of a rebuild), and <see cref="After" /> them (in-place changes, then creates).
+/// The whole migration as one list (#115): the inner differ's operations, each the object it was
+/// and in the order it was in, and SchemaKit's where they belong among them.
 /// </summary>
-internal sealed record SchemaOperationPlan(IReadOnlyList<MigrationOperation> Before, IReadOnlyList<MigrationOperation> After)
-{
-    public static SchemaOperationPlan Empty { get; } = new([], []);
-
-    public bool IsEmpty => Before.Count == 0 && After.Count == 0;
-}
+/// <param name="Operations">The list. For a plan that adds nothing, the inner differ's own.</param>
+internal sealed record SchemaOperationPlan(IReadOnlyList<MigrationOperation> Operations);

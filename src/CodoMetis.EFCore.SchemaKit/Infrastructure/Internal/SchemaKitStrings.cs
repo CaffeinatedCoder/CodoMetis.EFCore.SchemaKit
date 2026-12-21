@@ -677,10 +677,17 @@ internal static class SchemaKitStrings
            "declaration would be left out of every migration without an error. Add the package that declares it to " +
            "the context's options.";
 
-    public static string CreateAheadOfItsSchema(string declaration, QualifiedName name, string schema)
-        => $"{declaration} creates '{name}' before the tables, ahead of every operation of EF Core's, and the same migration creates its " +
-           $"schema '{schema}' with an EnsureSchema that runs after it: the migration would fail at apply. Create the schema in a migration " +
-           "of its own first, by adding the tables without this declaration, and declare the object in the next migration.";
+    public static string MadeBeforeWhatItMayNeed(string declaration, Type user, Type prerequisite)
+        => $"{declaration} is created or changed before the tables, so ahead of the {user.Name} of this migration, and the migration " +
+           $"holds a {prerequisite.Name} behind that operation, which can create what the object needs. EF Core's own differ writes no " +
+           "migration in that order, so another package's put it there. Make it two migrations: the change of the tables, and then " +
+           "the declaration.";
+
+    public static string DroppedBeforeWhatUsesIt(string declaration, Type drop, Type user)
+        => $"{declaration} needs what the {drop.Name} of this migration drops, so it goes ahead of it, and the migration holds a " +
+           $"{user.Name} behind that operation, which can use the object until then. EF Core's own differ writes no migration in that " +
+           "order, so another package's put it there. Make it two migrations: take the declaration out of the model and add one, and " +
+           "then take out what it needs.";
 
     public static string RebuildBeforeTables(Type contributor, QualifiedName name)
         => $"'{contributor.FullName}'.Plan answered Rebuild for '{name}', and its placement is BeforeTables: tables are " +
