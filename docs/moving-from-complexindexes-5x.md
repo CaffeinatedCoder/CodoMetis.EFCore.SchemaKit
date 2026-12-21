@@ -214,7 +214,7 @@ created again.
 | A filter that reads binary data or a collection in a JSON document, `{Details.Seal} = '…'` | Refused: 5.x compared the member's text, and a declaration reads the member as Npgsql's queries do. Remove the constraint in the 5.x project first; declare it afterwards with the condition as SQL, `where: x => Sql.Raw<bool>("…")` | Refused |
 | An element on a member of a JSON document, in a snapshot scaffolded before 5.4.0 | Refused: update to 5.6 first and apply the migration it scaffolds | Refused |
 | `UseBtreeGist()` | `modelBuilder.HasPostgresExtension("btree_gist")`, EF Core's own. Without it, the migration that first needs `btree_gist` writes `CREATE EXTENSION IF NOT EXISTS btree_gist` | |
-| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressBtreeGistInjection()`, which sets the same annotation | |
+| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()`, which sets the same annotation | |
 | `GetDeclaredExclusionConstraints()`, `GetExclusionConstraints()` | `entityType.GetDeclarations<PgExclusion>()`, on the declaring type | |
 | `FindExclusionConstraint(name)` | `entityType.FindDeclaration<PgExclusion>(name)` | |
 | `AddExclusionConstraintFilter(…)` | `entityType.Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(…))`, with the condition as a value from `PgSchema.Where`: [a condition a convention adds](#a-condition-a-convention-adds) | No operations |

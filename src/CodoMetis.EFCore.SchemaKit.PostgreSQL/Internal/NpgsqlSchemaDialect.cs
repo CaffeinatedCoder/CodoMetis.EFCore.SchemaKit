@@ -188,6 +188,7 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(sql);
 
+        // Every extension, whatever its name: SuppressExtensionCreation() says so (#388).
         if (model.FindAnnotation(SuppressExtensions)?.Value is true) return;
 
         // Declared with HasPostgresExtension, it is Npgsql's to create, and Npgsql does.

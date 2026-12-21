@@ -598,7 +598,9 @@ Good to know:
 - **An entity split over two tables:** a constraint is created in the table that has the columns
   it reads. One that reads a column of each table is refused, since a constraint is in one table.
 - **`btree_gist`** is installed by the migration that first needs it, unless the model declares it
-  with `HasPostgresExtension("btree_gist")` or calls `SuppressBtreeGistInjection()`.
+  with `HasPostgresExtension("btree_gist")` or calls `SuppressExtensionCreation()`. That call
+  stops the migrations from creating any extension a declared object needs, so install each one
+  yourself before the migration runs.
 - **The move from `EFCore.ComplexIndexes` 5.x for exclusion constraints and indexes:** a snapshot
   5.x scaffolded is read, and a model that declares the same objects with SchemaKit scaffolds no
   operations.
