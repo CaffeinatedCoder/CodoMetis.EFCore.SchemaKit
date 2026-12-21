@@ -198,13 +198,19 @@ compressed clustered index, under "Good to know":
 - **You rename or change any column of a table whose index has a condition written with
   `Sql.Raw`.** The migration drops that index first and creates it again afterwards. SchemaKit
   does not read your SQL, so it treats the index as if it read every column.
-- **You drop a column, or change its type or whether it can be null.** The migration drops the
-  index first and creates it again afterwards. SQL Server rejects a dropped column, a column
-  that becomes required and most changes of type under an index that reads the column
-  (Msg 5074). It takes a column that becomes optional and a wider `nvarchar`, and the migration
-  rebuilds the index for those too.
+- **You drop a column, change its type or make it required.** The migration drops the index
+  first and creates it again afterwards. SQL Server rejects a dropped column, a column that
+  becomes required and most changes of type under an index that reads the column (Msg 5074). It
+  takes a wider `nvarchar`, and the migration rebuilds the index for that too.
+- **You make a column optional.** The migration leaves the index in place, unless its condition
+  reads the column. SQL Server may still rewrite the index itself: it does so for a nonclustered
+  index in which no column could be null before.
 - **You give a column a default.** The index stays as it is, also when its condition reads the
-  column.
+  column. A default whose constraint has a name, as in `HasDefaultValue("none", "DF_name")`,
+  rebuilds the index: EF Core then alters the column as well.
+- **You change something else about a column, such as `IsSparse()` or its comment.** The
+  migration drops the index and creates it again, also when a default changes in the same
+  migration.
 
 ## Good to know
 
@@ -307,14 +313,6 @@ compressed clustered index, under "Good to know":
   `HasIndex` index or of the primary key on the same table is rejected when you run
   `migrations add` (`SK1001`). A name that differs from one of those only in its case is
   rejected too (`SK1002`); "SQL Server's rules the package follows" says why.
-- **A change of whether a column can be null always rebuilds the index.** SQL Server only needs
-  that when the column becomes required
-  ([#402](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/402)).
-- **Change `IsSparse()` and a default in two migrations.** A column an index reads that stops
-  being sparse and gets a default in one migration fails when the migration runs (Msg 5074)
-  (`A_change_of_sparse_beside_a_default_is_refused_by_the_server`). Each of the two changes
-  applies in a migration of its own
-  ([#408](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/408)).
 - **`VerifySchemaKitAsync()` does not check these indexes.** It reports each as unverifiable.
   The check reads PostgreSQL's catalog in this release.
 

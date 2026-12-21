@@ -1,3 +1,4 @@
+using System.Collections;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -219,10 +220,15 @@ internal sealed class BaseChanges : ISchemaRenames
     }
 
     /// <summary>
-    /// What the operation changed about the column, read from its two sides. An operation in which
-    /// none of the listed things differs changed something else: a provider's annotation, a
-    /// comment, a computation.
+    /// What the operation changed about the column, read from its two sides. What the list has no
+    /// flag for is <see cref="ColumnAlteration.Other" />, beside the flags of what it has one for
+    /// (issue 408): said as the default alone, a change of SQL Server's SPARSE with a default was
+    /// answered by the default's row, and the server refused the migration.
     /// </summary>
+    /// <remarks>
+    /// Everything an operation holds about a column is compared, and a test reads the properties
+    /// from EF Core's type, so one it gains fails there until it is compared here.
+    /// </remarks>
     internal static ColumnAlteration Altered(AlterColumnOperation alter)
     {
         var old = alter.OldColumn;
@@ -232,11 +238,24 @@ internal sealed class BaseChanges : ISchemaRenames
             || alter.Precision != old.Precision || alter.Scale != old.Scale || alter.IsUnicode != old.IsUnicode
             || alter.IsFixedLength != old.IsFixedLength)
             what |= ColumnAlteration.Type;
-        if (alter.IsNullable != old.IsNullable) what |= ColumnAlteration.Nullability;
-        if (!Equals(alter.DefaultValue, old.DefaultValue) || alter.DefaultValueSql != old.DefaultValueSql) what |= ColumnAlteration.Default;
+        if (alter.IsNullable != old.IsNullable) what |= alter.IsNullable ? ColumnAlteration.BecomesNullable : ColumnAlteration.BecomesRequired;
+        if (!Same(alter.DefaultValue, old.DefaultValue) || alter.DefaultValueSql != old.DefaultValueSql) what |= ColumnAlteration.Default;
         if (alter.Collation != old.Collation) what |= ColumnAlteration.Collation;
+        if (alter.Comment != old.Comment || alter.IsRowVersion != old.IsRowVersion || ComputationChanged(alter) || !SameAnnotations(alter, old))
+            what |= ColumnAlteration.Other;
 
         return what == 0 ? ColumnAlteration.Other : what;
+
+        // An array, as a default of byte[] is, equals another by what it holds.
+        static bool Same(object? one, object? other) => StructuralComparisons.StructuralEqualityComparer.Equals(one, other);
+
+        // By name and value and in any order, as EF Core's differ compares them.
+        static bool SameAnnotations(ColumnOperation one, ColumnOperation other)
+        {
+            var before = other.GetAnnotations().ToDictionary(annotation => annotation.Name, annotation => annotation.Value, StringComparer.Ordinal);
+            var now    = one.GetAnnotations().ToList();
+            return now.Count == before.Count && now.All(annotation => before.TryGetValue(annotation.Name, out var value) && Same(annotation.Value, value));
+        }
     }
 
     /// <summary>

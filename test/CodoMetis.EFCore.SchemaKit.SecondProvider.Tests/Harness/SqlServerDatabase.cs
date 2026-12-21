@@ -142,6 +142,24 @@ internal sealed class SqlServerDatabase : IDisposable
     public string StorageOf(string index)
         => Column($"SELECT p.hobt_id FROM sys.indexes i JOIN sys.partitions p ON p.object_id = i.object_id AND p.index_id = i.index_id WHERE i.name = N'{index}'").Single();
 
+    /// <summary>
+    /// Puts a property of the server's own on an index, which goes with the index when it is
+    /// dropped. It tells an index that was left where it is from one that was dropped and created
+    /// also where the server builds the storage again by itself, as it does for a column that may
+    /// be null from now on in an index that had none (issue 402): <see cref="StorageOf" /> is
+    /// another then, and the index was never gone.
+    /// </summary>
+    public void Mark(string index) => Execute(
+        $"""
+         DECLARE @schema sysname, @table sysname;
+         SELECT @schema = SCHEMA_NAME(t.schema_id), @table = t.name FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id WHERE i.name = N'{index}';
+         EXEC sp_addextendedproperty N'marked', N'by the test', N'SCHEMA', @schema, N'TABLE', @table, N'INDEX', N'{index}';
+         """);
+
+    /// <summary>Whether the index of this name is the one <see cref="Mark" /> was called for.</summary>
+    public bool IsMarked(string index)
+        => Column($"SELECT e.name FROM sys.extended_properties e JOIN sys.indexes i ON i.object_id = e.major_id AND i.index_id = e.minor_id WHERE e.class = 7 AND i.name = N'{index}'").Count == 1;
+
     /// <summary>Applies what the differ scaffolds for a new database: the first migration.</summary>
     /// <param name="dialect">False for the kernel's own dialect.</param>
     /// <param name="arrange">Breaks a rule of the contributor, for a test that shows what the rule is for.</param>
