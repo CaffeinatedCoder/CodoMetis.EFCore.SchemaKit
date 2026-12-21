@@ -1526,9 +1526,9 @@ what is still missing).
   name without an error; it does not compile, and neither does a condition of the SQL Server
   package's (`CrossProviderProbeTests`). The typed condition wraps the `Predicate` that is
   stored. It has no public constructor and no conversion either way, so its `Predicate`
-  property is the one way to the stored value, and the method that adds that value to a
-  record says so in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, as
-  `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
+  property is the one way to the stored value, and the method that adds that value says so
+  in its name: `AndWhereUnchecked` on `PgIndex` and `PgExclusion`, and on what the factory
+  hands out (#457), as `DeclarePostgresUnchecked` does for a record. That is the route of a convention's loop
   (#249). Nothing stored moved
   (`A_condition_added_on_the_typed_path_is_the_one_the_record_gets`).
 - **What the typed condition closes is `AndWhere`, and #452 has the rest** (from the review
@@ -1540,22 +1540,28 @@ what is still missing).
   the lambda's type with the entity type.
 - **The typed `AndWhere` joins, and so does what a bare `Predicate` is added with.** A
   condition is joined to the one the declaration has, `(its own) AND (the added)`, for an
-  exclusion constraint as for an index. A `Predicate` on what the factory hands out is `Map`
-  with the record's `AndWhereUnchecked`, which joins; `d with { Where = … }` replaces the
-  declaration's condition and is another object. The changelog first named the second for a
-  caller coming from `preview.6`, whose `AndWhere(Predicate)` joined
-  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`).
+  exclusion constraint as for an index. A `Predicate` on what the factory hands out is
+  `AndWhereUnchecked` there (#457, decided by the maintainer on 2026-12-21), beside
+  `AndWhere` and for the same kinds, which joins as the record's does and returns the
+  declaration in its own type; the typed `AndWhere` goes through it. Before it, the form
+  that joined was `Map` with the record's method and a cast to the declaration's own case,
+  and the form that needed no cast, `d with { Where = … }`, replaces the declaration's
+  condition and is another object; the changelog first named that one for a caller coming
+  from `preview.6`, whose `AndWhere(Predicate)` joined
+  (`A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has`,
+  `A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it`,
+  which holds the keys and values of the three routes as one).
   `TypedDeclarationProbeTests` compiles each refusal beside its twin
   (`A_condition_made_for_another_entity_type_does_not_compile`,
-  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built:
-  `AndWhereUnchecked` on what the factory hands out, where `Map` is, and a way to join two
-  typed conditions before they are added.
-- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385).
-  It is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
+  `A_condition_without_an_entity_type_goes_in_by_the_route_that_says_so`). Not built: a way
+  to join two typed conditions before they are added.
+- **`AndWhere` is offered where the declaration's type has a condition** (#387, with #385),
+  and `AndWhereUnchecked` with it (#457).
+  Each is an extension on `PgDeclaration<TEntity, TDeclaration>` for a `TDeclaration` that is a
   `PgIndex` (`PgIndexDeclarationExtensions`) or a `PgExclusion`
   (`PgExclusionDeclarationExtensions`): two classes, since two methods that differ in a
-  constraint alone are one signature. On a declaration of another package's kind it does not
-  compile, where it compiled and threw `NotSupportedException` when the model was built
+  constraint alone are one signature. On a declaration of another package's kind neither
+  compiles, where it compiled and threw `NotSupportedException` when the model was built
   (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). The shape is SQL
   Server's: a clustered index has no condition, so `AndWhere` is no method of
   `SqlServerDeclaration<TEntity, TDeclaration>`, and the two packages have one shape. An
@@ -2291,8 +2297,12 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   A lambda goes through `SqlServerSchema.Where`, so it is held to a filter's forms where it is
   written, as `where:` is. One made for another entity type, a bare `Predicate` and a
   condition of the PostgreSQL package's do not compile there, and neither does `AndWhere` on
-  a clustered index. The untyped `Predicate` goes to the record, by `AndWhereUnchecked`,
-  through `Map` on what the factory hands out, which joins as `AndWhere` does. What the
+  a clustered index. The untyped `Predicate` goes in by `AndWhereUnchecked`, on the record
+  and on a nonclustered index the factory hands out (#457), which joins as `AndWhere` does,
+  and on a clustered index or a declaration of another package's kind does not compile
+  (`AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind`). Since that method,
+  `AndWhereUnchecked` on a clustered record is `CS0411` and not `CS1061`: the compiler weighs
+  the extension too. What the
   typed condition closes and what it leaves to #452 is said with the PostgreSQL package.
   Nothing stored moved: the typed route and the record's make one key and one value
   (`A_condition_added_to_what_the_factory_hands_out_is_the_one_the_record_gets`), and
