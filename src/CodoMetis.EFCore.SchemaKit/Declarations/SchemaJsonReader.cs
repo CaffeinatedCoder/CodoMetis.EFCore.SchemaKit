@@ -53,6 +53,20 @@ public sealed class SchemaJsonReader
         return value.TryGetInt32(out var number) ? number : throw Malformed(name, "a whole number");
     }
 
+    /// <summary>A whole number of 64 bits that was written.</summary>
+    public long Int64(string name) => OptionalInt64(name) ?? throw Missing(name);
+
+    /// <summary>A whole number of 64 bits, or null when none was written.</summary>
+    /// <remarks>
+    /// A number with a fraction or an exponent, and one a 64-bit integer does not hold, is refused:
+    /// read as the nearest number it would be another one than the snapshot holds.
+    /// </remarks>
+    public long? OptionalInt64(string name)
+    {
+        if (Find(name, JsonValueKind.Number) is not { } value) return null;
+        return value.TryGetInt64(out var number) ? number : throw Malformed(name, "a whole number of 64 bits, written as its digits");
+    }
+
     /// <summary>A list of strings that was written.</summary>
     public ValueList<string> Strings(string name)
     {

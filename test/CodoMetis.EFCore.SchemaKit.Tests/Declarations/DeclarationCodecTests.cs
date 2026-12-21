@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Reflection;
 using System.Text.Json.Nodes;
@@ -28,7 +29,7 @@ public sealed class DeclarationCodecTests
     private static TestGuard RoundTrip(TestGuard declaration)
         => DeclarationCodec.Read<TestGuard>(DeclarationCodec.Key(declaration), DeclarationCodec.Value(declaration));
 
-    private static string Edit(TestGuard declaration, Action<JsonObject> edit)
+    private static string Edit(ISchemaObject declaration, Action<JsonObject> edit)
     {
         var json = JsonNode.Parse(DeclarationCodec.Value(declaration))!.AsObject();
         edit(json);
@@ -122,13 +123,15 @@ public sealed class DeclarationCodecTests
             w.OptionalString("s", null);
             w.OptionalBoolean("b", null);
             w.OptionalInt32("i", null);
+            w.OptionalInt64("l", null);
             w.OptionalObject<string>("o", null, (_, _) => { });
         }));
-        Assert.AreEqual("""{"$kind":"written","v":3,"r":1,"s":"","b":false,"i":0,"o":{}}""", Json(w =>
+        Assert.AreEqual("""{"$kind":"written","v":3,"r":1,"s":"","b":false,"i":0,"l":0,"o":{}}""", Json(w =>
         {
             w.OptionalString("s", "");
             w.OptionalBoolean("b", false);
             w.OptionalInt32("i", 0);
+            w.OptionalInt64("l", 0);
             w.OptionalObject("o", "", (_, _) => { });
         }));
     }
@@ -141,6 +144,45 @@ public sealed class DeclarationCodecTests
             .Where(m => !m.IsSpecialName).Select(m => m.Name).Order(StringComparer.Ordinal)];
 
         CollectionAssert.AreEqual(Names(typeof(SchemaJsonWriter)), Names(typeof(SchemaJsonReader)));
+    }
+
+    /// <summary>
+    /// Held for the reader as a whole, as the omitted-default rule is for the writer: asked for a
+    /// property that is not there, a method that is not <c>Optional…</c> refuses and an
+    /// <c>Optional…</c> one answers null. None makes a value up.
+    /// </summary>
+    [TestMethod]
+    public void Every_reader_method_refuses_a_property_that_is_not_there_or_answers_null()
+    {
+        var methods = typeof(SchemaJsonReader).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName)
+            .ToList();
+        Assert.IsTrue(methods.Count >= 11, "Found almost no reader methods: the check would pass on nothing.");
+
+        using var document = JsonDocument.Parse("{}");
+
+        foreach (var method in methods)
+        {
+            var generic = method.IsGenericMethodDefinition ? method.MakeGenericMethod(typeof(string)) : method;
+            var arguments = generic.GetParameters().Select(p => p.Name == "name" ? "p" : Argument(p.ParameterType)).ToArray();
+            var reader = new SchemaJsonReader(document.RootElement, "K");
+
+            if (method.Name.StartsWith("Optional", StringComparison.Ordinal))
+            {
+                Assert.IsNull(generic.Invoke(reader, arguments), $"SchemaJsonReader.{method.Name} made up a value for a property that was not written.");
+            }
+            else
+            {
+                var error = Assert.ThrowsExactly<TargetInvocationException>(
+                    () => generic.Invoke(reader, arguments), $"SchemaJsonReader.{method.Name} made up a value for a property that was not written.");
+                Assert.IsInstanceOfType<InvalidOperationException>(error.InnerException);
+                StringAssert.Contains(error.InnerException.Message, "The declaration 'K' has no 'p'", $"SchemaJsonReader.{method.Name}");
+            }
+        }
+
+        static object Argument(Type type)
+            => type == typeof(Func<SchemaJsonReader, string>) ? new Func<SchemaJsonReader, string>(_ => "made up")
+                : throw new NotSupportedException($"No argument for a parameter of type {type}: add one, so the new reader method is covered.");
     }
 
     [TestMethod]
@@ -269,6 +311,168 @@ public sealed class DeclarationCodecTests
         StringAssert.Contains(
             Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Read<TestGuard>("K", Edit(declaration, j => j["where"] = null))).Message,
             "'where' that is not an object");
+    }
+
+    // ---- a whole number of 64 bits ---------------------------------------------------------------------
+
+    /// <summary>Each end of the type, zero, and the first number past each end of an <c>int</c>.</summary>
+    public static IEnumerable<object[]> Longs =>
+    [
+        [long.MinValue, "-9223372036854775808"],
+        [long.MaxValue, "9223372036854775807"],
+        [0L, "0"],
+        [int.MaxValue + 1L, "2147483648"],
+        [int.MinValue - 1L, "-2147483649"],
+    ];
+
+    /// <summary>
+    /// As JSON writes an integer: its digits, a minus sign for a negative one, no quotes and no
+    /// exponent. And read back as the number it was, where a reader that went through a
+    /// <c>double</c> would round each end of the type.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(Longs))]
+    public void A_number_of_64_bits_is_stored_as_its_digits_and_reads_back_as_the_number_it_was(long number, string digits)
+    {
+        var declaration = new TestSequence(number, number) { MinValue = number, MaxValue = number };
+
+        var value = DeclarationCodec.Value(declaration);
+        Assert.AreEqual(
+            $$"""{"$kind":"sequence","v":3,"r":1,"start":{{digits}},"increment":{{digits}},"minValue":{{digits}},"maxValue":{{digits}}}""",
+            value);
+
+        var read = DeclarationCodec.Read<TestSequence>(DeclarationCodec.Key(declaration), value);
+        Assert.AreEqual(declaration, read);
+        Assert.AreEqual(value, DeclarationCodec.Value(read), "Storing what was read must write the same text, or every Redeclare would rewrite the snapshot.");
+        Assert.AreEqual(DeclarationCodec.Key(declaration), DeclarationCodec.Key(read));
+    }
+
+    /// <summary>
+    /// The two numbers at each end of the type are one <c>double</c>. Written or hashed through
+    /// one, two declarations would be one key, and the second would be refused as declared twice.
+    /// </summary>
+    [TestMethod]
+    public void Two_numbers_a_double_cannot_tell_apart_are_two_declarations()
+    {
+        foreach (var (one, other) in new[] { (long.MaxValue, long.MaxValue - 1), (long.MinValue, long.MinValue + 1) })
+        {
+            Assert.AreEqual((double)one, (double)other, "The premise: a double holds 53 bits of a whole number.");
+
+            Assert.AreNotEqual(DeclarationCodec.Key(new TestSequence(one, 1)), DeclarationCodec.Key(new TestSequence(other, 1)));
+            Assert.AreNotEqual(DeclarationCodec.Value(new TestSequence(1, 1) { MaxValue = one }), DeclarationCodec.Value(new TestSequence(1, 1) { MaxValue = other }));
+
+            var read = DeclarationCodec.Read<TestSequence>("K", DeclarationCodec.Value(new TestSequence(other, 1) { MinValue = other }));
+            Assert.AreEqual(other, read.Start);
+            Assert.AreEqual(other, read.MinValue);
+        }
+    }
+
+    /// <summary>
+    /// The stored text is the same whatever the thread's culture writes a number as: a key is a
+    /// hash over it. The culture here writes a minus as U+2212, as Swedish and Norwegian do.
+    /// </summary>
+    [TestMethod]
+    public void A_number_is_written_and_read_the_same_under_a_culture_that_writes_numbers_otherwise()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "\u2212";
+        culture.NumberFormat.NumberGroupSeparator = ".";
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+
+        var declaration = new TestSequence(long.MinValue, -1) { MinValue = int.MinValue - 1L, MaxValue = 1_000_000 };
+        var invariant = DeclarationCodec.Value(declaration);
+        var key = DeclarationCodec.Key(declaration);
+
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = culture;
+        try
+        {
+            Assert.AreEqual("\u22129223372036854775808", long.MinValue.ToString(), "The premise: the culture writes a number as no JSON has it.");
+
+            Assert.AreEqual(
+                """{"$kind":"sequence","v":3,"r":1,"start":-9223372036854775808,"increment":-1,"minValue":-2147483649,"maxValue":1000000}""",
+                DeclarationCodec.Value(declaration));
+            Assert.AreEqual(invariant, DeclarationCodec.Value(declaration));
+            Assert.AreEqual(key, DeclarationCodec.Key(declaration));
+            Assert.AreEqual(declaration, DeclarationCodec.Read<TestSequence>(key, invariant));
+            Assert.AreEqual("""{"$kind":"written","v":3,"r":1,"i":-2147483648}""", Json(w => w.Int32("i", int.MinValue)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    /// <summary>
+    /// Read as the nearest number a <c>long</c> holds, each would be another sequence than the
+    /// snapshot's: a fraction cut off, a number past the type's end held to the end. A number
+    /// written with a fraction of zero or an exponent is none this writer wrote, and is refused
+    /// with them. The required property and the optional one refuse alike.
+    /// </summary>
+    [TestMethod]
+    [DataRow("1.5")]
+    [DataRow("-0.5")]
+    [DataRow("1.0")]
+    [DataRow("1e2")]
+    [DataRow("1E+2")]
+    [DataRow("9223372036854775808")]
+    [DataRow("-9223372036854775809")]
+    [DataRow("18446744073709551615")]
+    [DataRow("1e30")]
+    [DataRow("9223372036854775807.5")]
+    public void A_number_that_is_no_whole_number_of_64_bits_is_refused(string stored)
+    {
+        foreach (var property in new[] { "start", "maxValue" })
+        {
+            var edited = Edit(new TestSequence(1, 1) { MinValue = 1, MaxValue = 1 }, json => json[property] = JsonNode.Parse(stored));
+            StringAssert.Contains(edited, $"\"{property}\":{stored}", "The premise: the number is in the stored text as the row has it.");
+
+            var error = Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Read<TestSequence>("K", edited));
+
+            Assert.AreEqual($"The declaration 'K' has a '{property}' that is not a whole number of 64 bits, written as its digits.", error.Message);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("\"5\"")]
+    [DataRow("\"\"")]
+    [DataRow("true")]
+    [DataRow("null")]
+    [DataRow("[5]")]
+    [DataRow("{}")]
+    public void A_value_that_is_no_number_is_refused_where_a_number_of_64_bits_is_read(string stored)
+    {
+        foreach (var property in new[] { "start", "maxValue" })
+        {
+            var edited = Edit(new TestSequence(1, 1) { MinValue = 1, MaxValue = 1 }, json => json[property] = JsonNode.Parse(stored));
+
+            var error = Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Read<TestSequence>("K", edited));
+
+            Assert.AreEqual($"The declaration 'K' has a '{property}' that is not a whole number.", error.Message);
+        }
+    }
+
+    /// <summary>The reader has no default for either: zero is a start like any other, and no bound is not a bound of zero.</summary>
+    [TestMethod]
+    public void A_number_of_64_bits_that_was_not_written_is_refused_where_it_is_required_and_null_where_it_is_optional()
+    {
+        var bounded = new TestSequence(5, 2) { MinValue = 0, MaxValue = 0 };
+        StringAssert.Contains(DeclarationCodec.Value(bounded), "\"minValue\":0,\"maxValue\":0", "Zero is written: it is a bound.");
+
+        foreach (var required in new[] { "start", "increment" })
+        {
+            var error = Assert.ThrowsExactly<InvalidOperationException>(
+                () => DeclarationCodec.Read<TestSequence>("K", Edit(bounded, json => json.Remove(required))));
+            StringAssert.Contains(error.Message, $"The declaration 'K' has no '{required}'");
+        }
+
+        var unbounded = new TestSequence(5, 2);
+        Assert.AreEqual("""{"$kind":"sequence","v":3,"r":1,"start":5,"increment":2}""", DeclarationCodec.Value(unbounded));
+
+        var read = DeclarationCodec.Read<TestSequence>("K", DeclarationCodec.Value(unbounded));
+        Assert.IsNull(read.MinValue);
+        Assert.IsNull(read.MaxValue);
+        Assert.AreNotEqual(DeclarationCodec.Key(unbounded), DeclarationCodec.Key(bounded));
     }
 
     // ---- the writer's own rules ------------------------------------------------------------------------
@@ -663,6 +867,7 @@ public sealed class DeclarationCodecTests
             => type == typeof(string) ? "x"
                 : type == typeof(bool) || type == typeof(bool?) ? true
                 : type == typeof(int) || type == typeof(int?) ? 1
+                : type == typeof(long) || type == typeof(long?) ? 1L
                 : type == typeof(IEnumerable<string>) ? new[] { "x" }
                 : type == typeof(SqlTemplate) ? SqlTemplate.FromPlaceholders("lower({A})")
                 : type == typeof(Action<SchemaJsonWriter>) ? new Action<SchemaJsonWriter>(w => w.String("inner", "x"))
