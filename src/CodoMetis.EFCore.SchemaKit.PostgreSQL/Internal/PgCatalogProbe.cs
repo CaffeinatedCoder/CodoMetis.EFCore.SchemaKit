@@ -370,7 +370,7 @@ internal static class PgCatalogProbe
     private static string Written(PgCatalogKey key)
         => (key.Column ?? $"({key.Text})")
            + (key.CollationIsTheColumns == false && key.CollationText is { } collation ? $" COLLATE {collation}" : "")
-           + (key.OpClassIsDefault == false ? $" {key.OpClassText}" : "")
+           + (key.OpClassWritten is { } opClass ? $" {opClass}" : "")
            + Order(key.Descending, key.NullsFirst)
            + (key.Operator is { } op ? $" WITH {op}" : "");
 

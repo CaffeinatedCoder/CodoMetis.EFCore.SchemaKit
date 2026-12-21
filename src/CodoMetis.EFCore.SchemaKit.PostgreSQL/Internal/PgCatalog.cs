@@ -9,7 +9,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <param name="Descending">Whether it is ordered downwards.</param>
 /// <param name="NullsFirst">Whether nulls come first.</param>
 /// <param name="OpClass">Its operator class's name, without its schema.</param>
-/// <param name="OpClassIsDefault">Whether that is the class PostgreSQL takes for the column's type unasked; null for an expression, whose type is not read.</param>
+/// <param name="OpClassIsDefault">Whether that is the class PostgreSQL takes for the column's type unasked; null for an expression, whose type is not read, and for a column whose type has no default class of the index's method, as <c>text</c> under GIN.</param>
 /// <param name="Collation">Its collation's name without its schema, or null where the key's type has none.</param>
 /// <param name="CollationIsTheColumns">Whether that is the column's own collation; null for an expression.</param>
 /// <param name="Operator">For an element of an exclusion constraint, its operator.</param>
@@ -36,6 +36,14 @@ internal sealed record PgCatalogKey(
 {
     /// <summary>The class as a person reads it: by its name where the search path finds it under that name, which is how a declaration without a schema names it, and with its schema otherwise.</summary>
     public string OpClassText => OpClassIsVisible ? OpClass : $"{OpClassSchema}.{OpClass}";
+
+    /// <summary>
+    /// The class as the key is written for a person, or null where it is not written: where it is
+    /// the one PostgreSQL takes for the column's type unasked, and for an expression. A column
+    /// whose type has no default class of the method has its class written: it is one somebody
+    /// named (#212), such as <c>gin_trgm_ops</c> on a column of text.
+    /// </summary>
+    public string? OpClassWritten => Column is not null && OpClassIsDefault != true ? OpClassText : null;
 
     /// <summary>The collation as a person reads it, by the same rule; null where there is none.</summary>
     public string? CollationText => Collation is null ? null : CollationIsVisible ? Collation : $"{CollationSchema}.{Collation}";

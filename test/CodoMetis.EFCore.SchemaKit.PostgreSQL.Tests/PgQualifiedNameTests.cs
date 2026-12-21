@@ -236,6 +236,23 @@ public sealed class PgQualifiedNameTests
         Assert.AreEqual("C", Held("text_ops", "pg_catalog", true, "C", "pg_catalog", true).CollationText);
     }
 
+    /// <summary>
+    /// The class of a column key is written where it is not the one PostgreSQL takes unasked, also
+    /// where the column's type has no default class of the method, as text under GIN: the reader
+    /// says null for that, and the facet read <c>Note</c> for an index under
+    /// <c>extensions.gin_trgm_ops</c>, which hid what the index holds. An expression's class is
+    /// not written: its type is not read.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Note", false, "extensions.gin_trgm_ops")]
+    [DataRow("Note", null, "extensions.gin_trgm_ops")]
+    [DataRow("Note", true, null)]
+    [DataRow(null, null, null)]
+    public void A_column_keys_class_is_written_unless_it_is_the_default(string? column, bool? isDefault, string? written)
+        => Assert.AreEqual(
+            written,
+            new Internal.PgCatalogKey(column, "\"Note\"", false, false, "gin_trgm_ops", isDefault, null, null, null, null, "extensions", false).OpClassWritten);
+
     // ── The values ──
 
     /// <summary>A schema is a name: not blank, and never a part of the class's or the collation's name.</summary>
