@@ -637,7 +637,7 @@ public static class Models
     /// <summary><see cref="Scheduling" /> under its name with one more condition.</summary>
     public sealed class SchedulingWithAnotherCondition : ITestModel
     {
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod.AndWhere(new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL")))]);
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(_ => [ActivePeriod.Map(constraint => (PgExclusion.Gist)constraint.AndWhereUnchecked(new Predicate(SqlTemplate.FromPlaceholders("{Note} IS NOT NULL"))))]);
     }
 
     /// <summary><see cref="Scheduling" /> under its name with another operator on the period: adjacent, not overlapping.</summary>

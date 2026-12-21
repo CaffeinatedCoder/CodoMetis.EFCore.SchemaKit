@@ -260,8 +260,17 @@ public closed record SqlServerIndex : ISqlServerObject, ISchemaDeclaration<SqlSe
         /// The same index over fewer rows: its condition and <paramref name="predicate" />. One
         /// that is already the condition, or its last conjunct, is not added again.
         /// </summary>
-        /// <param name="predicate">The condition to add, as <see cref="SqlServerSchema.Where{TEntity}" /> makes one.</param>
-        public Nonclustered AndWhere(Predicate predicate)
+        /// <remarks>
+        /// Not checked: a record carries no entity type and neither does a
+        /// <see cref="SchemaKit.Predicate" />, so nothing says at compile time that the condition
+        /// was made for the entity type the record is put on. Its paths are resolved against that
+        /// entity type by name. It is the route of a convention's loop over the model's entity
+        /// types, with <see cref="ISqlServerPredicate{TEntity}.Predicate" /> of a condition from
+        /// <see cref="SqlServerSchema.Where{TEntity}" />. Where the entity type is known,
+        /// <c>AndWhere</c> on what the factory hands out takes the condition with its entity type.
+        /// </remarks>
+        /// <param name="predicate">The condition to add.</param>
+        public Nonclustered AndWhereUnchecked(Predicate predicate)
         {
             ArgumentNullException.ThrowIfNull(predicate);
             return this with { Where = Where?.And(predicate) ?? predicate };

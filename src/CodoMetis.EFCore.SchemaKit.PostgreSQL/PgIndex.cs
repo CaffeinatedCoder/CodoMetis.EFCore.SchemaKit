@@ -61,8 +61,17 @@ public closed record PgIndex : IPostgresObject, ISchemaDeclaration<PgIndex>
     /// The same index over fewer rows: its condition and <paramref name="predicate" />. One that
     /// is already the condition, or its last conjunct, is not added again.
     /// </summary>
+    /// <remarks>
+    /// Not checked: a record carries no entity type and neither does a
+    /// <see cref="SchemaKit.Predicate" />, so nothing says at compile time that the condition was
+    /// made for the entity type the record is put on. Its paths are resolved against that entity
+    /// type by name. It is the route of a convention's loop over the model's entity types, with
+    /// <see cref="IPgPredicate{TEntity}.Predicate" /> of a condition from
+    /// <see cref="PgSchema.Where{TEntity}" />. Where the entity type is known, <c>AndWhere</c> on
+    /// what the factory hands out takes the condition with its entity type.
+    /// </remarks>
     /// <param name="predicate">The condition to add.</param>
-    public PgIndex AndWhere(Predicate predicate)
+    public PgIndex AndWhereUnchecked(Predicate predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
         return this with { Where = Where?.And(predicate) ?? predicate };

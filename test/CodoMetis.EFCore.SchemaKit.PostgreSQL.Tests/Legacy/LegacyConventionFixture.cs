@@ -95,12 +95,12 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         /// </summary>
         public static void Convention(ModelBuilder modelBuilder)
         {
-            var live = PgSchema.Where<object>(x => Sql.Raw<bool>("{DeletedOn} IS NULL"));
+            var live = PgSchema.Where<object>(x => Sql.Raw<bool>("{DeletedOn} IS NULL")).Predicate;
             var (indexes, constraints) = (0, 0);
             foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(e => e.FindProperty("DeletedOn") is not null))
             {
-                indexes += entityType.Redeclare<PgIndex>(index => index is PgIndex.BTree { Unique: not null } ? index.AndWhere(live) : index);
-                constraints += entityType.Redeclare<PgExclusion>(exclusion => exclusion.AndWhere(live));
+                indexes += entityType.Redeclare<PgIndex>(index => index is PgIndex.BTree { Unique: not null } ? index.AndWhereUnchecked(live) : index);
+                constraints += entityType.Redeclare<PgExclusion>(exclusion => exclusion.AndWhereUnchecked(live));
             }
 
             Changed = (indexes, constraints);

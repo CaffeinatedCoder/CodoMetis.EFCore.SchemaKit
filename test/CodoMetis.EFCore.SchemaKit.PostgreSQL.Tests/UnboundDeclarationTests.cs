@@ -171,12 +171,12 @@ public sealed class UnboundDeclarationTests
             ]);
 
             // A convention of the consumer's: every constraint with a condition gets one more.
-            var noted = PgSchema.Where<RoleGrant>(x => x.Note != null);
+            var noted = PgSchema.Where<RoleGrant>(x => x.Note != null).Predicate;
             var entityType = modelBuilder.Entity<RoleGrant>().Metadata;
             Before.Clear();
             Before.AddRange(entityType.GetDeclarations<PgExclusion>());
-            Changed = entityType.Redeclare<PgExclusion>(d => d.Where is null ? d : d.AndWhere(noted));
-            Changed += 10 * entityType.Redeclare<PgExclusion>(d => d.Where is null ? d : d.AndWhere(noted));
+            Changed = entityType.Redeclare<PgExclusion>(d => d.Where is null ? d : d.AndWhereUnchecked(noted));
+            Changed += 10 * entityType.Redeclare<PgExclusion>(d => d.Where is null ? d : d.AndWhereUnchecked(noted));
         }
     }
 

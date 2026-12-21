@@ -219,7 +219,7 @@ created again.
 | `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressBtreeGistInjection()`, which sets the same annotation | |
 | `GetDeclaredExclusionConstraints()`, `GetExclusionConstraints()` | `entityType.GetDeclarations<PgExclusion>()`, on the declaring type | |
 | `FindExclusionConstraint(name)` | `entityType.FindDeclaration<PgExclusion>(name)` | |
-| `AddExclusionConstraintFilter(…)` | `entityType.Redeclare<PgExclusion>(ex => ex.AndWhere(…))`, with the condition as a value from `PgSchema.Where`: [a condition a convention adds](#a-condition-a-convention-adds) | No operations |
+| `AddExclusionConstraintFilter(…)` | `entityType.Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(…))`, with the condition as a value from `PgSchema.Where`: [a condition a convention adds](#a-condition-a-convention-adds) | No operations |
 | `ExclusionConstraintDeclaration`, `ExclusionPartDefinition`, `ExclusionConstraintDefinition` | `PgExclusion`, `ExclusionElement` | |
 | `NpgsqlExclusionAnnotations.Constraints` | Not public. The snapshot's `CustomExclusion:Constraints` is read; in the context's own model it is refused | |
 
@@ -477,7 +477,7 @@ and then two rows with the same value in a nullable key collide. A model snapsho
 | `HasFillFactor(70)` | `fillFactor: 70` |
 | `UseDataCompression(DataCompressionType.Page)` | `compression: Compression.Page` |
 | `IsCreatedOnline()`, `SortInTempDb()` | `online: true`, `sortInTempDb: true` |
-| `AddComplexIndexFilter("{LeftOn} IS NULL", index => index.IsUnique)` | `Redeclare<SqlServerIndex>` with `AndWhere(SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{LeftOn} IS NULL")))`, as in [a condition a convention adds](#a-condition-a-convention-adds) |
+| `AddComplexIndexFilter("{LeftOn} IS NULL", index => index.IsUnique)` | `Redeclare<SqlServerIndex>` with `AndWhereUnchecked(SqlServerSchema.Where<object>(x => Sql.Raw<bool>("{LeftOn} IS NULL")).Predicate)`, as in [a condition a convention adds](#a-condition-a-convention-adds) |
 
 ### Good to know on SQL Server
 
@@ -586,24 +586,31 @@ foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(e => e.Find
 Here the condition is a value, and `Redeclare` adds it to each declaration:
 
 ```csharp
-var live = PgSchema.Where<object>(x => Sql.Raw<bool>("{DeletedOn} IS NULL"));
+var live = PgSchema.Where<object>(x => Sql.Raw<bool>("{DeletedOn} IS NULL")).Predicate;
 foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(e => e.FindProperty("DeletedOn") is not null))
 {
-    entityType.Redeclare<PgIndex>(index => index is PgIndex.BTree { Unique: not null } ? index.AndWhere(live) : index);
-    entityType.Redeclare<PgExclusion>(exclusion => exclusion.AndWhere(live));
+    entityType.Redeclare<PgIndex>(index => index is PgIndex.BTree { Unique: not null } ? index.AndWhereUnchecked(live) : index);
+    entityType.Redeclare<PgExclusion>(exclusion => exclusion.AndWhereUnchecked(live));
 }
 ```
 
 - The condition is written once, for no entity type in particular: `object` is enough, since the
   SQL names the property by its path. `{DeletedOn}` is the column of that property on each entity
   type the condition is added to, and the property can be a shadow property.
+- `PgSchema.Where` returns a condition that knows its entity type. The loop knows none when you
+  compile it, and `Redeclare` hands you each declaration as it is stored. So the loop takes the
+  stored condition, `.Predicate`, and adds it with `AndWhereUnchecked`. The name says what you
+  give up: nothing checks at compile time that the condition fits the entity type. Where you
+  know the entity type, write `pg.BTree(…).AndWhere(…)` in `DeclarePostgres`. A condition
+  written for another entity type does not compile there
+  (`A_condition_made_for_another_entity_type_does_not_compile`).
 - Run the loop after the declarations it is for. It changes what is declared when it runs.
 - `Redeclare` returns how many declarations it changed, as 5.x's two calls did.
-- `AndWhere` does not add a condition that is the declaration's last one already, so a loop that
-  runs twice changes nothing the second time.
+- `AndWhereUnchecked` does not add a condition that is the declaration's last one already, so a
+  loop that runs twice changes nothing the second time.
 - The first migration after the move has no operations, for a declaration without a condition of
   its own and for one that has one, written as SQL or as a lambda. 5.x stored
-  `(its own) AND (the convention's)`, and `AndWhere` writes the same. `LegacyConventionHandoverTests`
+  `(its own) AND (the convention's)`, and `AndWhereUnchecked` writes the same. `LegacyConventionHandoverTests`
   holds it against a snapshot 5.6.0 scaffolded, and `LegacyConventionLiveTests` compares the catalog
   with the database 5.6.0's script builds, on both servers.
 
@@ -811,7 +818,7 @@ measured yet.
 | `DbOrder.NullsFirst`, `DbOrder.NullsLast`, `DbNullSort` | `pg.Key(…).NullsFirst()`, `pg.Key(…).NullsLast()` |
 | `IIndexExpression`, `SqlIndexExpression` | `Sql.Raw<T>("…")` inside the key's lambda, or a key that is a lambda, above |
 | `GetDeclaredComplexIndexes()`, `GetComplexIndexes()`, `FindComplexIndex(name)` | `GetDeclarations<PgIndex>()` and `FindDeclaration<PgIndex>(name)` |
-| `IMutableEntityType.AddComplexIndex(…)`, `AddComplexIndexFilter(…)` | `Declare` and `Redeclare` on the entity type, with `AndWhere` on the declaration: [a condition a convention adds](#a-condition-a-convention-adds) |
+| `IMutableEntityType.AddComplexIndex(…)`, `AddComplexIndexFilter(…)` | `Declare` and `Redeclare` on the entity type, with `AndWhereUnchecked` on the declaration: [a condition a convention adds](#a-condition-a-convention-adds) |
 | `UseComplexIndexes()`, `UseComplexIndexes<TContext>()`, `AddComplexIndexes()` | `UseSchemaKit()` on the options builder, `AddEntityFrameworkSchemaKit()`: the kernel alone, for a provider without a SchemaKit package. It declares nothing by itself |
 | `IndexNameScope` | Dropped: a property of the provider's dialect |
 | `CompositeIndexDefinition`, `IndexPartDefinition`, `ResolvedIndexPart`, `CompositeIndexSerializer`, `IndexPartsSerializer`, `ComplexIndexDeclaration` | Dropped: declarations are values, and their stored form is SchemaKit's |
@@ -834,7 +841,7 @@ measured yet.
 | `UseCollation(…)` | `pg.Key(…).Collate(…)` |
 | `HasStorageParameter(name, value)` | the method's own parameter, above |
 | `HasExpressionIndex(…)`, every overload, and `ExpressionIndexBuilder` | `Sql.Raw<T>("…")` inside the key's lambda, or a key that is a lambda, above |
-| `HasFilter<TEntity>(predicate)` on an index builder, `AddComplexIndexFilter<TEntity>(…)` | `where:`, and `AndWhere` on a declaration with the lambda in `PgSchema.Where<TEntity>(…)`: [a condition a convention adds](#a-condition-a-convention-adds) |
+| `HasFilter<TEntity>(predicate)` on an index builder, `AddComplexIndexFilter<TEntity>(…)` | `where:`, and `AndWhere` on what the factory returns, with a lambda or with a value from `PgSchema.Where<TEntity>(…)`: [a condition a convention adds](#a-condition-a-convention-adds) |
 | `HasTemporalConstraint(…)` | Native: `HasAlternateKey(…).WithoutOverlaps()` or `HasKey(…).WithoutOverlaps()`. Its snapshot is refused until [#18](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/18) |
 | `HasTemporalForeignKey(…)` | Native: `HasForeignKey(…).WithPeriod()`. Its snapshot is refused until #18 |
 | `UseBtreeGist()`, `SuppressTemporalExtensionAutoInjection()` | [Above](#call-by-call) |
