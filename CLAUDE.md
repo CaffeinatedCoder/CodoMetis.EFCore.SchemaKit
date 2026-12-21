@@ -1197,14 +1197,27 @@ refusal stays, for a compiler that runs no analyzer.
   Studio runs an analyzer on .NET Framework. No list pattern and no index from the end: they
   need `System.Index`. Dependabot leaves the floor alone.
 - **A lambda is a declaration's when its parameter carries an attribute named
-  `DeclarationLambdaAttribute` in a SchemaKit namespace,** with the spelling's provider as its
-  argument. Each package's is internal and its own, the PostgreSQL package's and the SQL Server
-  package's (#379), so the public surface gains nothing, and the analyzer reads it from the
-  compiled assembly. `ShippedMarkerTests` holds for each package that every lambda parameter
-  of the shipped assembly has it, a key's and a carried column's too, and compiles a consumer
-  against the shipped assemblies with the analyzer through each entry point. A parameter over
-  `Expression<Func<…, bool>>` in its declared form is a condition; one over a type parameter is
-  a key, also when it is `bool`.
+  `DeclarationLambdaAttribute`, in any namespace,** with the spelling's provider as its
+  argument (#426, decided by the maintainer on 2026-12-21: by name, and no public attribute in
+  the kernel). Each package's is internal and its own, the PostgreSQL package's and the SQL
+  Server package's (#379), and a package outside the repository writes one in a namespace of
+  its own, as the pgvector satellite does, so the public surface gains nothing, and the
+  analyzer reads it from the compiled assembly. `ShippedMarkerTests` holds for each package
+  that every lambda parameter of the shipped assembly has it, a key's and a carried column's
+  too, and compiles a consumer against the shipped assemblies with the analyzer through each
+  entry point. A parameter over `Expression<Func<…, bool>>` in its declared form is a
+  condition; one over a type parameter is a key, also when it is `bool`.
+- **The marker's shape is one constructor argument, a string, and nothing else is a marker**
+  (#426). An attribute of the name without an argument, with one that is no string (a number,
+  a type, an array of strings) or with more than one, a second left to its default included,
+  is passed over as a lambda nobody declared, and the analyzer does not throw: the value of an
+  array's constant throws, and did, as `AD0001`
+  (`An_attribute_named_like_the_marker_in_another_shape_is_no_marker`). A null string is a
+  marker of a provider without a table. A second argument (#409's role) is read by the
+  analyzer that comes with it. `DeclarationLambdaAnalyzerTests` holds the agreement with the
+  translator under a marker in a namespace that is not SchemaKit's too
+  (`Under_a_marker_in_another_packages_namespace_a_row_is_reported_exactly_when_the_translator_refuses_it`),
+  and the satellite's `HnswAnalyzerTests` over a consumer of `pg.Hnsw(…)`.
 - **The tables are text the kernel's tests write from the runtime tables:**
   `Tables/SilentConversions.txt` (`Conversions.SilentConversions`), `Tables/NullableMembers.txt`
   (`LambdaTranslator.NullableMembers`), and `Tables/Spelling.{Provider}.txt`, the spelling's
@@ -2601,6 +2614,11 @@ contributor of its own, and what the built-in index has is internal to the Postg
   `Hnsw` is an extension on `PgSchema<TEntity>`, and `HnswDeclaration<TEntity>` is an
   `IPgDeclaration<TEntity>`. Its claim is `PgNameKinds.Relation`, the package's own kind, so a
   native index under its name is `SK1001` (#200 asked for this to be shown).
+- **Its lambdas are marked for the analyzer with an attribute of its own** (#426):
+  `HnswSatellite.Internal.DeclarationLambdaAttribute`, internal and outside SchemaKit's
+  namespaces, on the key and the condition of `Hnsw`. `HnswAnalyzerTests` compiles a consumer
+  against the satellite and holds each row reported exactly when the factory method refuses
+  it; the project references the analyzer for that test alone.
 - **`AndWhere` is not offered on the satellite's kind** (#387): it is an extension for the
   PostgreSQL package's own two unions, so `HnswDeclaration<TEntity>` has a `Map` of its own
   and no `AndWhere`, and the record in a `PgDeclaration<TEntity, TDeclaration>` would have

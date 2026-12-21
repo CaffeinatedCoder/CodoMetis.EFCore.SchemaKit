@@ -223,19 +223,111 @@ public sealed class DeclarationLambdaAnalyzerTests
             "The rows SQL Server's spelling refuses and PostgreSQL's takes.");
     }
 
+    /// <summary>
+    /// A package outside this repository marks its lambdas with a marker of its own, in a
+    /// namespace of its own (#426): the analyzer takes the attribute by its name. Every row set
+    /// above, under both spellings, with the marker in a namespace that is not SchemaKit's, is
+    /// reported exactly when the translator refuses the row.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Under a marker in another package's namespace, without overflow checks")]
+    [DataRow(true, DisplayName = "Under a marker in another package's namespace, with overflow checks")]
+    public async Task Under_a_marker_in_another_packages_namespace_a_row_is_reported_exactly_when_the_translator_refuses_it(bool overflowChecks)
+    {
+        foreach (var spelling in new[] { Shipped.Spelling, CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling })
+        foreach (var (rows, entity, model) in new[] { (ShapeRows, "Thing", ShapeModel), (ConversionRows, "Doc", ConversionModel), (LiteralRows, "Valued", LiteralModel) })
+        {
+            var (verdicts, disagreements) = await Compare(rows, entity, model, overflowChecks, spelling, ForeignNamespace);
+
+            Assert.IsGreaterThan(2, verdicts.Count(v => v.Refused), "Too few rows are refused for the comparison to say anything.");
+            Assert.IsGreaterThan(1, verdicts.Count(v => !v.Refused), "Too few rows are taken for the comparison to say anything.");
+            Assert.IsEmpty(disagreements, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", disagreements));
+        }
+    }
+
+    private const string ForeignNamespace = "Elsewhere.Satellite.Internal";
+
+    /// <summary>
+    /// An attribute named like the marker in another shape than the shipped packages' markers
+    /// have is no marker (#426): the analyzer passes the lambda over, as one nobody declared, and
+    /// does not throw. A marker's one argument is a string, the spelling's provider; a provider
+    /// the analyzer has no table of, or none, still has the rules that read no table, as before.
+    /// The refused row is a conversion, which every spelling refuses.
+    /// </summary>
+    [TestMethod]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { }", "[DeclarationLambda(\"PostgreSQL\")]", true, DisplayName = "The marker's shape, in another namespace: reported")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling) { }", "[DeclarationLambda(\"Oracle\")]", true, DisplayName = "A provider the analyzer has no table of: reported")]
+    [DataRow("public DeclarationLambdaAttribute(string? spelling) { }", "[DeclarationLambda(null)]", true, DisplayName = "A null provider: reported, as for a provider without a table")]
+    [DataRow("public DeclarationLambdaAttribute() { }", "[DeclarationLambda]", false, DisplayName = "No argument: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(int spelling) { }", "[DeclarationLambda(5)]", false, DisplayName = "An argument that is a number: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(Type spelling) { }", "[DeclarationLambda(typeof(string))]", false, DisplayName = "An argument that is a type: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(params string[] spellings) { }", "[DeclarationLambda(\"PostgreSQL\")]", false, DisplayName = "An array of strings: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling, int role) { }", "[DeclarationLambda(\"PostgreSQL\", 1)]", false, DisplayName = "Two arguments: no marker")]
+    [DataRow("public DeclarationLambdaAttribute(string spelling, string? role = null) { }", "[DeclarationLambda(\"PostgreSQL\")]", false, DisplayName = "A second argument left to its default: no marker")]
+    [DataRow("public string? Spelling { get; set; }", "[DeclarationLambda(Spelling = \"PostgreSQL\")]", false, DisplayName = "A named argument alone: no marker")]
+    public async Task An_attribute_named_like_the_marker_in_another_shape_is_no_marker(string members, string marker, bool reported)
+    {
+        var source = string.Join("\n",
+            "#nullable enable",
+            "using System; using System.Linq.Expressions;",
+            $"namespace {ForeignNamespace} {{ [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute : Attribute {{ {members} }} }}",
+            $"namespace Consumer {{ using {ForeignNamespace};",
+            "public sealed class Doc { public int Count { get; set; } public decimal Amount { get; set; } }",
+            "public static class Rows {",
+            $"static LambdaExpression P({marker} Expression<Func<Doc, bool>> p) => p;",
+            $"static LambdaExpression E<T>({marker} Expression<Func<Doc, T>> e) => e;",
+            "public static LambdaExpression Refused() => P(x => (int)x.Amount == 2);",
+            "public static LambdaExpression RefusedKey() => E(x => (int)x.Amount);",
+            "public static LambdaExpression Taken() => P(x => x.Count == 2);",
+            "} }");
+
+        var compilation = CSharpCompilation.Create(
+            "MarkerShape" + Guid.NewGuid().ToString("N"),
+            [CSharpSyntaxTree.ParseText(source)],
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.IsEmpty(errors, "The source does not compile:\n" + string.Join("\n", errors.Take(10)));
+
+        List<Exception> thrown = [];
+        var analyzers = compilation.WithAnalyzers(
+            [new DeclarationLambdaAnalyzer()],
+            new CompilationWithAnalyzersOptions(new AnalyzerOptions([]), (exception, _, _) => thrown.Add(exception), concurrentAnalysis: false, logAnalyzerExecutionTime: false));
+        var diagnostics = await analyzers.GetAnalyzerDiagnosticsAsync();
+
+        Assert.IsEmpty(thrown, "The analyzer threw: " + string.Join("\n", thrown));
+        Assert.IsEmpty(diagnostics.Where(d => d.Id == "AD0001"), "The analyzer threw.");
+
+        var lines = diagnostics.ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line, d => d.Id);
+        Assert.IsEmpty(lines[10], "The row the translator takes is reported.");
+        if (reported)
+        {
+            Assert.AreEqual("SK2001", string.Join(",", lines[8]), "The refused condition is not reported once as SK2001.");
+            Assert.AreEqual("SK2001", string.Join(",", lines[9]), "The refused key is not reported once as SK2001.");
+        }
+        else
+        {
+            Assert.IsEmpty(diagnostics, "A lambda under an attribute that is no marker is reported: " + string.Join(", ", diagnostics));
+        }
+    }
+
     private sealed record Verdict(Row Row, bool Refused);
 
     // Each row on its own line, through helpers whose parameter carries the marker the analyzer
-    // looks for, declared here as a package declares it.
+    // looks for, declared here as a package declares it: by default in a namespace of SchemaKit's,
+    // as the shipped packages declare theirs, and in another one as a package outside this
+    // repository does.
     private static async Task<(List<Verdict> Verdicts, List<string> Disagreements)> Compare(
-        IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, SqlSpelling? spelling = null)
+        IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, SqlSpelling? spelling = null,
+        string markerNamespace = "CodoMetis.EFCore.SchemaKit")
     {
         spelling ??= Shipped.Spelling;
-        var marker = $"[CodoMetis.EFCore.SchemaKit.DeclarationLambda(\"{spelling.Provider}\")]";
+        var marker = $"[{markerNamespace}.DeclarationLambda(\"{spelling.Provider}\")]";
         var source = new StringBuilder();
         source.AppendLine("#nullable enable");
         source.AppendLine("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;");
-        source.AppendLine("namespace CodoMetis.EFCore.SchemaKit { [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute { } }");
+        source.AppendLine($"namespace {markerNamespace} {{ [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute {{ }} }}");
         source.AppendLine(model);
         source.AppendLine("public static class Rows {");
         source.AppendLine($"static LambdaExpression E<T>({marker} Expression<Func<{entity}, T>> e) => e;");
