@@ -690,7 +690,7 @@ public sealed class DeclarationCodecTests
 
         // The kind and the name, which the kernel writes. U+0378 has never been assigned.
         var kind = "k\u0378\U0001F600";
-        var shaped = new Shaped("A", kind, all, 1);
+        var shaped = new Shaped("A.B", kind, all, 1);
         Assert.AreEqual($$"""{"$kind":"{{kind}}","v":3,"r":1,"name":"{{all}}"}""", DeclarationCodec.Value(shaped));
         Assert.AreEqual(shaped.Name, JsonNode.Parse(DeclarationCodec.Value(shaped))!["name"]!.GetValue<string>(), "What was written must read back as the string it was.");
     }
@@ -715,7 +715,7 @@ public sealed class DeclarationCodecTests
 
             // A name is hashed and not written for its key, so it is the value that refuses it; Declare asks for both.
             StringAssert.Contains(
-                Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Value(new Shaped("A", "k", text, 1))).Message,
+                Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Value(new Shaped("A.B", "k", text, 1))).Message,
                 "'name' is not well-formed UTF-16");
         }
     }
@@ -744,16 +744,16 @@ public sealed class DeclarationCodecTests
     [DataRow("", "k", null, 1, "has the owner ''")]
     [DataRow("A:B", "k", null, 1, "has the owner 'A:B'")]
     [DataRow("A B", "k", null, 1, "has the owner 'A B'")]
-    [DataRow("A", "", null, 1, "has no kind")]
-    [DataRow("A", "index\nx", "y", 1, "A kind holds no white space and no control character")]
-    [DataRow("A", "index\nx", null, 1, "A kind holds no white space and no control character")]
-    [DataRow("A", "a b", null, 1, "has the kind 'a b'")]
-    [DataRow("A", "a\tb", "n", 1, "A kind holds no white space")]
-    [DataRow("A", "a\u00A0b", null, 1, "A kind holds no white space")]
-    [DataRow("A", "a\u0001", null, 1, "A kind holds no white space and no control character")]
-    [DataRow("A", "a\u0085", null, 1, "A kind holds no white space and no control character")]
-    [DataRow("A", "k", "", 1, "has an empty name")]
-    [DataRow("A", "k", null, 0, "has the resolution epoch 0")]
+    [DataRow("A.B", "", null, 1, "has no kind")]
+    [DataRow("A.B", "index\nx", "y", 1, "A kind holds no white space and no control character")]
+    [DataRow("A.B", "index\nx", null, 1, "A kind holds no white space and no control character")]
+    [DataRow("A.B", "a b", null, 1, "has the kind 'a b'")]
+    [DataRow("A.B", "a\tb", "n", 1, "A kind holds no white space")]
+    [DataRow("A.B", "a\u00A0b", null, 1, "A kind holds no white space")]
+    [DataRow("A.B", "a\u0001", null, 1, "A kind holds no white space and no control character")]
+    [DataRow("A.B", "a\u0085", null, 1, "A kind holds no white space and no control character")]
+    [DataRow("A.B", "k", "", 1, "has an empty name")]
+    [DataRow("A.B", "k", null, 0, "has the resolution epoch 0")]
     public void A_declaration_that_cannot_be_stored_is_refused(string owner, string kind, string? name, int epoch, string message)
     {
         var declaration = new Shaped(owner, kind, name, epoch);
@@ -770,11 +770,11 @@ public sealed class DeclarationCodecTests
     [TestMethod]
     public void A_kind_cannot_borrow_part_of_another_declarations_name()
     {
-        var honest = new Shaped("A", "index", "x\ny", 1);
+        var honest = new Shaped("A.B", "index", "x\ny", 1);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Key(new Shaped("A", "index\nx", "y", 1)));
-        StringAssert.StartsWith(DeclarationCodec.Key(honest), "CodoMetis:A:", "A name may hold a line break: it is the last part of the identity.");
-        Assert.AreNotEqual(DeclarationCodec.Key(honest), DeclarationCodec.Key(new Shaped("A", "index", "x", 1)));
+        Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Key(new Shaped("A.B", "index\nx", "y", 1)));
+        StringAssert.StartsWith(DeclarationCodec.Key(honest), "CodoMetis:A.B:", "A name may hold a line break: it is the last part of the identity.");
+        Assert.AreNotEqual(DeclarationCodec.Key(honest), DeclarationCodec.Key(new Shaped("A.B", "index", "x", 1)));
     }
 
     /// <summary>A reader that drops the header's name or epoch would store another declaration the next time.</summary>

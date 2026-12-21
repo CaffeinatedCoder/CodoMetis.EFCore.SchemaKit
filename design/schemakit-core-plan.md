@@ -529,10 +529,11 @@ var report = await context.Database.VerifySchemaKitAsync(ct);
 
 - A declaration whose owner has no contributor in the active provider is an **error**: where it is
   written in the context's own model (#113), and at diff in a snapshot.
-- The exception is explicit: `IgnoreDeclarationsOf(SchemaProvider.PostgreSql)` on the options of the
-  other provider, logged once. Since the stamp already requires `UseSchemaKit()` on those options,
-  a consumer testing on SQLite writes one argument. A warning by default, my first position, would
-  let a suite pass on SQLite while saying nothing about the invariant; GPT held, and was right.
+- There is no option that ignores a provider's declarations (#22, decided 2026-12-22, in place of
+  the `IgnoreDeclarationsOf` of 2026-11-11). A model used on two databases declares inside EF Core's
+  own check, `if (Database.IsNpgsql())`, and the error says so. A warning in place of the error
+  would let a suite pass on SQLite while saying nothing about the invariant.
+- An owner without a prefix is reserved for a declaration every provider's package can render.
 - **11.0.0 creates no objects on SQLite,** and its row guard is PostgreSQL's alone (#47, decided
   2026-12-03 and 2026-12-21): `pg.DeleteGuard(…)`, owner `Pg.RowConstraint`, with no kernel union
   every provider renders. [row-guard.md](row-guard.md) has its design. SQL Server and SQLite get
@@ -696,7 +697,7 @@ Taken by the maintainer on 2026-11-11. "As recommended" means the plan above alr
 | Question | Decision |
 |---|---|
 | Failure policy: the three guards and their stated residuals ([3.2](#32-wiring-one-registration-three-guards)) | As recommended |
-| A declaration for a provider that is not the active one ([3.12](#312-other-providers-and-sqlite)) | An error, unless the options ignore that provider explicitly |
+| A declaration for a provider that is not the active one ([3.12](#312-other-providers-and-sqlite)) | An error. The option that would have ignored a provider was dropped on 2026-12-22 (#22): the model checks the provider itself |
 | How a rendering change reaches existing databases ([3.5](#35-resolution-and-renderer-epochs)) | Epochs with a golden corpus. The snapshot lock stays possible for an 11.x minor |
 | Column-only indexes (#3) | Kept in SchemaKit's typed index. Nothing is lowered into EF's metadata; the guide points simple cases at native `HasIndex` |
 | The catalog verifier ([3.11](#311-the-catalog-verifier)) | In 11.0.0, for the PostgreSQL kinds |

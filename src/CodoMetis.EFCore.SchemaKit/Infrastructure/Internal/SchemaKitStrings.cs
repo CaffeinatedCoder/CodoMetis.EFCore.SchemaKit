@@ -9,14 +9,20 @@ internal static class SchemaKitStrings
     public static string NotWired(string declaring)
         => $"{declaring} declares a SchemaKit object, but UseSchemaKit() is not on this context's options. " +
            "Without it the declaration would be left out of migrations and of EnsureCreated() without an error. " +
-           "Add UseSchemaKit() where the context's options are built, including in an IDesignTimeDbContextFactory.";
+           "Add UseSchemaKit() where the context's options are built, including in an IDesignTimeDbContextFactory." + OnAnotherProvider;
+
+    // The provider is the consumer's to name: the kernel knows none.
+    private const string OnAnotherProvider =
+        " If the model is used on more than one database and these objects are for one of them, declare them inside a check of " +
+        "the context's provider in OnModelCreating, with the method that provider's EF Core package has on Database, named Is… " +
+        "as its registration is named Use….";
 
     public static string NotWiredForOwner(string declaring, string owner, Type declaration, string package)
         => $"{declaring} declares a '{owner}' object ({declaration.Name}), and this context's options do not register what " +
            $"renders it: UseSchemaKit() is there, the registration of {package} is not. No migration could be scaffolded " +
            $"or applied from this model. Call the UseSchemaKit() of {package} on its provider's builder, inside the " +
            "provider's Use…() call, in place of UseSchemaKit() on the context's own builder; with " +
-           "UseInternalServiceProvider(), add that package's AddEntityFrameworkSchemaKit…() to the collection as well.";
+           "UseInternalServiceProvider(), add that package's AddEntityFrameworkSchemaKit…() to the collection as well." + OnAnotherProvider;
 
     public static string MixedVersions(string package, string packageVersion, string kernel, string kernelVersion)
         => $"{package} {packageVersion} is loaded beside {kernel} {kernelVersion}. A SchemaKit package works with the kernel " +
@@ -112,6 +118,11 @@ internal static class SchemaKitStrings
     public static string InvalidOwner(Type type, string? owner)
         => $"'{type.FullName}' has the owner '{owner}'. An owner is the middle part of an annotation key, " +
            "CodoMetis:{Owner}:{hash}: it is not empty and holds no colon and no white space.";
+
+    public static string ReservedOwner(Type type, string owner)
+        => $"'{type.FullName}' has the owner '{owner}', without a prefix. An owner is {{Prefix}}.{{Name}}, with a prefix of the package's " +
+           "own, such as 'Acme.View': a name without one is kept for a declaration that every provider's SchemaKit package can " +
+           "render, and there is none yet.";
 
     public static string DeclarationWithoutKind(Type type)
         => $"A declaration of type '{type.FullName}' has no kind. The kind names the case of the union in the model snapshot.";

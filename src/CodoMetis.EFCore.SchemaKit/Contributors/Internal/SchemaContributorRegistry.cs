@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit.Contributors.Internal;
@@ -27,6 +28,8 @@ internal sealed class SchemaContributorRegistry
             var owner = contributor.Owner;
             if (string.IsNullOrEmpty(owner))
                 throw new InvalidOperationException(SchemaKitStrings.InvalidOwner(contributor.GetType(), owner));
+            if (DeclarationCodec.IsReserved(owner))
+                throw new InvalidOperationException(SchemaKitStrings.ReservedOwner(contributor.GetType(), owner));
             if (contributor.Placement is null)
                 throw new InvalidOperationException(SchemaKitStrings.ContributorWithoutPlacement(contributor.GetType()));
             if (!_byOwner.TryAdd(owner, contributor))

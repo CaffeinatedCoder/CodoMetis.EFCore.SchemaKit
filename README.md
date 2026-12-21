@@ -355,6 +355,51 @@ Good to know:
 - **Coming from 5.x,** a constraint over such a column moves with no operations. The
   [guide](docs/moving-from-complexindexes-5x.md#call-by-call) has the row.
 
+## Use one model on two databases
+
+Your application may run on PostgreSQL and its tests on SQLite, with the same `DbContext`. SQLite
+has no exclusion constraint, and `DeclarePostgres` throws there. Ask EF Core for the provider and
+declare the PostgreSQL objects only on PostgreSQL:
+
+```csharp
+using CodoMetis.EFCore.SchemaKit.PostgreSQL;
+using Microsoft.EntityFrameworkCore;
+
+public sealed class Order
+{
+    public int Id { get; set; }
+    public string Number { get; set; } = "";
+}
+
+public sealed class ShopContext(DbContextOptions<ShopContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Order>();
+
+        if (Database.IsNpgsql())
+            modelBuilder.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.Number)]);
+    }
+}
+```
+
+On SQLite the context needs no `UseSchemaKit()`: `UseSqlite("…")` is enough. `EnsureCreated()`
+creates the tables there, and the PostgreSQL index on PostgreSQL
+(`One_model_with_a_check_of_the_provider_works_on_both`).
+
+Good to know:
+
+- **SQLite does not reject what PostgreSQL rejects.** A test on SQLite says nothing about a
+  constraint that only PostgreSQL has. Test the constraint on PostgreSQL.
+- **If you leave the check out, the model fails.** The error names your entity type and says to
+  check the provider. SchemaKit never leaves a declaration out without an error.
+- **Run `migrations add` with the provider the migrations are for.** With SQLite's options EF Core
+  compares PostgreSQL's snapshot with a model that has no declarations. The new snapshot loses
+  them, and no migration drops the objects.
+- **Add `UseSchemaKit()` to SQLite's options if that could happen,** as in
+  `options.UseSqlite("…").UseSchemaKit()`. `migrations add` then fails with those options, because
+  the snapshot holds PostgreSQL's declarations (`The_other_providers_snapshot_is_refused`).
+
 ## Check what the database holds
 
 `VerifySchemaKitAsync` asks the database whether it has what your model declares. It reads the
