@@ -294,7 +294,11 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
     /// tables: a change in place runs ahead of those creates, and the object as it stays was made
     /// on the object before it. One created before the tables exists when a change in place runs,
     /// and is not refused. So a need that disappears in the diff is refused when what it named is
-    /// dropped, and a need that appears when what it names is created after the tables.
+    /// dropped, and a need that appears when what it names is created after the tables. The
+    /// mirror of the exemption holds too: what tables are made of is dropped after the changes in
+    /// place, so a need the object no longer has afterwards, on such an object dropped and not
+    /// lost, is given up before the drop runs and is not refused. Where the target still names
+    /// it, which only a snapshot can hold, it is.
     /// </para>
     /// <para>
     /// A change in place of what is needed, a rename included, keeps it: the contributor said the
@@ -345,7 +349,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         {
             foreach (var need in DeclaredObjects.Needs(pair.Source.Before))
             {
-                if (sources.FirstOrDefault(source => gone.Contains(source) && DeclaredObjects.Is(source, source.Before, need)) is { } source)
+                if (sources.FirstOrDefault(source => gone.Contains(source) && DeclaredObjects.Is(source, source.Before, need) && !DroppedAfterTheChange(source, pair.Target)) is { } source)
                     return (source, refused.Contains(source) ? "which stays too and is named here"
                         : source.Impact is Impact.Lost ? "which an operation of EF Core's in the migration takes away"
                         : "which the migration drops");
@@ -359,6 +363,15 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
             return null;
         }
+
+        // What tables are made of is dropped after the changes in place: a need the object no
+        // longer has afterwards is given up by its change before the drop runs. Not when the
+        // target still names it, nor when an operation of EF Core's takes it away first.
+        bool DroppedAfterTheChange(DeclaredObject source, DeclaredObject target)
+            => source.Contributor.Placement.IsBeforeTables
+               && source.Impact is not Impact.Lost
+               && !refused.Contains(source)
+               && !DeclaredObjects.Needs(target.Descriptor).Any(need => DeclaredObjects.Is(source, source.Before, need));
     }
 
     private static void RefuseCreatesARebuildWouldLose(IEnumerable<DeclaredObject> creates, BaseChanges changes)

@@ -760,7 +760,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   whether created again or not, nor `Lost`; what it needs afterwards must not be created after
   the tables, since a change in place runs ahead of those creates. One created before the
   tables is there when the change runs, and is not refused
-  (`A_need_that_appears_is_refused_only_on_what_is_created_after_the_tables`). A change in
+  (`A_need_that_appears_is_refused_only_on_what_is_created_after_the_tables`), and the mirror:
+  one dropped after the tables, and not lost, that the object no longer needs afterwards is
+  given up by the change before the drop runs
+  (`A_need_given_up_on_what_is_dropped_after_the_tables_is_refused_only_where_the_target_still_names_it`). A change in
   place of what is needed, a rename included, keeps it: an object that names it differs with
   the name, and its own contributor is asked
   (`A_rename_in_place_of_what_is_needed_is_not_refused`). What needs an object refused here is

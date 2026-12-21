@@ -146,6 +146,35 @@ public static class StaleModels
         }
     }
 
+    /// <summary>Bench, needing nothing, beside the domain dom it no longer needs.</summary>
+    public sealed class BenchBesideADomain : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Declare(modelBuilder, null, Routine("bench"), new TestDomain("text") { Name = "dom", Reads = "Shed" });
+    }
+
+    /// <summary>Bench, needing nothing, and no domain: a need given up in the migration that drops what it named.</summary>
+    public sealed class BenchWithoutADomain : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, null, Routine("bench"));
+    }
+
+    /// <summary>The same, and the shed's lock is renamed, which loses dom where its contributor says so.</summary>
+    public sealed class BenchWithoutADomainOnAnAlteredShed : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            BenchWithoutADomain.Build(modelBuilder);
+            modelBuilder.Entity<Shed>().Property(shed => shed.Lock).HasColumnName("Latch");
+        }
+    }
+
+    /// <summary>Bench still needs dom, and dom is gone: a model only a snapshot can be.</summary>
+    public sealed class BenchNeedsAMissingDomain : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, null, Routine("bench", "Test.Domain:dom"));
+    }
+
     /// <summary>The trigger calls saw on a TPC root, so it is one in each table of the hierarchy.</summary>
     public sealed class OnTpcCallsSaw : IPlanModel
     {
@@ -180,6 +209,7 @@ public sealed class StaleDependentTests
 {
     private const string Saw = "Test.Routine routine {\"name\":\"saw\"} of the model";
     private const string Bench = "Test.Routine routine {\"name\":\"bench\"} of the model";
+    private const string Domain = "Test.Domain domain {\"name\":\"dom\"} of the model";
     private const string TheTrigger = "Test.Guard trigger 'tr_lock' on Shed";
 
     private static Planned<TModel> Context<TModel>(Provider provider, Action<IServiceCollection>? more = null)
@@ -335,6 +365,50 @@ public sealed class StaleDependentTests
     }
 
     private static void DomainLost(IServiceCollection services) => Needing(services);
+
+    /// <summary>
+    /// The mirror of the need that appears: what tables are made of is dropped after the changes
+    /// in place, so bench, changed in place to need nothing, has given up the domain before its
+    /// drop runs, and nothing is refused. Its neighbour is refused: bench still needs the domain
+    /// that is dropped, which only a model that is not the context's own, a snapshot, can say.
+    /// And a domain lost by an operation of EF Core's, which runs before the change, is refused
+    /// also where the target no longer declares it.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_need_given_up_on_what_is_dropped_after_the_tables_is_refused_only_where_the_target_still_names_it(Provider provider)
+    {
+        CollectionAssert.AreEqual(
+            new[] { "ALTER ROUTINE bench;", "DROP DOMAIN dom;" },
+            Diff<StaleModels.BenchNeedsADomain, StaleModels.BenchWithoutADomain>(provider, InPlace));
+
+        using (var own = Context<StaleModels.BenchNeedsADomain>(provider, InPlace))
+        using (var snapshot = Context<StaleModels.BenchNeedsAMissingDomain>(provider, InPlace))
+        {
+            StringAssert.Contains(
+                Assert.ThrowsExactly<InvalidOperationException>(() => own.GetService<IMigrationsModelDiffer>()
+                    .GetDifferences(SchemaOperationPlannerTests.Model(own), SchemaOperationPlannerTests.Model(snapshot))).Message,
+                $"{Bench} stays and needs {Domain}, which the migration drops");
+        }
+
+        using var from = Context<StaleModels.BenchNeedsADomain>(provider, InPlaceDomainLost);
+        using var to = Context<StaleModels.BenchWithoutADomainOnAnAlteredShed>(provider, InPlaceDomainLost);
+        var domain = (TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!;
+        domain.ImpactOverride = change => change is BaseChange.ColumnRenamed ? new Impact.Lost() : new Impact.Unaffected();
+
+        try
+        {
+            StringAssert.Contains(
+                Assert.ThrowsExactly<InvalidOperationException>(() => to.GetService<IMigrationsModelDiffer>()
+                    .GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to))).Message,
+                $"{Bench} stays and needs {Domain}, which an operation of EF Core's in the migration takes away");
+        }
+        finally
+        {
+            domain.ImpactOverride = null;
+        }
+    }
+
+    private static void InPlaceDomainLost(IServiceCollection services) => InPlace(services);
 
     /// <summary>
     /// A rename in place of what is needed keeps it: the contributor says it is the object it
