@@ -627,6 +627,13 @@ internal static class SchemaKitStrings
         => $"'{rewriter.FullName}'.Rewrite returned an operation that still carries the annotation '{annotation}'. " +
            "The provider's generator does not read it and would write the operation as if it were not there.";
 
+    public static string LegacyRewriterAnsweredForAnother(Type rewriter, string operation, string answer, string annotation, Type other)
+        => $"'{rewriter.FullName}'.Rewrite answered {operation} with {answer}, which carries the annotation '{annotation}' " +
+           $"that '{other.FullName}' replays. An answer is generated as it is and is not handed to the rewriters again, so " +
+           "the provider's generator would write it as if the annotation were not there, and the other rewriter would not be " +
+           "asked. A rewriter answers with operations the provider writes as they are, none with an annotation a registered " +
+           "rewriter names.";
+
     public static string LegacyRewriterChangedTheOperation(Type rewriter, string annotation)
         => $"'{rewriter.FullName}'.Rewrite took the annotation '{annotation}' off the operation it was asked for. A " +
            "migration's operations are generated from again, each time the migration is applied or written into a " +

@@ -139,8 +139,9 @@ public sealed class TypedDeclarationProbeTests
     }
 
     /// <summary>
-    /// The untyped <c>Predicate</c> has one way in, and its name says that nothing is checked:
-    /// <c>AndWhereUnchecked</c> on a record, which carries no entity type either. Nothing turns a
+    /// The untyped <c>Predicate</c> goes in by one name, and the name says that nothing is checked:
+    /// <c>AndWhereUnchecked</c>, on a record, which carries no entity type either, and since
+    /// issue 457 on what the factory hands out, in its own type. Nothing turns a
     /// <c>Predicate</c> into a typed condition or a typed one into a <c>Predicate</c> without the
     /// property being written, so no route around the entity type is unnamed.
     /// </summary>
@@ -154,6 +155,19 @@ public sealed class TypedDeclarationProbeTests
         """var made = Orders.Exclusion(Orders.Overlaps(x => x.Period)).Declaration.AndWhereUnchecked(PgSchema.Where<Person>(x => x.Name != "").Predicate);""",
         """var made = Orders.Exclusion(Orders.Overlaps(x => x.Period)).AndWhere(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
         "CS1503")]
+    // On what the factory hands out the unchecked one takes it too (issue 457), in the declaration's own type, and no typed condition.
+    [DataRow("untyped.unchecked-on-the-typed-path",
+        """PgDeclaration<Order, PgIndex.BTree> made = Orders.BTree(x => x.Code).AndWhereUnchecked(PgSchema.Where<Person>(x => x.Name != "").Predicate);""",
+        """PgDeclaration<Order, PgIndex.BTree> made = Orders.BTree(x => x.Code).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != ""));""",
+        "CS1503")]
+    [DataRow("untyped.unchecked-on-the-typed-path.exclusion",
+        """PgDeclaration<Order, PgExclusion.Gist> made = Orders.Exclusion(Orders.Overlaps(x => x.Period)).AndWhereUnchecked(PgSchema.Where<Person>(x => x.Name != "").Predicate);""",
+        """PgDeclaration<Order, PgExclusion.Gist> made = Orders.Exclusion(Orders.Overlaps(x => x.Period)).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != ""));""",
+        "CS1503")]
+    [DataRow("untyped.unchecked-in-its-own-type",
+        """PgDeclaration<Order, PgIndex.BTree> made = Orders.BTree(x => x.Code).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """PgDeclaration<Order, PgIndex.Hash> made = Orders.BTree(x => x.Code).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS0029")]
     // The record's method has the name that says so, and the plain name is gone from it.
     [DataRow("untyped.record-by-the-plain-name",
         """var made = new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Code"))]).AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>("{ArchivedOn} IS NULL")).Predicate);""",
@@ -228,6 +242,8 @@ public sealed class TypedDeclarationProbeTests
     /// package's kind it does not compile. It was a method of every
     /// <c>PgDeclaration&lt;TEntity, TDeclaration&gt;</c>, compiled for such a kind and threw
     /// <c>NotSupportedException</c> when the model was built. <c>Map</c> is there for every kind.
+    /// <c>AndWhereUnchecked</c>, which issue 457 put beside <c>AndWhere</c>, is offered for the
+    /// same kinds.
     /// </summary>
     [TestMethod]
     [DataRow("another-kind.lambda",
@@ -242,6 +258,19 @@ public sealed class TypedDeclarationProbeTests
     [DataRow("marker-type",
         """var made = new PgDeclaration<Order, PgIndex>(Orders.BTree(x => x.Code).Declaration).AndWhere(x => x.Code != "");""",
         """var made = new PgDeclaration<Order, IPostgresObject>(Orders.BTree(x => x.Code).Declaration).AndWhere(x => x.Code != "");""",
+        "CS0311")]
+    // AndWhereUnchecked is offered for the same kinds and no other (issue 457).
+    [DataRow("another-kind.unchecked",
+        """var made = Orders.BTree(x => x.Code).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new PgDeclaration<Order, Bloom>(new Bloom("Code")).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS0311")]
+    [DataRow("another-kind.unchecked.exclusion",
+        """var made = Orders.Exclusion(Orders.Overlaps(x => x.Period)).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new PgDeclaration<Order, Bloom>(new Bloom("Code")).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        "CS0311")]
+    [DataRow("marker-type.unchecked",
+        """var made = new PgDeclaration<Order, PgIndex>(Orders.BTree(x => x.Code).Declaration).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
+        """var made = new PgDeclaration<Order, IPostgresObject>(Orders.BTree(x => x.Code).Declaration).AndWhereUnchecked(PgSchema.Where<Order>(x => x.Code != "").Predicate);""",
         "CS0311")]
     public void AndWhere_is_not_offered_on_a_declaration_of_another_packages_kind(string probe, string allowed, string forbidden, string diagnostics)
     {

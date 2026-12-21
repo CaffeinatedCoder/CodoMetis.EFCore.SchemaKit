@@ -303,6 +303,46 @@ public sealed class SqlServerFilterTests
         }
     }
 
+    /// <summary>
+    /// Issue 457: a bare <c>Predicate</c>, as a convention or another package holds one, goes
+    /// onto what the factory hands out by <c>AndWhereUnchecked</c>, with no cast and in the
+    /// declaration's own type. It joins the condition to the one the index has, as the typed
+    /// <c>AndWhere</c> and the record's <c>AndWhereUnchecked</c> do, and the key and the value
+    /// are theirs. <c>with { Where = … }</c>, the form that needs no method, replaces the
+    /// index's own condition: made to do that, the method fails here.
+    /// </summary>
+    [TestMethod]
+    public void A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it()
+    {
+        var plain = Ss.Nonclustered(x => x.QueueId, name: "IX_queue");
+        var ranked = Ss.Nonclustered(x => x.Rank, where: x => x.Open, name: "IX_rank");
+
+        // In the declaration's own type, and the record with the condition joined.
+        SqlServerDeclaration<Ticket, SqlServerIndex.Nonclustered> narrowed = ranked.AndWhereUnchecked(NotDeleted.Predicate);
+        Assert.AreEqual(ranked.Declaration.AndWhereUnchecked(NotDeleted.Predicate), narrowed.Declaration);
+        Assert.AreEqual(ranked.AndWhere(NotDeleted), narrowed);
+        Assert.AreEqual(Ss.Nonclustered(x => x.Rank, where: x => x.Open, name: "IX_rank").Declaration.Where!.And(NotDeleted.Predicate), narrowed.Declaration.Where);
+        Assert.AreEqual(narrowed, narrowed.AndWhereUnchecked(NotDeleted.Predicate));
+        Assert.AreNotEqual(ranked.Map(index => index with { Where = NotDeleted.Predicate }), narrowed);
+
+        // On an index without a condition it is the condition.
+        Assert.AreEqual(plain.AndWhere(x => x.Open), plain.AndWhereUnchecked(SqlServerSchema.Where<Ticket>(x => x.Open).Predicate));
+
+        var untyped = StoredOf(_ => ranked.AndWhereUnchecked(NotDeleted.Predicate));
+        var typed = StoredOf(_ => ranked.AndWhere(NotDeleted));
+        var asARecord = StoredOf(_ => ranked.Map(index => index.AndWhereUnchecked(NotDeleted.Predicate)));
+        Assert.AreEqual(asARecord.Name, untyped.Name);
+        Assert.AreEqual(asARecord.Value, untyped.Value);
+        Assert.AreEqual(typed.Name, untyped.Name);
+        Assert.AreEqual(typed.Value, untyped.Value);
+        StringAssert.Contains((string)untyped.Value!, """
+            "where":["(",{"col":"Open"}," = CAST(1 AS bit)) AND (",{"col":"DeletedOn"}," IS NULL)"]
+            """.Trim());
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => plain.AndWhereUnchecked(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => ((SqlServerDeclaration<Ticket, SqlServerIndex.Nonclustered>)null!).AndWhereUnchecked(NotDeleted.Predicate));
+    }
+
     // ── What a filter of SQL Server takes ──
 
     /// <summary>

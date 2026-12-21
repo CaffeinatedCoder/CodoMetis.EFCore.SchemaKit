@@ -182,9 +182,10 @@ public sealed class TypedDeclarationTests
     /// exclusion constraint as for an index. Made to replace the condition, a constraint with a
     /// <c>where:</c> of its own held among the rows its own condition left out, in a migration
     /// that scaffolded and applied; no test noticed, since the constraint the tests added a
-    /// condition to had none. The stored text is held, and that what the changelog names for a
-    /// bare <c>Predicate</c>, <c>Map</c> with the record's <c>AndWhereUnchecked</c>, joins too,
-    /// where <c>with { Where = … }</c> replaces.
+    /// condition to had none. The stored text is held, and that <c>Map</c> with the record's
+    /// <c>AndWhereUnchecked</c> joins too, where <c>with { Where = … }</c> replaces. A bare
+    /// <c>Predicate</c> on what the factory hands out has a method of its own since issue 457
+    /// (<see cref="A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it" />).
     /// </summary>
     [TestMethod]
     public void A_condition_added_on_the_typed_path_is_joined_to_the_one_the_declaration_has()
@@ -209,12 +210,125 @@ public sealed class TypedDeclarationTests
         Assert.AreEqual(own.And(NotArchived.Predicate), index.AndWhere(NotArchived).Declaration.Where);
         Assert.AreNotEqual(NotArchived.Predicate, constraint.AndWhere(NotArchived).Declaration.Where);
 
-        // A bare Predicate on what the factory hands out: Map with the record's method joins, and is the typed AndWhere.
+        // Map with the record's method joins, and is the typed AndWhere.
         Assert.AreEqual(constraint.AndWhere(NotArchived), constraint.Map(d => (PgExclusion.Gist)d.AndWhereUnchecked(NotArchived.Predicate)));
         Assert.AreEqual(index.AndWhere(NotArchived), index.Map(d => (PgIndex.BTree)d.AndWhereUnchecked(NotArchived.Predicate)));
         // Setting the property replaces: the declaration's own condition is gone.
         Assert.AreEqual(NotArchived.Predicate, constraint.Map(d => d with { Where = NotArchived.Predicate }).Declaration.Where);
         Assert.AreNotEqual(constraint.AndWhere(NotArchived), constraint.Map(d => d with { Where = NotArchived.Predicate }));
+    }
+
+    private static readonly PgSchema<Invoice> OnInvoices = PgSchema.For<Invoice>();
+
+    private static PgDeclaration<Invoice, PgExclusion.Gist> OwnConstraint => OnInvoices.Exclusion(OnInvoices.WithUncheckedOperator(x => x.Id, "<>"), where: x => x.Id > 0, name: "ex_value");
+
+    private static PgDeclaration<Invoice, PgIndex.BTree> OwnIndex => OnInvoices.BTree(x => x.Id, where: x => x.Id > 0, name: "ix_value");
+
+    /// <summary>A constraint and an index with a condition of their own, each given one more as a bare <c>Predicate</c> on what the factory hands out.</summary>
+    private sealed class JoinedUnchecked : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgres(_ =>
+        [
+            OwnConstraint.AndWhereUnchecked(NotArchived.Predicate),
+            OwnIndex.AndWhereUnchecked(NotArchived.Predicate),
+        ]);
+    }
+
+    /// <summary>The same with the typed <c>AndWhere</c>.</summary>
+    private sealed class JoinedTyped : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgres(_ =>
+        [
+            OwnConstraint.AndWhere(NotArchived),
+            OwnIndex.AndWhere(NotArchived),
+        ]);
+    }
+
+    /// <summary>The same as records, with the record's <c>AndWhereUnchecked</c>.</summary>
+    private sealed class JoinedOnRecords : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Invoice>().DeclarePostgresUnchecked(
+        [
+            OwnConstraint.Declaration.AndWhereUnchecked(NotArchived.Predicate),
+            OwnIndex.Declaration.AndWhereUnchecked(NotArchived.Predicate),
+        ]);
+    }
+
+    /// <summary>
+    /// Issue 457: a bare <c>Predicate</c>, as a convention or another package holds one, goes
+    /// onto what the factory hands out by <c>AndWhereUnchecked</c>, with no cast and in the
+    /// declaration's own type. It joins the condition to the one the declaration has, for an
+    /// exclusion constraint as for an index, and the keys and values are those of the typed
+    /// <c>AndWhere</c> and of the record's <c>AndWhereUnchecked</c>. The form that needed no
+    /// cast before, <c>with { Where = … }</c>, replaces the declaration's own condition: made
+    /// to do that, the method fails here.
+    /// </summary>
+    [TestMethod]
+    public void A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it()
+    {
+        var joined = """
+            "where":["(",{"col":"Id"}," > 0) AND (",{"col":"ArchivedOn"}," IS NULL)"]
+            """.Trim();
+
+        var stored = StoredOn<JoinedUnchecked>(typeof(Invoice));
+
+        Assert.AreEqual(2, stored.Count);
+        foreach (var name in new[] { "ex_value", "ix_value" })
+            StringAssert.Contains(stored.Single(s => s.Contains($"\"{name}\"", StringComparison.Ordinal)), joined, name);
+        CollectionAssert.AreEqual(StoredOn<JoinedTyped>(typeof(Invoice)), stored);
+        CollectionAssert.AreEqual(StoredOn<JoinedOnRecords>(typeof(Invoice)), stored);
+
+        // In the declaration's own type, with no cast, and the record with the condition joined.
+        PgDeclaration<Invoice, PgExclusion.Gist> constraint = OwnConstraint.AndWhereUnchecked(NotArchived.Predicate);
+        PgDeclaration<Invoice, PgIndex.BTree> index = OwnIndex.AndWhereUnchecked(NotArchived.Predicate);
+        Assert.AreEqual<PgExclusion>(OwnConstraint.Declaration.AndWhereUnchecked(NotArchived.Predicate), constraint.Declaration);
+        Assert.AreEqual<PgIndex>(OwnIndex.Declaration.AndWhereUnchecked(NotArchived.Predicate), index.Declaration);
+        Assert.AreEqual(OwnConstraint.AndWhere(NotArchived), constraint);
+        Assert.AreEqual(OwnIndex.AndWhere(NotArchived), index);
+
+        // Added a second time it changes nothing, and it is not what setting the property makes.
+        Assert.AreEqual(constraint, constraint.AndWhereUnchecked(NotArchived.Predicate));
+        Assert.AreEqual(index, index.AndWhereUnchecked(NotArchived.Predicate));
+        Assert.AreNotEqual(OwnConstraint.Map(d => d with { Where = NotArchived.Predicate }), constraint);
+        Assert.AreNotEqual(OwnIndex.Map(d => d with { Where = NotArchived.Predicate }), index);
+
+        // On a declaration without a condition it is the condition.
+        Assert.AreEqual(OnInvoices.BTree(x => x.Id, where: x => x.ArchivedOn == null), OnInvoices.BTree(x => x.Id).AndWhereUnchecked(PgSchema.Where<Invoice>(x => x.ArchivedOn == null).Predicate));
+
+        Assert.ThrowsExactly<ArgumentNullException>(() => OwnIndex.AndWhereUnchecked(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => OwnConstraint.AndWhereUnchecked(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => ((PgDeclaration<Invoice, PgIndex.BTree>)null!).AndWhereUnchecked(NotArchived.Predicate));
+    }
+
+    /// <summary>
+    /// A condition is added on what the factory hands out where the declaration has one, an
+    /// index and an exclusion constraint: as a lambda, as a typed condition (#385) and as a bare
+    /// <c>Predicate</c> (#457), each in the declaration's own type and for that kind alone. A
+    /// consumer calls them, so none carries the experimental mark, on the method or on its
+    /// class (the SQL Server package's are held in
+    /// <c>The_public_surface_is_the_registrations_and_the_index_unmarked_and_the_kinds_of_name_marked</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow(typeof(PgIndexDeclarationExtensions), typeof(PgIndex))]
+    [DataRow(typeof(PgExclusionDeclarationExtensions), typeof(PgExclusion))]
+    public void A_condition_is_added_on_what_the_factory_hands_out_as_a_lambda_a_typed_condition_and_a_bare_predicate(Type extensions, Type kind)
+    {
+        static bool Marked(System.Reflection.ICustomAttributeProvider member)
+            => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), inherit: false).Length > 0;
+
+        var methods = extensions.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly);
+
+        CollectionAssert.AreEquivalent(
+            new[] { "AndWhere(Expression`1)", "AndWhere(IPgPredicate`1)", "AndWhereUnchecked(Predicate)" },
+            methods.Select(method => $"{method.Name}({method.GetParameters()[1].ParameterType.Name})").ToList());
+        Assert.IsFalse(Marked(extensions), extensions.Name);
+        foreach (var method in methods)
+        {
+            Assert.IsFalse(Marked(method), method.Name);
+            Assert.AreEqual(typeof(PgDeclaration<,>), method.GetParameters()[0].ParameterType.GetGenericTypeDefinition(), method.Name);
+            Assert.AreEqual(method.GetParameters()[0].ParameterType, method.ReturnType, method.Name);
+            Assert.AreEqual(kind, method.GetGenericArguments()[1].GetGenericParameterConstraints().Single(), method.Name);
+        }
     }
 
     // ---- a declaration over an interface or a base type ----------------------------------------------
