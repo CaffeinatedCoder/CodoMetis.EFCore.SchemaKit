@@ -97,9 +97,12 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // with one, so the answer is the cautious one. A line break inside a string or a delimited
     // name is a third: EF Core's generator writes every line break of a migration's text anew
     // when it runs the migration by commands, as the runtime's own, and as it is into a script
-    // (A_line_break_is_written_anew_by_EF_Cores_commands), so the value or the name would be
-    // another one on each way (A_text_the_constant_cannot_carry_as_it_is_is_refused). A line
-    // break between the words of the statement is no part of it.
+    // (A_line_break_is_written_anew_by_EF_Cores_commands), and an idempotent script indents
+    // every line of it, inside the constant too
+    // (The_idempotent_script_indents_the_lines_inside_the_constant, measured in CI's first run of
+    // the trigger), so the value or the name would be another one on each way
+    // (A_text_the_constant_cannot_carry_as_it_is_is_refused). A line break between the words of
+    // the statement is no part of it, and neither is the indent.
     public override string StatementConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);

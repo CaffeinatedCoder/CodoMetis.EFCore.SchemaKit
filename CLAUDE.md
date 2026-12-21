@@ -2088,7 +2088,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   when it runs commands, and nobody measured `sqlcmd` with one: the cautious answer. And a line
   break inside a string or a delimited name: EF Core's generator writes every line break of a
   migration's text anew by commands, as the runtime's own, and as it is into a script
-  (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), so the value would be another
+  (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
+  indents every line, inside the constant too
+  (`The_idempotent_script_indents_the_lines_inside_the_constant`), so the value would be another
   on each way; the scan reads comments as EF Core's does. A line break between the words is no
   part of the statement. Spike D
   found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off

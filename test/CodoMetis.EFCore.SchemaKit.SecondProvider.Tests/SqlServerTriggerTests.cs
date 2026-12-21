@@ -119,4 +119,21 @@ public sealed class SqlServerTriggerTests
         Assert.ThrowsExactly<InvalidOperationException>(() => dialect.StatementConstant("SELECT 1\n  go 2\nSELECT 2"));
         Assert.AreEqual("N'SELECT 1\nGOTO x'", dialect.StatementConstant("SELECT 1\nGOTO x"));
     }
+
+    /// <summary>
+    /// What the idempotent script does to the constant: it writes every line of a migration's
+    /// statement inside its <c>IF NOT EXISTS (…) BEGIN … END</c>, indented, and the lines inside
+    /// the constant with them. Between the words of a statement that is whitespace, and the
+    /// trigger is the one declared (<c>SqlServerTriggerLiveTests</c>); inside a string it would
+    /// be another value, which is one reason SQL Server's dialect refuses a line break there. A
+    /// record of EF Core's.
+    /// </summary>
+    [TestMethod]
+    public void The_idempotent_script_indents_the_lines_inside_the_constant()
+    {
+        var script = Guarded.Script(MigrationsSqlGenerationOptions.Idempotent).ReplaceLineEndings("\n");
+
+        StringAssert.Contains(script, "EXEC(N'CREATE TRIGGER [TR_customer''s_guard] ON [Customers] AFTER INSERT, UPDATE AS\n    BEGIN\n        SET NOCOUNT ON;\n");
+        StringAssert.Contains(Guarded.Script().ReplaceLineEndings("\n"), "AFTER INSERT, UPDATE AS\nBEGIN\n    SET NOCOUNT ON;\n");
+    }
 }

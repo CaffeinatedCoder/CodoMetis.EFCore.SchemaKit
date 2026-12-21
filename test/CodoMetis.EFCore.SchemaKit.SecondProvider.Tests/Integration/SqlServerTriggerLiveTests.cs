@@ -68,9 +68,22 @@ public sealed class SqlServerTriggerLiveTests
             new[] { "Customers | TR_customer's_guard | 0" },
             database.Column("SELECT OBJECT_NAME(parent_id) + ' | ' + name + ' | ' + CAST(is_disabled AS nvarchar(1)) FROM sys.triggers"));
 
-        // The body has its line breaks, as the statement had them.
+        // The body has its lines, as the statement had them. An idempotent script indents each
+        // of them (The_idempotent_script_indents_the_lines_inside_the_constant), which is
+        // whitespace between the words, so they are compared without it.
         var body = database.Column($"SELECT OBJECT_DEFINITION(OBJECT_ID(N'[{Guards.Name.Replace("'", "''", StringComparison.Ordinal)}]'))").Single();
-        StringAssert.Contains(body.ReplaceLineEndings("\n"), "AS\nBEGIN\n    SET NOCOUNT ON;\n");
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "CREATE TRIGGER [TR_customer's_guard] ON [Customers] AFTER INSERT, UPDATE AS",
+                "BEGIN",
+                "SET NOCOUNT ON;",
+                "IF EXISTS (SELECT 1 FROM inserted WHERE [Name] = N'blocked')",
+                "THROW 50000, N'it''s refused', 1;",
+                "END",
+            },
+            body.ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).ToArray(),
+            body);
 
         CollectionAssert.AreEqual(
             new[] { Guarded.Customers, Guarded.Guard },
