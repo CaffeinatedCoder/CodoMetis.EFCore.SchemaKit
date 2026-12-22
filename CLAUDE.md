@@ -3924,7 +3924,9 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   dialect attaches what it knows alone: `JsonMember` a name read as NULL, `AgainstAConstant` a text
   `EXEC`'s constant does not carry on every way. A snapshot's text is written as it is: through
   `sqlcmd` the constant builds the index 5.x's plain statement built, for all three texts of #540
-  (measured on SQL Server 2022). `RefusalTable` demands one finding for one mistake, which is how
+  (measured on SQL Server 2022; `LeavingLiveTests` by commands), but for a line break in a string
+  through the idempotent script, which indents the line as it did for 5.x (#539, on the list of
+  `HostileTextTests`). `RefusalTable` demands one finding for one mistake, which is how
   a member as a key was found to be `SK3003` as well.
 - **`SK1010`, `NameTooLong`, is the kernel's for every name in a create,** one finding for a name
   with every object that writes it. `BaseChanges` and `EffectOf` ask `Identifier` as before, and

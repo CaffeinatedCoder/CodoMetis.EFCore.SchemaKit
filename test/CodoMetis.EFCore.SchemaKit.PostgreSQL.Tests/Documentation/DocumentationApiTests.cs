@@ -39,7 +39,7 @@ public sealed partial class DocumentationApiTests
         // EF Core
         "EnsureCreated", "Migrate", "GenerateCreateScript", "UseInternalServiceProvider", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
         "HasIndex", "HasName", "IsUnique",
-        "HasConversion", "IsRequired", "HasMaxLength", "ExcludeFromMigrations", "UseSqlite",
+        "HasConversion", "HasJsonPropertyName", "IsRequired", "HasMaxLength", "ExcludeFromMigrations", "UseSqlite",
         // Npgsql
         "UseNpgsql", "HasPostgresExtension",
         "AreNullsDistinct", "WithoutOverlaps", "WithPeriod", "HasPostgresRange", "MapRange", "SetPostgresVersion",
@@ -76,6 +76,27 @@ public sealed partial class DocumentationApiTests
     /// <summary>A <c>|</c> that separates two cells: one in a cell is written <c>\|</c>.</summary>
     [GeneratedRegex(@"(?<!\\)\|")]
     private static partial Regex CellSeparator();
+
+    /// <summary>
+    /// The README's table of findings has a row for every id a package or the kernel gives one: a
+    /// reader looks an id up there, and nothing else fails for a row that was forgotten.
+    /// </summary>
+    [TestMethod]
+    public void Every_finding_has_a_row_in_the_readme()
+    {
+        var ids = Packages.Values.SelectMany(assembly => assembly.GetTypes())
+            .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
+            .Select(type => (string)type.GetField("DiagnosticId")!.GetValue(null)!)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        var rows = RowOfAFinding().Matches(File.ReadAllText(Path.Combine(Markdown.Root, "README.md"))).Select(match => match.Groups[1].Value).ToList();
+
+        Assert.Contains("SK1010", ids);
+        CollectionAssert.AreEqual(ids, rows);
+    }
+
+    [GeneratedRegex(@"^\| `(SK[0-9]{4})` \|", RegexOptions.Multiline)]
+    private static partial Regex RowOfAFinding();
 
     /// <summary>The shipped assemblies, one per project under <c>src/</c>, by the package's id.</summary>
     private static IReadOnlyDictionary<string, Assembly> Packages { get; } = Load();

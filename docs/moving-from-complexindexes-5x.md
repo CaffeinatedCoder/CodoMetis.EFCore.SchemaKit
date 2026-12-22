@@ -582,7 +582,11 @@ The first migration after the move has no operations for any of these:
 - **A condition takes few forms.** SQL Server has no `OR` and no function in a filtered index. A
   condition as a lambda is limited the same way. The
   [package's README](../src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md#index-only-some-of-the-rows)
-  lists the forms. A condition you keep as SQL is not checked.
+  lists the forms. A condition you keep as SQL is not checked for them.
+- **A string in a condition stays on one line.** `migrations add` fails (`SK3005`) for a condition
+  with a line break inside a string, a line that begins with `GO` or a backslash at the end of a
+  line. Change the text, or take the index out: the next migration drops the index 5.x built
+  (`What_5x_built_is_dropped_and_built_again`).
 - **A clustered index needs a primary key that is not clustered.** Keep
   `HasKey(…).IsClustered(false)` in your model. Without it `migrations add` fails (`SK3001`,
   `A_second_clustered_index_is_refused_at_the_diff_both_ways`).

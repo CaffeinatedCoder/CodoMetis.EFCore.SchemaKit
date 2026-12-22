@@ -29,7 +29,8 @@ public sealed class HostileTextTests
             HostileText.OpenBlockComment => (HostileOutcome.Broken, "nothing SchemaKit writes behind it closes the comment, and no option is lost: Msg 113 on every way"),
             HostileText.OddQuote => (HostileOutcome.Broken, "a literal without an end, Msg 105 on every way"),
             HostileText.DollarQuote => (HostileOutcome.Broken, "SQL Server has no dollar quote: Msg 126 or 102 on every way"),
-            HostileText.BreakInALiteral => (HostileOutcome.Broken, "#540: refused at the diff, and the way back to a snapshot that holds it is refused too"),
+            HostileText.BreakInALiteral when slot.Stored is null => (HostileOutcome.Refused, null),
+            HostileText.BreakInALiteral => (HostileOutcome.Broken, "#539: the idempotent script indents the line inside the literal, as it did for 5.x"),
             _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null
                 => (HostileOutcome.Broken, "5.x left the path in braces behind such a comment, and its statement was refused as this one is: no database holds the index (#547)"),
             _ => (HostileOutcome.Applied, null),

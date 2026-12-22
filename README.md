@@ -204,12 +204,12 @@ A member is written as Npgsql writes it in a query, so PostgreSQL uses `ix_custo
 member.
 
 - **A date or a time in the document cannot be a key or stand in a condition.** `migrations add`
-  fails and names the member (`InvalidOperationException`). A query reads such a member through
+  fails and names the member (`SK4002`). A query reads such a member through
   a cast that PostgreSQL rejects in an index (42P17). Keep the value in a column of its own.
 - **`HasColumnType` on a member you index fails in `migrations add`.** The model snapshot does
   not keep it for a member, so every later migration would rebuild the index. `HasPrecision`,
   `HasMaxLength` and a value converter are kept.
-- **`include:` takes columns.** The document's column is one; a member of it is not.
+- **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.
 
@@ -456,10 +456,17 @@ ids and the names of the details stay the same in later versions.
 | `SK1007` | A declaration on a derived type belongs on its base type, because the table or the column is the base type's | Declare it on the base type |
 | `SK1008` | There is no one table for a declaration: its type has none, or is split over several | Change the mapping, or what the declaration reads |
 | `SK1009` | The model still has an annotation of `EFCore.ComplexIndexes` 5.x | Remove it and declare the object |
+| `SK1010` | A name is longer than the database keeps: 63 bytes on PostgreSQL, 128 characters on SQL Server | Give the object, the column or the table a shorter name |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
+| `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
+| `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
 | `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
+| `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
+| `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
+| `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
+| `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |
 
 Good to know:
 
