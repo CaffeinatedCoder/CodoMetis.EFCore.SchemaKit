@@ -34,13 +34,17 @@ public sealed class ComplexIndexes5xOperatorClassTests
 
     private static string Json(string text) => System.Text.Json.JsonSerializer.Serialize(text);
 
-    /// <summary>The first migration after the move, and its Down.</summary>
-    private static (List<string> Up, List<string> Down) Moved<TModel>(string json) where TModel : ITestModel
+    /// <summary>
+    /// The first migration after the move, and its Down. Null is the snapshot after a migration
+    /// of 5.x's took the index out.
+    /// </summary>
+    private static (List<string> Up, List<string> Down) Moved<TModel>(string? json) where TModel : ITestModel
     {
         using var context = LegacyFixture.Context<TModel>();
         var differ = context.GetService<IMigrationsModelDiffer>();
         var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
-        MovedIndexes.Tables(builder).HasAnnotation(Annotation, json);
+        var accounts = MovedIndexes.Tables(builder);
+        if (json is not null) accounts.HasAnnotation(Annotation, json);
         builder.HasAnnotation("CustomIndex:RenderingVersion", 3);
         var (snapshot, model) = (LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
         return (differ.GetDifferences(snapshot, model).Shape(), differ.GetDifferences(model, snapshot).Shape());
@@ -102,48 +106,155 @@ public sealed class ComplexIndexes5xOperatorClassTests
             $"""("Title" {named})""");
     }
 
-    [TestMethod]
-    [DataRow("gin_trgm_ops ", "is not one plain word or two with a dot between them")]
-    [DataRow(" gin_trgm_ops", "is not one plain word or two with a dot between them")]
-    [DataRow("\"Gin_Trgm_Ops\"", "is not one plain word or two with a dot between them")]
-    [DataRow("extensions.\"Gin_Trgm_Ops\"", "is not one plain word or two with a dot between them")]
-    [DataRow("a.b.c", "is not one plain word or two with a dot between them")]
-    [DataRow(".gin_trgm_ops", "is not one plain word or two with a dot between them")]
-    [DataRow("gin_trgm_ops.", "is not one plain word or two with a dot between them")]
-    [DataRow("gin-trgm-ops", "is not one plain word or two with a dot between them")]
-    [DataRow("1ops", "is not one plain word or two with a dot between them")]
-    [DataRow("$ops", "is not one plain word or two with a dot between them")]
-    [DataRow("gist_trgm_ops(siglen=32)", "is not one plain word or two with a dot between them")]
-    [DataRow("gïn_ops", "is not one plain word or two with a dot between them")]
-    [DataRow("ÉXT.gin_ops", "is not one plain word or two with a dot between them")]
-    [DataRow("Select", "in which 'select' is a word PostgreSQL reserves")]
-    [DataRow("extensions.default", "in which 'default' is a word PostgreSQL reserves")]
-    [DataRow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "is longer than the 63 bytes PostgreSQL keeps of a name")]
-    public void A_class_5x_wrote_that_is_no_plain_word_is_refused_by_name(string written, string expected)
-    {
-        var refusal = Refused(ByFive(written));
+    // ── What is refused, and the way off it ──
 
-        StringAssert.Contains(refusal, "the index 'ix_trgm' of Account as EFCore.ComplexIndexes 5.x stored it");
-        StringAssert.Contains(refusal, $"names the operator class '{written}'");
-        StringAssert.Contains(refusal, expected);
-        StringAssert.Contains(refusal, "Declare the index here afresh with the operator class as the database holds it, and add one migration");
+    private const string NoPlainWord = "which 5.x wrote into the statement as it was and which is not one plain word or two with a dot between them";
+    private const string EmptyPart = "which Npgsql's generator wrote with an empty schema or name";
+    private const string Reserved = "is a word PostgreSQL reserves";
+
+    private const string OnFive = "Remove the index from the model and add a migration while the project is on 5.x, which drops it.";
+    private const string Rejected = "If PostgreSQL rejected the statement 5.x wrote, no database has the index: remove the migration that creates it instead, also on 5.x.";
+    private const string DeclareIt = "Then declare the index here, and the next migration creates it. Name the operator class as the database holds it";
+    private const string ByItsName = DeclareIt + ", without quotes and with its schema in Schema. An order or a collation beside it goes on the key, as Desc() or Collate(…).";
+    private const string AStatementOfYourOwn = "No declaration here states the parameters of an operator class, so after the move create the index with a statement of your own in a migration";
+    private const string WithoutAClass = "Then declare the index here without an operator class, and the next migration creates it.";
+
+    private static readonly string Long = new('A', 64);
+
+    /// <summary>A refused operator class with the model its advice leads to. No row can be added without one.</summary>
+    /// <param name="Advice">What the message says to do after the move.</param>
+    /// <param name="Declared">The model that does it, against a snapshot.</param>
+    /// <param name="Create">The statement that model's index is created by, or null where the message names no declaration.</param>
+    private sealed record Refusal(
+        string Json, string Class, string Why, string Advice, Func<string?, (List<string> Up, List<string> Down)> Declared, string? Create);
+
+    /// <summary>An index of 5.x's own generator, whose advice is the class by a name.</summary>
+    private static Refusal Named<TModel>(string written, string created, string why = NoPlainWord, string advice = ByItsName) where TModel : ITestModel
+        => new(ByFive(written), written, why, advice, Moved<TModel>, $"""CREATE INDEX ix_trgm ON accounts USING gin ((lower("Title")) {created});""");
+
+    /// <summary>A B-tree index of 5.x's own generator.</summary>
+    private static string Ordered(string opClass) => ByFive(opClass).Replace("\"Npgsql:IndexMethod\":\"gin\",", "", StringComparison.Ordinal);
+
+    private static readonly Refusal[] Refusals =
+    [
+        // The text holds the class's name, and more than a plain word.
+        Named<LowerTitle>("gin_trgm_ops ", "gin_trgm_ops"),
+        Named<LowerTitle>(" gin_trgm_ops", "gin_trgm_ops"),
+        Named<LowerTitleInCapitals>("\"Gin_Trgm_Ops\"", "\"Gin_Trgm_Ops\""),
+        Named<LowerTitleInCapitalsInExtensions>("extensions.\"Gin_Trgm_Ops\"", "extensions.\"Gin_Trgm_Ops\""),
+        Named<LowerTitleWithAParenthesis>("\"ops(2)\"", "\"ops(2)\""),
+        Named<LowerTitleInB>("a.b.c", "b.c"),
+        Named<LowerTitleWithAnUmlaut>("gïn_ops", "gïn_ops"),
+        Named<LowerTitleInAnAccent>("ÉXT.gin_ops", "\"Éxt\".gin_ops"),
+
+        // No class at all to PostgreSQL's grammar: the class that was meant is what is declared.
+        Named<LowerTitle>(".gin_trgm_ops", "gin_trgm_ops"),
+        Named<LowerTitle>("gin_trgm_ops.", "gin_trgm_ops"),
+        Named<LowerTitle>("gin-trgm-ops", "gin_trgm_ops"),
+        Named<LowerTitle>("1ops", "gin_trgm_ops"),
+        Named<LowerTitle>("$ops", "gin_trgm_ops"),
+        Named<LowerTitle>("Select", "gin_trgm_ops", $"in which 'select' {Reserved}"),
+        new(ByNpgsql(".gin_trgm_ops"), ".gin_trgm_ops", EmptyPart, ByItsName, Moved<Title>, """CREATE INDEX ix_trgm ON accounts USING gin ("Title" gin_trgm_ops);"""),
+        new(ByNpgsql("gin_trgm_ops."), "gin_trgm_ops.", EmptyPart, ByItsName, Moved<Title>, """CREATE INDEX ix_trgm ON accounts USING gin ("Title" gin_trgm_ops);"""),
+
+        // Named by a declaration, a reserved word is written in quotes.
+        Named<LowerTitleInDefault>("extensions.default", "extensions.\"default\"", $"in which 'default' {Reserved}"),
+
+        // Behind a key these two are its order.
+        new(Ordered("DESC"), "DESC", $"in which 'desc' {Reserved}",
+            $"{WithoutAClass} Behind a key PostgreSQL reads 'desc' as the key's order, which is Desc() on a key of a B-tree index here.",
+            Moved<LowerTitleDescending>, """CREATE INDEX ix_trgm ON accounts ((lower("Title")) DESC);"""),
+        new(Ordered("asc"), "asc", $"in which 'asc' {Reserved}",
+            $"{WithoutAClass} Behind a key PostgreSQL reads 'asc' as the key's order, which a key of a B-tree index has anyway.",
+            Moved<LowerTitleAscending>, """CREATE INDEX ix_trgm ON accounts ((lower("Title")));"""),
+        new(Ordered("text_pattern_ops DESC"), "text_pattern_ops DESC", NoPlainWord, ByItsName,
+            Moved<LowerTitlePatternDescending>, """CREATE INDEX ix_trgm ON accounts ((lower("Title")) text_pattern_ops DESC);"""),
+
+        // The server kept 63 bytes of the word, and a declaration of all 64 is refused.
+        Named<LowerTitleShortened>(Long, Kept, "is longer than the 63 bytes PostgreSQL keeps of a name", $"{DeclareIt}: PostgreSQL kept '{Kept}'."),
+
+        // No declaration says the parameters, so none is promised.
+        new(ByFive("gist_trgm_ops(siglen=32)"), "gist_trgm_ops(siglen=32)", NoPlainWord, AStatementOfYourOwn, Moved<MovedIndexes.NothingDeclared>, null),
+        new(ByFive("\"Ext\".gist_trgm_ops (siglen=32)"), "\"Ext\".gist_trgm_ops (siglen=32)", NoPlainWord, AStatementOfYourOwn, Moved<MovedIndexes.NothingDeclared>, null),
+    ];
+
+    public static IEnumerable<object[]> RefusedClasses => Refusals.Select((refusal, i) => new object[] { i, refusal.Class });
+
+    [TestMethod]
+    [DynamicData(nameof(RefusedClasses))]
+    public void A_class_that_is_no_name_the_reader_can_tell_is_refused_with_a_way_off(int row, string written)
+    {
+        var refusal = Refusals[row];
+        var message = Refused(refusal.Json);
+
+        StringAssert.Contains(message, "the index 'ix_trgm' of Account as EFCore.ComplexIndexes 5.x stored it");
+        StringAssert.Contains(message, $"names the operator class '{written}'");
+        StringAssert.Contains(message, refusal.Why);
+        StringAssert.Contains(message, $"{OnFive} {refusal.Advice}");
+        StringAssert.EndsWith(message, Rejected);
+        Assert.AreEqual(refusal.Create is not null, message.Contains("declare the index here", StringComparison.Ordinal), message);
+    }
+
+    /// <summary>
+    /// The advice, followed to its end (#512): with the index out of the snapshot, which is what a
+    /// migration of 5.x's leaves, the model the message describes scaffolds the create, and its
+    /// drop as the way back.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(RefusedClasses))]
+    public void The_way_off_a_refused_class_scaffolds(int row, string written)
+    {
+        var refusal = Refusals[row];
+        var (up, down) = refusal.Declared(null);
+
+        CollectionAssert.AreEqual(refusal.Create is { } create ? new[] { create } : [], up, written);
+        CollectionAssert.AreEqual(refusal.Create is not null ? new[] { "DROP INDEX ix_trgm;" } : [], down, written);
+    }
+
+    /// <summary>
+    /// Why the way off starts on 5.x: while the snapshot holds the index, the model that declares
+    /// it here meets the same refusal, so the message may not send anyone straight to it.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(RefusedClasses))]
+    public void Declared_here_while_the_snapshot_holds_it_the_index_is_still_refused(int row, string written)
+    {
+        var refusal = Refusals[row];
+
+        var message = Assert.ThrowsExactly<InvalidOperationException>(() => refusal.Declared(refusal.Json), written).Message;
+
+        Assert.AreEqual(Refused(refusal.Json), message);
+        StringAssert.Contains(message, OnFive);
+    }
+
+    /// <summary>
+    /// What the message says of a class with parameters: a statement of one's own is applied as it
+    /// is written, and no declaration's name for a class writes the parameters. The migration 5.x
+    /// scaffolded for the index stays in the project, and goes on creating it as 5.x did.
+    /// </summary>
+    [TestMethod]
+    public void An_index_whose_class_has_parameters_is_a_statement_of_ones_own()
+    {
+        const string statement = """CREATE INDEX ix_trgm ON accounts USING gist ((lower("Title")) gist_trgm_ops(siglen=32));""";
+        using var context = LegacyFixture.Context<MovedIndexes.NothingDeclared>();
+        string Generated(MigrationOperation operation)
+            => context.GetService<IMigrationsSqlGenerator>().Generate([operation], model: null).Single().CommandText.Trim();
+
+        Assert.AreEqual(statement, Generated(new SqlOperation { Sql = statement }));
+
+        var scaffolded = new CreateIndexOperation { Name = "ix_trgm", Table = "accounts", Columns = ["lower(\"Title\")", "__requires_UseNpgsqlComplexIndexes__"] };
+        scaffolded.AddAnnotation("CustomIndex:IndexParts", """[{"e":true,"v":"lower(\"Title\")"}]""");
+        scaffolded.AddAnnotation("Npgsql:IndexMethod", "gist");
+        scaffolded.AddAnnotation("Npgsql:IndexOperators", new[] { "gist_trgm_ops(siglen=32)" });
+        Assert.AreEqual(statement, Generated(scaffolded));
+
+        StringAssert.Contains(Moved<LowerTitleWithParametersInTheName>(null).Up.Single(), "\"gist_trgm_ops(siglen=32)\"");
     }
 
     /// <summary>Sixty-three letters are a name the server keeps whole.</summary>
     [TestMethod]
     public void A_plain_word_of_63_letters_is_read()
         => StringAssert.Contains(Read(ByFive(new string('A', 63))), $" {new string('a', 63)});");
-
-    [TestMethod]
-    [DataRow(".gin_trgm_ops")]
-    [DataRow("gin_trgm_ops.")]
-    public void A_class_Npgsql_wrote_with_an_empty_schema_or_name_is_refused_by_name(string written)
-    {
-        var refusal = Refused(ByNpgsql(written));
-
-        StringAssert.Contains(refusal, $"names the operator class '{written}', which Npgsql's generator wrote with an empty schema or name");
-        StringAssert.Contains(refusal, "Declare the index here afresh");
-    }
 
     // ── The handover ──
 
@@ -157,6 +268,74 @@ public sealed class ComplexIndexes5xOperatorClassTests
     {
         public static void Build(ModelBuilder modelBuilder) => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg =>
             [pg.Gin([pg.Key(x => Sql.Raw<string>("lower(\"Title\")")).Ops(new GinOpClass("gin_trgm_ops"))], name: "ix_trgm")]);
+    }
+
+    private static void DeclareLowerTitle(ModelBuilder modelBuilder, GinOpClass opClass) => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg =>
+        [pg.Gin([pg.Key(x => Sql.Raw<string>("lower(\"Title\")")).Ops(opClass)], name: "ix_trgm")]);
+
+    private sealed class LowerTitleInCapitals : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("Gin_Trgm_Ops"));
+    }
+
+    private sealed class LowerTitleInCapitalsInExtensions : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("Gin_Trgm_Ops") { Schema = "extensions" });
+    }
+
+    private sealed class LowerTitleWithAParenthesis : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("ops(2)"));
+    }
+
+    private sealed class LowerTitleInB : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("c") { Schema = "b" });
+    }
+
+    private sealed class LowerTitleWithAnUmlaut : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("gïn_ops"));
+    }
+
+    private sealed class LowerTitleInAnAccent : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("gin_ops") { Schema = "Éxt" });
+    }
+
+    private sealed class LowerTitleInDefault : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("default") { Schema = "extensions" });
+    }
+
+    private const string Kept = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    private sealed class LowerTitleShortened : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass(Kept));
+    }
+
+    private sealed class LowerTitleWithParametersInTheName : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => DeclareLowerTitle(modelBuilder, new GinOpClass("gist_trgm_ops(siglen=32)"));
+    }
+
+    private sealed class LowerTitleDescending : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree([pg.Key(x => Sql.Raw<string>("lower(\"Title\")")).Desc()], name: "ix_trgm")]);
+    }
+
+    private sealed class LowerTitleAscending : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree([pg.Key(x => Sql.Raw<string>("lower(\"Title\")"))], name: "ix_trgm")]);
+    }
+
+    private sealed class LowerTitlePatternDescending : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree([pg.Key(x => Sql.Raw<string>("lower(\"Title\")")).Ops(BTreeOpClass.TextPatternOps).Desc()], name: "ix_trgm")]);
     }
 
     private sealed class TitleInExtensions : ITestModel
