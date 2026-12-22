@@ -894,6 +894,79 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
+    /// The model does not create a table that is excluded from migrations, so a primary key it
+    /// says nothing of may be nonclustered there (decided by the maintainer on 2026-12-22 with
+    /// #513): the declared clustered index is scaffolded, up and down, as it is beside a key the
+    /// model says is nonclustered.
+    /// </summary>
+    [TestMethod]
+    public void A_primary_key_that_says_nothing_holds_no_clustered_index_of_a_table_excluded_from_migrations()
+    {
+        Scaffolded<IndexModels.Excluded<IndexModels.Bare>, IndexModels.Excluded<IndexModels.ClusteredBesideAClusteredPrimaryKey>>();
+
+        // As before: the key said to be nonclustered.
+        Scaffolded<IndexModels.Excluded<IndexModels.BareHeap>, IndexModels.Excluded<IndexModels.Clustered>>();
+
+        static void Scaffolded<TBare, TClustered>()
+            where TBare : ITestModel
+            where TClustered : ITestModel
+        {
+            CollectionAssert.AreEqual(new[] { CreateByIssued }, Diff<TBare, TClustered>());
+            CollectionAssert.AreEqual(new[] { DropByIssued }, Diff<TClustered, TBare>());
+            CollectionAssert.AreEqual(new[] { DropByIssued }, Contexts.DiffToSnapshot<TClustered, TBare>().Shape(), "Down");
+        }
+    }
+
+    /// <summary>
+    /// What the model does say of a table that is excluded from migrations is held against it: a
+    /// primary key, a unique constraint or an index of EF Core's said to be clustered, and a
+    /// second declared clustered index, each beside the holder it has on any other table. A
+    /// primary key that says nothing is passed over, and what stands behind it is the holder.
+    /// </summary>
+    [TestMethod]
+    public void A_second_clustered_index_the_model_names_is_refused_on_a_table_excluded_from_migrations_too()
+    {
+        const string Second = "SqlServer.Index clustered 'CX_invoices_number' on Invoice";
+
+        Refused<IndexModels.ClusteredBesideAKeySaidClustered>(Declared, "the primary key 'PK_Invoices'");
+        Refused<IndexModels.ClusteredBesideAClusteredAlternateKey>(Declared, "the unique constraint 'AK_Invoices_Number', which the model says is clustered,");
+        Refused<IndexModels.ClusteredBesideAClusteredNativeIndex>(Declared, "EF Core's index 'IX_Invoices_Number', which the model says is clustered,");
+        Refused<IndexModels.TwoClustered>(Second, Declared);
+        Refused<IndexModels.TwoClusteredBesideAClusteredPrimaryKey>(Second, Declared);
+
+        static void Refused<TModel>(string index, string holder)
+            where TModel : ITestModel
+        {
+            var finding = RefusedOnce<IndexModels.Excluded<IndexModels.Bare>, IndexModels.Excluded<TModel>>();
+            Assert.AreEqual("SK3001", finding.Id, typeof(TModel).Name);
+            Assert.AreEqual("Invoices", finding.Table, typeof(TModel).Name);
+            Assert.AreEqual(index, finding.Index, typeof(TModel).Name);
+            Assert.AreEqual(holder, finding.Holder, typeof(TModel).Name);
+        }
+    }
+
+    /// <summary>
+    /// Whether a table is excluded is asked of each table a declaration lands on: of two tables
+    /// of a TPC hierarchy the one that is excluded has no finding and the other has, and a split
+    /// entity's index is judged by the table that has its columns, whichever the other one is.
+    /// </summary>
+    [TestMethod]
+    public void Whether_a_table_is_excluded_is_asked_of_each_table_a_clustered_index_lands_on()
+    {
+        var tpc = RefusedOnce<IndexModels.TpcBare, IndexModels.TpcClusteredWithTheLettersExcluded>();
+        Assert.AreEqual("Memos", tpc.Table);
+        Assert.AreEqual("the primary key 'PK_Memos'", tpc.Holder);
+
+        CollectionAssert.AreEqual(
+            new[] { "CREATE CLUSTERED INDEX [CX_invoice_notes] ON [InvoiceNotes] ([Note]) WITH (DATA_COMPRESSION = NONE);" },
+            Diff<IndexModels.SplitWithTheNotesExcluded, IndexModels.SplitClusteredWithTheNotesExcluded>());
+
+        var split = RefusedOnce<IndexModels.Bare, IndexModels.Excluded<IndexModels.SplitClustered>>();
+        Assert.AreEqual("InvoiceNotes", split.Table);
+        Assert.AreEqual("the primary key 'PK_InvoiceNotes'", split.Holder);
+    }
+
+    /// <summary>
     /// A snapshot that holds a table with two clustered indexes, as one scaffolded before the
     /// check, is read on either side of a diff: only the context's own model is checked. The
     /// way off it is the key said to be nonclustered.

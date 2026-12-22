@@ -232,6 +232,14 @@ compressed clustered index, under "Good to know":
   (`A_primary_key_that_says_nothing_beside_a_declared_clustered_index_is_refused_whichever_migration_leads_to_it`).
   If your database came through one of them, say `IsClustered(false)` on the key: that is what
   the database holds.
+- **SQL Server checks the primary key of a table with `ExcludeFromMigrations()` itself.** Your
+  model does not create such a table, so its key may be nonclustered where your model says
+  nothing about it. `migrations add` writes the index you declare with `ss.Clustered(…)`. If the
+  key is clustered in the database, the migration fails when you apply it (Msg 1902)
+  (`A_clustered_index_on_a_table_excluded_from_migrations_is_the_servers_to_judge`). What your
+  model does say still counts. `migrations add` fails with `SK3001` for a key, a unique
+  constraint or a `HasIndex` index with `IsClustered()`, and for a second `ss.Clustered(…)`
+  (`A_second_clustered_index_the_model_names_is_refused_on_a_table_excluded_from_migrations_too`).
 - **A key is one property.** SQL Server has no index on an expression. A lambda that is more
   than a property throws in `OnModelCreating` (`NotSupportedException`). Give the expression a
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that

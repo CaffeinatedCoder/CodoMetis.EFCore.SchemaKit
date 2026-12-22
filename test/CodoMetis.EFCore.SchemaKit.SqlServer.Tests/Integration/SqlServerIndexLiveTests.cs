@@ -1056,4 +1056,33 @@ public sealed class SqlServerIndexLiveTests
         migrated.Migrate<IndexModels.ClusteredWithoutAKey, IndexModels.ClusteredAndAKeyThatSaysNonclustered>();
         CollectionAssert.AreEqual(said, migrated.Indexes());
     }
+
+    /// <summary>
+    /// On a table the model does not create, the primary key is what whoever created it made it
+    /// (issue 513). Made nonclustered, the server takes the declared clustered index from the
+    /// migration, and Down takes it away again, though the model says nothing of the key. Made
+    /// clustered, the server refuses the migration (Msg 1902): a record of what it costs that
+    /// <c>migrations add</c> does not judge such a table.
+    /// </summary>
+    [TestMethod]
+    public void A_clustered_index_on_a_table_excluded_from_migrations_is_the_servers_to_judge()
+    {
+        using var heap = new LiveDatabase();
+        heap.Execute(ByHand("NONCLUSTERED"));
+        heap.Migrate<IndexModels.Excluded<IndexModels.Bare>, IndexModels.Excluded<IndexModels.ClusteredBesideAClusteredPrimaryKey>>();
+        CollectionAssert.AreEqual(new[] { ByIssued, KeyOfAHeap }, heap.Indexes());
+        heap.MigrateFromSnapshot<IndexModels.Excluded<IndexModels.ClusteredBesideAClusteredPrimaryKey>, IndexModels.Excluded<IndexModels.Bare>>();
+        CollectionAssert.AreEqual(new[] { KeyOfAHeap }, heap.Indexes());
+
+        using var clustered = new LiveDatabase();
+        clustered.Execute(ByHand("CLUSTERED"));
+        var refused = Assert.ThrowsExactly<SqlException>(
+            () => clustered.Migrate<IndexModels.Excluded<IndexModels.Bare>, IndexModels.Excluded<IndexModels.ClusteredBesideAClusteredPrimaryKey>>());
+        Assert.AreEqual(1902, refused.Number, refused.Message);
+        StringAssert.Contains(refused.Message, "'PK_Invoices'");
+        CollectionAssert.AreEqual(new[] { Key }, clustered.Indexes());
+
+        static string ByHand(string key)
+            => $"CREATE TABLE dbo.Invoices (Id int NOT NULL CONSTRAINT PK_Invoices PRIMARY KEY {key}, IssuedOn datetime2 NOT NULL)";
+    }
 }

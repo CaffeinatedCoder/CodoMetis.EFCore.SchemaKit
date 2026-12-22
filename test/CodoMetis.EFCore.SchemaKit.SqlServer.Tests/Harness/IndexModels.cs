@@ -1040,4 +1040,50 @@ public static class IndexModels
             invoices.DeclareSqlServer(ss => [ss.Clustered(x => x.Note, name: "CX_invoice_notes")]);
         }
     }
+
+    // ── On a table the model does not create (issue 513) ──
+
+    /// <summary>
+    /// A model of the invoices on a table that is excluded from migrations: created by hand or by
+    /// another tool, whose primary key may be nonclustered where the model says nothing of it.
+    /// </summary>
+    public sealed class Excluded<TModel> : ITestModel
+        where TModel : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            TModel.Build(modelBuilder);
+            modelBuilder.Entity<Invoice>().ToTable("Invoices", table => table.ExcludeFromMigrations());
+        }
+    }
+
+    /// <summary><see cref="TpcClustered" /> with the letters' table excluded from migrations, and the memos' not.</summary>
+    public sealed class TpcClusteredWithTheLettersExcluded : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            TpcClustered.Build(modelBuilder);
+            modelBuilder.Entity<Letter>().ToTable("Letters", table => table.ExcludeFromMigrations());
+        }
+    }
+
+    /// <summary>The invoices split over two tables, and nothing declared; the notes' table is excluded from migrations.</summary>
+    public sealed class SplitWithTheNotesExcluded : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Split(modelBuilder);
+
+        internal static EntityTypeBuilder<Invoice> Split(ModelBuilder modelBuilder)
+            => Invoices(modelBuilder).SplitToTable("InvoiceNotes", table =>
+            {
+                table.Property(x => x.Note);
+                table.ExcludeFromMigrations();
+            });
+    }
+
+    /// <summary>The same with the clustered index of <see cref="SplitClustered" />, which lands on the notes' table.</summary>
+    public sealed class SplitClusteredWithTheNotesExcluded : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => SplitWithTheNotesExcluded.Split(modelBuilder).DeclareSqlServer(ss => [ss.Clustered(x => x.Note, name: "CX_invoice_notes")]);
+    }
 }

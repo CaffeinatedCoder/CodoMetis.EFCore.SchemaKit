@@ -3014,6 +3014,17 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   read from the relational model, which is what EF Core's generator writes `CLUSTERED` from.
   The server's word for each holder, the clustered alternate key that #400 had not measured
   among them, is `The_server_keeps_one_clustered_index_beside_each_holder_the_check_names`.
+- **On a table excluded from migrations a primary key that says nothing is no holder** (#513,
+  decided by the maintainer on 2026-12-22), as `SK3003` exempts such a table: it is clustered
+  because EF Core's statement says nothing, and the model writes no statement for that table
+  (`A_primary_key_that_says_nothing_holds_no_clustered_index_of_a_table_excluded_from_migrations`).
+  What the model does say stays refused there, each with its holder: a key, a unique constraint
+  or an index of EF Core's said to be clustered, and a second declared clustered index
+  (`A_second_clustered_index_the_model_names_is_refused_on_a_table_excluded_from_migrations_too`).
+  It is asked of each table a declaration lands on
+  (`Whether_a_table_is_excluded_is_asked_of_each_table_a_clustered_index_lands_on`). The cost is a
+  refusal by the server where the key is clustered after all (Msg 1902), a record:
+  `A_clustered_index_on_a_table_excluded_from_migrations_is_the_servers_to_judge`.
 - **The two orders the server takes are refused too.** The declared clustered index is there
   first, and the table then gets a primary key that says nothing: a key added to a table that
   had none, or `IsClustered(false)` taken away. SQL Server makes such a key nonclustered
