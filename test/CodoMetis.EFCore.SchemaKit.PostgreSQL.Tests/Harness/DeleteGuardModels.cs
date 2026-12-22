@@ -491,6 +491,41 @@ public static class DeleteGuardModels
             => Dossiers(modelBuilder.Function()).DeclarePostgres(pg => [pg.DeleteGuard("rc_two", when: x => x.Locked), pg.DeleteGuard("rc_one", when: x => x.ClosedOn != null)]);
     }
 
+    // ---- a row of HasData (#517) ----
+
+    private static void Seeded(ModelBuilder modelBuilder, DateOnly? closedOn)
+        => modelBuilder.Entity<Dossier>().HasData(new Dossier { Id = 1, ClosedOn = closedOn, Pages = 1 });
+
+    /// <summary><see cref="OnClosedDossiers" /> with a row the guard's condition holds for.</summary>
+    public sealed class WithAClosedRow : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            OnClosedDossiers.Build(modelBuilder);
+            Seeded(modelBuilder, new DateOnly(2026, 12, 21));
+        }
+    }
+
+    /// <summary><see cref="WithAClosedRow" /> with the row changed so that the condition does not hold.</summary>
+    public sealed class WithAnOpenRow : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            OnClosedDossiers.Build(modelBuilder);
+            Seeded(modelBuilder, null);
+        }
+    }
+
+    /// <summary><see cref="Always" /> with a row, which that guard keeps whatever is in it.</summary>
+    public sealed class AlwaysWithARow : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Always.Build(modelBuilder);
+            Seeded(modelBuilder, null);
+        }
+    }
+
     // ---- a member of a JSON document ----
 
     /// <summary>A guard for every kind of member the dialect writes, each true where the member is there.</summary>

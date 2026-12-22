@@ -489,6 +489,10 @@ The delete of a paid invoice now fails, whether it comes from `SaveChanges`, fro
 from SQL someone typed. The error is the one a check constraint raises, SQLSTATE 23514, with the
 guard's name. `TRUNCATE` is not stopped.
 
+A migration that deletes a guarded row of `HasData` fails too.
+[Take a seeded row out of the model](docs/row-guards.md#take-a-seeded-row-out-of-the-model) has the
+two ways round it.
+
 [Keep rows from being deleted](docs/row-guards.md) shows how to catch the error. It also says what a
 migration writes and what to know about the guard and
 [its function](docs/row-guards.md#the-row-guards-function).

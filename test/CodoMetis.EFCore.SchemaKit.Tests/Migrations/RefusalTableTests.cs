@@ -191,7 +191,7 @@ public sealed class RefusalTableTests
             Refused = Wide(new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), new ExclusionOperator("OPERATOR(pg_catalog.&&)"))) { Name = "ex" }),
             Without = Table,
             Corrected = Wide(new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps)) { Name = "ex" }),
-            Kept = (Unread, "#545, row 7"),
+            Kept = (Unread, "#545: the grammar of an operator, which guards what reaches a statement undelimited; the reader of 5.x's makes its text one first"),
         },
         new("SchemaKitStrings.NoJsonMembers", "a member of a document on a provider without a package")
         {
@@ -290,7 +290,6 @@ public sealed class RefusalTableTests
             Refused = Both(Split, m => m.Entity<Wide>().DeclarePostgresUnchecked([On("Id") with { Where = new Predicate(SqlTemplate.Raw("\"Id\" > 1")) }])),
             Without = Split,
             Corrected = Both(Split, m => m.Entity<Wide>().DeclarePostgresUnchecked([On("Id") with { Where = new Predicate(SqlTemplate.Raw("\"Id\" > 1 AND {A} IS NOT NULL")) }])),
-            Kept = (Unread, "#545, row 5"),
         },
 
         // ── The model as a whole ──

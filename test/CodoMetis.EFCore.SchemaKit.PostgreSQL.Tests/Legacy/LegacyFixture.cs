@@ -445,6 +445,9 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             return model;
         }
 
+        /// <summary>The script 5.x's own generator wrote for it, statement by statement.</summary>
+        public static IReadOnlyList<string> LeavingScript { get; } = Statements(Path.Combine(LeavingFolder, "Initial.sql"));
+
         /// <summary>
         /// The names 5.x's own script gave the objects of an entity type, a copy in a derived
         /// type's table among them: what the database has, whatever a snapshot is read as.
