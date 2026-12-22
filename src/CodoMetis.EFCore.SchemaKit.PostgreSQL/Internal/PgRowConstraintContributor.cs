@@ -155,9 +155,20 @@ internal sealed class PgRowConstraintContributor(SchemaContributorDependencies d
     protected override Impact ImpactOf(PgRowConstraintDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.RowConstraint, descriptor.Dependencies, change);
 
-    // Nothing: a guard whose function the model does not declare is the kernel's finding (SK1005),
-    // which the dependency hands the line to write.
-    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgRowConstraint, PgRowConstraintDescriptor> model) => [];
+    // A line break inside a quote of the statement (#514), as for an index. A guard whose function
+    // the model does not declare is the kernel's finding (SK1005), which the dependency hands the
+    // line to write.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgRowConstraint, PgRowConstraintDescriptor> model)
+        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor)));
+
+    private static IEnumerable<PgPart> PartsOf(PgRowConstraint declaration, PgRowConstraintDescriptor guard) =>
+    [
+        new("name", declaration.Name ?? "", IsName: true),
+        PgPart.Of("table", guard.Table.Name),
+        PgPart.Of("table's schema", guard.Table.Schema),
+        PgPart.Of("function's schema", guard.Function.Schema),
+        PgPart.Sql("condition", guard.When),
+    ];
 
     // A trigger is named within its table. The name is claimed among the table's constraints as
     // well, where the server takes both: a guard and a CHECK constraint raise the same 23514 with
