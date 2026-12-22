@@ -294,15 +294,7 @@ public sealed class SqlServerDialectLiveTests
 
         foreach (var name in names)
         {
-            var taken = true;
-            try
-            {
-                dialect.Identifier(name);
-            }
-            catch (InvalidOperationException)
-            {
-                taken = false;
-            }
+            var taken = dialect.Identifier(name).Finding is null;
 
             var refused = database.Refused($"CREATE INDEX [{name}] ON Orders (Id)");
             Assert.AreEqual(taken ? null : 103, refused, $"A name of {name.Length} UTF-16 code units, '{name[..2]}…'");

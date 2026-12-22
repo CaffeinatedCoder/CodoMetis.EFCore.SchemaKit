@@ -199,6 +199,39 @@ public sealed class ModelCheckTests
     }
 
     /// <summary>
+    /// The other way a contributor says what is against an object: attached to a part of its
+    /// statement (#545). Of the own model it is one finding, on either side of a diff, however many
+    /// parts carry it; of a snapshot it is none, so the migration that takes the object out is
+    /// scaffolded with its way back.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_finding_attached_to_a_statement_is_of_the_own_model_alone(Provider provider)
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>(provider);
+        var snapshot = SchemaOperationPlannerTests.Snapshot(context);
+        Guards(context).AgainstAColumn = new TableFinding("t", "o");
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        foreach (var diff in new Func<object>[] { () => differ.GetDifferences(null, Model(context)), () => differ.GetDifferences(Model(context), null) })
+            Assert.AreEqual("TEST1001", Assert.ThrowsExactly<SchemaValidationException>(diff).Diagnostics.Single().Id);
+
+        using var bare = SchemaOperationPlannerTests.Context<PlanModels.Bare>(provider);
+        Guards(bare).AgainstAColumn = new TableFinding("t", "o");
+        Assert.HasCount(1, bare.GetService<IMigrationsModelDiffer>().GetDifferences(snapshot, Model(bare)));
+        Assert.HasCount(1, bare.GetService<IMigrationsModelDiffer>().GetDifferences(Model(bare), snapshot));
+    }
+
+    /// <summary>An id of SchemaKit's own is no package's to use on that way either.</summary>
+    [TestMethod, DataRow("SK1010"), DataRow("sk2001"), DataRow("SK9001")]
+    public void A_finding_attached_under_an_id_of_SchemaKits_own_is_refused(string id)
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+        Guards(context).AgainstAColumn = new FindingUnder(id);
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
+        StringAssert.Contains(refused.Message, $"'{typeof(TestGuardContributor).FullName}' answered a finding with the id '{id}', which is in a range of SchemaKit's own");
+    }
+
+    /// <summary>
     /// An id of a package's own block, or of a prefix of its own, is taken: the kernel does not
     /// say which package has which block, since it names no provider. An empty or blank id cannot
     /// be made at all.
