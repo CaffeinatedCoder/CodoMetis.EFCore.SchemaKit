@@ -119,7 +119,7 @@ public sealed class PgIndexCollationTests
     [TestMethod]
     public void A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own()
     {
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, LongCollationOfTheColumns>());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, LongCollationOfTheColumns>());
         StringAssert.Contains(refusal.Message, "is 64 bytes long and PostgreSQL keeps 63");
     }
 

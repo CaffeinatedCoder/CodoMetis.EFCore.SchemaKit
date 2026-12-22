@@ -217,6 +217,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         SqlText sql = new();
         StringBuilder token = new();
         List<Dependency> reads = [];
+        List<SchemaDiagnostic> findings = [];
         var byHand = false;
 
         foreach (var segment in WithoutTerminators(template.Segments, Dialect.StatementTerminator))
@@ -245,6 +246,7 @@ internal sealed class ModelSchemaResolver : TableResolver
                     // written by hand is that SQL's own, in a comment of it too.
                     sql.AppendWithin(fragment.IsColumn ? fragment.Text : $"({fragment.Text})");
                     token.Append(own);
+                    findings.AddRange(fragment.Findings);
                     foreach (var read in fragment.Dependencies)
                     {
                         if (!reads.Contains(read)) reads.Add(read);
@@ -258,7 +260,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         // there is none. So such SQL is taken to read every column, beside the ones it names by a path.
         if (byHand) reads.Add(new Dependency.WholeTable(Table));
 
-        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()), comment: sql.Comment);
+        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()), comment: sql.Comment, findings: [.. findings]);
     }
 
     /// <summary>
@@ -329,7 +331,7 @@ internal sealed class ModelSchemaResolver : TableResolver
             var own = walked.Property!.GetColumnName(_storeObject)
                       ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
             var column = Forwarded(own);
-            return (new SqlFragment(Dialect.Delimit(column), [new Dependency.Column(Table, column, role)], own, isColumn: true), own);
+            return (new SqlFragment(Dialect.Delimit(column), [new Dependency.Column(Table, column, role)], own, isColumn: true, findings: Of(column)), own);
         }
 
         // The document is in the tables it is mapped to and no other. Asked only of its container
@@ -343,7 +345,7 @@ internal sealed class ModelSchemaResolver : TableResolver
 
         // The document itself: a column like any other, of the document's type.
         if (walked.JsonNames.Count == 0)
-            return (new SqlFragment(Dialect.Delimit(container), [new Dependency.Column(Table, container, role)], ownContainer, isColumn: true), ownContainer);
+            return (new SqlFragment(Dialect.Delimit(container), [new Dependency.Column(Table, container, role)], ownContainer, isColumn: true, findings: Of(container)), ownContainer);
 
         var member = new JsonMember(container, [.. walked.JsonNames], KindOf(walked), JsonStoreType(walked, path), MappingOf(walked, path));
         var written = Dialect.JsonMember(member, Sql);
@@ -353,8 +355,10 @@ internal sealed class ModelSchemaResolver : TableResolver
         // it is to the database: a document's column that is dropped takes an index with it, and
         // is held by a constraint, as any expression's column is.
         var token = ownContainer + string.Concat(walked.JsonNames);
-        return (new SqlFragment(written.Text, [new Dependency.Column(Table, container, ColumnRole.Expression)], token), token);
+        return (new SqlFragment(written.Text, [new Dependency.Column(Table, container, ColumnRole.Expression)], token, findings: written.Findings), token);
     }
+
+    private static ValueList<SchemaDiagnostic> Of(Identifier name) => name.Finding is { } finding ? [finding] : [];
 
     private Identifier Forwarded(string own)
     {

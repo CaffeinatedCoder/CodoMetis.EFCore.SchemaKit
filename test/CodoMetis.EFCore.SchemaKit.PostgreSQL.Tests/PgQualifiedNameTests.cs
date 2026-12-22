@@ -118,10 +118,10 @@ public sealed class PgQualifiedNameTests
     public void A_schema_the_server_would_shorten_is_refused()
     {
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, QualifiedModels.InASchemaTooLong>()).Message,
+            Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, QualifiedModels.InASchemaTooLong>()).Message,
             "is 64 bytes long and PostgreSQL keeps 63");
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, QualifiedModels.CollatedInASchemaTooLong>()).Message,
+            Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, QualifiedModels.CollatedInASchemaTooLong>()).Message,
             "is 64 bytes long and PostgreSQL keeps 63");
     }
 

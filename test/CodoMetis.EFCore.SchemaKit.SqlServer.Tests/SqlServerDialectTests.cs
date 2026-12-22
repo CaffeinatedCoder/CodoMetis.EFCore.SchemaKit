@@ -55,31 +55,31 @@ public sealed class SqlServerDialectTests
         using (context)
         {
             Assert.AreEqual(128, dialect.Identifier(new string('a', 128)).Name.Length);
-            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(new string('a', 129)));
-            StringAssert.Contains(refused.Message, "is 129 long and this database keeps 128");
+            Assert.IsNull(dialect.Identifier(new string('a', 128)).Finding);
+            StringAssert.Contains(dialect.Identifier(new string('a', 129)).Finding!.Message, "is 129 long and this database keeps 128");
 
             // A character outside the Basic Multilingual Plane is two of the 128, here and on the server.
             Assert.AreEqual(128, dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64))).Name.Length);
-            Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64)) + "a"));
+            Assert.IsNull(dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64))).Finding);
+            Assert.IsNotNull(dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64)) + "a").Finding);
         }
 
         var longer = Dialect<Models.ALongerLimitOfItsOwn>(out var stated);
         using (stated)
         {
             Assert.AreEqual(200, stated.DesignTimeModel().GetMaxIdentifierLength());
-            Assert.ThrowsExactly<InvalidOperationException>(() => longer.Identifier(new string('a', 129)));
+            Assert.IsNotNull(longer.Identifier(new string('a', 129)).Finding);
         }
 
         var shorter = Dialect<Models.AShorterLimitOfItsOwn>(out var kept);
         using (kept)
         {
             Assert.AreEqual(30, shorter.Identifier(new string('a', 30)).Name.Length);
-            Assert.ThrowsExactly<InvalidOperationException>(() => shorter.Identifier(new string('a', 31)));
+            Assert.IsNotNull(shorter.Identifier(new string('a', 31)).Finding);
 
             // A name the database defines is held to the server's limit, not to the model's.
             Assert.AreEqual(128, shorter.Name(new string('c', 128)).Name.Length);
-            var named = Assert.ThrowsExactly<InvalidOperationException>(() => shorter.Name(new string('c', 129)));
-            StringAssert.Contains(named.Message, "is 129 long and SQL Server keeps 128");
+            StringAssert.Contains(shorter.Name(new string('c', 129)).Finding!.Message, "is 129 long and SQL Server keeps 128");
         }
     }
 
@@ -126,8 +126,7 @@ public sealed class SqlServerDialectTests
             }
 
             Assert.AreEqual(128, dialect.Collation(new string('c', 128)).Name.Length);
-            var longer = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(new string('c', 129)));
-            StringAssert.Contains(longer.Message, "is 129 long and SQL Server keeps 128");
+            StringAssert.Contains(dialect.Collation(new string('c', 129)).Finding!.Message, "is 129 long and SQL Server keeps 128");
         }
     }
 

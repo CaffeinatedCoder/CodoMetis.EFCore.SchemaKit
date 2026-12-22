@@ -15,9 +15,15 @@ namespace CodoMetis.EFCore.SchemaKit;
 public interface ISchemaDialect
 {
     /// <summary>
-    /// Checks a name and wraps it. Throws, naming it and the limit, when the database would refuse it
-    /// or, worse, shorten it without a word.
+    /// Checks a name and wraps it. A name the database would refuse or, worse, shorten without a
+    /// word is returned all the same, with a finding against it (<see cref="CodoMetis.EFCore.SchemaKit.Identifier.Finding" />).
     /// </summary>
+    /// <remarks>
+    /// It is not thrown, since the dialect does not know whose name it is handed: an object of a
+    /// snapshot, or a column of a table EF Core drops, has the name the database has, and refused
+    /// there no migration could leave it (#545). SchemaKit refuses the context's own model for a
+    /// name with a finding that would create an object.
+    /// </remarks>
     Identifier Identifier(string name);
 
     /// <summary>
@@ -363,9 +369,38 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (MaxIdentifierLength > 0 && Measure(name) is var length && length > MaxIdentifierLength)
-            throw new InvalidOperationException(SchemaKitStrings.IdentifierTooLong(name, length, MaxIdentifierLength));
+            return new Identifier(name, TooLong(name, length, MaxIdentifierLength, SchemaKitStrings.IdentifierTooLong(name, length, MaxIdentifierLength)));
 
         return new Identifier(name);
+    }
+
+    /// <summary>How long a name is as the database counts it, for the kernel's own use.</summary>
+    internal int LengthOf(string name) => Measure(name);
+
+    /// <summary>
+    /// The finding against a name that is longer than the database keeps (<c>SK1010</c>), for a
+    /// dialect that measures more names than an identifier. What uses the name is filled in where
+    /// the finding is made of a model.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="length">Its length, in the unit the limit is in.</param>
+    /// <param name="limit">What the database keeps.</param>
+    /// <param name="text">What the finding says of it, with what the database would do.</param>
+    protected static SchemaDiagnostic TooLong(string name, int length, int limit, string text)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentException.ThrowIfNullOrEmpty(text);
+        return new SchemaDiagnostic.NameTooLong(name, length, limit, [], text);
+    }
+
+    /// <summary>The same name with a finding against it.</summary>
+    /// <param name="name">A name this dialect made.</param>
+    /// <param name="finding">What is to say against it in the context's own model.</param>
+    protected static SqlName WithFinding(SqlName name, SchemaDiagnostic finding)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(finding);
+        return new SqlName(name.Name, name.IsBare, finding);
     }
 
     /// <inheritdoc />

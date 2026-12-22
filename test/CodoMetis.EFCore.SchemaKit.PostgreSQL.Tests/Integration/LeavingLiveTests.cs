@@ -37,6 +37,11 @@ public sealed class LeavingLiveTests
     }
 
     [TestMethod]
+    [DataRow(nameof(Crate), DisplayName = "indexes on a TPC root whose copies have shortened names")]
+    [DataRow(nameof(Rental), DisplayName = "a constraint on a TPC root whose copy has a shortened name")]
+    [DataRow(nameof(Reading), DisplayName = "a short name on a column of 66 bytes")]
+    [DataRow(nameof(Order), DisplayName = "a filter that ends with a terminator")]
+    [DataRow(nameof(Memo), DisplayName = "a collation of 64 letters")]
     [DataRow(nameof(Parcel), DisplayName = "the key of a split entity with a filter by hand")]
     [DataRow(nameof(Legacy5x.Leaving.Booking), DisplayName = "an operator with its schema")]
     [DataRow(nameof(Slot), DisplayName = "an operator with a blank in front of it")]

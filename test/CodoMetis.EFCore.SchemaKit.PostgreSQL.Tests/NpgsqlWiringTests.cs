@@ -38,13 +38,14 @@ public sealed class NpgsqlWiringTests
 
         Assert.AreEqual("NpgsqlSchemaDialect", dialect.GetType().Name);
         Assert.AreEqual(new string('a', 63), dialect.Identifier(new string('a', 63)).Name);
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(new string('a', 64)));
+        Assert.IsNull(dialect.Identifier(new string('a', 63)).Finding);
+        Assert.AreEqual("SK1010", dialect.Identifier(new string('a', 64)).Finding?.Id);
 
         // 31 two-byte characters and one of one byte are 63 bytes; one more two-byte character is 65.
         Assert.AreEqual(32, dialect.Identifier(new string('ä', 31) + "a").Name.Length);
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(new string('ä', 32)));
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(FortyTwoByteCharacters));
-        StringAssert.Contains(refusal.Message, "80");
+        Assert.IsNull(dialect.Identifier(new string('ä', 31) + "a").Finding);
+        Assert.IsNotNull(dialect.Identifier(new string('ä', 32)).Finding);
+        StringAssert.Contains(dialect.Identifier(FortyTwoByteCharacters).Finding!.Message, "80");
     }
 
     private sealed class ALongerLimitOfItsOwn : ITestModel
@@ -91,7 +92,7 @@ public sealed class NpgsqlWiringTests
     [TestMethod]
     public void A_model_that_states_a_longer_limit_than_PostgreSQL_keeps_is_not_believed()
     {
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, ALongerLimitOfItsOwn>());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, ALongerLimitOfItsOwn>());
         StringAssert.Contains(refusal.Message, "is 64 long and this database keeps 63");
 
         Assert.HasCount(1, Contexts.Diff<Models.Bare, ALongerLimitAndANameThatFits>().Sql());
@@ -105,12 +106,13 @@ public sealed class NpgsqlWiringTests
         var dialect = context.GetService<ISchemaDialect>();
 
         Assert.AreEqual(63, dialect.Name(new string('c', 63)).Name.Length);
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Name(new string('c', 64)));
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Name(new string('ä', 32)));
+        Assert.IsNull(dialect.Name(new string('c', 63)).Finding);
+        Assert.IsNotNull(dialect.Name(new string('c', 64)).Finding);
+        Assert.IsNotNull(dialect.Name(new string('ä', 32)).Finding);
 
-        var collated = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, LongCollation>());
+        var collated = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, LongCollation>());
         StringAssert.Contains(collated.Message, "is 64 bytes long and PostgreSQL keeps 63");
-        var classed = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, LongOperatorClass>());
+        var classed = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, LongOperatorClass>());
         StringAssert.Contains(classed.Message, "is 64 bytes long and PostgreSQL keeps 63");
 
         // The limit is the server's, not the model's: a model that states a shorter one for its
@@ -194,7 +196,7 @@ public sealed class NpgsqlWiringTests
         Assert.AreEqual("\"default\"", dialect.Delimit(dialect.Collation("default")));
         Assert.AreEqual("ucs_basic", dialect.Delimit(dialect.Collation("ucs_basic")));
         Assert.AreEqual(63, dialect.Collation(new string('c', 63)).Name.Length);
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(new string('c', 64)));
+        Assert.IsNotNull(dialect.Collation(new string('c', 64)).Finding);
 
         foreach (var word in new[] { "collation", "system_user", "tablesample" })
         {
@@ -458,7 +460,7 @@ public sealed class NpgsqlWiringTests
     {
         using var context = Contexts.Of<LongName>();
 
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Script(context));
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Script(context));
         StringAssert.Contains(refusal.Message, FortyTwoByteCharacters);
     }
 

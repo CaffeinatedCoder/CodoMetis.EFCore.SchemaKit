@@ -187,13 +187,15 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 // index takes the column's collation unasked, and the catalog holds one index for
                 // both. Only a column's is known here, never an expression's, and never under a
                 // schema the key names (#212). The names are asked of the dialect either way, so
-                // one the server would shorten is refused as before.
+                // one the server would shorten is a finding as before.
                 var collation = key.Collation is { } stated ? resolver.Dialect.Collation(stated) : null;
                 var collationSchema = key.CollationSchema is { } inSchema ? resolver.Dialect.Name(inSchema) : null;
                 var folded = key.Collation is { } own && PgCollations.IsTheColumns(own, key.CollationSchema, key.Target, targets[index], resolver);
 
+                // Folded away, a collation is in no statement, and what was said against its name
+                // would go with it: the key says it instead (#545).
                 return new PgIndexKey(
-                    targets[index],
+                    folded && collation?.Finding is { } said ? targets[index].WithFinding(said) : targets[index],
                     folded ? null : collation,
                     folded ? null : collationSchema,
                     // A class named with its schema and one named without are two descriptors,

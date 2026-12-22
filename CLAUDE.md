@@ -3859,6 +3859,24 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   are read from the readers' source (`RefusalSites`), so one without a row fails. Advice that cannot
   be followed is a record with its issue (#554).
 
+- **A value carries what is to say against it, and nothing on the way to a statement throws for
+  what a declaration says** (#545, decided by the maintainer on 2026-12-22). A dialect returns a
+  name that is too long with a finding (`Identifier.Finding`, `SqlName.Finding`), a contributor
+  attaches one to a fragment (`SqlFragment.WithFinding`), and composition keeps it as it keeps the
+  dependencies. `DeclaredObjects.RequireSound` writes the create of each object of the own model
+  once, for nobody, and reports what its parts carry (`Written`): the kernel sees a descriptor's
+  name, scope and dependencies, and a collation in a field of the package's own is none of them.
+  A finding takes no part in equality. **A value you leave out of the statement takes its finding
+  with it:** a collation folded into its column's own hands it to the key
+  (`A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own`).
+- **`SK1010`, `NameTooLong`, is the kernel's for every name in a create,** one finding for a name
+  with every object that writes it. `BaseChanges` and `EffectOf` ask `Identifier` as before, and
+  EF Core's own names are no longer refused there.
+- **5.x's copies under a shortened name are the kernel's to name** (`LegacyCopyNames`), not a
+  reader's: 5.x cut in one pass over all copies of a kind, in the order of their names in full, with
+  EF Core's own names taken, `~`, `~1`, `~2`. `LegacyCopyNamesTests` has what the published 5.6.0
+  wrote for the same models. The limit is the snapshot's and never the own model's.
+
 ## What counts as correct
 
 The failure this package exists to prevent is a migration that scaffolds and applies cleanly while

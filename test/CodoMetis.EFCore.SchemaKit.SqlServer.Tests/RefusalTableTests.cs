@@ -106,7 +106,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.IdentifierTooLong", "a name over 128")
         {
-            Refused = Declared(On("A") with { Name = new string('n', 129) }), Without = Folders, Corrected = Declared(On("A")), Kept = (Unread, "#545, row 3"),
+            Refused = Declared(On("A") with { Name = new string('n', 129) }), Without = Folders, Corrected = Declared(On("A")),
         },
 
         // What the published 5.6.0 scaffolded.

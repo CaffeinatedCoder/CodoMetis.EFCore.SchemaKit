@@ -45,7 +45,7 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
-            throw new InvalidOperationException(SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
+            return WithFinding(DelimitedName(name), TooLong(name, length, DefaultMaxIdentifierLength, SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength)));
 
         return DelimitedName(name);
     }
@@ -62,7 +62,7 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
-            throw new InvalidOperationException(SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
+            return WithFinding(BareName(name), TooLong(name, length, DefaultMaxIdentifierLength, SqlServerStrings.NameTooLong(name, length, DefaultMaxIdentifierLength)));
 
         return BareName(name);
     }

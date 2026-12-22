@@ -88,7 +88,7 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
-            throw new InvalidOperationException(PgStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
+            return WithFinding(DelimitedName(name), TooLong(name, length, DefaultMaxIdentifierLength, PgStrings.NameTooLong(name, length, DefaultMaxIdentifierLength)));
 
         return DelimitedName(name);
     }

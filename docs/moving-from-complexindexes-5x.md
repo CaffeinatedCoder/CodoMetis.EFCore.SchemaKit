@@ -42,8 +42,9 @@ snapshot starts at `11.0.0`.
 ## Before you start
 
 - **Move from 5.6.x.** Before 5.5.0, 5.x accepted a default name over the 63 bytes PostgreSQL keeps,
-  and PostgreSQL cut it short. SchemaKit rejects such a name in the snapshot too, so
-  `migrations add` fails (`A_default_name_PostgreSQL_would_cut_is_refused_in_the_snapshot_too`,
+  and PostgreSQL cut it short. SchemaKit rejects a declaration with such a name, `SK1010`, so you
+  declare the object under a shorter one, and the next migration renames it. In the snapshot the name
+  is read as it is (`A_default_name_PostgreSQL_would_cut_is_dropped_by_the_name_it_was_created_by`,
   with a snapshot written in the test and not one an earlier 5.x wrote).
 - **Apply every migration 5.x wrote,** with 5.x, to every database you keep.
   [Migrations 5.x wrote](#migrations-5x-wrote) says what SchemaKit does with them later.

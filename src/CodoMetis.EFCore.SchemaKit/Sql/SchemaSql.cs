@@ -38,7 +38,17 @@ public sealed partial class SchemaSql
     internal string? Subject { get; set; }
 
     /// <summary>Adds another builder's statements, in their order: a contributor's answer the planner keeps.</summary>
-    internal void Append(SchemaSql other) => _operations.AddRange(other._operations);
+    internal void Append(SchemaSql other)
+    {
+        _operations.AddRange(other._operations);
+        _findings.AddRange(other._findings);
+    }
+
+    // What was said against the parts of the statements, in their order.
+    private readonly List<SchemaDiagnostic> _findings = [];
+
+    /// <summary>What a dialect or a contributor said against a part of a statement that was added here.</summary>
+    internal IReadOnlyList<SchemaDiagnostic> Findings => _findings;
 
     /// <summary>
     /// Adds one statement. The provider's statement terminator is appended; do not write one.
@@ -66,6 +76,7 @@ public sealed partial class SchemaSql
     public void Statement([InterpolatedStringHandlerArgument("")] ref SqlHandler sql, bool suppressTransaction = false)
     {
         var (written, comment) = sql.ToText();
+        _findings.AddRange(sql.Findings());
         var text = Checked(written);
 
         // The end is trimmed, a line break behind a comment with it, so the comment is ended here
@@ -83,7 +94,7 @@ public sealed partial class SchemaSql
     public SqlFragment Fragment([InterpolatedStringHandlerArgument("")] ref SqlHandler sql)
     {
         var (text, comment) = sql.ToText();
-        return new SqlFragment(text, sql.Dependencies(), nameToken: null, comment: comment);
+        return new SqlFragment(text, sql.Dependencies(), nameToken: null, comment: comment, findings: sql.Findings());
     }
 
     /// <summary>The fragments, separated by commas.</summary>
@@ -98,14 +109,17 @@ public sealed partial class SchemaSql
             text.Append(item);
         }
 
-        return new SqlFragment(text.ToString(), [.. list.SelectMany(i => i.Dependencies).Distinct()], nameToken: null, comment: text.Comment);
+        return new SqlFragment(text.ToString(), [.. list.SelectMany(i => i.Dependencies).Distinct()], nameToken: null, comment: text.Comment, findings: [.. list.SelectMany(i => i.Findings)]);
     }
 
     /// <summary>The identifiers, delimited and separated by commas.</summary>
     public SqlFragment List(IEnumerable<Identifier> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        return new SqlFragment(string.Join(", ", items.Select(Dialect.Delimit)));
+        var list = items.ToList();
+        return new SqlFragment(
+            string.Join(", ", list.Select(Dialect.Delimit)), ValueList<Dependency>.Empty, nameToken: null,
+            findings: [.. list.Select(item => item.Finding).OfType<SchemaDiagnostic>()]);
     }
 
     /// <summary>A string literal, escaped by the provider. For messages and values, never for names.</summary>
@@ -143,7 +157,7 @@ public sealed partial class SchemaSql
     public SqlFragment StatementConstant(SqlFragment statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        return new SqlFragment(Dialect.StatementConstant(Checked(statement.Text)), statement.Dependencies, nameToken: null);
+        return new SqlFragment(Dialect.StatementConstant(Checked(statement.Text)), statement.Dependencies, nameToken: null, findings: statement.Findings);
     }
 
     // What every statement is held to, whether it is added or handed to the dialect as a
@@ -199,6 +213,7 @@ public ref struct SqlHandler
     private readonly SqlText _text;
     private readonly ISchemaDialect _dialect;
     private readonly List<Dependency> _dependencies;
+    private readonly List<SchemaDiagnostic> _findings;
 
     /// <summary>Called by the compiler.</summary>
     public SqlHandler(int literalLength, int formattedCount, SchemaSql sql)
@@ -207,6 +222,7 @@ public ref struct SqlHandler
         _dialect = sql.Dialect;
         _text = new SqlText(literalLength + formattedCount * 16);
         _dependencies = [];
+        _findings = [];
     }
 
     /// <summary>The contributor's own text: the literal parts of the interpolated string, which the compiler passes.</summary>
@@ -217,7 +233,12 @@ public ref struct SqlHandler
     public readonly void AppendLiteral([ConstantExpected] string literal) => _text.Append(literal);
 
     /// <summary>A name, delimited.</summary>
-    public readonly void AppendFormatted(Identifier identifier) => _text.Append(_dialect.Delimit(identifier));
+    public readonly void AppendFormatted(Identifier identifier)
+    {
+        ArgumentNullException.ThrowIfNull(identifier);
+        Said(identifier.Finding);
+        _text.Append(_dialect.Delimit(identifier));
+    }
 
     /// <summary>A table, with its schema when it has one.</summary>
     public readonly void AppendFormatted(TableRef table)
@@ -234,7 +255,12 @@ public ref struct SqlHandler
     }
 
     /// <summary>A name the database defines: bare when it can be, delimited otherwise.</summary>
-    public readonly void AppendFormatted(SqlName name) => _text.Append(_dialect.Delimit(name));
+    public readonly void AppendFormatted(SqlName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        Said(name.Finding);
+        _text.Append(_dialect.Delimit(name));
+    }
 
     /// <summary>An operator.</summary>
     public readonly void AppendFormatted(SqlOperator op)
@@ -255,6 +281,8 @@ public ref struct SqlHandler
         {
             if (!_dependencies.Contains(dependency)) _dependencies.Add(dependency);
         }
+
+        foreach (var finding in fragment.Findings) Said(finding);
     }
 
     /// <summary>A whole number, in the invariant culture.</summary>
@@ -265,10 +293,19 @@ public ref struct SqlHandler
 
     internal readonly ValueList<Dependency> Dependencies() => [.. _dependencies];
 
+    internal readonly ValueList<SchemaDiagnostic> Findings() => [.. _findings];
+
+    private readonly void Said(SchemaDiagnostic? finding)
+    {
+        if (finding is not null && !_findings.Contains(finding)) _findings.Add(finding);
+    }
+
     internal readonly (string Text, int Comment) ToText() => (_text.ToString(), _text.Comment);
 
     private readonly void Qualified(Identifier? schema, Identifier name)
     {
+        Said(schema?.Finding);
+        Said(name.Finding);
         if (schema is not null)
             _text.Append(_dialect.Delimit(schema)).Append(".");
         _text.Append(_dialect.Delimit(name));

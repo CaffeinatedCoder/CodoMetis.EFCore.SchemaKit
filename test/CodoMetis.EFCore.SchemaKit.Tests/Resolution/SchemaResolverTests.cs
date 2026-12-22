@@ -1067,13 +1067,13 @@ public sealed class SchemaResolverTests
     }
 
     [TestMethod]
-    public void A_name_the_database_would_shorten_is_refused_declared_or_default()
+    public void A_name_the_database_would_shorten_has_a_finding_declared_or_default()
     {
         using var sides = Resolve(Provider.Npgsql);
         var parts = Enumerable.Repeat(sides.Model.Column("Address.Geo.Lat"), 4).ToList();
 
-        StringAssert.Contains(Refused(() => sides.Model.Name(new string('n', 64), "EX", [])), "is 64 long and this database keeps 63");
-        StringAssert.Contains(Refused(() => sides.Model.Name(null, "EX", parts)), "'EX_people_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat' is 73 long");
+        StringAssert.Contains(sides.Model.Name(new string('n', 64), "EX", []).Finding!.Message, "is 64 long and this database keeps 63");
+        StringAssert.Contains(sides.Model.Name(null, "EX", parts).Finding!.Message, "'EX_people_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat' is 73 long");
         Assert.AreEqual(63, sides.Model.Name(new string('n', 63), "EX", []).Name.Length);
     }
 

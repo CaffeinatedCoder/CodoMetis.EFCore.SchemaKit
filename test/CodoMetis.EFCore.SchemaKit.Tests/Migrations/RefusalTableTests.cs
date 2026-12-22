@@ -184,7 +184,7 @@ public sealed class RefusalTableTests
         new("SchemaKitStrings.IdentifierTooLong", "a name over the server's limit")
         {
             Refused = Wide(On("A") with { Name = new string('n', 70) }), Without = Table, Corrected = Wide(On("A")),
-            Kept = (Unread, "#545, row 3"),
+            Also = ["SK1010"],
         },
         new("SchemaKitStrings.NotAnOperator", "an operator with its schema")
         {
@@ -207,11 +207,6 @@ public sealed class RefusalTableTests
         },
 
         // ── What a statement is held to ──
-        new("SchemaKitStrings.StatementHasTerminator", "a condition by hand that ends with a terminator")
-        {
-            Refused = Wide(ByHand("\"A\" > 1;")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
-            Kept = (WayBack, "#545, row 4, built with #546"),
-        },
         new("SchemaKitStrings.DropIfExists", "a condition by hand with the words of a drop in a comment")
         {
             Refused = Wide(ByHand("\"A\" > 1 /* drop if exists */")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
@@ -424,7 +419,7 @@ public sealed class RefusalTableTests
             "ResolveReturnedNull", "DescriptorNeedsItself", "ScopeAndNameDisagree", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding",
             "CheckAnsweredAKernelId", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements", "StatementsWithoutInPlace", "ContributorWithoutPlacement",
             "TwoContributorsForOneOwner", "RebuildAroundBeforeTables", "RenameBeforeTablesCollides", "EffectOfReturnedNull", "NothingEnsures", "NotABareName",
-            "EmptyStatement", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",
+            "EmptyStatement", "StatementHasTerminator", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",
             "LegacyRewriterReturnedNothing", "LegacyRewriterPassedOn", "LegacyRewriterAnsweredForAnother", "LegacyRewriterChangedTheOperation",
             "LegacyRewriterTookOffAnother", "LegacyRewriterRevalued", "LegacyRewriterAdded", "TwoRewritersForOneAnnotation", "TwoRewritersForOneOperation",
         ]),

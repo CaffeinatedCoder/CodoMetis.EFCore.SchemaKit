@@ -54,6 +54,9 @@ internal static class LegacyFormats
     /// <summary>5.x's marker of an index declared on a property of a complex type; its value is <c>true</c>.</summary>
     private const string IndexedProperty = "CustomIndex:IsIndexed";
 
+    /// <summary>Whether an annotation is one 5.x declared objects by.</summary>
+    public static bool IsOf5x(string annotation) => annotation == IndexedProperty || OnEntityTypes.Any(known => known.Annotation == annotation);
+
     /// <summary>
     /// The annotations of 5.x on the entity type, or on a property of it, that declare an object,
     /// each once. Whether that is an error depends on whose model it is, which is the planner's
