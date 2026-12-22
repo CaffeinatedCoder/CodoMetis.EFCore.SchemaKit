@@ -344,9 +344,30 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     protected override Impact ImpactOf(PgIndexDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.Index, descriptor.Dependencies, change);
 
-    // Nothing of the model as a whole: PostgreSQL keeps any number of indexes on a table, and a name
-    // taken twice is the kernel's to find.
-    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model) => [];
+    // A line break inside a quote of the statement (#514), of the context's own model alone: Create
+    // refuses none, since the way back from a migration creates the snapshot's index again.
+    // PostgreSQL keeps any number of indexes on a table, and a name taken twice is the kernel's to find.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model)
+        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor)));
+
+    // What Create writes that can hold a line break. A name nobody stated is made of the table's
+    // and the columns', which are parts of their own.
+    private static IEnumerable<PgPart> PartsOf(PgIndex declaration, PgIndexDescriptor index) =>
+    [
+        new("name", declaration.Name ?? "", IsName: true),
+        PgPart.Of("table", index.Table.Name),
+        PgPart.Of("table's schema", index.Table.Schema),
+        .. index.Keys.SelectMany(key => new[]
+        {
+            PgPart.Sql("key", key.Target),
+            PgPart.Of("collation", key.Collation),
+            PgPart.Of("collation's schema", key.CollationSchema),
+            PgPart.Of("operator class", key.OpClass),
+            PgPart.Of("operator class's schema", key.OpClassSchema),
+        }),
+        .. index.Include.Select(column => PgPart.Sql("included column", column)),
+        PgPart.Sql("condition", index.Where),
+    ];
 
     // An index is a relation: its name is unique within its schema, among tables, views,
     // sequences and every other index.

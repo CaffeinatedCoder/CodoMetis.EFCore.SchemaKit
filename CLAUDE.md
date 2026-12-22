@@ -508,7 +508,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
   and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision,
   and `SK1002` two names that may be one (#396, below). A package's own findings have a range
-  of the package's own, `SK3xxx` for SQL Server's (#44, with `Check` below).
+  of the package's own, `SK3xxx` for SQL Server's and `SK4xxx` for PostgreSQL's (#44, with
+  `Check` below).
 - **What the kernel refuses of the context's own model is a finding with an id, and every one
   arrives at once** (#44, the list confirmed by the maintainer on 2026-12-22;
   `Diagnostics/ModelFindings.cs`). One id for one thing a consumer does about it, not one for
@@ -632,7 +633,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
   server takes in no form, `SK3003` a key of a type it takes for none, `SecondClusteredIndex`,
   `FilterNotTaken` and `KeyNotTaken`, public and unmarked),
-  `SK4xxx` kept for the PostgreSQL package, `SK5xxx` to `SK8xxx` for later packages here, and
+  `SK4xxx` the PostgreSQL package's (`SK4001` a line break inside a quote, `LineBreakInQuotes`,
+  #514), `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
   check without naming a provider, so it is written in `SchemaDiagnostic`'s documentation and
@@ -2565,6 +2567,33 @@ what is still missing).
   `ScaffoldedConvention`, that the loop run twice changes nothing, and, as the control, that
   without the loop the nine objects are rebuilt; `LegacyConventionLiveTests` compares the
   catalog with what 5.6.0's script builds.
+- **A line break inside something a statement quotes is refused at the diff, `SK4001`** (#514,
+  `LineBreakInQuotes`, decided by the maintainer on 2026-12-22). EF Core's idempotent script
+  indents every line of a statement, and PostgreSQL keeps a literal as it was sent, so that
+  script built another condition than the plain one, in silence. Refused on every path and not
+  in an idempotent script alone, so that one model has one answer. `Check` of the contributors of
+  the index, the exclusion constraint and the row guard asks it, of the context's own model alone:
+  nothing in `Resolve`, `Plan` or `Create` refuses it, or the migration that takes such an object
+  out could not be scaffolded, as with #511 (`A_snapshot_that_holds_one_is_read_both_ways`).
+- **What is asked is everything `Create` writes that can hold one:** the conditions, the keys and
+  elements as the resolver wrote them, a JSON name in them included, and each name (the object's
+  own where it is stated, the table's, a column's, a collation's, an operator class's, a
+  schema's). A default name is made of the others and is no finding of its own. A part a later
+  option adds to a statement goes into the contributor's `PartsOf`. The row guard's function has
+  a schema and no more, and is not asked.
+- **`PgLineBreaks` reads SQL as PostgreSQL's lexer does,** each form with the server's word
+  (`LineBreakLiveTests`, by the commands, the plain script and the idempotent one): `'…'`, `E'…'`,
+  `U&'…'`, a dollar quote and `"…"` are refused with a break in them; a break between two words,
+  in a comment and between two parts of a literal is let through, and so is a U+0085 or a U+2028,
+  at which EF Core's script ends no line. Two things are not read and are refused where a line
+  break follows: a quote behind a backslash in a plain literal, which `standard_conforming_strings`
+  decides about, and a quote that never closes.
+- **The way out is the same text as an escape string, and the finding writes it** so that it can
+  stand beside a `{Property}`: the kernel refuses a backslash ahead of a quote and a dollar quote
+  there (#224), so those are `\x5C` and `\x24`.
+  `The_idempotent_script_builds_another_object_for_each_refused_form` declares each one as advised
+  and compares the catalog, and `The_index_serves_the_query_EF_Core_writes_with_the_lambda` holds
+  that the planner still takes the index, for `chr(10)` too.
 - **What `PgExclusion` cannot say is refused by name, with the way off it:** a constraint of
   equality elements only, an access method other than GiST and one-element SP-GiST, a property
   5.x never wrote, and a constraint on a TPC type with derived types in a snapshot from before
@@ -2779,7 +2808,7 @@ what is still missing).
   The contributor's `Check` threw it until #44, since the package was to have no id for it, and
   the exception hid the model's other findings
   (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`). The
-  package still ships no id of its own, as the maintainer wished on 2026-12-21.
+  package has no id for it; its first, `SK4001`, is for another thing (#514, below).
 - **The function is the one in the model's default schema, and failing that in `public`,**
   whatever schema the guarded table is in: `SchemaResolver.DefaultSchema`, the rule
   `pg.RowConstraintFunction()` is resolved by, so one declaration serves the copies of a TPC

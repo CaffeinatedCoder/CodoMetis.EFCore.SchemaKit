@@ -155,6 +155,11 @@ public sealed class RefusalTableTests
             Refused = Declared(On(new BTreeKey(new KeyTarget.Column("A")) { OpClass = BTreeOpClass.TextPatternOps })), Without = Folders, Corrected = Declared(On("A")),
             Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
         },
+        new("SK4001", "a line break inside a string of a condition by hand")
+        {
+            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> 'a\nb'")) }), Without = Folders,
+            Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> E'a\\nb'")) }),
+        },
         new("SchemaKitStrings.DependsOnAnUndeclaredObject", "a guard whose function is not declared")
         {
             Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")])), Without = Folders,
@@ -273,7 +278,7 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
+            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
             "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
         ]),
         ("The verifier, which reads a database and refuses no migration.",

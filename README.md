@@ -287,6 +287,12 @@ Good to know:
   (`An_apostrophe_in_a_comment_leaves_what_stands_behind_it`).
 - **A `;` at the end does no harm.** The migration is written without it, also when a comment
   follows it (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`).
+- **Write a line break in a text as `\n` in an escape string.** `migrations script --idempotent`
+  indents every line of a statement, also inside quotes, so your index would look for another
+  text. `migrations add` therefore fails (`SK4001`) for `x => x.Note == "first line\nsecond line"`,
+  and for SQL of yours with a line break inside quotes. Write
+  `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")` instead. PostgreSQL still uses the index
+  for a query with the lambda. A line break between two words of your SQL is fine.
 - **A renamed column or table rebuilds the object.** SchemaKit cannot see which columns your SQL
   reads outside the placeholders, so the migration drops the index or constraint before the
   rename and creates it again after it.
@@ -449,6 +455,7 @@ ids and the names of the details stay the same in later versions.
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
+| `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
 
 Good to know:
 
