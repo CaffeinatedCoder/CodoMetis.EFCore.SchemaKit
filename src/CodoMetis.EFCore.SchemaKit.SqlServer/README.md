@@ -258,10 +258,26 @@ compressed clustered index, under "Good to know":
   `include:`, or in `include:` twice throws in `OnModelCreating` (`ArgumentException`). SQL
   Server takes a column once in an index (Msg 1909).
 - **Give a string key a length.** A string property without one is `nvarchar(max)`, which SQL
-  Server rejects as a key (Msg 1919) and takes as an included column. EF Core gives the column
-  of its own `HasIndex` index a length; for an index you declare here it does not. Call
-  `HasMaxLength(…)` on the property
-  ([#405](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/405)).
+  Server rejects as a key (Msg 1919). EF Core gives the column of its own `HasIndex` index a
+  length; for an index you declare here it does not. `migrations add` fails with a
+  `KeyNotTaken`, `SK3003`, that names the property
+  (`A_string_key_without_a_length_is_refused_at_the_diff_both_ways`). Call `HasMaxLength(…)` on
+  the property, or carry the column in `include:`, where SQL Server takes it. The same holds for
+  `varchar(max)` and `varbinary(max)`. `xml`, `geography` and `geometry` are no keys either and
+  can be carried. `text`, `ntext` and `image` can be neither
+  (`What_the_server_takes_for_a_key_is_what_the_package_does_not_refuse`).
+- **SQL Server checks the type of some keys itself.** A computed column has the type of its
+  expression, which your model does not say
+  (`A_computed_key_is_the_type_of_its_expression_to_the_server`). A table with
+  `ExcludeFromMigrations()` may have another type than your model
+  (`A_key_of_a_table_excluded_from_migrations_is_the_servers_to_judge`). And a type you created
+  with `CREATE TYPE` does not show what it is. If SQL Server rejects such a key, the migration
+  fails when you apply it.
+- **Keep a key short.** The keys of a nonclustered index hold up to 1700 bytes and those of a
+  clustered one up to 900. A character of `nvarchar` takes two bytes. SQL Server creates an index
+  on a longer `nvarchar` column with a warning, and then rejects a row whose key is too long
+  (Msg 1946). `migrations add` does not check this
+  (`A_key_that_may_be_too_wide_is_taken_and_a_row_that_is_too_wide_is_refused`).
 - **A unique index has no condition unless you write one.** SQL Server treats two nulls as the
   same value. EF Core's own `HasIndex(…).IsUnique()` adds `IS NOT NULL` for a column that can be
   null. Here you write it: `where: x => x.Reference != null`
@@ -306,6 +322,9 @@ compressed clustered index, under "Good to know":
     keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
     the column, or a computed column. Write the comparison that holds instead, or the SQL with
     `Sql.Raw<bool>("…")`.
+  - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
+    its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
+    `include:`.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

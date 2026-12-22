@@ -952,26 +952,6 @@ public sealed class SqlServerIndexLiveTests
         }
     }
 
-    // ── What the server refuses, and nothing here does ──
-
-    /// <summary>
-    /// A record (issue 405). A string that states no length is <c>nvarchar(max)</c>, which SQL
-    /// Server takes as a column an index carries and not as a key (Msg 1919). EF Core gives the
-    /// column of its own index a length; under a declared index nothing does, and nothing here
-    /// refuses it, so the migration fails where it is applied.
-    /// </summary>
-    [TestMethod]
-    public void A_key_without_a_length_is_the_servers_to_refuse()
-    {
-        using var database = new LiveDatabase();
-        using (var context = Contexts.Of<IndexModels.ByAStringWithoutALength>(database.ConnectionString))
-            Assert.AreEqual(1919, Assert.ThrowsExactly<SqlException>(() => context.Database.EnsureCreated()).Number);
-
-        using var carried = new LiveDatabase();
-        carried.Create<IndexModels.CarryingAStringWithoutALength>();
-        CollectionAssert.AreEqual(new[] { "dbo.Customers | IX_customers_named | NONCLUSTERED (Id) INCLUDE (Name)" }, carried.Declared());
-    }
-
     // ── A second clustered index (issue 400) ──
     //
     // SQL Server keeps one clustered index for a table, and the primary key is it unless the

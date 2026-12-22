@@ -42,7 +42,7 @@ the compile probes). The repository holds:
 | `src/CodoMetis.EFCore.SchemaKit` | The kernel. So far the host (`UseSchemaKit()`, the differ and generator decorators, the wiring guards), the SQL vocabulary statements are built from, the contributor contract and the declaration store. Public are the registration methods and the contract, which is marked experimental (`SK9001`), in `11.0.0` too (#495); the rest is internal |
 | `src/CodoMetis.EFCore.SchemaKit.PostgreSQL` | The PostgreSQL package: `UseSchemaKit()` on Npgsql's builder, the dialect that counts bytes, `PgExclusion` and `PgIndex` with their factory `PgSchema<T>` and `DeclarePostgres`, the row guard `PgRowConstraint` with its one kind `DeleteGuard`, its function `PgRowConstraintFunction` with the model's factory `PgModelSchema` and `DeclarePostgres` on `ModelBuilder`, and a contributor for each. Written against the kernel's public contract alone: the kernel grants it no `InternalsVisibleTo` |
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
-| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001` and `SK3002` (#400, #411). Written against the kernel's public contract alone, as the PostgreSQL package is |
+| `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001`, `SK3002` and `SK3003` (#400, #411, #405). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
 | `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. Checked in and never edited |
@@ -606,7 +606,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   package's own block** (#44, decided by the maintainer on 2026-12-21). A thousand for each
   package of this repository: `SK1xxx` the kernel's findings, `SK2xxx` the analyzer's,
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
-  server takes in no form, `SecondClusteredIndex` and `FilterNotTaken`, public and unmarked),
+  server takes in no form, `SK3003` a key of a type it takes for none, `SecondClusteredIndex`,
+  `FilterNotTaken` and `KeyNotTaken`, public and unmarked),
   `SK4xxx` kept for the PostgreSQL package, `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
@@ -3068,11 +3069,37 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`LiveDatabase.Mark`). A wider `nvarchar` is the one
   change of type the server takes under an index, and the change does not say that it is one
   (`A_wider_nvarchar_is_taken_under_an_index_and_the_change_does_not_say_that_it_is_one`).
-- **A string key without a length is the server's to refuse** (#405, a record). EF Core makes
-  the column of its own index `nvarchar(450)`; a declared index is none of EF Core's, the
-  column stays `nvarchar(max)`, and SQL Server takes that as a carried column and not as a key
-  (Msg 1919): `A_string_key_gets_no_length_from_a_declared_index`,
-  `A_key_without_a_length_is_the_servers_to_refuse`.
+- **A key of a type the server takes for none is refused at the diff, `SK3003`** (#405,
+  `KeyNotTaken`, decided by the maintainer on 2026-12-22, the id, the name and the five keys of
+  its `Details` with it). EF Core makes the column of its own index `nvarchar(450)`; a declared
+  index is none of EF Core's, so the column stays `nvarchar(max)`, and the migration always
+  failed at the server (Msg 1919). The contributor's `Check` asks each key's column in the table
+  the index landed on (`SqlServerKeyTypes`), so a length from a convention, a converter and a
+  TPC copy are answered from the column
+  (`A_string_key_without_a_length_is_refused_at_the_diff_both_ways`,
+  `The_type_is_the_columns_and_not_the_propertys`). A snapshot is read
+  (`A_snapshot_with_a_key_the_server_does_not_take_is_read_both_ways`).
+- **The list is the server's, type by type** (`Harness/SqlServerKeyTypeRows.cs`), and one list
+  holds the server and the package:
+  `What_the_server_takes_for_a_key_is_what_the_package_does_not_refuse` asks SQL Server 2022 for
+  each row as a key of either kind of index and as a carried column, and
+  `The_package_refuses_the_types_the_server_does` asks the package. Refused are the three types
+  with `max`, `text`, `ntext`, `image`, `xml`, `geography`, `geometry` and SQL Server's other
+  names for them. `text`, `ntext` and `image` are no carried column either (Msg 1999), so their
+  message does not name `include:`; one that is carried is still the server's to refuse. A type
+  is added with the server's word. Left to it: an alias type, whose base type no model says, a
+  name in brackets or with its schema, and `json` and `vector`, which SQL Server 2022 does not
+  have.
+- **Two columns are not judged by the type the model has for them** (#405). A computed one: EF
+  Core has `nvarchar(max)` for a computed string without a length and writes no type, and the
+  server gives the column its expression's, `nvarchar(81)`, which it takes. The package names
+  such a column as the way out for a key that is an expression, so a refusal would have closed
+  it (`A_computed_key_is_the_type_of_its_expression_to_the_server`). And one of a table that is
+  excluded from migrations, which the model does not create
+  (`A_key_of_a_table_excluded_from_migrations_is_the_servers_to_judge`, decided 2026-12-22).
+- **How wide the keys are together is not checked** (Msg 1944 for the index, Msg 1946 for a
+  row), a record:
+  `A_key_that_may_be_too_wide_is_taken_and_a_row_that_is_too_wide_is_refused`.
 - **A clustered index is created ahead of its table's others and dropped behind them** (#406,
   `SqlServerIndexContributor.OrderOf`, `The_clustered_index_is_built_first_and_dropped_last`).
   The server builds each of the others again when the clustered one comes after it or goes ahead
