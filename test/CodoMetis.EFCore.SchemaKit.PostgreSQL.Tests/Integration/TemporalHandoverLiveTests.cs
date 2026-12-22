@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -127,5 +128,45 @@ public sealed class TemporalHandoverLiveTests
 
         CollectionAssert.AreEqual(Catalog(created), Catalog(built));
         OverlapIsRefused(built);
+    }
+
+    /// <summary>
+    /// A temporal constraint of 5.x on a TPC root (#554): the tables get the statements the published
+    /// 5.6.0 wrote for them, with a name given and without one, and the first migration drops both
+    /// constraints and its way back leaves the catalog 5.x's statements left.
+    /// </summary>
+    [TestMethod]
+    [DataRow(",\"name\":\"ak\"", "ak", "ak_crates_that_were_sealed_by_customs_before_departure")]
+    [DataRow("", "AK_crates_DepotId_During", "AK_crates_that_were_sealed_by_customs_before_departure_DepotId~")]
+    public void What_5x_put_into_every_table_of_a_TPC_hierarchy_is_dropped_and_created_again(string name, string root, string copy)
+    {
+        using LiveDatabase database = new();
+        void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit());
+
+        using var without = Leaving.Context(Npgsql, TemporalHandoverTests.Hierarchy);
+        without.Database.EnsureCreated();
+        var bare = Catalog(database);
+
+        database.Execute("CREATE EXTENSION IF NOT EXISTS btree_gist");
+        string[] by5x =
+        [
+            $"ALTER TABLE \"crates\" ADD CONSTRAINT \"{root}\" UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+            $"ALTER TABLE \"crates_that_were_sealed_by_customs_before_departure\" ADD CONSTRAINT \"{copy}\" UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+        ];
+        if (Major(database) < 18)
+        {
+            Assert.AreEqual(PostgresErrorCodes.SyntaxError, Assert.ThrowsExactly<PostgresException>(() => database.Execute(by5x[0])).SqlState);
+            return;
+        }
+
+        foreach (var statement in by5x) database.Execute(statement);
+        var built = Catalog(database);
+
+        var answers = Leaving.Ask(without, Leaving.Written(Npgsql, TemporalHandoverTests.Held(name)));
+        foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+        Apply(without, answers[0].Operations);
+        CollectionAssert.AreEqual(bare, Catalog(database));
+        Apply(without, answers[1].Operations);
+        CollectionAssert.AreEqual(built, Catalog(database));
     }
 }
