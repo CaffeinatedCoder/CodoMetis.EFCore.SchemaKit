@@ -168,6 +168,37 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         public void The_statement_5x_scaffolded_is_the_one_Npgsql_writes_for_the_key()
             => Assert.AreEqual(Create.TrimEnd(';'), LegacyFixture.OtherKindsMigration.Up.OfType<SqlOperation>().Last().Sql.TrimEnd(';'));
 
+        /// <summary>The key with the name the constraint had in 5.x.</summary>
+        public sealed class NativeNamed : ITestModel
+        {
+            public static void Build(ModelBuilder modelBuilder)
+            {
+                Native.Indexes(modelBuilder);
+                modelBuilder.Entity<Tariff>().HasAlternateKey(x => new { x.ProductId, x.Valid }).WithoutOverlaps().HasName("tariff_no_overlap");
+            }
+        }
+
+        /// <summary>A constraint 5.x gave a name, <c>HasTemporalConstraint(…, name: "…")</c>, keeps it with <c>HasName</c> on the key.</summary>
+        [TestMethod]
+        public void A_name_given_to_5x_is_the_keys_name()
+        {
+            using var context = Context<NativeNamed>();
+            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+            Native.Indexes(builder);
+            builder.Entity<Tariff>().HasAnnotation("CustomTemporal:Constraints", """[{"keys":["ProductId"],"period":"Valid","name":"tariff_no_overlap"}]""");
+
+            var up = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "ALTER TABLE \"Tariff\" DROP CONSTRAINT tariff_no_overlap;",
+                    "CREATE EXTENSION IF NOT EXISTS btree_gist CASCADE;",
+                    "ALTER TABLE \"Tariff\" ADD CONSTRAINT tariff_no_overlap UNIQUE (\"ProductId\", \"Valid\" WITHOUT OVERLAPS);",
+                },
+                context.GetService<IMigrationsSqlGenerator>().Generate(up, context.GetService<IDesignTimeModel>().Model).Select(c => c.CommandText.Trim()).ToList());
+        }
+
         /// <summary>
         /// A period that has to change stays a column with an exclusion constraint declared here:
         /// 5.x's constraint is dropped ahead of EF Core's operations and the exclusion constraint

@@ -38,10 +38,10 @@ public sealed partial class DocumentationApiTests
     {
         // EF Core
         "EnsureCreated", "Migrate", "GenerateCreateScript", "UseInternalServiceProvider", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
-        "HasIndex", "IsUnique",
+        "HasIndex", "HasName", "IsUnique",
         "HasConversion", "IsRequired", "HasMaxLength", "ExcludeFromMigrations", "UseSqlite",
         // Npgsql
-        "UseNpgsql", "AddEntityFrameworkNpgsql", "HasPostgresExtension",
+        "UseNpgsql", "HasPostgresExtension",
         "AreNullsDistinct", "WithoutOverlaps", "WithPeriod", "HasPostgresRange", "MapRange", "SetPostgresVersion",
         // CodoMetis.ValueRanges, in the pages' section on its ranges (#4)
         "UseValueRanges",
@@ -49,16 +49,18 @@ public sealed partial class DocumentationApiTests
         "IsClustered", "HasComputedColumnSql", "HasDefaultValue", "IsSparse",
         "UseSqlServer", "AddEntityFrameworkSqlServer",
         // The BCL
-        "ToLower", "Trim",
+        "ToLower", "Trim", "Replace", "DateOnly",
+        // SQL's, in a condition that is shown as the text it becomes
+        "CAST",
     };
 
     /// <summary>
     /// What <c>EFCore.ComplexIndexes</c> 5.x called, where the guide says in a sentence what became
     /// of it. Its tables name 5.x's API in a column of their own, which is not read
-    /// (<see cref="Mentions" />). Nothing here has 5.x's assemblies, so these names are held by
-    /// review alone: add one only for a sentence about 5.x.
+    /// (<see cref="Mentions" />) but is held to 5.6.0's by <see cref="MovingGuideTests" />, as this
+    /// list is. Add a name only for a sentence about 5.x.
     /// </summary>
-    private static readonly HashSet<string> ComplexIndexes5x = new(StringComparer.Ordinal) { "AddNpgsqlComplexIndexes", "AddSqlServerComplexIndexes", "WithExpression", "HasExpressionIndex" };
+    internal static readonly HashSet<string> ComplexIndexes5x = new(StringComparer.Ordinal) { "WithExpression", "HasOperators", "UseMethod" };
 
     /// <summary>A call as a sentence writes it: <c>UseSchemaKit()</c>, <c>GetDeclarations&lt;T&gt;()</c>.</summary>
     [GeneratedRegex(@"\b([A-Z][A-Za-z0-9]*)(?:<[^<>()]*>)?\(")]

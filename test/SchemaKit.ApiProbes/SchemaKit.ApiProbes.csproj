@@ -24,10 +24,32 @@
     <ItemGroup>
         <!-- The floor of the packages, as in the solution. -->
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-        <!-- The compiler the probes drive in-process: the one the rc.2 SDK ships, from the
-             dotnet-tools feed (see nuget.config for why not nuget.org's 5.9.0). -->
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0-1.26504.105" />
         <PackageReference Include="MSTest" Version="4.5.3" />
+    </ItemGroup>
+
+    <!--
+        The compiler the probes drive in-process: the one of the SDK that builds this project, taken
+        from its own folder (#15). A probe says what does not compile for a consumer, and that is
+        the compiler a consumer on the SDK global.json names has. No package is pinned: one is
+        another build of Roslyn than any SDK's, or needs a feed of its own to be the same, and both
+        go stale with the next SDK. The_probes_are_compiled_by_the_compiler_of_the_SDK holds that
+        the assembly loaded is that one.
+
+        SCHEMAKIT_PROBE_ROSLYN takes a version of the package from nuget.org instead, for a run
+        against a compiler that answers otherwise: 5.9.0 knows a closed type and not that a switch
+        over its cases in another assembly is whole, and with it the probes have to fail.
+    -->
+    <ItemGroup Condition="'$(SCHEMAKIT_PROBE_ROSLYN)' == ''">
+        <Reference Include="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.dll" />
+        <Reference Include="$(RoslynCoreAssembliesPath)/Microsoft.CodeAnalysis.CSharp.dll" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(SCHEMAKIT_PROBE_ROSLYN)' != ''">
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(SCHEMAKIT_PROBE_ROSLYN)" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyMetadata Include="SdkCompilerFolder" Value="$(RoslynCoreAssembliesPath)" />
     </ItemGroup>
 
     <ItemGroup>
