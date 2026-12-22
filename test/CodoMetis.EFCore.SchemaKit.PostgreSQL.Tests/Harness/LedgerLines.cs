@@ -31,6 +31,13 @@ public sealed class Line
     public decimal? Part { get; set; }
     public decimal Exact { get; set; }
 
+    // Stored as cents by two lambdas that differ in the Nullable alone.
+    public decimal? Fee { get; set; }
+    public decimal Cost { get; set; }
+
+    // An integer in a column with two decimal places.
+    public int Scaled { get; set; }
+
     // Stored as a letter, and behind a prefix.
     public bool Flag { get; set; }
     public string Secret { get; set; } = "";
@@ -62,6 +69,9 @@ internal static class LedgerLines
         lines.Property(x => x.Owed).HasConversion(Cents);
         lines.Property(x => x.Part).HasConversion(Cents);
         lines.Property(x => x.Exact).HasConversion(v => (int)(v * 1000), v => v / 1000m);
+        lines.Property(x => x.Fee).HasConversion(v => (int?)(v!.Value * 100), v => v / 100m);
+        lines.Property(x => x.Cost).HasConversion(v => (int)(v * 100), v => v / 100m);
+        lines.Property(x => x.Scaled).HasConversion<decimal>().HasPrecision(18, 2);
         lines.Property(x => x.Flag).HasConversion(v => v ? "Y" : "N", v => v == "Y");
         lines.Property(x => x.Secret).HasConversion(v => "enc:" + v, v => v.Substring(4));
     }
@@ -88,6 +98,7 @@ internal static class LedgerLines
         new(x => (x.Part ?? x.Paid) == x.Owed, new Line { Part = 5m, Owed = 5m }, new Line { Paid = 5m, Owed = 5m }, new Line { Part = 5m, Paid = 4m, Owed = 4m }),
         new(x => (x.Part ?? x.Paid) != x.Owed, new Line { Part = 5m, Owed = 5m }, new Line { Paid = 5m, Owed = 5m }, new Line { Part = 5m, Paid = 4m, Owed = 4m }),
         new(x => x.Part == null, new Line { Part = 5m }, new Line()),
+        new(x => (x.Fee ?? x.Cost) == x.Cost, new Line { Fee = 5m, Cost = 5m }, new Line { Fee = 5m, Cost = 4m }, new Line { Cost = 4m }),
         new(x => x.Flag && x.Total > 1, new Line { Flag = true, Total = 2 }, new Line { Total = 2 }),
         new(x => !x.Flag, new Line { Flag = true }, new Line()),
 

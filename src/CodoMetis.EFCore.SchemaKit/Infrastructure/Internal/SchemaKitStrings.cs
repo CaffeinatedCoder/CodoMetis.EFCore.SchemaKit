@@ -577,6 +577,11 @@ internal static class SchemaKitStrings
            "other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself, or write its " +
            "text as SQL with the property's path, Sql.Raw<string>(\"… {Name} …\").";
 
+    public static string TextOfAnIntegerStoredOtherwise(object operand, string storeType)
+        => $"'{operand}' is stored as {storeType}, and its text in a concatenation is that column's and not the integer's: 5 is \"5.00\" in a column with two " +
+           "decimal places. The condition would hold for other rows than the lambda. Compare the property by itself, or write its text as SQL with the " +
+           "property's path, Sql.Raw<string>(\"… {Name} …\").";
+
     public static string LiteralNotTranslated(Type type)
         => $"A value of type '{type.Name}' cannot be written as a SQL literal in a declaration: only strings, booleans and " +
            $"numbers have a spelling that does not depend on the database's settings. {WriteItAsSql}";

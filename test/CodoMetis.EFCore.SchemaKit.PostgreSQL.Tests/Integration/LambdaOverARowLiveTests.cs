@@ -49,6 +49,8 @@ public sealed class LambdaOverARowLiveTests
         RowCase[] here =
         [
             new(x => x.Code + x.Grade == "ab", new Line { Code = "a", Grade = 'b' }, new Line { Code = "a", Grade = 'c' }),
+            // A null test as a value, which SQL Server has none for (#565).
+            new(x => x.Part.HasValue == x.Plain, new Line { Part = 5m, Plain = true }, new Line { Part = 5m }, new Line { Plain = true }, new Line()),
             new(x => x.Code + (x.Big ?? 5ul) == "a5", new Line { Code = "a" }, new Line { Code = "a", Big = 6 }),
         ];
         foreach (var row in LedgerLines.Alike.Concat(here))
@@ -148,6 +150,7 @@ public sealed class LambdaOverARowLiveTests
             (LedgerLines.OtherText[0].Case, "((\"Code\" || '/') || \"Plain\") = 'a/True'"),
             (LedgerLines.OtherText[1].Case, "((\"Code\" || '/') || \"Kind\") = 'a/Closed'"),
             (LedgerLines.OtherText[3].Case, "(\"Code\" || \"Ratio\") = 'a1E+20'"),
+            (new RowCase(x => x.Code + x.Scaled == "a5", new Line { Code = "a", Scaled = 5 }), "(\"Code\" || \"Scaled\") = 'a5'"),
         ];
 
         using var database = new LiveDatabase();

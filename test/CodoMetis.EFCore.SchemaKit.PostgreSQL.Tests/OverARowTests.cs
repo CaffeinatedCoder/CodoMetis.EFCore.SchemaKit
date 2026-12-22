@@ -41,6 +41,27 @@ public sealed class OverARowTests
         Assert.AreEqual("({Nick} IS NOT NULL AND replace({Code}, '-', {Nick}) = {Name})", Bound(x => x.Nick != null && x.Code.Replace("-", x.Nick) == x.Name));
     }
 
+    /// <summary>
+    /// What reads a converted property and not what its converter stores: whether it is null, as a
+    /// value, and beside SQL written by hand, which is not judged anywhere.
+    /// </summary>
+    [TestMethod]
+    public void A_null_test_as_a_value_and_SQL_by_hand_beside_a_converted_property_are_taken()
+    {
+        Assert.AreEqual("({Part} IS NOT NULL) = {Plain}", Bound(x => x.Part.HasValue == x.Plain));
+        Assert.AreEqual("{Paid} = ({Amount} * 100)", Bound(x => x.Paid == Sql.Raw<decimal>("{Amount} * 100")));
+        Assert.AreEqual("coalesce({Part}, {Paid}) = ({Amount} * 100)", Bound(x => (x.Part ?? x.Paid) == Sql.Raw<decimal>("{Amount} * 100")));
+
+        using var isThere = new LedgerContext(pg => pg.BTree(x => x.Part.HasValue, name: LedgerContext.Index));
+        Assert.AreEqual("({Part} IS NOT NULL)", ((KeyTarget.Template)isThere.StoredKey()).Sql.ToString());
+        using var byHand = new LedgerContext(pg => pg.BTree(x => x.Part ?? Sql.Raw<decimal>("{Amount} * 100"), name: LedgerContext.Index));
+        Assert.AreEqual("coalesce({Part}, ({Amount} * 100))", ((KeyTarget.Template)byHand.StoredKey()).Sql.ToString());
+
+        // Beside another column, or a value, the SQL makes nothing right.
+        RefusedWhenBuilt(x => (x.Part ?? x.Amount) == Sql.Raw<decimal>("{Amount} * 100"));
+        RefusedWhenBuilt(x => (x.Part ?? 5m) == Sql.Raw<decimal>("{Amount} * 100"));
+    }
+
     /// <summary>Only the model knows a converter, so the lambda is taken where it is written and refused when the model is built, with the property named.</summary>
     [TestMethod]
     public void A_property_stored_through_a_converter_inside_an_expression_is_refused_when_the_model_is_built()
@@ -98,6 +119,7 @@ public sealed class OverARowTests
         // Each way out the message names.
         Assert.AreEqual(new KeyTarget.Column("Part"), Key(pg => pg.BTree(x => x.Part, name: LedgerContext.Index)));
         Assert.AreEqual("coalesce({Part}, {Paid})", ((KeyTarget.Template)Key(pg => pg.BTree(x => x.Part ?? x.Paid, name: LedgerContext.Index))).Sql.ToString());
+        Assert.AreEqual("coalesce({Fee}, {Cost})", ((KeyTarget.Template)Key(pg => pg.BTree(x => x.Fee ?? x.Cost, name: LedgerContext.Index))).Sql.ToString(), "One converter over a decimal? and over a decimal.");
         Assert.AreEqual("coalesce({Part}, {Amount} * 100)",
             ((KeyTarget.Template)Key(pg => pg.BTree(x => Sql.Raw<decimal>("coalesce({Part}, {Amount} * 100)"), name: LedgerContext.Index))).Sql.ToString());
     }
@@ -166,6 +188,10 @@ public sealed class OverARowTests
             StringAssert.Contains(message, $"is a {type.Name} in a concatenation", refused.ToString());
             StringAssert.Contains(message, "Sql.Raw<string>(\"… {Name} …\")");
         }
+
+        // An integer whose column writes it with a scale, which only the model knows.
+        StringAssert.Contains(RefusedWhenBuilt(x => x.Code + x.Scaled == "a5"), "is stored as numeric(18,2), and its text in a concatenation is that column's");
+        Assert.IsNotNull(Bound(x => x.Code + x.Big == "a5"), "A numeric(20,0) has none.");
 
         // The way out, and a key, which serves EF Core's query over the same SQL and is not asked.
         Assert.AreEqual("({Code} || coalesce((CASE WHEN {Plain} THEN 'True' ELSE 'False' END), '')) = 'aTrue'", Bound(x => x.Code + Sql.Raw<string>("CASE WHEN {Plain} THEN 'True' ELSE 'False' END") == "aTrue"));

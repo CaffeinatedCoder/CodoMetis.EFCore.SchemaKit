@@ -173,6 +173,44 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// A converter's expression over a <c>Nullable&lt;T&gt;</c> as it is over a <c>T</c>: its parameter
+    /// where it reads the parameter's <c>Value</c>, and its result without the conversion to a
+    /// <c>Nullable&lt;T&gt;</c>. As it was where it does anything else with the parameter.
+    /// </summary>
+    internal static LambdaExpression Unlifted(LambdaExpression conversion)
+    {
+        var body = conversion.Body;
+        while (Converted(body) is { } inner && Nullable.GetUnderlyingType(body.Type) == inner.Type)
+            body = inner;
+
+        if (conversion.Parameters is not [var lifted] || Nullable.GetUnderlyingType(lifted.Type) is not { } type)
+            return ReferenceEquals(body, conversion.Body) ? conversion : Expression.Lambda(body, conversion.Parameters);
+
+        var unlifting = new Unlifting(lifted, Expression.Parameter(type, lifted.Name));
+        var over = unlifting.Visit(body);
+        return unlifting.Failed ? conversion : Expression.Lambda(over, unlifting.Value);
+    }
+
+    private sealed class Unlifting(ParameterExpression lifted, ParameterExpression value) : ExpressionVisitor
+    {
+        public ParameterExpression Value => value;
+
+        public bool Failed { get; private set; }
+
+        protected override Expression VisitMember(MemberExpression node)
+            => IsValueOfNullable(node) && ReferenceEquals(node.Expression, lifted) ? value : base.VisitMember(node);
+
+        protected override Expression VisitUnary(UnaryExpression node)
+            => Converted(node) is { } operand && ReferenceEquals(operand, lifted) && node.Type == value.Type ? value : base.VisitUnary(node);
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            Failed |= ReferenceEquals(node, lifted);
+            return node;
+        }
+    }
+
+    /// <summary>
     /// Whether a converter's expression is its parameter under conversions that keep every value,
     /// and so the order: those that keep a member (<see cref="KeepsTheMember" />), a float to a
     /// double, and an enum to its own number or a wider one.

@@ -105,8 +105,13 @@ internal static partial class LambdaTranslator
         /// <summary>The columns, by their paths, that a null test to the left has settled: null in none of the rows that are left to ask.</summary>
         public ImmutableHashSet<string> NotNull { get; init; } = [];
 
-        /// <summary>Whether the column of a path is settled: a member that is its property's whole column is null where the property is.</summary>
-        public bool IsNotNull(string path) => NotNull.Contains(path) || NotNull.Any(settled => path.StartsWith(settled + ".", StringComparison.Ordinal));
+        /// <summary>
+        /// Whether the column of a path is settled: a member that is its property's whole column is
+        /// null where the property is. Any other member of what is settled is asked for itself:
+        /// a JSON document that is there may hold no note.
+        /// </summary>
+        public bool IsNotNull(string path)
+            => NotNull.Contains(path) || (NotNull.Any(settled => path.StartsWith(settled + ".", StringComparison.Ordinal)) && Facts.IsStoredMember(path));
 
         /// <summary>
         /// Whether a column's nullability is asked of the table and not of its property: what is
@@ -189,6 +194,7 @@ internal static partial class LambdaTranslator
                 return;
             case BinaryExpression comparison when ComparisonOperators.ContainsKey(comparison.NodeType)
                                                    && (ValueComparison(comparison, root) is not null
+                                                       || IsBesideSqlByHand(comparison, root)
                                                        || (PathOf(comparison.Left, root) is not null && PathOf(comparison.Right, root) is not null)
                                                        || (comparison.NodeType is ExpressionType.Equal or ExpressionType.NotEqual && AllStoredAlike(comparison, root))):
                 return;
@@ -221,7 +227,7 @@ internal static partial class LambdaTranslator
         if (!root.Facts.OfTheModel || PathOf(key, root) is not null || NullTested(key, root, negated: false) is not null)
             return;
 
-        if (Properties(key, root).ToList() is [{ } first, _, ..] paths && paths.TrueForAll(path => path is not null && root.Facts.StoredAlike(first, path)))
+        if (AreStoredAlike(Properties(key, root), root))
             return;
 
         var parts = new ValuesAndPaths(root);
@@ -233,16 +239,22 @@ internal static partial class LambdaTranslator
     // Whether the two sides of == are each a property or a ?? of properties, and all of them stored
     // alike: the first that is not null is then the same value in the column as in C#.
     private static bool AllStoredAlike(BinaryExpression equality, Scope root)
-    {
-        var paths = Properties(equality.Left, root).Concat(Properties(equality.Right, root)).ToList();
-        return paths is [{ } first, _, _, ..] && paths.TrueForAll(path => path is not null && root.Facts.StoredAlike(first, path));
-    }
+        => AreStoredAlike(Properties(equality.Left, root).Concat(Properties(equality.Right, root)), root);
 
-    /// <summary>The paths of a property, or of a <c>??</c>'s operands; null for an operand that is no property.</summary>
+    // SQL written by hand is not judged: beside a property it is the consumer's own word for what
+    // the column stores, x.Paid == Sql.Raw<decimal>("{Amount} * 100").
+    private static bool IsBesideSqlByHand(BinaryExpression comparison, Scope root)
+        => (RawSql.Is(Conversions.Unconverted(comparison.Left)) && AreStoredAlike(Properties(comparison.Right, root), root))
+           || (RawSql.Is(Conversions.Unconverted(comparison.Right)) && AreStoredAlike(Properties(comparison.Left, root), root));
+
+    private static bool AreStoredAlike(IEnumerable<string?> properties, Scope root)
+        => properties.ToList() is [{ } first, .. var others] && !others.Contains(null) && others.TrueForAll(path => root.Facts.StoredAlike(first, path!));
+
+    /// <summary>The paths of a property, or of a <c>??</c>'s operands; null for an operand that is no property, and nothing for SQL written by hand.</summary>
     private static IEnumerable<string?> Properties(System.Linq.Expressions.Expression side, Scope root)
-        => Conversions.WithoutPromotion(side) is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
-               ? Coalesced(coalesce, root).Select(operand => PathOf(operand, root))
-               : [PathOf(side, root)];
+        => (Conversions.WithoutPromotion(side) is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce ? Coalesced(coalesce, root) : [side])
+            .Where(operand => !RawSql.Is(Conversions.Unconverted(operand)))
+            .Select(operand => PathOf(operand, root));
 
     /// <summary>The property paths a node reads, and whether it holds a value the spelling writes: neither looked for inside SQL written by hand.</summary>
     private sealed class ValuesAndPaths(Scope root) : ExpressionVisitor
@@ -261,6 +273,11 @@ internal static partial class LambdaTranslator
                     return node;
                 case MemberExpression when PathOf(node, root) is { } path:
                     Paths.Add(path);
+                    return node;
+
+                // Whether a property is null, as a value: x.Part.HasValue == x.Open. The column is
+                // null where the property is, whatever stores the rest.
+                case MemberExpression { Expression: { } target } when IsHasValue(node, root) && PathOf(target, root) is not null:
                     return node;
             }
 
@@ -453,6 +470,10 @@ internal static partial class LambdaTranslator
             type = Nullable.GetUnderlyingType(type) ?? type;
             if (type != typeof(string) && type != typeof(char) && type != typeof(Guid) && !Conversions.Integers.Contains(type))
                 throw new NotSupportedException(SchemaKitStrings.TextOfAValue(operand, type));
+
+            // An integer in a column with a scale is written with it, 5.00, and only the model knows.
+            if (PathOf(core, root) is { } path && root.Facts.StoreTypeWithAnotherText(path) is { } storeType)
+                throw new NotSupportedException(SchemaKitStrings.TextOfAnIntegerStoredOtherwise(operand, storeType));
         }
     }
 

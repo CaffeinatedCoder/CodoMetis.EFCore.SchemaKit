@@ -1441,7 +1441,9 @@ what is still missing: `[SchemaFunction]`).
   the model knows a converter. Another column beside it is read in C#'s terms and it is not:
   `x.Paid == (x.Price ?? x.Amount)` over cents compared cents with units. What it may be is
   compared with a value or with a property stored alike, one of a `??` whose operands are all
-  stored alike, compared by `==` or `!=`, or tested for null
+  stored alike, compared by `==` or `!=`, or tested for null, as a value too (`x.Part.HasValue ==
+  x.Open`). Beside SQL written by hand it is taken, since nothing judges that SQL. Two converters
+  that differ in the `Nullable<T>` alone are one (`Conversions.Unlifted`)
   (`A_property_stored_through_a_converter_inside_an_expression_is_refused_when_the_model_is_built`).
   Of a value beside one: only a value compared with the
   property itself is written by the mapping, and a `??` fallback, a method's argument or a value
@@ -1460,7 +1462,8 @@ what is still missing: `[SchemaFunction]`).
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused
   where the lambda is written, by the operand's type, a value's own where it is one. A key is not
   asked, since an index over it serves EF Core's query. A `Guid`'s text is in capitals on SQL
-  Server (#573).
+  Server (#573). An integer whose column has decimal places or is a floating-point number is
+  refused by the model (`StoreTypeWithAnotherText`): 5 is `5.00` in a `numeric(18,2)`.
 - **EF Core is no oracle for what a condition holds for; C# over the row is.**
   `LambdaOverARowLiveTests`, in both packages' tests, run one table of lambdas (`LedgerLines`)
   over rows that tell the two readings apart, and hold as records the places where a database
@@ -1733,7 +1736,9 @@ what is still missing: `[SchemaFunction]`).
   C# types say, and code without annotations says nothing; the model decides the rest. A null
   test in front settles the column here wherever C# says so, a member of a JSON document and a
   list of values included (`Scope.AsCSharp`), since a refusal asks what the lambda means and not
-  how a query writes it. Of the shipped spellings' methods only `Replace`'s two
+  how a query writes it. What is settled of a document is the document: a member is asked for
+  itself, unless it is the one its property's converter stores (`Scope.IsNotNull`,
+  `A_null_test_of_a_document_says_nothing_of_its_members`). Of the shipped spellings' methods only `Replace`'s two
   arguments take a type that holds null (`The_inputs_a_null_can_reach_are_Replaces_two`, which
   fails for a method added with such a parameter).
 - **Refused where the lambda is written:** a comparison of two enum properties, a `DateTime` or

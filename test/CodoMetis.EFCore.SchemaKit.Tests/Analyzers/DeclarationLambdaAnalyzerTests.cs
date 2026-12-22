@@ -320,6 +320,8 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => (x.Other ?? x.Third) != null && x.Str.Replace(\"a\", x.Other) == \"b\""),
         new(ParityKind.Filter, "x => (x.Other != null && x.Str == \"a\" || x.Other != null && x.Str == \"b\") && x.Str.Replace(\"a\", x.Other) == \"b\""),
         new(ParityKind.Filter, "x => (x.Other != null || x.Str == \"b\") && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Extra != null && x.Str.Replace(\"a\", x.Extra.Note) == \"b\""),
+        new(ParityKind.Filter, "x => x.Extra != null && x.Str.Replace(\"a\", x.Extra.Name) == \"b\""),
         new(ParityKind.Filter, "x => x.Start.HasValue && x.Str.Replace(\"a\", x.Str.Substring(x.Start.Value)) == \"b\""),
     ];
 
@@ -363,7 +365,8 @@ public sealed class DeclarationLambdaAnalyzerTests
     ];
 
     private const string NullModel = "public struct Part { public string Text { get; set; } } "
-        + "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } public string? Third { get; set; } public int? Start { get; set; } public Part? Part { get; set; } }";
+        + "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } public string? Third { get; set; } public int? Start { get; set; } public Part? Part { get; set; } public Extra? Extra { get; set; } } "
+        + "public sealed class Extra { public string? Note { get; set; } public string Name { get; set; } = \"\"; }";
 
     /// <summary>
     /// <c>SK2017</c> agrees with the translator's refusal of a null handed to a method of the
@@ -406,7 +409,7 @@ public sealed class DeclarationLambdaAnalyzerTests
         {
             var (nullable, first) = await Compare(NullableRows, "Texts", NullModel, overflowChecks, spelling);
             Assert.IsEmpty(first, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", first));
-            Assert.AreEqual(13, nullable.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", nullable.Where(v => v.Refused).Select(v => v.Row.Lambda)));
+            Assert.AreEqual(14, nullable.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", nullable.Where(v => v.Refused).Select(v => v.Row.Lambda)));
 
             var (texts, second) = await Compare(TextRows, "Worded", TextModel, overflowChecks, spelling);
             Assert.IsEmpty(second, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", second));
