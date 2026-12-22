@@ -222,7 +222,8 @@ public sealed class PgKeyTypeTests
         Taken("shop.json", null, pg => pg.BTree(x => x.Text, name: "ix_text"));
         Taken("text", null, pg => pg.Gin(x => x.Text, name: "ix_text"));
         Taken("json", null, pg => pg.BTree(x => Sql.Raw<string>("\"Text\""), name: "ix_text"));
-        Taken(null, null, pg => pg.BTree(x => x.Content.Kind, name: "ix_kind"));
+        // By its document's column it would be a jsonb, which has no collation.
+        Taken(null, null, pg => pg.BTree([pg.Key(x => x.Content.Kind!).Collate("C")], name: "ix_kind"));
     }
 
     /// <summary>A document's own column is a <c>jsonb</c>, which has no class under GiST.</summary>
