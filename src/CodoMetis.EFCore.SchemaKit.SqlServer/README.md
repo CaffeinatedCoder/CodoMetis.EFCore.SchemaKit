@@ -116,11 +116,13 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 - **`!=` on a property that can be null.** In C#, `x.Reference != "none"` is true for a row
   without a reference. EF Core keeps those rows with `OR [Reference] IS NULL`, and SQL Server
   takes no `OR`. To leave those rows out, put the test for null first:
-  `where: x => x.Reference != null && x.Reference != "none"`.
+  `where: x => x.Reference != null && x.Reference != "none"`. To leave out several values, write
+  them right behind the test, with no other condition between them:
+  `x => x.Reference != null && x.Reference != "none" && x.Reference != "n/a"`.
 - **`!(…)` around a comparison of a property that can be null.** It is true for the rows where
   the property is null too: `!(x.Reference == "none")` is the `!=` above, and `!(x.Score > 5)` is
   a `CASE` in EF Core's query (Msg 10735). `x.Score <= 5` leaves the null rows out, and SQL
-  Server takes it. So does `x.Score != null && !(x.Score > 5)`.
+  Server takes it. So does `x.Score.HasValue && !(x.Score > 5)`.
 - **`!` in front of SQL of your own.** `!Sql.Raw<bool>("…")` stays a `NOT` (Msg 156). Write the
   opposite into the SQL.
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column

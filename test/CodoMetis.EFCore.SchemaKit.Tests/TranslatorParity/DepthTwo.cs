@@ -50,7 +50,7 @@ internal static partial class DepthTwo
         new("the same for every row",
             "A condition that reads no row, or that is true of every row or of none, whatever the row holds: EF Core evaluates it and leaves it out of the query. "
             + "Folding a constant is not copied, and no index is declared on purpose with one.",
-            Served: false, row => row.EfCore is "TRUE" or "FALSE" || !Column().IsMatch(row.EfCore!) || !Column().IsMatch(row.Package!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
+            Served: false, row => row.EfCore is "TRUE" or "FALSE" || !Column().IsMatch(row.EfCore!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
 
         new("the literal of a float",
             "EF Core writes 0.1f as 0.1, a numeric no real is equal to; the translator the double the float is (#127).",

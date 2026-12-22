@@ -135,7 +135,7 @@ internal static partial class DepthTwoSweep
 
         new("the same for every row",
             "A condition that reads no row, or that is true of every row or of none: EF Core evaluates it. Folding a constant is not copied.",
-            row => row.EfCore is "TRUE" or "FALSE" or "0 = 1" || !Column().IsMatch(row.EfCore!) || !Column().IsMatch(row.Package!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
+            row => row.EfCore is "TRUE" or "FALSE" or "0 = 1" || !Column().IsMatch(row.EfCore!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
 
         new("a ?? over two types",
             "The spelling writes ISNULL where the provider's query writes COALESCE for operands that do not all have one type's default mapping, or casts one of them (#535). "

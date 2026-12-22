@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Translation;
 
+using Sql = CodoMetis.EFCore.SchemaKit.Sql;
+
 /// <summary>
 /// The steps between a lambda and its SQL that EF Core takes and the translator mirrors (issue
 /// 548), each by itself and with the model's word. That the text is what a query has is the
@@ -31,6 +33,7 @@ public sealed class NormalizingTests
         public short? Narrow { get; set; }
         public decimal? Price { get; set; }
         public ulong? Weighed { get; set; }
+        public uint Pieces { get; set; }
         public float? Ratio { get; set; }
         public bool Active { get; set; }
         public bool? Checked { get; set; }
@@ -81,6 +84,27 @@ public sealed class NormalizingTests
         }
     }
 
+    // Two types in one table: a column of the one is NULL in the rows of the other.
+    public class Visit
+    {
+        public int Id { get; set; }
+        public bool Active { get; set; }
+    }
+
+    public sealed class Stay : Visit
+    {
+        public string Guest { get; set; } = "";
+    }
+
+    private sealed class Visits(DbContextOptions<Visits> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Visit>().ToTable("visits");
+            modelBuilder.Entity<Stay>().Property(x => x.Guest).IsRequired();
+        }
+    }
+
     private static string Translated(LambdaExpression lambda, bool condition, Provider provider = Provider.Npgsql)
     {
         using var context = new Parcels(new DbContextOptionsBuilder<Parcels>().UseProvider(provider).UseSchemaKit().Options);
@@ -128,10 +152,15 @@ public sealed class NormalizingTests
         Assert.AreEqual("CAST({Count} AS bigint)", Key(x => (long?)x.Count ?? 5L));
         Assert.AreEqual("{Small}", Key(x => (int?)x.Small ?? 5));
 
-        // Beside a value too, whose literal says no type: the whole would be an int. Beside a
-        // wider column it needs none, and is written as it was.
+        // Beside a value too, whose literal says no type, and beside columns that are as narrow:
+        // the whole would be an int. Beside a wider column it needs none, and is written as it was.
         Assert.AreEqual("coalesce(CAST({Rank} AS bigint), 5)", Key(x => (long?)x.Rank ?? 5L));
+        Assert.AreEqual("coalesce(CAST({Rank} AS bigint), CAST({Small} AS bigint))", Key(x => (long?)x.Rank ?? x.Small));
+        Assert.AreEqual("coalesce(CAST({Narrow} AS bigint), CAST({Rank} AS bigint), 5)", Key(x => (long?)x.Narrow ?? (long?)x.Rank ?? 5L));
         Assert.AreEqual("coalesce({Total}, {Count})", Key(x => x.Total ?? x.Count));
+
+        // But for a type with facets: a database makes a numeric of it by itself, and no numeric(20,0).
+        Assert.AreEqual("coalesce({Weighed}, CAST({Pieces} AS numeric(20,0)))", Key(x => x.Weighed ?? x.Pieces));
     }
 
     /// <summary>A null in front of a <c>??</c> is dropped, and one at the end is kept, each as the query has it.</summary>
@@ -193,8 +222,16 @@ public sealed class NormalizingTests
 
         // Of the other column nothing is said, and nothing of what stands in front.
         Assert.AreEqual("({Nick} IS NOT NULL AND ({Note} <> 'a' OR {Note} IS NULL))", Where(x => x.Nick != null && x.Note != "a"));
-        Assert.AreEqual("(({Note} <> 'a' OR {Note} IS NULL) AND {Note} IS NOT NULL)", Where(x => x.Note != "a" && x.Note != null));
+        Assert.AreEqual("(({Note} <> {Code} OR {Note} IS NULL) AND {Note} IS NOT NULL)", Where(x => x.Note != x.Code && x.Note != null));
         Assert.AreEqual("({Rank} IS NOT NULL OR CASE WHEN {Rank} > 5 THEN FALSE ELSE TRUE END)", Where(x => x.Rank != null || !(x.Rank > 5)));
+    }
+
+    /// <summary>A null test over two columns says of neither that it is not null: one of the two is.</summary>
+    [TestMethod]
+    public void A_null_test_over_two_columns_settles_neither()
+    {
+        Assert.AreEqual("(({Nick} IS NOT NULL OR {Note} IS NOT NULL) AND ({Nick} <> 'a' OR {Nick} IS NULL))", Where(x => (x.Nick ?? x.Note) != null && x.Nick != "a"));
+        Assert.AreEqual("(({Nick} IS NOT NULL OR {Note} IS NOT NULL) AND ({Note} <> 'a' OR {Note} IS NULL))", Where(x => (x.Nick ?? x.Note) != null && x.Note != "a"));
     }
 
     /// <summary>An OR says of a column what both its sides say, and an AND what either does.</summary>
@@ -221,6 +258,25 @@ public sealed class NormalizingTests
         // HasValue is no comparison with a value, and a list of nulls alone is the null test.
         Assert.AreEqual("(({Rank} IS NOT NULL AND {Rank} <> 0) AND {Rank} <= 5)", Where(x => x.Rank.HasValue && x.Rank != 0 && !(x.Rank > 5)));
         Assert.AreEqual("({Rank} IS NOT NULL AND {Rank} <= 5)", Where(x => x.Rank != null && x.Rank != null && !(x.Rank > 5)));
+    }
+
+    /// <summary>
+    /// In the list itself no value keeps the null rows, wherever the null stands in it: the query is
+    /// <c>NOT IN ('a', 'b') AND "Nick" IS NOT NULL</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_null_test_settles_every_value_of_its_list()
+    {
+        Assert.AreEqual("(({Nick} IS NOT NULL AND {Nick} <> 'a') AND {Nick} <> 'b')", Where(x => x.Nick != null && x.Nick != "a" && x.Nick != "b"));
+        Assert.AreEqual("(({Nick} <> 'a' AND {Nick} IS NOT NULL) AND {Nick} <> 'b')", Where(x => x.Nick != "a" && x.Nick != null && x.Nick != "b"));
+        Assert.AreEqual("(({Nick} <> 'a' AND {Nick} <> 'b') AND {Nick} IS NOT NULL)", Where(x => x.Nick != "a" && x.Nick != "b" && x.Nick != null));
+        Assert.AreEqual("(({Nick} IS NOT NULL AND {Nick} <> 'a') AND ({Nick} <> 'b' AND {Nick} <> 'c'))", Where(x => (x.Nick != null && x.Nick != "a") && (x.Nick != "b" && x.Nick != "c")));
+        Assert.AreEqual("(({Nick} IS NOT NULL AND {Nick} <> 'a') AND {Nick} <> 'b')", Where(x => !(x.Nick == null || x.Nick == "a" || x.Nick == "b")));
+
+        // With something else between the values they are no one list, and the query keeps the null rows of the last.
+        Assert.AreEqual("((({Nick} IS NOT NULL AND {Nick} <> 'a') AND {Active}) AND ({Nick} <> 'b' OR {Nick} IS NULL))",
+            Where(x => x.Nick != null && x.Nick != "a" && x.Active && x.Nick != "b"));
+        Assert.AreEqual("(({Nick} <> 'a' OR {Nick} IS NULL) AND ({Nick} <> 'b' OR {Nick} IS NULL))", Where(x => x.Nick != "a" && x.Nick != "b"), "No null among them.");
     }
 
     /// <summary>EF Core settles a column of the table, and a member of a document is none to it.</summary>
@@ -287,6 +343,38 @@ public sealed class NormalizingTests
     {
         Assert.AreEqual("({Text} IS NOT NULL AND {Hint} IS NULL)", WhereLabel(x => x.Text != null && x.Hint == null));
         Assert.AreEqual("coalesce({Text}, 'none') = 'none'", WhereLabel(x => (x.Text ?? "none") == "none"));
+    }
+
+    /// <summary>
+    /// The same for a derived type in its base type's table: a guest is required of every stay, and
+    /// NULL in the row of every other visit.
+    /// </summary>
+    [TestMethod]
+    public void A_required_column_of_a_derived_type_is_not_taken_for_one_that_cannot_be_null()
+    {
+        using var context = new Visits(new DbContextOptionsBuilder<Visits>().UseProvider(Provider.Npgsql).UseSchemaKit().Options);
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Visit))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+
+        Expression<Func<Visit, bool>> hasAGuest = x => x.Active && ((Stay)x).Guest != null;
+        Expression<Func<Visit, string>> guest = x => ((Stay)x).Guest ?? "none";
+        StringAssert.EndsWith(LambdaTranslator.Predicate(hasAGuest, Shipped.Spelling, facts), ".Guest} IS NOT NULL)");
+        StringAssert.StartsWith(LambdaTranslator.Expression(guest, Shipped.Spelling, facts), "coalesce({");
+    }
+
+    /// <summary>
+    /// SQL written by hand that is of a type without a null cannot be null, by the word of the one
+    /// who wrote the type, and with a type that has one it can.
+    /// </summary>
+    [TestMethod]
+    public void SQL_written_by_hand_is_null_where_its_type_has_one()
+    {
+        Assert.AreEqual("({Count} + 1)", ByHand(Key(x => (int?)Sql.Raw<int>("{Count} + 1") ?? 5)));
+        Assert.AreEqual("coalesce(({Rank} + 1), 5)", ByHand(Key(x => Sql.Raw<int?>("{Rank} + 1") ?? 5)));
+        Assert.AreEqual("{Active}", ByHand(Where(x => x.Active && ((int?)Sql.Raw<int>("{Count} + 1")).HasValue)));
+        Assert.AreEqual("({Active} AND ({Rank} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && Sql.Raw<int?>("{Rank} + 1") != null)));
+
+        // Without the marks that tell it from what the translator wrote.
+        static string ByHand(string translated) => RawSql.Template(translated).ToString();
     }
 
     // ── A computed operand, and a decimal ──

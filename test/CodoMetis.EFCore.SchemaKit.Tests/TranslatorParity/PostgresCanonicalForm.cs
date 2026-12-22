@@ -42,7 +42,7 @@ internal static class PostgresCanonicalForm
     /// light of the other: what is joined to itself, and a null test beside what it settles),
     /// <c>constant</c> (what is known before a row is read: <c>NULL IS NULL</c>, <c>x AND TRUE</c>,
     /// <c>'a' || 'b'</c>), <c>implicit-cast</c> (the cast the parser puts around an operand of a
-    /// <c>COALESCE</c> or of <c>||</c> by itself), and <c>digits</c> (one double written
+    /// <c>COALESCE</c> beside a wider one, or of <c>||</c>, by itself), and <c>digits</c> (one double written
     /// with other digits).
     /// </summary>
     public static readonly IReadOnlySet<string> DepthTwoRules = new HashSet<string> { "in-list", "known", "constant", "implicit-cast", "digits" };
@@ -125,12 +125,30 @@ internal static class PostgresCanonicalForm
                         parts[j] = Knowing(parts[j], parts[i], holds: joinedConditions.Operator == "AND");
             node = Logical.Of(joinedConditions.Operator, parts);
 
+            // (a OR n) AND (b OR n) AND c is ((a AND b) OR n) AND c.
+            if (node is Logical { Operands: var all } some
+                && all.OfType<Logical>().SelectMany(side => side.Operands.Select(o => o.ToString()).Distinct()).GroupBy(text => text).Where(text => text.Count() > 1 && text.Count() < all.Count)
+                      .Select(text => text.Key).OrderBy(text => text, StringComparer.Ordinal).FirstOrDefault() is { } common)
+            {
+                var having = all.OfType<Logical>().Where(side => side.Operands.Any(o => o.ToString() == common)).ToList();
+                var rests  = having.Select(side => side.Operands.Where(o => o.ToString() != common).ToList()).ToList();
+                if (rests.All(rest => rest.Count > 0))
+                    node = Logical.Of(some.Operator,
+                    [
+                        .. all.Where(o => o is not Logical side || !having.Contains(side)),
+                        Logical.Of(having[0].Operator, [having[0].Operands.First(o => o.ToString() == common), Logical.Of(some.Operator, rests.Select(rest => Logical.Of(having[0].Operator, rest)))]),
+                    ]);
+            }
+
             // (a OR n) AND (b OR n) is (a AND b) OR n: what both sides have stands once.
             if (node is Logical { Operands: var sides } outer && sides.All(o => o is Logical))
             {
                 var inner = sides.Cast<Logical>().ToList();
                 var shared = inner[0].Operands.Where(o => inner.All(i => i.Operands.Any(other => other.ToString() == o.ToString()))).ToList();
-                if (shared.Count > 0)
+                // And (a OR n) AND n is n: a side that is nothing else decides.
+                if (shared.Count > 0 && inner.Any(i => i.Operands.All(o => shared.Any(one => one.ToString() == o.ToString()))))
+                    node = Logical.Of(inner[0].Operator, shared);
+                else if (shared.Count > 0)
                     node = Logical.Of(inner[0].Operator, [.. shared, Logical.Of(outer.Operator, inner.Select(i => Logical.Of(i.Operator, i.Operands.Where(o => shared.All(one => one.ToString() != o.ToString())))))]);
             }
         }
@@ -160,8 +178,8 @@ internal static class PostgresCanonicalForm
 
         if (rules.Contains("implicit-cast"))
         {
-            if (node is Call { Name: "coalesce" } mixed && mixed.Arguments.Any(o => o is Cast { Type: "bigint" or "integer" }))
-                return mixed with { Arguments = mixed.Arguments.Select(o => o is Cast { Type: "bigint" or "integer", Operand: var under } ? under : o).ToList() };
+            if (node is Call { Name: "coalesce" } mixed && mixed.Arguments.Any(o => IsMadeByTheParser(o, mixed)))
+                return mixed with { Arguments = mixed.Arguments.Select(o => IsMadeByTheParser(o, mixed) ? ((Cast)o).Operand : o).ToList() };
             if (node is Binary { Operator: "||" } joined && (joined.Left is Cast { Type: "text" } || joined.Right is Cast { Type: "text" }))
                 return joined with { Left = joined.Left is Cast { Type: "text" } l ? l.Operand : joined.Left, Right = joined.Right is Cast { Type: "text" } t ? t.Operand : joined.Right };
         }
@@ -179,6 +197,22 @@ internal static class PostgresCanonicalForm
 
         return node;
     }
+
+    /// <summary>
+    /// Whether the parser puts a cast around the operand of a <c>COALESCE</c> by itself: only where
+    /// another operand is of that type without one. <c>COALESCE("NInt"::bigint, "NShort"::bigint)</c>
+    /// without its casts is an integer, another expression.
+    /// </summary>
+    private static bool IsMadeByTheParser(Node node, Call coalesce) => node is Cast { Type: "bigint" or "integer" } cast && coalesce.Arguments.Any(other => IsOfType(other, cast.Type));
+
+    private static bool IsOfType(Node node, string type) => node switch
+    {
+        Call { Name: "coalesce" } inner => inner.Arguments.Any(argument => IsOfType(argument, type)),
+        Call { Name: "length" }         => type == "integer",
+        Leaf { Text: ['"', ..] } column => typeof(ParityRow).GetProperty(column.Text.Trim('"')) is { } property
+                                           && (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) == (type == "bigint" ? typeof(long) : typeof(int)),
+        _                               => false,
+    };
 
     /// <summary>The columns of <see cref="ParityRow" /> that cannot be null, by its annotations, which the model has not changed.</summary>
     private static readonly HashSet<string> Required = [.. typeof(ParityRow).GetProperties()
