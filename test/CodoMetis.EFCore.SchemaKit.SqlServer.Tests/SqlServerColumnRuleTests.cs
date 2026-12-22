@@ -43,7 +43,7 @@ public sealed class SqlServerColumnRuleTests
         using var context = Of(tickets => Typed(tickets, "ntext"), ss => ss.Nonclustered(x => x.Rank, include: [x => x.Tag], name: "IX_rank"));
         var finding = Assert.IsInstanceOfType<CarriedColumnNotTaken>(context.RefusedBothWays().Diagnostics.Single());
 
-        Assert.AreEqual("SK3006", finding.Id);
+        Assert.AreEqual("SK3007", finding.Id);
         CollectionAssert.AreEqual(
             new Dictionary<string, string>
             {
@@ -55,7 +55,7 @@ public sealed class SqlServerColumnRuleTests
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(
-            "SK3006: 'Tag' is a carried column of SqlServer.Index nonclustered 'IX_rank' on Ticket on the table 'Tickets', and its column has the type 'ntext', " +
+            "SK3007: 'Tag' is a carried column of SqlServer.Index nonclustered 'IX_rank' on Ticket on the table 'Tickets', and its column has the type 'ntext', " +
             "which SQL Server carries in no index (Msg 1999). " + finding.WayOut,
             finding.Message);
 
@@ -87,7 +87,7 @@ public sealed class SqlServerColumnRuleTests
         CollectionAssert.AreEquivalent(new[] { "DATA_COMPRESSION = PAGE", "DATA_COMPRESSION = ROW" }, findings.Select(finding => finding.Option).ToList());
 
         var page = findings.Single(finding => finding.Option.EndsWith("PAGE", StringComparison.Ordinal));
-        Assert.AreEqual("SK3007", page.Id);
+        Assert.AreEqual("SK3008", page.Id);
         CollectionAssert.AreEqual(
             new Dictionary<string, string>
             {
@@ -99,7 +99,7 @@ public sealed class SqlServerColumnRuleTests
             }.ToList(),
             page.Details.ToList());
         Assert.AreEqual(
-            "SK3007: SqlServer.Index nonclustered 'IX_rank' on Ticket on the table 'Tickets' is declared with DATA_COMPRESSION = PAGE, " +
+            "SK3008: SqlServer.Index nonclustered 'IX_rank' on Ticket on the table 'Tickets' is declared with DATA_COMPRESSION = PAGE, " +
             "and SQL Server does not build it so on a table with the column 'Tag'. " + page.WayOut,
             page.Message);
 

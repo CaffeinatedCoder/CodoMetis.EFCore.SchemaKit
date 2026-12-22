@@ -97,16 +97,16 @@ public sealed class RefusalTableTests
             Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("T")]) { Name = "cx" }), Sparse), Without = Both(Folders, Sparse),
             Corrected = Both(Declared(On("T") with { Name = "cx" }), Sparse),
         },
-        new("SK3006", "an ntext an index carries")
+        new("SK3007", "an ntext an index carries")
         {
             Refused = Both(Declared(On("A") with { Include = ["Long"] }), Typed("ntext")), Without = Both(Folders, Typed("ntext")),
             Corrected = Both(Declared(On("A") with { Include = ["Long"] }), Typed("nvarchar(max)")),
         },
-        new("SK3007", "a compression beside a sparse column")
+        new("SK3008", "a compression beside a sparse column")
         {
             Refused = Both(Declared(On("A") with { Compression = Compression.Page }), Sparse), Without = Both(Folders, Sparse), Corrected = Both(Declared(On("A")), Sparse),
         },
-        new("SK3007", "a clustered index built online beside an ntext")
+        new("SK3008", "a clustered index built online beside an ntext")
         {
             Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx", Online = true }), Both(Typed("ntext"), NonclusteredKey)),
             Without = Both(Folders, Both(Typed("ntext"), NonclusteredKey)),
@@ -176,7 +176,7 @@ public sealed class RefusalTableTests
             "FilterHasTheColumnFirst", "NotFinite",
         ]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).", ["UnknownKind", "UnknownCompression"]),
-        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003, SK3006 and SK3007 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
+        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003, SK3007 and SK3008 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
          "SqlServerKeyTypeTests have the snapshots of their other forms.",
         [
             "WhatAFilterTakes", "ByHand", "FilterReadsAComputedColumn", "FilterEndsEarly", "FilterHasAnOr", "FilterHasANot", "FilterHasACase", "FilterCastsAColumn",

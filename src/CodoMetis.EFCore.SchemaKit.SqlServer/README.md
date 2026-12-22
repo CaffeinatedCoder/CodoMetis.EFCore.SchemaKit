@@ -283,12 +283,12 @@ compressed clustered index, under "Good to know":
   declare the index with `ss.Nonclustered(…)`.
 - **A table with a sparse column has no compressed index.** SQL Server rejects `Compression.Row` and
   `Compression.Page` there, also for an index that does not read the column (Msg 10622).
-  `migrations add` fails with an `OptionNotTaken`, `SK3007`
+  `migrations add` fails with an `OptionNotTaken`, `SK3008`
   (`A_compression_on_a_table_with_a_sparse_column_is_refused_at_the_diff`).
 - **`text`, `ntext` and `image` rule out two things more.** An index cannot carry such a column
-  (Msg 1999), so `migrations add` fails with a `CarriedColumnNotTaken`, `SK3006`
+  (Msg 1999), so `migrations add` fails with a `CarriedColumnNotTaken`, `SK3007`
   (`A_text_an_index_carries_is_refused_at_the_diff`). And a clustered index on a table that has one
-  cannot be built with `online: true` (Msg 2725), which is `SK3007` too
+  cannot be built with `online: true` (Msg 2725), which is `SK3008` too
   (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). Map the property to
   `nvarchar(max)`, `varchar(max)` or `varbinary(max)`, and both work.
 - **SQL Server checks the type of some keys itself.** A computed column has the type of its
@@ -352,9 +352,9 @@ compressed clustered index, under "Good to know":
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
     `include:`. A sparse column is no key of a clustered index: use a nonclustered one.
-  - **`SK3006`, a carried column SQL Server carries in no index.** Map the property to a type with
+  - **`SK3007`, a carried column SQL Server carries in no index.** Map the property to a type with
     `max`, or take it out of `include:`.
-  - **`SK3007`, an option a column of the table rules out.** The message names the option and the
+  - **`SK3008`, an option a column of the table rules out.** The message names the option and the
     column. Take the option out of the declaration, or change the column.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`

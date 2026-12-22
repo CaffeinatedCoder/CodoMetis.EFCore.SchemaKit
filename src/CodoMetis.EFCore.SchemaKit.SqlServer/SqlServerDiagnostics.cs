@@ -138,8 +138,8 @@ public sealed record KeyNotTaken(string Table, string Index, string Property, st
 public sealed record CarriedColumnNotTaken(string Table, string Index, string Property, string StoreType, string WayOut)
     : SchemaDiagnostic(CarriedColumnNotTaken.DiagnosticId)
 {
-    /// <summary>The id of a carried column SQL Server does not take: <c>SK3006</c>.</summary>
-    public const string DiagnosticId = "SK3006";
+    /// <summary>The id of a carried column SQL Server does not take: <c>SK3007</c>.</summary>
+    public const string DiagnosticId = "SK3007";
 
     /// <inheritdoc />
     public override string Message
@@ -171,8 +171,8 @@ public sealed record CarriedColumnNotTaken(string Table, string Index, string Pr
 public sealed record OptionNotTaken(string Table, string Index, string Option, string Column, string WayOut)
     : SchemaDiagnostic(OptionNotTaken.DiagnosticId)
 {
-    /// <summary>The id of an option of an index that a column of its table rules out: <c>SK3007</c>.</summary>
-    public const string DiagnosticId = "SK3007";
+    /// <summary>The id of an option of an index that a column of its table rules out: <c>SK3008</c>.</summary>
+    public const string DiagnosticId = "SK3008";
 
     /// <inheritdoc />
     public override string Message

@@ -118,7 +118,7 @@ public sealed class TakenGridLiveTests
     }
 
     /// <summary>
-    /// What <see cref="KeyNotTaken" /> says to write for a <c>citext</c> in an exclusion constraint:
+    /// What <see cref="ColumnTypeNotTaken" /> says to write for a <c>citext</c> in an exclusion constraint:
     /// the lower case of it, which the server takes and compares without regard to case, as the
     /// column does.
     /// </summary>

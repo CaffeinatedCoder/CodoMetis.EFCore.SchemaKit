@@ -463,8 +463,8 @@ ids and the names of the details stay the same in later versions.
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
-| `SK3006` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
-| `SK3007` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
+| `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
+| `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
 | `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
 | `SK4006` | A key of an index, or a column a constraint compares by `=`, has a type PostgreSQL does not take there, such as `json` in a B-tree index | Use another type or access method, or an expression over the column |
 | `SK4007` | An index or a constraint on PostgreSQL reads a generated column that is not stored | Call `HasComputedColumnSql(…, stored: true)` |
@@ -532,7 +532,7 @@ Good to know:
   index. The check reads PostgreSQL's catalog in this release.
 - **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
   index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
-  a key such as a string without a length. `SK3006` and `SK3007` are for a column it cannot carry
+  a key such as a string without a length. `SK3007` and `SK3008` are for a column it cannot carry
   and an option it does not take on that table. Each message says what to change, and they come
   together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`

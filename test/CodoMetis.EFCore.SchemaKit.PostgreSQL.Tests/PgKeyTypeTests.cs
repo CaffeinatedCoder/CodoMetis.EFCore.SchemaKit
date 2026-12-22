@@ -9,7 +9,7 @@ using NpgsqlTypes;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
 /// <summary>
-/// A key PostgreSQL does not take for its column's type, <see cref="KeyNotTaken" />, and a generated
+/// A key PostgreSQL does not take for its column's type, <see cref="ColumnTypeNotTaken" />, and a generated
 /// column that is not stored, <see cref="VirtualColumnNotTaken" />, are refused at the diff (#560),
 /// without a server. Which types those are is <see cref="TakenGridTests" />' and
 /// <see cref="Integration.TakenGridLiveTests" />'s to hold.
@@ -85,7 +85,7 @@ public sealed class PgKeyTypeTests
     public void A_key_of_a_type_without_a_class_is_refused_verbatim()
     {
         using var context = Papers("json", null, pg => pg.BTree(x => x.Text, name: "ix_text"));
-        var finding = Assert.IsInstanceOfType<KeyNotTaken>(Refused(context).Single());
+        var finding = Assert.IsInstanceOfType<ColumnTypeNotTaken>(Refused(context).Single());
 
         Assert.AreEqual("SK4006", finding.Id);
         CollectionAssert.AreEqual(
@@ -117,7 +117,7 @@ public sealed class PgKeyTypeTests
     public void An_element_compared_by_equality_is_refused_for_a_type_an_exclusion_constraint_has_none_for()
     {
         using var context = Papers("citext", null, pg => pg.Exclusion(pg.Equal(x => x.Text).Overlaps(x => x.During), name: "ex_text"));
-        var finding = Assert.IsInstanceOfType<KeyNotTaken>(Refused(context).Single());
+        var finding = Assert.IsInstanceOfType<ColumnTypeNotTaken>(Refused(context).Single());
         Assert.AreEqual(("Text", "citext", "an element compared by ="), (finding.Property, finding.StoreType, finding.Use));
         StringAssert.Contains(finding.WayOut, "pg.Equal(x => x.Name.ToLower())");
 
@@ -132,7 +132,7 @@ public sealed class PgKeyTypeTests
     public void A_collation_on_a_key_of_a_type_without_one_is_refused()
     {
         using var context = Papers("jsonb", null, pg => pg.BTree([pg.Key(x => x.Text!).Collate("C")], name: "ix_text"));
-        var finding = Assert.IsInstanceOfType<KeyNotTaken>(Refused(context).Single());
+        var finding = Assert.IsInstanceOfType<ColumnTypeNotTaken>(Refused(context).Single());
         Assert.AreEqual(("Text", "jsonb", "a key with the collation 'C'"), (finding.Property, finding.StoreType, finding.Use));
         Taken("jsonb", null, pg => pg.BTree(x => x.Text, name: "ix_text"));
 
@@ -140,7 +140,7 @@ public sealed class PgKeyTypeTests
         Assert.HasCount(1, Refused(named));
 
         using var json = Papers("json", null, pg => pg.BTree([pg.Key(x => x.Text!).Collate("C")], name: "ix_text"));
-        Assert.AreEqual("a key of a btree index", Assert.IsInstanceOfType<KeyNotTaken>(Refused(json).Single()).Use);
+        Assert.AreEqual("a key of a btree index", Assert.IsInstanceOfType<ColumnTypeNotTaken>(Refused(json).Single()).Use);
     }
 
     /// <summary>Every name PostgreSQL has for a type, with its modifiers and in any case, is the type.</summary>
@@ -231,7 +231,7 @@ public sealed class PgKeyTypeTests
     public void A_documents_column_is_judged_by_its_type()
     {
         using var context = Papers(null, null, pg => pg.Gist(x => x.Content, name: "ix_content"));
-        var finding = Assert.IsInstanceOfType<KeyNotTaken>(Refused(context).Single());
+        var finding = Assert.IsInstanceOfType<ColumnTypeNotTaken>(Refused(context).Single());
         Assert.AreEqual(("Content", "jsonb", "a key of a gist index"), (finding.Property, finding.StoreType, finding.Use));
         Taken(null, null, pg => pg.Gin(x => x.Content, name: "ix_content"));
     }

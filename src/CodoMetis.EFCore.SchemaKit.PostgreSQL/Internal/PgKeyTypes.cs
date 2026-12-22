@@ -159,7 +159,7 @@ internal static class PgKeyTypes
               where column is not null
               let refused = judge(key, column.StoreType)
               where refused is not null
-              select new KeyNotTaken(Named(table), description, ((KeyTarget.Column)key.Target).Path, column.StoreType, refused.Value.Use, refused.Value.WayOut);
+              select new ColumnTypeNotTaken(Named(table), description, ((KeyTarget.Column)key.Target).Path, column.StoreType, refused.Value.Use, refused.Value.WayOut);
 
     /// <summary>
     /// The generated columns that are not stored among what an index or an exclusion constraint

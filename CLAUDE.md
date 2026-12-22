@@ -612,11 +612,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   package's own block** (#44, decided by the maintainer on 2026-12-21). A thousand for each
   package of this repository: `SK1xxx` the kernel's findings, `SK2xxx` the analyzer's,
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
-  server takes in no form, `SK3003` a key of a type it takes for none, `SK3006` a carried column of such a type,
-  `SK3007` an option a column of the table rules out, `SecondClusteredIndex`, `FilterNotTaken`,
+  server takes in no form, `SK3003` a key of a type it takes for none, `SK3007` a carried column
+  of such a type, `SK3008` an option a column of the table rules out, `SecondClusteredIndex`, `FilterNotTaken`,
   `KeyNotTaken`, `CarriedColumnNotTaken` and `OptionNotTaken`, public and unmarked),
   `SK4xxx` the PostgreSQL package's (`SK4001` a line break inside a quote, `LineBreakInQuotes`,
-  #514, `SK4006` a key of a type the server does not take there, `KeyNotTaken`, and `SK4007` a
+  #514, `SK4006` a key of a type the server does not take there, `ColumnTypeNotTaken`, and `SK4007` a
   virtual column under an index, `VirtualColumnNotTaken`, #560), `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
@@ -2615,9 +2615,10 @@ what is still missing).
   and compares the catalog, and `The_index_serves_the_query_EF_Core_writes_with_the_lambda` holds
   that the planner still takes the index, for `chr(10)` too.
 - **A key PostgreSQL does not take for its column's type is refused at the diff, `SK4006`, and an
-  index or an exclusion constraint over a virtual column, `SK4007`** (#560, `KeyNotTaken` and
+  index or an exclusion constraint over a virtual column, `SK4007`** (#560, `ColumnTypeNotTaken` and
   `VirtualColumnNotTaken`, decided by the maintainer on 2026-12-22). `PgKeyTypes` has both, asked by
-  `Check` of the two contributors, of the context's own model alone. The type is the column's: an
+  `Check` of the two contributors, of the context's own model alone. The first is not called
+  `KeyNotTaken`: that is the SQL Server package's, and a consumer of both would have two. The type is the column's: an
   expression and a member of a document are not judged, nor a key that names its class, a type the
   table does not know, or a table that is excluded from migrations
   (`What_the_model_does_not_know_is_left_to_the_server`).
@@ -3277,12 +3278,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `TakenGridTests` holds the package to the file without a server, in both directions, and a cell
   the server refuses and the package does not stands on `LeftToTheServer` with its reason. A new
   type, option or kind is one line, and the file is written with `SCHEMAKIT_WRITE_TAKEN_GRID` set.
+  What is about the table and no column has a record of its own beside it: a memory-optimized table
+  takes no `CREATE INDEX` (Msg 10794, #576, left for 11.x;
+  `A_memory_optimized_table_takes_no_index_and_the_diff_does_not_say_so`).
 - **A sparse column is no key of a clustered index** (`SK3003`, Msg 1919), whatever its type; the
   finding's `storeType` is `nvarchar(50) SPARSE`. A filter reads no `hierarchyid`, `geography` or
   `geometry` (Msg 10619) and compares no `text`, `ntext`, `image` or `xml` (Msg 402), which are
   reasons of `SK3002`; a comparison inside SQL written by hand is not read.
-- **A `text`, an `ntext` and an `image` are carried by no index** (`SK3006`, Msg 1999), **and a column
-  can rule out an option of an index that does not read it** (`SK3007`): a compression beside a
+- **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
+  can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
   sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
   (Msg 2725). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
   `SqlServerKeyTypes`' to say, `SqlServerColumnRuleTests` holds them, and a computed column is not

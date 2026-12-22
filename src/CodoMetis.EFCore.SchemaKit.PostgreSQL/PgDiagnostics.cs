@@ -63,8 +63,8 @@ public sealed record LineBreakInQuotes(string Table, string Object, string Part,
 /// <param name="StoreType">The type of its column, as the model has it: <c>json</c>.</param>
 /// <param name="Use">What the column is there: <c>a key of a gin index</c>, <c>an element compared by =</c>, <c>a key with the collation 'C'</c>.</param>
 /// <param name="WayOut">What to change in the model so that the server takes the object.</param>
-public sealed record KeyNotTaken(string Table, string Object, string Property, string StoreType, string Use, string WayOut)
-    : SchemaDiagnostic(KeyNotTaken.DiagnosticId)
+public sealed record ColumnTypeNotTaken(string Table, string Object, string Property, string StoreType, string Use, string WayOut)
+    : SchemaDiagnostic(ColumnTypeNotTaken.DiagnosticId)
 {
     /// <summary>The id of a key PostgreSQL does not take: <c>SK4006</c>.</summary>
     public const string DiagnosticId = "SK4006";

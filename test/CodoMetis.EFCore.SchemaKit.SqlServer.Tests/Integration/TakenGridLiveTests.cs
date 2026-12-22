@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Integration;
 
@@ -42,6 +45,36 @@ public sealed class TakenGridLiveTests
         if (Environment.GetEnvironmentVariable("SCHEMAKIT_WRITE_TAKEN_GRID") is { Length: > 0 }) File.WriteAllText(TakenGrid.Path, written);
 
         Assert.AreEqual(File.ReadAllText(TakenGrid.Path).ReplaceLineEndings("\n"), written);
+    }
+
+    /// <summary>
+    /// The one cell the package leaves to the server that is about the table and not a column, a
+    /// record of issue 576: a memory-optimized table takes no <c>CREATE INDEX</c> of any kind (Msg
+    /// 10794), its indexes stand in the statement that creates it. The diff says nothing, and the
+    /// migration fails when it is applied. When the package refuses the model, this goes.
+    /// </summary>
+    [TestMethod]
+    public void A_memory_optimized_table_takes_no_index_and_the_diff_does_not_say_so()
+    {
+        static TakenGrid.Context Rows(bool declared) => TakenGrid.Context.With(modelBuilder =>
+        {
+            var row = modelBuilder.Entity<TakenGrid.Row<int>>().ToTable("rows", table => table.IsMemoryOptimized());
+            row.HasKey(x => x.Id).IsClustered(false);
+            row.Property(x => x.Id).ValueGeneratedNever();
+            if (declared) row.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Other, name: "o")]);
+        });
+
+        using LiveDatabase database = new();
+        using var connection = database.Open();
+        using var table = Rows(declared: false);
+        using var context = Rows(declared: true);
+        Assert.AreEqual("", TakenGrid.Said(context));
+
+        var operations = table.GetService<IMigrationsModelDiffer>().GetDifferences(null, table.Relational());
+        foreach (var command in table.GetService<IMigrationsSqlGenerator>().Generate(operations, table.DesignTimeModel())) connection.Execute(command.CommandText);
+
+        var refused = Assert.ThrowsExactly<SqlException>(() => connection.Execute(TakenGrid.Statements(context, table, context)));
+        Assert.AreEqual(10794, refused.Number, refused.Message);
     }
 
     private static void Ask(int type, int option, TakenGrid.Context asked, SqlConnection connection, TakenGrid.Answers answers)
