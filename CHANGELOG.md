@@ -12,6 +12,10 @@ One section per version, newest first, in the form
 
 - PostgreSQL: a line break inside a quoted text or a name of an index, an exclusion constraint or a row guard is refused with a finding, `SK4001` (`LineBreakInQuotes`), by `migrations add`, `EnsureCreated()`, the pending-changes check and `VerifySchemaKitAsync()`. `migrations script --idempotent` indents every line of a statement, the lines inside a quote too, so for `where: x => x.Note == "first line\nsecond line"` that script built an index with another text in its condition: a unique index covered no row it was declared for, a delete guard stopped no delete, and the next diff was empty. The message has the text on one line, to write as SQL of your own, `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")`; PostgreSQL uses the index for the lambda's query as before. The next migration then drops the object and creates it again, which also repairs one the idempotent script built. A line break between two words of your SQL or in a comment is taken as before, and a snapshot that holds such an object is read, so a migration can take it out ([#514](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/514)).
 
+### Fixed
+
+- A stored format version that this version does not read is refused with a message that is true of it. `v` is the format's number in each declaration of a model snapshot, and `3.0`, `3e0` and `99999999999` were refused with "A format version is a whole number", which each of them is. A whole number past an end of an `int` is now told what `4` is, that the snapshot was written by a newer SchemaKit and that you update the package. For `3.0`, `3e0` and what is no number the message says the form: `A format version is a whole number, written as its digits: the snapshot was edited by hand or is damaged.` Every such value was refused before and is refused now ([#456](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/456)).
+
 ## [11.0.0-preview.7] — 2026-12-22
 
 ### Breaking

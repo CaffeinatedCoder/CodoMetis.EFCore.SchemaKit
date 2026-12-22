@@ -262,37 +262,50 @@ public sealed class DeclarationCodecTests
         StringAssert.Contains(nested.Message, "'K.keys[0]' has a property 'opclass'");
     }
 
+    private const string NoVersion = "A format version is a whole number, written as its digits: the snapshot was edited by hand or is damaged.";
+
     /// <summary>
     /// Each is refused, and told what it is: only a higher version was written by a newer package,
-    /// and only for that one is updating the answer.
+    /// and only for that one is updating the answer. A whole number no <c>int</c> holds is higher
+    /// or lower like any other, and <c>3.0</c> and <c>3e0</c> are whole numbers that are not
+    /// written as their digits (#456).
     /// </summary>
     [TestMethod]
     [DataRow("4", "The snapshot was written by a newer SchemaKit")]
+    [DataRow("2147483648", "The snapshot was written by a newer SchemaKit")]
+    [DataRow("99999999999", "The snapshot was written by a newer SchemaKit")]
+    [DataRow("99999999999999999999999999", "The snapshot was written by a newer SchemaKit")]
     [DataRow("2", "That is the format of 11.0.0-preview.1, which this version does not read: it kept SQL as one string")]
     [DataRow("1", "That is an older format, which this version does not read")]
     [DataRow("0", "That is an older format")]
     [DataRow("-1", "That is an older format")]
-    [DataRow(null, "A format version is a whole number")]
-    [DataRow("\"3\"", "A format version is a whole number")]
-    [DataRow("2.5", "A format version is a whole number")]
-    [DataRow("true", "A format version is a whole number")]
-    [DataRow("null", "A format version is a whole number")]
-    [DataRow("[3]", "A format version is a whole number")]
-    [DataRow("99999999999", "A format version is a whole number")]
+    [DataRow("-99999999999", "That is an older format")]
+    [DataRow(null, NoVersion)]
+    [DataRow("\"3\"", NoVersion)]
+    [DataRow("2.5", NoVersion)]
+    [DataRow("3.0", NoVersion)]
+    [DataRow("3e0", NoVersion)]
+    [DataRow("1e30", NoVersion)]
+    [DataRow("true", NoVersion)]
+    [DataRow("null", NoVersion)]
+    [DataRow("[3]", NoVersion)]
     public void A_format_version_this_version_does_not_know_is_refused(string? version, string reason)
     {
         var edited = Edit(new TestGuard.Trigger("Path"), json =>
         {
             if (version is null) json.Remove("v"); else json["v"] = JsonNode.Parse(version);
         });
+        if (version is not null) StringAssert.Contains(edited, $"\"v\":{version},", "The premise: the version is in the stored text as the row has it.");
 
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => DeclarationCodec.Read<TestGuard>("K", edited));
 
         StringAssert.Contains(error.Message, $"The annotation 'K' has the format version {version ?? "none"}; this version of SchemaKit reads 3. {reason}");
-        Assert.AreEqual(version == "4", error.Message.Contains("newer", StringComparison.Ordinal) && error.Message.Contains("Update the package", StringComparison.Ordinal),
+        Assert.AreEqual(reason.Contains("newer", StringComparison.Ordinal), error.Message.Contains("Update the package", StringComparison.Ordinal),
             "Only a higher version was written by a newer package.");
         Assert.AreEqual(version == "2", error.Message.Contains("scaffold them again", StringComparison.Ordinal),
             "Only the preview's format is one to scaffold again.");
+        Assert.AreEqual(reason == NoVersion, error.Message.Contains("edited by hand or is damaged", StringComparison.Ordinal),
+            "Only what is no version was edited by hand.");
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -143,9 +145,11 @@ internal static class DeclarationCodec
                 throw new InvalidOperationException(SchemaKitStrings.DeclarationPropertyTwice(path, name));
 
             // The version first: what the other properties mean depends on it.
-            // The kind before the number: TryGetInt32 throws on anything that is not a number, with
-            // a message of its own that names no annotation.
-            int? version = root.TryGetProperty(DeclarationCodecNames.Version, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var number)
+            // Any whole number written as its digits is a version, one an int does not hold too: it
+            // is higher than this one, and a newer package wrote it. A fraction or an exponent is
+            // no digit, so 3.0 and 3e0 are no version, though each is the number 3.
+            BigInteger? version = root.TryGetProperty(DeclarationCodecNames.Version, out var v) && v.ValueKind == JsonValueKind.Number
+                                  && BigInteger.TryParse(v.GetRawText(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                 ? number
                 : null;
             if (version != FormatVersion)
