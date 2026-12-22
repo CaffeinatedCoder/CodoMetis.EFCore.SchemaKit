@@ -32,8 +32,8 @@ has no table (#444, the second), and is landed as one object in no table, planne
 verified (#445, the third). The first real kind of the model is the PostgreSQL package's
 row guard function, `PgRowConstraintFunction` (#446, the fourth), and the first object that
 depends on another declared one is the guard that calls it, `pg.DeleteGuard(…)` (#47).
-`preview.6` is published and
-`preview.7` is what is being prepared** (what is left of
+`preview.7` is published and
+`rc.1` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 the compile probes). The repository holds:
 
@@ -3554,7 +3554,7 @@ contributor of its own, and what the built-in index has is internal to the Postg
 test project that hold them, ported from 5.x (#35). The guards of 5.x whose subject does not exist
 here yet are listed in #152, each with what has to exist first.
 
-- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.7]`,
+- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-rc.1]`,
   and so does the SQL Server package.
   Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in each
   package's project file brackets it. It hooks `_GetProjectReferenceVersions`, a name of NuGet's

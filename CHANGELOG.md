@@ -6,6 +6,10 @@ One section per version, newest first, in the form
 <!-- The date replaces "unreleased" in the commit that is tagged. release.yml refuses a tag whose
      heading is not `## [x.y.z] — yyyy-mm-dd`, so this heading stops a tag until then. -->
 
+## [11.0.0-rc.1] — unreleased
+
+Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+
 ## [11.0.0-preview.7] — 2026-12-22
 
 ### Breaking
@@ -256,6 +260,7 @@ The first preview, for `net11.0`, EF Core 11 with `Npgsql.EntityFrameworkCore.Po
 - The contributor contract other packages declare objects through, experimental (`SK9001`) until `rc.1` ([#7](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/7)).
 - Each GitHub release carries a CycloneDX SBOM per package, which lists what a consumer of the package takes on ([#35](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/35)).
 
+[11.0.0-rc.1]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-rc.1
 [11.0.0-preview.7]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.7
 [11.0.0-preview.6]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.6
 [11.0.0-preview.5]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.5
