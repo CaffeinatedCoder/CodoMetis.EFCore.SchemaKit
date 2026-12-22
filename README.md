@@ -308,58 +308,11 @@ modelBuilder.Entity<Booking>().ToTable("bookings").DeclarePostgres(pg =>
 ]);
 ```
 
-```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-CREATE INDEX ix_booking_during ON bookings USING gist ("During");
-ALTER TABLE bookings ADD CONSTRAINT ex_booking_room_during EXCLUDE USING gist ("RoomId" WITH =, "During" WITH &&);
-```
+Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql`, in either order.
+Neither package references the other.
 
-Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql`, in either
-order. Neither package references the other. SchemaKit reads the column's type, `daterange`
-here, and needs nothing else from ValueRanges.
-
-This is tested against ValueRanges `11.0.0`, on PostgreSQL 16 and 18, for a
-`DateRange`, a `DateRangeSet`, a `TimeRange` and the `LocalDateRange` of its
-NodaTime package (`ValueRangesLiveTests`). For each of them the migration leaves the database
-`EnsureCreated()` builds, PostgreSQL rejects a row that overlaps (23P01), and it accepts one that
-is adjacent. PostgreSQL uses the GiST index for a query with `Overlaps`
-(`The_planner_takes_the_index_for_the_overlap_query_EF_Core_writes`).
-
-Good to know:
-
-- **`pg.Overlaps` takes Npgsql's own ranges only.** A typed `Overlaps` for the types of
-  ValueRanges comes with a package of ValueRanges
-  ([CodoMetis.ValueRanges#540](https://github.com/CaffeinatedCoder/CodoMetis.ValueRanges/issues/540)).
-  Until then `WithUncheckedOperator` with `&&` declares the same constraint. The migration and
-  the database are the ones you get for a column of `NpgsqlRange<DateOnly>`
-  (`A_column_of_ValueRanges_and_one_of_Npgsqls_own_are_the_same_database`).
-- **The range can stand alone or come first.** `WithUncheckedOperator` is on `pg` too:
-  `pg.Exclusion(pg.WithUncheckedOperator(x => x.During, "&&"))` is a constraint over the range
-  alone, and `.Equal(x => x.RoomId)` after it adds the room as the second element
-  (`A_constraint_with_the_range_first_is_migrated_to_what_EnsureCreated_builds_and_refuses_an_overlap`).
-  It takes any operator but `=`. With `=` it throws in `OnModelCreating` (`ArgumentException`).
-- **Elements you wrote as records stay the same constraint.** Before `pg` had
-  `WithUncheckedOperator`, the range alone was
-  `new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)])`.
-  Write it with `pg` now, and `migrations add` writes no operations
-  (`Written_with_the_factory_a_constraint_is_the_declaration_a_snapshot_holds_from_the_records`).
-- **A range needs no `btree_gist`.** The migration installs the extension for the `=` element. A
-  constraint over the range alone installs nothing
-  (`A_constraint_over_the_range_alone_applies_on_a_database_without_any_extension`).
-- **A `TimeRange` column needs nothing extra from ValueRanges `11.0.0-preview.2` on.** Your
-  model creates the type with `HasPostgresRange("timerange", "time")`, and the migration creates
-  it before the table and the constraint. The model snapshot holds the property as
-  `NpgsqlRange<TimeOnly>`, and the model and its snapshot differ in nothing, both ways
-  (`The_snapshot_of_a_TimeRange_column_is_the_target_of_a_diff_with_or_without_SchemaKit`).
-  With `11.0.0-preview.1`, EF Core threw (`NullReferenceException`) when computing the `Down` of
-  a later migration, with or without SchemaKit, and the way round it was
-  `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()`
-  ([CodoMetis.ValueRanges#561](https://github.com/CaffeinatedCoder/CodoMetis.ValueRanges/issues/561)).
-  If your project has that line, you can keep it or take it out: with it, the migration and the
-  database are the same
-  (`With_timerange_mapped_to_Npgsqls_range_too_the_model_and_its_snapshot_differ_in_nothing`).
-- **Coming from 5.x,** a constraint over such a column moves with no operations. The
-  [guide](docs/moving-from-complexindexes-5x.md#call-by-call) has the row.
+[Ranges of CodoMetis.ValueRanges](docs/value-ranges.md) has the SQL, the types this is tested with, and
+what to know about a range that stands alone and about `TimeRange`.
 
 ## Use one model on two databases
 
@@ -431,87 +384,17 @@ public static class SchemaCheck
 }
 ```
 
-Call it when your application starts, or in a pipeline step after
-`dotnet ef database update`. A line of the report reads like this:
+Call it when your application starts, or in a pipeline step after `dotnet ef database update`. Each
+index, constraint and row guard you declare is `Present`, `Missing`, `Different` or `Unverifiable`, and
+so is the function the guards call. `IsClean` is true only when every one is `Present`.
 
-```text
-Pg.Index 'ux_role_grant_active' on role_grants of RoleGrant: different: condition is ("RevokedOn" IS NOT NULL), declared ("RevokedOn" IS NULL)
-Pg.Exclusion 'ex_role_grant_active_period' on role_grants of RoleGrant: missing
-```
+- **On PostgreSQL, the check may create a temporary table,** which it rolls back. It needs one to
+  compare an expression or a condition. Pass `ReadOnly` in `SchemaVerificationOptions` to write
+  nothing. Those objects are then `Unverifiable`.
+- **On SQL Server, every index is `Unverifiable`** in this release.
 
-Each index, constraint and row guard you declare gets one finding, and so does the function the
-guards call:
-
-- **`Present`**: it is there, and it is the one you declared.
-- **`Missing`**: the table has nothing of that kind under that name.
-- **`Different`**: one of that name is there, and something about it is not what you declared.
-  `Facets` lists each such thing, with what you declared and what the database has.
-- **`Unverifiable`**: nothing could tell. `Reason` says why.
-
-`IsClean` is true only when every finding is `Present`. One `Unverifiable` makes it false.
-
-On PostgreSQL the check compares:
-
-- **For an index:** the table, the access method, uniqueness and `NULLS NOT DISTINCT`, each key with
-  its order, operator class and collation, the included columns, the storage parameters and the
-  condition. A parameter someone set on an operator class by hand, such as `siglen`, is `Different`.
-- **For a constraint:** also its operators, its deferral, and that the triggers are enabled through
-  which PostgreSQL checks a deferrable one. A restore with `--disable-triggers` can leave them off.
-- **For a row guard:** what the trigger fires on, whether it is enabled, the function it calls and
-  the condition.
-
-An operator class or a collation you wrote without a schema is the one your database finds under
-that name. One of that name in another schema is `Different`. One you wrote with its schema is the
-one in that schema. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
-report says `Different` for it.
-
-Good to know:
-
-- **An expression or a condition is compared on a temporary table.** PostgreSQL keeps both in its
-  own wording: `"Tag" <> 'blocked'` is stored as `(("Tag")::text <> 'blocked'::text)`. To compare
-  them, the check creates your index or constraint on a temporary table that has your table's
-  columns, reads it back, and rolls everything back. It takes no lock on your table and needs
-  no privilege on it. No table and no savepoint is left behind. It needs a server that accepts
-  writes, and the `TEMP` privilege on the database, which every role has unless someone
-  revoked it.
-- **Inside a transaction of yours, your work stays.** The check undoes what it did to a
-  savepoint, and your transaction goes on. That also holds in a `TransactionScope`, and in a
-  transaction you began on the connection itself.
-- **Run it at a start or after a deploy, not every few seconds.** A check that creates a
-  temporary table uses a transaction ID, and its rollback leaves dead rows in PostgreSQL's
-  catalog for autovacuum to remove. For a health check that runs often, pass `ReadOnly`.
-- **In a transaction you prepare for a two-phase commit, pass `ReadOnly`.** PostgreSQL does not
-  prepare a transaction that created a temporary table, even after the rollback to a
-  savepoint. `PREPARE TRANSACTION` fails (0A000), and your transaction is rolled back.
-- **If your application sets `temp_buffers`, set it before the check, or pass `ReadOnly`.**
-  After the check created a hash, GIN, SP-GiST or BRIN index on the temporary table, the
-  connection rejects `SET temp_buffers` (22023). On PostgreSQL 16 that also holds after a GiST
-  index and an exclusion constraint. A connection that goes back to the pool keeps this.
-- **The check waits while another session holds an exclusive lock on your table,** as a
-  migration that alters the table does. PostgreSQL reads the table to write out an index's
-  keys and its condition.
-- **To write nothing, pass the option.** With
-  `VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true })` the check only reads.
-  An index or constraint with an expression or a condition is then `Unverifiable`. Everything
-  else is compared as before.
-- **On a server that accepts no writes those are `Unverifiable` too,** with PostgreSQL's error in
-  the reason (25006). A standby is such a server, so run the check on the primary. The same
-  holds for a role without `TEMP` (42501).
-- **The same rows under another wording are `Different`.** PostgreSQL keeps a condition as it was
-  written, so `NOT ("RevokedOn" IS NOT NULL)` in the database is not `"RevokedOn" IS NULL`.
-- **SQL of your own that names its table with the schema** cannot be created on the temporary
-  table (42P01), and the finding is `Unverifiable`. Write `bookings."RoomId"`, or the column
-  alone, instead of `public.bookings."RoomId"`.
-- **A table without a schema** is looked up where the connection's `search_path` finds it.
-- **A declaration on a type of a TPC hierarchy** gets a finding for each table it is created in.
-- **The role has to read the catalog.** Every role can, unless someone revoked that. Then every
-  finding is `Unverifiable`.
-- **It checks what you declare with SchemaKit.** It does not check tables, columns or EF Core's
-  own indexes, and it does not report an index your model does not declare.
-
-`PgCatalogProbeLiveTests` and `PgShadowLiveTests` hold each of these on PostgreSQL 16 and 18.
-The consumer smoke test calls the check from the packed packages after every way of applying a
-migration.
+[Check what the database holds](docs/check-the-database.md) says what the check compares, what it needs
+on the server, and when to pass `ReadOnly`.
 
 ## Keep rows from being deleted
 
@@ -527,120 +410,13 @@ modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
 ]);
 ```
 
-`migrations add` writes the function once, and a trigger for each guard:
+The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from `ExecuteDelete` or
+from SQL someone typed. The error is the one a check constraint raises, SQLSTATE 23514, with the
+guard's name. `TRUNCATE` is not stopped.
 
-```sql
-CREATE TRIGGER rc_invoices_paid BEFORE DELETE ON invoices FOR EACH ROW WHEN (OLD."PaidOn" IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
-```
-
-The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from
-`ExecuteDelete` or from SQL someone typed. The error is the one a check constraint raises,
-SQLSTATE 23514, with the guard's name. So your application catches it the same way:
-
-```csharp
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
-
-public static class InvoiceDeletion
-{
-    /// <summary>False when the invoice is paid and stays.</summary>
-    public static async Task<bool> TryDeleteAsync(DbContext context, object invoice)
-    {
-        context.Remove(invoice);
-        try
-        {
-            await context.SaveChangesAsync();
-            return true;
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.CheckViolation,
-            ConstraintName: "rc_invoices_paid",
-        })
-        {
-            return false;
-        }
-    }
-}
-```
-
-Leave out `when:` to keep every row of the table.
-
-Good to know:
-
-- **Every guard has a name you choose.** Your application reads it from the error, so there is no
-  default. A guard and a constraint of one table cannot share a name: the model is rejected
-  (`SK1001`).
-- **Declare the function too.** Without it `migrations add` fails, and the message has the line to
-  write.
-- **Null works as in C#.** `x => x.Status != "Draft"` also keeps a row without a status.
-- **The delete of a parent fails when a child row is guarded.** A cascade deletes the child, so
-  its guard stops the whole delete. The error names the child's table and the child's guard.
-- **`TRUNCATE` is not stopped.** PostgreSQL runs no such trigger for it. The same holds for a
-  session with `session_replication_role = replica`, which logical replication uses, and for a
-  table whose owner disabled the trigger.
-- **A new name is a rename,** and the error has the new name from then on. Any other change drops
-  the guard and creates it again.
-- **Renamed columns and tables are followed.** When a migration changes or drops a column the
-  condition reads, it drops the guard first and creates it again afterwards. PostgreSQL would
-  reject the change of the column otherwise.
-- **SQL of your own** goes into the lambda, `when: x => Sql.Raw<bool>("{Reference} LIKE 'A-%'")`.
-  Write each column as its property in braces. A column you name yourself makes the migration
-  fail when it runs (42702).
-- **On a type of a TPC hierarchy** the guard is created in the table of every type below it,
-  under the one name. All of them call the one function.
-- **`VerifySchemaKitAsync()` checks each guard.** A trigger that someone disabled, or changed in
-  any way that matters, is `Different`. One with a condition needs the temporary table described
-  [above](#check-what-the-database-holds).
-
-`PgDeleteGuardTests` holds what `migrations add` writes and rejects, and `PgDeleteGuardLiveTests`
-the rest on PostgreSQL 16 and 18. The consumer smoke test declares a guard from the packed
-package and tries to delete a guarded row after every path it drives.
-
-### The row guard's function
-
-The function is `codometis_row_constraint()`. It is an object of its own, so you declare it on the
-model's builder and not on an entity type:
-
-```csharp
-modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
-```
-
-`migrations add` writes it into the migration, after the tables:
-
-```sql
-CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
-```
-
-The message of the error is made from the operation, the table and the guard:
-`DELETE on table invoices violates row constraint rc_invoices_paid`.
-
-Good to know:
-
-- **Once is enough.** `pg.RowConstraintFunction()` puts the function in the model's default
-  schema, or in `public` when the model sets none. Every guard calls that one, whatever schema its
-  table is in.
-- **For another schema, name it in both places:** `pg.RowConstraintFunction("billing")`, and
-  `functionSchema: "billing"` on each guard that calls it.
-- **The function never changes.** Its name, its arguments and its body are SchemaKit's and stay
-  as they are. The migration writes a plain `CREATE FUNCTION`, never `CREATE OR REPLACE`.
-- **A function of that name that is there already is kept.** The migration fails when it runs
-  (42723), whatever the other function's body, and nothing is replaced. So two contexts on one
-  database each declare the function in a schema of their own.
-- **The migration creates the schema too.** You can put the function in a schema that holds none
-  of your tables. The migration that goes back drops the function and leaves the schema, as EF
-  Core does with the schemas of your tables.
-- **A function without a schema moves with the model's default schema.** The migration moves it
-  with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables, and creates the guards
-  that call it again.
-- **Dropping it fails while a trigger of your own calls it** (2BP01). The migration keeps both.
-  Drop the trigger first.
-- **`VerifySchemaKitAsync()` checks it.** It reports the function as an object of the model, with
-  no entity type. A function of the name with another body, return type, language, volatility,
-  security or settings is `Different`, with what differs named.
-
-`PgRowConstraintFunctionLiveTests` holds each of these on PostgreSQL 16 and 18, after the
-migration's commands, the plain script and the idempotent script applied twice.
+[Keep rows from being deleted](docs/row-guards.md) shows how to catch the error. It also says what a
+migration writes and what to know about the guard and
+[its function](docs/row-guards.md#the-row-guards-function).
 
 ## SQL Server
 
