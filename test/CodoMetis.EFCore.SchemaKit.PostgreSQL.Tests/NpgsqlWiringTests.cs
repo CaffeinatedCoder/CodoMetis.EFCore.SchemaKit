@@ -560,11 +560,13 @@ public sealed class NpgsqlWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes) }, kinds.Keys.ToList());
+        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes), nameof(KeyNotTaken), nameof(VirtualColumnNotTaken) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK4[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK4xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
 
         Assert.AreEqual(LineBreakInQuotes.DiagnosticId, new LineBreakInQuotes("t", "o", "p", "q", "w").Id);
+        Assert.AreEqual(KeyNotTaken.DiagnosticId, new KeyNotTaken("t", "o", "p", "s", "u", "w").Id);
+        Assert.AreEqual(VirtualColumnNotTaken.DiagnosticId, new VirtualColumnNotTaken("t", "o", "p", "w").Id);
     }
 }

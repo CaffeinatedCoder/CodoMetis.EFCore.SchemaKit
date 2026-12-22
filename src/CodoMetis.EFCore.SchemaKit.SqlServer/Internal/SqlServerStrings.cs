@@ -128,6 +128,20 @@ internal static class SqlServerStrings
     public const string WayOutOfASparseKey =
         "The column is sparse, and SQL Server keeps no clustered index on one (Msg 1919): take IsSparse() off the property, or declare the index with ss.Nonclustered(…), which takes it.";
 
+    // ── A carried column, and an option beside a column ──
+
+    public const string WayOutOfACarriedLargeObject =
+        "Map the property to the type that holds the same and that an index carries, HasColumnType(\"nvarchar(max)\"), HasColumnType(\"varchar(max)\") or " +
+        "HasColumnType(\"varbinary(max)\"), or take it out of include:.";
+
+    public const string WayOutOfACompressionBesideASparseColumn =
+        "The column is sparse, and SQL Server compresses no index of a table that has one (Msg 10622): take compression: out of the declaration, " +
+        "or IsSparse() off the property.";
+
+    public const string WayOutOfAnOnlineBuildBesideALargeObject =
+        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration, " +
+        "or map the property to nvarchar(max), varchar(max) or varbinary(max).";
+
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 
     public const string FilterHasAnOr =

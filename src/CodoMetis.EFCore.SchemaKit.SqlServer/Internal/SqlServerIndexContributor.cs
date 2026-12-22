@@ -63,7 +63,8 @@ internal sealed record SqlServerIndexDescriptor(
 /// says otherwise. Whether a table has two is a fact of the whole table, which no one declaration
 /// says, so <see cref="Check" /> holds it, with the table's keys and indexes as the relational
 /// model has them (#400), and with it the forms of a condition that only the model knows (#411)
-/// and the types of the columns the keys are (#405).
+/// the types of the columns the keys are (#405), and what a column's type or option rules out
+/// besides (#559).
 /// </para>
 /// </remarks>
 internal sealed class SqlServerIndexContributor(SchemaContributorDependencies dependencies)
@@ -207,8 +208,8 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
         => [new NameClaim(SqlServerNameKinds.Index, new SchemaScope.Table(descriptor.Table), descriptor.Name.Name)];
 
     // Of the context's own model as a whole, wherever it stands in a diff: a table with two
-    // clustered indexes, a key of a type the server takes for none, and a condition it takes no
-    // filter of. Each finding at once.
+    // clustered indexes, a key or a carried column of a type the server takes for none, an option a
+    // column of the table rules out, and a condition it takes no filter of. Each finding at once.
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<SqlServerIndex, SqlServerIndexDescriptor> model)
     {
         foreach (var table in model.Objects.Where(item => item.Table is not null).GroupBy(item => item.Table!, ReferenceEqualityComparer.Instance))
@@ -220,6 +221,12 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
         {
             foreach (var (property, storeType, wayOut) in SqlServerKeyTypes.NotTaken(item.Declaration, item.Descriptor, item.Table!))
                 yield return new KeyNotTaken(Named(item.Table!), item.Description, property, storeType, wayOut);
+
+            foreach (var (property, storeType) in SqlServerKeyTypes.NotCarried(item.Declaration, item.Descriptor, item.Table!))
+                yield return new CarriedColumnNotTaken(Named(item.Table!), item.Description, property, storeType, SqlServerStrings.WayOutOfACarriedLargeObject);
+
+            foreach (var (option, column, wayOut) in SqlServerKeyTypes.OptionsNotTaken(item.Descriptor, item.Table!))
+                yield return new OptionNotTaken(Named(item.Table!), item.Description, option, column, wayOut);
 
             if (item is { Declaration: SqlServerIndex.Nonclustered index, Table: { } table }
                 && SqlServerFilters.WhyNotTaken(index, item.Descriptor, table) is { } reason)

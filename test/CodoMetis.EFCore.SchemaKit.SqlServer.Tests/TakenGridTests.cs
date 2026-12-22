@@ -17,12 +17,12 @@ public sealed class TakenGridTests
     /// </summary>
     private static readonly (string Name, Func<string, string, string, string, int, bool> Is, string Reason)[] LeftToTheServer =
     [
-        ("a computed column's type", (_, option, _, _, message) => option is "computed" or "persisted" && message is 1919 or 1977 or 1978 or 1999 or 2725,
+        ("a computed column's type", (type, option, kind, with, message) => option is "computed" or "persisted" && message is 1919 or 1977 or 1978 or 1999
+                                                                             // The column it is computed from is one of the type, which rules out the option by itself.
+                                                                             && !(with is "online" && kind is "clustered" or "unique clustered" && type is "text" or "ntext" or "image"),
             "The model writes no type for a computed column, and the server gives it its expression's, which may be one it takes (#405)."),
         ("a computed column that is imprecise", (_, option, _, _, message) => option is "computed" && message is 2799,
             "The same: what an expression is to the server, precise or not, no model says."),
-        ("SK3006, to be confirmed", (_, option, _, _, message) => option is not ("computed" or "persisted") && message is 1999, "#559, row 3."),
-        ("SK3007, to be confirmed", (_, option, _, _, message) => option is not ("computed" or "persisted") && message is 10622 or 2725, "#559, rows 2 and 4."),
     ];
 
     [TestMethod]

@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
@@ -16,12 +17,16 @@ public sealed class TakenGridTests
     /// </summary>
     private static readonly (string Name, Func<string, string, string, string, bool> Is, string Reason)[] LeftToTheServer =
     [
-        ("an unchecked operator", (_, _, kind, state) => kind is "exclusion &&" or "spgist exclusion &&" && state is not "0A000",
+        ("an unchecked operator", (_, option, kind, _) => option is not "virtual" && kind is "exclusion &&" or "spgist exclusion &&",
             "pg.Overlaps takes a range and a multirange alone. Over any other type the operator came through WithUncheckedOperator, which leaves it to the server by its name."),
-        ("a comparison the type does not have", (_, _, kind, state) => kind is "where equal" && state is "42883",
+        ("a comparison the type does not have", (_, option, kind, state) => option is not "virtual" && kind is "where equal" && state is "42883",
             "The query the lambda is written for fails the same way."),
-        ("SK4006, to be confirmed", (_, _, kind, state) => kind is not ("where equal" or "exclusion &&" or "spgist exclusion &&") && state is not "0A000", "#560, rows 2 to 5 and 7."),
-        ("SK4007, to be confirmed", (_, option, _, state) => option is "virtual" && state is "0A000", "#560, row 1."),
+        ("a type of one's own", (type, option, _, _) => option is not "virtual" && type is "mood" or "note" or "pair",
+            "An enum, a domain and a composite type: what a name stands for no model says."),
+        ("a class btree_gin brings", (type, option, kind, state) => option is not "virtual" && kind is "gin" && state is "42704" && !PgKeyTypes.HasNoClass("gin", type),
+            "Whether an extension is installed no model has to say. What_the_package_refuses_no_extension_of_the_servers_makes_right holds the other side."),
+        ("a class intarray brings", (type, option, kind, _) => option is not "virtual" && type is "integer[]" && kind is "gist" or "exclusion =", "The same."),
+        ("a class PostgreSQL 18 has and 16 has not", (type, option, kind, _) => option is not "virtual" && type is "ltree" && kind is "hash", "No model has to say the server's version."),
     ];
 
     [TestMethod]

@@ -345,8 +345,14 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     // A line break inside a quote of the statement (#514), of the context's own model alone: Create
     // refuses none, since the way back from a migration creates the snapshot's index again.
     // PostgreSQL keeps any number of indexes on a table, and a name taken twice is the kernel's to find.
+    // And what the server takes no index of for a column's type or for a column that is not stored (#560).
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model)
-        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor)));
+        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor))
+            .Concat(PgKeyTypes.OfAnIndex(item.Table!, item.Description, item.Declaration.Kind, StatedKeys(item.Declaration, item.Descriptor)))
+            .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
+
+    private static IEnumerable<PgStatedKey> StatedKeys(PgIndex declaration, PgIndexDescriptor index)
+        => KeysOf(declaration).Zip(index.Keys, (stated, key) => new PgStatedKey(stated.Target, key.Target, stated.OpClass is not null, stated.Collation));
 
     // What Create writes that can hold a line break. A name nobody stated is made of the table's
     // and the columns', which are parts of their own.

@@ -1,0 +1,189 @@
+using System.Collections.Frozen;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+
+/// <summary>A key of an index or an element of an exclusion constraint, as the declaration has it and as it was resolved.</summary>
+/// <param name="Target">The property, or the expression.</param>
+/// <param name="Resolved">What the resolver made of it in the table.</param>
+/// <param name="NamesAClass">Whether it names its operator class.</param>
+/// <param name="Collation">The collation it states, or null.</param>
+internal readonly record struct PgStatedKey(KeyTarget Target, SqlFragment Resolved, bool NamesAClass, string? Collation);
+
+/// <summary>
+/// The store types PostgreSQL takes as no key of an access method, compares by <c>=</c> in no
+/// exclusion constraint and has no collation for, and the generated columns it builds no index
+/// over (#560).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Each entry is the server's word on PostgreSQL 16 and 18, asked in a database with every
+/// extension the server brings
+/// (<c>Each_type_the_package_refuses_is_refused_with_every_extension_the_server_brings</c>). What
+/// one of those extensions makes right is not here, since no model says whether it is installed: a
+/// scalar under GIN (<c>btree_gin</c>), an <c>integer[]</c> under GiST (<c>intarray</c>), an
+/// <c>ltree[]</c> there (<c>ltree</c>).
+/// </para>
+/// <para>
+/// A type that is not here is the server's to judge: a domain, an enum, a composite type, an
+/// extension's type nobody asked about, and a name with a schema or in quotes.
+/// </para>
+/// </remarks>
+internal static class PgKeyTypes
+{
+    private static readonly string[] Ranges = ["int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange"];
+    private static readonly string[] Multiranges = ["int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange"];
+
+    // The types that have a collation.
+    private static readonly string[] Texts = ["text", "character varying", "character", "name", "citext"];
+
+    private static readonly string[] Scalars =
+    [
+        "smallint", "integer", "bigint", "numeric", "real", "double precision", "money", "boolean", "bytea", "uuid",
+        "date", "time without time zone", "time with time zone", "timestamp without time zone", "timestamp with time zone", "interval",
+        "json", "jsonb", "xml", "jsonpath", "inet", "cidr", "macaddr", "macaddr8", "bit", "bit varying",
+        "point", "line", "lseg", "box", "path", "polygon", "circle", "tsvector", "tsquery", "oid", "xid", "xid8", "cid", "pg_lsn",
+        "hstore", "ltree", "lquery", "ltxtquery", "cube", "seg",
+    ];
+
+    /// <summary>The types that are judged, and an array of each, by the name PostgreSQL gives them.</summary>
+    internal static readonly FrozenSet<string> Known = Texts.Concat(Scalars).Concat(Ranges).Concat(Multiranges).ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>The other names PostgreSQL has for the same types, which a model may state.</summary>
+    internal static readonly FrozenDictionary<string, string> Aliases = new Dictionary<string, string>
+    {
+        ["int2"] = "smallint",
+        ["int"] = "integer",
+        ["int4"] = "integer",
+        ["int8"] = "bigint",
+        ["decimal"] = "numeric",
+        ["float4"] = "real",
+        ["float8"] = "double precision",
+        ["bool"] = "boolean",
+        ["varchar"] = "character varying",
+        ["char"] = "character",
+        ["bpchar"] = "character",
+        ["varbit"] = "bit varying",
+        ["time"] = "time without time zone",
+        ["timetz"] = "time with time zone",
+        ["timestamp"] = "timestamp without time zone",
+        ["timestamptz"] = "timestamp with time zone",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    // The types with no operator class that is their default, for each access method.
+    private static readonly FrozenDictionary<string, FrozenSet<string>> WithoutAClass = new Dictionary<string, FrozenSet<string>>
+    {
+        ["btree"] = Types("json", "xml", "jsonpath", "point", "line", "lseg", "box", "path", "polygon", "circle", "xid", "cid", "lquery", "ltxtquery"),
+        // Not ltree: PostgreSQL 18's extension has one, and 16's has none.
+        ["hash"] = Types("money", "bit", "bit varying", "json", "xml", "jsonpath", "point", "line", "lseg", "box", "path", "polygon", "circle", "tsvector", "tsquery", "lquery", "ltxtquery", "cube", "seg"),
+        ["gist"] = Types("name", "json", "jsonb", "xml", "jsonpath", "line", "lseg", "path", "xid", "xid8", "cid", "pg_lsn", "lquery", "ltxtquery"),
+        ["spgist"] = [.. Known.Except([.. Ranges, "text", "character varying", "citext", "inet", "cidr", "point", "box", "polygon"])],
+        ["gin"] = Types([
+            .. Ranges, .. Multiranges, "json", "xml", "jsonpath", "point", "line", "lseg", "box", "path", "polygon", "circle", "tsquery", "xid", "xid8", "cid", "pg_lsn",
+            "ltree", "lquery", "ltxtquery", "cube", "seg"]),
+        ["brin"] = Types([
+            .. Multiranges, "money", "boolean", "json", "jsonb", "xml", "jsonpath", "point", "line", "lseg", "path", "polygon", "circle", "tsvector", "tsquery", "xid", "xid8", "cid",
+            "hstore", "ltree", "lquery", "ltxtquery", "cube", "seg"]),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    // The types with a default class under GiST and no = in its operator family, which an
+    // exclusion constraint needs: 42809, and 42883 for the last two, which have no = at all.
+    private static readonly FrozenSet<string> WithoutEquality = Types("citext", "hstore", "tsvector", "tsquery", "box", "circle", "point", "polygon");
+
+    private static FrozenSet<string> Types(params string[] types) => types.ToFrozenSet(StringComparer.Ordinal);
+
+    // The type by PostgreSQL's own name, and whether the store type is an array of it; null where
+    // the package does not know it.
+    private static (string Type, bool IsArray)? Read(string storeType)
+    {
+        if (PgOperatorClasses.WithoutModifiers(storeType) is not { } stated) return null;
+
+        var name = string.Join(' ', stated.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var isArray = name.EndsWith("[]", StringComparison.Ordinal);
+        if (isArray) name = name[..^2].TrimEnd();
+        name = Aliases.GetValueOrDefault(name, name);
+
+        return Known.Contains(name) ? (name, isArray) : null;
+    }
+
+    /// <summary>Whether an access method has no operator class that is a type's default, with any extension PostgreSQL brings.</summary>
+    internal static bool HasNoClass(string method, string storeType) => Read(storeType) switch
+    {
+        null => false,
+        (var type, false) => WithoutAClass[method].Contains(type),
+        // An array is compared by its elements under B-tree and GIN. B-tree and hash take any and
+        // fail at a row; GIN asks for the elements' comparison when the index is built (42883).
+        (var type, true) => method switch
+        {
+            "gist"             => type is not ("integer" or "ltree"),
+            "spgist" or "brin" => true,
+            "gin"              => WithoutAClass["btree"].Contains(type),
+            _                  => false,
+        },
+    };
+
+    /// <summary>Whether an exclusion constraint cannot compare a column of a type by <c>=</c>, with any extension PostgreSQL brings.</summary>
+    internal static bool HasNoEquality(string storeType)
+        => HasNoClass("gist", storeType) || Read(storeType) is { } read && (read.IsArray ? read.Type is "ltree" : WithoutEquality.Contains(read.Type));
+
+    /// <summary>Whether a type has no collation. An array has its elements'.</summary>
+    internal static bool HasNoCollation(string storeType) => Read(storeType) is { } read && !Texts.Contains(read.Type);
+
+    /// <summary>
+    /// The keys of a declared index PostgreSQL does not take for their columns' types, in the
+    /// context's own model: one finding for a key.
+    /// </summary>
+    public static IEnumerable<SchemaDiagnostic> OfAnIndex(ITable table, string description, string method, IEnumerable<PgStatedKey> keys)
+        => OfKeys(table, description, keys, (key, storeType) =>
+            !key.NamesAClass && HasNoClass(method, storeType) ? ($"a key of a {method} index", PgStrings.WayOutOfAKeyWithoutAClass)
+            : key.Collation is { } collation && HasNoCollation(storeType) ? ($"a key with the collation '{collation}'", PgStrings.WayOutOfACollation)
+            : null);
+
+    /// <summary>
+    /// The elements compared by <c>=</c> that PostgreSQL does not take for their columns' types. An
+    /// element compared otherwise is a range, or came through <c>WithUncheckedOperator</c>, which
+    /// leaves it to the server.
+    /// </summary>
+    public static IEnumerable<SchemaDiagnostic> OfAConstraint(ITable table, string description, IEnumerable<PgStatedKey> comparedByEquality)
+        => OfKeys(table, description, comparedByEquality, (_, storeType) =>
+            HasNoEquality(storeType) ? ("an element compared by =", PgStrings.WayOutOfAnElement) : null);
+
+    // The type is asked of the column the key was resolved to. A member of a JSON document and an
+    // expression are no column, and what the server makes of them is its to say.
+    private static IEnumerable<SchemaDiagnostic> OfKeys(ITable table, string description, IEnumerable<PgStatedKey> keys, Func<PgStatedKey, string, (string Use, string WayOut)?> judge)
+        => table.IsExcludedFromMigrations ? []
+            : from key in keys
+              where key.Target is KeyTarget.Column && key.Resolved.IsColumn
+              from read in key.Resolved.Dependencies.OfType<Dependency.Column>()
+              let column = table.FindColumn(read.Name.Name)
+              where column is not null
+              let refused = judge(key, column.StoreType)
+              where refused is not null
+              select new KeyNotTaken(Named(table), description, ((KeyTarget.Column)key.Target).Path, column.StoreType, refused.Value.Use, refused.Value.WayOut);
+
+    /// <summary>
+    /// The generated columns that are not stored among what an index or an exclusion constraint
+    /// reads, in the context's own model: one finding for a column. A column only SQL written by hand
+    /// names is not known here.
+    /// </summary>
+    public static IEnumerable<SchemaDiagnostic> VirtualColumns(ITable table, string description, IEnumerable<Dependency> reads)
+        => table.IsExcludedFromMigrations ? []
+            : from name in reads.OfType<Dependency.Column>().Select(read => read.Name.Name).Distinct(StringComparer.Ordinal)
+              let column = table.FindColumn(name)
+              where column is { ComputedColumnSql: not null } and not { IsStored: true }
+              select new VirtualColumnNotTaken(Named(table), description, PropertyOf(column), PgStrings.WayOutOfAVirtualColumn);
+
+    // By the property's path, as a declaration names it.
+    private static string PropertyOf(IColumn column)
+    {
+        var property = column.PropertyMappings.First().Property;
+        var path = property.Name;
+        for (var type = property.DeclaringType; type is IComplexType complex; type = complex.ComplexProperty.DeclaringType)
+            path = $"{complex.ComplexProperty.Name}.{path}";
+
+        return path;
+    }
+
+    // A table as the database names it.
+    private static string Named(ITable table) => table.Schema is { } schema ? $"{schema}.{table.Name}" : table.Name;
+}

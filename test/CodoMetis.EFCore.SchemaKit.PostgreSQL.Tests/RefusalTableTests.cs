@@ -49,6 +49,10 @@ public sealed class RefusalTableTests
     private static void Folders(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().ToTable("folders")
         .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
 
+    private static Action<ModelBuilder> Typed(string storeType) => m => m.Entity<Folder>().Property(x => x.T).HasColumnType(storeType);
+
+    private static Action<ModelBuilder> Generated(bool? stored) => m => m.Entity<Folder>().Property(x => x.T).HasComputedColumnSql("upper('a')", stored);
+
     private static Action<ModelBuilder> Declared(params IPostgresObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclarePostgresUnchecked(declared));
 
     private static PgIndex.BTree On(BTreeKey key) => new([key]) { Name = "ix" };
@@ -143,6 +147,26 @@ public sealed class RefusalTableTests
         {
             Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> 'a\nb'")) }), Without = Folders,
             Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> E'a\\nb'")) }),
+        },
+        new("SK4006", "a json as a key")
+        {
+            Refused = Both(Declared(On("T")), Typed("json")), Without = Both(Folders, Typed("json")), Corrected = Both(Declared(On("T")), Typed("jsonb")),
+        },
+        new("SK4006", "a citext compared by = in an exclusion constraint")
+        {
+            Refused = Both(Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.T).Overlaps(x => x.Open), name: "ex")])), Typed("citext")),
+            Without = Both(Folders, Typed("citext")),
+            Corrected = Both(Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.T!.ToLower()).Overlaps(x => x.Open), name: "ex")])), Typed("citext")),
+        },
+        new("SK4006", "a collation on a jsonb")
+        {
+            Refused = Both(Declared(On(new BTreeKey(new KeyTarget.Column("T")) { Collation = "C" })), Typed("jsonb")), Without = Both(Folders, Typed("jsonb")),
+            Corrected = Both(Declared(On("T")), Typed("jsonb")),
+        },
+        new("SK4007", "an index over a virtual column")
+        {
+            Refused = Both(Declared(On("T")), Generated(stored: null)), Without = Both(Folders, Generated(stored: null)), Corrected = Both(Declared(On("T")), Generated(stored: true)),
+            Provider = options => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.SetPostgresVersion(18, 0); }),
         },
         new("SchemaKitStrings.DependsOnAnUndeclaredObject", "a guard whose function is not declared")
         {
@@ -248,7 +272,8 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
+            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "WayOutOfAKeyWithoutAClass", "WayOutOfAnElement", "WayOutOfACollation", "WayOutOfAVirtualColumn",
+            "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
             "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
         ]),
         ("The verifier, which reads a database and refuses no migration.",
