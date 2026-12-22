@@ -325,9 +325,11 @@ internal sealed class BaseChanges : ISchemaRenames
 
     /// <summary>What the names of one kind of thing stand for while a list of operations runs.</summary>
     /// <remarks>
-    /// A name is one thing's at a time. A rename to a name that is still held is refused by the
-    /// database, and EF Core writes none: it pairs two tables and two columns by their names
-    /// first, so a property that takes another's column is that column.
+    /// A name is one thing's at a time, and a rename to one that is still held is refused by the
+    /// database. EF Core pairs two tables and two columns by their names first, so a property that
+    /// takes another's column is that column, and writes no such rename but one: where one model
+    /// states the schema the other leaves unsaid, <c>public</c> or <c>dbo</c>, a table can be
+    /// renamed onto one that only leaves its name later. Such a list does not run.
     /// </remarks>
     private sealed class Names<T> where T : notnull
     {

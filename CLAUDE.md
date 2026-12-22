@@ -1183,7 +1183,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   impact table has a row for each kind, role and change of a column, and none for any role
   that answers an altered or a dropped one.
 - **A pull request runs the cells in which one of the two changes moves a name,** and each change
-  alone; the rest is of the category `Nightly` beside `Integration`, which `nightly.yml` and
+  alone, on a server; `ImpactGridTests` judges every pair. The rest is of the category `Nightly`
+  beside `Integration`, which `nightly.yml` and
   `release.yml` ask `dotnet.yml` for (`nightly-tests`,
   `The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out`). Each worker of the
   grid keeps two databases and one connection to each: a connection for each statement used up

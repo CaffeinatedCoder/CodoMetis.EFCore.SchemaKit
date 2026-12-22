@@ -471,16 +471,15 @@ public sealed class SchemaImpactTests
     /// <summary>
     /// The same for a column, through every step of a table and a column that are both renamed:
     /// one that goes out of the way and comes back is the one it was, and one that is new under a
-    /// name the source's gave up is nothing the source has, so no change of it is handed over.
+    /// name the source's gave up is nothing the source has, so no change of it is handed over. That
+    /// one gets a default here and no other column does: told as the source's column, a change that
+    /// is expected of that column anyway would not be seen, since each change is listed once.
     /// </summary>
     [TestMethod]
     public void Every_change_of_a_column_is_told_in_the_sources_names()
     {
         var dialect = Dialect();
         var table = Table(dialect, "t");
-
-        static AlterColumnOperation Optional(string table, string name)
-            => new() { Table = table, Name = name, IsNullable = true, OldColumn = new AddColumnOperation { IsNullable = false } };
 
         var changes = BaseChanges.Of(
             [
@@ -490,7 +489,7 @@ public sealed class SchemaImpactTests
                 new RenameTableOperation { Name = "u", NewName = "t" },
                 new RenameColumnOperation { Table = "t", Name = "b", NewName = "c" },
                 new AddColumnOperation { Table = "t", Name = "a" },
-                Optional("t", "a"),
+                Defaulted("t", "a"),
                 new DropColumnOperation { Table = "t", Name = "c" },
                 Optional("t", "d"),
             ],
@@ -513,6 +512,67 @@ public sealed class SchemaImpactTests
             changes.Changes.ToList());
         Assert.AreEqual(table, changes.Forward(table));
     }
+
+    /// <summary>
+    /// A name that was given up is not the source's any more, however it was given up: a column or
+    /// a table that is new under the name of one that was dropped is nobody's, and so is what is
+    /// new under a name the source's column had only for a while.
+    /// </summary>
+    [TestMethod]
+    public void What_is_new_under_a_name_that_was_given_up_is_not_told_as_the_sources()
+    {
+        var dialect = Dialect();
+        var (t, dropped) = (Table(dialect, "t"), Table(dialect, "dropped"));
+
+        // The column is dropped, and a new one has its name.
+        CollectionAssert.AreEqual(
+            new BaseChange[] { new BaseChange.ColumnDropped(t, dialect.Identifier("a")) },
+            Told(new DropColumnOperation { Table = "t", Name = "a" }, new AddColumnOperation { Table = "t", Name = "a" }, Defaulted("t", "a")));
+
+        // The table is dropped, and a new one has its name.
+        CollectionAssert.AreEqual(
+            new BaseChange[] { new BaseChange.TableDropped(dropped) },
+            Told(new DropTableOperation { Name = "dropped" }, new CreateTableOperation { Name = "dropped" }, Defaulted("dropped", "a")));
+
+        // The source's a was called b for a while, and a new column is called so now. No column of
+        // the source is, so the change keeps the name it came with, and is none of a.
+        CollectionAssert.AreEqual(
+            new BaseChange[]
+            {
+                new BaseChange.ColumnRenamed(t, dialect.Identifier("a"), dialect.Identifier("b")),
+                new BaseChange.ColumnRenamed(t, dialect.Identifier("a"), dialect.Identifier("c")),
+                new BaseChange.ColumnAltered(t, dialect.Identifier("b"), ColumnAlteration.Default),
+            },
+            Told(
+                new RenameColumnOperation { Table = "t", Name = "a", NewName = "b" },
+                new RenameColumnOperation { Table = "t", Name = "b", NewName = "c" },
+                new AddColumnOperation { Table = "t", Name = "b" },
+                Defaulted("t", "b")));
+
+        List<BaseChange> Told(params MigrationOperation[] operations) => [.. BaseChanges.Of(operations, dialect, sqlite: false).Changes];
+    }
+
+    /// <summary>
+    /// EF Core renames a table and moves it in one operation, which is two changes, each with the
+    /// table as it was before the operation. A contributor may follow the one and not the other.
+    /// </summary>
+    [TestMethod]
+    public void A_table_renamed_and_moved_in_one_operation_is_told_of_both()
+    {
+        var dialect = Dialect();
+        var (was, now) = (Table(dialect, "t"), new TableRef(dialect.Identifier("s"), dialect.Identifier("u")));
+
+        var changes = BaseChanges.Of([new RenameTableOperation { Name = "t", NewName = "u", NewSchema = "s" }], dialect, sqlite: false);
+
+        CollectionAssert.AreEqual(new BaseChange[] { new BaseChange.TableRenamed(was, now), new BaseChange.TableMoved(was, now) }, changes.Changes.ToList());
+        Assert.AreEqual(now, changes.Forward(was));
+    }
+
+    private static AlterColumnOperation Optional(string table, string name)
+        => new() { Table = table, Name = name, IsNullable = true, OldColumn = new AddColumnOperation { IsNullable = false } };
+
+    private static AlterColumnOperation Defaulted(string table, string name)
+        => new() { Table = table, Name = name, DefaultValue = 1, OldColumn = new AddColumnOperation() };
 
     // ---- renames: an object that follows is compared under the new names ---------------------------------
 
