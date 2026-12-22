@@ -72,6 +72,7 @@ public sealed class RefusalTableTests
         Refused = LeavingTables.Build,
         Without = LeavingTables.Build,
         Corrected = Both(LeavingTables.Build, corrected),
+        Drops = LegacyFixture.LeavingNames(typeof(TEntity).Name),
         Kept = (ways, tracked),
     };
 

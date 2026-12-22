@@ -41,6 +41,13 @@ internal sealed record Refusal(string Message, string Shape)
     /// </summary>
     public (string Ways, string Tracked)? Kept { get; init; }
 
+    /// <summary>
+    /// The names the objects have in the database, where another package built it: Up drops each
+    /// under that name. A snapshot that is read with other names can be left on paper, and the
+    /// drop fails when it is applied.
+    /// </summary>
+    public string[] Drops { get; init; } = [];
+
     /// <summary>What else says no on the way, where the own model and the snapshot meet two refusals.</summary>
     public string[] Also { get; init; } = [];
 
@@ -105,6 +112,11 @@ internal sealed class RefusalTable(Action<DbContextOptionsBuilder<ModelOf>> prov
                     Says(row.Message, answer.Refusal) || row.Also.Any(message => Says(message, answer.Refusal)),
                     $"{row}, {target}, {answer.Way}, is refused in other words:\n{target}, {answer.Way}: {answer.Refusal!.GetType().Name}: {answer.Refusal.Message}");
             }
+
+            if (target == "without" && answers[0].Refusal is null)
+                foreach (var name in row.Drops)
+                    Assert.IsTrue(answers[0].Shape.Any(sql => sql.Contains("DROP ", StringComparison.Ordinal) && sql.Contains(name, StringComparison.Ordinal)),
+                        $"{row}: Up does not drop '{name}', which is what the database has:\n{string.Join("\n", answers[0].Shape)}");
 
             // Read as nothing, the snapshot could be left too, and the object would stay behind.
             if (target == "without" && ways.Count == 0)

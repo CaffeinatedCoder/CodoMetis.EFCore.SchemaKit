@@ -445,6 +445,27 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             return model;
         }
 
+        /// <summary>
+        /// The names 5.x's own script gave the objects of an entity type, a copy in a derived
+        /// type's table among them: what the database has, whatever a snapshot is read as.
+        /// </summary>
+        public static string[] LeavingNames(string entityType)
+        {
+            var script = File.ReadAllText(Path.Combine(LeavingFolder, "Initial.sql"));
+            var tables = ((IMutableModel)LeavingSnapshot(entityType)).GetEntityTypes()
+                .Where(entity => entity.ShortName() == entityType || entity.BaseType?.ShortName() == entityType)
+                .Select(entity => entity.GetTableName());
+            string[] names =
+            [
+                .. from table in tables
+                   from System.Text.RegularExpressions.Match made in System.Text.RegularExpressions.Regex.Matches(
+                       script, $"""(?:CREATE INDEX "?(?<name>[^" ]+)"? ON "?{table}"? )|(?:ALTER TABLE "{table}" ADD CONSTRAINT "(?<name>[^"]+)")""")
+                   select made.Groups["name"].Value,
+            ];
+            Assert.IsNotEmpty(names, $"The script names nothing of {entityType}.");
+            return names;
+        }
+
         /// <summary>The snapshot of the kinds nothing reads yet, as 5.x wrote it.</summary>
         public static IModel OtherKinds => CompiledOtherKinds.Value.Snapshot.Model;
 
