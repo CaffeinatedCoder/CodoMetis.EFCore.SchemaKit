@@ -246,7 +246,7 @@ What you change on the way is in the first migration too:
 | `WithColumn(x => x.Column, "-\|-")`, any other operator | `pg.WithUncheckedOperator(x => x.Column, "-\|-")` as the first element, `.WithUncheckedOperator(…)` after another. PostgreSQL checks the operator when the migration runs | None | `An_element_with_any_other_operator_is_no_operations` ¹ |
 | `UseMethod("gist")` | `pg.Exclusion(…)`, which is GiST | None | `The_same_constraint_however_5x_stored_it_is_no_operations` ¹ |
 | `UseMethod("spgist")`, one element | `pg.SpGistExclusion(x => x.Period)`, with `where:`, `deferral:` and `name:` as on `pg.Exclusion`. It takes one of Npgsql's ranges. For any other operand, such as a range of CodoMetis.ValueRanges, hand the record to `DeclarePostgresUnchecked`: `new PgExclusion.SpGist(new ExclusionElement(new KeyTarget.Column("Period"), ExclusionOperator.Overlaps))` | None | `The_SP_GiST_constraint_of_5x_declared_with_the_factory_is_no_operations_both_ways` |
-| `WithOverlaps(x => x.Period)` over a range of CodoMetis.ValueRanges | `pg.WithUncheckedOperator(x => x.Period, "&&")` as the first element, `.WithUncheckedOperator(…)` after another. `pg.Overlaps` takes Npgsql's own ranges. [The README](../README.md#ranges-of-codometisvalueranges) says more | None | `A_5x_snapshot_against_the_same_constraint_over_a_DateRange_is_no_operations`, `A_5x_snapshot_with_the_range_alone_or_first_against_the_starting_form_is_no_operations` ¹ |
+| `WithOverlaps(x => x.Period)` over a range of CodoMetis.ValueRanges | `pg.WithUncheckedOperator(x => x.Period, "&&")` as the first element, `.WithUncheckedOperator(…)` after another. `pg.Overlaps` takes Npgsql's own ranges. [The page on these ranges](value-ranges.md) says more | None | `A_5x_snapshot_against_the_same_constraint_over_a_DateRange_is_no_operations`, `A_5x_snapshot_with_the_range_alone_or_first_against_the_starting_form_is_no_operations` ¹ |
 | An element or a condition on a member of a value object, `x => x.Email.Value` | The same lambda when you wrote the converter as that member. With a converter a library generated, the property, `pg.Equal(x => x.Email)`: [a member of a value object](#a-member-of-a-value-object) | None | `LegacyValueObjectHandoverTests` ¹ |
 | A constraint on a type of a TPC hierarchy that has derived types | Declare it on the same type. SchemaKit creates it in that type's table and in the table of every derived type, under the names 5.x gave the copies (`ex_rental`, `ex_rental_car_rentals`) | None | `The_5x_snapshot_of_a_TPC_hierarchy_against_the_same_model_declared_here_is_no_operations` |
 | A constraint on a derived type that shares its table with its base type | Declare it on the base type. On the derived type, `migrations add` fails. For a column only the derived type has, name it through that type: `pg.Equal(x => ((Stay)x).GuestId)`, or `(x as Stay)!.GuestId` | None | `A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways` ¹, `A_constraint_on_a_derived_type_that_shares_its_table_is_refused` |
@@ -980,7 +980,7 @@ public static class AfterTheMove
 
 It reads the database's catalog, so it does not depend on the snapshot or on the migrations history.
 Run it against a copy of each database you keep. The
-[README](../README.md#check-what-the-database-holds) says what each finding means and what the check
+[page on the check](check-the-database.md) says what each finding means and what the check
 needs on the server.
 
 `PgShadowLiveTests` runs it on databases that 5.x built, on PostgreSQL 16 and 18:
@@ -1052,7 +1052,7 @@ These have no replacement, on purpose:
   such a move too. It is Npgsql's to fix
   ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
 - **A `TimeRange` column of CodoMetis.ValueRanges `11.0.0-preview.1`** needs one more line. From
-  `11.0.0-preview.2` on it does not. The [README](../README.md#ranges-of-codometisvalueranges) has
-  the line and the tests.
+  `11.0.0-preview.2` on it does not. The [page on these ranges](value-ranges.md)
+  has the line and the tests.
 - **`11.0.0-preview.1` of SchemaKit restores Npgsql's rc.3.** Later previews restore 11.0.0. The
   [README](../README.md#platform) says how to get 11.0.0 with `preview.1`.
