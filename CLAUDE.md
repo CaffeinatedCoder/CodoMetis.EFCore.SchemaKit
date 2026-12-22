@@ -2155,7 +2155,10 @@ what is still missing).
   (`The_dialect_writes_the_move_back_to_the_default_schema_where_the_generator_writes_none`,
   `The_dialect_writes_a_sequences_move_where_the_generator_writes_none`). `IF EXISTS`, since the
   statement stays in migrations that a later Npgsql applies, which has moved the table by then
-  (`The_move_back_does_nothing_where_the_table_was_moved_already`). Npgsql
+  (`The_move_back_does_nothing_where_the_table_was_moved_already`). The cost is a table in neither
+  place, one somebody moved to a third schema: it is passed over and stays there, the verifier
+  reports its objects `Missing`, and the next statement that names it fails (42P01;
+  `The_move_back_passes_over_a_table_that_is_in_a_third_schema_and_the_verifier_says_so`). Npgsql
   writes no drop of an extension a model stops declaring, so there is none to hear of
   (`Npgsql_drops_no_extension_the_model_stops_declaring`).
 - **`Plan` is a rename or a rebuild.** PostgreSQL alters nothing else about an exclusion constraint.
