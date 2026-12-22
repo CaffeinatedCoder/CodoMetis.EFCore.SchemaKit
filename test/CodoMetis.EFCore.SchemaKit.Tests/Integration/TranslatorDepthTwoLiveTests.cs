@@ -35,8 +35,11 @@ public sealed partial class TranslatorDepthTwoLiveTests
         var rows = Rows();
         var differ = new ConcurrentBag<string>();
 
-        // A key that is a property stored as cents is its column, and holds cents.
-        var asked = DepthTwo.Results.Where(row => row.Package is not null && row.Case.Lambda != "x => x.Cents").ToList();
+        // A key that is a property stored as cents is its column, and holds cents. And one that is a
+        // concatenation has the query's text of a number inside it, "a5.0" where C# has "a5", or no
+        // query would find it; a condition has C#'s (A_decimal_inside_an_expression_is_written_by_its_mapping).
+        var asked = DepthTwo.Results.Where(row => row.Package is not null && row.Case.Lambda != "x => x.Cents" && !IsAKeyWithTheQuerysNumber(row)).ToList();
+        Assert.HasCount(2, DepthTwo.Results.Where(IsAKeyWithTheQuerysNumber), "The keys that are not asked.");
         Assert.IsGreaterThan(12000, asked.Count);
 
         InADatabase(rows, (server, worker) =>
@@ -70,6 +73,9 @@ public sealed partial class TranslatorDepthTwoLiveTests
 
         Assert.IsEmpty(differ, $"{differ.Count} of {asked.Count}:\n\n" + string.Join("\n\n", differ.Order(StringComparer.Ordinal).Where((_, at) => at % (differ.Count / 30 + 1) == 0)));
     }
+
+    private static bool IsAKeyWithTheQuerysNumber(ParityResult row)
+        => row.Case.Kind == ParityKind.Expression && row.Package is { } package && package.Contains("||", StringComparison.Ordinal) && package.Contains(", 5.0)", StringComparison.Ordinal);
 
     private static List<ParityRow> Rows()
     {
