@@ -341,6 +341,8 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => x.Str + true == \"aTrue\""),
         new(ParityKind.Filter, "x => x.Str + 5 == \"a5\""),
         new(ParityKind.Filter, "x => x.Str + c == \"a5\"", "decimal c = 5m;"),
+        new(ParityKind.Filter, "x => x.Str + (x.NAmount ?? 5m) == \"a5\""),
+        new(ParityKind.Filter, "x => x.Str + (x.NCount ?? 5) == \"a5\""),
         new(ParityKind.Filter, "x => x.Str + null == \"a\""),
         new(ParityKind.Filter, "x => x.Str + Sql.Raw<string>(\"{Flag}::text\") == \"a\""),
         new(ParityKind.Filter, "x => x.Str + Sql.Raw<bool>(\"{Flag}\") == \"a\""),
@@ -409,7 +411,7 @@ public sealed class DeclarationLambdaAnalyzerTests
             var (texts, second) = await Compare(TextRows, "Worded", TextModel, overflowChecks, spelling);
             Assert.IsEmpty(second, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", second));
             Assert.IsTrue(texts.Where(v => v.Row.Kind == ParityKind.Expression).All(v => !v.Refused), "A key is not asked.");
-            Assert.AreEqual(21, texts.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", texts.Where(v => v.Refused).Select(v => v.Row.Lambda)));
+            Assert.AreEqual(22, texts.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", texts.Where(v => v.Refused).Select(v => v.Row.Lambda)));
         }
     }
 

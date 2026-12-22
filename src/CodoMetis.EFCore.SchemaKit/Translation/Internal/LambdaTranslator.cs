@@ -115,7 +115,7 @@ internal static partial class LambdaTranslator
         /// </summary>
         public bool OfTheTable { get; init; }
 
-        /// <summary>Whether a value is an operand of a concatenation, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
+        /// <summary>Whether a value is an operand of a concatenation, or inside one, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
         public bool AsText { get; init; }
 
         /// <summary>
@@ -489,8 +489,8 @@ internal static partial class LambdaTranslator
                 // De Morgan when a negation is being pushed through: NOT (a AND b) = NOT a OR NOT b.
                 var and    = logical.NodeType == ExpressionType.AndAlso ^ negated;
                 var behind = Behind(logical.Left, root, negated, and);
-                var left   = VisitPredicate(logical.Left, root, negated);
-                var right  = VisitPredicate(logical.Right, behind, negated);
+                var left   = VisitPredicate(logical.Left, InTheList(logical, logical.Left, root, negated), negated);
+                var right  = VisitPredicate(logical.Right, InTheList(logical, logical.Right, behind, negated), negated);
 
                 // A null test of what cannot be null says nothing here, and the query has no
                 // word of it: x.Active && x.Code != null is x.Active (R8). One that decides the
@@ -985,7 +985,9 @@ internal static partial class LambdaTranslator
             if (!RawSql.Is(node))
                 return base.VisitMethodCall(node);
 
-            if (RawSql.CanBeNull(node)) Found = true;
+            // Whether something beside it can be left out is not the type's to say: whoever wrote SQL
+            // and a fallback for it meant both.
+            if (root.OfTheTable || RawSql.CanBeNull(node)) Found = true;
             return node;
         }
 
@@ -1042,11 +1044,14 @@ internal static partial class LambdaTranslator
             case BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce when ValueOperators.Contains(coalesce.NodeType):
             {
                 // Beside a wider column a narrower one becomes the type of the whole by itself, and
-                // stays as it is. Alone, or beside values, whose literals say no type, it has the
-                // cast the query has: (long?)x.Int ?? 5L is CAST("Int" AS bigint).
-                var operands = Alternatives(coalesce, root);
-                var narrow   = operands.Count(operand => DependsOnParameter(operand.Node, root)) == 1;
-                List<string> written = [.. operands.Select(operand => narrow && Widened(operand.Node, null, root) is { } widened ? Cast(operand.Sql, widened) : operand.Sql)];
+                // stays as it is. Where nothing says the wider type, alone, beside values, whose
+                // literals say none, or beside others as narrow, it has the cast the query has:
+                // (long?)x.Int ?? 5L is CAST("Int" AS bigint), and (long?)x.Int ?? x.Short has two.
+                // What a database makes of an operand by itself has no facets, so to a store type
+                // with some, numeric(20,0), it is cast beside a wider column too.
+                var operands = Alternatives(coalesce, root).Select(operand => (operand.Node, operand.Sql, Widened: Widened(operand.Node, null, root))).ToList();
+                var said     = operands.Any(operand => operand.Widened is null && DependsOnParameter(operand.Node, root));
+                List<string> written = [.. operands.Select(operand => operand.Widened is { } widened && (!said || widened.StoreType.Contains('(')) ? Cast(operand.Sql, widened) : operand.Sql)];
                 return written is [var only] ? only : root.Spelling.Coalesce(written);
             }
 
@@ -1074,7 +1079,9 @@ internal static partial class LambdaTranslator
             return root.Spelling.Literal("");
 
         var stripped = canBeNull ? Conversions.Unconverted(node) : node;
-        var sql      = Visit(stripped, DependsOnParameter(node, root) ? root : root with { AsText = true });
+        // A value inside the operand is part of its text as well: written by its mapping, the 5ul of
+        // x.Code + (x.Big ?? 5ul) was 5.0 on PostgreSQL, and 'a5.0' is no text C# makes.
+        var sql      = Visit(stripped, root with { AsText = true });
         return root.Spelling.ConcatenationOperand(sql, stripped.Type, canBeNull);
     }
 

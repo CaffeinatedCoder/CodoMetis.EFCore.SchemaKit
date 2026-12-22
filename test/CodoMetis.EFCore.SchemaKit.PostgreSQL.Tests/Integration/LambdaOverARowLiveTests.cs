@@ -45,7 +45,13 @@ public sealed class LambdaOverARowLiveTests
         using var connection = Lines(database);
 
         List<string> differ = [];
-        foreach (var row in LedgerLines.Alike.Append(new RowCase(x => x.Code + x.Grade == "ab", new Line { Code = "a", Grade = 'b' }, new Line { Code = "a", Grade = 'c' })))
+        // Two that SQL Server's spelling has no literal for, or stores through a converter.
+        RowCase[] here =
+        [
+            new(x => x.Code + x.Grade == "ab", new Line { Code = "a", Grade = 'b' }, new Line { Code = "a", Grade = 'c' }),
+            new(x => x.Code + (x.Big ?? 5ul) == "a5", new Line { Code = "a" }, new Line { Code = "a", Big = 6 }),
+        ];
+        foreach (var row in LedgerLines.Alike.Concat(here))
         {
             // The premise: the rows tell something apart.
             Assert.IsFalse(string.IsNullOrEmpty(row.InCSharp), row.ToString());

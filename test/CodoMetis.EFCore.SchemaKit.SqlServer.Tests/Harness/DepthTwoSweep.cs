@@ -133,9 +133,14 @@ internal static partial class DepthTwoSweep
             "EF Core 11.0.0 takes the HasValue of a bool? with a converter for true of every row. C# and the translator ask the column.",
             row => row.Case.Lambda.Contains("x.NFlag.HasValue", StringComparison.Ordinal)),
 
+        new("a required member of a document",
+            "No table promises that a document has the key of a member: one written before the class got the property lacks it. The null test and the ?? stay, and EF Core's query "
+            + "drops both by the model's word.",
+            row => row.Case.Lambda.Contains("x.Doc.", StringComparison.Ordinal) && (row.Package!.Contains(" IS N", StringComparison.Ordinal) || row.Package.Contains("ISNULL(", StringComparison.Ordinal))),
+
         new("the same for every row",
             "A condition that reads no row, or that is true of every row or of none: EF Core evaluates it. Folding a constant is not copied.",
-            row => row.EfCore is "TRUE" or "FALSE" or "0 = 1" || !Column().IsMatch(row.EfCore!) || !Column().IsMatch(row.Package!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
+            row => row.EfCore is "TRUE" or "FALSE" or "0 = 1" || !Column().IsMatch(row.EfCore!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
 
         new("a ?? over two types",
             "The spelling writes ISNULL where the provider's query writes COALESCE for operands that do not all have one type's default mapping, or casts one of them (#535). "

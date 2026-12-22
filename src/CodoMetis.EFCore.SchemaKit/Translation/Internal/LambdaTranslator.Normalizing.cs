@@ -16,7 +16,8 @@ namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
 //            (SqlExpressionFactory.Convert): WidenedOperand
 //   R6       a value inside an expression is written by the mapping of its type: ModelFacts.LiteralOf
 //   R7       a null test settles its column for what is to the right of it (_nonNullableColumns
-//            and _nullValueColumns of SqlNullabilityProcessor.VisitSqlBinary): Learned
+//            and _nullValueColumns of SqlNullabilityProcessor.VisitSqlBinary): Learned; and for the
+//            other values of the list it is one of, on either side: InTheList
 //   R8       a null test of what cannot be null is dropped (ProcessNullNotNull, and the constants
 //            SqlExpressionFactory.AndAlso and OrElse take out): Decided
 //
@@ -114,7 +115,8 @@ internal static partial class LambdaTranslator
     // Two comparisons of one column with values, both == or both !=, are one list to EF Core before
     // it looks at nulls (SqlExpressionSimplifyingExpressionVisitor.SimplifySqlBinary), and a null
     // among them is a value of the list: x.Count != null && x.Count != 0 is NOT IN (NULL, 0). It
-    // writes the list out again as the two comparisons, and has settled nothing by it.
+    // writes the list out again as the comparisons and one null test, and has settled nothing by
+    // it for what is behind the list. What is in the list is InTheList's.
     private static ValueList? AsOneList(System.Linq.Expressions.Expression node, Scope root, bool negated)
     {
         node = Conversions.Unconverted(node);
@@ -146,6 +148,23 @@ internal static partial class LambdaTranslator
                 return null;
         }
     }
+
+    /// <summary>
+    /// The scope of one side of a list with a null in it: every comparison of the list is written
+    /// without its null rows, on whichever side of the null test it stands, as the query's
+    /// <c>NOT IN ('a', 'b') AND "Nick" IS NOT NULL</c> is.
+    /// </summary>
+    /// <remarks>
+    /// Without it only the first value behind the test was settled, and <c>x.Nick != null &amp;&amp;
+    /// x.Nick != "a" &amp;&amp; x.Nick != "b"</c> kept an OR that SQL Server takes in no filter. The
+    /// side that holds the null is left as it is, or its null test would be one of a settled column
+    /// and dropped; its own sides are asked in their turn.
+    /// </remarks>
+    private static Scope InTheList(BinaryExpression logical, System.Linq.Expressions.Expression side, Scope scope, bool negated)
+        => AsOneList(logical, scope, negated) is { Equal: false } list && list.Values.Contains(null)
+           && AsOneList(side, scope, negated) is { } part && !part.Values.Contains(null)
+               ? scope with { NotNull = scope.NotNull.Add(list.Column) }
+               : scope;
 
     /// <summary>What a node tests for null, and which way, when it is a null test: <c>== null</c>, <c>!= null</c> or <c>HasValue</c>.</summary>
     private static (System.Linq.Expressions.Expression Operand, bool IsNull)? NullTested(System.Linq.Expressions.Expression node, Scope root, bool negated)

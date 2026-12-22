@@ -22,6 +22,7 @@ public sealed class Line
     public LineKind Kind { get; set; }
     public DateOnly Day { get; set; }
     public Guid Key { get; set; }
+    public ulong? Big { get; set; }
     public char Grade { get; set; } = 'a';
 
     // Stored as cents, all three through one converter, and in tenths of a cent through another.
@@ -97,6 +98,7 @@ internal static class LedgerLines
         // The text of an integer and of a Guid (#518).
         new(x => x.Code + x.Total == "a-5", new Line { Code = "a", Total = -5 }, new Line { Code = "a", Total = 5 }),
         new(x => x.Code + x.Count == "a5", new Line { Code = "a", Count = 5 }, new Line { Code = "a5" }, new Line { Code = "a" }),
+        new(x => x.Code + (x.Count ?? 5) == "a5", new Line { Code = "a" }, new Line { Code = "a", Count = 6 }),
         new(x => x.Code + x.Key == "a0a0b0c0d-0000-0000-0000-00000000000e", new Line { Code = "a", Key = new Guid("0a0b0c0d-0000-0000-0000-00000000000e") }, new Line { Code = "a" }),
     ];
 
@@ -131,6 +133,7 @@ internal static class LedgerLines
         (typeof(DateOnly), new(x => x.Code + x.Day == x.Name, new Line { Code = "a", Day = new DateOnly(2026, 1, 2) })),
         (typeof(double),   new(x => x.Code + x.Ratio == "a1E+20", new Line { Code = "a", Ratio = 1e20 })),
         (typeof(decimal),  new(x => x.Code + x.Price == "a5.5", new Line { Code = "a", Price = 5.5m })),
+        (typeof(decimal),  new(x => x.Code + (x.Price ?? 5m) == "a5", new Line { Code = "a" })),
         (typeof(double),   new(x => x.Code + 5.5 == "a5.5", new Line { Code = "a" })),
     ];
 }

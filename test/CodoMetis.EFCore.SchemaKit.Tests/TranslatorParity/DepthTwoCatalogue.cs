@@ -168,6 +168,7 @@ internal static class DepthTwoCatalogue
             "(x.NShort ?? 5)", "(x.NShort ?? x.Int)", "(x.NShort ?? (short)5)", "(x.NByte ?? x.NInt)", "(x.NByte ?? x.NShort)", "(x.NByte ?? (byte)5)", "(x.NLong ?? x.Int)", "(x.NLong ?? 5)",
             "(x.NDec ?? 5m)", "(x.NDec ?? 5.50m)", "(x.NDec ?? 5.5m)", "(x.NDec ?? x.Dec)", "(x.NDec ?? x.NDec ?? 5m)", "(x.NDbl ?? 0.1)", "(x.NFlt ?? 0.1f)", "(x.NFlt ?? 5.5f)",
             "((int?)x.Int ?? 5)", "((long?)x.Int ?? 5L)", "((int?)x.Short ?? 5)", "((long?)x.NInt ?? 5L)", "((long)x.Int)", "((long?)x.NInt)",
+            "((long?)x.NInt ?? x.NShort)", "((long?)x.NInt ?? x.Int)", "((long?)x.NShort ?? (long?)x.NInt ?? 5L)", "((long?)x.NStr!.Length ?? x.NInt)", "(x.NULong ?? x.UInt)",
             "x.NULong", "(x.NULong ?? 5ul)",
         ];
         string[] rights = ["5", "5L", "5m", "5.50m", "0.1f", "0.1", "null", "ni", "x.Int", "x.NInt", "x.NLong", "x.NDec", "6ul", "(x.NInt ?? x.Int)", "(x.NDec ?? 5m)", .. Members(tables, "x.Str2")];
@@ -245,6 +246,35 @@ internal static class DepthTwoCatalogue
                     Filter(cases, $"{left} {op} {right}");
                     Filter(cases, $"{not}({left} {op} {right})");
                 }
+
+        // A required member of a document, which a document may lack.
+        foreach (var text in new[] { $"x.Bool {and} x.Doc.Str != null", $"x.Doc.Str == null {or} x.Bool", "(x.Doc.Str ?? \"ab\") == \"ab\"" })
+            Filter(cases, text);
+        Key(cases, "(x.Doc.Str ?? \"ab\")");
+        Key(cases, "(x.NStr ?? x.Doc.Str ?? \"ab\")");
+
+        // Several values of one column, which a query holds as one list: the null test in every
+        // place of it, in either grouping, written as a negation, and with something behind the list.
+        foreach (var column in new[] { ("x.NInt", "5", "6"), ("x.NStr", "\"ab\"", "\"cd\"") })
+        {
+            var (path, one, two) = column;
+            string[] list = ["null", one, two];
+            foreach (var (a, b, d) in new[] { (0, 1, 2), (1, 0, 2), (1, 2, 0) }.Select(at => (list[at.Item1], list[at.Item2], list[at.Item3])))
+            {
+                string[] written =
+                [
+                    $"({path} != {a} {and} {path} != {b} {and} {path} != {d})", $"({path} != {a} {and} ({path} != {b} {and} {path} != {d}))",
+                    $"{not}({path} == {a} {or} {path} == {b} {or} {path} == {d})",
+                ];
+                foreach (var text in written)
+                    foreach (var behind in new[] { "", $" {and} x.Bool", $" {and} {path} != x.{(path == "x.NInt" ? "Int" : "Str2")}", $" {and} {not}(x.NInt > 5)" })
+                        Filter(cases, text + behind);
+                Filter(cases, $"{path} != {a} {and} {path} != {b} {and} x.Bool {and} {path} != {d}");
+            }
+
+            Filter(cases, $"{path} != {one} {and} {path} != {two}");
+            Filter(cases, $"({path} != {one} {and} {path} != {two}) {and} x.Bool");
+        }
 
         // What two sides both settle, and what only one does.
         string[] few = ["x.NInt == null", "x.NInt != null", "x.NInt != 5", "!(x.NInt > 5)", "x.Bool"];

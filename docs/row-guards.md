@@ -88,6 +88,52 @@ Good to know:
 the rest on PostgreSQL 16 and 18. The consumer smoke test declares a guard from the packed
 package and tries to delete a guarded row after every path it drives.
 
+## Take a seeded row out of the model
+
+A guard also stops the deletes EF Core writes into your migrations. When you remove a row from
+`HasData`, `migrations add` writes a delete for it. If the guard's condition holds for that row, the
+migration fails when it runs (23514, with the guard's name) and changes nothing. Reverting the
+migration that added the row fails the same way.
+
+`migrations add` does not warn you, because only the database knows whether the condition holds for
+the row. There are two ways to delete it.
+
+**Change the row first.** Give it values the condition does not hold for, such as `PaidOn = null`,
+and add a migration. Then remove the row from `HasData` and add a second one.
+
+**Or drop the guard around the delete.** Add two statements of your own to the migration. Copy the
+second from the migration that created the guard:
+
+```csharp
+using Microsoft.EntityFrameworkCore.Migrations;
+
+public partial class RemoveSampleInvoice : Migration
+{
+    protected override void Up(MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql("DROP TRIGGER rc_invoices_paid ON invoices;");
+
+        migrationBuilder.DeleteData(table: "invoices", keyColumn: "Id", keyValue: 1);
+
+        migrationBuilder.Sql("""CREATE TRIGGER rc_invoices_paid BEFORE DELETE ON invoices FOR EACH ROW WHEN (OLD."PaidOn" IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();""");
+    }
+}
+```
+
+The guard is then the one you declared, and `VerifySchemaKitAsync()` reports it as `Present`.
+
+Good to know:
+
+- **A guard without `when:` keeps every row,** so only the second way works for it.
+- **A migration that also drops the guard deletes the row.** It drops the guard before the delete.
+  So you can revert a migration that added the guard and the row together.
+
+`PgDeleteGuardLiveTests` holds this on PostgreSQL 16 and 18:
+`A_migration_that_deletes_a_seeded_row_the_guard_keeps_is_refused_by_the_server` the failure in both
+directions, `A_seeded_row_the_guard_no_longer_keeps_is_deleted_by_the_next_migration` and
+`A_seeded_row_is_deleted_with_the_guard_dropped_around_the_delete` the two ways, and
+`A_seeded_row_is_deleted_by_the_migration_that_drops_its_guard` the last point.
+
 ## The row guard's function
 
 The function is `codometis_row_constraint()`. It is an object of its own, so you declare it on the

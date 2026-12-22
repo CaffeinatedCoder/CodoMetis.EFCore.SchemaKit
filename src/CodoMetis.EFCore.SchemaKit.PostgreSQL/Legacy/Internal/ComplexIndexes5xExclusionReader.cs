@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -33,7 +34,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Legacy.Internal;
 /// time by the next migration, and never dropped by one that removes it from the model.
 /// </para>
 /// </remarks>
-internal sealed class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<PgExclusion>
+internal sealed partial class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<PgExclusion>
 {
     /// <summary>5.x's <c>NpgsqlExclusionAnnotations.Constraints</c>.</summary>
     public const string AnnotationName = "CustomExclusion:Constraints";
@@ -154,6 +155,9 @@ internal sealed class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<
         if (json.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException(PgStrings.LegacyExclusionUnreadable(entity, "a constraint is not an object"));
 
+        // For a part that is refused, whichever of the two comes first in the text.
+        var constraint = json.TryGetProperty("name", out var named) && named.ValueKind == JsonValueKind.String ? named.GetString()! : "one without a name";
+
         string? method = null, filter = null, name = null;
         bool deferrable = false, initiallyDeferred = false;
         List<ExclusionElement>? elements = null;
@@ -165,7 +169,7 @@ internal sealed class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<
             switch (property.Name)
             {
                 case "parts" when property.Value.ValueKind == JsonValueKind.Array:
-                    elements = [.. property.Value.EnumerateArray().Select(part => ReadPart(entity, part))];
+                    elements = [.. property.Value.EnumerateArray().Select(part => ReadPart(entity, constraint, part))];
                     break;
                 case "method":
                     method = Text(entity, property);
@@ -202,14 +206,14 @@ internal sealed class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<
             throw new InvalidOperationException(PgStrings.LegacyExclusionOfEqualityOnly(entity, described));
 
         // 5.x wrote the method after USING as it was given, and PostgreSQL folds its case.
-        PgExclusion constraint = (method ?? "gist").ToLowerInvariant() switch
+        PgExclusion read = (method ?? "gist").ToLowerInvariant() switch
         {
             "gist"                            => new PgExclusion.Gist([.. elements]),
             "spgist" when elements.Count == 1 => new PgExclusion.SpGist(elements[0]),
             _                                 => throw new InvalidOperationException(PgStrings.LegacyExclusionMethod(entity, described, method!)),
         };
 
-        return constraint with
+        return read with
         {
             // The epoch whose rules were measured against 5.x's, whatever a new declaration carries by then.
             Epoch = 1,
@@ -228,7 +232,7 @@ internal sealed class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<
         };
     }
 
-    private static ExclusionElement ReadPart(string entity, JsonElement json)
+    private static ExclusionElement ReadPart(string entity, string constraint, JsonElement json)
     {
         if (json.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException(PgStrings.LegacyExclusionUnreadable(entity, "a part is not an object"));
@@ -265,8 +269,37 @@ internal sealed class ComplexIndexes5xExclusionReader : LegacyDeclarationReader<
         if (string.IsNullOrWhiteSpace(op))
             throw new InvalidOperationException(PgStrings.LegacyExclusionUnreadable(entity, "a part has no 'op'"));
 
-        return new ExclusionElement(target, new ExclusionOperator(op));
+        return new ExclusionElement(target, new ExclusionOperator(
+            OperatorOf(op) ?? throw new InvalidOperationException(PgStrings.LegacyExclusionOperator(entity, constraint, op))));
     }
+
+    /// <summary>
+    /// The operator 5.x wrote behind <c>WITH</c> as it was given, as its characters, or null for one
+    /// no declaration here says (#545). A blank around it is none of it. In
+    /// <c>OPERATOR(pg_catalog.&amp;&amp;)</c> the schema is the one the server looks in first
+    /// unasked, so the operator is the one without it; one of another schema is another operator
+    /// wherever the search path does not find it.
+    /// </summary>
+    internal static string? OperatorOf(string text)
+    {
+        var token = text.Trim();
+        if (Qualified().Match(token) is { Success: true } qualified)
+        {
+            if (qualified.Groups["schema"] is { Success: true, Value: var schema } && schema != "\"pg_catalog\"" && !schema.Equals("pg_catalog", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            token = qualified.Groups["operator"].Value;
+        }
+
+        return OperatorCharacters().IsMatch(token) && !token.Contains("--", StringComparison.Ordinal) && !token.Contains("/*", StringComparison.Ordinal) ? token : null;
+    }
+
+    [GeneratedRegex("""\AOPERATOR\s*\(\s*(?:(?<schema>"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_$]*)\s*\.\s*)?(?<operator>[^\s()]+)\s*\)\z""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Qualified();
+
+    // PostgreSQL's operator characters, which the dialect holds an operator to as well.
+    [GeneratedRegex(@"\A[+\-*/<>=~!@#%^&|`?]{1,63}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex OperatorCharacters();
 
     // 5.x left a null out and never wrote one, so a null that is there was not written by it.
     private static string Text(string entity, JsonProperty property)
