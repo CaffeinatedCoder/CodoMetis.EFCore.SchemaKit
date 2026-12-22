@@ -252,7 +252,7 @@ What you change on the way is in the first migration too:
 | A constraint on a derived type that shares its table with its base type | Declare it on the base type. On the derived type, `migrations add` fails. For a column only the derived type has, name it through that type: `pg.Equal(x => ((Stay)x).GuestId)`, or `(x as Stay)!.GuestId` | None | `A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways` ¹, `A_constraint_on_a_derived_type_that_shares_its_table_is_refused` |
 | `UseBtreeGist()` | `modelBuilder.HasPostgresExtension("btree_gist")`, which is what 5.x called | None. Without the line, one operation that has no SQL: Npgsql drops no extension | `The_extension_5x_declared_is_Npgsqls_and_left_out_it_is_not_dropped` ¹ |
 | Neither `UseBtreeGist()` nor the switch below | Nothing. The migration that first needs `btree_gist` writes `CREATE EXTENSION IF NOT EXISTS btree_gist` | None | `A_new_constraint_is_one_statement_after_the_extension_it_needs` |
-| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()`, which sets the same annotation | None | `Both_names_set_the_annotation_5x_wrote` |
+| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()`, which sets the same annotation | None | `The_suppress_switch_is_the_annotation_5x_wrote` |
 | `AddExclusionConstraintFilter(…)` | `entityType.Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(…))`: [a condition a convention adds](#a-condition-a-convention-adds) | None | `LegacyConventionHandoverTests` |
 
 ¹ The test compares with a snapshot written in the test in 5.x's form, not with one 5.x wrote.
