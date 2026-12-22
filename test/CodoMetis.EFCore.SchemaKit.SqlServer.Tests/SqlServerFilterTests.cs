@@ -527,10 +527,9 @@ public sealed class SqlServerFilterTests
     /// <summary>
     /// What one constant cannot carry as it is, SQL written by hand is refused for at the diff,
     /// in the dialect's words: a backslash at the end of a line, and a line break inside a string,
-    /// which EF Core writes anew by commands and as it is into a script. And a condition by hand that
-    /// ends with a terminator, which the statement inside the constant is held to as every
-    /// statement is; inside <c>EXEC</c> the server took it until issue 156, so a model that
-    /// diffed before is refused now.
+    /// which EF Core writes anew by commands and as it is into a script. A terminator at the end
+    /// is no such thing: it is left off
+    /// (<c>A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it</c>).
     /// </summary>
     [TestMethod]
     public void A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff()
@@ -540,9 +539,143 @@ public sealed class SqlServerFilterTests
 
         using var broken = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Tag} <> N'a\r\nb'"), name: "IX_filtered")]);
         StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => broken.First()).Message, "line break inside a string");
+    }
 
-        using var terminated = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1;"), name: "IX_filtered")]);
-        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => terminated.First()).Message, "appends the provider's statement terminator");
+    // ── A terminator at the end of SQL written by hand (#511) ──
+
+    private const string DropFiltered = "DROP INDEX [IX_filtered] ON [Tickets];";
+
+    private const string CreateFiltered = "EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Rank] > 1');";
+
+    private static TicketDb ByHand(string where, string? name = "IX_filtered", int? fillFactor = null)
+        => Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>(where), fillFactor: fillFactor, name: name)]);
+
+    /// <summary>
+    /// The context's own model: the condition is stored as it was written, under the key and with
+    /// the value the published <c>preview.6</c> stored (read from that package), and the first
+    /// migration writes it without the terminator.
+    /// </summary>
+    [TestMethod]
+    [DataRow(
+        "IX_filtered", "CodoMetis:SqlServer.Index:e44c1bbbc1fd2263",
+        """{"$kind":"nonclustered","v":3,"r":1,"name":"IX_filtered","keys":[{"column":"QueueId","desc":false}],"unique":false,"include":[],"where":[{"col":"Rank"},{"raw":" > 1;"}],"online":false,"sortInTempDb":false}""",
+        DisplayName = "With a name")]
+    [DataRow(
+        null, "CodoMetis:SqlServer.Index:05072daa7f64d21b",
+        """{"$kind":"nonclustered","v":3,"r":1,"keys":[{"column":"QueueId","desc":false}],"unique":false,"include":[],"where":[{"col":"Rank"},{"raw":" > 1;"}],"online":false,"sortInTempDb":false}""",
+        DisplayName = "Without one")]
+    public void A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it(string? name, string key, string value)
+    {
+        using var context = ByHand("{Rank} > 1;", name);
+        var annotation = Stored(context.Entity()).Single();
+
+        Assert.AreEqual(key, annotation.Name);
+        Assert.AreEqual(value, annotation.Value);
+        CollectionAssert.AreEqual(
+            new[] { CreateFiltered.Replace("IX_filtered", name ?? "IX_Tickets_QueueId", StringComparison.Ordinal) },
+            context.First().Sql());
+        CollectionAssert.AreEqual(
+            new[] { DropFiltered.Replace("IX_filtered", name ?? "IX_Tickets_QueueId", StringComparison.Ordinal) },
+            context.Last().Sql());
+    }
+
+    /// <summary>
+    /// What the end of a condition becomes. Blanks and line breaks behind the terminator go with
+    /// it, and so does every further one. What stands before it stays as written: the line break
+    /// that ends a comment has to, or the comment would take in the options behind the condition.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1;", "[Rank] > 1", DisplayName = "One")]
+    [DataRow("{Rank} > 1; \t", "[Rank] > 1", DisplayName = "Blanks behind it")]
+    [DataRow("{Rank} > 1;\r\n", "[Rank] > 1", DisplayName = "A line break behind it")]
+    [DataRow("{Rank} > 1;;", "[Rank] > 1", DisplayName = "Two")]
+    [DataRow("{Rank} > 1; ;\n; ", "[Rank] > 1", DisplayName = "Three, with blanks between")]
+    [DataRow("{Rank} > 1 AND {Tag} = N'a;'", "[Rank] > 1 AND [Tag] = N''a;''", DisplayName = "One in a string, which is no end")]
+    [DataRow("{Rank} > 1 -- urgent\n;", "[Rank] > 1 -- urgent\n", DisplayName = "One behind a comment's line")]
+    public void What_a_terminator_at_the_end_of_a_condition_by_hand_becomes(string where, string written)
+    {
+        // With an option behind the condition, so that the end of it shows.
+        using var context = ByHand(where, fillFactor: 80);
+
+        Assert.AreEqual(
+            $"EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE {written} WITH (FILLFACTOR = 80)');",
+            context.First().Sql().Single());
+    }
+
+    /// <summary>
+    /// A record: a terminator that is not at the end is the consumer's own, as it was, and the
+    /// server's to refuse.
+    /// </summary>
+    [TestMethod]
+    public void A_terminator_inside_a_condition_by_hand_stays()
+    {
+        Assert.AreEqual("[Rank] > 1; -- urgent", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; -- urgent")));
+        Assert.AreEqual("([Open] = CAST(1 AS bit) AND ([Rank] > 1;))", FilterOf(x => x.Open && Sql.Raw<bool>("{Rank} > 1;")));
+    }
+
+    /// <summary>
+    /// A condition that is a terminator and nothing else is no condition, and is refused: written
+    /// without it, the index would be one over every row.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_that_is_a_terminator_alone_is_no_index_without_a_condition()
+    {
+        using var context = ByHand(" ; ;");
+
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => context.First()).Message, "appends the provider's statement terminator");
+    }
+
+    /// <summary>
+    /// A snapshot that holds such a condition, as <c>preview.6</c> scaffolded it, against the
+    /// model that takes the index out: EF Core asks for the way back with the snapshot as its
+    /// target, and that creates the snapshot's index.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1;")]
+    [DataRow("{Rank} > 1;;\n")]
+    public void A_snapshot_whose_condition_ends_with_a_terminator_is_left_and_gone_back_to(string where)
+    {
+        using var was = ByHand(where);
+        using var now = Tickets.Bare();
+        var snapshot = was.WrittenSnapshot();
+        var differ = now.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+
+        CollectionAssert.AreEqual(new[] { DropFiltered }, differ.GetDifferences(snapshot, now.Relational()).Sql());
+        CollectionAssert.AreEqual(new[] { CreateFiltered }, differ.GetDifferences(now.Relational(), snapshot).Sql());
+    }
+
+    /// <summary>
+    /// The model that takes the terminator off, or puts one there, declares the index the
+    /// database has: nothing to do, up and down, with a name and without one, where the two are
+    /// two keys. The control is another condition, which is a rebuild both ways.
+    /// </summary>
+    [TestMethod]
+    [DataRow("IX_filtered", DisplayName = "With a name")]
+    [DataRow(null, DisplayName = "Without one")]
+    public void A_terminator_taken_off_or_put_at_the_end_of_a_condition_is_no_migration(string? name)
+    {
+        foreach (var (before, after) in new[] { ("{Rank} > 1;", "{Rank} > 1"), ("{Rank} > 1", "{Rank} > 1;") })
+        {
+            using var was = ByHand(before, name);
+            using var now = ByHand(after, name);
+            var snapshot = was.WrittenSnapshot();
+            var differ = now.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+
+            Assert.AreEqual("", string.Join("\n", differ.GetDifferences(snapshot, now.Relational()).Sql()), $"{before} to {after}, up");
+            Assert.AreEqual("", string.Join("\n", differ.GetDifferences(now.Relational(), snapshot).Sql()), $"{before} to {after}, down");
+            Assert.IsFalse(differ.HasDifferences(snapshot, now.Relational()));
+        }
+
+        using var ended = ByHand("{Rank} > 1;", name);
+        using var other = ByHand("{Rank} > 2;", name);
+        var index = name ?? "IX_Tickets_QueueId";
+        var control = other.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(
+            new[] { $"DROP INDEX [{index}] ON [Tickets];", $"EXEC(N'CREATE NONCLUSTERED INDEX [{index}] ON [Tickets] ([QueueId]) WHERE [Rank] > 2');" },
+            control.GetDifferences(ended.WrittenSnapshot(), other.Relational()).Sql());
+        CollectionAssert.AreEqual(
+            new[] { $"DROP INDEX [{index}] ON [Tickets];", $"EXEC(N'CREATE NONCLUSTERED INDEX [{index}] ON [Tickets] ([QueueId]) WHERE [Rank] > 1');" },
+            control.GetDifferences(other.Relational(), ended.WrittenSnapshot()).Sql());
     }
 
     // ── What the column is ──

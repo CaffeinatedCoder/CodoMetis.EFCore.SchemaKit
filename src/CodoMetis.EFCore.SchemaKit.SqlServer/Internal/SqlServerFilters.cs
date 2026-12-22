@@ -168,6 +168,66 @@ internal static class SqlServerFilters
         }
     }
 
+    // ── What is written into the statement ──
+
+    /// <summary>
+    /// The condition without a statement terminator at its end, which only SQL written by hand
+    /// has. The server took one inside <c>EXEC</c>, so snapshots hold such conditions, and the
+    /// kernel takes no statement that brings its own (issue 156): left on, neither the index nor
+    /// the way back to it could be scaffolded (issue 511).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// As the kernel looks for one, with the blanks and the line breaks behind it passed over,
+    /// and as often as there is one: the server reads <c>;;</c> as two ends of one statement.
+    /// What stands before it stays as written, a line break that ends a comment too: without
+    /// that one the comment would take in the options behind the condition. A terminator anywhere
+    /// else is the consumer's own, and a condition without one at its end is handed back as it is.
+    /// </para>
+    /// <para>
+    /// The declaration keeps what was written. A condition that is nothing but terminators is
+    /// handed back as well, for the kernel to refuse: without its text the index would be one
+    /// over every row, in a migration that applies.
+    /// </para>
+    /// </remarks>
+    /// <param name="filter">The condition as it is stored: segments.</param>
+    /// <param name="terminator">The provider's statement terminator.</param>
+    public static SqlTemplate WithoutTerminator(SqlTemplate filter, string terminator)
+    {
+        List<SqlSegment> segments = [.. filter.Segments];
+        var found = false;
+
+        while (segments.Count > 0)
+        {
+            var text = segments[^1] switch
+            {
+                SqlSegment.Raw raw      => raw.Sql,
+                SqlSegment.Text written => written.Sql,
+                _                       => null,
+            };
+            if (text is null) break;
+
+            var kept = text;
+            while (kept.TrimEnd() is var trimmed && trimmed.EndsWith(terminator, StringComparison.Ordinal))
+            {
+                kept = trimmed[..^terminator.Length];
+                found = true;
+            }
+
+            // Nothing left of this segment: the one before it is the end now.
+            if (string.IsNullOrWhiteSpace(kept))
+            {
+                segments.RemoveAt(segments.Count - 1);
+                continue;
+            }
+
+            segments[^1] = segments[^1] is SqlSegment.Raw ? new SqlSegment.Raw(kept) : new SqlSegment.Text(kept);
+            break;
+        }
+
+        return found && segments.Count > 0 ? SqlTemplate.Of(segments) : filter;
+    }
+
     // ── At the diff, of the context's own model ──
 
     /// <summary>
