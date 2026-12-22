@@ -433,6 +433,9 @@ public sealed class PgDeleteGuardTests
         using var with = Contexts.Of<TWith>();
         using var without = Contexts.Of<TWithout>();
 
+        foreach (var guarded in new DbContext[] { with, without })
+            Assert.HasCount(1, guarded.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Dossier))!.GetDeclarations<PgRowConstraint>());
+
         foreach (var (path, operations) in new[]
                  {
                      ("Up of the migration that takes the row out", Differ(without).GetDifferences(Scaffolded(without, Snapshots.Of(with).Model), without.Relational())),

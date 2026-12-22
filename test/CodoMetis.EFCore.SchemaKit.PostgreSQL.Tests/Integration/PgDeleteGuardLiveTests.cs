@@ -616,6 +616,8 @@ public sealed class PgDeleteGuardLiveTests
         using var database = new LiveDatabase();
         database.Create<DeleteGuardModels.WithAClosedRow>();
         var guards = Triggers(database);
+        Assert.HasCount(1, guards);
+        AssertGuards(Refused(database, "DELETE FROM dossiers"), Closed);
 
         database.Migrate<DeleteGuardModels.WithAClosedRow, DeleteGuardModels.WithAnOpenRow>();
         Assert.AreEqual(1, Count(database, "dossiers"));
