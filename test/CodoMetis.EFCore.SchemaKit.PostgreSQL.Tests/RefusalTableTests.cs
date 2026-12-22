@@ -44,12 +44,6 @@ public sealed class RefusalTableTests
 {
     private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
-    private static void WithSequenceViews(DbContextOptionsBuilder<ModelOf> options)
-    {
-        Npgsql(options);
-        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SequenceViewExtension());
-    }
-
     private static Action<ModelBuilder> Both(Action<ModelBuilder> tables, Action<ModelBuilder> declare) => modelBuilder => { tables(modelBuilder); declare(modelBuilder); };
 
     private static void Folders(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().ToTable("folders")
@@ -93,18 +87,6 @@ public sealed class RefusalTableTests
         {
             Snapshot = () => Leaving.Written(Npgsql, Beside(was)), Refused = Beside(was), Corrected = now, Kept = (ways, "#545, row 1"),
         };
-
-    // ── A table that moves ──
-
-    private static Action<ModelBuilder> Grants(string? schema) => modelBuilder
-        => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", schema).DeclarePostgres(pg => [pg.BTree(x => x.GranteeId, name: "ix_grantee")]);
-
-    private static Action<ModelBuilder> Numbers(string? schema) => modelBuilder =>
-    {
-        modelBuilder.HasSequence<int>("numbers", schema);
-        modelBuilder.Entity<RoleGrant>().ToTable("role_grants");
-        modelBuilder.Model.Declare([new SequenceView { Name = "last_number", Sequence = "numbers", SequenceSchema = schema }]);
-    };
 
     // Every question is refused: the snapshot is not read at all.
     private const string Unread = "without: Up, Down, Remove; corrected: Up, Down, Remove";
@@ -218,23 +200,6 @@ public sealed class RefusalTableTests
             m => m.Entity<Slot>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_slot")])),
         From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters", "#545, traced there and measured here",
             m => m.Entity<Memo>().DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo_text")])),
-
-        // A move Npgsql writes no statement for, which is the way back of every move out of the default schema.
-        new("PgStrings.MoveToTheDefaultSchemaNotWritten", "a table with an index that moves out of the default schema")
-        {
-            Snapshot = () => Leaving.Written(Npgsql, Grants(null)), Refused = Grants(null), Corrected = Grants("grants"),
-            Kept = ("corrected: Down", "#544"),
-        },
-        new("PgStrings.MoveToTheDefaultSchemaNotWritten", "a model with an index that gets a default schema")
-        {
-            Snapshot = () => Leaving.Written(Npgsql, Grants(null)), Refused = Grants(null), Corrected = Both(m => m.HasDefaultSchema("app"), Grants(null)),
-            Kept = ("corrected: Down", "#544"),
-        },
-        new("PgStrings.SequenceMoveToTheDefaultSchemaNotWritten", "a sequence an object needs that moves out of the default schema")
-        {
-            Snapshot = () => Leaving.Written(WithSequenceViews, Numbers(null)), Refused = Numbers(null), Corrected = Numbers("sales"), Provider = WithSequenceViews,
-            Kept = ("corrected: Down", "#544"),
-        },
     ];
 
     private static readonly RefusalTable Refusals = new(Npgsql, Rows);

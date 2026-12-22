@@ -626,7 +626,6 @@ tests apply each change to a server in CI. They compare the catalog it leaves wi
 | **Check SQL Server's indexes** with `VerifySchemaKitAsync`. Each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
 | **Row guards** for updates or `TRUNCATE`, with a message of your own, or on SQL Server and SQLite | [#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47) |
 | **Objects on SQLite.** There is no package for it yet. A package of your own cannot create an object on a table the same migration rebuilds: `migrations add` fails | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
-| **A table with a constraint that moves back to the default schema,** `ToTable("x", "grants")` to `ToTable("x")`. `migrations add` fails, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and the migration moves the table | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
 | **A cast in a lambda that changes the value,** such as `(int)x.Amount == 2`. Your build fails (`SK2001`) | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
 | **A member of an element of a JSON collection, and an owned type mapped with `ToJson()`.** `migrations add` fails | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 
@@ -653,9 +652,12 @@ Known limits of this preview, each with what it costs:
   declarations and reports no error. Do not register `IMigrationsModelDiffer` there.
   [`VerifySchemaKitAsync`](#check-what-the-database-holds) reports each of those declarations as
   `Missing` on a database migrated that way, which the consumer smoke test shows.
-- **A table without a declaration that moves back to the default schema stays where it was.** That is
-  Npgsql's ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)). With a declaration on the table, `migrations add` fails, as the
-  table above says.
+- **A table without a declaration that moves back to the default schema stays where it was.** That
+  happens when `ToTable("x", "grants")` becomes `ToTable("x")`, and when you revert a migration that
+  moved the table into a schema. Npgsql writes no statement for that move
+  ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
+  Name the schema, `ToTable("x", "public")`, and it does. For a table with a declaration on it, the
+  migration contains the statement, `ALTER TABLE … SET SCHEMA public`.
 
 ## Which package for which EF Core
 
