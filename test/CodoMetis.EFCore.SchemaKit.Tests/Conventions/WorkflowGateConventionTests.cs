@@ -129,6 +129,66 @@ public sealed class WorkflowGateConventionTests
     }
 
     /// <summary>
+    /// A <c>run:</c> script that pipes runs with <c>pipefail</c>, in every workflow. Without it the
+    /// status of <c>dotnet test … | tee</c> is <c>tee</c>'s: a step whose tests failed was green
+    /// (#150), and its lane reported <c>success</c> to the gate, which is a lane that cannot fail.
+    /// </summary>
+    /// <remarks>
+    /// Asked of each file by itself: a workflow that is called takes nothing from its caller, so
+    /// <c>release.yml</c>'s default does not reach the lanes of <c>dotnet.yml</c>. What counts as
+    /// a pipe, and where the test errs, is <see cref="PipedScript" />'s to say.
+    /// </remarks>
+    [TestMethod(DisplayName = "Every piped script of a workflow runs with pipefail")]
+    public void Every_piped_script_of_a_workflow_runs_with_pipefail()
+    {
+        var piped = 0;
+        var offenders = new List<string>();
+
+        foreach (var fileName in WorkflowFile.All())
+        {
+            var workflow = WorkflowFile.Load(fileName);
+
+            foreach (var job in workflow.Jobs.Keys)
+            foreach (var step in workflow.Scripts(job))
+            {
+                if (PipedScript.Pipes(step.Script)) piped++;
+                if (PipedScript.WhyNotHeld(step.Script, step.Pipefail) is { } why) offenders.Add($"{fileName}, {job}, '{step.Name}': {why}");
+            }
+        }
+
+        Assert.AreNotEqual(0, piped, "No script of any workflow pipes, so none was held to pipefail.");
+        Assert.AreEqual(
+            0, offenders.Count,
+            "The status of a pipe in these steps is its last command's, so a command that fails ahead of it leaves the step green. "
+            + "State `defaults: run: shell: bash` in the workflow, or `set -o pipefail` ahead of the first pipe:\n" + string.Join("\n", offenders));
+    }
+
+    /// <summary>
+    /// The scripts of the repository are held to it as well, wherever they are: a workflow's step
+    /// has no pipe where the script it calls has two, and a script is a process of its own, which
+    /// takes no <c>pipefail</c> from the shell of the step that starts it. So each says it itself.
+    /// </summary>
+    [TestMethod(DisplayName = "Every script of the repository that pipes sets pipefail ahead of its first pipe")]
+    public void Every_script_of_the_repository_that_pipes_sets_pipefail()
+    {
+        var scripts = RepositoryLayout.Files().Where(file => Path.GetExtension(file) == ".sh")
+            .Select(file => (Name: RepositoryLayout.Relative(file), Text: File.ReadAllText(file).ReplaceLineEndings("\n")))
+            .ToList();
+
+        Assert.IsTrue(
+            scripts.Any(script => script.Name == ".github/scripts/pr-hygiene.sh" && PipedScript.Pipes(script.Text)),
+            "pr-hygiene.sh was not found among the repository's scripts, or was read with no pipe in it.");
+
+        var offenders = scripts
+            .Select(script => (script.Name, Why: PipedScript.WhyNotHeld(script.Text, pipefailFromTheShell: false)))
+            .Where(script => script.Why is not null)
+            .Select(script => $"{script.Name}: {script.Why}")
+            .ToList();
+
+        Assert.AreEqual(0, offenders.Count, "Say `set -o pipefail` ahead of the first pipe, at the start of a line:\n" + string.Join("\n", offenders));
+    }
+
+    /// <summary>
     /// The gate's script, run with the results a runner hands it: the two tests above match its
     /// text, and a comparison that is written and never reached matches too.
     /// </summary>
