@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-rc.1] — unreleased
 
-Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+### Fixed
+
+- A stored format version that this version does not read is refused with a message that is true of it. `v` is the format's number in each declaration of a model snapshot, and `3.0`, `3e0` and `99999999999` were refused with "A format version is a whole number", which each of them is. A whole number past an end of an `int` is now told what `4` is, that the snapshot was written by a newer SchemaKit and that you update the package. For `3.0`, `3e0` and what is no number the message says the form: `A format version is a whole number, written as its digits: the snapshot was edited by hand or is damaged.` Every such value was refused before and is refused now ([#456](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/456)).
 
 ## [11.0.0-preview.7] — 2026-12-22
 
