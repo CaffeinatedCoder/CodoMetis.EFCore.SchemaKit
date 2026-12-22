@@ -85,6 +85,20 @@ public sealed class SqlServerSpellingParityTests
         Assert.IsEmpty(missing, "No row that agrees with EF Core's query holds: " + string.Join(", ", missing));
     }
 
+    /// <summary>
+    /// Two operands EF Core's query is no oracle for (#535): a narrower column that is written without
+    /// a cast is of the type its SQL has, since <c>ISNULL([NInt], [Long])</c> is an int and fails for
+    /// a number that is none; and of SQL written by hand nobody knows how it is stored.
+    /// </summary>
+    [TestMethod]
+    public void An_operand_that_may_be_another_type_than_the_first_is_not_put_behind_ISNULL()
+    {
+        Assert.AreEqual("COALESCE([NInt], [Long])", Spelled.Value<SweptRow>((Expression<Func<SweptRow, long>>)(x => (long?)x.NInt ?? x.Long), SpellingSweep.Configure));
+        Assert.AreEqual("ISNULL(CAST([NInt] AS bigint), CAST([Int] AS bigint))", Spelled.Value<SweptRow>((Expression<Func<SweptRow, long>>)(x => (long?)x.NInt ?? x.Int), SpellingSweep.Configure));
+        Assert.AreEqual("COALESCE((LEFT([Str], 2)), N'none')", Spelled.Value<SweptRow>((Expression<Func<SweptRow, string>>)(x => Sql.Raw<string?>("LEFT({Str}, 2)") ?? "none"), SpellingSweep.Configure));
+        Assert.AreEqual("[Str] + COALESCE((LEFT([Str], 2)), N'')", Spelled.Value<SweptRow>((Expression<Func<SweptRow, string>>)(x => x.Str + Sql.Raw<string?>("LEFT({Str}, 2)")), SpellingSweep.Configure));
+    }
+
     // ── The literals ──
 
     private static string Mapped(object value)
