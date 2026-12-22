@@ -69,7 +69,7 @@ public sealed class ModelCheckTests
             up.Diagnostics.Select(finding => finding is TableFinding own ? $"{own.Id} {own.Table} {own.Object}" : finding.Id).ToList(),
             up.Message);
         Assert.AreEqual(up.Message, down.Message);
-        StringAssert.StartsWith(up.Message, "The model declares 3 things the database would refuse:");
+        StringAssert.StartsWith(up.Message, "The model declares 3 things that are refused:");
     }
 
     /// <summary>

@@ -502,6 +502,62 @@ Good to know:
 The consumer smoke test calls the check from the packed packages after every way of applying a
 migration.
 
+## When your model is rejected
+
+`dotnet ef migrations add` fails when the database could not hold what your model declares, or when
+no migration could create it. So do `EnsureCreated()`, the check for pending changes and
+`VerifySchemaKitAsync()`. You get everything that is wrong at once, in one
+`SchemaValidationException`:
+
+```csharp
+using CodoMetis.EFCore.SchemaKit;
+using Microsoft.EntityFrameworkCore;
+
+public static class DatabaseSetup
+{
+    public static async Task CreateAsync(DbContext context)
+    {
+        try
+        {
+            await context.Database.EnsureCreatedAsync();
+        }
+        catch (SchemaValidationException rejected)
+        {
+            foreach (var finding in rejected.Diagnostics)
+                Console.WriteLine($"{finding.Id}: {string.Join(", ", finding.Details)}");
+            throw;
+        }
+    }
+}
+```
+
+Each finding has an `Id`, a `Message` that says what to do, and `Details`, its values by name. The
+ids and the names of the details stay the same in later versions.
+
+| Id | What is wrong | What to do |
+|---|---|---|
+| `SK1001` | Two objects have one name where the database allows it once | Rename one |
+| `SK1002` | Two names may be one name to the database, for example because they differ only in case | Rename one |
+| `SK1003` | One object is declared twice | Remove one of the two declarations |
+| `SK1004` | Two objects of the model have one name, such as two overloads of a function | Rename one |
+| `SK1005` | A declared object needs something your model does not have, such as the function a guard calls | Add it to the model |
+| `SK1006` | Declared objects need each other in a circle, or one needs something that is created after it | Remove one of the needs |
+| `SK1007` | A declaration on a derived type belongs on its base type, because the table or the column is the base type's | Declare it on the base type |
+| `SK1008` | There is no one table for a declaration: its type has none, or is split over several | Change the mapping, or what the declaration reads |
+| `SK1009` | The model still has an annotation of `EFCore.ComplexIndexes` 5.x | Remove it and declare the object |
+| `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
+| `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
+
+Good to know:
+
+- **Catching `InvalidOperationException` works too.** `SchemaValidationException` derives from it.
+- **Some errors come alone and have no id.** A property path that names no property is one, and so
+  is a missing registration. They are plain exceptions, and you see them before the findings.
+- **A finding is about your model, not about the snapshot.** A snapshot from an earlier version may
+  hold what is rejected in a model. The next migration moves off it.
+- **`SK2001` to `SK2017` come from the compiler.** They report a lambda that a declaration
+  cannot use, on the line where you wrote it.
+
 ## Keep rows from being deleted
 
 A row guard on PostgreSQL stops the delete of a row you want to keep. You say which rows with a
@@ -663,8 +719,8 @@ Good to know:
 - **`migrations add` refuses what SQL Server would.** A second clustered index on a table is
   `SK3001`, with what has the table's clustered index already and what to change, and a
   condition SQL Server takes no filter of is `SK3002`, with the reason. Both arrive in one
-  `SchemaValidationException` with every other finding of the model, `SK1001` and `SK1002`
-  among them.
+  `SchemaValidationException` with every other finding of the model
+  ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database
   update`, a bundle and `Migrate()` need nothing.

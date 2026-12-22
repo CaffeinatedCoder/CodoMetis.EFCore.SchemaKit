@@ -50,28 +50,18 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     public SchemaOperationPlan Plan(IRelationalModel? source, IRelationalModel? target, IReadOnlyList<MigrationOperation> inner)
     {
-        var from = Declared.Of(source);
-        var to   = Declared.Of(target);
-        if (from.Count == 0 && to.Count == 0) return new SchemaOperationPlan(inner);
+        var (declaredFrom, declaredTo) = (Declared.Of(source), Declared.Of(target));
+        if (declaredFrom.IsEmpty && declaredTo.IsEmpty) return new SchemaOperationPlan(inner);
 
-        // One object under two declarations pairs once: the other copy is left over and dropped
-        // while the model still declares it (#337). A snapshot holds that after a merge that kept
-        // both of two branches' declarations of one index, each under its own key. Two of the
-        // model's are read as the one object they are, in any model but the consumer's (#445).
-        from = Declared.EachOnce(from, source);
-        to   = Declared.EachOnce(to, target);
-
-        // What the consumer's model declares has to be something the database can hold: no name
-        // taken twice, which fails at apply in the middle of a migration; nothing needed that the
-        // model does not declare, a create that fails at apply or one on a leftover nobody
-        // tracks; and an order to create it in. Only that model is held to it, wherever it
-        // stands, by the method the verifier asks (#289). A snapshot that holds any of it
-        // describes a database that exists, or one that never did, and either way the way off
-        // it is a diff, Down included.
-        if (to.Count > 0 && Declared.IsOwn(target!))
-            Declared.RequireSound(to, target!);
-        else if (from.Count > 0 && Declared.IsOwn(source!))
-            Declared.RequireSound(from, source!);
+        // What the consumer's model declares has to be something the database can hold and a
+        // migration can be made of, and everything that is not is refused at once (#44): a name
+        // taken twice fails at apply in the middle of a migration, and so does a create of what
+        // needs something the model does not have, or it lands on a leftover nobody tracks. Only
+        // that model is held to it, wherever it stands, by the method the verifier asks (#289).
+        // A snapshot that holds any of it describes a database that exists, or one that never
+        // did, and either way the way off it is a diff, Down included.
+        var from = OfASide(declaredFrom, source);
+        var to   = OfASide(declaredTo, target);
 
         // What an operation of a type nobody has looked at does to these objects is not known.
         var changes = BaseChanges.Of(inner, Dialect, IsSqlite);
@@ -275,6 +265,22 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // Nothing added: the inner differ's own list, as a context that declares nothing gets it.
         return new SchemaOperationPlan(operations.Count == inner.Count ? inner : operations);
+    }
+
+    /// <summary>
+    /// The objects of one side of a diff, each once. One object under two declarations pairs once:
+    /// the other copy is left over and dropped while the model still declares it (#337). In the
+    /// consumer's model that is a finding among the others. A snapshot holds it after a merge that
+    /// kept both of two branches' declarations of one index, each under its own key; two of the
+    /// model's are read there as the one object they are (#445).
+    /// </summary>
+    private List<DeclaredObject> OfASide(DeclaredModel declared, IRelationalModel? model)
+    {
+        if (declared.IsEmpty) return [];
+        if (!Declared.IsOwn(model!)) return DeclaredObjects.EachOnce(declared.Objects);
+
+        Declared.RequireSound(declared, model!);
+        return [.. declared.Objects];
     }
 
     /// <summary>
@@ -551,7 +557,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             var inPlace = IsMadeBeforeTables(was) ? madeBefore : attached;
 
             List<NameClaims.Taken> gives = [.. Claims(was)];
-            List<NameClaims.Taken> takes = [.. NameClaims.Of(becomes.Contributor, becomes.Descriptor, becomes.Place, becomes.Declaration, party: was)];
+            List<NameClaims.Taken> takes = [.. NameClaims.Of(becomes.Contributor, becomes.Descriptor, becomes.Description, party: was)];
 
             // A change that names nothing anew holds what it held: nothing to compare.
             if (gives.Select(taken => taken.Claim).ToHashSet().SetEquals(takes.Select(taken => taken.Claim)))
@@ -598,7 +604,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     /// <summary>What an object of the source takes as EF Core's operations leave it: under the new names of its table and columns, and its own name still.</summary>
     private static IEnumerable<NameClaims.Taken> Claims(DeclaredObject source)
-        => NameClaims.Of(source.Contributor, source.Descriptor, source.Place, source.Declaration, party: source);
+        => NameClaims.Of(source.Contributor, source.Descriptor, source.Description, party: source);
 
     /// <summary>
     /// An object of the source side as EF Core's operations leave it. The contributor is asked

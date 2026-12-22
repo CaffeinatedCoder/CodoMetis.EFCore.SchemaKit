@@ -158,17 +158,12 @@ internal static class PgStrings
            + "a column as OLD's, and nothing here knows where the document's column stands in that. Write the condition as SQL by "
            + "hand, with the document by its property's path, and please report the member's type.";
 
-    /// <param name="guards">Each guard in the words of a finding, and the function it calls.</param>
-    /// <param name="schemas">The schema of each function that is missing, or null for the model's default one.</param>
-    public static string RowConstraintFunctionNotDeclaredFor(IEnumerable<(string Guard, string Function)> guards, IEnumerable<string?> schemas)
-        => $"A row guard calls a function the model declares, and this model does not: {string.Join("; ", guards.Select(g => $"{g.Guard} calls '{g.Function}'"))}. "
-           + "Declare it in OnModelCreating, on the model: "
-           + $"modelBuilder.DeclarePostgres(pg => [{string.Join(", ", schemas.Select(Call))}]);";
-
-    private static string Call(string? schema)
-        => schema is null
-            ? "pg.RowConstraintFunction()"
-            : $"pg.RowConstraintFunction(\"{schema.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\")";
+    /// <param name="schema">The function's schema, or null for the one it is in when nothing says a schema.</param>
+    public static string DeclaresTheRowConstraintFunction(string? schema)
+        => "modelBuilder.DeclarePostgres(pg => [" + (schema is null
+               ? "pg.RowConstraintFunction()"
+               : $"pg.RowConstraintFunction(\"{schema.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\")")
+           + "]);";
 
     public static string RowConstraintFunctionNamed(string? name)
         => $"Pg.RowConstraintFunction is the function '{PgRowConstraintFunction.FunctionName}', and the stored declaration names "

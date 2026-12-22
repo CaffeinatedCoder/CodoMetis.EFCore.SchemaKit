@@ -427,8 +427,8 @@ public sealed class BaseObjectTests
 
             foreach (var refused in new[]
                      {
-                         Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(snapshot, model)),
-                         Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(model, snapshot)),
+                         Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(snapshot, model)),
+                         Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(model, snapshot)),
                      })
                 StringAssert.Contains(refused.Message, $"of the model needs {needed}, and nothing brings it");
         }
@@ -455,7 +455,7 @@ public sealed class BaseObjectTests
     {
         using var context = Context<BaseObjectModels.OnAMissingSequence>(Provider.Sqlite);
 
-        var refused = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => context.Database.VerifySchemaKitAsync());
+        var refused = await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync());
         StringAssert.Contains(refused.Message, "needs the sequence 'a.numbers', and nothing brings it");
     }
 

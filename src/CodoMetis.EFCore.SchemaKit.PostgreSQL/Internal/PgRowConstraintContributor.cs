@@ -9,6 +9,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <param name="Name">The trigger's name. Without a schema: a trigger is named within its table.</param>
 /// <param name="When">The condition over the row, each column written as <c>OLD</c>'s, or the empty fragment.</param>
 /// <param name="Function">The function it calls, with its schema.</param>
+/// <param name="FunctionDeclaredWith">The code that declares the function. Not compared: it says how a consumer writes it.</param>
 /// <param name="Reads">
 /// What the condition reads. Not compared: it follows from the condition, and two conditions that
 /// are one SQL are one guard, whichever of them was written by hand.
@@ -18,6 +19,7 @@ internal sealed record PgRowConstraintDescriptor(
     QualifiedName Name,
     SqlFragment When,
     QualifiedName Function,
+    Operational<string> FunctionDeclaredWith,
     Operational<ValueList<Dependency>> Reads) : ISchemaDescriptor
 {
     public SchemaScope Scope => new SchemaScope.Table(Table);
@@ -25,7 +27,10 @@ internal sealed record PgRowConstraintDescriptor(
     public ValueList<Dependency> Dependencies =>
     [
         .. Reads.Value,
-        new Dependency.SchemaObject(PgRowConstraintFunction.OwnerId, new SchemaScope.Schema(Function.Schema), Function),
+        new Dependency.SchemaObject(PgRowConstraintFunction.OwnerId, new SchemaScope.Schema(Function.Schema), Function)
+        {
+            DeclaredWith = new Operational<string?>(FunctionDeclaredWith.Value),
+        },
     ];
 
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
@@ -36,7 +41,7 @@ internal sealed record PgRowConstraintDescriptor(
 /// function, a drop that names the trigger on its table, a rename in place. And reads the catalog
 /// for one, for the verifier.
 /// </summary>
-internal sealed class PgRowConstraintContributor(SchemaContributorDependencies dependencies, ISchemaDialect dialect)
+internal sealed class PgRowConstraintContributor(SchemaContributorDependencies dependencies)
     : SchemaContributor<PgRowConstraint, PgRowConstraintDescriptor>(dependencies), ICatalogProbe
 {
     // Behind every other object of a table. That the function is there first is not the
@@ -68,6 +73,7 @@ internal sealed class PgRowConstraintContributor(SchemaContributorDependencies d
             new QualifiedName(null, name),
             guard.When is { } when ? OfTheOldRow(when.Template, resolver, name) : SqlFragment.Empty,
             new QualifiedName(schema, resolver.Dialect.Identifier(PgRowConstraintFunction.FunctionName)),
+            new Operational<string>(PgStrings.DeclaresTheRowConstraintFunction(schema == resolver.DefaultSchema ? null : schema.Name)),
             new Operational<ValueList<Dependency>>(guard.When is { } reads ? resolver.Template(reads.Template).As(ColumnRole.Condition).Dependencies : []));
     }
 
@@ -149,22 +155,9 @@ internal sealed class PgRowConstraintContributor(SchemaContributorDependencies d
     protected override Impact ImpactOf(PgRowConstraintDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.RowConstraint, descriptor.Dependencies, change);
 
-    // A guard whose function the model does not declare is refused by the kernel as well, which
-    // knows an object that is missing and not how a consumer declares it. Asked here first, the
-    // refusal has the line to write. It is thrown and no finding: a finding has an id that is
-    // permanent, and this refusal has none (decided with #47), as the kernel's own has none. What
-    // it costs is that the model's other findings are read once this one is out of the way.
-    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgRowConstraint, PgRowConstraintDescriptor> model)
-    {
-        var unsaid = model.Model.Model.GetDefaultSchema() ?? dialect.DefaultSchema?.Name;
-        var declared = model.Model.Model.GetDeclarations<PgRowConstraintFunction>().Select(function => function.Schema ?? unsaid).ToHashSet(StringComparer.Ordinal);
-        var without = model.Objects.Where(guard => !declared.Contains(guard.Descriptor.Function.Schema?.Name)).ToList();
-        if (without.Count == 0) return [];
-
-        throw new InvalidOperationException(PgStrings.RowConstraintFunctionNotDeclaredFor(
-            without.Select(guard => (guard.Description, guard.Descriptor.Function.ToString())).Distinct(),
-            without.Select(guard => guard.Descriptor.Function.Schema?.Name).Distinct(StringComparer.Ordinal).Select(schema => schema == unsaid ? null : schema)));
-    }
+    // Nothing: a guard whose function the model does not declare is the kernel's finding (SK1005),
+    // which the dependency hands the line to write.
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgRowConstraint, PgRowConstraintDescriptor> model) => [];
 
     // A trigger is named within its table. The name is claimed among the table's constraints as
     // well, where the server takes both: a guard and a CHECK constraint raise the same 23514 with

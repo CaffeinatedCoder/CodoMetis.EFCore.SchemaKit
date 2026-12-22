@@ -141,6 +141,20 @@ public interface ISchemaDialect
     IEnumerable<NameClaim> Claims(SchemaModelObject kind, TableRef table, Identifier name);
 
     /// <summary>
+    /// The names the provider's model takes beyond the kinds of <see cref="SchemaModelObject" />,
+    /// which the kernel reads itself and asks <see cref="Claims" /> about: a default constraint
+    /// with a name on SQL Server. Each is compared as EF Core's own are, so a declared object that
+    /// claims one of them collides with it.
+    /// </summary>
+    /// <remarks>
+    /// Read from the relational model as the provider's generator reads it: a name nothing
+    /// creates is no name taken. Asked of the context's own model, and of the model a migration
+    /// leads to when a declared object is renamed in place.
+    /// </remarks>
+    /// <param name="model">The relational model.</param>
+    IEnumerable<ProviderNameClaim> ProviderClaims(IRelationalModel model);
+
+    /// <summary>
     /// Whether two names are one name to this database: one, two, or not decided without the
     /// database. Asked of every two names that are claimed in one namespace when a model is
     /// diffed, of EF Core's own objects too, and of the schemas and the tables the claims are
@@ -250,6 +264,15 @@ public enum JsonMemberKind
     /// <summary>A document inside the document.</summary>
     Document,
 }
+
+/// <summary>A name something of the provider's takes that the kernel has no word for: <see cref="ISchemaDialect.ProviderClaims" />.</summary>
+/// <param name="Claim">The name and the namespace it is taken in, under a kind of the provider's package.</param>
+/// <param name="Holder">
+/// What takes it, as a finding names it: <c>the default constraint 'DF_Orders_Total' of 'Orders'</c>.
+/// Two claims with one holder are two names of one object.
+/// </param>
+[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+public sealed record ProviderNameClaim(NameClaim Claim, string Holder);
 
 /// <summary>The objects of a model that EF Core creates itself and that take a name.</summary>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
@@ -545,6 +568,10 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
             _                                                     => [new NameClaim(DefaultNameKinds.Constraint, new SchemaScope.Table(table), name)],
         };
     }
+
+    /// <inheritdoc />
+    /// <remarks>None here: what a provider's model has beyond EF Core Relational's is its package's to say.</remarks>
+    public virtual IEnumerable<ProviderNameClaim> ProviderClaims(IRelationalModel model) => [];
 
     /// <inheritdoc />
     /// <remarks>

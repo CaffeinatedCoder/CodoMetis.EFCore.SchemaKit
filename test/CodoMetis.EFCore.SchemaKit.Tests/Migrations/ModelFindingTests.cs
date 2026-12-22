@@ -1,0 +1,467 @@
+using CodoMetis.EFCore.SchemaKit.Contributors.Internal;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
+
+public static class FindingModels
+{
+    private static TestRoutine Routine(string name, params string[] needs) => new([.. needs]) { Name = name };
+
+    private static TestGuard Name(string name) => new TestGuard.Unique([new GuardKey("Name")]) { Name = name };
+
+    /// <summary>One mistake of each kind there is a finding for, none of which has to do with another.</summary>
+    public sealed class OneOfEach : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("app");
+
+            // SK1009, SK1007, SK1008: read, and no objects.
+            modelBuilder.Entity<Parcel>().HasAnnotation(OldGuardReader.Name, "Code");
+            modelBuilder.Entity<Animal>();
+            modelBuilder.Entity<Dog>().Metadata.Declare([new LooseGuard("Name") { Name = "lx_dog" }]);
+            modelBuilder.Entity<Workshop>().ToView("Workshops").Metadata.Declare([new LooseGuard("Id") { Name = "lx_workshop" }]);
+
+            // SK1003 and SK1004.
+            modelBuilder.Model.Declare([ModelDeclarationModels.Touch with { Schema = null }, ModelDeclarationModels.Touch with { Schema = "app" }]);
+            modelBuilder.Model.Declare([ModelDeclarationModels.Touch with { Name = "over" }, ModelDeclarationModels.Touch with { Name = "over", Arguments = ["text"] }]);
+
+            // SK1001, between two objects of the model under two owners' statements for one relation.
+            modelBuilder.Entity<Thing>().ToTable("Thing");
+            modelBuilder.Model.Declare([ModelDeclarationModels.Touch with { Schema = null, Name = "Thing" }]);
+
+            // SK1005 and SK1006.
+            modelBuilder.Model.Declare([Routine("saw", "Test.Routine:vise"), Routine("left", "Test.Routine:right"), Routine("right", "Test.Routine:left")]);
+        }
+    }
+
+    /// <summary>Two unnamed declarations that differ in what the object does not have: two keys and one object, in each table of the hierarchy.</summary>
+    public sealed class TwiceOnTheRootOfTpc : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Vehicle>().UseTpcMappingStrategy().Property(v => v.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Car>().ToTable("Cars");
+            modelBuilder.Entity<Roadster>().ToTable("Roadsters");
+            modelBuilder.Entity<Truck>().ToTable("Trucks");
+            modelBuilder.Entity<Vehicle>().Metadata.Declare(
+                [new TestGuard.Unique([new GuardKey("Plate")]), (TestGuard)new TestGuard.Unique([new GuardKey("Plate")]) { FillFactor = 70 }]);
+        }
+    }
+
+    /// <summary>The same on one type, whose name the two claim in one schema.</summary>
+    public sealed class TwiceOnOneType : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Thing>().Metadata.Declare(
+                [new TestGuard.Unique([new GuardKey("Name")]), (TestGuard)new TestGuard.Unique([new GuardKey("Name")]) { FillFactor = 70 }]);
+    }
+
+    /// <summary>The same pair on two types.</summary>
+    public sealed class TwiceOnEachOfTwoTypes : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            TwiceOnOneType.Build(modelBuilder);
+            modelBuilder.Entity<Animal>().Metadata.Declare(
+                [new TestGuard.Unique([new GuardKey("Name")]), (TestGuard)new TestGuard.Unique([new GuardKey("Name")]) { FillFactor = 70 }]);
+        }
+    }
+
+    public sealed class ThreeOverloads : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([ModelDeclarationModels.Touch, ModelDeclarationModels.Touch with { Arguments = ["text"] }, ModelDeclarationModels.Touch with { Arguments = [] }]);
+        }
+    }
+
+    /// <summary>Two routines of one name in one schema that each call themselves, and differ in what else they need.</summary>
+    public sealed class TwoOfOneNameThatCallThemselves : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("app");
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare(
+            [
+                new TestType([]) { Name = "plank" },
+                Routine("saw", "Test.Routine:saw"),
+                Routine("saw", "Test.Routine:saw", "Test.Type:plank") with { Schema = "app" },
+            ]);
+        }
+    }
+
+    /// <summary>Two circles, and a routine that needs a member of the first and is in none.</summary>
+    public sealed class TwoCirclesAndOneThatWaits : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare(
+            [
+                Routine("a", "Test.Routine:b"), Routine("b", "Test.Routine:c"), Routine("c", "Test.Routine:a"),
+                Routine("x", "Test.Routine:y"), Routine("y", "Test.Routine:x"),
+                Routine("waits", "Test.Routine:a"),
+            ]);
+        }
+    }
+
+    /// <summary>Two routines that need one that is not declared, and one of them a second.</summary>
+    public sealed class TwoThatNeedOne : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([Routine("saw", "Test.Routine:vise", "Test.Type:plank"), Routine("drill", "Test.Routine:vise")]);
+        }
+    }
+
+    /// <summary>
+    /// A guard refused in reading beside a sound one of its owner, a routine that needs an object
+    /// of that owner and one of another, and a report in a schema nothing is in.
+    /// </summary>
+    public sealed class BesideWhatWasRefused : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Animal>();
+            modelBuilder.Entity<Dog>().Metadata.Declare([Name("ux_dog")]);
+            Rest(modelBuilder);
+        }
+
+        public static void Rest(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Metadata.Declare([Name("ux_name")]);
+            modelBuilder.Model.Declare([Routine("saw", "Test.Guard:ux_dog", "Test.Routine:vise")]);
+            modelBuilder.Model.Declare([new TestReport(["schema:depot"]) { Name = "report" }]);
+        }
+    }
+
+    /// <summary>The control: the same without the guard that is refused.</summary>
+    public sealed class BesideNothingRefused : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => BesideWhatWasRefused.Rest(modelBuilder);
+    }
+
+    /// <summary>Two annotations of 5.x on one type and one on another.</summary>
+    public sealed class ThreeOldAnnotations : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Animal>()
+                .HasAnnotation("CustomIndex:CompositeIndexes", """[{"paths":["Name"],"unique":true}]""")
+                .HasAnnotation("CustomExclusion:Constraints", """[{"elements":[]}]""");
+            modelBuilder.Entity<Thing>().HasAnnotation("CustomIndex:CompositeIndexes", """[{"paths":["Name"],"unique":true}]""");
+        }
+    }
+}
+
+/// <summary>
+/// What the kernel refuses of the context's own model is a finding with an id (#44): each arrives
+/// in the one <see cref="SchemaValidationException" />, with every other, on either side of a diff
+/// and through the verifier, and none is a consequence of another. The ids and the names of the
+/// details are permanent once they ship, so they are written out here.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class ModelFindingTests
+{
+    private const string Nowhere = "Host=127.0.0.1;Port=1;Database=nowhere;Timeout=1";
+
+    private static Planned<TModel> Context<TModel>(Provider provider = Provider.Npgsql, Action<IServiceCollection>? more = null) where TModel : IPlanModel
+        => SchemaOperationPlannerTests.Context<TModel>(provider, more ?? Everything, provider == Provider.Npgsql ? Nowhere : null);
+
+    private static void Everything(IServiceCollection services) => services
+        .AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>()
+        .AddSchemaContributor<TestModelObjectContributor>().AddSchemaContributor<TestReportContributor>()
+        .AddLegacyDeclarationReader<OldGuardReader>();
+
+    private static IRelationalModel Own(DbContext context) => SchemaOperationPlannerTests.Model(context);
+
+    /// <summary>The findings of the context's own model, which are the same on either side of a diff and to the verifier, before a connection is opened.</summary>
+    private static async Task<IReadOnlyList<SchemaDiagnostic>> Findings(DbContext context)
+    {
+        using var bare = Context<ModelDeclarationModels.Bare>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        var up = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(Own(bare), Own(context))).Diagnostics;
+        foreach (var (diff, side) in new (Action, string)[]
+                 {
+                     (() => differ.GetDifferences(null, Own(context)), "from nothing"),
+                     (() => differ.GetDifferences(Own(context), Own(bare)), "Down"),
+                     (() => differ.HasDifferences(Own(bare), Own(context)), "asked whether it differs"),
+                 })
+            CollectionAssert.AreEqual(up.ToList(), Assert.ThrowsExactly<SchemaValidationException>(diff, side).Diagnostics.ToList(), side);
+
+        CollectionAssert.AreEqual(
+            up.ToList(), (await Assert.ThrowsExactlyAsync<SchemaValidationException>(() => context.Database.VerifySchemaKitAsync())).Diagnostics.ToList(), "the verifier");
+        Assert.AreEqual(System.Data.ConnectionState.Closed, context.Database.GetDbConnection().State);
+
+        // What a consumer catches today goes on being caught.
+        Assert.IsInstanceOfType<InvalidOperationException>(Assert.Throws<InvalidOperationException>(() => differ.GetDifferences(null, Own(context))));
+        return up;
+    }
+
+    private static async Task Is<TKind>(DbContext context, string id, params (string Name, string Value)[] details) where TKind : SchemaDiagnostic
+    {
+        using (context)
+        {
+            var finding = (await Findings(context)).Single();
+            Assert.IsInstanceOfType<TKind>(finding);
+            Assert.AreEqual(id, finding.Id);
+            Assert.AreEqual(id, typeof(TKind).GetField("DiagnosticId")!.GetValue(null));
+            StringAssert.StartsWith(finding.Message, $"{id}: ");
+            Assert.AreEqual(
+                string.Join("\n", details.Select(d => $"{d.Name} = {d.Value}")),
+                string.Join("\n", finding.Details.Select(d => $"{d.Key} = {d.Value}")));
+        }
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public Task An_object_declared_twice_is_SK1003(Provider provider)
+        => Is<SchemaDiagnostic.DeclaredTwice>(Context<ModelDeclarationModels.TwiceBySchema>(provider), "SK1003",
+            ("name", "app.touch"),
+            ("first", """Test.Model function {"schema":"app","name":"touch","signature":["integer"]} of the model"""),
+            ("second", """Test.Model function {"name":"touch","signature":["integer"]} of the model"""));
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public Task Two_objects_of_the_model_under_one_name_are_SK1004(Provider provider)
+        => Is<SchemaDiagnostic.OneNameForTwoObjects>(Context<ModelDeclarationModels.Overloads>(provider), "SK1004",
+            ("name", "audit.touch"),
+            ("owner", "Test.Model"),
+            ("first", """Test.Model function {"schema":"audit","name":"touch","signature":["text"]} of the model"""),
+            ("second", """Test.Model function {"schema":"audit","name":"touch","signature":["integer"]} of the model"""));
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public async Task What_the_model_does_not_have_is_SK1005(Provider provider)
+    {
+        await Is<SchemaDiagnostic.MissingDependency>(Context<NeedyModels.CallsARoutineOfAnotherSchema>(provider), "SK1005",
+            ("kind", "Test.Routine"), ("name", "billing.saw"), ("neededBy", "Test.Guard trigger 'tr_lock' on Workshop"));
+        await Is<SchemaDiagnostic.MissingDependency>(Context<BaseObjectModels.OnAMissingSequence>(provider), "SK1005",
+            ("kind", "sequence"), ("name", "a.numbers"), ("neededBy", "Test.Report report 'report' of the model"));
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public async Task What_no_order_creates_is_SK1006(Provider provider)
+    {
+        await Is<SchemaDiagnostic.NoCreationOrder>(Context<NeedyModels.ATypeThatNeedsARoutine>(provider), "SK1006",
+            ("objects", "Test.Type type 'plank' of the model; Test.Routine routine 'saw' of the model"));
+
+        using var circle = Context<NeedyModels.ACircle>(provider);
+        var finding = (SchemaDiagnostic.NoCreationOrder)(await Findings(circle)).Single();
+        CollectionAssert.AreEquivalent(new[] { "Test.Routine routine 'saw' of the model", "Test.Routine routine 'vise' of the model" }, finding.Objects.ToList());
+        StringAssert.Contains(finding.Message, "need each other in a circle");
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public async Task What_belongs_on_the_base_type_is_SK1007(Provider provider)
+    {
+        await Is<SchemaDiagnostic.BelongsToBaseType>(Context<PlanModels.OnADerivedTypeOfASharedTable>(provider), "SK1007",
+            ("entityType", "Dog"), ("declaration", "Test.Guard unique 'ux_animal'"), ("baseType", "Animal"));
+        await Is<SchemaDiagnostic.BelongsToBaseType>(Context<PlanModels.OnAnInheritedColumnOfATypeWithItsOwnTable>(provider), "SK1007",
+            ("entityType", "Dog"), ("declaration", "Test.Guard unique 'ux_dog_name'"), ("baseType", "Animal"));
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public async Task A_declaration_without_one_table_is_SK1008(Provider provider)
+    {
+        await Is<SchemaDiagnostic.NoSingleTable>(Context<PlanModels.OnATypeWithoutATable>(provider), "SK1008",
+            ("entityType", "Animal"), ("declaration", "Test.Guard unique 'ux_animal'"), ("tables", ""));
+        await Is<SchemaDiagnostic.NoSingleTable>(Context<PlanModels.AcrossTheTablesOfASplitEntity>(provider), "SK1008",
+            ("entityType", "Parcel"), ("declaration", "Test.Guard unique 'ux_code_weight'"), ("tables", "Parcels; ParcelDetails"));
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public Task An_earlier_packages_annotation_is_SK1009(Provider provider)
+        => Is<SchemaDiagnostic.LegacyAnnotation>(Context<LegacyModels.InTheOldFormat>(provider), "SK1009", ("entityType", "Animal"), ("annotation", "Old:Guard"));
+
+    /// <summary>One for each annotation of each entity type, where the first was refused and the rest found one at a time.</summary>
+    [TestMethod]
+    public async Task Each_annotation_of_each_type_is_a_finding()
+    {
+        using var context = Context<FindingModels.ThreeOldAnnotations>();
+        CollectionAssert.AreEquivalent(
+            new[] { "Animal CustomIndex:CompositeIndexes", "Animal CustomExclusion:Constraints", "Thing CustomIndex:CompositeIndexes" },
+            (await Findings(context)).Cast<SchemaDiagnostic.LegacyAnnotation>().Select(found => $"{found.EntityType} {found.Annotation}").ToList());
+    }
+
+    /// <summary>
+    /// A model with one mistake of each kind is refused once, with all of them: what was found in
+    /// reading it in the model's order, then the rest in the order the checks are made in. Each
+    /// stood in the way of the next when every one was thrown where it was met.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public async Task Every_finding_of_a_model_arrives_at_once(Provider provider)
+    {
+        using var context = Context<FindingModels.OneOfEach>(provider);
+        var findings = await Findings(context);
+
+        CollectionAssert.AreEqual(new[] { "SK1007", "SK1009", "SK1008" }, findings.Take(3).Select(finding => finding.Id).ToList(), "In the model's order: Dog, Parcel, Workshop.");
+        CollectionAssert.AreEqual(new[] { "SK1003", "SK1004", "SK1001", "SK1005", "SK1006" }, findings.Skip(3).Select(finding => finding.Id).ToList());
+    }
+
+    // ---- none is a consequence of another ----------------------------------------------------------
+
+    /// <summary>The second declaration of one object claims the first one's name and lands in the first one's tables, and neither is a second finding.</summary>
+    [TestMethod]
+    public async Task One_object_declared_twice_is_one_finding()
+    {
+        using (var one = Context<FindingModels.TwiceOnOneType>()) Assert.AreEqual("SK1003", (await Findings(one)).Single().Id);
+
+        // In each table of a hierarchy the copies are of one name, which is the sample's own
+        // rule: without its claims the pair is what is left.
+        using var tpc = Context<FindingModels.TwiceOnTheRootOfTpc>();
+        ((TestGuardContributor)tpc.GetService<SchemaContributorRegistry>().Find("Test.Guard")!).ClaimsOverride = _ => [];
+        Assert.AreEqual("SK1003", (await Findings(tpc)).Single().Id);
+
+        // The same pair on another type is another mistake.
+        using var two = Context<FindingModels.TwiceOnEachOfTwoTypes>();
+        ((TestGuardContributor)two.GetService<SchemaContributorRegistry>().Find("Test.Guard")!).ClaimsOverride = _ => [];
+        Assert.AreEqual(2, (await Findings(two)).Cast<SchemaDiagnostic.DeclaredTwice>().Count());
+    }
+
+    /// <summary>The sample claims a function's name in its schema, so two overloads would be a name taken twice as well.</summary>
+    [TestMethod]
+    public async Task Overloads_are_one_finding_for_each_beyond_the_first()
+    {
+        using var context = Context<FindingModels.ThreeOverloads>();
+        var findings = await Findings(context);
+
+        CollectionAssert.AreEqual(new[] { "SK1004", "SK1004" }, findings.Select(finding => finding.Id).ToList());
+        Assert.HasCount(1, findings.Cast<SchemaDiagnostic.OneNameForTwoObjects>().Select(finding => finding.First).Distinct());
+    }
+
+    /// <summary>A routine that calls itself needs its name, and so does the other of that name: which one is meant nobody knows, and it is no circle.</summary>
+    [TestMethod]
+    public async Task Two_of_one_name_that_call_themselves_are_no_circle()
+    {
+        using var context = Context<FindingModels.TwoOfOneNameThatCallThemselves>(more: Recursive);
+        Assert.AreEqual("SK1004", (await Findings(context)).Single().Id);
+    }
+
+    private sealed class RecursiveRoutineContributor(SchemaContributorDependencies dependencies) : TestRoutineContributor(dependencies)
+    {
+        protected override bool MayNeedItself => true;
+    }
+
+    private static void Recursive(IServiceCollection services) => services.AddSchemaContributor<RecursiveRoutineContributor>().AddSchemaContributor<TestTypeContributor>();
+
+    /// <summary>Each circle is a finding with its members, and what only waits for one is in none.</summary>
+    [TestMethod]
+    public async Task Each_circle_is_a_finding_with_its_members_alone()
+    {
+        using var context = Context<FindingModels.TwoCirclesAndOneThatWaits>();
+        CollectionAssert.AreEquivalent(
+            new[] { "a b c", "x y" },
+            (await Findings(context)).Cast<SchemaDiagnostic.NoCreationOrder>()
+                .Select(circle => string.Join(" ", circle.Objects.Select(member => member.Split('\'')[1]).Order(StringComparer.Ordinal))).ToList());
+    }
+
+    /// <summary>What is missing is one finding, however many need it.</summary>
+    [TestMethod]
+    public async Task A_missing_object_is_one_finding_with_everything_that_needs_it()
+    {
+        using var context = Context<FindingModels.TwoThatNeedOne>();
+        var findings = (await Findings(context)).Cast<SchemaDiagnostic.MissingDependency>().ToDictionary(finding => finding.Name);
+
+        Assert.HasCount(2, findings);
+        CollectionAssert.AreEquivalent(new[] { "Test.Routine routine 'saw' of the model", "Test.Routine routine 'drill' of the model" }, findings["vise"].NeededBy.ToList());
+        CollectionAssert.AreEqual(new[] { "Test.Routine routine 'saw' of the model" }, findings["plank"].NeededBy.ToList());
+        StringAssert.Contains(findings["vise"].Message, " need the object 'vise' of Test.Routine");
+        StringAssert.Contains(findings["plank"].Message, " needs the object 'plank' of Test.Type");
+    }
+
+    /// <summary>
+    /// A declaration refused in reading has no object: that something needs one of its owner, or
+    /// the schema it may be in, says nothing then, and its contributor would check a part of what
+    /// it is promised. What has nothing to do with it is found all the same. The control is the
+    /// same model without it, where each of the three is asked.
+    /// </summary>
+    [TestMethod]
+    public async Task What_was_refused_in_reading_is_not_missed_a_second_time()
+    {
+        using var context = Context<FindingModels.BesideWhatWasRefused>();
+        var guards = (TestGuardContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Guard")!;
+        CollectionAssert.AreEqual(new[] { "SK1007 Dog", "SK1005 vise" }, (await Findings(context)).Select(Short).ToList());
+        Assert.IsEmpty(guards.Checked);
+
+        using var control = Context<FindingModels.BesideNothingRefused>();
+        var asked = (TestGuardContributor)control.GetService<SchemaContributorRegistry>().Find("Test.Guard")!;
+        CollectionAssert.AreEquivalent(new[] { "SK1005 ux_dog", "SK1005 vise", "SK1005 depot" }, (await Findings(control)).Select(Short).ToList());
+        Assert.IsNotEmpty(asked.Checked);
+
+        static string Short(SchemaDiagnostic finding) => $"{finding.Id} {finding switch
+        {
+            SchemaDiagnostic.BelongsToBaseType derived => derived.EntityType,
+            SchemaDiagnostic.MissingDependency missing => missing.Name,
+            _                                          => finding.Message,
+        }}";
+    }
+
+    // ---- a snapshot --------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A model that is not the context's own and holds what is refused there is read on either
+    /// side of a diff: it describes a database that exists, and the way off it is a diff.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_snapshot_that_holds_what_is_refused_is_read_both_ways(Provider provider)
+    {
+        Reads<ModelDeclarationModels.TwiceBySchema>();
+        Reads<ModelDeclarationModels.Overloads>();
+        Reads<NeedyModels.CallsWhatIsNotDeclared>();
+        Reads<BaseObjectModels.OnAMissingSequence>();
+        Reads<PlanModels.OnADerivedTypeOfASharedTable>();
+        Reads<LegacyModels.InTheOldFormat>();
+
+        void Reads<TModel>() where TModel : IPlanModel
+        {
+            using var held = Context<TModel>(provider);
+            using var bare = Context<ModelDeclarationModels.Bare>(provider);
+            var snapshot = held.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Written(held).Model, designTime: true, validationLogger: null).GetRelationalModel();
+            var differ = bare.GetService<IMigrationsModelDiffer>();
+
+            Assert.IsNotEmpty(differ.GetDifferences(snapshot, Own(bare)), typeof(TModel).Name);
+            Assert.IsNotEmpty(differ.GetDifferences(Own(bare), snapshot), typeof(TModel).Name);
+        }
+    }
+
+    /// <summary>
+    /// What cannot be read in a model that is not the context's own, or is in no order there, is
+    /// refused as before: an exception without an id, since it is no finding of the model a
+    /// consumer writes.
+    /// </summary>
+    [TestMethod]
+    public void What_cannot_be_read_in_a_snapshot_is_no_finding()
+    {
+        Refuses<PlanModels.OnAnInheritedColumnOfATypeWithItsOwnTable>("declare it on Animal");
+        Refuses<PlanModels.OnATypeWithoutATable>("is not mapped to a table");
+        Refuses<PlanModels.AcrossTheTablesOfASplitEntity>("is split over the tables Parcels, ParcelDetails");
+        Refuses<NeedyModels.ACircle>("need each other in a circle");
+        Refuses<FindingModels.TwiceOnOneType>("delete one of the two annotations from the snapshot");
+
+        static void Refuses<TModel>(string expected) where TModel : IPlanModel
+        {
+            using var held = Context<TModel>();
+            using var bare = Context<ModelDeclarationModels.Bare>();
+            var differ = bare.GetService<IMigrationsModelDiffer>();
+
+            foreach (var refused in new[]
+                     {
+                         Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(Own(held), Own(bare))),
+                         Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(Own(bare), Own(held))),
+                     })
+            {
+                StringAssert.Contains(refused.Message, expected);
+                Assert.IsFalse(refused.Message.Contains("SK1", StringComparison.Ordinal), refused.Message);
+            }
+        }
+    }
+}
