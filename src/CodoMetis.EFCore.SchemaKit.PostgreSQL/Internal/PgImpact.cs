@@ -24,7 +24,9 @@ internal enum PgObjectKind
 /// <para>
 /// A change no row answers is <see cref="Impact.RebuildAround" />: dropped before EF Core's
 /// operations and created after them. That is a rebuild that may not have been needed, never an
-/// object that is gone without a word.
+/// object that is gone without a word. So no row answers an altered or a dropped column for any
+/// way it is read: such a row answers a column that is not among what the object reads as well,
+/// and one that said nothing happens made a failed lookup a silent one (issue 552).
 /// </para>
 /// </remarks>
 internal static class PgImpact
@@ -57,7 +59,9 @@ internal static class PgImpact
         // definition a new database gets.
         new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Expression, new Impact.RebuildAround(), ReadAgain),
         new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.RebuildAround(), ReadAgain),
-        new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), null, new Impact.Unaffected()),
+        new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Key, new Impact.Unaffected()),
+        new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Expression, new Impact.Unaffected()),
+        new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.Unaffected()),
 
         // With the column as an element by itself the constraint goes with it, in silence,
         // whatever else reads the column. With the column in an element's expression or in the
@@ -81,7 +85,10 @@ internal static class PgImpact
         // its type is in the definition.
         new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Expression, new Impact.RebuildAround(), ReadAgain),
         new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.RebuildAround(), ReadAgain),
-        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), null, new Impact.Unaffected()),
+        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Key, new Impact.Unaffected()),
+        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Expression, new Impact.Unaffected()),
+        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.Unaffected()),
+        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Included, new Impact.Unaffected()),
 
         // An index goes with any column it reads, in silence: a key, a column of a key's
         // expression, a column of the condition, an included one. Nothing is refused, unlike
@@ -104,10 +111,10 @@ internal static class PgImpact
         // too, or of its collation is refused (0A000). A change of its default or of its
         // nullability is taken: the guard is rebuilt around those as well, which is two
         // statements over the catalog and no work on the table.
-        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnAltered), null, new Impact.RebuildAround()),
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.RebuildAround()),
 
         // Refused as well (2BP01): a trigger does not go with a column its condition reads.
-        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnDropped), null, new Impact.RebuildAround()),
+        new(PgObjectKind.RowConstraint, typeof(BaseChange.ColumnDropped), ColumnRole.Condition, new Impact.RebuildAround()),
 
         new(PgObjectKind.RowConstraint, typeof(BaseChange.TableDropped), null, new Impact.Lost()),
         new(PgObjectKind.RowConstraint, typeof(BaseChange.TableRebuilt), null, new Impact.Lost()),
@@ -122,8 +129,8 @@ internal static class PgImpact
     /// <param name="change">The change.</param>
     public static Impact Of(PgObjectKind kind, IEnumerable<Dependency> reads, BaseChange change)
     {
-        // The change names its table as the target has it and the object as the source has it, so
-        // a column is found by its name: an object of this package is on one table.
+        // Both name a column as the source has it (#552), so it is found by its name: an object
+        // of this package is on one table.
         var column = change switch
         {
             BaseChange.ColumnRenamed renamed => renamed.From,
@@ -141,14 +148,14 @@ internal static class PgImpact
         if (change is (BaseChange.ColumnRenamed or BaseChange.TableRenamed or BaseChange.TableMoved) && reads.Any(read => read is Dependency.WholeTable))
             return new Impact.RebuildAround();
 
-        // The same for an altered column PostgreSQL would read such SQL again for: whether the
-        // text names this column nothing here knows, and one that does goes on comparing the old
-        // type. So the object is built again around a change of any column of its table, also one
-        // its SQL does not read (issue 532).
-        if (change is BaseChange.ColumnAltered { What: var what } && (what & ReadAgain) != 0 && reads.Any(read => read is Dependency.WholeTable))
-            return new Impact.RebuildAround();
-
         var roles = column is null ? [] : reads.OfType<Dependency.Column>().Where(read => read.Name.Equals(column)).Select(read => read.Role).ToHashSet();
+
+        // The same for an altered column: whether the text names it nothing here knows, so it is
+        // taken to, as a condition is read. An alteration PostgreSQL reads such SQL again for has
+        // the object built again, also around a column its SQL does not read (issue 532); one it
+        // does not leaves it. A dropped column is no role here: the server says otherwise of one
+        // that is a key as well, and one only the text may read has no row and is rebuilt around.
+        if (change is BaseChange.ColumnAltered && reads.Any(read => read is Dependency.WholeTable)) roles.Add(ColumnRole.Condition);
 
         foreach (var row in Rows)
         {

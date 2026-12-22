@@ -491,14 +491,25 @@ public sealed class PgIndexLiveTests
     {
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCaseRenamed>();
 
-        using var database = new LiveDatabase();
-        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
-        database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCase>>();
-        database.Execute(OneMembership);
+        // And with another name for the column in the same migration, where it was still left in
+        // place, and two such memberships were taken (#552).
+        RefusesTheSecond<AlteredColumnModels.StatusWithoutCase>("Status");
+        RefusesTheSecond<AlteredColumnModels.StatusWithoutCaseRenamed>("State");
 
-        var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(OneMembership.Replace("'Active', 'Active'", "'active', 'Active'")));
-        Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+        static void RefusesTheSecond<TColumns>(string column) where TColumns : IMembershipColumns
+        {
+            using var database = new LiveDatabase();
+            database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
+            database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, TColumns>>();
+
+            var one = OneMembership.Replace("\"Status\"", $"\"{column}\"");
+            database.Execute(one);
+
+            var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(one.Replace("'Active', 'Active'", "'active', 'Active'")));
+            Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+        }
     }
 
     [TestMethod]

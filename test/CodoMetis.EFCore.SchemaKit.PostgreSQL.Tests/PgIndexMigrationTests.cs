@@ -368,6 +368,15 @@ public sealed class PgIndexMigrationTests
         Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
         Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
 
+        // Another name for the column in the same migration (#552): EF Core alters it under the new
+        // one, which the index's own dependency does not have.
+        CollectionAssert.AreEqual(
+            new[] { drop, "RenameColumnOperation", "AlterColumnOperation", create.Replace("Status", "State") },
+            Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCaseRenamed>());
+        CollectionAssert.AreEqual(
+            new[] { drop, "RenameColumnOperation", "AlterColumnOperation", create },
+            Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCaseRenamed, AlteredColumnModels.Plain>());
+
         // SQL written by hand reads the column it names by a placeholder, and may read any other (#532).
         CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
         CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());

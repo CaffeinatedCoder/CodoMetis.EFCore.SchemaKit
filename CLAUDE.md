@@ -2089,7 +2089,11 @@ what is still missing).
   after, so the table is without it meanwhile. **SQL written by hand is
   rebuilt around such a change of any column of its table** (#532, decided by the maintainer the
   same day), its own key's and one its text does not read included, since nothing here reads the
-  text; a default alone and the nullability alone leave it too. `Other` is the cautious
+  text; a default alone and the nullability alone leave it too. **No row answers an altered or a
+  dropped column for any role** (#552): such a row answers a column that was not found among what
+  the object reads as well, and `Unaffected` there left a condition over the old type where the
+  same migration gave the column another name
+  (`A_condition_over_a_column_that_becomes_citext_holds_without_regard_to_case`). `Other` is the cautious
   answer: the one such change measured, a comment, leaves the index where it is. Beyond that, a dropped column that is an element by itself
   takes the constraint with it (`Lost`), whatever else reads it; one that only an element's
   expression or only the condition reads has to have the constraint out of its way
