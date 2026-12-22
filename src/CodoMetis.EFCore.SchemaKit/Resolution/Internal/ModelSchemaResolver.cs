@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -262,39 +263,52 @@ internal sealed class ModelSchemaResolver : TableResolver
 
     /// <summary>
     /// The segments without a statement terminator at the end of SQL written by hand, wherever in
-    /// the template that SQL stands. A server that is handed such SQL within a statement of its own
-    /// took one there, so snapshots hold it, and the kernel takes no statement that brings its own:
-    /// left on, neither the object nor the way back to it could be scaffolded (#511, #545).
+    /// the template that SQL stands (<see cref="SqlComments.Terminators" />). A server that is
+    /// handed such SQL within a statement of its own took one there, so snapshots hold it, and the
+    /// kernel takes no statement that brings its own: left on, neither the object nor the way back
+    /// to it could be scaffolded (#511, #545).
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// As <see cref="SchemaSql" /> looks for one, with the blanks and the line breaks behind it
-    /// passed over, and as often as there is one: a server reads two as two ends of one statement.
-    /// What stands before it stays as written, a line break that ends a comment too. A terminator
-    /// anywhere else, ahead of a comment among them, is the consumer's own: whether it is one or
-    /// is part of a literal, only the server's grammar says.
-    /// </para>
-    /// <para>
     /// The declaration keeps what was written. SQL that is nothing but terminators is left as it
     /// is, for <see cref="SchemaSql" /> or the server to refuse: without it a condition would be
     /// none, and its index one over every row, in a migration that applies.
-    /// </para>
     /// </remarks>
-    private static List<SqlSegment> WithoutTerminators(IEnumerable<SqlSegment> template, string terminator)
+    private static List<SqlSegment> WithoutTerminators(IReadOnlyList<SqlSegment> template, string terminator)
     {
-        List<SqlSegment> segments = [.. template];
-        for (var at = segments.Count - 1; at >= 0; at--)
+        List<SqlSegment> segments = [];
+        for (var at = 0; at < template.Count;)
         {
-            // The end of SQL written by hand: nothing behind it, or a package's text.
-            if (segments[at] is not SqlSegment.Raw raw || (at + 1 < segments.Count && segments[at + 1] is not SqlSegment.Text)) continue;
+            if (template[at] is SqlSegment.Text)
+            {
+                segments.Add(template[at++]);
+                continue;
+            }
 
-            var kept = raw.Sql;
-            while (kept.TrimEnd() is var trimmed && trimmed.EndsWith(terminator, StringComparison.Ordinal))
-                kept = trimmed[..^terminator.Length];
+            // SQL written by hand is one text with the columns it names by a path, up to a
+            // package's text or the end: a comment may hold a column.
+            var byHand = template.Skip(at).TakeWhile(segment => segment is not SqlSegment.Text).ToList();
+            at += byHand.Count;
 
-            if (kept.Length == raw.Sql.Length) continue;
-            if (!string.IsNullOrWhiteSpace(kept)) segments[at] = new SqlSegment.Raw(kept);
-            else if (at > 0 && segments[at - 1] is SqlSegment.Column) segments.RemoveAt(at);
+            var whole = string.Concat(byHand.Select(segment => segment is SqlSegment.Raw raw ? raw.Sql : "?"));
+            var ranges = SqlComments.Terminators(whole, terminator);
+            var start = 0;
+            foreach (var segment in byHand)
+            {
+                if (segment is not SqlSegment.Raw raw)
+                {
+                    segments.Add(segment);
+                    start++;
+                    continue;
+                }
+
+                var end = start + raw.Sql.Length;
+                List<(int, int)> own = [.. ranges.Where(range => range.Start < end && range.End > start).Select(range => (Math.Max(range.Start, start) - start, Math.Min(range.End, end) - start))];
+                var kept = SqlComments.Cut(raw.Sql, own);
+
+                // A column and nothing but a terminator behind it is the column.
+                if (own.Count == 0 || !string.IsNullOrWhiteSpace(kept)) segments.Add(new SqlSegment.Raw(kept));
+                start = end;
+            }
         }
 
         return segments;

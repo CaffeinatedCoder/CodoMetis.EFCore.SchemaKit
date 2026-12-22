@@ -43,7 +43,6 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
     public const string OpenBlockComment = "an open block comment";
     public const string OddQuote = "an odd quote";
     public const string DollarQuote = "a dollar quote";
-    public const string TerminatorAheadOfAComment = "a terminator, then a line comment";
 
     /// <summary>The texts whose comment has an odd apostrophe ahead of a path or of a literal with braces (#547).</summary>
     public bool TurnsAScanRoundThatReadsNoComment { get; init; }
@@ -68,7 +67,8 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new("a terminator", w => w() + ";"),
         new("two terminators, blanks and a line break", w => w() + "; ;\n "),
         new("a line comment, and a terminator on the next line", w => w() + " -- c\n;"),
-        new(TerminatorAheadOfAComment, w => w() + "; -- c"),
+        new("a terminator, then a line comment", w => w() + "; -- c"),
+        new("a terminator, then a block comment, another and a comment that names a path", w => w() + "; /* c */ ;\n-- c {Id}\n"),
         new("a line comment that ends with a terminator", w => w() + " -- c;"),
         new("a last line that is a comment and a terminator", w => w() + "\n-- done;"),
         new(BreakInALiteral, w => w("a\nb"), w => w("a\nb")),

@@ -604,13 +604,15 @@ public sealed class SqlServerFilterTests
 
     /// <summary>
     /// A record: a terminator that is not at the end is the consumer's own, as it was, and the
-    /// server's to refuse. At the end of SQL that is a part of a lambda it is at the end, and goes
-    /// (#546): the server refused it there, ahead of the parenthesis (Msg 102).
+    /// server's to refuse. Ahead of a comment (#557), and at the end of SQL that is a part of a
+    /// lambda, it is at the end, and goes (#546): the server refused the second, ahead of the
+    /// parenthesis (Msg 102).
     /// </summary>
     [TestMethod]
     public void A_terminator_inside_a_condition_by_hand_stays()
     {
-        Assert.AreEqual("[Rank] > 1; -- urgent", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; -- urgent")));
+        Assert.AreEqual("[Rank] > 1; AND [Rank] < 9", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; AND {Rank} < 9")));
+        Assert.AreEqual("[Rank] > 1 -- urgent", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; -- urgent")));
         Assert.AreEqual("([Open] = CAST(1 AS bit) AND ([Rank] > 1))", FilterOf(x => x.Open && Sql.Raw<bool>("{Rank} > 1;")));
     }
 
@@ -704,6 +706,7 @@ public sealed class SqlServerFilterTests
     [DataRow("{Rank} > 1 -- urgent", "[Rank] > 1 -- urgent \n", DisplayName = "A line comment")]
     [DataRow("{Rank} > 1 -- urgent\n", "[Rank] > 1 -- urgent\n", DisplayName = "One that ends its line")]
     [DataRow("{Rank} > 1 -- urgent;", "[Rank] > 1 -- urgent \n", DisplayName = "A terminator in a line comment")]
+    [DataRow("{Rank} > 1; -- urgent", "[Rank] > 1 -- urgent \n", DisplayName = "A terminator, and a line comment")]
     [DataRow("{Rank} > 1\n-- done;", "[Rank] > 1\n-- done \n", DisplayName = "A last line that is a comment and a terminator")]
     [DataRow("{Rank} > 1 -- it's urgent", "[Rank] > 1 -- it''s urgent \n", DisplayName = "A quote in a line comment")]
     [DataRow("{Rank} > 1 -- kept in c:\\", "[Rank] > 1 -- kept in c:\\ \n", DisplayName = "A backslash at the end")]
@@ -764,13 +767,13 @@ public sealed class SqlServerFilterTests
     }
 
     /// <summary>
-    /// Two endings a line break does not help, and the server refuses both
+    /// An ending a line break does not help, and the server refuses
     /// (<c>What_a_line_break_cannot_end_is_refused_by_the_server</c>): a block comment that is not
-    /// closed, and a terminator ahead of a comment, which ends the statement ahead of its options.
+    /// closed, with a line comment in it too.
     /// </summary>
     [TestMethod]
     [DataRow("{Rank} > 1 /* urgent", "[Rank] > 1 /* urgent")]
-    [DataRow("{Rank} > 1; -- urgent", "[Rank] > 1; -- urgent \n")]
+    [DataRow("{Rank} > 1 /* urgent -- c", "[Rank] > 1 /* urgent -- c \n")]
     public void A_condition_by_hand_that_ends_its_statement_is_the_servers_to_refuse(string where, string written)
     {
         using var context = ByHand(where, fillFactor: 80);

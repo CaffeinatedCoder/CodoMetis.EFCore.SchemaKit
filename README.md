@@ -285,9 +285,8 @@ Good to know:
   (`What_stands_behind_SQL_by_hand_is_in_no_comment_of_it`). An apostrophe in a comment starts no
   literal, so a `{Property}` behind `-- don't …` is still the column
   (`An_apostrophe_in_a_comment_leaves_what_stands_behind_it`).
-- **A `;` at the end does no harm.** The migration is written without it
-  (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`). Leave out a `;` in front of a last
-  comment, as in `… > 1; -- urgent`: the database rejects most of these statements.
+- **A `;` at the end does no harm.** The migration is written without it, also when a comment
+  follows it (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`).
 - **A renamed column or table rebuilds the object.** SchemaKit cannot see which columns your SQL
   reads outside the placeholders, so the migration drops the index or constraint before the
   rename and creates it again after it.

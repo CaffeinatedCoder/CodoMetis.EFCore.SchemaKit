@@ -1894,9 +1894,14 @@ what is still missing: a member of a collection's element, an owned type mapped 
   condition, and a terminator is taken off, wherever in the template the SQL stands (#511's rule,
   which was SQL Server's; #545). A column right behind SQL by hand is a part of it, in its
   comment too, so nothing is broken ahead of it. What stands before a terminator stays, the line
-  break that ends a comment too; one ahead of a comment is not at the end and stays (#557); and
-  SQL that is nothing else is left, for `SchemaSql` or the server to refuse, since a condition
-  without it would be none (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
+  break that ends a comment too. One with only blanks and comments behind it is at the end as
+  well (#557): on the comment's line the statement's own terminator was in the comment and nothing
+  was wrong, and behind the line break it was a second one, which no idempotent script of
+  PostgreSQL's takes, so the line break alone broke a condition that applied on every way. The
+  comment is looked for only where no dollar quote and no backslash before a quote is in the text:
+  `$$a; -- c$$` is a value. SQL that is nothing else is left, for `SchemaSql` or the server to
+  refuse, since a condition without it would be none
+  (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
   `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
 - **The resolver scans nothing.** A template arrives as segments: text is written as it is, a
   column segment is resolved by its path.
@@ -2622,7 +2627,8 @@ what is still missing).
   read, and nothing is written for an annotation 5.x's generator passed over.
 - **The end of a filter and of an expression is the one text of the replay that is not 5.x's**
   (#546), since the rewriter has a builder of its own, which the kernel's rules do not reach: a
-  line comment is ended and a terminator is taken off by the same two rules
+  line comment is ended and a terminator is taken off by the same two rules, the second read by the
+  kernel's `SqlComments`, which this package compiles in and does not reach into
   (`What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it`). On that line 5.x's
   terminator was in the comment and no script ran, and with a second one no idempotent script did.
 - **The oracle for the replay is 5.x's own script too.** `LegacyIndexReplayTests` holds the
@@ -3353,8 +3359,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`). Every one at the end
   goes, with the blanks behind it. What stands before it stays as written: the line break that
   ends a comment has to, or the comment takes in `WITH (…)`
-  (`What_a_terminator_at_the_end_of_a_condition_by_hand_becomes`). One anywhere else is the
-  consumer's own. A filter that is nothing else is still refused, or the index would be one over
+  (`What_a_terminator_at_the_end_of_a_condition_by_hand_becomes`). One ahead of a last comment
+  goes too (#557). One anywhere else is the consumer's own. A filter that is nothing else is still refused, or the index would be one over
   every row. On the server, `A_condition_by_hand_that_ends_with_a_terminator_creates_the_index_on_every_path`
   and `The_index_preview_6_built_with_a_terminator_is_the_one_built_without_it`.
 - **`WITH (…)` is in no comment of a condition written by hand** (#521), by the kernel's rule and

@@ -374,6 +374,7 @@ public sealed class SqlServerFilterLiveTests
             "dbo.Tickets | IX_paged | NONCLUSTERED (QueueId) COMPRESSION PAGE WHERE ([Rank]>(1))",
             "dbo.Tickets | IX_quote | NONCLUSTERED (QueueId) FILLFACTOR 50 WHERE ([Rank]>(1))",
             "dbo.Tickets | IX_rowed | NONCLUSTERED (QueueId) COMPRESSION ROW WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_terminated | NONCLUSTERED (QueueId) FILLFACTOR 30 WHERE ([Rank]>(1))",
             KeyOfTheTable,
         ];
         CollectionAssert.AreEqual(expected, Created(connection => Contexts.Of<CommentedModels.WithoutThem>(connection)), "The model with a lambda.");
@@ -450,14 +451,12 @@ public sealed class SqlServerFilterLiveTests
     /// <summary>
     /// A block comment that is not closed takes in the line behind it too, and the server refuses
     /// it (Msg 113), one that holds a closed comment as well, since the server reads a comment
-    /// inside a comment. A terminator ahead of a comment ends the statement, and the server refuses
-    /// what is left of it: on one line that comment took the options in, without an error. Either
-    /// way the migration fails and no index is left without its options.
+    /// inside a comment. So it does a string without an end. Either way the migration fails and no
+    /// index is left without its options.
     /// </summary>
     [TestMethod]
     [DataRow("{Rank} > 1 /* urgent", 113)]
     [DataRow("{Rank} > 1 /* one /* in */", 113)]
-    [DataRow("{Rank} > 1; -- urgent", 102)]
     [DataRow("{Tag} = N'urgent", 105)]
     public void What_a_line_break_cannot_end_is_refused_by_the_server(string where, int message)
     {

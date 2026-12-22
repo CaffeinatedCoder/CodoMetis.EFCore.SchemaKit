@@ -141,6 +141,7 @@ public sealed class SqlRawDeclarationTests
     [DataRow("BTree key, where", "{RoleId} > 1 -- c", "CREATE INDEX o0 ON grants (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1 -- c \n;")]
     [DataRow("BTree key, where", "{RoleId} > 1 -- c\n", "CREATE INDEX o0 ON grants (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1 -- c \n;")]
     [DataRow("BTree key, where", "{RoleId} > 1;", """CREATE INDEX o0 ON grants ("GranteeId") WITH (fillfactor = 70) WHERE "RoleId" > 1;""")]
+    [DataRow("BTree key, where", "{RoleId} > 1; -- of {Note}", "CREATE INDEX o0 ON grants (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1 -- of \"Note\" \n;")]
     [DataRow("Key, collated, classed and ordered, the first of two", "lower({Note}) -- c", "CREATE INDEX o0 ON grants ((lower(\"Note\") -- c \n) COLLATE \"C\" text_pattern_ops DESC NULLS LAST, \"RoleId\") INCLUDE (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1;")]
     [DataRow("Equal, first", "lower({Note}) -- c", "ALTER TABLE grants ADD CONSTRAINT o0 EXCLUDE USING gist ((lower(\"Note\") -- c \n) WITH =, \"Period\" WITH &&);")]
     [DataRow("Exclusion, where, ahead of the deferral", "{RoleId} > 1 -- c", "ALTER TABLE grants ADD CONSTRAINT o0 EXCLUDE USING gist (\"Period\" WITH &&) WHERE (\"RoleId\" > 1 -- c \n) DEFERRABLE INITIALLY DEFERRED;")]

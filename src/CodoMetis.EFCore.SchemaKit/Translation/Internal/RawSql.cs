@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
@@ -17,11 +16,8 @@ namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
 /// characters (U+FDD0 and U+FDD1, which Unicode keeps out of text for good). They are looked for
 /// outside single-quoted literals only: a value that holds one is inside a literal.
 /// </remarks>
-internal static partial class RawSql
+internal static class RawSql
 {
-    [GeneratedRegex(@"\$([A-Za-z_][A-Za-z0-9_]*)?\$")]
-    private static partial Regex DollarQuote();
-
     private const char Open = '﷐';
     private const char Close = '﷑';
 
@@ -60,8 +56,7 @@ internal static partial class RawSql
         // own grammar, so text that has braces and either is not read at all. In a comment neither
         // is a literal, and what a comment holds ends with it (issue 547). The first of either
         // that is in none is still found: up to it the text was read right.
-        if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.Without(sql) is var read
-            && (read.Contains(@"\'", StringComparison.Ordinal) || DollarQuote().IsMatch(read)))
+        if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.HasALiteralNotRead(sql))
             throw new NotSupportedException(SchemaKitStrings.RawWithALiteralNotRead(marker));
 
         return Open + sql + Close;

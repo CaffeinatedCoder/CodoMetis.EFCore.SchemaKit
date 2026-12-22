@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -121,11 +122,7 @@ internal sealed class ComplexIndexes5xIndexPartsRewriter(ISqlGenerationHelper sq
     // parenthesis or terminator was in the comment, and no script of such a migration ran.
     private string Ended(string value)
     {
-        var kept = value;
-        while (kept.TrimEnd() is var trimmed && trimmed.EndsWith(sql.StatementTerminator, StringComparison.Ordinal))
-            kept = trimmed[..^sql.StatementTerminator.Length];
-        if (string.IsNullOrWhiteSpace(kept)) kept = value;
-
+        var kept = SqlComments.Cut(value, SqlComments.Terminators(value, sql.StatementTerminator));
         return kept.LastIndexOf("--", StringComparison.Ordinal) is >= 0 and var comment && kept.IndexOf('\n', comment) < 0 ? kept + " \n" : kept;
     }
 

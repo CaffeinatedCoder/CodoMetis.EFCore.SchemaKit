@@ -227,6 +227,7 @@ public sealed class LegacyIndexReplayTests
     [DataRow("\"Name\" > 'a';", "\"Name\" > 'a'")]
     [DataRow("\"Name\" > 'a' -- c;", "\"Name\" > 'a' -- c \n")]
     [DataRow("\"Name\" > 'a' -- c\n;", "\"Name\" > 'a' -- c\n")]
+    [DataRow("\"Name\" > 'a'; -- c", "\"Name\" > 'a' -- c \n")]
     public void What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it(string sql, string written)
     {
         var filtered = Index();

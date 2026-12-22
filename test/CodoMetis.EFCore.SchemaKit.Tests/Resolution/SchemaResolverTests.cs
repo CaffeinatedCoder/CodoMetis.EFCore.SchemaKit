@@ -969,8 +969,9 @@ public sealed class SchemaResolverTests
 
     /// <summary>
     /// A terminator at the end of SQL written by hand goes, for every provider and wherever the
-    /// SQL stands (#546, #545): a server took one, so a snapshot holds it. What stands before it
-    /// stays, one that is not at the end stays, and SQL that is nothing else is left to be refused.
+    /// SQL stands (#546, #545): a server took one, so a snapshot holds it. One with nothing but
+    /// comments behind it is at the end too (#557). What stands beside it stays, one that is not at
+    /// the end stays, and SQL that is nothing else is left to be refused.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void A_terminator_at_the_end_of_SQL_by_hand_is_taken_off(Provider provider)
@@ -986,8 +987,19 @@ public sealed class SchemaResolverTests
             (SqlTemplate.Raw("{Name} > 'a' -- c\n;"), $"{name} > 'a' -- c\n"),
             (SqlTemplate.Raw("{Name} > 'a;'"), $"{name} > 'a;'"),
             (SqlTemplate.Raw("{Name};"), name),
-            (SqlTemplate.Raw("{Name} > 'a'; -- c"), $"{name} > 'a'; -- c"),
+            (SqlTemplate.Raw("{Name} > 'a'; -- c"), $"{name} > 'a' -- c"),
+            (SqlTemplate.Raw("{Name} > 'a';; /* b */ ; -- of {Email}, too;"), $"{name} > 'a' /* b */  -- of {email}, too"),
+            (SqlTemplate.Raw("{Name} ; -- c\n;"), $"{name}  -- c\n"),
+            (SqlTemplate.Raw("{Name} ;"), name),
+            (SqlTemplate.Raw("{Name} > 'a' -- b; c"), $"{name} > 'a' -- b; c"),
+            (SqlTemplate.Raw("{Name} > 'a;' -- c"), $"{name} > 'a;' -- c"),
+            (SqlTemplate.Raw("{Name} > 'a'; b"), $"{name} > 'a'; b"),
+            // What only looks like one: a value of another kind of literal would lose a character.
+            (SqlTemplate.Raw("note > $$a; -- c$$"), "note > $$a; -- c$$"),
+            (SqlTemplate.Raw("note > E'it\\'s; -- c'"), "note > E'it\\'s; -- c'"),
+            (SqlTemplate.Raw("note > \"a; -- c\""), "note > \"a; -- c\""),
             (SqlTemplate.Raw(" ;"), " ;"),
+            (SqlTemplate.Raw("; -- c"), "; -- c"),
             (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a';") && p.Email != null), $"(({name} > 'a') AND {email} IS NOT NULL)"),
             (new Predicate(SqlTemplate.Raw("{Name} > 'a';")).And(new Predicate(SqlTemplate.Raw("{Email} IS NULL;"))).Template, $"({name} > 'a') AND ({email} IS NULL)"));
     }

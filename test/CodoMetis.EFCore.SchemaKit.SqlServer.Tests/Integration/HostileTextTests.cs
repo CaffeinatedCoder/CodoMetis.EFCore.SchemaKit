@@ -30,9 +30,6 @@ public sealed class HostileTextTests
             HostileText.OddQuote => (HostileOutcome.Broken, "a literal without an end, Msg 105 on every way"),
             HostileText.DollarQuote => (HostileOutcome.Broken, "SQL Server has no dollar quote: Msg 126 or 102 on every way"),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, "#540: refused at the diff, and the way back to a snapshot that holds it is refused too"),
-            // Behind it the constant ends, and nothing is lost.
-            HostileText.TerminatorAheadOfAComment when !slot.Name.EndsWith("without options", StringComparison.Ordinal)
-                => (HostileOutcome.Broken, "#557: a terminator that is not at the end is left, since only the server's grammar says whether it is one; Msg 102, where the options were lost without a word (#521)"),
             _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null
                 => (HostileOutcome.Broken, "5.x left the path in braces behind such a comment, and its statement was refused as this one is: no database holds the index (#547)"),
             _ => (HostileOutcome.Applied, null),

@@ -14,9 +14,10 @@ public static class CommentedModels
 {
     /// <summary>
     /// Each option behind a condition that ends with a line comment. The catalog keeps neither
-    /// how an index was built, so the two that say so stand beside a fill factor. The last three
+    /// how an index was built, so the two that say so stand beside a fill factor. The last four
     /// end in what could keep the line break from ending the comment, or have it read as one
-    /// inside a string: a backslash, a quote, and a quote behind the end of an inner comment.
+    /// inside a string: a backslash, a quote, a quote behind the end of an inner comment, and a
+    /// terminator ahead of the comment.
     /// </summary>
     public sealed class WithThem : ITestModel
     {
@@ -29,6 +30,7 @@ public static class CommentedModels
             ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 -- kept in c:\\"), fillFactor: 60, name: "IX_backslash"),
             ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 -- it's urgent"), fillFactor: 50, name: "IX_quote"),
             ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 /* one /* in */ it's */"), fillFactor: 40, name: "IX_inner"),
+            ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1; -- urgent"), fillFactor: 30, name: "IX_terminated"),
         ]);
     }
 
@@ -44,6 +46,7 @@ public static class CommentedModels
             ss.Nonclustered(x => x.QueueId, where: x => x.Rank > 1, fillFactor: 60, name: "IX_backslash"),
             ss.Nonclustered(x => x.QueueId, where: x => x.Rank > 1, fillFactor: 50, name: "IX_quote"),
             ss.Nonclustered(x => x.QueueId, where: x => x.Rank > 1, fillFactor: 40, name: "IX_inner"),
+            ss.Nonclustered(x => x.QueueId, where: x => x.Rank > 1, fillFactor: 30, name: "IX_terminated"),
         ]);
     }
 }
