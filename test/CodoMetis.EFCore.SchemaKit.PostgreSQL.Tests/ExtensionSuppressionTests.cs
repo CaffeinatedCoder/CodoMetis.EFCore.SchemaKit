@@ -1,7 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
@@ -47,24 +45,6 @@ public sealed class ExtensionSuppressionTests
         var suppressed = Create<ExtensionModels.TrigramAndSchedulingSuppressed>();
         Assert.IsFalse(suppressed.Any(o => o.Contains("EXTENSION", StringComparison.Ordinal)), string.Join("\n", suppressed));
         CollectionAssert.Contains(suppressed, ExtensionModels.CreateIndex);
-    }
-
-    /// <summary>The former name, kept for <c>preview.7</c>, is the same switch.</summary>
-    [TestMethod]
-    public void The_former_name_suppresses_every_extension_too()
-        => CollectionAssert.AreEqual(
-            Create<ExtensionModels.TrigramAndSchedulingSuppressed>(),
-            Create<ExtensionModels.TrigramAndSchedulingSuppressedByTheFormerName>());
-
-    /// <summary>Both names set 5.x's annotation, key and value, and nothing else on the model.</summary>
-    [TestMethod]
-    public void Both_names_set_the_annotation_5x_wrote()
-    {
-        foreach (var context in new DbContext[] { Contexts.Of<ExtensionModels.TrigramSuppressed>(), Contexts.Of<ExtensionModels.TrigramAndSchedulingSuppressedByTheFormerName>() })
-        {
-            using var _ = context;
-            Assert.AreEqual(true, context.GetService<IDesignTimeModel>().Model.FindAnnotation("CustomTemporal:SuppressAutoExtension")?.Value);
-        }
     }
 
     /// <summary>Declared with <c>HasPostgresExtension</c>, the other extension is Npgsql's to create, as <c>btree_gist</c> is.</summary>

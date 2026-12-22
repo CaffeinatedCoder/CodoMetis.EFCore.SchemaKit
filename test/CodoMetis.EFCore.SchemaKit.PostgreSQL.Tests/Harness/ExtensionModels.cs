@@ -54,20 +54,6 @@ public static class ExtensionModels
             => Grants(modelBuilder.SuppressExtensionCreation()).Entity<RoleGrant>().DeclarePostgres(_ => [Models.ActivePeriod]);
     }
 
-    /// <summary>Both, suppressed by the former name, which is kept for <c>preview.7</c> alone.</summary>
-    public sealed class TrigramAndSchedulingSuppressedByTheFormerName : ITrigramModel
-    {
-        public static void Build(ModelBuilder modelBuilder)
-        {
-            // The alias is obsolete and every warning is an error here: this model is its test,
-            // and goes with the alias at rc.1.
-#pragma warning disable CS0618
-            modelBuilder.SuppressBtreeGistInjection();
-#pragma warning restore CS0618
-            Grants(modelBuilder).Entity<RoleGrant>().DeclarePostgres(_ => [Models.ActivePeriod]);
-        }
-    }
-
     /// <summary>The index in a model that declares <c>pg_trgm</c> itself, as Npgsql creates it.</summary>
     public sealed class TrigramWithTheExtensionDeclared : ITrigramModel
     {
