@@ -255,9 +255,14 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
     // What of EF Core's own holds the table's clustered index, and how to make it give it up.
     // Read from the provider's annotation on the relational model, which is what EF Core's
     // generator reads when it writes CLUSTERED or NONCLUSTERED: true, false, or not said.
+    //
+    // A primary key that says nothing is clustered because EF Core's statement for it says
+    // nothing. The model writes no such statement for a table that is excluded from migrations,
+    // so there the key is what whoever created the table made it, and the server judges the
+    // index (#513, A_clustered_index_on_a_table_excluded_from_migrations_is_the_servers_to_judge).
     private static (string Holder, string WayOut)? HolderOf(ITable table)
     {
-        if (table.PrimaryKey is { } key && Clustered(key) is not false)
+        if (table.PrimaryKey is { } key && (Clustered(key) ?? !table.IsExcludedFromMigrations))
             return (SqlServerStrings.SecondClusteredBesideTheKey(key.Name),
                     Clustered(key) is true ? SqlServerStrings.WayOutOfAClusteredKey : SqlServerStrings.WayOutOfAKeyThatSaysNothing);
 

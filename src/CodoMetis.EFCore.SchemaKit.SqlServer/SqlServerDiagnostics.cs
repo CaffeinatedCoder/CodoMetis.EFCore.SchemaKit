@@ -17,7 +17,8 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer;
 /// Refused at the diff in every order a table can come to it in. The server refuses most of them
 /// when the migration is applied; two it takes, a primary key that says nothing added beside the
 /// declared index, or <c>IsClustered(false)</c> taken off it: the key is made nonclustered without
-/// a word, and the model is one no path builds from nothing.
+/// a word, and the model is one no path builds from nothing. On a table that is excluded from
+/// migrations a primary key the model says nothing of is not judged: the model does not create it.
 /// </remarks>
 /// <param name="Table">The table, as the database names it: <c>dbo.Invoices</c>, or <c>Invoices</c> in the default schema.</param>
 /// <param name="Index">The declared clustered index that is one too many.</param>
