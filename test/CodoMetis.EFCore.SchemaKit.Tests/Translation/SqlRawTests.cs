@@ -225,9 +225,11 @@ public sealed class SqlRawTests
     [TestMethod]
     [DataRow("[it's] <> '{Code}' OR [it's] IS NULL")]
     [DataRow("`it's` <> '{Code}' OR `it's` IS NULL")]
+    [DataRow("[a--b] <> '{Code}' AND [it's] > 1")]
+    [DataRow("[a\"b] <> '{Code}' OR [a\"b] IS NULL")]
     public void Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces(string sql)
     {
-        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a name in brackets or backticks with an apostrophe");
+        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a name in brackets or backticks with a quote or a comment sign");
         Assert.AreEqual("«" + sql.Replace("{Code}", "a") + "»", P(x => Sql.Raw<bool>(sql.Replace("{Code}", "a"))), "Without braces there is nothing to tell apart.");
     }
 

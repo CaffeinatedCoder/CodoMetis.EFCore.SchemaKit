@@ -110,13 +110,11 @@ public sealed class LineBreakTests
     }
 
     /// <summary>
-    /// What the scan does not read is refused where a line break follows: a quote behind a backslash
-    /// in a plain literal, which <c>standard_conforming_strings</c> decides about, and a quote
-    /// that is never closed. Without a line break behind it either is the server's to judge.
+    /// What the scan does not read is refused where a line break follows: a quote that is never
+    /// closed. Without a line break behind it it is the server's to judge.
     /// </summary>
     [TestMethod]
-    [DataRow("a = 'c:\\'\nAND b = 1", "'c:\\'\nAND b = 1", DisplayName = "A quote behind a backslash")]
-    [DataRow("a = 'it\\'s\nb'", "'it\\'s\nb'", DisplayName = "The same inside the text")]
+    [DataRow("a = 'it\\'s\nc'\n", "'\n", DisplayName = "A quote behind a backslash, which ends the literal")]
     [DataRow("a = 'x\nb", "'x\nb", DisplayName = "A literal without an end")]
     [DataRow("a = \"x\nb", "\"x\nb", DisplayName = "A name without an end")]
     [DataRow("a = $t$x\nb$u$", "$t$x\nb$u$", DisplayName = "A dollar quote without an end")]
@@ -144,7 +142,7 @@ public sealed class LineBreakTests
     [DataRow("\"a\nb\" = \"c\\d\r\"", "U&\"a\\000Ab\" = U&\"c\\\\d\\000D\"")]
     [DataRow("U&\"\\0061\nb\" = 1", "U&\"\\0061\\000Ab\" = 1")]
     [DataRow("a = 'x' -- it's\nAND b = 'y'\n'z' /* \n */", "a = 'x' -- it's\nAND b = 'y'\n'z' /* \n */", DisplayName = "No break inside a quote")]
-    [DataRow("a = 'c:\\'\nAND b = 1", "a = 'c:\\'\nAND b = 1", DisplayName = "A quote behind a backslash")]
+    [DataRow("a = 'c:\\'\nAND b = 'x\ny'", "a = 'c:\\'\nAND b = E'x\\ny'", DisplayName = "Behind a quote behind a backslash")]
     [DataRow("a = N'x\ny'", "a = N'x\ny'", DisplayName = "A national literal")]
     [DataRow("a = 'x\ny", "a = 'x\ny", DisplayName = "One without an end")]
     public void A_statement_that_exists_is_written_with_no_line_break_in_a_quote(string sql, string written)
@@ -157,11 +155,23 @@ public sealed class LineBreakTests
     [DataRow("\"it's\" = 1\nAND \"it's\" = 2")]
     [DataRow("\"a\"\"'\" = 1\nAND b = 2")]
     [DataRow("a = 'c:\\\\'\nAND b = 2")]
+    [DataRow("a = 'c:\\'\nAND b = 2")]
     [DataRow("a = E'\\\\'\nAND b = 2")]
     [DataRow("a = $1\nAND b = $2")]
     [DataRow("a - -1 / 2 * 3\n> 1")]
     [DataRow("a = $x$'$x$\nAND b = $x$'$x$")]
     public void What_only_looks_like_a_quote_is_read_as_the_server_reads_it(string sql) => Assert.IsEmpty(PgLineBreaks.In(sql));
+
+    /// <summary>
+    /// The line break the kernel writes behind a comment (#546) is in no quote, and not the
+    /// consumer's to take out. A <c>--</c> in a path that ends with a backslash is no comment, and
+    /// the kernel, which has no lexer, ends it all the same.
+    /// </summary>
+    [TestMethod]
+    public void The_line_break_the_kernel_writes_is_no_finding()
+        => CollectionAssert.AreEqual(
+            new[] { "CREATE INDEX ix ON role_grants (\"GranteeId\") WHERE (\"RoleId\" > 1 AND (\"Note\" <> 'c:\\old--x\\' \n));" },
+            Contexts.Diff<LineBreakModels.Bare, LineBreakModels.PathWithTwoHyphens>().Sql());
 
     /// <summary>Two texts of one condition are two findings, and one written twice is one.</summary>
     [TestMethod]

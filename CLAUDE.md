@@ -328,7 +328,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   each provider package holds it:** every text of `HostileText.All` in every slot of
   `HostileSlots`, on every way a migration is applied, and back. A cell leaves the control's
   catalog, or is refused before a migration exists while a snapshot that holds it can be left;
-  what is the server's to refuse is on a list with its reason, and off it when it no longer is. A
+  what is the server's to refuse is on a list with the server's codes, one of which every way has
+  to be refused with, and off it when it no longer is. A
   new parameter that takes a lambda needs a slot (`Every_parameter_that_takes_a_lambda_has_a_slot`
   reads the slots' own trees), and a new way for text to be misread gets a row in `HostileText`.
   The texts go through the slots as a lambda's value too (`IsValue`), and one of the ways is EF
@@ -1589,14 +1590,19 @@ what is still missing: `[SchemaFunction]`).
   same file, so that `SK2008` is reported for what the translator refuses. `SqlTemplate.Raw`, which
   the 5.x readers call, reads no comment, as 5.x read none
   (`The_scan_of_a_5x_filter_is_the_one_it_was`).
-- **An apostrophe in a delimited name opens no literal either** (#558). The text is read once, into
-  its comments, literals and names (`SqlComments`), and the scan asks where a literal is. A name in
-  double quotes is one on every database. Brackets and backticks are a name to SQL Server and SQLite
-  and a subscript to PostgreSQL, and no provider is asked: the reading that ends is the right one,
-  a subscript first (`An_apostrophe_in_a_delimited_name_opens_no_literal`). Where both end and a
-  brace is in a literal by one alone, `[it's] <> '{Code}' OR [it's] IS NULL`, the text is refused at
-  the call and by the analyzer as `SK2008`
+- **An apostrophe in a delimited name opens no literal either** (#558). `SqlComments` reads the
+  text into its comments, literals and names, and the scan asks where a literal is. A name in
+  double quotes is one on every database. What the databases do not agree on it reads in each way:
+  brackets and backticks as a name (SQL Server, SQLite) or not (PostgreSQL), a comment in another
+  (not SQLite). A reading in which something does not end, or a comment ends twice, is none, and
+  the first that is left is taken (`An_apostrophe_in_a_delimited_name_opens_no_literal`). Where two
+  are left and a brace is in a literal by one alone, `[it's] <> '{Code}' OR [it's] IS NULL`, the text
+  is refused at the call and by the analyzer as `SK2008`
   (`Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces`).
+- **The reader is held by texts made of pieces whose kind is known** (`SqlCommentsTests`): for each
+  database every one, two and three of its pieces in a row, and longer ones at random. Nothing is
+  taken out of a value or a name, and a brace is what its piece says or the text is refused. A new
+  way to write a quote, a name or a comment gets its piece there.
 - **SQL with braces and a literal the scan does not read is refused at the call** (#224), a
   comment left out (#547): a
   backslash before a quote, which in PostgreSQL's escape string does not end the literal, and a
@@ -1913,9 +1919,12 @@ what is still missing: a member of a collection's element, an owned type mapped 
   break that ends a comment too. One with only blanks and comments behind it is at the end as
   well (#557): on the comment's line the statement's own terminator was in the comment and nothing
   was wrong, and behind the line break it was a second one, which no idempotent script of
-  PostgreSQL's takes, so the line break alone broke a condition that applied on every way. The
-  comment is looked for only where no dollar quote and no backslash before a quote is in the text:
-  `$$a; -- c$$` is a value. SQL that is nothing else is left, for `SchemaSql` or the server to
+  PostgreSQL's takes, so the line break alone broke a condition that applied on every way. One
+  ahead of a comment goes only where every reading of the text says it is one
+  (`SqlComments.Terminators`): brackets and backticks as names or not, a comment in another or
+  not, a dollar quote or not, a backslash that escapes or not, each reading in which everything
+  ends. `$$a; -- c$$` is a value, and `[it's] IS NOT NULL AND [Note] <> N'a; -- b'` has one behind a
+  name: read one way alone, each lost a character without a word. SQL that is nothing else is left, for `SchemaSql` or the server to
   refuse, since a condition without it would be none
   (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
   `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
@@ -2605,9 +2614,11 @@ what is still missing).
   (`LineBreakLiveTests`, by the commands, the plain script and the idempotent one): `'…'`, `E'…'`,
   `U&'…'`, a dollar quote and `"…"` are refused with a break in them; a break between two words,
   in a comment and between two parts of a literal is let through, and so is a U+0085 or a U+2028,
-  at which EF Core's script ends no line. Two things are not read and are refused where a line
-  break follows: a quote behind a backslash in a plain literal, which `standard_conforming_strings`
-  decides about, and a quote that never closes.
+  at which EF Core's script ends no line. A quote that never closes is not read, and is refused
+  where a line break follows. A backslash ahead of a quote escapes nothing in a plain literal, as
+  `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes, so a
+  line break behind `'c:\'` is in no quote, the composer's (#546) among them
+  (`The_line_break_the_kernel_writes_is_no_finding`).
 - **The way out is the same text as an escape string, and the finding writes it** so that it can
   stand beside a `{Property}`: the kernel refuses a backslash ahead of a quote and a dollar quote
   there (#224), so those are `\x5C` and `\x24`.

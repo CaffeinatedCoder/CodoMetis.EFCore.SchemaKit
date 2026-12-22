@@ -30,10 +30,10 @@ internal readonly record struct PgPart(string Name, string Text, bool IsName)
 /// line break outside a quote, or inside a comment, is only blank space to the server.
 /// </para>
 /// <para>
-/// Two things it does not read and refuses where a line break follows: a quote behind a backslash
-/// in a plain literal, which ends the literal or not as the server's
-/// <c>standard_conforming_strings</c> says, and a quote that is never closed. The kernel refuses
-/// the first beside a placeholder too (#224).
+/// A quote that is never closed it does not read, and refuses where a line break follows. A
+/// backslash in a plain literal is a backslash, as <c>standard_conforming_strings</c> has it by
+/// default and as every literal Npgsql writes assumes: <c>'c:\'</c> ends there, and a line break
+/// behind it, one the kernel writes behind a comment among them, is in no quote.
 /// </para>
 /// </remarks>
 internal static partial class PgLineBreaks
@@ -104,8 +104,8 @@ internal static partial class PgLineBreaks
     /// <remarks>
     /// For a statement of an earlier package's that is replayed: its migration exists and cannot be
     /// declared otherwise, as a finding asks of a model. A statement without such a break is handed
-    /// back as it is. So is what the scan does not read: a quote behind a backslash in a plain
-    /// literal, one that never closes, a literal behind <c>B</c>, <c>X</c> or <c>N</c>, and one
+    /// back as it is. So is what the scan does not read: a quote
+    /// that never closes, a literal behind <c>B</c>, <c>X</c> or <c>N</c>, and one
     /// of code points that states an escape character of its own.
     /// </remarks>
     public static string Carried(string sql)
@@ -236,12 +236,6 @@ internal static partial class PgLineBreaks
                         };
                     }
 
-                    if (!escapes && EscapesAQuote(sql, quote, end))
-                    {
-                        if (sql.IndexOfAny(Breaks, end) >= 0) yield return new BrokenQuote(QuoteKind.NotRead, sql[start..], null);
-                        yield break;
-                    }
-
                     i = end;
                     if (Continuation().Match(sql, end) is not { Success: true } continued) break;
 
@@ -354,20 +348,6 @@ internal static partial class PgLineBreaks
         }
 
         return -1;
-    }
-
-    // Whether a quote of the literal, the one that closes it among them, stands behind an odd
-    // number of backslashes: with standard_conforming_strings off it is no quote.
-    private static bool EscapesAQuote(string sql, int start, int end)
-    {
-        var backslashes = 0;
-        for (var i = start + 1; i < end; i++)
-        {
-            if (sql[i] == '\'' && backslashes % 2 == 1) return true;
-            backslashes = sql[i] == '\\' ? backslashes + 1 : 0;
-        }
-
-        return false;
     }
 
     // A block comment holds others: each /* needs its */.

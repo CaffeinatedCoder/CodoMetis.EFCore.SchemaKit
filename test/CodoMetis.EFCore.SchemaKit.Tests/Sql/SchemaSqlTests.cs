@@ -218,6 +218,7 @@ public sealed class SchemaSqlTests
         var open = ByHand("a > 1 -- c");
         Assert.AreEqual("W a > 1 -- c \n;", Statement(sql => sql.Statement($"W {open}")));
         Assert.AreEqual("W a > 1 -- c \n;", Statement(sql => sql.Statement($"  W {ByHand("a > 1 -- c\n")}\n ")), "Trimmed, with the line break behind the comment.");
+        Assert.AreEqual("W a -- \n;", Statement(sql => sql.Statement($"        W {ByHand("a --")}")), "More blanks taken off ahead than stand behind the comment.");
         Assert.AreEqual("W (a > 1 -- c \n) X;", Statement(sql => sql.Statement($"W ({open}) X")));
         Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{x}")));
         Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)}.{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{new TableRef(x, x)}")));

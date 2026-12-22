@@ -47,6 +47,7 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
     public const string OpenBlockComment = "an open block comment";
     public const string OddQuote = "an odd quote";
     public const string DollarQuote = "a dollar quote";
+    public const string NameAheadOfBraces = "a name with an apostrophe, ahead of a literal with braces";
     public const string ScriptsTag = "the tag of an idempotent script's block, in a literal";
 
     /// <summary>What EF Core writes into a migration as it is, though a line of C# ends there: every one of them, asked of its generator for each code unit (<c>MigrationCodeTests</c>).</summary>
@@ -80,7 +81,11 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new("a line comment that ends with a terminator", w => w() + " -- c;"),
         new("a last line that is a comment and a terminator", w => w() + "\n-- done;"),
         new("a name with an apostrophe", w => w(byHand: true)),
-        new("a name with an apostrophe, ahead of a literal with braces", w => w("{Id}", byHand: true), w => w("{Id}")) { TurnsAScanRoundThatReadsNoComment = true },
+        new(NameAheadOfBraces, w => w("{Id}", byHand: true), w => w("{Id}")) { TurnsAScanRoundThatReadsNoComment = true },
+        new("a name with an apostrophe, ahead of a literal with a terminator and two hyphens", w => w("a; -- b", byHand: true), w => w("a; -- b")),
+        new("a literal with two hyphens and a backslash at its end", w => w("c:\\old--x\\", byHand: true), w => w("c:\\old--x\\", byHand: true)),
+        new(DollarQuote + " with a terminator and two hyphens in it", w => w("a; -- b", byHand: true, dollar: true), w => w("a; -- b")),
+        new(DollarQuote + ", a terminator and a line comment", w => w(byHand: true, dollar: true) + "; -- c"),
         new(BreakInALiteral, w => w("a\nb"), w => w("a\nb")),
         new(EndsALineOfCSharp + ", U+0085", w => w("a\u0085b"), w => w("a\u0085b")),
         new(EndsALineOfCSharp + ", U+2028", w => w("a\u2028b"), w => w("a\u2028b")),
@@ -99,6 +104,12 @@ internal enum HostileOutcome
 
     /// <summary>The model is refused, where the lambda is written, when the model is built or at the diff, and a snapshot that holds it is left and gone back to.</summary>
     Refused,
+
+    /// <summary>
+    /// The server refuses the statement on every way, each time with a code that is expected, so
+    /// no object is there that is another than was declared.
+    /// </summary>
+    RefusedByTheServer,
 
     /// <summary>Anything else: an error of the server's, a catalog that differs, a snapshot that cannot be left.</summary>
     Broken,
@@ -250,6 +261,12 @@ internal abstract class HostileGrid : IDisposable
     /// model with an object for each slot, which is the whole answer where the catalog is the
     /// control's on every way; otherwise, and for every other expectation, each slot by itself.
     /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="slots">The slots.</param>
+    /// <param name="expected">
+    /// What a slot makes of the text, with the reason where it is not carried: for what the server
+    /// refuses its codes, separated by a blank, one of which each way has to be refused with.
+    /// </param>
     /// <returns>A line for each cell that is not what is expected of it.</returns>
     public IReadOnlyList<string> Run(HostileText text, IReadOnlyList<HostileSlot> slots, Func<HostileSlot, (HostileOutcome Outcome, string? Reason)> expected)
     {
@@ -262,9 +279,15 @@ internal abstract class HostileGrid : IDisposable
         {
             var (outcome, said) = Cell(text, [slot]);
             var (wanted, reason) = expected(slot);
+            if (outcome == HostileOutcome.RefusedByTheServer && wanted == outcome && WithoutACode(said, reason!) is { } other)
+            {
+                lock (wrong) wrong.Add($"[{slot}] × [{text}] is refused by the server, and not with one of {reason}:\n{other}");
+                return;
+            }
+
             if (outcome == wanted) return;
 
-            var line = wanted == HostileOutcome.Broken
+            var line = wanted is HostileOutcome.Broken or HostileOutcome.RefusedByTheServer
                 ? $"[{slot}] × [{text}] is {outcome} and is on the list as the server's to refuse ({reason}): take it off."
                 : $"[{slot}] × [{text}] is {outcome}, not {wanted}:\n{said}";
             lock (wrong) wrong.Add(line);
@@ -277,6 +300,10 @@ internal abstract class HostileGrid : IDisposable
         wrong.Sort(StringComparer.Ordinal);
         return wrong;
     }
+
+    // The ways the server refused with another code than one of those expected; null for none.
+    private static string? WithoutACode(string said, string codes)
+        => string.Join("\n", said.Split('\n').Skip(1).Where(line => line.Length > 0 && !codes.Split(' ').Any(code => line.Contains($" {code} ", StringComparison.Ordinal)))) is { Length: > 0 } other ? other : null;
 
     private (HostileOutcome Outcome, string Said) Cell(HostileText text, IReadOnlyList<HostileSlot> slots)
     {
@@ -438,7 +465,7 @@ internal abstract class HostileGrid : IDisposable
             StringBuilder report = new($"    control: {OneLine(expected)}\n");
             foreach (var same in said.GroupBy(way => way.Result))
                 report.Append("    ").AppendJoin(", ", same.Select(way => way.Way)).Append(": ").Append(same.Key == expected ? "the control's" : OneLine(same.Key)).Append('\n');
-            return (HostileOutcome.Broken, report.ToString());
+            return (said.TrueForAll(way => way.Result.StartsWith(ByTheServer, StringComparison.Ordinal)) ? HostileOutcome.RefusedByTheServer : HostileOutcome.Broken, report.ToString());
         }
         finally
         {
@@ -461,6 +488,8 @@ internal abstract class HostileGrid : IDisposable
 
     private static string OneLine(string text) => text.Replace("\n", "\\n", StringComparison.Ordinal) is { Length: > 600 } whole ? whole[..600] + "…" : text.Replace("\n", "\\n", StringComparison.Ordinal);
 
+    private const string ByTheServer = "refused by the server: ";
+
     private string Way(IHostileDatabase database, Action<ModelBuilder> model, IReadOnlyList<HostileMigration> migrations, Action<HostileDb> apply, bool verified = false)
     {
         database.Empty();
@@ -471,7 +500,7 @@ internal abstract class HostileGrid : IDisposable
         }
         catch (Exception exception) when (Refusal(exception) is not null || exception is InvalidOperationException)
         {
-            return "refused: " + (Refusal(exception) ?? exception.Message);
+            return Refusal(exception) is { } refusal ? ByTheServer + refusal : "refused: " + exception.Message;
         }
 
         var catalog = database.Catalog();

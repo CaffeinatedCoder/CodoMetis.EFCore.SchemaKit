@@ -43,8 +43,10 @@ public sealed class HostileTextTests
 
         return text.Name switch
         {
-            HostileText.OpenBlockComment => (HostileOutcome.Broken, "nothing SchemaKit writes behind it closes the comment, and no part of a statement is lost: 42601 on every way"),
-            HostileText.OddQuote => (HostileOutcome.Broken, "a literal without an end, 42601 on every way"),
+            // Nothing SchemaKit writes behind it closes the comment, and no part of a statement is lost.
+            HostileText.OpenBlockComment => (HostileOutcome.RefusedByTheServer, "42601"),
+            // A literal without an end.
+            HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "42601"),
             // SK4001 (#514): the idempotent script would indent the line inside the literal.
             HostileText.BreakInALiteral when declared => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral when slot.Stored is not null
@@ -53,8 +55,13 @@ public sealed class HostileTextTests
             HostileText.ScriptsTag when declared => (HostileOutcome.Refused, null),
             HostileText.ScriptsTag => (HostileOutcome.Broken, ScriptsTagReason),
             _ when declared && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Broken, NotCompiled),
+            // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
+            // index is the one of that reading, over another text; behind a comment it left a path in
+            // braces, and its statement was refused as this one is.
+            HostileText.NameAheadOfBraces when slot.Stored is not null && slot.Name.EndsWith("filter", StringComparison.Ordinal)
+                => (HostileOutcome.Broken, "the index 5.x built compares with another text (#558)"),
             _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null && slot.Name.EndsWith("filter", StringComparison.Ordinal)
-                => (HostileOutcome.Broken, "5.x read such a filter so, and its index is the one of that reading or was refused (42601): what it left is read as it was (#547, #558)"),
+                => (HostileOutcome.RefusedByTheServer, "42601"),
             _ => (HostileOutcome.Applied, null),
         };
     }

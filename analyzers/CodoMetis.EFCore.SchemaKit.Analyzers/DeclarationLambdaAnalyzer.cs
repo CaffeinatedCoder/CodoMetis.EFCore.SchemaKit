@@ -301,7 +301,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     message = "The SQL of Sql.Raw holds braces and a literal that is not read: a backslash before a quote, or a dollar quote. "
                               + "A {Property} is told from text in a literal by single quotes alone. Write the literal with plain quotes, a quote in it doubled.";
                 else if (sql.IndexOf('{') >= 0 && SqlComments.IsAmbiguous(sql))
-                    message = "The SQL of Sql.Raw holds braces and a name in brackets or backticks with an apostrophe in it, which can also be the start of a literal. "
+                    message = "The SQL of Sql.Raw holds braces and a name in brackets or backticks with a quote or a comment sign in it, which can also begin a literal or a comment. "
                               + "Write the name in double quotes, or as the property's own placeholder, {Name}.";
             }
 
