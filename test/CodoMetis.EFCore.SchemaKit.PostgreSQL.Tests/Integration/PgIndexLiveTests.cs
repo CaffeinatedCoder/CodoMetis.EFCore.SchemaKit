@@ -425,10 +425,65 @@ public sealed class PgIndexLiveTests
 
     [TestMethod]
     public void Moving_the_table_to_another_schema()
-        => AssertMigratesTo<IndexModels.WithBoth, IndexModels.BothMoved>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count));
+    {
+        AssertMigratesTo<IndexModels.WithBoth, IndexModels.BothMoved>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count));
+
+        // And back, which is the Down of the first (#544).
+        AssertMigratesTo<IndexModels.BothMoved, IndexModels.WithBoth>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count));
+    }
+
+    /// <summary>
+    /// The four ways of #544 there and back on one database, each compared with a new one: the
+    /// table gets a schema, the model gets a default schema, a first declaration comes with it,
+    /// and a guard is there with its function.
+    /// </summary>
+    [TestMethod]
+    public void A_table_leaves_the_default_schema_and_comes_back()
+    {
+        ThereAndBack<SchemaMoveModels.Indexed, SchemaMoveModels.IndexedInASchema>();
+        ThereAndBack<SchemaMoveModels.Indexed, SchemaMoveModels.IndexedUnderADefaultSchema>();
+        ThereAndBack<SchemaMoveModels.Plain, SchemaMoveModels.IndexedUnderADefaultSchema>();
+        ThereAndBack<SchemaMoveModels.Guarded, SchemaMoveModels.GuardedUnderADefaultSchema>();
+
+        static void ThereAndBack<TFrom, TTo>() where TFrom : ITestModel where TTo : ITestModel
+        {
+            using var database = new LiveDatabase();
+            database.Create<TFrom>();
+            database.Migrate<TFrom, TTo>();
+            CollectionAssert.AreEqual(Built<TTo>(), Catalog(database), typeof(TTo).Name);
+            database.Migrate<TTo, TFrom>();
+            CollectionAssert.AreEqual(Built<TFrom>(), Catalog(database), $"back from {typeof(TTo).Name}");
+        }
+
+        static List<string> Built<TModel>() where TModel : ITestModel
+        {
+            using var created = new LiveDatabase();
+            using var context = Contexts.Of<TModel>(created.ConnectionString);
+            context.Database.EnsureCreated();
+            return Catalog(created);
+        }
+
+        // Where the table, its indexes, its triggers and the guard's function are.
+        static List<string> Catalog(LiveDatabase database)
+        {
+            using var connection = database.Open();
+            return connection.Column(
+                """
+                SELECT 'table ' || schemaname || '.' || tablename FROM pg_tables WHERE schemaname IN ('public', 'grants', 'app')
+                UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname IN ('public', 'grants', 'app')
+                UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
+                UNION ALL SELECT 'function ' || oid::regprocedure::text || ' in ' || pronamespace::regnamespace::text FROM pg_proc WHERE proname = 'codometis_row_constraint'
+                ORDER BY 1
+                """);
+        }
+    }
 
     [TestMethod]
-    public void Moving_the_table_of_a_default_named_index() => AssertMigratesTo<IndexModels.Unnamed, IndexModels.UnnamedMoved>();
+    public void Moving_the_table_of_a_default_named_index()
+    {
+        AssertMigratesTo<IndexModels.Unnamed, IndexModels.UnnamedMoved>();
+        AssertMigratesTo<IndexModels.UnnamedMoved, IndexModels.Unnamed>();
+    }
 
     /// <summary>In another schema than the default one an index is dropped by its qualified name.</summary>
     [TestMethod]

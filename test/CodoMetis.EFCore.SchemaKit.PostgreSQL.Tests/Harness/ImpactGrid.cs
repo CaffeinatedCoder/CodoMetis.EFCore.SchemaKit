@@ -62,6 +62,7 @@ internal static class ImpactGrid
         public string DocType { get; init; } = "jsonb";
         public string Table { get; init; } = "items";
         public string? Schema { get; init; } = "public";
+        public string? DefaultSchema { get; init; }
         public string ObjectName { get; init; } = "o";
         public bool Declared { get; init; } = true;
     }
@@ -123,6 +124,9 @@ internal static class ImpactGrid
         new("t:rename", "t.name", s => s with { Table = "items2" }),
         new("t:case", "t.name", s => s with { Table = "Items" }),
         new("t:move", "t.schema", s => s with { Schema = "elsewhere" }),
+        new("t:move from unsaid", "t.schema", s => s with { Schema = "elsewhere" }, s => s with { Schema = null }),
+        new("t:default schema", "t.schema", s => s with { DefaultSchema = "elsewhere" }, s => s with { Schema = null }),
+        new("t:rename+move from unsaid", "t.name t.schema", s => s with { Table = "items2", Schema = "elsewhere" }, s => s with { Schema = null }),
         new("t:rename+move", "t.name t.schema", s => s with { Table = "items2", Schema = "elsewhere" }),
         new("o:rename", "o", s => s with { ObjectName = "o2" }),
         new("o:gone", "o", s => s with { Declared = false }),
@@ -249,6 +253,7 @@ internal static class ImpactGrid
             .ReplaceService<IModelCacheKeyFactory, PerContext>()
             .Options, modelBuilder =>
         {
+            if (side.DefaultSchema is { } schema) modelBuilder.HasDefaultSchema(schema);
             modelBuilder.HasPostgresExtension("citext");
             modelBuilder.HasPostgresExtension("btree_gist");
             modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);

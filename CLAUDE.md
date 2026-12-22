@@ -1144,7 +1144,19 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the migration say otherwise. The effect carries the way out as a sentence of the provider's
   package, since only that package knows it. A context that declares nothing on the table is
   not touched. The effect names other objects beside tables, and an object that needs one is
-  refused the same way (#383): a sequence Npgsql does not move.
+  refused the same way (#383). No dialect here answers it since #544: it is for an operation
+  whose statement a package cannot write.
+- **What a provider leaves out of an operation under a declared object, the dialect writes, right
+  behind it** (`ISchemaDialect.Complete`, #544, decided by the maintainer on 2026-12-22). Npgsql
+  writes no move back to the default schema, and refused, that was the Down of every move into a
+  schema, which EF Core scaffolds with it: `migrations add` failed for each of them, while every
+  test asked for Up alone. `SchemaMoveScaffoldingTests` asks EF Core's own scaffolder. The
+  planner asks for the statement where an object of either model is on one of the operation's
+  tables or needs one of its objects (`BaseChanges.IsUnder`), and nowhere else: a table nothing is
+  declared on stays the provider's
+  (`A_move_back_is_written_under_an_object_of_the_table_and_no_other`). It stands behind the
+  operation and not at the end, so EF Core's own statements after it find the table. The kernel's
+  dialect writes nothing.
 - **`ImpactOf` is asked for each change that touches what an object depends on,** and the answer
   that asks most decides: `RebuildAround` drops before and creates after even when both sides are
   equal, `Lost` creates again without a drop. Either decides before `Plan` is asked.
@@ -2169,15 +2181,19 @@ what is still missing).
 - **`NpgsqlSchemaDialect.EffectOf` holds Npgsql's own rules** (#198), each against the generator
   in `NpgsqlOperationEffectTests`: a change of a column's computation is a dropped column
   (the package's own rule, though the kernel's default reads it the same way), and so is a
-  change of a generated `tsvector`, its database operations touch nothing, and a table moved back to the default
-  schema is not written. Npgsql 11.0.0 writes `SET SCHEMA` only for a schema the operation names, so
-  `ToTable("x", "grants")` to `ToTable("x")` leaves the table in `grants` (#105). With an
-  object on the table the migration is refused, and the way out is to name the schema,
-  `ToTable("x", "public")`, which Npgsql writes
-  (`Moving_the_table_back_with_the_default_schema_named`). When the provider writes the move,
-  the test of the rule fails and the rule and its refusal go. The same holds for a sequence
-  under an object that needs it (#383,
-  `The_dialect_says_a_sequences_move_is_not_written_where_the_generator_writes_none`). Npgsql
+  change of a generated `tsvector`, and its database operations touch nothing. **`Complete` writes
+  the one thing Npgsql leaves out** (#105, #544): Npgsql 11.0.0 writes `SET SCHEMA` only for a
+  schema the operation names, so `ToTable("x", "grants")` to `ToTable("x")` leaves the table in
+  `grants`, and the dialect writes `ALTER TABLE IF EXISTS … SET SCHEMA public` for the name the
+  table has by then. The same holds for a sequence under an object that needs it (#383). When the
+  provider writes the move, the test of each rule fails and the statement goes
+  (`The_dialect_writes_the_move_back_to_the_default_schema_where_the_generator_writes_none`,
+  `The_dialect_writes_a_sequences_move_where_the_generator_writes_none`). `IF EXISTS`, since the
+  statement stays in migrations that a later Npgsql applies, which has moved the table by then
+  (`The_move_back_does_nothing_where_the_table_was_moved_already`). The cost is a table in neither
+  place, one somebody moved to a third schema: it is passed over and stays there, the verifier
+  reports its objects `Missing`, and the next statement that names it fails (42P01;
+  `The_move_back_passes_over_a_table_that_is_in_a_third_schema_and_the_verifier_says_so`). Npgsql
   writes no drop of an extension a model stops declaring, so there is none to hear of
   (`Npgsql_drops_no_extension_the_model_stops_declaring`).
 - **`Plan` is a rename or a rebuild.** PostgreSQL alters nothing else about an exclusion constraint.

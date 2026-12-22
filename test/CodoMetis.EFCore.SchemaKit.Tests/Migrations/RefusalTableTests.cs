@@ -433,7 +433,8 @@ public sealed class RefusalTableTests
         [
             "UnknownOperation", "MadeBeforeWhatItMayNeed", "DroppedBeforeWhatUsesIt", "CreateOnARebuiltTable",
         ]),
-        ("The operations of one migration, and tracked: #544, whose rows are in the PostgreSQL package's table.",
+        ("An operation the provider writes no statement for and its package cannot complete. No dialect here answers that since #544: Npgsql's " +
+         "moves back to the default schema are written (SchemaMoveScaffoldingTests).",
         [
             "OperationNotWritten(declaration, table, operation, wayOut)", "OperationNotWritten(declaration, needed, operation, wayOut)",
         ]),
