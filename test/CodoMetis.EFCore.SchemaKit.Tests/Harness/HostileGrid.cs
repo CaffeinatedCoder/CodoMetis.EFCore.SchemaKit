@@ -84,7 +84,7 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new(NameAheadOfBraces, w => w("{Id}", byHand: true), w => w("{Id}")) { TurnsAScanRoundThatReadsNoComment = true },
         new("a name with an apostrophe, ahead of a literal with a terminator and two hyphens", w => w("a; -- b", byHand: true), w => w("a; -- b")),
         new("a literal with two hyphens and a backslash at its end", w => w("c:\\old--x\\", byHand: true), w => w("c:\\old--x\\", byHand: true)),
-        new("a literal with two dollar signs and no ASCII between them", w => w("5$–6$"), w => w("5$–6$", byHand: true)),
+        new("a literal with two dollar signs and no ASCII between them", w => w("5$–6$"), w => w("5$–6$")),
         new("a name in double quotes, ahead of a literal with two dollar signs", w => w("$a$", byHand: true), w => w("$a$")),
         new("a comment in another with an odd apostrophe, ahead of a literal with a terminator", w => "/* one /* in */ it's */ " + w("a; -- b", byHand: true), w => w("a; -- b")),
         new(DollarQuote + " with a terminator and two hyphens in it", w => w("a; -- b", byHand: true, dollar: true), w => w("a; -- b")),

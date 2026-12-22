@@ -22,8 +22,6 @@ public sealed class HostileTextTests
     // What stays the server's to refuse, or is another rule's: with its reason, and off the list when it is no longer so.
     private static (HostileOutcome, string?) Expected(HostileText text, HostileSlot slot)
     {
-        var declared = slot.Declared is not null;
-
         // A carried column is one property: anything else is refused where it is written.
         if (slot.Shape == HostileSlots.Path) return (text.Sql(slot.Shape) == "{RoleId}" ? HostileOutcome.Applied : HostileOutcome.Refused, null);
 
@@ -36,8 +34,6 @@ public sealed class HostileTextTests
             HostileText.OpenBlockComment => (HostileOutcome.RefusedByTheServer, "42601"),
             // A literal without an end.
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "42601"),
-            // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
-            HostileText.ScriptsTag when declared => (HostileOutcome.Refused, null),
             // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
             // index is the one of that reading, over another text; behind a comment it left a path in
             // braces, and its statement was refused as this one is.

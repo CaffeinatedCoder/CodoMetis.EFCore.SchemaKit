@@ -44,8 +44,6 @@ public sealed class HostileTextTests
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "105"),
             // SQL Server has no dollar quote.
             _ when text.Name.StartsWith(HostileText.DollarQuote, StringComparison.Ordinal) => (HostileOutcome.RefusedByTheServer, "126 102"),
-            // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
-            HostileText.ScriptsTag when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
             _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Refused, null),
             // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
