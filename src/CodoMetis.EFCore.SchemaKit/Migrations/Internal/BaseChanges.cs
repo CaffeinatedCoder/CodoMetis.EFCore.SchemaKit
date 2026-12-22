@@ -18,10 +18,17 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// gains a type the table lacks.
 /// </para>
 /// <para>
-/// EF Core names a column operation's table as the target model has it, and renames a table before
-/// it touches its columns and a column before it alters it. A descriptor of the source side names
-/// both as they were, so its tables and columns are carried forward through the renames
-/// (<see cref="Forward(TableRef)" />) before they are compared.
+/// EF Core renames a table before it adds, renames or alters a column of it, and a column before
+/// it alters it, and names the table and the column in those operations as the target model has
+/// them. A descriptor of the source side names both as they were, so its tables and columns are
+/// carried forward through the renames (<see cref="Forward(TableRef)" />) before they are compared.
+/// </para>
+/// <para>
+/// What EF Core drops stands ahead of the rename and names its table as the source has it: a
+/// column, and the keys and constraints SQLite's provider rebuilds a table for. A change written
+/// for such an operation is carried forward to the name the table ends with, so every change
+/// names its table as the target has it (issues 193 and 516). Measured on Npgsql, SQL Server and
+/// SQLite, and held by a test that fails when EF Core sorts otherwise.
 /// </para>
 /// </remarks>
 internal sealed class BaseChanges : ISchemaRenames
@@ -204,9 +211,11 @@ internal sealed class BaseChanges : ISchemaRenames
                                 break;
                             case BaseChange.TableRenamed renamed:
                                 result._renamed[renamed.From] = renamed.To;
+                                Carry(renamed.From, renamed.To);
                                 break;
                             case BaseChange.TableMoved moved:
                                 result._renamed[moved.From] = moved.To;
+                                Carry(moved.From, moved.To);
                                 break;
                             case BaseChange.BaseObjectChanged { To: { } to } moved when !to.Equals(moved.From):
                                 result._moved[moved.From.In(result._unsaid)] = to.In(result._unsaid);
@@ -239,16 +248,6 @@ internal sealed class BaseChanges : ISchemaRenames
             }
         }
 
-        // A rebuild is written for an operation, and an operation that stands before a rename of its
-        // table names it as the source has it: EF Core drops keys and constraints first. Every
-        // other change names its table as the target has it, and so does this one, or the objects
-        // on a table that is renamed and rebuilt in one migration would not hear of the rebuild (#193).
-        for (var i = 0; i < changes.Count; i++)
-        {
-            if (changes[i] is BaseChange.TableRebuilt rebuilt)
-                changes[i] = new BaseChange.TableRebuilt(result.Forward(rebuilt.Table));
-        }
-
         var distinct = changes.Distinct().ToList();
         changes.Clear();
         changes.AddRange(distinct);
@@ -256,6 +255,27 @@ internal sealed class BaseChanges : ISchemaRenames
         return result;
 
         TableRef Table(string? schema, string name) => new(schema is null ? null : dialect.Identifier(schema), dialect.Identifier(name));
+
+        // An operation that stands ahead of the rename or the move of its table names the table as
+        // the source has it, and EF Core puts what it drops there: keys and constraints, for which
+        // SQLite's provider rebuilds the table, and columns. Every other change names its table as
+        // the target has it, and so do these two, or the objects on a table that is renamed in the
+        // same migration would not hear of the rebuild (#193) or of the dropped column (#516): a
+        // descriptor's table is carried forward before it is compared, and the two never met. So
+        // what was written for the table until here is given the name it has from here on; a
+        // change whose operation stands behind the rename has that name already.
+        void Carry(TableRef from, TableRef to)
+        {
+            for (var i = 0; i < changes.Count; i++)
+            {
+                changes[i] = changes[i] switch
+                {
+                    BaseChange.TableRebuilt rebuilt when rebuilt.Table.Equals(from)  => new BaseChange.TableRebuilt(to),
+                    BaseChange.ColumnDropped dropped when dropped.Table.Equals(from) => dropped with { Table = to },
+                    var other                                                        => other,
+                };
+            }
+        }
     }
 
     /// <summary>

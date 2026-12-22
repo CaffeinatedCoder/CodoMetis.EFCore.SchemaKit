@@ -380,6 +380,90 @@ public static class PlanModels
         }
     }
 
+    /// <summary><see cref="Guarded" /> over a second column, <c>Alias</c>, which the models after it no longer have.</summary>
+    public sealed class GuardedWithAnAlias : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Property<string>("Alias");
+            Declare(modelBuilder, Name with { Keys = [new GuardKey("Name"), new GuardKey("Alias")] });
+        }
+    }
+
+    /// <summary><see cref="Guarded" />, and EF Core moves the table to another schema.</summary>
+    public sealed class GuardedInClub : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("Thing", "club");
+            Declare(modelBuilder, Name);
+        }
+    }
+
+    /// <summary><see cref="Guarded" />, and EF Core renames the table and moves it to another schema.</summary>
+    public sealed class GuardedThingsInClub : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("Things", "club");
+            Declare(modelBuilder, Name);
+        }
+    }
+
+    /// <summary>
+    /// A table with a column of each kind of change: <c>Alias</c> is dropped, <c>Note</c> renamed
+    /// and <c>Name</c> altered by <see cref="EveryColumnChangeInClub" />, which adds one as well.
+    /// </summary>
+    public sealed class BeforeEveryColumnChange : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Property<string>("Alias");
+            modelBuilder.Entity<Thing>().Property<string>("Note");
+        }
+    }
+
+    /// <summary><see cref="BeforeEveryColumnChange" /> with each of its columns changed, and the table renamed and moved.</summary>
+    public sealed class EveryColumnChangeInClub : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("Things", "club").Property(t => t.Name).IsRequired(false);
+            modelBuilder.Entity<Thing>().Property<string>("Note").HasColumnName("Remark");
+            modelBuilder.Entity<Thing>().Property<int>("Extra");
+        }
+    }
+
+    /// <summary>Two tables, <c>a</c> and <c>b</c>, each with the columns its type has.</summary>
+    public sealed class ThingInAGadgetInB : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("a");
+            modelBuilder.Entity<Gadget>().ToTable("b");
+        }
+    }
+
+    /// <summary><see cref="ThingInAGadgetInB" /> with each type one table on: the first takes the name the second gives up.</summary>
+    public sealed class ThingInBGadgetInC : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("b");
+            modelBuilder.Entity<Gadget>().ToTable("c");
+        }
+    }
+
+    /// <summary><see cref="ThingInAGadgetInB" /> with the two names swapped.</summary>
+    public sealed class ThingInBGadgetInA : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("b");
+            modelBuilder.Entity<Gadget>().ToTable("a");
+        }
+    }
+
     /// <summary>A trigger, whose drop names its table.</summary>
     public sealed class Triggered : IPlanModel
     {
@@ -495,6 +579,26 @@ public static class PlanModels
     public sealed class DomainOfAnotherType : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, new TestDomain("bigint") { Name = "dom" });
+    }
+
+    /// <summary><see cref="DomainReadingThing" />, whose table has a column the models after it no longer have.</summary>
+    public sealed class DomainReadingThingWithAnAlias : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().Property<string>("Alias");
+            Declare(modelBuilder, new TestDomain("integer") { Name = "dom", Reads = "Thing" });
+        }
+    }
+
+    /// <summary><see cref="DomainReadingThing" />, and EF Core renames the table it reads.</summary>
+    public sealed class DomainReadingThings : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>().ToTable("Things");
+            Declare(modelBuilder, new TestDomain("integer") { Name = "dom", Reads = "Things" });
+        }
     }
 
     /// <summary><see cref="DomainReadingThing" />, and EF Core alters a column of the table it reads.</summary>

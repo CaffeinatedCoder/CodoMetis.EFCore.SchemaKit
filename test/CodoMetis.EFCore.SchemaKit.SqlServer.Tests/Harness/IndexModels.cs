@@ -551,6 +551,24 @@ public static class IndexModels
         }
     }
 
+    private static void ByCustomerWithoutTheNumber(EntityTypeBuilder<Invoice> invoices)
+    {
+        invoices.Ignore(x => x.Number);
+        invoices.DeclareSqlServer(_ => [ByNumber.Map(index => index with { Keys = [new SqlServerKey("CustomerId")] })]);
+    }
+
+    /// <summary><see cref="WithoutTheNumber" />, and the table renamed: EF Core drops the column ahead of the rename, from the table under its old name (#516).</summary>
+    public sealed class WithoutTheNumberRenamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => ByCustomerWithoutTheNumber(Invoices(modelBuilder, table: "Bills"));
+    }
+
+    /// <summary><see cref="WithoutTheNumber" />, and the table moved to another schema.</summary>
+    public sealed class WithoutTheNumberMoved : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => ByCustomerWithoutTheNumber(Invoices(modelBuilder, schema: "billing"));
+    }
+
     /// <summary>The date is gone, and the clustered index is on the customer.</summary>
     public sealed class ClusteredWithoutTheDate : ITestModel
     {

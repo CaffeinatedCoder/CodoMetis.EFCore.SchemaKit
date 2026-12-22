@@ -389,6 +389,34 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
+    /// The same in a migration that renames or moves the table. EF Core drops the column ahead
+    /// of the rename, from the table as the source names it, and the kernel carries that name
+    /// forward before it asks the index (#516). A record for this package and no guard: an
+    /// index that loses a column is another index, which is dropped first and created last
+    /// whether it was asked or not. The filter by hand, which reads every column, is where the
+    /// answer shows (<c>A_condition_by_hand_is_rebuilt_around_a_dropped_column_also_when_the_table_is_renamed_or_moved</c>).
+    /// </summary>
+    [TestMethod]
+    public void A_dropped_column_of_a_table_that_is_renamed_or_moved_has_the_index_out_of_its_way()
+    {
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                DropByNumber, "DropPrimaryKeyOperation", "DropColumnOperation", "RenameTableOperation", "AddPrimaryKeyOperation",
+                "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Bills] ([CustomerId]) INCLUDE ([Total]);",
+            },
+            Diff<IndexModels.Indexed, IndexModels.WithoutTheNumberRenamed>());
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                DropByNumber, "DropColumnOperation", "EnsureSchemaOperation", "RenameTableOperation",
+                "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [billing].[Invoices] ([CustomerId]) INCLUDE ([Total]);",
+            },
+            Diff<IndexModels.Indexed, IndexModels.WithoutTheNumberMoved>());
+    }
+
+    /// <summary>
     /// The server takes a column that may be null from now on under an index, and refuses one
     /// that has to be there from now on (<c>SqlServerImpactLiveTests</c>). The change says which
     /// way it went (issue 402): the first leaves the index where it is, the second has it out of

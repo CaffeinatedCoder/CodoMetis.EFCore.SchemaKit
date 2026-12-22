@@ -1169,10 +1169,22 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   rule is a function its test asks by itself, before the generator has seen the operation:
   `NpgsqlSchemaDialect.DroppedAndAdded`, `SqlServerSchemaDialect.DroppedAndAdded`. A rule
   added to either goes into that function.
-- **A `TableRebuilt` names its table as the target has it,** like every other change (#193). Its
-  operation may stand before the table's rename and name it as the source has it: EF Core drops
-  keys and constraints first. Taken as written, the objects on a table renamed and rebuilt in
-  one migration did not hear of the rebuild, and were lost on SQLite without a word.
+- **A `TableRebuilt` and a `ColumnDropped` name their table as the target has it,** like every
+  other change (#193, #516). EF Core puts what it drops ahead of the table's rename, which is
+  also its move to another schema, and names the table there as the source has it: keys and
+  constraints, for which SQLite's provider rebuilds the table, and columns. A column it adds,
+  renames or alters stands behind the rename with the target's name, on the three providers
+  (`EF_Cores_differ_drops_a_column_ahead_of_its_tables_rename_and_changes_the_others_behind_it`,
+  which fails when EF Core sorts another kind ahead). `BaseChanges.Of` gives such a change the
+  name the table has from each rename behind its operation on. Taken as written, the objects on
+  a table renamed and rebuilt in one migration did not hear of the rebuild, and were lost on
+  SQLite without a word, and an object that reads a dropped column did not hear of the drop
+  (`A_dropped_column_reaches_the_object_that_reads_it_also_when_its_table_is_renamed_or_moved`):
+  an object that is rebuilt anyway is dropped first and does not show it, a change in place
+  does. A change whose operation stands behind the rename has the target's name and is not
+  carried (`A_change_is_carried_through_the_renames_behind_its_operation_and_no_others`, a list
+  written by hand: EF Core's own differ gives no table a name another gives up,
+  `EF_Cores_differ_gives_no_table_a_name_another_table_gives_up`).
 - **Which operations SQLite rebuilds a table for is the provider's rule,** and
   `BaseChanges.RebuiltOnSqlite` is a copy of it, held against the provider's generator by a test.
 - **On SQLite a create on a table the same migration rebuilds is refused at the diff** (#145,
@@ -2250,6 +2262,14 @@ what is still missing).
   `RebuildAround` drops before EF Core's operations; both leave the table without the index
   during the build. `A_concurrent_rebuild_that_fails_leaves_the_index_the_table_had` and
   `A_unique_index_holds_while_its_replacement_is_built` hold it on the server.
+- **A changed concurrent index that loses a key with its column is lost, not changed in
+  place, also when the table is renamed or moved in the same migration** (#516). PostgreSQL
+  drops the index with the column, so `ImpactOf` answers `Lost` and the index is built once,
+  under its own name. The kernel did not ask while the dropped column named the table as the
+  source has it: the build under `_ccnew` was committed and the `DROP INDEX` then failed
+  (42704), on 16 and on 18
+  (`A_concurrent_index_that_loses_a_key_with_its_column_is_built_once_also_when_the_table_is_renamed_or_moved`,
+  and without a server `A_dropped_column_takes_the_index_with_it_also_when_its_table_is_renamed_or_moved`).
 - **A concurrent build that fails is PostgreSQL's and EF Core's to leave as they do,** and a
   test holds what that is
   (`A_concurrent_build_that_fails_leaves_an_invalid_index_and_what_stood_before_it`): what
@@ -3077,7 +3097,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   was (`A_default_is_taken_on_a_column_a_filter_reads`). #379 expected a rebuild there; the
   row is the server's word. A filter with SQL written by hand depends on the whole table, so
   it is taken to read whichever column changes: rebuilt around every rename and alteration,
-  also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`).
+  also of its own key (`A_condition_by_hand_is_rebuilt_around_a_change_of_any_column`). A dropped column has
+  no row for a filter, so such an index is out of its way too, and since #516 also when the
+  migration renames or moves the table
+  (`A_condition_by_hand_is_rebuilt_around_a_dropped_column_also_when_the_table_is_renamed_or_moved`;
+  on the server the storage tells it for the move alone, since a renamed table's clustered
+  key is dropped and added, for which the server builds the index again by itself). For an
+  index without such a condition nothing shows: one that loses a column is another index and
+  is dropped first either way
+  (`Dropping_a_column_the_index_reads_from_a_table_the_migration_renames_or_moves`, a record).
   `A_migration_over_what_a_filter_reads_leaves_what_EnsureCreated_builds` applies each, and
   tells by the index's storage whether it stayed.
 - **A column that becomes optional leaves the index where it is, and one that becomes

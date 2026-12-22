@@ -286,6 +286,169 @@ public sealed class SchemaImpactTests
             asked);
     }
 
+    // ---- what stands ahead of the rename of its table ----------------------------------------------------
+
+    private static string Named(string? schema, string name) => schema is null ? name : $"{schema}.{name}";
+
+    /// <summary>
+    /// The premise, of EF Core's own differ on each provider: a column it drops stands ahead of
+    /// the rename and the move of its table and names the table as the source has it, and a
+    /// column it adds, renames or alters stands behind and names it as the target has it. Only
+    /// the first is carried forward (#516); when EF Core sorts another kind ahead, this fails,
+    /// and that kind is not heard of by what reads the column until it is carried too.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void EF_Cores_differ_drops_a_column_ahead_of_its_tables_rename_and_changes_the_others_behind_it(Provider provider)
+    {
+        using var from = SchemaOperationPlannerTests.Context<PlanModels.BeforeEveryColumnChange>(provider);
+        using var to = SchemaOperationPlannerTests.Context<PlanModels.EveryColumnChangeInClub>(provider);
+        var operations = ((SchemaKitModelDiffer)to.GetService<IMigrationsModelDiffer>()).Inner
+            .GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to)).ToList();
+        var shape = string.Join(", ", operations.Select(operation => operation.GetType().Name));
+
+        var rename = operations.OfType<RenameTableOperation>().Single();
+        var renamed = operations.IndexOf(rename);
+        Assert.AreEqual("Thing -> club.Things", $"{Named(rename.Schema, rename.Name)} -> {Named(rename.NewSchema, rename.NewName!)}");
+
+        var dropped = operations.OfType<DropColumnOperation>().Single();
+        Assert.AreEqual("Thing.Alias", $"{Named(dropped.Schema, dropped.Table)}.{dropped.Name}");
+        Assert.IsTrue(operations.IndexOf(dropped) < renamed, shape);
+
+        // Each of the others once, behind the rename, on the table as the target names it; the
+        // alter of the renamed column's neighbour names its own column, which was not renamed.
+        var behind = operations.Where(operation => operation is AddColumnOperation or RenameColumnOperation or AlterColumnOperation).ToList();
+        CollectionAssert.AreEquivalent(
+            new[] { "AddColumnOperation club.Things.Extra", "RenameColumnOperation club.Things.Note", "AlterColumnOperation club.Things.Name" },
+            behind.Select(operation => $"{operation.GetType().Name} {Named(((ITableMigrationOperation)operation).Schema, ((ITableMigrationOperation)operation).Table)}.{(operation as ColumnOperation)?.Name ?? ((RenameColumnOperation)operation).Name}").ToList(),
+            shape);
+        Assert.IsTrue(behind.All(operation => operations.IndexOf(operation) > renamed), shape);
+    }
+
+    /// <summary>
+    /// A record of EF Core's own differ on each provider: it gives no table a name another table
+    /// gives up in the same migration. It pairs two tables by their name first, so a type that
+    /// takes another's table is that table with other columns, and no rename. So in its list the
+    /// name of a renamed table is one table's from the first operation to the last.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void EF_Cores_differ_gives_no_table_a_name_another_table_gives_up(Provider provider)
+    {
+        using var from = SchemaOperationPlannerTests.Context<PlanModels.ThingInAGadgetInB>(provider);
+        using var chained = SchemaOperationPlannerTests.Context<PlanModels.ThingInBGadgetInC>(provider);
+        using var swapped = SchemaOperationPlannerTests.Context<PlanModels.ThingInBGadgetInA>(provider);
+
+        foreach (var to in new DbContext[] { chained, swapped })
+        {
+            var operations = ((SchemaKitModelDiffer)to.GetService<IMigrationsModelDiffer>()).Inner
+                .GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to));
+
+            Assert.IsTrue(operations.Count > 0);
+            Assert.IsFalse(operations.Any(operation => operation is RenameTableOperation), string.Join(", ", operations.Select(operation => operation.GetType().Name)));
+        }
+    }
+
+    /// <summary>
+    /// EF Core drops a column ahead of the rename of its table and names the table as the source
+    /// has it. An object that reads the column was not asked about the drop then (#516): its own
+    /// table is carried forward before it is compared, and the dropped column's was not. Where
+    /// the database drops the object with the column, the plan went on to drop an object that
+    /// was gone.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, "the control"), DataRow(Provider.SqlServer, "the control"), DataRow(Provider.Sqlite, "the control")]
+    [DataRow(Provider.Npgsql, "renamed"), DataRow(Provider.SqlServer, "renamed"), DataRow(Provider.Sqlite, "renamed")]
+    [DataRow(Provider.Npgsql, "moved"), DataRow(Provider.SqlServer, "moved"), DataRow(Provider.Sqlite, "moved")]
+    [DataRow(Provider.Npgsql, "renamed and moved"), DataRow(Provider.SqlServer, "renamed and moved"), DataRow(Provider.Sqlite, "renamed and moved")]
+    public void A_dropped_column_reaches_the_object_that_reads_it_also_when_its_table_is_renamed_or_moved(Provider provider, string what)
+    {
+        using var from = SchemaOperationPlannerTests.Context<PlanModels.GuardedWithAnAlias>(provider);
+        using DbContext to = what switch
+        {
+            "renamed"           => SchemaOperationPlannerTests.Context<PlanModels.GuardedThings>(provider),
+            "moved"             => SchemaOperationPlannerTests.Context<PlanModels.GuardedInClub>(provider),
+            "renamed and moved" => SchemaOperationPlannerTests.Context<PlanModels.GuardedThingsInClub>(provider),
+            _                   => SchemaOperationPlannerTests.Context<PlanModels.Guarded>(provider),
+        };
+        var dialect = to.GetService<ISchemaDialect>();
+        var guard = (TestGuardContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Guard")!;
+        var table = new TableRef(
+            what.Contains("moved", StringComparison.Ordinal) ? dialect.Identifier("club") : null,
+            dialect.Identifier(what.Contains("renamed", StringComparison.Ordinal) ? "Things" : "Thing"));
+
+        List<string> operations = [];
+        var diff = () => operations = SchemaOperationPlannerTests.Describe(
+            to.GetService<IMigrationsModelDiffer>().GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to)));
+
+        // SQLite's provider rebuilds the table for the dropped column, and a create on a table
+        // that is rebuilt is refused there (#145). The contributor is asked before that.
+        if (provider == Provider.Sqlite) Assert.ThrowsExactly<InvalidOperationException>(diff);
+        else diff();
+
+        // The table as the target has it, as every change names it.
+        CollectionAssert.Contains(guard.Asked, new BaseChange.ColumnDropped(table, dialect.Identifier("Alias")), string.Join(", ", guard.Asked));
+        Assert.AreEqual(1, guard.Asked.OfType<BaseChange.ColumnDropped>().Count(), string.Join(", ", guard.Asked));
+        if (provider == Provider.Sqlite) return;
+
+        // The sample answers that the index went with the column: no drop of it, and the create.
+        CollectionAssert.Contains(operations, nameof(DropColumnOperation));
+        Assert.IsFalse(operations.Any(operation => operation.StartsWith("DROP INDEX", StringComparison.Ordinal)), string.Join(" | ", operations));
+        StringAssert.StartsWith(operations[^1], "CREATE UNIQUE INDEX ", string.Join(" | ", operations));
+        StringAssert.Contains(operations[^1], table.Name.Name, string.Join(" | ", operations));
+    }
+
+    /// <summary>The same for an object that reads the whole table: asked about the dropped column under the table's new name.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_dropped_column_of_a_renamed_table_reaches_the_object_that_reads_the_whole_table(Provider provider)
+    {
+        List<BaseChange> asked = [];
+        using var from = SchemaOperationPlannerTests.Context<PlanModels.DomainReadingThingWithAnAlias>(provider);
+        using var to = SchemaOperationPlannerTests.Context<PlanModels.DomainReadingThings>(provider);
+        var dialect = to.GetService<ISchemaDialect>();
+        ((TestDomainContributor)to.GetService<SchemaContributorRegistry>().Find("Test.Domain")!).ImpactOverride = change =>
+        {
+            asked.Add(change);
+            return new Impact.Lost();
+        };
+
+        to.GetService<IMigrationsModelDiffer>().GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to));
+
+        CollectionAssert.Contains(asked, new BaseChange.ColumnDropped(Table(dialect, "Things"), dialect.Identifier("Alias")), string.Join(", ", asked));
+        CollectionAssert.Contains(asked, new BaseChange.TableRenamed(Table(dialect, "Thing"), Table(dialect, "Things")), string.Join(", ", asked));
+    }
+
+    /// <summary>
+    /// An operation names its table as it is where the operation stands, so a change is carried
+    /// through the renames that stand behind it and through no other. EF Core's own differ gives a
+    /// table no name another table gives up in the same migration; another package's may, and the
+    /// list here is written by hand. The first drop names <c>b</c> as the source has it, which is
+    /// <c>c</c> in the end; the second names the <c>b</c> the target has, which was <c>a</c>.
+    /// </summary>
+    [TestMethod, DataRow(false), DataRow(true)]
+    public void A_change_is_carried_through_the_renames_behind_its_operation_and_no_others(bool sqlite)
+    {
+        var dialect = Dialect();
+        var (b, c) = (Table(dialect, "b"), Table(dialect, "c"));
+
+        var changes = BaseChanges.Of(
+            [
+                new DropColumnOperation { Table = "b", Name = "x" },
+                new RenameTableOperation { Name = "b", NewName = "c" },
+                new RenameTableOperation { Name = "a", NewName = "b" },
+                new DropColumnOperation { Table = "b", Name = "y" },
+            ],
+            dialect,
+            sqlite).Changes;
+
+        CollectionAssert.AreEqual(
+            new BaseChange[] { new BaseChange.ColumnDropped(c, dialect.Identifier("x")), new BaseChange.ColumnDropped(b, dialect.Identifier("y")) },
+            changes.OfType<BaseChange.ColumnDropped>().ToList<BaseChange>());
+
+        // SQLite's provider rebuilds the table for each drop: two tables, each under the name it ends with.
+        CollectionAssert.AreEqual(
+            sqlite ? [new BaseChange.TableRebuilt(c), new BaseChange.TableRebuilt(b)] : Array.Empty<BaseChange>(),
+            changes.OfType<BaseChange.TableRebuilt>().ToList<BaseChange>());
+    }
+
     // ---- renames: an object that follows is compared under the new names ---------------------------------
 
     /// <summary>

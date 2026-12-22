@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-rc.1] — unreleased
 
-Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+### Fixed
+
+- A migration that drops a column and renames its table, or moves it to another schema, tells the declared objects that read the column, as a migration that only drops the column does. EF Core drops the column before it renames the table, under the table's old name, and SchemaKit looked for what reads it under the new one. On PostgreSQL an index declared with `concurrently: true` that lost a key this way failed when the migration was applied (42704, `index … does not exist`): by then the column was dropped, the table renamed and the new index built under a name that ends in `_ccnew`, all committed, so the migration did not apply a second time either. The index is now built once, under its own name. On SQL Server an index with a condition written by hand, which is taken to read every column, is out of the way of such a drop and created again, as it was without the rename ([#516](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/516)).
 
 ## [11.0.0-preview.7] — 2026-12-22
 
