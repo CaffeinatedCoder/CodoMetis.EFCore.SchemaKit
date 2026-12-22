@@ -96,6 +96,17 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
         };
     }
 
+    // A default with a constraint name is an object of the schema as well, and the kernel has no
+    // word for one: what the provider's model takes beyond the kernel's list is the dialect's to
+    // say (issue 392), read here through EF Core's public metadata.
+    public override IEnumerable<ProviderNameClaim> ProviderClaims(IRelationalModel model)
+        => from table in model.Tables
+           from column in table.Columns
+           let name = column.FindAnnotation(RelationalAnnotationNames.DefaultConstraintName)?.Value as string
+           where name is not null
+           let reference = TableOf(table.Schema, table.Name)
+           select new ProviderNameClaim(new NameClaim(SchemaObjects, new SchemaScope.Schema(reference.Schema), Identifier(name)), $"the default '{name}' of '{reference}'");
+
     // The schema's namespace in SQL Server's words. A kind this dialect does not describe is
     // described by its own words, by the kernel.
     public override string Describe(NameClaim claim)

@@ -405,7 +405,7 @@ public sealed class NameClaimTests
                 _                                               => diagnostic.Message,
             }).ToList(),
             refused.Message);
-        StringAssert.StartsWith(refused.Message, "The model declares 3 things the database would refuse:");
+        StringAssert.StartsWith(refused.Message, "The model declares 3 things that are refused:");
     }
 
     /// <summary>

@@ -313,8 +313,8 @@ public sealed class PgJsonMemberTests
 
         foreach (var refused in new[]
                  {
-                     Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<JsonModels.SubscribersBare, JsonModels.AMemberIncludingAColumnOfTheSecond>()),
-                     Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<JsonModels.SubscribersBare, JsonModels.AMemberUnderAConditionOnTheSecond>()),
+                     Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<JsonModels.SubscribersBare, JsonModels.AMemberIncludingAColumnOfTheSecond>()),
+                     Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<JsonModels.SubscribersBare, JsonModels.AMemberUnderAConditionOnTheSecond>()),
                  })
             StringAssert.Contains(refused.Message, "Subscriber is split over the tables subscribers, subscriber_details. No one of them has a column for everything");
     }

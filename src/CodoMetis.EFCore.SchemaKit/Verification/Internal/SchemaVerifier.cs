@@ -30,13 +30,14 @@ internal sealed class SchemaVerifier(IServiceProvider services)
     {
         var model = services.GetRequiredService<IDesignTimeModel>().Model.GetRelationalModel();
         var objects = new DeclaredObjects(services);
-        var declared = objects.Of(model);
-        if (declared.Count == 0) return new SchemaVerificationReport([]);
+        var read = objects.Of(model);
+        if (read.IsEmpty) return new SchemaVerificationReport([]);
 
         // The planner's refusals for the consumer's own model, before a database is asked: a
         // model no migration can be made of has no database to compare it with. Passed over, a
         // declaration under the name of one of EF Core's own indexes would find that index.
-        objects.RequireSound(declared, model);
+        objects.RequireSound(read, model);
+        var declared = read.Objects;
 
         var findings = new CatalogFinding?[declared.Count];
 

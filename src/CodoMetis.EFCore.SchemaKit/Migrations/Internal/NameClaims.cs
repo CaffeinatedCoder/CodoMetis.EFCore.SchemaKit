@@ -40,14 +40,13 @@ internal static class NameClaims
     /// Every finding between the declared objects, and between one of them and one of EF Core's:
     /// a name taken twice, and two names the database may take for one.
     /// </summary>
-    public static List<SchemaDiagnostic> Findings(
-        IReadOnlyList<(ISchemaContributor Contributor, ISchemaDescriptor Descriptor, string Place, ISchemaObject Declaration)> declared,
-        IRelationalModel model,
-        ISchemaDialect dialect)
+    /// <remarks>
+    /// Two objects of the model of one owner under one name are a finding of their own
+    /// (<c>SK1004</c>) and are not compared again here.
+    /// </remarks>
+    public static List<SchemaDiagnostic> Findings(IReadOnlyList<DeclaredObject> declared, IRelationalModel model, ISchemaDialect dialect)
     {
-        List<Taken> taken = [];
-        foreach (var (contributor, descriptor, place, declaration) in declared)
-            taken.AddRange(Of(contributor, descriptor, place, declaration, party: descriptor));
+        List<Taken> taken = [.. declared.SelectMany(item => Of(item.Contributor, item.Descriptor, item.Description, party: item))];
 
         var ours = taken.Count;
         taken.AddRange(OfTheModel(model, dialect));
@@ -63,6 +62,8 @@ internal static class NameClaims
             for (var j = i + 1; j < taken.Count; j++)
             {
                 var (first, second) = (taken[i], taken[j]);
+                if (first.Party is DeclaredObject one && second.Party is DeclaredObject other && DeclaredObjects.OneNameForTwo(one, other)) continue;
+
                 var said = Compare(first, second, defaultSchema, dialect);
                 if (said == NameComparison.TwoNames) continue;
 
@@ -84,18 +85,10 @@ internal static class NameClaims
     /// <summary>What a declared object takes, as its contributor says.</summary>
     /// <param name="contributor">The object's contributor, which says what it claims.</param>
     /// <param name="descriptor">The object.</param>
-    /// <param name="place">Where it is declared, for the message: <c>on Thing</c>, or <c>of the model</c>.</param>
-    /// <param name="declaration">Its declaration, for the message.</param>
+    /// <param name="by">What a finding calls it.</param>
     /// <param name="party">What stands for the object: claims of one party do not collide with each other.</param>
-    public static IEnumerable<Taken> Of(ISchemaContributor contributor, ISchemaDescriptor descriptor, string place, ISchemaObject declaration, object party)
-    {
-        var by = Describe(declaration, descriptor, place);
-        return contributor.Claims(descriptor).Distinct().Select(claim => new Taken(claim, by, party, Ours: true));
-    }
-
-    /// <summary>What a finding calls a declared object: its owner, its kind, its name and where it is declared.</summary>
-    public static string Describe(ISchemaObject declaration, ISchemaDescriptor descriptor, string place)
-        => $"{declaration.Owner} {declaration.Kind} '{descriptor.Name}' {place}";
+    public static IEnumerable<Taken> Of(ISchemaContributor contributor, ISchemaDescriptor descriptor, string by, object party)
+        => contributor.Claims(descriptor).Distinct().Select(claim => new Taken(claim, by, party, Ours: true));
 
     /// <summary>
     /// Whether two parties' claims may be one name in one namespace: the dialect says they are, or
@@ -166,7 +159,7 @@ internal static class NameClaims
     public static Identifier? DefaultSchemaOf(IRelationalModel? model, ISchemaDialect dialect)
         => model?.Model.GetDefaultSchema() is { } schema ? new Identifier(schema) : dialect.DefaultSchema;
 
-    /// <summary>What EF Core's own objects take, each asked of the dialect.</summary>
+    /// <summary>What EF Core's own objects take, each asked of the dialect, and what the dialect says the provider's take beside them.</summary>
     public static IEnumerable<Taken> OfTheModel(IRelationalModel model, ISchemaDialect dialect)
     {
         foreach (var table in model.Tables)
@@ -201,6 +194,10 @@ internal static class NameClaims
             var reference = new TableRef(sequence.Schema is null ? null : new Identifier(sequence.Schema), new Identifier(sequence.Name));
             foreach (var taken in Of(SchemaModelObject.Sequence, reference, sequence.Name, $"the sequence '{reference}'", sequence)) yield return taken;
         }
+
+        // What only the provider's package has a word for (#392).
+        foreach (var claimed in dialect.ProviderClaims(model))
+            yield return new Taken(claimed.Claim, claimed.Holder, claimed.Holder, Ours: false);
 
         // The names are EF Core's and are in the model already: they are compared, not written, so
         // they are taken as they are and not measured against the identifier limit.

@@ -421,7 +421,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   maintainer on 2026-12-21 with #445). The store keeps a schema as written, so one that leaves
   its schema unsaid and one that names the schema it is then in, the model's default or the
   dialect's, are two keys; the resolver puts both in that schema, and the descriptors are equal.
-  `RequireEachOnce` refuses the pair, not `NameClaims` as `SK1001`: the way out is to take one
+  The pair is `SK1003` (#44) and not `NameClaims`' `SK1001`: the way out is to take one
   out (`A_schema_left_unsaid_and_the_same_schema_named_are_one_object_declared_twice`). In any
   other model `DeclaredObjects.EachOnce` passes over the second, so a merged snapshot that holds
   both is no migration against the model that keeps one, and one drop without it
@@ -429,11 +429,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the one left over was dropped while the model declared it. A pair on a table is still refused
   in a snapshot (#337).
 - **Two declarations of the model of one contributor under one scope and name that are not one
-  object are refused in the context's own model** (`RequireOneForEachName`, decided by the
+  object are refused in the context's own model** (`SK1004`, `OneNameForTwo`, decided by the
   maintainer on 2026-12-21 with #445). Two overloads of a function are that: the planner pairs
   by scope and name and a dependency names an object by the two, and no descriptor carries a
-  signature, which the contract does not get. Asked ahead of the name claims, so a contributor
-  that claims the name does not report it as `SK1001`
+  signature, which the contract does not get. The pair is not compared by its name again, so a
+  contributor that claims the name does not report it as `SK1001` too
   (`Two_overloads_of_a_function_are_refused_in_the_contexts_own_model`); a snapshot that holds
   two is read (`A_snapshot_that_holds_two_overloads_is_read`). Two spellings of one type in a
   signature are the contributor's to make one (#446), and two of a schema that the dialect does
@@ -485,6 +485,38 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision,
   and `SK1002` two names that may be one (#396, below). A package's own findings have a range
   of the package's own, `SK3xxx` for SQL Server's (#44, with `Check` below).
+- **What the kernel refuses of the context's own model is a finding with an id, and every one
+  arrives at once** (#44, the list confirmed by the maintainer on 2026-12-22;
+  `Diagnostics/ModelFindings.cs`). One id for one thing a consumer does about it, not one for
+  each message: `SK1003` `DeclaredTwice` (take one out), `SK1004` `OneNameForTwoObjects` (rename
+  one), `SK1005` `MissingDependency` (add what is needed to the model, a declared object and one
+  of EF Core's alike, one finding for each missing thing), `SK1006` `NoCreationOrder` (a circle,
+  or a need of what is created later), `SK1007` `BelongsToBaseType` (declare it on the base
+  type, for #82 and #191 alike), `SK1008` `NoSingleTable` (the mapping: no table, or none of a
+  split entity's), `SK1009` `LegacyAnnotation` (5.x's format in the model). The ids, the kinds'
+  names and the names of the `Details` are permanent once shipped, and `ModelFindingTests`
+  writes them out. SchemaKit alone makes these kinds, through an internal constructor, since a
+  message says more than the properties do; a detail with several values joins them with `; `.
+- **What stays an exception without an id** (the same list, on #44): the wiring's checks, an owner
+  without a contributor among them; what is refused where a declaration is written; a stored
+  value edited by hand; the resolver's, a dialect's and a contributor's checks in `Resolve`,
+  which are thrown one at a time and ahead of the findings, since such a declaration has no
+  object to compare; what a snapshot holds and cannot be read; and every refusal of a migration,
+  which is about the way and not the model. `SchemaValidationException` derives from
+  `InvalidOperationException`, so a `catch` of that goes on working; a test that asks for the
+  exact type tells a finding from the rest.
+- **No finding is a consequence of another** (`DeclaredObjects.RequireSound`). The second of an
+  `SK1003` pair is left out of everything after it
+  (`One_object_declared_twice_is_one_finding`). An `SK1004` pair is not compared by its name
+  again, and neither of the two stands for what the other needs, or a function that calls itself
+  and has an overload would be a circle (`Two_of_one_name_that_call_themselves_are_no_circle`). A
+  declaration refused in reading (`SK1007` to `SK1009`) is no object, and `DeclaredModel.LeftOut`
+  has its owner: what needs an object of that owner is not said to miss it, a needed schema is
+  not asked for, and that owner's `Check` is not asked, being promised every object
+  (`What_was_refused_in_reading_is_not_missed_a_second_time`). `SK1006` names a circle's members
+  alone and not what waits for one (`Each_circle_is_a_finding_with_its_members_alone`). A new
+  refusal of the own model is added to `RequireSound` as a finding, with what it makes
+  meaningless left out.
   `SchemaDiagnostic` is an open base type, not a closed union (#317, decided 2026-11-30): a kind
   added after 11.0.0 must not break a consumer's switch, so every kind has `Id`, `Message` and
   `Details` (its values by name, permanent like the id) on the base, and derives through the
@@ -562,10 +594,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   relational `ITable` it landed on or none for an object of the model, and the words a
   finding names it by), and the relational model, which has EF Core's own keys, indexes and
   columns with the provider's annotations. Asked once for each contributor that has an object,
-  in `DeclaredObjects.RequireFindings`, inside `RequireSound`: so by the planner of the
+  inside `DeclaredObjects.RequireSound`: so by the planner of the
   context's own model on either side of a diff, and by the verifier, never of a snapshot
   (`ModelCheckTests`, on the three providers with the sample contract). Its findings arrive
-  in the one `SchemaValidationException` behind the kernel's `SK1001` and `SK1002`. There is no
+  in the one `SchemaValidationException` behind the kernel's `SK1001` and `SK1002`. It is not
+  asked when a declaration of its owner was refused in reading (#44). There is no
   member at finalization; one can be added later. The second provider's SQL Server
   contributor uses it for a filter on a computed column, through the public contract alone
   (`A_filter_on_a_computed_column_is_refused_by_the_contributors_own_check`).
@@ -782,18 +815,19 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   the creates of what its `Dependency.SchemaObject`s name, and a drop before their drops, whatever
   the placement and the model's order say. The model's order is the order of the stored keys, not
   the one written. A circle is refused with its members named, and so is an object created
-  before the tables that needs one created after them. Which object is needed is its owner, its
+  before the tables that needs one created after them (`SK1006` in the context's own model). Which object is needed is its owner, its
   scope and its name together, as its descriptor says them.
 - **A dependency on an object the model does not declare is refused, in the context's own model
   only, on either side of the diff.** A snapshot that holds one is read: it describes a database
   that exists. The planner asks `DeclaredObjects.RequireSound` of the context's own model
-  wherever it stands (#289): the names, the dependencies, and that the whole model can be
-  created in an order, by the method that orders the creates (`DependenciesFirst`). Asked of
+  wherever it stands (#289): the names, the dependencies (`SK1005`), and that the whole model can
+  be created in an order, by the phases and the needs the creates are ordered by. Asked of
   the target alone, Down dropped an object whose model Up refused
   (`A_dependency_on_an_object_the_model_does_not_declare_is_refused_whichever_side_the_model_is_on`,
   `A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too`).
 - **One order, one answer to which tables an object is on** (#341): `PlanOrder` splits and sorts
-  the creates and the drops for the planner and for `DeclaredObjects.RequireOrder`, and
+  the creates and the drops for the planner, `DeclaredObjects.RequireSound` asks the context's
+  own model for the same two phases and needs, and
   `BaseChanges.TablesOf` (the table scope and every table read) answers for `Touching`, the
   refusal of an operation the provider does not write and SQLite's rebuild refusal
   (`An_object_is_on_the_table_it_is_scoped_to_and_on_every_table_it_reads`). A claim or an object that
@@ -822,7 +856,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   (`What_needs_an_object_that_stays_over_one_that_is_rebuilt_is_refused_with_it`). Both ways of
   a diff and in a snapshot alike: it is about the plan, not one model. The way out is two
   migrations, the objects that stay taken out with the change and then declared again
-  (`The_way_out_is_two_migrations`). An `InvalidOperationException`, no id: those are #44's.
+  (`The_way_out_is_two_migrations`). An `InvalidOperationException` without an id, as every
+  refusal of a migration is (#44).
 - **A rename in place whose name is held when it runs is a rebuild** (`KeepInPlace`, #99). A
   change in place runs after EF Core's operations: an index EF Core creates under the name a
   constraint gives up fails with 42P07. Both names are compared, through `NameClaims`, with what
@@ -836,8 +871,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   of whose old name EF Core takes behind it, which is refused by name though it could run. It
   comes with the first object that needs it.
 - **One object declared twice on a side of a diff is refused** (#337,
-  `DeclaredObjects.RequireEachOnce`): two declarations of one contributor with equal
-  descriptors in one table. The context's own model cannot hold that; a snapshot can after a
+  `DeclaredObjects.EachOnce`): two declarations of one contributor with equal
+  descriptors in one table. In the context's own model, which two without a name can bring, it is
+  `SK1003`; a snapshot can hold it after a
   merge that kept two branches' declarations of one index under two keys, and the planner
   paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
   Of the model the context's own model can hold the pair, and a snapshot's is read as the one
@@ -991,8 +1027,16 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   like the rest of the contract, for a package that adds objects for that database. The
   dialect says the words a finding describes a namespace with (`ISchemaDialect.Describe`), and
   a kind it does not know is described by its own. `ContractValueTests` holds the record's
-  shape. Not built: claims a dialect adds for what its provider's model names beyond the
-  kernel's list of kinds, which is #392's to decide.
+  shape.
+- **What a provider's model names beyond the kernel's list is the dialect's to say** (#392,
+  decided by the maintainer on 2026-12-21): `ISchemaDialect.ProviderClaims` is handed the
+  relational model and answers a `ProviderNameClaim` for each, the claim under a kind of the
+  package's own and the words a finding calls its holder by. `SchemaModelObject` gets no kind for
+  it. The kernel's own dialect answers none, and so does PostgreSQL's, where a default is no
+  constraint (`A_default_takes_no_name`); the sequence of an identity column is #501. SQL
+  Server's answers named default constraints; the history table of a temporal table is #503. The
+  second provider's dialect answers one through the public contract alone
+  (`A_dialect_of_ones_own_says_the_name_of_a_default`).
 - **Whether two names are one is the dialect's to say, with three answers** (#396):
   `ISchemaDialect.Compare` answers `NameComparison.OneName`, `TwoNames` or `NotDecided`, and
   `NameClaims` asks it for the names of every two claims of one kind, EF Core's own included,
@@ -1157,12 +1201,13 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
   objects to a migration and another to what checks the database. So a TPC copy is a row of its
   own, and a model no migration could be made of is refused with the planner's words.
 - **The planner's refusals for the consumer's own model are the verifier's too**
-  (`DeclaredObjects.RequireSound`): one object declared twice and two objects of the model
+  (`DeclaredObjects.RequireSound`), the same findings in the same exception: what was refused in
+  reading the model, one object declared twice and two objects of the model
   under one name (#445), a name taken twice (`SK1001`), what a contributor's `Check` finds
-  (#400, #411), an object that needs one
-  the model does not declare, and objects no order creates: a circle, and an object created
-  before the tables that needs one created after them (#289), asked through the planner's own
-  ordering, so the refusal is the planner's in its words
+  (#400, #411), something needed that
+  the model does not have, and objects no order creates: a circle, and an object created
+  before the tables that needs one created after them (#289), so the refusal is the planner's in
+  its words
   (`A_model_whose_objects_need_each_other_in_a_circle_is_refused_as_the_planner_refuses_it`).
   The planner asks the same method of that model, so the two cannot drift apart. The first
   cut read the model and skipped the first two, which the review
@@ -2611,7 +2656,7 @@ what is still missing).
   trigger (`Harness/RowConstraintModels.cs`, `RowTriggerContributor`), as another package would
   write one: it is
   created after the function and dropped before it, and a model that declares it without the
-  function is refused with the kernel's message to declare it, as the target of Up and as the
+  function is refused with the kernel's `SK1005`, as the target of Up and as the
   source of Down of the context's own model.
 - **`PgRowConstraint` is the row guard, and `DeleteGuard` its one kind** (#47, decided by the
   maintainer on 2026-12-21; `design/row-guard.md`): `BEFORE DELETE … FOR EACH ROW [WHEN (…)]`,
@@ -2624,12 +2669,12 @@ what is still missing).
   `with` and the reader: the application reads it from the error
   (`A_guard_without_a_name_is_refused_where_it_is_written`, and the probe `guard-without-a-name`).
 - **A guard brings no function.** The model declares it, once. A guard whose function the model
-  does not declare is refused by the contributor's `Check` with the line to write
+  does not declare is refused by the kernel, as `SK1005`, with the line to write, which the
+  guard hands over with its dependency (`Dependency.SchemaObject.DeclaredWith`, never compared).
+  The contributor's `Check` threw it until #44, since the package was to have no id for it, and
+  the exception hid the model's other findings
   (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`). The
-  kernel refuses the missing dependency too, behind it, and cannot know the line. It is thrown,
-  an `InvalidOperationException`, and is no finding: the maintainer objected to a permanent id
-  for it (2026-12-21), so the package still ships none, and the model's other findings are read
-  once this one is out of the way.
+  package still ships no id of its own, as the maintainer wished on 2026-12-21.
 - **The function is the one in the model's default schema, and failing that in `public`,**
   whatever schema the guarded table is in: `SchemaResolver.DefaultSchema`, the rule
   `pg.RowConstraintFunction()` is resolved by, so one declaration serves the copies of a TPC
@@ -2714,11 +2759,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   relation while the union had that case alone for a schema, and described as holding indexes.
   The two kinds are public and marked, the one marked type of the package
   (`The_public_surface_is_the_two_registrations_unmarked_and_the_kinds_of_name_marked`).
-- **A default constraint with a name is an object of the schema too, and nothing claims it**
-  (#392): EF Core 11 names every default under `UseNamedDefaultConstraints()`, the kernel does
-  not ask the dialect about it, and `SchemaModelObject` has no kind for it
-  (`A_named_default_constraint_is_an_object_of_the_schema_and_the_contract_has_no_kind_for_it`,
-  a record that fails when the contract gains the kind).
+- **A default constraint with a name is an object of the schema too, and the dialect claims it**
+  (#392, `SqlServerSchemaDialect.ProviderClaims`): EF Core 11 names every default under
+  `UseNamedDefaultConstraints()`, and one whose `HasDefaultValue` states a name. Read from the
+  column's annotation, which the generator writes the name from
+  (`What_the_dialect_claims_is_what_the_generator_names`), and held against the server's own
+  names (`A_named_default_constraint_is_an_object_of_the_schema_under_the_name_the_dialect_claims`).
+  A default the model does not name is the server's to name and is not claimed. No object of the
+  package takes a name in the schema yet, so the collision is shown with a default declared by
+  the tests (`A_declared_object_under_the_name_of_a_default_constraint_is_SK1001_on_either_side`).
 - **A name is at most 128 long, counted in UTF-16 code units,** as `sysname` holds it: the
   server takes 128 and refuses 129 (Msg 103), and a character outside the Basic Multilingual
   Plane is two (`The_server_keeps_128_of_a_name_as_the_dialect_counts_them`, on a model that

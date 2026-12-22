@@ -74,6 +74,9 @@ public sealed record BaseObject(BaseObjectKind Kind, SchemaScope Scope, Identifi
     internal BaseObject In(Identifier? schema)
         => Scope is SchemaScope.Schema { Name: null } && schema is not null ? this with { Scope = new SchemaScope.Schema(schema) } : this;
 
+    /// <summary>The name with the schema it is in, where the scope says one: <c>billing.numbers</c>.</summary>
+    internal string QualifiedName => Scope is SchemaScope.Schema { Name: { } schema } ? $"{schema.Name}.{Name.Name}" : Name.Name;
+
     /// <summary>As a message names it: <c>the sequence 'billing.numbers'</c>.</summary>
     public override string ToString() => Scope switch
     {

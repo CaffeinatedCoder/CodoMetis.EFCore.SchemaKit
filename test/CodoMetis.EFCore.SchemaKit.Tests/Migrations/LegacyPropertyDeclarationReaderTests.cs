@@ -144,7 +144,7 @@ public sealed class LegacyPropertyDeclarationReaderTests
     [TestMethod]
     public void The_marker_in_the_contexts_own_model_is_refused()
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<MarkedModels.Undeclared, MarkedModels.InTheOldFormat>(WithTheMarkReader));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => Diff<MarkedModels.Undeclared, MarkedModels.InTheOldFormat>(WithTheMarkReader));
 
         StringAssert.Contains(refused.Message, "Burrow carries the annotation 'Old:Marked' in the context's own model");
     }
