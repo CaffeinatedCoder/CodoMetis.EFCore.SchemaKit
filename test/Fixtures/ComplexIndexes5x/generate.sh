@@ -9,7 +9,7 @@
 # being a 5.x consumer. Packages come from nuget.org into a private folder, so nothing built here
 # can stand in for a published one.
 #
-# The result replaces ../Scaffolded, ../ScaffoldedOtherKinds, ../ScaffoldedTpc, ../ScaffoldedIndexes, ../ScaffoldedConvention and ../ScaffoldedReplay. It is checked in and never edited by hand: the tests compile
+# The result replaces ../Scaffolded, ../ScaffoldedOtherKinds, ../ScaffoldedTpc, ../ScaffoldedIndexes, ../ScaffoldedConvention, ../ScaffoldedReplay and ../ScaffoldedLeaving. It is checked in and never edited by hand: the tests compile
 # these files as they are. EF Core stamps a migration with the time it was added; the name is fixed
 # here so that a second run changes nothing else.
 set -euo pipefail
@@ -135,5 +135,20 @@ rm "$replay"/*.bak
   || { echo "The first migration holds fewer than ten operations with index parts: 5.x did not take part." >&2; exit 1; }
 grep -q "CustomIndex:IndexParts" "$replay/Changed.cs" \
   || { echo "The second migration holds no operation with index parts." >&2; exit 1; }
+
+# What 5.6.0 scaffolds and a declaration of SchemaKit is refused for (#545), an entity type for
+# each, and the script 5.x's own generator wrote: that the objects are ones a database has.
+scaffold LeavingContext ScaffoldedLeaving Legacy5x.Migrations.Leaving
+dotnet build "$work/Generator/Legacy5x.csproj" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
+"$work/tools/dotnet-ef" migrations script --no-build \
+  --project "$work/Generator/Legacy5x.csproj" \
+  --context LeavingContext \
+  --output "$work/Leaving.sql"
+# The migration's id carries the time here too.
+sed -E "s/'[0-9]{14}_Initial'/'20260101000000_Initial'/" "$work/Leaving.sql" > "$here/ScaffoldedLeaving/Initial.sql"
+[ "$(grep -cE "CREATE INDEX|EXCLUDE USING" "$here/ScaffoldedLeaving/Initial.sql")" -eq 13 ] \
+  || { echo "The script holds other than ten indexes and constraints and a copy of three: 5.x did not take part." >&2; exit 1; }
+grep -q "~" "$here/ScaffoldedLeaving/Initial.sql" \
+  || { echo "No copy has a shortened name." >&2; exit 1; }
 
 echo "Scaffolded into $here/Scaffolded"

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        Not part of the solution and never built by it: this is a consumer of a PUBLISHED version of
+        CodoMetis.EFCore.SchemaKit.PostgreSQL, the one PreviewVersion names, and generate.sh builds it
+        outside the repository. Model.cs is compiled by the tests as well, against the source.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>Previews.PostgreSQL</RootNamespace>
+        <!-- EF1001: the scaffolder is reached through EF Core's design-time services. -->
+        <NoWarn>$(NoWarn);EF1001</NoWarn>
+        <!-- What a version does not have yet. A version that is not named here has everything. -->
+        <DefineConstants Condition="'$(PreviewVersion)' == '11.0.0-preview.2' Or '$(PreviewVersion)' == '11.0.0-preview.3' Or '$(PreviewVersion)' == '11.0.0-preview.4'">$(DefineConstants);BEFORE_PREVIEW_5;BEFORE_PREVIEW_7</DefineConstants>
+        <DefineConstants Condition="'$(PreviewVersion)' == '11.0.0-preview.5' Or '$(PreviewVersion)' == '11.0.0-preview.6'">$(DefineConstants);BEFORE_PREVIEW_7</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="CodoMetis.EFCore.SchemaKit.PostgreSQL" Version="[$(PreviewVersion)]" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>

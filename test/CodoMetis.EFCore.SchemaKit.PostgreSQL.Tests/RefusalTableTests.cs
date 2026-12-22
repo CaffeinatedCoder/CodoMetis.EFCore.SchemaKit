@@ -1,0 +1,294 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Legacy5x.Leaving;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using NpgsqlTypes;
+using Booking5x = Legacy5x.Leaving.Booking;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
+
+public sealed class Folder
+{
+    public int Id { get; set; }
+    public int A { get; set; }
+    public string? T { get; set; }
+    public NpgsqlRange<DateOnly> Open { get; set; }
+    public FolderContent Content { get; set; } = new();
+}
+
+public sealed class FolderContent
+{
+    public DateOnly On { get; set; }
+    public int No { get; set; }
+    public FolderCounts Counts { get; set; } = new();
+}
+
+public sealed class FolderCounts
+{
+    public int Null { get; set; }
+}
+
+/// <summary>
+/// Everything the package refuses of the context's own model, in a snapshot, and what the published
+/// 5.6.0 scaffolded and a declaration here is refused for (#545): a project that holds the shape
+/// scaffolds the migration that takes it out, and the one the message asks for, or the row says
+/// that it cannot, and which issue that is. The kernel's own messages have their table in the
+/// kernel's tests; what they refuse of a 5.x snapshot is here.
+/// </summary>
+[TestClass]
+public sealed class RefusalTableTests
+{
+    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+
+    private static void WithSequenceViews(DbContextOptionsBuilder<ModelOf> options)
+    {
+        Npgsql(options);
+        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SequenceViewExtension());
+    }
+
+    private static Action<ModelBuilder> Both(Action<ModelBuilder> tables, Action<ModelBuilder> declare) => modelBuilder => { tables(modelBuilder); declare(modelBuilder); };
+
+    private static void Folders(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().ToTable("folders")
+        .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
+
+    private static Action<ModelBuilder> Declared(params IPostgresObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclarePostgresUnchecked(declared));
+
+    private static PgIndex.BTree On(BTreeKey key) => new([key]) { Name = "ix" };
+
+    private static PgIndex.BTree On(string path) => On(new BTreeKey(new KeyTarget.Column(path)));
+
+    // ── What 5.6.0 scaffolded ──
+
+    /// <summary>The snapshot 5.6.0 wrote (<c>ScaffoldedLeaving</c>), with what it holds for one entity type alone.</summary>
+    private static Func<Microsoft.EntityFrameworkCore.Metadata.IModel> Of5x<TEntity>() => () => LegacyFixture.LeavingSnapshot(typeof(TEntity).Name);
+
+    private static Refusal From5x<TEntity>(string message, string shape, string? tracked, Action<ModelBuilder> corrected, string ways = Unread) => new(message, $"5.x, {shape}")
+    {
+        Snapshot = Of5x<TEntity>(),
+        Refused = LeavingTables.Build,
+        Without = LeavingTables.Build,
+        Corrected = Both(LeavingTables.Build, corrected),
+        Drops = LegacyFixture.LeavingNames(typeof(TEntity).Name),
+        Kept = tracked is null ? null : (ways, tracked),
+    };
+
+    // ── A name on a table with no declaration ──
+
+    /// <summary>An index on one table, and a second table, whose names nothing of SchemaKit's writes.</summary>
+    private static Action<ModelBuilder> Beside(Action<EntityTypeBuilder<Order>>? orders) => modelBuilder =>
+    {
+        modelBuilder.Entity<Memo>().ToTable("memos").DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo")]);
+        if (orders is not null) orders(modelBuilder.Entity<Order>().ToTable("orders"));
+    };
+
+    private static void LongColumn(EntityTypeBuilder<Order> orders) => orders.Property(x => x.Label).HasColumnName(LeavingTables.LongInBytes);
+
+    // The model that holds the name is not refused: only an operation on what has it is.
+    private static Refusal OnATableWithoutADeclaration(string shape, Action<EntityTypeBuilder<Order>> was, Action<ModelBuilder> now, string ways)
+        => new("SchemaKitStrings.IdentifierTooLong", $"a table with no declaration: {shape}")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Beside(was)), Refused = Beside(was), Corrected = now, Kept = (ways, "#545, row 1"),
+        };
+
+    // ── A table that moves ──
+
+    private static Action<ModelBuilder> Grants(string? schema) => modelBuilder
+        => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", schema).DeclarePostgres(pg => [pg.BTree(x => x.GranteeId, name: "ix_grantee")]);
+
+    private static Action<ModelBuilder> Numbers(string? schema) => modelBuilder =>
+    {
+        modelBuilder.HasSequence<int>("numbers", schema);
+        modelBuilder.Entity<RoleGrant>().ToTable("role_grants");
+        modelBuilder.Model.Declare([new SequenceView { Name = "last_number", Sequence = "numbers", SequenceSchema = schema }]);
+    };
+
+    // Every question is refused: the snapshot is not read at all.
+    private const string Unread = "without: Up, Down, Remove; corrected: Up, Down, Remove";
+
+    private static readonly string LongName = new('n', 64);
+
+    private static readonly Refusal[] Rows =
+    [
+        new("PgStrings.IncludeNeedsAColumn", "an included member of a document")
+        {
+            Refused = Declared(On("A") with { Include = ["Content.No"] }), Without = Folders, Corrected = Declared(On("A") with { Include = ["Content"] }),
+            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+        },
+        new("PgStrings.JsonMemberCastNotImmutable", "a date of a document as a key")
+        {
+            Refused = Declared(On("Content.On")), Without = Folders,
+            Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => Sql.Raw<string>("\"Content\" ->> 'On'"), name: "ix")])),
+            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+        },
+        new("PgStrings.JsonMemberCastNotImmutable", "a date of a document in a constraint's condition")
+        {
+            Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Open), where: x => x.Content.On > new DateOnly(2026, 1, 1), name: "ex")])),
+            Without = Folders,
+            Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Open), where: x => Sql.Raw<bool>("(\"Content\" ->> 'On') > '2026-01-01'"), name: "ex")])),
+            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+        },
+        new("PgStrings.JsonPathNameReadAsNull", "a member of a document named like null")
+        {
+            Refused = Declared(On("Content.Counts.Null")), Without = Folders,
+            Corrected = Both(Declared(On("Content.Counts.Null")), m => m.Entity<Folder>().ComplexProperty(x => x.Content, c => c.ComplexProperty(x => x.Counts, n => n.Property(x => x.Null).HasJsonPropertyName("none")))),
+            Kept = (Unread, "#545, row 6"),
+        },
+        new("PgStrings.NameTooLong", "a collation over 63 bytes")
+        {
+            Refused = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { Collation = LongName })), Without = Folders,
+            Corrected = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { Collation = "C" })),
+            Kept = (Unread, "#545, row 3"),
+        },
+        new("PgStrings.NameTooLong", "an operator class over 63 bytes")
+        {
+            Refused = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { OpClass = new BTreeOpClass(LongName) })), Without = Folders,
+            Corrected = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { OpClass = BTreeOpClass.TextPatternOps })),
+            Kept = (Unread, "#545, row 3"),
+        },
+        new("PgStrings.OperatorClassNotForType", "an operator class of another type")
+        {
+            Refused = Declared(On(new BTreeKey(new KeyTarget.Column("A")) { OpClass = BTreeOpClass.TextPatternOps })), Without = Folders, Corrected = Declared(On("A")),
+            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+        },
+        new("SK4001", "a line break inside a string of a condition by hand")
+        {
+            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> 'a\nb'")) }), Without = Folders,
+            Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> E'a\\nb'")) }),
+        },
+        new("SchemaKitStrings.DependsOnAnUndeclaredObject", "a guard whose function is not declared")
+        {
+            Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")])), Without = Folders,
+            Corrected = Both(m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()]), Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")]))),
+            Kept = ("corrected: Up, Down", "decided with #384: an object that stays over one that is created is two migrations"),
+            Also = ["SchemaKitStrings.StaysWhileWhatItNeedsDoesNot"],
+        },
+
+        // Names, which the dialect measures wherever it is handed one.
+        new("SchemaKitStrings.IdentifierTooLong", "a guard's name over 63 bytes")
+        {
+            Refused = Both(Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])), m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard(LongName)])),
+            Without = Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])),
+            Corrected = Both(Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])), m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")])),
+            Kept = (Unread, "#545, row 3"),
+        },
+        new("SchemaKitStrings.IdentifierTooLong", "a model that states a shorter limit than the name its snapshot holds")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Declared(On("A") with { Name = "ix_folders_by_what_they_are_about" })),
+            Refused = Folders,
+            Without = Both(m => m.Model.SetMaxIdentifierLength(30), Folders),
+            Corrected = Both(m => m.Model.SetMaxIdentifierLength(30), Declared(On("A"))),
+            Kept = (Unread, "#545, row 3"),
+        },
+        new("SchemaKitStrings.IdentifierTooLong", "the copy of a stated name in a derived type's table")
+        {
+            Refused = Both(LeavingTables.Build, m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates_by_depot_for_the_inventory")])),
+            Without = LeavingTables.Build,
+            Corrected = Both(LeavingTables.Build, m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates")])),
+            Kept = (Unread, "#545, row 3"),
+        },
+        OnATableWithoutADeclaration("a column of 66 bytes is renamed", LongColumn, Beside(o => o.Property(x => x.Label).HasColumnName("label")), "corrected: Up, Down"),
+        OnATableWithoutADeclaration("a column of 66 bytes is dropped", LongColumn, Beside(o => o.Ignore(x => x.Label)), "corrected: Up"),
+        OnATableWithoutADeclaration("a column of 66 bytes is altered", LongColumn, Beside(o => { LongColumn(o); o.Property(x => x.Label).HasMaxLength(20); }), "corrected: Up, Down"),
+        OnATableWithoutADeclaration("one with a name of 66 bytes is dropped", o => o.ToTable(LeavingTables.LongInBytes), Beside(null), "corrected: Up"),
+
+        // What the published 5.6.0 scaffolded.
+        From5x<Crate>("SchemaKitStrings.IdentifierTooLong", "indexes on a TPC root whose copies have shortened names", "#545, row 2",
+            m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates")])),
+        From5x<Rental>("SchemaKitStrings.IdentifierTooLong", "a constraint on a TPC root whose copy has a shortened name", "#545, row 2",
+            m => m.Entity<Rental>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
+        From5x<Reading>("SchemaKitStrings.IdentifierTooLong", "a short name on a column of 66 bytes", "#545, row 3",
+            m =>
+            {
+                m.Entity<Reading>().Property(x => x.State).HasColumnName("state");
+                m.Entity<Reading>().DeclarePostgres(pg => [pg.BTree(x => x.State, name: "ix_reading_state")]);
+            }),
+        From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", null,
+            m => m.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, where: x => x.Label == null, name: "ix_order_open")])),
+        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", "#545, row 5",
+            m => m.Entity<Parcel>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Id > 5, name: "ix_parcel")])),
+        From5x<Sheet>("PgStrings.JsonPathNameReadAsNull", "a member of a document named Null", "#545, row 6",
+            m => m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Content.Rank, name: "ix_sheet_rank")])),
+        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema", "#545, row 7",
+            m => m.Entity<Booking5x>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_booking")])),
+        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it", "#545, row 7",
+            m => m.Entity<Slot>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_slot")])),
+        From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters", "#545, traced there and measured here",
+            m => m.Entity<Memo>().DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo_text")])),
+
+        // A move Npgsql writes no statement for, which is the way back of every move out of the default schema.
+        new("PgStrings.MoveToTheDefaultSchemaNotWritten", "a table with an index that moves out of the default schema")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Grants(null)), Refused = Grants(null), Corrected = Grants("grants"),
+            Kept = ("corrected: Down", "#544"),
+        },
+        new("PgStrings.MoveToTheDefaultSchemaNotWritten", "a model with an index that gets a default schema")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Grants(null)), Refused = Grants(null), Corrected = Both(m => m.HasDefaultSchema("app"), Grants(null)),
+            Kept = ("corrected: Down", "#544"),
+        },
+        new("PgStrings.SequenceMoveToTheDefaultSchemaNotWritten", "a sequence an object needs that moves out of the default schema")
+        {
+            Snapshot = () => Leaving.Written(WithSequenceViews, Numbers(null)), Refused = Numbers(null), Corrected = Numbers("sales"), Provider = WithSequenceViews,
+            Kept = ("corrected: Down", "#544"),
+        },
+    ];
+
+    private static readonly RefusalTable Refusals = new(Npgsql, Rows);
+
+    public static IEnumerable<object[]> Shapes => Refusals.Shapes;
+
+    [TestMethod, DynamicData(nameof(Shapes))]
+    public void The_own_model_is_refused(string shape) => Refusals.The_own_model_is_refused(shape);
+
+    [TestMethod, DynamicData(nameof(Shapes))]
+    public void Its_snapshot_can_be_left_or_the_row_says_why_not(string shape) => Refusals.Its_snapshot_can_be_left(shape);
+
+    [TestMethod, DynamicData(nameof(Shapes))]
+    public void Migrations_add_says_the_same(string shape) => Refusals.Migrations_add_says_the_same(shape);
+
+    [TestMethod]
+    public void Every_message_and_every_finding_of_the_package_has_a_row_or_a_reason() => Refusals.Accounts_for(typeof(PgStrings), WithoutARow);
+
+    /// <summary>
+    /// Every message no row leaves the shape of, by the reason. A message about what a model says,
+    /// met while a snapshot is read or written into a statement, belongs in <see cref="Rows" />.
+    /// </summary>
+    private static readonly (string Why, string[] Messages)[] WithoutARow =
+    [
+        ("Refused where a declaration is written, by a factory, a record's init or DeclarePostgres. The reader of a snapshot builds the record too: a stored form " +
+         "that fails there was edited by hand.",
+        [
+            "ExclusionOfEqualityOnly", "OperatorNeedsCharacters", "UncheckedEquality", "IndexNeedsAKey", "IncludeNeedsAPath", "IncludeTakesAProperty",
+            "ReadThroughAnotherMember", "MadeOverAnInterfaceByAnotherPackage", "CollationNeedsAName", "OperatorClassNeedsAName", "SchemaNeedsAName",
+            "CollationSchemaWithoutACollation", "OutOfRange", "EmptySchema", "GuardNeedsAName",
+        ]),
+        ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).",
+        [
+            "ElementNeedsOneTarget", "KeyNeedsOneTarget", "StoredSchemaWithoutAName", "UnknownBuffering", "UnknownNullOrder", "UnknownKind", "UnknownDeferral",
+            "StoredGuardWithoutAName", "RowConstraintFunctionNamed", "RowConstraintFunctionSignature",
+        ]),
+        ("A stored form of 5.x's that 5.x never wrote, or that holds what no declaration here says: its way off starts on 5.x, and LegacyReaderAdviceTests " +
+         "and ComplexIndexes5xOperatorClassTests follow it to a migration (#524).",
+        [
+            "LegacyIndexUnreadable", "LegacyIndexCannotSay", "LegacyExclusionUnreadable", "LegacyExclusionOfEqualityOnly", "LegacyExclusionMethod",
+            "LegacyExclusionFilterMemberAsText", "LegacyExclusionMemberBeforeQueries", "LegacyExclusionOnTpcRootBeforeCopies", "LegacyTemporalUnreadable",
+            "LegacyTemporalOnTpcRoot",
+        ]),
+        ("A part of another message.",
+        [
+            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
+            "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
+        ]),
+        ("The verifier, which reads a database and refuses no migration.",
+        [
+            "CatalogNotReadable", "TableGoneWhileVerifying", "ShadowMadeNothing", "ShadowForbidden", "ShadowRefused", "StorageParameterNotRead",
+        ]),
+        ("The way a migration is applied, which the generator is told and no diff asks.", ["NotInAnIdempotentScript"]),
+        ("A dialect other than the package's, which answers a member of a document in a form the guard does not know, or no default schema: " +
+         "the package's own does neither (PgDeleteGuardTests has every form it writes).", ["GuardCannotReadTheMember", "NoSchemaForTheFunction"]),
+    ];
+}
