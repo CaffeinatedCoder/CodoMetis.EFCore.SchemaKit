@@ -3288,7 +3288,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`The_options_behind_a_condition_by_hand_are_on_a_line_of_their_own`). SQL that ends inside a
   string or a name is refused by the constant at the diff
   (`A_condition_by_hand_that_ends_inside_a_string_or_a_name_is_refused_at_the_diff`), one that
-  ends inside a block comment (Msg 113) or has a `;` ahead of its last comment (Msg 319) by the
+  ends inside a block comment (Msg 113) or has a `;` ahead of its last comment (Msg 102) by the
   server (`What_a_line_break_cannot_end_is_refused_by_the_server`). On the server,
   `A_condition_by_hand_that_ends_with_a_comment_leaves_every_option_on_every_path`; that `ONLINE`
   and `SORT_IN_TEMPDB` are read, which the catalog does not say,

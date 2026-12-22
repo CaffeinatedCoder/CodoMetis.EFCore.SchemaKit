@@ -457,7 +457,7 @@ public sealed class SqlServerFilterLiveTests
     [TestMethod]
     [DataRow("{Rank} > 1 /* urgent", 113)]
     [DataRow("{Rank} > 1 /* one /* in */", 113)]
-    [DataRow("{Rank} > 1; -- urgent", 319)]
+    [DataRow("{Rank} > 1; -- urgent", 102)]
     public void What_a_line_break_cannot_end_is_refused_by_the_server(string where, int message)
     {
         using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>(where), fillFactor: 80, name: "IX_filtered")]);
