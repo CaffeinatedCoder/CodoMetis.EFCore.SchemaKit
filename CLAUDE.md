@@ -3465,6 +3465,9 @@ here yet are listed in #152, each with what has to exist first.
   it is a dry run, as for a version with no section, so a dry run reaches `publish`'s approval
   from `main` while it is headed `— unreleased` (#151). The heading is read to its line's last character, as the
   step's `grep` reads it, and the step is handed the changelog itself, with the date put in.
+- **Every version of the changelog has a definition at the end of the file that links its release**
+  (`Every_version_links_its_release`, #152), the one being prepared included: it comes with the
+  section, so that the commit that dates the version changes the date alone.
 - **`verify` writes one CycloneDX SBOM per package** with the tool `.config/dotnet-tools.json`
   pins, before the pack checks, so that the packed folder is uploaded as it was checked, and
   `release` attaches them once the release exists. A reference with `PrivateAssets="all"` is named in the
@@ -3538,6 +3541,14 @@ here yet are listed in #152, each with what has to exist first.
 - **`WorkflowFile` sees every job or fails.** Each line at two spaces under `jobs:` is a job's
   key, with a comment behind it or in quotes; a job written on its key's line fails the test
   that loads the file. A job the reader passed over would be a lane no rule is asked of.
+- **Every script that pipes does so with `pipefail`** (`WorkflowGateConventionTests`, #160): the
+  `run:` scripts of every workflow, by the shell the step is given (the nearest of the step, its
+  job and the workflow) or by `set -o pipefail` ahead of the first pipe, and the repository's
+  `.sh` files, which take nothing from the step that calls them and say it themselves. Without it
+  a failed `dotnet test … | tee` is green (#150). `PipedScript` takes every `|` that is no `||`
+  for a pipe, in a string too, and does not see one in a `bash -c '…'`. `WorkflowFile.Scripts`
+  hands out every script of a job, a step's without a name and a folded one too, and fails at a
+  `run:` or a `defaults:` it does not read.
 - **No job says `continue-on-error`,** every action is used at a commit with its version in a
   comment, and no workflow but `release.yml` writes anything but the nightly's issue
   (`WorkflowGateConventionTests`, `CiInputConventionTests`, `ReleaseWiringConventionTests`).
