@@ -38,6 +38,8 @@
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Refusals.cs" Link="Harness/Refusals.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
+        <!-- The lambdas over a row, which the PostgreSQL package's tests run on their server (#549, #550, #518). -->
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/Harness/LedgerLines.cs" Link="Harness/LedgerLines.cs" />
         <!-- The depth-two sweep's rows, its entity and its catalogue (#548), which name nothing internal of the kernel. -->
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/TranslatorParity/ParityModel.cs" Link="TranslatorParity/ParityModel.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/TranslatorParity/ParityRows.cs" Link="TranslatorParity/ParityRows.cs" />

@@ -57,7 +57,7 @@ the compile probes). The repository holds:
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers every public entry point of 5.6.0 (#73) |
-| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` where it is compiled |
+| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011`, `SK2017` and `SK2018` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with the SDK's own compiler and its diagnostic asserted, beside an allowed twin |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
@@ -1379,14 +1379,35 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
-- **A value beside a property stored through a converter is refused in a condition** (#338,
-  `RequireValuesWrittenAsStored`, `ModelFacts.StoresAsIs`): only a value compared with the
+- **A property stored through a converter stands by itself in a condition, or is refused** (#338,
+  #549, `RequireReadAsStored`, `ModelFacts.StoresAsIs`), when the model is finalized, since only
+  the model knows a converter. Another column beside it is read in C#'s terms and it is not:
+  `x.Paid == (x.Price ?? x.Amount)` over cents compared cents with units. What it may be is
+  compared with a value or with a property stored alike, one of a `??` whose operands are all
+  stored alike, compared by `==` or `!=`, or tested for null
+  (`A_property_stored_through_a_converter_inside_an_expression_is_refused_when_the_model_is_built`).
+  Of a value beside one: only a value compared with the
   property itself is written by the mapping, and a `??` fallback, a method's argument or a value
   compared with a call or a concatenation was written as the C# value against the stored column,
   `coalesce("Tens", 5) = 7` over a number stored as ten times itself. EF Core's query is no
   oracle there, so nothing is copied from it. A converter that keeps every value, and the member
   a converter stores, hold the value as it is. A key is not asked
-  (`A_value_beside_a_property_stored_through_a_converter_is_refused`).
+  (`A_value_beside_a_property_stored_through_a_converter_is_refused`), and what one does is a
+  record on the server: a unique key over a converted property and a plain one takes two rows
+  the lambda gives one value, and refuses two it gives different ones
+  (`A_unique_key_over_a_converted_property_and_a_plain_one_compares_what_is_stored`).
+- **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
+  `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
+  makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused
+  where the lambda is written, by the operand's type, a value's own where it is one. A key is not
+  asked, since an index over it serves EF Core's query. A `Guid`'s text is in capitals on SQL
+  Server (#573).
+- **EF Core is no oracle for what a condition holds for; C# over the row is.**
+  `LambdaOverARowLiveTests`, in both packages' tests, run one table of lambdas (`LedgerLines`)
+  over rows that tell the two readings apart, and hold as records the places where a database
+  answers otherwise than C# whatever is written (#551).
+  `Every_lambda_of_the_sweep_answers_over_a_row_as_its_text_does_on_the_server` does it for every
+  row of the depth-two sweep over a hundred rows.
 - **NaN and the infinities are written quoted, as EF Core's query writes them** (#339,
   `NpgsqlSpelling.Literal`): `'NaN'`, `'Infinity'`, `'-Infinity'`, for a `double` and a `float`.
   Bare, the parser read `Infinity` as a column (42703 at apply, or that column where the table
@@ -1631,8 +1652,13 @@ what is still missing: `[SchemaFunction]`).
   none becomes null only when the model is finalized
   (`A_null_handed_to_a_function_is_refused_at_the_call_and_none_becomes_null_when_the_model_is_finalized`).
   Not refused, since they answer as C# does: a null in a concatenation, which is the empty
-  string, and in a `??`, which is NULL where C#'s is null, and a column that can be null, which
-  the null compensation writes. Of the shipped spellings' methods only `Replace`'s two
+  string, and in a `??`, which is NULL where C#'s is null. A column that can be null is a null for
+  some rows and is refused as an argument too (#550, `RequireNeverNull`): the null compensation
+  says where the function is NULL, not what the method answers. At the call it is asked what the
+  C# types say, and code without annotations says nothing; the model decides the rest. A null
+  test in front settles the column here wherever C# says so, a member of a JSON document and a
+  list of values included (`Scope.AsCSharp`), since a refusal asks what the lambda means and not
+  how a query writes it. Of the shipped spellings' methods only `Replace`'s two
   arguments take a type that holds null (`The_inputs_a_null_can_reach_are_Replaces_two`, which
   fails for a method added with such a parameter).
 - **Refused where the lambda is written:** a comparison of two enum properties, a `DateTime` or
@@ -1642,7 +1668,7 @@ what is still missing: `[SchemaFunction]`).
 ## The analyzer
 
 `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` (#31): what the translator refuses where a lambda
-is written, reported where it is compiled, as `SK2001` to `SK2011` and `SK2017`, errors. The translator's
+is written, reported where it is compiled, as `SK2001` to `SK2011`, `SK2017` and `SK2018`, errors. The translator's
 refusal stays, for a compiler that runs no analyzer.
 
 - **It is packed into the kernel's package as its C# analyzer, and is no package of its
@@ -1712,6 +1738,12 @@ refusal stays, for a compiler that runs no analyzer.
   refuse where the lambda is written, and the agreement test holds those rows apart on purpose
   (`A_null_handed_to_a_method_is_reported_exactly_when_the_code_decides_it_and_the_translator_refuses_it`).
   The translator's own refusal, under no role.
+- **A property that can be null is `SK2017` too, and the text of a value is `SK2018`** (#550, #518):
+  `Nullability` is the translator's `CanBeNull` and `Learned` over operations, by what the C#
+  types say, and `Texts` its `TextCheck`, in a condition alone. Held row by row, in each shape
+  that settles a property and each that does not
+  (`What_answers_otherwise_than_CSharp_is_reported_exactly_when_the_translator_refuses_it`). A
+  captured variable of type `object` is not judged.
 - **Waiting for its subject:** a function not marked immutable (`[SchemaFunction]`, #349)
   gets its rule with it.
 - **A marker states a role where its parameter takes fewer lambdas than the translator takes**

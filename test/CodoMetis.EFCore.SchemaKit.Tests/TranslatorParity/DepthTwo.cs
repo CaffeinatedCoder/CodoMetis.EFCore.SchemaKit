@@ -35,10 +35,6 @@ internal static partial class DepthTwo
             "EF Core 11.0.0 takes the HasValue of a bool? with a converter for true of every row. C# and the translator ask the column.",
             Served: false, row => row.Case.Lambda.Contains("x.NFlag.HasValue", StringComparison.Ordinal)),
 
-        new("a converted flag beside a computed boolean",
-            "Neither text is SQL the server takes: a flag stored as text is no boolean (42883). To be refused when the model is built (#549).",
-            Served: false, row => ConvertedFlagBesideAComputedOne().IsMatch(row.Case.Lambda)) { ByTheServerAlone = true },
-
         new("a comparison with a captured null",
             "Null whatever the row holds. A < or > with null is false of every row to C#, and no query is written with one.",
             Served: false, row => ComparisonWithNull().IsMatch(row.Package!)),
@@ -92,9 +88,6 @@ internal static partial class DepthTwo
         => PostgresCanonicalForm.DepthTwoRules.Where(rule => !AgreeUnder(row, AllRules.Where(other => other != rule).ToHashSet()));
 
     public static AcceptedDifference? AcceptedAs(ParityResult row) => Accepted.FirstOrDefault(accepted => accepted.Has(row));
-
-    [GeneratedRegex(@"x\.Flag [!=]= (x\.\w+\.HasValue|\()|(\.HasValue|\)) [!=]= x\.Flag")]
-    private static partial Regex ConvertedFlagBesideAComputedOne();
 
     [GeneratedRegex("(<|<=|>|>=) NULL")]
     private static partial Regex ComparisonWithNull();

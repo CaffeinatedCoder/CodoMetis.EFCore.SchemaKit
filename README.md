@@ -65,7 +65,7 @@ ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING
 ```
 
 The condition is a lambda over your entity. When SchemaKit cannot write a lambda as SQL, your build
-fails on that line (`SK2001` to `SK2017`), not a migration later. Where the build runs no analyzer,
+fails on that line (`SK2001` to `SK2018`), not a migration later. Where the build runs no analyzer,
 `OnModelCreating` throws instead. A few lambdas fail only when your model is built, because only the
 model shows the problem.
 
@@ -461,7 +461,7 @@ Good to know:
   is a missing registration. They are plain exceptions, and you see them before the findings.
 - **A finding is about your model, not about the snapshot.** A snapshot from an earlier version may
   hold what is rejected in a model. The next migration moves off it.
-- **`SK2001` to `SK2017` come from the compiler.** They report a lambda that a declaration
+- **`SK2001` to `SK2018` come from the compiler.** They report a lambda that a declaration
   cannot use, on the line where you wrote it.
 
 ## Keep rows from being deleted

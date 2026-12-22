@@ -88,7 +88,7 @@ internal static partial class LambdaTranslator
             case BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } logical:
             {
                 // A list with a value in it settles nothing, and one of nulls alone is the null test.
-                if (AsOneList(logical, root, negated) is { } list)
+                if (!root.AsCSharp && AsOneList(logical, root, negated) is { } list)
                     return list.Values is not [null]        ? Settled.Nothing
                          : list.Equal                       ? Settled.Nothing with { Null = [list.Column] }
                          :                                    Settled.Nothing with { NotNull = [list.Column] };
@@ -187,7 +187,7 @@ internal static partial class LambdaTranslator
                 => TestedColumns(target, root),
             MethodCallExpression { Object: { } target } call when root.Spelling.Methods.ContainsKey(call.Method)
                 => TestedColumns(target, root).Concat(call.Arguments.SelectMany(argument => TestedColumns(argument, root))),
-            _ => [PathOf(node, root) is { } path && root.Facts.IsColumn(path) ? path : null],
+            _ => [PathOf(node, root) is { } path && (root.AsCSharp || root.Facts.IsColumn(path)) ? path : null],
         };
     }
 

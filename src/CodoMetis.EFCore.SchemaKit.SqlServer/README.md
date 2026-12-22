@@ -322,7 +322,8 @@ compressed clustered index, under "Good to know":
   migration is written without it
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`).
 - **Your build reports what it can, and `migrations add` the rest.** The analyzer reports what
-  no provider can translate (`SK2001` to `SK2011`, and `SK2017` for a null handed to a method),
+  no provider can translate (`SK2001` to `SK2011`, `SK2017` for a null handed to a method, and `SK2018` for a value
+  concatenated in a condition),
   a key that is more than a property (`SK2012`) and a condition in a form SQL Server never takes
   (`SK2013` to `SK2016`)
   ([#409](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/409)).

@@ -1,0 +1,136 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
+
+/// <summary>
+/// The lambdas a database would answer otherwise than C# over a row (issues 549, 550 and 518), and
+/// the ones it does not: what is refused, when, and what the message says to write.
+/// <c>LambdaOverARowLiveTests</c> runs the same table on the server.
+/// </summary>
+[TestClass]
+public sealed class OverARowTests
+{
+    private static string Bound(Expression<Func<Line, bool>> condition)
+    {
+        using var context = new LedgerContext(condition);
+        return context.Stored();
+    }
+
+    private static string RefusedWhereWritten(Expression<Func<Line, bool>> condition)
+        => Assert.ThrowsExactly<NotSupportedException>(() => PgSchema.Where(condition), condition.ToString()).Message;
+
+    private static string RefusedWhenBuilt(Expression<Func<Line, bool>> condition)
+    {
+        _ = PgSchema.Where(condition);
+        return Assert.ThrowsExactly<NotSupportedException>(() => Bound(condition), condition.ToString()).Message;
+    }
+
+    [TestMethod]
+    public void Each_condition_that_answers_as_CSharp_does_is_taken()
+    {
+        foreach (var taken in LedgerLines.Alike)
+            Assert.IsFalse(string.IsNullOrEmpty(Bound(taken.Condition)), taken.ToString());
+
+        // The ones that stand beside a refused one, as they are stored.
+        Assert.AreEqual("coalesce({Part}, {Paid}) = {Owed}", Bound(x => (x.Part ?? x.Paid) == x.Owed));
+        Assert.AreEqual("replace({Code}, '-', coalesce({Nick}, '')) = {Name}", Bound(x => x.Code.Replace("-", x.Nick ?? "") == x.Name));
+        Assert.AreEqual("({Nick} IS NOT NULL AND replace({Code}, '-', {Nick}) = {Name})", Bound(x => x.Nick != null && x.Code.Replace("-", x.Nick) == x.Name));
+    }
+
+    /// <summary>Only the model knows a converter, so the lambda is taken where it is written and refused when the model is built, with the property named.</summary>
+    [TestMethod]
+    public void A_property_stored_through_a_converter_inside_an_expression_is_refused_when_the_model_is_built()
+    {
+        foreach (var (property, refused) in LedgerLines.ConvertedInside)
+            StringAssert.Contains(RefusedWhenBuilt(refused.Condition), $"reads '{property}' inside an expression, and '{property}' is stored through a value converter", refused.ToString());
+    }
+
+    /// <summary>What the message says to write is taken, and is the condition that was meant.</summary>
+    [TestMethod]
+    public void The_way_out_of_a_converted_property_is_SQL_over_what_is_stored()
+    {
+        StringAssert.Contains(RefusedWhenBuilt(x => x.Paid == (x.Price ?? x.Amount)), "Sql.Raw<bool>(\"… {Paid} …\")");
+        Assert.AreEqual("{Paid} = coalesce({Price}, {Amount}) * 100", Bound(x => Sql.Raw<bool>("{Paid} = coalesce({Price}, {Amount}) * 100")));
+
+        // "Compare the property by itself, with a value or with a property stored through the same converter."
+        Assert.AreEqual("{Paid} = 500", Bound(x => x.Paid == 5m));
+        Assert.AreEqual("{Paid} = {Owed}", Bound(x => x.Paid == x.Owed));
+        StringAssert.Contains(RefusedWhenBuilt(x => x.Paid == x.Exact), "Exact", "Through another converter it is refused, as before (#335).");
+    }
+
+    [TestMethod]
+    public void A_property_that_can_be_null_is_refused_where_a_null_is_no_NULL_to_CSharp()
+    {
+        foreach (var refused in LedgerLines.NullableInput)
+        {
+            var message = RefusedWhereWritten(refused.Condition);
+            StringAssert.Contains(message, "hands 'x.Nick', which can be null, to String.Replace as its argument 'newValue'", refused.ToString());
+
+            // Each way out it names is taken: see Each_condition_that_answers_as_CSharp_does_is_taken.
+            StringAssert.Contains(message, "x.Nick ?? \"\"");
+            StringAssert.Contains(message, "x.Nick != null && …");
+        }
+
+        // A key as well, whose value would be NULL for such a row, and which a unique index does not compare.
+        Assert.ThrowsExactly<NotSupportedException>(() => PgSchema.For<Line>().BTree(x => x.Code.Replace("-", x.Nick)));
+    }
+
+    public sealed class Said
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+#nullable disable
+        public string Unsaid { get; set; }
+#nullable restore
+        public NpgsqlTypes.NpgsqlRange<DateOnly> During { get; set; }
+    }
+
+    private sealed class UnsaidMayBeNull : ITestModel
+    {
+        public static void Build(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Said>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Code.Replace("-", x.Unsaid) == "ab", name: "ix")]);
+    }
+
+    private sealed class UnsaidIsRequired : ITestModel
+    {
+        public static void Build(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder)
+        {
+            UnsaidMayBeNull.Build(modelBuilder);
+            modelBuilder.Entity<Said>().Property(x => x.Unsaid).IsRequired();
+        }
+    }
+
+    /// <summary>Code without annotations does not say whether a property can be null, and the model does.</summary>
+    [TestMethod]
+    public void What_the_types_do_not_say_the_model_decides()
+    {
+        using var refused = Contexts.Of<UnsaidMayBeNull>();
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => refused.GetService<IDesignTimeModel>().Model).Message, "hands 'x.Unsaid', which can be null");
+
+        using var taken = Contexts.Of<UnsaidIsRequired>();
+        Assert.AreEqual("replace({Code}, '-', {Unsaid}) = 'ab'",
+            taken.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Said))!.FindDeclaration<PgIndex>("ix")!.Where!.Template.ToString());
+    }
+
+    [TestMethod]
+    public void A_value_whose_text_is_another_in_the_database_is_refused_in_a_condition()
+    {
+        foreach (var (type, refused) in LedgerLines.OtherText)
+        {
+            // The premise: C# says the lambda is true of the row, but for the text of a date and a decimal, which is the culture's.
+            var message = RefusedWhereWritten(refused.Condition);
+            StringAssert.Contains(message, $"is a {type.Name} in a concatenation", refused.ToString());
+            StringAssert.Contains(message, "Sql.Raw<string>(\"… {Name} …\")");
+        }
+
+        // The way out, and a key, which serves EF Core's query over the same SQL and is not asked.
+        Assert.AreEqual("({Code} || coalesce((CASE WHEN {Plain} THEN 'True' ELSE 'False' END), '')) = 'aTrue'", Bound(x => x.Code + Sql.Raw<string>("CASE WHEN {Plain} THEN 'True' ELSE 'False' END") == "aTrue"));
+        Assert.IsNotNull(PgSchema.For<Line>().BTree(x => x.Code + x.Plain));
+
+        Assert.AreEqual("5,5", 5.5m.ToString(System.Globalization.CultureInfo.GetCultureInfo("de-DE")), "C# writes a decimal by the current culture, and no database knows it.");
+    }
+}
