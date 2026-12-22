@@ -281,6 +281,9 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     //
     // IF EXISTS, since the statement stays in the migration: a generator that writes the move
     // itself has made it by then, and there is nothing under the old schema any more.
+    // What that costs: a table that is in neither place, moved to a third schema by hand, is passed
+    // over and stays there. The next statement that names it fails, and the verifier says that what
+    // is declared on it is missing (PgExclusionLiveTests).
     /// <inheritdoc />
     public override void Complete(MigrationOperation operation, SchemaSql sql)
     {

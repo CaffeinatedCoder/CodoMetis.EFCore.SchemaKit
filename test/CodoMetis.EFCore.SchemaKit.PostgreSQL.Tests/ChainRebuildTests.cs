@@ -68,6 +68,24 @@ public sealed class ChainRebuildTests
             ]);
 
     /// <summary>
+    /// A condition whose null test settles its column (#548) was stored with the test that a
+    /// negated comparison gets: another text and the same rows. A drop and a create, each way.
+    /// </summary>
+    [TestMethod]
+    public void An_index_with_a_condition_stored_before_a_null_test_settled_its_column_is_dropped_and_created_once()
+        => AssertRebuilt<NormalizedModels.StoredBefore, NormalizedModels.Now>(
+            up:
+            [
+                "DROP INDEX ix_line_settled;",
+                """CREATE INDEX ix_line_settled ON order_lines ("Id") WHERE ("Count" IS NOT NULL AND "Count" <= 5);""",
+            ],
+            down:
+            [
+                "DROP INDEX ix_line_settled;",
+                """CREATE INDEX ix_line_settled ON order_lines ("Id") WHERE ("Count" IS NOT NULL AND CASE WHEN "Count" > 5 THEN FALSE ELSE TRUE END);""",
+            ]);
+
+    /// <summary>
     /// Without a name the key is over the expression, and the default name is made of its
     /// letters: the chain's index gets another name, and the concatenation's keeps its own.
     /// </summary>

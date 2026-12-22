@@ -64,14 +64,14 @@ public sealed class RefusalTableTests
     /// <summary>The snapshot 5.6.0 wrote (<c>ScaffoldedLeaving</c>), with what it holds for one entity type alone.</summary>
     private static Func<Microsoft.EntityFrameworkCore.Metadata.IModel> Of5x<TEntity>() => () => LegacyFixture.LeavingSnapshot(typeof(TEntity).Name);
 
-    private static Refusal From5x<TEntity>(string message, string shape, string tracked, Action<ModelBuilder> corrected, string ways = Unread) => new(message, $"5.x, {shape}")
+    private static Refusal From5x<TEntity>(string message, string shape, string? tracked, Action<ModelBuilder> corrected, string ways = Unread) => new(message, $"5.x, {shape}")
     {
         Snapshot = Of5x<TEntity>(),
         Refused = LeavingTables.Build,
         Without = LeavingTables.Build,
         Corrected = Both(LeavingTables.Build, corrected),
         Drops = LegacyFixture.LeavingNames(typeof(TEntity).Name),
-        Kept = (ways, tracked),
+        Kept = tracked is null ? null : (ways, tracked),
     };
 
     // ── A name on a table with no declaration ──
@@ -217,13 +217,13 @@ public sealed class RefusalTableTests
             }),
         From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", "#545, row 4, built with #546",
             m => m.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, where: x => x.Label == null, name: "ix_order_open")]), WayBack),
-        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", "#545, row 5",
+        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", null,
             m => m.Entity<Parcel>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Id > 5, name: "ix_parcel")])),
         From5x<Sheet>("PgStrings.JsonPathNameReadAsNull", "a member of a document named Null", "#545, row 6",
             m => m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Content.Rank, name: "ix_sheet_rank")])),
-        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema", "#545, row 7",
+        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema", null,
             m => m.Entity<Booking5x>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_booking")])),
-        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it", "#545, row 7",
+        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it", null,
             m => m.Entity<Slot>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_slot")])),
         From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters", "#545, traced there and measured here",
             m => m.Entity<Memo>().DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo_text")])),
@@ -267,7 +267,7 @@ public sealed class RefusalTableTests
          "and ComplexIndexes5xOperatorClassTests follow it to a migration (#524).",
         [
             "LegacyIndexUnreadable", "LegacyIndexCannotSay", "LegacyExclusionUnreadable", "LegacyExclusionOfEqualityOnly", "LegacyExclusionMethod",
-            "LegacyExclusionFilterMemberAsText", "LegacyExclusionMemberBeforeQueries", "LegacyExclusionOnTpcRootBeforeCopies", "LegacyTemporalUnreadable",
+            "LegacyExclusionOperator", "LegacyExclusionFilterMemberAsText", "LegacyExclusionMemberBeforeQueries", "LegacyExclusionOnTpcRootBeforeCopies", "LegacyTemporalUnreadable",
             "LegacyTemporalOnTpcRoot",
         ]),
         ("A part of another message.",

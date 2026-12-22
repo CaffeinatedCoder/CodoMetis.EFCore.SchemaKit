@@ -997,7 +997,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   that refusal is caught, so a path that names no property still fails as itself. No table: refused, the columns
   are in more than one. More than one table: the declaration reads the key's columns alone, and
   is in the first; with SQL written by hand it is refused, since nothing says which table the
-  SQL means.
+  SQL means. That refusal is of the own model alone (#545): 5.x built such an index in the main
+  table, which is the first of `Landings.Fragments`, and its snapshot is read so
+  (`What_5x_built_is_dropped_and_built_again`).
 - **A member of a JSON document is in the tables its document is mapped to** (#243,
   `GetMappedStoreObjects`): asked of the container column alone, a member had a column in
   every table of a split entity, and an index that also read the second table landed there
@@ -1195,7 +1197,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   impact table has a row for each kind, role and change of a column, and none for any role
   that answers an altered or a dropped one.
 - **A pull request runs the cells in which one of the two changes moves a name,** and each change
-  alone; the rest is of the category `Nightly` beside `Integration`, which `nightly.yml` and
+  alone, on a server; `ImpactGridTests` judges every pair. The rest is of the category `Nightly`
+  beside `Integration`, which `nightly.yml` and
   `release.yml` ask `dotnet.yml` for (`nightly-tests`,
   `The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out`). Each worker of the
   grid keeps two databases and one connection to each: a connection for each statement used up
@@ -1390,8 +1393,8 @@ what is still missing: `[SchemaFunction]`).
   That the conversions around the member are to and from `Nullable<T>` alone is held by no
   test: the walk refuses every other conversion that is not between two numbers first.
 - **A value the translator has a literal of its own for is still the translator's to write
-  through a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
-  writes `5.0` for the same comparison on the property. Handing every value to the mapping
+  beside a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
+  writes `5.0` for the same comparison on the property, and inside an expression (#548, below). Handing every value to the mapping
   moves a condition that is stored, so the difference stays, as intended (#272): the two
   texts are one number, since the resolver's walk refuses a member whose converter changes
   its value on the way to the column.
@@ -1497,8 +1500,9 @@ what is still missing: `[SchemaFunction]`).
   operands, SQL Server's `ISNULL` around the operands before, and a fold of a method of two
   could write only one of them. `Concatenation` keeps two parameters and is asked from the
   left, which every measured provider's text is. A chain is flattened under a conversion
-  between a type and its `Nullable<T>` too (`Conversions.Unlifted`), for which a query writes
-  nothing, and not under a widening, where the query has a cast around the inner `COALESCE`.
+  between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
+  `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
+  a widening, where the query has a cast around the inner `COALESCE`.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
   from the entity is a value and stays the operand it was. The null test of a chain is one
   group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
@@ -1510,10 +1514,79 @@ what is still missing: `[SchemaFunction]`).
   theirs, `The_planner_takes_the_index_on_a_chain_for_the_query_EF_Core_writes` and its twin
   for a condition the planner's word on 16 and 18, beside the forms of two operands and the
   expressions as they were written, and `ChainRebuildTests` that a snapshot of `preview.7`
-  with such an index is a drop and a create, once. Not done, each an issue: an operand that
-  cannot be null before the end of a chain, which the query drops with what follows (#536),
-  SQL Server's `COALESCE` for operands without their type's default mapping (#535), and its
-  cast of a string converted to `object` (#537).
+  with such an index is a drop and a create, once. Not done, each an issue: SQL Server's
+  `COALESCE` for operands without their type's default mapping (#535), and its cast of a string
+  converted to `object` (#537).
+- **What EF Core does to a lambda between its tree and its SQL is mirrored in one file,
+  `LambdaTranslator.Normalizing.cs`** (#548, decided by the maintainer on 2026-12-22; read from
+  EF Core 11.0.0 and 11.0.1, whose `SqlExpressionFactory`, `SqlNullabilityProcessor` and
+  `SqlExpressionSimplifyingExpressionVisitor` are alike). An index serves a query only when the
+  two are one expression, and EF Core's query is not the lambda as it stands. Each step is named
+  there with the method it mirrors, and a step EF Core gains goes there and not beside the code
+  that writes a node:
+  - A `??` ends at its first operand that cannot be null, a computed one included, and has none
+    twice; one operand stands alone (`Alternatives`, #536). A captured null in front is dropped and
+    one at the end is kept, `COALESCE(a, NULL)`, as the query has each.
+  - A null test on the left of an `&&`, or `== null` on the left of an `||`, settles its column
+    for the right side (`Behind`, `Learned`): a comparison there is written without its null
+    compensation, a `??` ends at the column, a concatenation has no `COALESCE` around it. Of a
+    group is known what both sides of an OR say, and what either side of an AND does.
+  - Two comparisons of one column with values are one list to EF Core, a null among them, and
+    settle nothing (`AsOneList`): behind `x.Count != null && x.Count != 0` the query keeps the
+    `CASE`, and so does the text. `HasValue` is no comparison with a value and settles its column.
+    A member of a JSON document is no column to EF Core and is never settled.
+  - In that list itself every value is without its null rows, on whichever side of the null test it
+    stands (`InTheList`), as the query's `NOT IN ('a', 'b') AND "Nick" IS NOT NULL` is. With
+    another condition between two of the values they are no list, and the second keeps its null rows
+    in the query and here (`A_null_test_settles_every_value_of_its_list`).
+  - A null test of what cannot be null is dropped from an AND or an OR where another part is left
+    (`Decided`). Where it decides the whole it stays: SQL Server takes `[Code] IS NOT NULL` as a
+    filter and no constant.
+  - What is computed from columns has a cast where it is compared with a wider integer, by the
+    store types of the two C# types (`TranslationFacts.Widened(Type, Type)`), and none beside a
+    `??` that the query reads as the narrower type (`ReadAs`). A column cast in the lambda has its
+    cast in a `??` too where nothing else there says the wider type, beside others as narrow
+    included, and beside a wider one where the wider type has facets, `numeric(20,0)`.
+  - A `decimal` inside an expression is written by its mapping (`TranslationFacts.LiteralOf`),
+    `5.0`, and so is a `ulong`, which PostgreSQL keeps as a `numeric` too. Beside a column through a member it stays the spelling's `5` (#272, above), and in a
+    concatenation it is the text C# makes of it.
+- **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
+  conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
+  compiled lambda is true of. The sweep stops at two constructs and compares texts.
+- **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the
+  lambda is written the C# types could say it too, but the one thing kept of that translation is
+  whether a key is a property (`KeyTarget.Of`), and `x.Code ?? "none"` is none
+  (`A_pointless_coalesce_is_no_property_where_it_is_written`). And a required property's column
+  is NULL in a row that holds none of its entity type, the optional end of a shared table:
+  `CanBeNullInTheTable` asks the table, since a dropped null test would let those rows into the
+  index (`A_required_column_that_a_row_of_the_table_may_lack_is_not_taken_for_one_that_cannot_be_null`).
+  What is left out is translated all the same, so an unsupported call is refused wherever it
+  stands (`What_is_left_out_of_the_SQL_is_refused_all_the_same`).
+- **Nothing is left out for a member of a JSON document, or beside `Sql.Raw<T>`** (decided by the
+  maintainer on 2026-12-22, with the review of #548's pull request). No table promises that a
+  document has a required member's key, so its null test and its `??` stay
+  (`A_required_member_of_a_document_may_be_missing_from_it`), and `T` decides the null compensation
+  alone (`Nothing_is_left_out_beside_SQL_written_by_hand`). The cost for the member is that EF Core's
+  query, which drops both, is not served by such an index.
+- **Three steps of EF Core's are not copied, each by decision** (#548,
+  `The_narrowing_a_floats_literal_and_the_folding_of_a_constant_are_not_copied`): the narrowing of
+  a computed operand by the other side's mapping (`x.Short > x.Text.Length` casts the length to
+  `smallint`, which fails for a longer text), the literal of a finite float (#127), and the
+  folding of a constant (`f && x.Open`), whose group a stored condition keeps and PostgreSQL
+  folds itself.
+- **The parity sweep at depth two is what holds all of it** (`DepthTwoCatalogue`,
+  `TranslatorDepthTwoTests`, and `SqlServerDepthTwoTests` in the SQL Server package's tests, which
+  link the catalogue): every construct of the spelling's tables in every operand slot of every
+  construct, some 16,000 lambdas, so that a construct added to a table is crossed with every other
+  unasked. A difference is excused by what it is and never by its row: a rewrite of PostgreSQL's
+  planner (`PostgresCanonicalForm.DepthTwoRules`), or an accepted difference with its reason
+  (`DepthTwo.Accepted`), and one that no row needs fails. The live twins ask the servers:
+  `TranslatorDepthTwoLiveTests` builds an index on the translator's text and wants it in the plan of
+  EF Core's query, `SqlServerDepthTwoLiveTests` creates every filter the package takes and forces
+  it on the query by a hint. Without the steps above 2,492 pairs of texts were served by no index
+  on PostgreSQL 18; with them every pair is, but the accepted ones. It was the server that found
+  two of the gaps: the offline rules call `COALESCE(a::bigint, 5)` and `coalesce(a, 5)` one
+  expression, and the planner does not.
 - **Whether `NOT (…)` stays around what cannot be null is the spelling's to say**
   (`SqlSpelling.KeepsNegation`, #412). True unless a spelling says otherwise, which is
   PostgreSQL's and moves nothing it stored: `!(x.Rank > 5)` stays `NOT ({Rank} > 5)`, as 5.x wrote
@@ -1945,10 +2018,11 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of twelve PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of thirteen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
-  whose body is permanent, delete guards over every kind of JSON member, and a `??` inside a
-  `??` and a concatenation inside a concatenation, #519), from the configured model and from its
+  whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
+  `??` and a concatenation inside a concatenation, #519, and one lambda of each shape EF Core
+  shortens or casts, #548), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.
@@ -2083,7 +2157,10 @@ what is still missing).
   (`The_dialect_writes_the_move_back_to_the_default_schema_where_the_generator_writes_none`,
   `The_dialect_writes_a_sequences_move_where_the_generator_writes_none`). `IF EXISTS`, since the
   statement stays in migrations that a later Npgsql applies, which has moved the table by then
-  (`The_move_back_does_nothing_where_the_table_was_moved_already`). Npgsql
+  (`The_move_back_does_nothing_where_the_table_was_moved_already`). The cost is a table in neither
+  place, one somebody moved to a third schema: it is passed over and stays there, the verifier
+  reports its objects `Missing`, and the next statement that names it fails (42P01;
+  `The_move_back_passes_over_a_table_that_is_in_a_third_schema_and_the_verifier_says_so`). Npgsql
   writes no drop of an extension a model stops declaring, so there is none to hear of
   (`Npgsql_drops_no_extension_the_model_stops_declaring`).
 - **`Plan` is a rename or a rebuild.** PostgreSQL alters nothing else about an exclusion constraint.
@@ -2378,11 +2455,7 @@ what is still missing).
   extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
   second extension, `pg_trgm`, which an index of a contributor written in the tests against the
   public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
-  `ExtensionSuppressionLiveTests` that the server refuses the index without it. The former
-  name, `SuppressBtreeGistInjection()`, is an `[Obsolete]` alias for `preview.7` alone and is
-  removed at `rc.1`; every warning is an error here, so the model that is its test calls it
-  under `#pragma warning disable CS0618`, and `ConsumerCompileTests` holds the message a
-  consumer gets.
+  `ExtensionSuppressionLiveTests` that the server refuses the index without it.
 - **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
@@ -2568,6 +2641,11 @@ what is still missing).
   compares the catalog with what `EnsureCreated()` builds. Offline alone proves little: both
   sides go through one resolver, so a default name that drifted from 5.x's would still diff to
   nothing. The live test and the drop statements of `NothingDeclared` are what hold the names.
+- **A 5.x operator is made its characters by the reader, never by the dialect** (#545): blanks
+  around it go, and `OPERATOR(pg_catalog.&&)` is `&&`, since the server looks in `pg_catalog` first
+  unasked. One of another schema, or with anything else beside it, is refused by name with its way
+  off on 5.x (`PgStrings.LegacyExclusionOperator`). The dialect's `Operator` keeps its grammar and
+  throws in every model: it guards what reaches the DDL undelimited.
 - **A 5.x exclusion constraint that reads a member of a JSON document is read only where 5.x
   and a path here agree** (#225, from 5.6.0's source). 5.x pinned a filter to its first
   rendering, the member's text, unless the current rendering casts the member, which it then
@@ -2885,6 +2963,16 @@ what is still missing).
   cascades among them, and a session with `session_replication_role = replica`
   (`TRUNCATE_and_a_session_that_replicates_pass_a_guard`). A cascade does fire it, with the
   child's table and guard.
+- **A guard stops EF Core's own delete of a `HasData` row its condition holds for, and the diff
+  refuses nothing** (#517, decided by the maintainer on 2026-12-22): whether the condition holds
+  for the row, only the server can say, and a refusal would take away a delete the guard lets
+  through (`The_delete_of_a_seeded_row_in_a_guarded_table_is_scaffolded_as_it_is`). Up of the
+  migration that takes the row out and Down of the one that added it are refused by the server,
+  23514, and rolled back
+  (`A_migration_that_deletes_a_seeded_row_the_guard_keeps_is_refused_by_the_server`, a record). The
+  page has the two ways round it, each with its live test. A guard that the same migration drops
+  is out of the way of the delete, since what is attached to a table is dropped ahead of EF Core's
+  operations (`A_seeded_row_is_deleted_by_the_migration_that_drops_its_guard`).
 - **No `AndWhere` on a guard:** a condition added to a guard would guard fewer rows, which is
   no convention's to do. `Map` changes it.
 
@@ -3365,7 +3453,14 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   spelling the `int` the compiler made of a value beside a `short`; and a `char` is stored
   through a converter on this provider, so a value beside one is refused (#338).
   `SqlServerSpellingLiveTests` runs every row both sides write on SQL Server 2022 and holds
-  that the two select the same rows, the waived ones among them.
+  that the two select the same rows, the waived ones among them. `SqlServerDepthTwoTests` is the
+  kernel's catalogue at depth two on this provider (#548), declared on a model through the public
+  contract (`Harness/DepthTwoSweep.cs`), with the accepted differences of its own.
+- **A comparison behind a null test of its column is a filter** (#548): `x.Tag != null && x.Tag !=
+  "spam"`, with more values right behind it too, and `x.Score.HasValue && !(x.Score > 5)` have no
+  `OR` and no `CASE`, which is the way out the messages of `SK3002` name, and rows of
+  `SqlServerFilterForms.Taken`. Two shapes beside them that keep one are rows of
+  `RefusedAtTheDiff`.
 - **Each literal is the one the provider's mapping writes**
   (`Each_literal_is_the_one_the_providers_mapping_writes`): a `long` as
   `CAST(5 AS bigint)`, a decimal with its fraction, a double with seventeen digits and an

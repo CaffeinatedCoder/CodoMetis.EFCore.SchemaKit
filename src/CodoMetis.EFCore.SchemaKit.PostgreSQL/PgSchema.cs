@@ -753,13 +753,6 @@ public static class PostgresDeclarationExtensions
         return modelBuilder;
     }
 
-    /// <summary>The former name of <see cref="SuppressExtensionCreation" />, which it calls.</summary>
-    /// <param name="modelBuilder">The model's builder.</param>
-    /// <returns>The same builder.</returns>
-    [Obsolete("Renamed to SuppressExtensionCreation(), which turns off every extension SchemaKit would create and not btree_gist alone. This name is removed in 11.0.0-rc.1.")]
-    public static ModelBuilder SuppressBtreeGistInjection(this ModelBuilder modelBuilder)
-        => SuppressExtensionCreation(modelBuilder);
-
     /// <summary>
     /// Declares PostgreSQL objects on the entity type: one call, a list of values, each made for
     /// this entity type by the factory it is handed or by <see cref="PgSchema.For{TEntity}" />.
