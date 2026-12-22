@@ -7,18 +7,6 @@ using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
 
-internal enum ParityKind { Filter, Expression }
-
-/// <summary>
-/// One row of the sweep: a lambda in C# source, the captured variables it closes over, and the
-/// constructs it exercises (for the coverage check).
-/// </summary>
-internal sealed record ParityCase(ParityKind Kind, string Lambda, string Captures, IReadOnlySet<string> Constructs)
-{
-    /// <summary>The row's identity in the waiver file: kind, lambda and captures, as written.</summary>
-    public string Id => $"{(Kind == ParityKind.Filter ? "filter" : "expression")}: {Lambda}{(Captures.Length == 0 ? "" : "  with " + Captures)}";
-}
-
 /// <summary>
 /// Builds the sweep's catalogue: every construct <see cref="LambdaTranslator"/> accepts, read
 /// from its own tables, applied to every operand shape <see cref="ParityRow"/> has, plus the
@@ -217,7 +205,10 @@ internal static class ParityCatalogue
     {
         var nullability = new NullabilityInfoContext();
 
-        foreach (var property in typeof(ParityRow).GetProperties().Where(p => IsScalar(p.PropertyType) && p.Name != nameof(ParityRow.Id)))
+        // A column stored through a converter is an operand of the catalogue at depth two, whose
+        // rows are chosen for it: a flag stored as a letter is no boolean to stand beside one.
+        string[] elsewhere = [nameof(ParityRow.Id), nameof(ParityRow.Flag), nameof(ParityRow.NFlag), nameof(ParityRow.Cents), nameof(ParityRow.NULong)];
+        foreach (var property in typeof(ParityRow).GetProperties().Where(p => IsScalar(p.PropertyType) && !elsewhere.Contains(p.Name)))
             yield return new Operand($"x.{property.Name}", property.PropertyType, IsNullable(property), IsNullable(property) ? "nullable" : "column");
 
         if (JsonMembers)

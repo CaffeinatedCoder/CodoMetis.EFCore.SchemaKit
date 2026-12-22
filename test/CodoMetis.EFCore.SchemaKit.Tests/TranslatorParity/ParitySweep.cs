@@ -1,11 +1,7 @@
 using System.Linq.Expressions;
-using System.Reflection;
-using System.Text;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -58,10 +54,10 @@ internal static class ParitySweep
     /// <summary>The sweep against the offline model, computed once per test run.</summary>
     public static IReadOnlyList<ParityResult> Results => Cached.Value;
 
-    public static IReadOnlyList<ParityResult> Run(string connection)
+    public static IReadOnlyList<ParityResult> Run(string connection, IReadOnlyList<ParityCase>? given = null)
     {
-        var cases   = ParityCatalogue.Build();
-        var lambdas = Compile(cases);
+        var cases   = given ?? ParityCatalogue.Build();
+        var lambdas = ParityRows.Compile(cases);
 
         // The conversions a row exercises are in the tree the compiler built for it.
         cases = cases.Select((c, i) => lambdas[i] is { } lambda
@@ -128,7 +124,7 @@ internal static class ParitySweep
             }
 
             var package = rendered[i];
-            var efCore  = EfCoreSql(contexts.Value!, @case.Kind, lambda);
+            var efCore  = ParityRows.EfCoreSql(contexts.Value!, @case.Kind, lambda);
 
             if (efCore is null)
             {
@@ -171,8 +167,8 @@ internal static class ParitySweep
     public static IReadOnlyList<CheckedRow> InACheckedContext()
     {
         var cases     = ParityCatalogue.Build();
-        var plain     = Compile(cases);
-        var inChecked = Compile(cases, overflowChecks: true);
+        var plain     = ParityRows.Compile(cases);
+        var inChecked = ParityRows.Compile(cases, overflowChecks: true);
 
         List<CheckedRow> rows = [];
         for (var i = 0; i < cases.Count; i++)
@@ -225,71 +221,6 @@ internal static class ParitySweep
         }
     }
 
-    // ── Compilation ──
-
-    // Each row is one method on one line, so a compiler error names its row. Rows that are not C#
-    // (x.Bool < true) are dropped; the coverage check guards against dropping a whole construct.
-    private static LambdaExpression?[] Compile(IReadOnlyList<ParityCase> cases, bool overflowChecks = false)
-    {
-        var excluded = new HashSet<int>();
-
-        while (true)
-        {
-            var source = new StringBuilder();
-            source.AppendLine("#nullable enable");
-            source.AppendLine("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;");
-            source.AppendLine("public static class ParityRows {");
-            source.AppendLine("static LambdaExpression E<T>(Expression<Func<ParityRow, T>> e) => e;");
-            source.AppendLine("static LambdaExpression P(Expression<Func<ParityRow, bool>> p) => p;");
-            const int firstRowLine = 5;
-
-            for (var i = 0; i < cases.Count; i++)
-            {
-                var helper = cases[i].Kind == ParityKind.Filter ? "P" : "E";
-                source.AppendLine(excluded.Contains(i)
-                                      ? "//"
-                                      : $"public static LambdaExpression R{i}() {{ {cases[i].Captures} return {helper}({cases[i].Lambda}); }}");
-            }
-
-            source.AppendLine("}");
-
-            var compilation = CSharpCompilation.Create(
-                overflowChecks ? "TranslatorParity.Generated.Checked" : "TranslatorParity.Generated",
-                [CSharpSyntaxTree.ParseText(source.ToString())],
-                References.Value,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: overflowChecks));
-
-            using var stream = new MemoryStream();
-            var       result = compilation.Emit(stream);
-
-            if (!result.Success)
-            {
-                var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-                var rows   = errors.Select(d => d.Location.GetLineSpan().StartLinePosition.Line - firstRowLine).ToHashSet();
-
-                if (rows.Any(r => r < 0 || r >= cases.Count || excluded.Contains(r)))
-                    throw new InvalidOperationException("The sweep's generated source does not compile:\n" + string.Join("\n", errors));
-
-                excluded.UnionWith(rows);
-                continue;
-            }
-
-            var type = Assembly.Load(stream.ToArray()).GetType("ParityRows")!;
-            return cases.Select((_, i) => excluded.Contains(i)
-                                              ? null
-                                              : (LambdaExpression)type.GetMethod($"R{i}")!.Invoke(null, null)!)
-                        .ToArray();
-        }
-    }
-
-    private static readonly Lazy<List<MetadataReference>> References = new(
-        () => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-             .Split(Path.PathSeparator)
-             .Append(typeof(ParityRow).Assembly.Location)
-             .Distinct()
-             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
-             .ToList());
-
     // ── The package's rendering ──
 
     /// <summary>The declaration a resolver is made for: the sweep is about templates, and any of epoch 1 will do.</summary>
@@ -329,53 +260,6 @@ internal static class ParitySweep
                 failed[row] = $"{e.GetType().Name}: {e.Message}";
             }
         }
-    }
-
-    // ── EF Core's rendering ──
-
-    // Captured values are inlined first, as constants: the package inlines them, and EF Core would
-    // otherwise render a parameter.
-    private static string? EfCoreSql(ParityQueryContext context, ParityKind kind, LambdaExpression lambda)
-    {
-        lambda = (LambdaExpression)new CaptureInliner().Visit(lambda);
-
-        try
-        {
-            if (kind == ParityKind.Filter)
-            {
-                var sql   = context.Rows.Where((Expression<Func<ParityRow, bool>>)lambda).ToQueryString();
-                var where = sql.IndexOf("\nWHERE ", StringComparison.Ordinal);
-                return where < 0 ? "TRUE" : sql[(where + "\nWHERE ".Length)..];
-            }
-
-            // Select evaluates an untranslatable top-level projection on the client and still shows
-            // a query; ORDER BY has no client fallback, so it says whether EF Core translates it.
-            var key = Expression.Lambda(lambda.Body, lambda.Parameters);
-            ((IQueryable)context.Rows).Provider.CreateQuery<ParityRow>(
-                       Expression.Call(typeof(Queryable), nameof(Queryable.OrderBy), [typeof(ParityRow), lambda.ReturnType],
-                                       context.Rows.AsQueryable().Expression, Expression.Quote(key)))
-                   .ToQueryString();
-
-            var select = ((IQueryable)context.Rows).Provider.CreateQuery(
-                                    Expression.Call(typeof(Queryable), nameof(Queryable.Select), [typeof(ParityRow), lambda.ReturnType],
-                                                    context.Rows.AsQueryable().Expression, Expression.Quote(lambda)))
-                                .ToQueryString();
-            var from = select.IndexOf("\nFROM ", StringComparison.Ordinal);
-            return select["SELECT ".Length..from];
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    private sealed class CaptureInliner : ExpressionVisitor
-    {
-        protected override Expression VisitMember(MemberExpression node)
-            => node.Expression is ConstantExpression closure
-                   ? Expression.Constant(node.Member is FieldInfo field ? field.GetValue(closure.Value) : ((PropertyInfo)node.Member).GetValue(closure.Value),
-                                         node.Type)
-                   : base.VisitMember(node);
     }
 }
 
