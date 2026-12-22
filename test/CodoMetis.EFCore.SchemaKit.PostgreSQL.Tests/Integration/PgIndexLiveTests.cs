@@ -399,6 +399,7 @@ public sealed class PgIndexLiveTests
     public void A_condition_over_a_column_that_becomes_citext_holds_without_regard_to_case()
     {
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
 
         using var database = new LiveDatabase();
         database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
@@ -458,6 +459,25 @@ public sealed class PgIndexLiveTests
         bare.Create<AlteredColumnModels.Bare<AlteredColumnModels.KindAsText>>();
         refusal = Assert.ThrowsExactly<PostgresException>(bare.Migrate<AlteredColumnModels.Bare<AlteredColumnModels.KindAsText>, AlteredColumnModels.Bare<AlteredColumnModels.Plain>>);
         Assert.AreEqual(PostgresErrorCodes.DatatypeMismatch, refusal.SqlState, "and with nothing declared");
+    }
+
+    /// <summary>
+    /// A record of what is still open (#532): SQL written by hand with the column's name in its
+    /// text is not known to read the column, so the migration leaves the index, and PostgreSQL
+    /// leaves it comparing text. The verifier says so.
+    /// </summary>
+    [TestMethod]
+    public void SQL_that_names_no_column_goes_on_comparing_the_old_type_and_the_verifier_says_so()
+    {
+        using var database = new LiveDatabase();
+        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain>>();
+
+        var dirty = Assert.ThrowsExactly<AssertFailedException>(database.Migrate<
+            AlteredColumnModels.On<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain>,
+            AlteredColumnModels.On<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.StatusWithoutCase>>);
+
+        StringAssert.Contains(dirty.Message, "different: condition is");
+        StringAssert.Contains(database.Indexes().Single(), """WHERE (("Status")::text = 'Active'::text)""");
     }
 
     /// <summary>A default and the nullability leave the index that is there, by the package's own migration too.</summary>

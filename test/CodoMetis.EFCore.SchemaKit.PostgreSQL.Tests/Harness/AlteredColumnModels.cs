@@ -227,6 +227,18 @@ public static class AlteredColumnModels
         public static IPgDeclaration<Membership> Declared => Pg.BTree(x => x.Status, where: x => x.Status == "Active", name: Name);
     }
 
+    /// <summary><see cref="ActiveHandle" /> with its condition as SQL written by hand, the status as a placeholder.</summary>
+    public sealed class ActiveHandleInSql : IMembershipObject
+    {
+        public static IPgDeclaration<Membership> Declared => Pg.Unique([Pg.Key(x => x.Handle)], where: x => Sql.Raw<bool>("{Status} = 'Active'"), name: Name);
+    }
+
+    /// <summary><see cref="ActiveHandleInSql" /> with the column's name in the text, which nothing here reads.</summary>
+    public sealed class ActiveHandleInSqlThatNamesNoColumn : IMembershipObject
+    {
+        public static IPgDeclaration<Membership> Declared => Pg.Unique([Pg.Key(x => x.Handle)], where: x => Sql.Raw<bool>("\"Status\" = 'Active'"), name: Name);
+    }
+
     /// <summary>The condition compares the two timestamps.</summary>
     public sealed class StartingBeforeTheEnd : IMembershipObject
     {

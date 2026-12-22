@@ -368,6 +368,10 @@ public sealed class PgIndexMigrationTests
         Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
         Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
 
+        // SQL written by hand reads the column it names by a placeholder. One that names none is #532.
+        CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
+        CollectionAssert.AreEqual(stays, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
+
         // Two columns are altered, and the index is out of the way of both.
         CollectionAssert.AreEqual(
             new[] { "DROP INDEX ob_membership;", "AlterColumnOperation", "AlterColumnOperation", """CREATE INDEX ob_membership ON memberships ("Handle") WHERE "StartsAt" < "EndsAt";""" },
