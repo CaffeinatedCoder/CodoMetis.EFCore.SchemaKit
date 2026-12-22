@@ -85,10 +85,12 @@ public sealed class SequenceDependencyLiveTests
         Assert.IsFalse(Migrates<SequenceModels.Viewed, SequenceModels.ViewedOfAnotherType>());
         Assert.IsFalse(Migrates<SequenceModels.ViewedOfAnotherType, SequenceModels.Viewed>());
 
-        // Moved, both ways, and to the default schema by its name.
+        // Moved, both ways, and to the default schema, by its name and without one (#544).
         Migrates<SequenceModels.Viewed, SequenceModels.ViewedInAnotherSchema>();
         Migrates<SequenceModels.ViewedInAnotherSchema, SequenceModels.Viewed>();
         Migrates<SequenceModels.Viewed, SequenceModels.ViewedInPublic>();
+        Migrates<SequenceModels.Viewed, SequenceModels.ViewedInTheDefaultSchema>();
+        Migrates<SequenceModels.ViewedInTheDefaultSchema, SequenceModels.Viewed>();
 
         // Altered and restarted, both ways: the view is the one it was.
         Assert.IsTrue(Migrates<SequenceModels.Viewed, SequenceModels.ViewedInFives>());

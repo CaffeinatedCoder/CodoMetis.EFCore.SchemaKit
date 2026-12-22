@@ -652,7 +652,7 @@ public sealed class PgExclusionLiveTests
 
     /// <summary>The constraint moves with its table; the catalog has it in the new schema, under its name.</summary>
     /// <summary>
-    /// The way back from a schema of its own (#105): with the default schema named, Npgsql writes
+    /// The way back from a schema of its own with the default schema named (#105): Npgsql writes
     /// the move, and the table and its constraint end where <c>EnsureCreated()</c> puts them.
     /// Taking the name off again afterwards is no move: the table is where it is to be.
     /// </summary>
@@ -670,11 +670,38 @@ public sealed class PgExclusionLiveTests
     }
 
     [TestMethod]
-    public void Moving_the_table_to_another_schema() => AssertMigratesTo<Models.Scheduling, Models.SchedulingMoved>(
-        (migrated, _) => StringAssert.StartsWith(migrated.Exclusions().Single(), "grants.role_grants | ex_role_grant_active_period"));
+    public void Moving_the_table_to_another_schema()
+    {
+        AssertMigratesTo<Models.Scheduling, Models.SchedulingMoved>(
+            (migrated, _) => StringAssert.StartsWith(migrated.Exclusions().Single(), "grants.role_grants | ex_role_grant_active_period"));
+
+        // And back, which is the Down of the first (#544).
+        AssertMigratesTo<Models.SchedulingMoved, Models.Scheduling>((migrated, _) => CollectionAssert.AreEqual(new[] { Scheduling }, migrated.Exclusions()));
+    }
 
     [TestMethod]
-    public void Moving_the_table_of_a_default_named_constraint() => AssertMigratesTo<Models.Unnamed, Models.UnnamedMoved>();
+    public void Moving_the_table_of_a_default_named_constraint()
+    {
+        AssertMigratesTo<Models.Unnamed, Models.UnnamedMoved>();
+        AssertMigratesTo<Models.UnnamedMoved, Models.Unnamed>();
+    }
+
+    /// <summary>
+    /// The statement SchemaKit writes for the move back stands in the migration for good. A
+    /// generator that writes the move itself has made it when the statement runs: it does nothing
+    /// then, and does not fail (#544).
+    /// </summary>
+    [TestMethod]
+    public void The_move_back_does_nothing_where_the_table_was_moved_already()
+    {
+        using var database = new LiveDatabase();
+        database.Create<Models.SchedulingMoved>();
+        database.Execute("ALTER TABLE grants.role_grants SET SCHEMA public");
+
+        database.Migrate<Models.SchedulingMoved, Models.Scheduling>();
+
+        CollectionAssert.AreEqual(new[] { Scheduling }, database.Exclusions());
+    }
 
     /// <summary>The scalar stands after the range, and the constraint is created: the extension was installed for it.</summary>
     [TestMethod]

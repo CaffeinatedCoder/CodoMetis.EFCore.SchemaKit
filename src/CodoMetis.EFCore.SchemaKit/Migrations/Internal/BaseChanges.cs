@@ -97,6 +97,9 @@ internal sealed class BaseChanges : ISchemaRenames
 
     private readonly HashSet<TableRef> _rebuilt = [];
 
+    // What each operation changes, by its place.
+    private readonly List<IReadOnlyList<BaseChange>> _byOperation = [];
+
     // An operation names a schema only where the model has one, so one it leaves unsaid is the
     // schema the database puts an object without one in.
     private readonly Identifier? _unsaid;
@@ -209,6 +212,8 @@ internal sealed class BaseChanges : ISchemaRenames
         for (var at = 0; at < operations.Count; at++)
         {
             var operation = operations[at];
+            List<BaseChange> its = [];
+            result._byOperation.Add(its);
 
             // What an operation does is the dialect's to say: the provider's package knows what
             // its generator writes (#116).
@@ -221,6 +226,7 @@ internal sealed class BaseChanges : ISchemaRenames
                     {
                         result.Follow(change, at);
                         changes.Add(change);
+                        its.Add(change);
                     }
 
                     break;
@@ -468,6 +474,31 @@ internal sealed class BaseChanges : ISchemaRenames
         BaseChange.TableRebuilt rebuilt  => IsOn(descriptor, rebuilt.Table),
         BaseChange.BaseObjectChanged changed => Needs(descriptor, unsaid).Contains(changed.From.In(_unsaid)),
     });
+
+    /// <summary>
+    /// Whether an operation is about a table an object is on, or about an object of EF Core's it
+    /// needs, whatever it changes there.
+    /// </summary>
+    /// <param name="at">The place of the operation.</param>
+    /// <param name="descriptor">A descriptor, as the model it is of names what it reads.</param>
+    /// <param name="ofTheTarget">Whether that model is the target, and not the source.</param>
+    /// <param name="unsaid">The schema an object without one is in, in that model.</param>
+    public bool IsUnder(int at, ISchemaDescriptor descriptor, bool ofTheTarget, Identifier? unsaid)
+    {
+        return _byOperation[at].Any(change => change switch
+        {
+            BaseChange.TableRenamed renamed      => IsOn(descriptor, ofTheTarget ? renamed.To : renamed.From),
+            BaseChange.TableMoved moved          => IsOn(descriptor, ofTheTarget ? moved.To : moved.From),
+            BaseChange.ColumnRenamed renamed     => OnTheTable(renamed.Table),
+            BaseChange.ColumnAltered altered     => OnTheTable(altered.Table),
+            BaseChange.ColumnDropped dropped     => OnTheTable(dropped.Table),
+            BaseChange.TableDropped dropped      => OnTheTable(dropped.Table),
+            BaseChange.TableRebuilt rebuilt      => OnTheTable(rebuilt.Table),
+            BaseChange.BaseObjectChanged changed => (ofTheTarget ? changed.To : changed.From) is { } about && Needs(descriptor, unsaid).Contains(about.In(_unsaid)),
+        });
+
+        bool OnTheTable(TableRef table) => IsOn(descriptor, ofTheTarget ? Forward(table) : table);
+    }
 
     private static IEnumerable<BaseObject> Needs(ISchemaDescriptor descriptor, Identifier? unsaid)
         => DeclaredObjects.NeededBaseObjects(descriptor).Select(needed => needed.In(unsaid));

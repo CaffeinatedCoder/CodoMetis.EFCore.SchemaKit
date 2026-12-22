@@ -120,7 +120,10 @@ Good to know:
   Core does with the schemas of your tables.
 - **A function without a schema moves with the model's default schema.** The migration moves it
   with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables, and creates the guards
-  that call it again.
+  that call it again. Reverting the migration moves the function and each guarded table back
+  (`A_table_leaves_the_default_schema_and_comes_back`). A table with nothing declared on it stays
+  in the schema, since Npgsql writes no statement for a move back to the default one
+  ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
 - **Dropping it fails while a trigger of your own calls it** (2BP01). The migration keeps both.
   Drop the trigger first.
 - **`VerifySchemaKitAsync()` checks it.** It reports the function as an object of the model, with

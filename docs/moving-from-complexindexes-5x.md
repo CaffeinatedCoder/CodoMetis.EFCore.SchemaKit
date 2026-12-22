@@ -1054,12 +1054,12 @@ These have no replacement, on purpose:
 
 ## Limits of this preview
 
-- **A table that moves back to the default schema.** `ToTable("role_grants", "grants")` becomes
-  `ToTable("role_grants")`, and Npgsql writes no statement for the move, so the table would stay in
-  `grants`. When the table has a declaration, `migrations add` fails and says so. Name the schema,
-  `ToTable("role_grants", "public")`, and the migration moves the table
-  (`Moving_the_table_back_with_the_default_schema_named`). The `Down` of every move into a schema is
-  such a move too. It is Npgsql's to fix
+- **A table without a declaration that moves back to the default schema.**
+  `ToTable("role_grants", "grants")` becomes `ToTable("role_grants")`, and Npgsql writes no statement
+  for the move, so the table stays in `grants`. The `Down` of every move into a schema is such a move
+  too. When the table has a declaration, the migration moves it with a statement of its own
+  (`A_table_leaves_the_default_schema_and_comes_back`). For any other table, name the schema:
+  `ToTable("role_grants", "public")`. It is Npgsql's to fix
   ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
 - **A `TimeRange` column of CodoMetis.ValueRanges `11.0.0-preview.1`** needs one more line. From
   `11.0.0-preview.2` on it does not. The [page on these ranges](value-ranges.md)

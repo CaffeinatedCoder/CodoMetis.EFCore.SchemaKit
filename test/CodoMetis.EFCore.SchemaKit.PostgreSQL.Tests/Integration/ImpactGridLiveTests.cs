@@ -120,18 +120,23 @@ public sealed class ImpactGridLiveTests
                 foreach (var result in Judge(cell, migrated, fresh, created)) results.Add(result);
         }, TaskCreationOptions.LongRunning))]);
 
-        // What fails for the table alone is EF Core's or the server's: a change neither can make.
-        var notOurs = results.Where(result => result.Object == ImpactGrid.Nothing.Name && result.Verdict is Verdict.Fails).Select(result => result.Migration).ToHashSet();
-        var judged  = results.Where(result => result.Object != ImpactGrid.Nothing.Name && !notOurs.Contains(result.Migration)).ToList();
+        // The table alone is the control. EF Core and Npgsql make every change of the grid but one,
+        // the move back to the default schema, which Npgsql writes no statement for and SchemaKit
+        // writes under a declared object (#544). So nothing excuses a cell of a declared object.
+        var control = results.Where(result => result.Object == ImpactGrid.Nothing.Name && result.IsBad).Select(result => result.Migration).ToList();
+        var judged  = results.Where(result => result.Object != ImpactGrid.Nothing.Name).ToList();
         var bad     = judged.Where(result => result.IsBad).Select(result => result.ToString()).Order(StringComparer.Ordinal).ToList();
 
         TestContext.WriteLine($"{cells.Count * 2} cells in {clock.Elapsed.TotalSeconds:0} s: "
             + string.Join(", ", results.GroupBy(result => result.Verdict).OrderBy(group => group.Key).Select(group => $"{group.Count()} {group.Key}")));
-        TestContext.WriteLine($"Not possible without a declared object either: {string.Join(", ", notOurs.Order(StringComparer.Ordinal))}");
+        TestContext.WriteLine($"The table alone is left elsewhere: {string.Join(", ", control.Order(StringComparer.Ordinal))}");
         foreach (var none in results.Where(result => result.Verdict is Verdict.NoModel).GroupBy(result => (result.Object, Reason: result.Detail[..Math.Min(result.Detail.Length, 34)])))
             TestContext.WriteLine($"No model: {none.Key.Object}, {none.Count()} cells, {none.Key.Reason}");
 
         Assert.AreEqual(0, bad.Count, $"{bad.Count} of {judged.Count} cells do not leave what a new database has:\n{string.Join("\n", bad.Take(60))}");
+
+        var unexplained = control.Where(migration => !((migration.Contains("from unsaid", StringComparison.Ordinal) || migration.Contains("t:default schema", StringComparison.Ordinal)) && migration.EndsWith("(back)", StringComparison.Ordinal))).ToList();
+        Assert.AreEqual(0, unexplained.Count, string.Join("\n", unexplained));
 
         // A cell without a model says nothing, so one must not become many without a word: the
         // server refuses the model for what is in it, and never for want of memory or a name.
@@ -290,7 +295,7 @@ public sealed class ImpactGridLiveTests
         List<(string Column, string Value)> values = [(side.B.Name, "'x'"), (side.N.Name, "7"), (side.R.Name, "'[2026-01-01,2026-02-01)'"), (side.G.Name, "'{x}'"), (side.DocName, """'{"Title":"x","Rank":1}'""")];
         if (side.A is { Dropped: false, Computed: null }) values.Add((side.A.Name, "'x'"));
 
-        var table  = (side.Schema is { } schema ? $"\"{schema}\"." : "") + $"\"{side.Table}\"";
+        var table  = ((side.Schema ?? side.DefaultSchema) is { } schema ? $"\"{schema}\"." : "") + $"\"{side.Table}\"";
         var insert = $"INSERT INTO {table} ({string.Join(", ", values.Select(value => $"\"{value.Column}\""))}) VALUES ({string.Join(", ", values.Select(value => value.Value))})";
         var upper  = $"({string.Join(", ", values.Select(value => value.Value == "'x'" ? "'X'" : value.Value))})";
 

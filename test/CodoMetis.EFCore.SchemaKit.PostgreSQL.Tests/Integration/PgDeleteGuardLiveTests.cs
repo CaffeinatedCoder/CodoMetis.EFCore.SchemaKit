@@ -402,10 +402,11 @@ public sealed class PgDeleteGuardLiveTests
         AssertBothWays<DeleteGuardModels.ByHand, DeleteGuardModels.ByHandColumnRenamed>();
         AssertBothWays<DeleteGuardModels.FunctionInPublic, DeleteGuardModels.FunctionElsewhere>();
         AssertBothWays<DeleteGuardModels.DefaultPublic, DeleteGuardModels.DefaultLedger>();
+        AssertBothWays<DeleteGuardModels.OnStatus, DeleteGuardModels.TableMoved>();
         AssertBothWays<DeleteGuardModels.TwoGuards, DeleteGuardModels.TwoGuardsSwapped>();
     }
 
-    /// <summary>One way: Npgsql does not write a table's move back to the default schema (#105), and the diff is refused.</summary>
+    /// <summary>And back, which Npgsql does not write and SchemaKit does (#544).</summary>
     [TestMethod]
     public void A_guard_follows_its_table_to_another_schema_and_the_function_stays_where_it_is()
     {
@@ -418,6 +419,11 @@ public sealed class PgDeleteGuardLiveTests
         Assert.AreEqual(oid, Oid(database, "rc_final"));
         Dossier(database, 1, status: "Final", table: "archive.dossiers");
         AssertGuards(Refused(database, "DELETE FROM archive.dossiers"), "rc_final", schema: "archive");
+
+        database.Migrate<DeleteGuardModels.TableMoved, DeleteGuardModels.OnStatus>();
+
+        Assert.AreEqual(oid, Oid(database, "rc_final"));
+        AssertGuards(Refused(database, "DELETE FROM public.dossiers"), "rc_final");
     }
 
     /// <summary>A rename is the same trigger under another name, and the error has the new one: the function reads it from the trigger.</summary>

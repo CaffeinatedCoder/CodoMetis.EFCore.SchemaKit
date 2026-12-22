@@ -53,55 +53,50 @@ public sealed class SequenceDependencyTests
     }
 
     /// <summary>
-    /// Npgsql writes nothing for a sequence moved back to the default schema, as for a table
-    /// (#105): refused under an object that needs it, whichever side it is on, and passed over
-    /// where nothing does. With the schema named the move is written.
+    /// Npgsql writes no move for a sequence that goes back to the default schema, as for a table
+    /// (#105). Under an object that needs it, whichever side the object is on, the statement stands
+    /// right behind the operation (#544); where nothing does, the sequence stays Npgsql's. With the
+    /// schema named Npgsql writes the move.
     /// </summary>
     [TestMethod]
-    public void A_sequence_moved_back_to_the_default_schema_is_refused_under_what_needs_it()
+    public void A_sequence_moved_back_to_the_default_schema_is_moved_under_what_needs_it()
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<SequenceModels.Viewed, SequenceModels.ViewedInTheDefaultSchema>());
-        StringAssert.Contains(refused.Message, "needs the sequence 'sales.numbers', and this migration holds a RenameSequenceOperation for it");
-        StringAssert.Contains(refused.Message, """HasSequence("…", "public")""");
+        const string move = "ALTER SEQUENCE IF EXISTS sales.numbers SET SCHEMA public;";
 
-        refused = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<SequenceModels.SequenceAlone, SequenceModels.ViewedInTheDefaultSchema>());
-        StringAssert.Contains(refused.Message, "needs the sequence 'public.numbers', and this migration holds a RenameSequenceOperation for it");
-
+        CollectionAssert.AreEqual(
+            new[] { Drop, nameof(RenameSequenceOperation), move, Create("numbers") },
+            Diff<SequenceModels.Viewed, SequenceModels.ViewedInTheDefaultSchema>());
+        CollectionAssert.AreEqual(
+            new[] { nameof(RenameSequenceOperation), move, Create("numbers") },
+            Diff<SequenceModels.SequenceAlone, SequenceModels.ViewedInTheDefaultSchema>());
         CollectionAssert.AreEqual(new[] { nameof(RenameSequenceOperation) }, Diff<SequenceModels.SequenceAlone, SequenceModels.SequenceAloneInTheDefaultSchema>());
         CollectionAssert.AreEqual(
             new[] { Drop, nameof(EnsureSchemaOperation), nameof(RenameSequenceOperation), Create("public.numbers") },
             Diff<SequenceModels.Viewed, SequenceModels.ViewedInPublic>());
     }
 
-    /// <summary>The dialect's rule against the generator: it says "not written" where Npgsql writes nothing, and the way out is what is written.</summary>
+    /// <summary>The dialect's statement against the generator: it writes the move exactly where Npgsql writes nothing. When Npgsql begins to, this fails, and the statement goes.</summary>
     [TestMethod]
-    public void The_dialect_says_a_sequences_move_is_not_written_where_the_generator_writes_none()
+    public void The_dialect_writes_a_sequences_move_where_the_generator_writes_none()
     {
         using var context = Contexts.Of<Models.Scheduling>();
         var dialect = context.GetService<ISchemaDialect>();
 
-        (OperationEffect Effect, string Sql) Asked(string? from, string? to)
-        {
-            RenameSequenceOperation move = new() { Name = "numbers", Schema = from, NewName = "numbers", NewSchema = to };
-            var effect = dialect.EffectOf(move);
-            return (effect, string.Join("\n", context.GetService<IMigrationsSqlGenerator>()
-                .Generate([move], context.GetService<IDesignTimeModel>().Model).Select(command => command.CommandText)).Trim());
-        }
-
-        StringAssert.Contains(Asked(null, "sales").Sql, "ALTER SEQUENCE numbers SET SCHEMA sales;");
-        Assert.IsInstanceOfType<OperationEffect.Changes>(Asked(null, "sales").Effect);
-        StringAssert.Contains(Asked("sales", "public").Sql, "ALTER SEQUENCE sales.numbers SET SCHEMA public;");
-        Assert.IsInstanceOfType<OperationEffect.Changes>(Asked("sales", "public").Effect);
-
-        var back = Asked("sales", null);
-        Assert.AreEqual("", back.Sql, "Npgsql writes the move back: the rule and its refusal can go.");
-        var notWritten = (OperationEffect.NotWritten)back.Effect;
-        Assert.AreEqual(0, notWritten.Tables.Count);
-        CollectionAssert.AreEqual(new[] { "the sequence 'sales.numbers'", "the sequence 'numbers'" }, notWritten.Objects.Select(item => item.ToString()).ToList());
+        AssertMoves(null, "sales", npgsql: "ALTER SEQUENCE numbers SET SCHEMA sales;", dialects: []);
+        AssertMoves("sales", "public", npgsql: "ALTER SEQUENCE sales.numbers SET SCHEMA public;", dialects: []);
+        AssertMoves("sales", null, npgsql: "", dialects: ["ALTER SEQUENCE IF EXISTS sales.numbers SET SCHEMA public;"]);
 
         // Already in the default schema under its name: no move to write.
-        Assert.AreEqual("", Asked("public", null).Sql);
-        Assert.IsInstanceOfType<OperationEffect.Changes>(Asked("public", null).Effect);
+        AssertMoves("public", null, npgsql: "", dialects: []);
+
+        void AssertMoves(string? from, string? to, string npgsql, string[] dialects)
+        {
+            RenameSequenceOperation move = new() { Name = "numbers", Schema = from, NewName = "numbers", NewSchema = to };
+            Assert.IsInstanceOfType<OperationEffect.Changes>(dialect.EffectOf(move));
+            Assert.AreEqual(npgsql, string.Join("\n", context.GetService<IMigrationsSqlGenerator>()
+                .Generate([move], context.GetService<IDesignTimeModel>().Model).Select(command => command.CommandText)).Trim());
+            CollectionAssert.AreEqual(dialects, Completions.Of(dialect, move));
+        }
     }
 
     /// <summary>The schema a stock database has comes from the model that puts nothing in it by name; another does not.</summary>
