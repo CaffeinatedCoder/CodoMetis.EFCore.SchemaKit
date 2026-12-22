@@ -30,7 +30,18 @@ internal enum PgObjectKind
 internal static class PgImpact
 {
     // Role: for a change of a column, how the object reads it; null for any way, and for a change of the table.
-    private sealed record Row(PgObjectKind Kind, Type Change, ColumnRole? Role, Impact Impact);
+    // Altered: for an altered column, what of it; the row fits when the change says any of it. Null for whatever it was.
+    private sealed record Row(PgObjectKind Kind, Type Change, ColumnRole? Role, Impact Impact, ColumnAlteration? Altered = null);
+
+    // What of a column PostgreSQL reads an expression or a condition again for. It writes the
+    // definition out as it was parsed under the old column and parses that under the new one: a
+    // literal keeps the old type and the column gets a cast to it, so a condition over text that
+    // becomes citext goes on comparing text. And it does so after each ALTER TABLE, so of two
+    // columns that change together one is compared with the other as it was, which fails (42P17
+    // for a timestamp with and without time zone, 42P22 for two collations). Measured on 16 and
+    // 18 (issue 515). Other is what the change has no word for, a comment or an annotation of
+    // the provider's: answered as what nobody measured.
+    private const ColumnAlteration ReadAgain = ColumnAlteration.Type | ColumnAlteration.Collation | ColumnAlteration.Other;
 
     private static readonly Row[] Rows =
     [
@@ -40,7 +51,12 @@ internal static class PgImpact
         new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.TableRenamed), null, new Impact.Follows()),
         new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.TableMoved), null, new Impact.Follows()),
 
-        // A type change rebuilds the index under a new OID; by name and definition it is the same.
+        // A column an element's expression or the condition reads: see ReadAgain. A default and
+        // the nullability touch no index, and an element that is the column by itself holds
+        // nothing of the old type: PostgreSQL builds the index again under a new OID, by the
+        // definition a new database gets.
+        new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Expression, new Impact.RebuildAround(), ReadAgain),
+        new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.RebuildAround(), ReadAgain),
         new(PgObjectKind.ExclusionConstraint, typeof(BaseChange.ColumnAltered), null, new Impact.Unaffected()),
 
         // With the column as an element by itself the constraint goes with it, in silence,
@@ -61,7 +77,10 @@ internal static class PgImpact
         new(PgObjectKind.Index, typeof(BaseChange.TableRenamed), null, new Impact.Follows()),
         new(PgObjectKind.Index, typeof(BaseChange.TableMoved), null, new Impact.Follows()),
 
-        // PostgreSQL builds the index again under the altered column, by the definition it has.
+        // An altered column as under a constraint. One that is carried is like a key: nothing of
+        // its type is in the definition.
+        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Expression, new Impact.RebuildAround(), ReadAgain),
+        new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Condition, new Impact.RebuildAround(), ReadAgain),
         new(PgObjectKind.Index, typeof(BaseChange.ColumnAltered), null, new Impact.Unaffected()),
 
         // An index goes with any column it reads, in silence: a key, a column of a key's
@@ -119,11 +138,20 @@ internal static class PgImpact
         if (change is (BaseChange.ColumnRenamed or BaseChange.TableRenamed or BaseChange.TableMoved) && reads.Any(read => read is Dependency.WholeTable))
             return new Impact.RebuildAround();
 
+        // The same for an altered column PostgreSQL would read such SQL again for: whether the
+        // text names this column nothing here knows, and one that does goes on comparing the old
+        // type. So the object is built again around a change of any column of its table, also one
+        // its SQL does not read (issue 532).
+        if (change is BaseChange.ColumnAltered { What: var what } && (what & ReadAgain) != 0 && reads.Any(read => read is Dependency.WholeTable))
+            return new Impact.RebuildAround();
+
         var roles = column is null ? [] : reads.OfType<Dependency.Column>().Where(read => read.Name.Equals(column)).Select(read => read.Role).ToHashSet();
 
         foreach (var row in Rows)
         {
-            if (row.Kind == kind && row.Change == change.GetType() && (row.Role is not { } role || roles.Contains(role)))
+            if (row.Kind == kind && row.Change == change.GetType()
+                && (row.Role is not { } role || roles.Contains(role))
+                && (row.Altered is not { } parts || change is BaseChange.ColumnAltered altered && (altered.What & parts) != 0))
                 return row.Impact;
         }
 

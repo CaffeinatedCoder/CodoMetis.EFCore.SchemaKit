@@ -2086,14 +2086,29 @@ what is still missing).
   under an object with SQL written by hand, which is rebuilt around a rename of a column, of
   the table or of its schema (#209): PostgreSQL carries the rename into the object and the
   model's SQL goes on saying the old name, so left to follow the migration applied and the model described what the
-  database did not hold. Beyond that, an
-  altered column leaves the constraint alone, a dropped column that is an element by itself
+  database did not hold. **An altered column is asked how it is read and what was altered**
+  (#515, decided by the maintainer on 2026-12-22): read in an expression or in the condition, a
+  change of its type, of its collation or of something without a flag (`Other`) is
+  `RebuildAround`, for an index and for a constraint alike, and a default alone or the
+  nullability alone is `Unaffected`, as every alteration of a column that is a key, an element
+  or carried is. PostgreSQL builds the object again from the definition it had, once for each
+  `ALTER TABLE`: a condition over `text` that becomes `citext` went on comparing text, in
+  silence, and of two columns that change together the first was compared with the second as it
+  was (42P17, and 42P22 for two collations). An index built concurrently has no build beside
+  the old one there, since the old one is under the change: it is dropped before and built
+  after, so the table is without it meanwhile. **SQL written by hand is
+  rebuilt around such a change of any column of its table** (#532, decided by the maintainer the
+  same day), its own key's and one its text does not read included, since nothing here reads the
+  text; a default alone and the nullability alone leave it too. `Other` is the cautious
+  answer: the one such change measured, a comment, leaves the index where it is. Beyond that, a dropped column that is an element by itself
   takes the constraint with it (`Lost`), whatever else reads it; one that only an element's
   expression or only the condition reads has to have the constraint out of its way
   (`RebuildAround`, #102). The rows of a change are read in order and the first that fits
   answers, since PostgreSQL's answer for a column read in two ways is not the stronger of the
   two. A change no row answers is `RebuildAround`. The server's word for each way of reading a
-  column is one test in `PgExclusionLiveTests`: a row is added with its test. The index's
+  column is one test in `PgExclusionLiveTests`, for a dropped column and
+  for an altered one (`The_server_builds_a_constraint_again_from_the_definition_it_had_when_a_column_is_altered`):
+  a row is added with its test. The index's
   contributor reads the same table under its own kind, with its own rows and its own tests
   (`PgIndexLiveTests`), and writes no answer of its own.
 - **`PgIndex` has a case per access method** (#202 and #204, slices A and B of #27): `BTree`,

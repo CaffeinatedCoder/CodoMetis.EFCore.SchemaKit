@@ -98,6 +98,44 @@ internal sealed class LiveDatabase : IDisposable
         Apply<TTo>(from.Relational());
     }
 
+    /// <summary>
+    /// What the server makes of the declared objects under EF Core's own statements of a
+    /// migration, with nothing of SchemaKit's run: refused with a SQLSTATE, the same index as
+    /// before, the one <c>EnsureCreated()</c> builds for the target, or another, by its text.
+    /// </summary>
+    /// <param name="rows">Rows to have in the table, for what the server finds only when it evaluates a condition.</param>
+    public static string UnderEfCoresStatementsAlone<TFrom, TTo>(string? rows = null)
+        where TFrom : ITestModel
+        where TTo : ITestModel
+    {
+        using var altered = new LiveDatabase();
+        using var created = new LiveDatabase();
+        using (var target = Contexts.Of<TTo>(created.ConnectionString)) target.Database.EnsureCreated();
+        altered.Create<TFrom>();
+        if (rows is not null) altered.Execute(rows);
+        var before = altered.IndexOid(AlteredColumnModels.Name);
+
+        using var from = Contexts.Of<TFrom>();
+        using var context = Contexts.Of<TTo>(altered.ConnectionString);
+        var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), context.Relational())
+            .Where(operation => operation is not Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation).ToList();
+        Assert.AreNotEqual(0, operations.Count, "EF Core has nothing to alter between the two models, so nothing is measured.");
+        var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.GetService<IDesignTimeModel>().Model);
+
+        try
+        {
+            context.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(commands, context.GetService<IRelationalConnection>());
+        }
+        catch (PostgresException refused)
+        {
+            return $"refused {refused.SqlState}";
+        }
+
+        List<string> Objects(LiveDatabase database) => [.. database.Exclusions(), .. database.Indexes()];
+        if (!Objects(created).SequenceEqual(Objects(altered))) return "another: " + string.Join("\n", Objects(altered));
+        return altered.IndexOid(AlteredColumnModels.Name) == before ? "left as it was" : "built again as declared";
+    }
+
     private void Apply<TTo>(IRelationalModel? source) where TTo : ITestModel
     {
         using var context = Contexts.Of<TTo>(ConnectionString);
@@ -801,6 +839,103 @@ public sealed class PgExclusionLiveTests
     [TestMethod]
     public void Altering_the_type_of_a_column_an_elements_expression_reads() => AssertMigratesTo<Models.WithAnExpressionOverTheNote, Models.WithAnExpressionOverAShortNote>(
         (migrated, _) => Assert.AreEqual(1, migrated.Exclusions().Count));
+
+    private static string Altered<TObject, TFrom, TTo>(string? rows = null)
+        where TObject : IMembershipObject
+        where TFrom : IMembershipColumns
+        where TTo : IMembershipColumns
+        => LiveDatabase.UnderEfCoresStatementsAlone<AlteredColumnModels.On<TObject, TFrom>, AlteredColumnModels.On<TObject, TTo>>(rows);
+
+    /// <summary>
+    /// The measurement behind the rows of <c>PgImpact</c> for an altered column (#515), as
+    /// <c>PgIndexLiveTests</c> has it for an index: EF Core's statements alone, with the
+    /// constraint in place. The definition is parsed again under the altered column, so what an
+    /// expression or the condition says of the old type stays in it.
+    /// </summary>
+    [TestMethod]
+    public void The_server_builds_a_constraint_again_from_the_definition_it_had_when_a_column_is_altered()
+    {
+        const string Left = "left as it was";
+        const string Again = "built again as declared";
+
+        // The condition's column.
+        StringAssert.Contains(Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(), """WHERE ((("Status")::text = 'Active'::text))""", "the type");
+        StringAssert.Contains(Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.StatusWithoutCase, AlteredColumnModels.Plain>(), """WHERE (("Status" = ('Active'::citext)::text))""", "the type, back");
+        Assert.AreEqual("refused 42P17", Altered<AlteredColumnModels.HandleOverAPeriodStartingBeforeTheEnd, AlteredColumnModels.Plain, AlteredColumnModels.InTimeZones>(), "the type of two columns");
+        Assert.AreEqual("refused 42P22", Altered<AlteredColumnModels.HandleOverAPeriodOfOneRegion, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(OneMembership), "the collation of two columns");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>(), "the default");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.StatusWithADefault, AlteredColumnModels.Plain>(), "the default, back");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.OptionalStatus>(), "it can be null");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.OptionalStatus, AlteredColumnModels.Plain>(), "it cannot be null");
+
+        // A column of an element's expression.
+        StringAssert.Contains(Altered<AlteredColumnModels.StatusReplacedOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(), """replace(("Status")::text, 'Active'::text, 'On'::text)""", "the type");
+        Assert.AreEqual("refused 42P22", Altered<AlteredColumnModels.StatusAndRegionOverAPeriod, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(), "the collation of two columns");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.LowerStatusOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>(), "the default");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.LowerStatusOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.OptionalStatus>(), "it can be null");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.LowerStatusOverAPeriod, AlteredColumnModels.OptionalStatus, AlteredColumnModels.Plain>(), "it cannot be null");
+
+        // An element by itself: nothing of the column's type or collation is in the definition.
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.StatusOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.ShortStatus>(), "the type");
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.StatusOverAPeriod, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(), "the collation");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.StatusOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>(), "the default");
+
+        // A comment touches nothing. The change does not say that it is one, so the table answers a rebuild.
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithAComment>(), "a comment");
+    }
+
+    private const string OneMembership =
+        """INSERT INTO memberships ("Handle", "Status", "Region", "Kind", "StartsAt", "EndsAt", "Period") VALUES ('ada', 'Active', 'Active', 1, '2026-01-01', '2026-02-01', '[2026-01-01,2026-02-01)');""";
+
+    private static void AssertMigratesBothWays<TObject, TFrom, TTo>()
+        where TObject : IMembershipObject
+        where TFrom : IMembershipColumns
+        where TTo : IMembershipColumns
+    {
+        AssertMigratesTo<AlteredColumnModels.On<TObject, TFrom>, AlteredColumnModels.On<TObject, TTo>>((migrated, _) => Assert.AreEqual(1, migrated.Exclusions().Count));
+        AssertMigratesTo<AlteredColumnModels.On<TObject, TTo>, AlteredColumnModels.On<TObject, TFrom>>((migrated, _) => Assert.AreEqual(1, migrated.Exclusions().Count));
+    }
+
+    /// <summary>
+    /// The condition's column becomes <c>citext</c> (#515): the constraint refuses the second
+    /// membership whose status differs in case alone, as a new database does. Left in place it
+    /// went on comparing text, and the migration said nothing.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_over_a_column_that_becomes_citext_holds_without_regard_to_case()
+    {
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+
+        using var database = new LiveDatabase();
+        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain>>();
+        database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.StatusWithoutCase>>();
+        database.Execute(OneMembership);
+
+        var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(OneMembership.Replace("'Active', 'Active'", "'active', 'Active'")));
+        Assert.AreEqual(PostgresErrorCodes.ExclusionViolation, refusal.SqlState);
+    }
+
+    [TestMethod]
+    public void Altering_the_type_of_a_column_an_elements_expression_compares_with_a_value()
+        => AssertMigratesBothWays<AlteredColumnModels.StatusReplacedOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+
+    /// <summary>The same where the condition is SQL written by hand with the column's name in its text, which nothing here reads (#532).</summary>
+    [TestMethod]
+    public void Altering_the_type_of_a_column_that_SQL_which_names_no_column_reads()
+    {
+        StringAssert.Contains(
+            Altered<AlteredColumnModels.ActiveHandleOverAPeriodInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(),
+            """WHERE ((("Status")::text = 'Active'::text))""");
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandleOverAPeriodInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+    }
+
+    /// <summary>Two columns at once, which EF Core alters one after the other: in between, the constraint would compare a column of the one kind with one of the other (#515).</summary>
+    [TestMethod]
+    public void Altering_two_columns_that_a_constraint_compares_or_joins()
+    {
+        AssertMigratesBothWays<AlteredColumnModels.HandleOverAPeriodStartingBeforeTheEnd, AlteredColumnModels.Plain, AlteredColumnModels.InTimeZones>();
+        AssertMigratesBothWays<AlteredColumnModels.StatusAndRegionOverAPeriod, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>();
+    }
 
     /// <summary>
     /// One constraint name on two tables in two schemas, and one of them dropped: the other is
