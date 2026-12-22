@@ -2317,11 +2317,7 @@ what is still missing).
   extension it would create, whatever its name. `ExtensionSuppressionTests` holds it with a
   second extension, `pg_trgm`, which an index of a contributor written in the tests against the
   public contract needs (`Harness/ExtensionModels.cs`, `TrigramIndexContributor`), and
-  `ExtensionSuppressionLiveTests` that the server refuses the index without it. The former
-  name, `SuppressBtreeGistInjection()`, is an `[Obsolete]` alias for `preview.7` alone and is
-  removed at `rc.1`; every warning is an error here, so the model that is its test calls it
-  under `#pragma warning disable CS0618`, and `ConsumerCompileTests` holds the message a
-  consumer gets.
+  `ExtensionSuppressionLiveTests` that the server refuses the index without it.
 - **Both contributors are the verifier's probes** (#256). `PgCatalog` reads an index, or a
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
