@@ -83,6 +83,19 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             }
         }
 
+        // What the provider leaves out of an operation under a declared object, right behind it: the
+        // statements after it, EF Core's own among them, name the table as if it had been written (#544).
+        Dictionary<int, IReadOnlyList<MigrationOperation>> completions = [];
+        for (var at = 0; at < inner.Count; at++)
+        {
+            if (!from.Any(source => changes.IsUnder(at, source.Descriptor, ofTheTarget: false, fromUnsaid))
+                && !to.Any(target => changes.IsUnder(at, target.Descriptor, ofTheTarget: true, toUnsaid))) continue;
+
+            var completion = new SchemaSql(Dialect);
+            Dialect.Complete(inner[at], completion);
+            if (completion.Operations.Count > 0) completions.Add(at, completion.Operations);
+        }
+
         // The source side as EF Core's operations leave it, which is what the target is compared with.
         from = [.. from.Select(source => AfterOperations(source, changes, fromUnsaid))];
 
@@ -258,6 +271,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             }
 
             if (at < inner.Count) operations.Add(inner[at]);
+            if (completions.TryGetValue(at, out var rest)) operations.AddRange(rest);
         }
 
         operations.AddRange(inPlace.Operations);
@@ -495,12 +509,11 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     private static void RefuseCreatesARebuildWouldLose(IEnumerable<DeclaredObject> creates, BaseChanges changes)
     {
-        HashSet<TableRef> rebuilt = [.. changes.Changes.OfType<BaseChange.TableRebuilt>().Select(rebuild => rebuild.Table)];
-        if (rebuilt.Count == 0) return;
+        if (changes.Rebuilt.Count == 0) return;
 
         foreach (var create in creates)
         {
-            if (TablesOf(create.Descriptor).FirstOrDefault(rebuilt.Contains) is { } table)
+            if (TablesOf(create.Descriptor).FirstOrDefault(changes.Rebuilt.Contains) is { } table)
                 throw new InvalidOperationException(SchemaKitStrings.CreateOnARebuiltTable(
                     create.Declaring, DeclarationCodec.Describe(create.Declaration), table));
         }

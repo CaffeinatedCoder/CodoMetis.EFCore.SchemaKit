@@ -537,10 +537,10 @@ public sealed class PgExclusionMigrationTests
             Contexts.Diff<Models.Scheduling, Models.SchedulingWithAComputedGrantee>().Shape());
 
     /// <summary>
-    /// The same beside a rename of the table (#172). The change names the table as the target
-    /// has it and the constraint as the source has it, so the column is found by its name: looked
-    /// up with the table, it was not found, and the constraint was dropped first, which the
-    /// server would have done with the column anyway.
+    /// The same beside a rename of the table (#172). EF Core alters the column behind the rename
+    /// and names its table as the target has it, and the change is told in the source's names
+    /// (#552): not found, the constraint was dropped first, which the server would have done with
+    /// the column anyway.
     /// </summary>
     [TestMethod]
     public void An_element_column_that_becomes_computed_beside_a_rename_of_its_table_is_found_by_its_name()

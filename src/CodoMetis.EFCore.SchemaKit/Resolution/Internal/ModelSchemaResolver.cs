@@ -369,7 +369,7 @@ internal sealed class ModelSchemaResolver : TableResolver
     private Identifier Forwarded(string own)
     {
         var column = Dialect.Identifier(own);
-        return _renames?.Forward(Table, column) ?? column;
+        return _renames?.Forward(_ownTable, column) ?? column;
     }
 
     private static JsonMemberKind KindOf(PropertyPaths.Walked walked) => walked.Property switch
@@ -743,7 +743,7 @@ internal interface ISchemaRenames
     /// <summary>A table of the source model as the target model names it.</summary>
     TableRef Forward(TableRef table);
 
-    /// <summary>A column, its table named as the target has it, as the target model names the column.</summary>
+    /// <summary>A column of the source model, its table as the source names it, as the target model names the column.</summary>
     Identifier Forward(TableRef table, Identifier column);
 }
 

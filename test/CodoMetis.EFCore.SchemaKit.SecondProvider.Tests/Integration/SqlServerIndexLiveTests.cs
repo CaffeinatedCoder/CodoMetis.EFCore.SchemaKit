@@ -299,26 +299,33 @@ public sealed class SqlServerIndexLiveTests
         migrated => StringAssert.Contains(migrated.Declared().Single(), "| IX_Purchases_CustomerId |"));
 
     /// <summary>
-    /// A change names its table as the target model has it and the contributor's descriptor names
-    /// it as the source has it. The contributor finds the filter's column by its name alone; by
-    /// table and name it would not find it, answer "follows", and the server would refuse the rename.
+    /// EF Core renames the table first and names it as the target has it where it renames the
+    /// column. The contributor is told of both in the source's names.
     /// </summary>
     [TestMethod]
     public void Renaming_the_table_and_a_column_the_filter_reads() => AssertMigratesTo<Sales.Indexed, Sales.TableAndFilterColumnRenamed>(
         Leaves(Open.Replace("dbo.Orders", "dbo.Purchases").Replace("[ShippedAt]", "[SentAt]")));
 
     /// <summary>
-    /// The lookup a contributor would write first, and the PostgreSQL package's for a dropped
-    /// column: the changed column as a dependency, by the change's table and name. After a rename
-    /// of the table in the same migration no dependency of the descriptor equals it.
+    /// The lookup a contributor would write first: the changed column as a dependency, by the
+    /// change's table and name. While a change named its table as the target has it, no dependency
+    /// of the descriptor equalled it after a rename of the table in the same migration, the
+    /// contributor answered "follows", and the server refused the rename (Msg 5074), which is
+    /// what the audit of #119 found. Since #552 it is found.
     /// </summary>
     [TestMethod]
-    public void Looked_up_by_the_changes_table_the_filters_column_is_not_found_and_the_rename_is_refused()
-        => CollectionAssert.Contains(
-            Refusal<Sales.Indexed, Sales.TableAndFilterColumnRenamed>((descriptor, change) => change is BaseChange.ColumnRenamed renamed
-                ? descriptor.Where.Dependencies.Contains(new Dependency.Column(renamed.Table, renamed.From)) ? new Impact.RebuildAround() : new Impact.Follows()
-                : null),
-            5074);
+    public void Looked_up_by_the_changes_table_and_name_the_filters_column_is_found()
+    {
+        using var database = new SqlServerDatabase();
+        database.Create<Sales.Indexed>();
+
+        database.Migrate<Sales.Indexed, Sales.TableAndFilterColumnRenamed>(contributor => contributor.ImpactOverride = (descriptor, change)
+            => change is BaseChange.ColumnRenamed renamed
+                ? descriptor.Where.Dependencies.Contains(new Dependency.Column(renamed.Table, renamed.From, ColumnRole.Condition)) ? new Impact.RebuildAround() : new Impact.Follows()
+                : null);
+
+        CollectionAssert.AreEqual(new[] { Open.Replace("dbo.Orders", "dbo.Purchases").Replace("[ShippedAt]", "[SentAt]") }, database.Declared());
+    }
 
     [TestMethod]
     public void Moving_the_table_to_another_schema() => AssertMigratesTo<Sales.Indexed, Sales.TableMoved>(

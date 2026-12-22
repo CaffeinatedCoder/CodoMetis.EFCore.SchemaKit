@@ -102,6 +102,10 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = $$a$$\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"Str = $$a$$\")"),
 
+        // A name with an apostrophe: read, and not read where it can be the start of a literal (#558).
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"[it's] <> '{Str}'\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"[it's] <> '{Str}' OR [it's] IS NULL\")"),
+
         // The same two spellings in a comment are no literal (#547), and behind one they are.
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = 'a' -- costs $$\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = 'a' /* c:\\\\' */\")"),

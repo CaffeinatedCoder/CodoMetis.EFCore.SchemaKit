@@ -158,6 +158,60 @@ public sealed class GuideRowTests
     public void A_condition_of_5x_kept_as_SQL_is_no_operations()
         => NoOperations<KeptAsSql>(ReadingsOf5x);
 
+    // ── What EF Core leaves out of a query, or casts in one (#548) ──
+
+    public sealed class Trip
+    {
+        public int Id { get; set; }
+        public NpgsqlRange<DateOnly> During { get; set; }
+        public string Code { get; set; } = "";
+        public int? Seats { get; set; }
+        public decimal? Price { get; set; }
+        public bool Open { get; set; }
+    }
+
+    // What 5.x wrote for each lambda, as it stood, and the condition here.
+    private static readonly (string Name, System.Linq.Expressions.Expression<Func<Trip, bool>> Lambda, string Of5x, string Here)[] Shortened =
+    [
+        ("ex_code",   x => (x.Code ?? "none") == "none",          "coalesce({Code}, 'none') = 'none'",                                              "\"Code\" = 'none'"),
+        ("ex_seats",  x => x.Seats != null && !(x.Seats > 5),     "({Seats} IS NOT NULL AND CASE WHEN {Seats} > 5 THEN FALSE ELSE TRUE END)",        "(\"Seats\" IS NOT NULL AND \"Seats\" <= 5)"),
+        ("ex_open",   x => x.Open && x.Code != null,              "({Open} AND {Code} IS NOT NULL)",                                                "\"Open\""),
+        ("ex_price",  x => (x.Price ?? 5m) > 6m,                  "coalesce({Price}, 5) > 6",                                                       "coalesce(\"Price\", 5.0) > 6.0"),
+        ("ex_length", x => x.Code.Length > 5L,                    "length({Code}) > 5",                                                             "CAST(length(\"Code\") AS bigint) > 5"),
+    ];
+
+    private static void TripsOf5x(ModelBuilder source)
+        => source.Entity<Trip>().ToTable("trips").HasAnnotation(
+            Constraints, "[" + string.Join(",", Shortened.Select(row => $$"""{"parts":[{"path":"During","op":"&&"}],"filter":"{{row.Of5x}}","name":"{{row.Name}}"}""")) + "]");
+
+    public sealed class TripsAsLambdas : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Trip>().ToTable("trips").DeclarePostgres(pg => [.. Shortened.Select(row => pg.Exclusion(pg.Overlaps(x => x.During), where: row.Lambda, name: row.Name))]);
+    }
+
+    public sealed class TripsKeptAsSql : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Trip>().ToTable("trips").DeclarePostgres(pg => [.. Shortened.Select(row => pg.Exclusion(pg.Overlaps(x => x.During), where: x => Sql.Raw<bool>(row.Of5x), name: row.Name))]);
+    }
+
+    /// <summary>
+    /// The lambdas EF Core shortens, or casts, before it writes a query, which 5.x wrote as they
+    /// stood: each constraint is dropped and created with the condition the query has. With 5.x's
+    /// text in <c>Sql.Raw</c> none is touched.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_that_EF_Core_shortens_is_rebuilt()
+    {
+        NoOperations<TripsKeptAsSql>(TripsOf5x);
+
+        CollectionAssert.AreEquivalent(
+            Shortened.Select(row => $"ALTER TABLE trips DROP CONSTRAINT {row.Name};")
+                .Concat(Shortened.Select(row => $"ALTER TABLE trips ADD CONSTRAINT {row.Name} EXCLUDE USING gist (\"During\" WITH &&) WHERE ({row.Here});")).ToArray(),
+            Moved<TripsAsLambdas>(TripsOf5x).Up);
+    }
+
     /// <summary>
     /// The four conditions whose lambda is another text here than 5.x's: a comparison that can be
     /// null keeps its null rows, a float is the double it is (#127), a widened column is cast
@@ -185,7 +239,7 @@ public sealed class GuideRowTests
             new[]
             {
                 "ALTER TABLE readings DROP CONSTRAINT ex_tag;",
-                """ALTER TABLE readings ADD CONSTRAINT ex_tag EXCLUDE USING gist ("During" WITH &&) WHERE (("Tag" IS NOT NULL AND ("Tag" <> 'blocked' OR "Tag" IS NULL)));""",
+                """ALTER TABLE readings ADD CONSTRAINT ex_tag EXCLUDE USING gist ("During" WITH &&) WHERE (("Tag" IS NOT NULL AND "Tag" <> 'blocked'));""",
             },
             Moved<TagWithItsNullTest>(ReadingsOf5x).Up);
     }

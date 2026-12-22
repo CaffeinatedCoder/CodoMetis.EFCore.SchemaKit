@@ -340,4 +340,35 @@ public sealed class SqlServerFilterMigrationTests
             Up(ByHand(), ByHand(tickets => tickets.Property(x => x.QueueId).HasColumnName("Queue"))));
         CollectionAssert.AreEqual(new[] { drop, "AlterColumnOperation", create }, Up(ByHand(), ByHand(tickets => tickets.Property(x => x.Title).HasMaxLength(120))));
     }
+
+    /// <summary>
+    /// And around a column that is dropped, in a migration that renames or moves the table as
+    /// well (#516). EF Core drops the column ahead of the rename, from the table as the source
+    /// names it, and the index was not asked about it: it followed the rename and stayed, where
+    /// the same drop without the rename had it out of the way. The first row is that control.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_is_rebuilt_around_a_dropped_column_also_when_the_table_is_renamed_or_moved()
+    {
+        static TicketDb ByHand(Action<EntityTypeBuilder<Ticket>>? configure = null)
+            => Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} IN (1, 2)"), name: "IX_tickets_ranked")], configure);
+
+        const string drop = "DROP INDEX [IX_tickets_ranked] ON [Tickets];";
+        static string Create(string table) => $"EXEC(N'CREATE NONCLUSTERED INDEX [IX_tickets_ranked] ON {table} ([QueueId]) WHERE [Rank] IN (1, 2)');";
+
+        CollectionAssert.AreEqual(
+            new[] { drop, "DropColumnOperation", Create("[Tickets]") },
+            Up(ByHand(), ByHand(tickets => tickets.Ignore(x => x.Tag))),
+            "the control: the table keeps its name");
+
+        CollectionAssert.AreEqual(
+            new[] { drop, "DropPrimaryKeyOperation", "DropColumnOperation", "RenameTableOperation", "AddPrimaryKeyOperation", Create("[Cases]") },
+            Up(ByHand(), ByHand(tickets => tickets.ToTable("Cases").Ignore(x => x.Tag))),
+            "renamed");
+
+        CollectionAssert.AreEqual(
+            new[] { drop, "DropColumnOperation", "EnsureSchemaOperation", "RenameTableOperation", Create("[support].[Tickets]") },
+            Up(ByHand(), ByHand(tickets => tickets.ToTable("Tickets", "support").Ignore(x => x.Tag))),
+            "moved");
+    }
 }

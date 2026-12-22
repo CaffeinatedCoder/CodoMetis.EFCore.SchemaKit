@@ -18,14 +18,17 @@ internal static class HostileSlots
 {
     // SQL Server has no dollar quote: that text is not one of its own (HostileTextTests).
     private static Written Of(Func<string, string, string, string> sql)
-        => (value, gap, byHand, dollar) => sql(byHand ? "[Title]" : "{Title}", dollar ? $"$${value}$$" : $"N'{value}'", gap);
+        => (value, gap, byHand, dollar) => sql(byHand ? "[it's]" : "{Title}", dollar ? $"$${value}$$" : $"N'{value}'", gap);
 
     private static readonly Written Condition = Of((title, a, gap) => $"{title}{gap}<> {a}");
 
     /// <summary>A parameter that takes one property and nothing else, for which SQL written by hand is a path.</summary>
     public static readonly Written Path = (value, gap, byHand, dollar) => byHand ? "[Rank]" : "{Rank}";
 
-    private static readonly SqlServerSchema<Ticket> Of_ = SqlServerSchema.For<Ticket>();
+    /// <summary>No SQL: the value by itself, with whatever the text puts around it.</summary>
+    private static readonly Written AsAValue = (value, gap, _, _) => value + gap;
+
+    private static readonly SqlServerSchema<Ticket> OfTickets = SqlServerSchema.For<Ticket>();
 
     private static ValueList<ISqlServerKey<Ticket>> Keys(params ISqlServerKey<Ticket>[] keys) => [.. keys];
 
@@ -53,6 +56,9 @@ internal static class HostileSlots
         Slot("a convention's condition, with another behind it", Condition, (ss, t) => ss.Nonclustered(x => x.QueueId, false, x => x.Rank > 1, null, 80)
             .AndWhereUnchecked(SqlServerSchema.Where<object>(x => Sql.Raw<bool>(t)).Predicate).AndWhere(x => x.QueueId > 1)),
 
+        // The text as a value of a lambda, for which the package writes the literal.
+        Slot("a value in a condition", AsAValue, (ss, t) => ss.Nonclustered(x => x.QueueId, false, x => x.Title != t, null, 80)) with { IsValue = true },
+
         new("5.x snapshot, an index's filter", Condition, null)
         {
             Stored = (modelBuilder, sql) =>
@@ -66,7 +72,7 @@ internal static class HostileSlots
     ];
 
     /// <summary>What the slot declares for the text, under this name: a tree takes no named argument out of its place, and a name is behind every option.</summary>
-    public static ISqlServerObject Made(HostileSlot slot, string sql, string name) => ((Declared)slot.Declared!).Compile()(Of_, sql).Declaration switch
+    public static ISqlServerObject Made(HostileSlot slot, string sql, string name) => ((Declared)slot.Declared!).Compile()(OfTickets, sql).Declaration switch
     {
         SqlServerIndex index => index with { Name = name },
         var other            => throw new InvalidOperationException($"A declaration of the kind {other.GetType().Name}."),
@@ -82,7 +88,11 @@ internal sealed class SqlServerHostileGrid : HostileGrid
         => builder.UseSqlServer(connection ?? Contexts.Offline, o => o.UseSchemaKit());
 
     // The key leaves the clustered index to the slot that declares one.
-    protected override void Tables(ModelBuilder modelBuilder) => Tickets.Table(modelBuilder).HasKey(x => x.Id).IsClustered(false);
+    protected override void Tables(ModelBuilder modelBuilder)
+    {
+        Tickets.Table(modelBuilder).HasKey(x => x.Id).IsClustered(false);
+        modelBuilder.Entity<Ticket>().Property(x => x.Title).HasColumnName("it's");
+    }
 
     protected override void Bare(ModelBuilder modelBuilder) => Declare(modelBuilder, []);
 

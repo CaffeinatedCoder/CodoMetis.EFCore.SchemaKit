@@ -50,11 +50,10 @@ internal sealed record ProbeIndexDescriptor(
     /// SQL without a placeholder is taken to read every column.
     /// </summary>
     /// <remarks>
-    /// By the column's name alone. A <see cref="BaseChange" /> names its table as the target model
-    /// has it and this descriptor names it as the source has it, so after a rename of the table in
-    /// the same migration <c>new Dependency.Column(change.Table, change.From)</c> is in no list of
-    /// this descriptor. The kernel carries the names forward before it asks; a contributor has
-    /// nothing to do that with (<c>SqlServerIndexLiveTests.Renaming_the_table_and_a_column_the_filter_reads</c>).
+    /// By the column's name: an index is on one table. A <see cref="BaseChange" /> names its table
+    /// and its column as the source model has them, which is how this descriptor names them,
+    /// whatever else the migration renames, so a lookup by table and name finds the same
+    /// (<c>SqlServerIndexLiveTests.Looked_up_by_the_changes_table_and_name_the_filters_column_is_found</c>).
     /// </remarks>
     public bool FilterReads(Identifier column) => Dependencies.Any(read => read switch
     {

@@ -233,17 +233,26 @@ internal static class Conversions
     }
 
     /// <summary>
-    /// What is under the conversions around the node that are between a type and its
-    /// <c>Nullable&lt;T&gt;</c>, in either direction: <c>(int?)(a ?? 5)</c> is <c>a ?? 5</c>. No
-    /// provider's query writes anything for such a conversion, so what is under it stands where
-    /// the conversion stands. A conversion to another type is kept: a query writes a cast there,
-    /// and what is under the cast is an operand by itself.
+    /// What is under the conversions around the node that no provider's query writes anything
+    /// for: one between a type and its <c>Nullable&lt;T&gt;</c>, in either direction, and C#'s
+    /// promotion of a narrow integer to <c>int</c>, which the compiler adds to every operator over
+    /// one (EF Core's <c>TryRemoveImplicitConvert</c>). So <c>(int?)(a ?? 5)</c> is
+    /// <c>a ?? 5</c>, and in <c>x.Count ?? x.Small ?? 5</c>, where C# makes a <c>short</c> of the
+    /// second <c>??</c>, that one is no operand by itself. Any other conversion is kept: a query
+    /// writes a cast there, and what is under the cast is an operand by itself.
     /// </summary>
-    internal static Expression Unlifted(Expression node)
+    internal static Expression WithoutPromotion(Expression node)
     {
-        while (Converted(node) is { } operand
-               && (Nullable.GetUnderlyingType(operand.Type) ?? operand.Type) == (Nullable.GetUnderlyingType(node.Type) ?? node.Type))
+        while (Converted(node) is { } operand)
+        {
+            var from = Nullable.GetUnderlyingType(operand.Type) ?? operand.Type;
+            var to = Nullable.GetUnderlyingType(node.Type) ?? node.Type;
+            if (from.IsEnum) from = Enum.GetUnderlyingType(from);
+            if (from != to && !(to == typeof(int) && (from == typeof(byte) || from == typeof(sbyte) || from == typeof(char) || from == typeof(short) || from == typeof(ushort))))
+                break;
+
             node = operand;
+        }
 
         return node;
     }

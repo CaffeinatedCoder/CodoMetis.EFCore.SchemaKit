@@ -3,13 +3,17 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Design;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
@@ -22,7 +26,7 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
 /// </summary>
 /// <param name="value">What its one string literal holds.</param>
 /// <param name="gap">What stands between two of its words.</param>
-/// <param name="byHand">Whether the column is named by hand and not by its path in braces.</param>
+/// <param name="byHand">Whether the column is named by hand, delimited, and not by its path in braces. Its name holds an apostrophe.</param>
 /// <param name="dollar">Whether the literal is written with a dollar quote.</param>
 internal delegate string Written(string value = "a", string gap = " ", bool byHand = false, bool dollar = false);
 
@@ -43,8 +47,13 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
     public const string OpenBlockComment = "an open block comment";
     public const string OddQuote = "an odd quote";
     public const string DollarQuote = "a dollar quote";
+    public const string NameAheadOfBraces = "a name with an apostrophe, ahead of a literal with braces";
+    public const string ScriptsTag = "the tag of an idempotent script's block, in a literal";
 
-    /// <summary>The texts whose comment has an odd apostrophe ahead of a path or of a literal with braces (#547).</summary>
+    /// <summary>What EF Core writes into a migration as it is, though a line of C# ends there: every one of them, asked of its generator for each code unit (<c>MigrationCodeTests</c>).</summary>
+    public const string EndsALineOfCSharp = "a character that ends a line of C#";
+
+    /// <summary>The texts with an odd apostrophe that opens no literal, in a comment or in a name, ahead of a path or of a literal with braces (#547, #558).</summary>
     public bool TurnsAScanRoundThatReadsNoComment { get; init; }
 
     public static readonly IReadOnlyList<HostileText> All =
@@ -71,7 +80,18 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new("a terminator, then a block comment, another and a comment that names a path", w => w() + "; /* c */ ;\n-- c {Id}\n"),
         new("a line comment that ends with a terminator", w => w() + " -- c;"),
         new("a last line that is a comment and a terminator", w => w() + "\n-- done;"),
+        new("a name with an apostrophe", w => w(byHand: true)),
+        new(NameAheadOfBraces, w => w("{Id}", byHand: true), w => w("{Id}")) { TurnsAScanRoundThatReadsNoComment = true },
+        new("a name with an apostrophe, ahead of a literal with a terminator and two hyphens", w => w("a; -- b", byHand: true), w => w("a; -- b")),
+        new("a literal with two hyphens and a backslash at its end", w => w("c:\\old--x\\", byHand: true), w => w("c:\\old--x\\", byHand: true)),
+        new(DollarQuote + " with a terminator and two hyphens in it", w => w("a; -- b", byHand: true, dollar: true), w => w("a; -- b")),
+        new(DollarQuote + ", a terminator and a line comment", w => w(byHand: true, dollar: true) + "; -- c"),
         new(BreakInALiteral, w => w("a\nb"), w => w("a\nb")),
+        new(EndsALineOfCSharp + ", U+0085", w => w("a\u0085b"), w => w("a\u0085b")),
+        new(EndsALineOfCSharp + ", U+2028", w => w("a\u2028b"), w => w("a\u2028b")),
+        new(EndsALineOfCSharp + ", U+2029", w => w("a\u2029b"), w => w("a\u2029b")),
+        new(EndsALineOfCSharp + ", in a comment", w => w() + " -- c\u2028d"),
+        new(ScriptsTag, w => w("$EF$"), w => w("$EF$")),
         new("a line break between two words", w => w(gap: "\n")),
     ];
 }
@@ -84,6 +104,12 @@ internal enum HostileOutcome
 
     /// <summary>The model is refused, where the lambda is written, when the model is built or at the diff, and a snapshot that holds it is left and gone back to.</summary>
     Refused,
+
+    /// <summary>
+    /// The server refuses the statement on every way, each time with a code that is expected, so
+    /// no object is there that is another than was declared.
+    /// </summary>
+    RefusedByTheServer,
 
     /// <summary>Anything else: an error of the server's, a catalog that differs, a snapshot that cannot be left.</summary>
     Broken,
@@ -101,6 +127,12 @@ internal sealed record HostileSlot(string Name, Written Shape, LambdaExpression?
 {
     /// <summary>Writes the text into a snapshot as an earlier package's annotation.</summary>
     public Action<ModelBuilder, string>? Stored { get; init; }
+
+    /// <summary>
+    /// Whether the text is a value the lambda compares with, and no SQL: the package writes the
+    /// literal, whatever the value holds, and the object is the one of that value on every way.
+    /// </summary>
+    public bool IsValue { get; init; }
 
     /// <summary>The operation an earlier package's migration holds for the text.</summary>
     public Func<string, MigrationOperation>? Replayed { get; init; }
@@ -229,6 +261,12 @@ internal abstract class HostileGrid : IDisposable
     /// model with an object for each slot, which is the whole answer where the catalog is the
     /// control's on every way; otherwise, and for every other expectation, each slot by itself.
     /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="slots">The slots.</param>
+    /// <param name="expected">
+    /// What a slot makes of the text, with the reason where it is not carried: for what the server
+    /// refuses its codes, separated by a blank, one of which each way has to be refused with.
+    /// </param>
     /// <returns>A line for each cell that is not what is expected of it.</returns>
     public IReadOnlyList<string> Run(HostileText text, IReadOnlyList<HostileSlot> slots, Func<HostileSlot, (HostileOutcome Outcome, string? Reason)> expected)
     {
@@ -241,9 +279,15 @@ internal abstract class HostileGrid : IDisposable
         {
             var (outcome, said) = Cell(text, [slot]);
             var (wanted, reason) = expected(slot);
+            if (outcome == HostileOutcome.RefusedByTheServer && wanted == outcome && WithoutACode(said, reason!) is { } other)
+            {
+                lock (wrong) wrong.Add($"[{slot}] × [{text}] is refused by the server, and not with one of {reason}:\n{other}");
+                return;
+            }
+
             if (outcome == wanted) return;
 
-            var line = wanted == HostileOutcome.Broken
+            var line = wanted is HostileOutcome.Broken or HostileOutcome.RefusedByTheServer
                 ? $"[{slot}] × [{text}] is {outcome} and is on the list as the server's to refuse ({reason}): take it off."
                 : $"[{slot}] × [{text}] is {outcome}, not {wanted}:\n{said}";
             lock (wrong) wrong.Add(line);
@@ -257,13 +301,17 @@ internal abstract class HostileGrid : IDisposable
         return wrong;
     }
 
+    // The ways the server refused with another code than one of those expected; null for none.
+    private static string? WithoutACode(string said, string codes)
+        => string.Join("\n", said.Split('\n').Skip(1).Where(line => line.Length > 0 && !codes.Split(' ').Any(code => line.Contains($" {code} ", StringComparison.Ordinal)))) is { Length: > 0 } other ? other : null;
+
     private (HostileOutcome Outcome, string Said) Cell(HostileText text, IReadOnlyList<HostileSlot> slots)
     {
         if (slots is [{ Stored: { } stored } slot]) return Legacy(slot, text, stored);
         if (slots is [{ Replayed: { } replayed } operation]) return Replay(operation, text, replayed);
 
         Action<ModelBuilder> Declaring(Func<Written, string> sql)
-            => modelBuilder => Declare(modelBuilder, [.. slots.Select((slot, at) => (slot, sql(slot.Shape), $"probe_{at:00}"))]);
+            => modelBuilder => Declare(modelBuilder, [.. slots.Select((slot, at) => (slot, (slot.IsValue ? text.Sql : sql)(slot.Shape), $"probe_{at:00}"))]);
 
         var model = Declaring(text.Sql);
         IReadOnlyList<MigrationOperation> up, back, away;
@@ -397,6 +445,11 @@ internal abstract class HostileGrid : IDisposable
             {
                 ways.Add(("create script", context => database.Run(context.Database.GenerateCreateScript())));
                 ways.Add(("EnsureCreated", context => context.Database.EnsureCreated()));
+                ways.Add(("the migration's code", context =>
+                {
+                    using var compiled = Context(model, database.ConnectionString, [new Probed(Compiled(context, migrations[0].UpOperations), migrations[0].TargetModel)]);
+                    compiled.Database.Migrate();
+                }));
                 ways.Add(("away and back", context =>
                 {
                     var migrator = context.GetService<IMigrator>();
@@ -412,7 +465,7 @@ internal abstract class HostileGrid : IDisposable
             StringBuilder report = new($"    control: {OneLine(expected)}\n");
             foreach (var same in said.GroupBy(way => way.Result))
                 report.Append("    ").AppendJoin(", ", same.Select(way => way.Way)).Append(": ").Append(same.Key == expected ? "the control's" : OneLine(same.Key)).Append('\n');
-            return (HostileOutcome.Broken, report.ToString());
+            return (said.TrueForAll(way => way.Result.StartsWith(ByTheServer, StringComparison.Ordinal)) ? HostileOutcome.RefusedByTheServer : HostileOutcome.Broken, report.ToString());
         }
         finally
         {
@@ -420,7 +473,22 @@ internal abstract class HostileGrid : IDisposable
         }
     }
 
+    // What a consumer has of a migration is its code: EF Core's generator writes it, and it is compiled.
+    private static IReadOnlyList<MigrationOperation> Compiled(DbContext context, IReadOnlyList<MigrationOperation> operations)
+    {
+        var code = new DesignTimeServicesBuilder(typeof(HostileGrid).Assembly, typeof(HostileGrid).Assembly, new OperationReporter(handler: null), [])
+            .Build(context)
+            .GetRequiredService<IMigrationsCodeGeneratorSelector>()
+            .Select(language: null)
+            .GenerateMigration("Scaffolded", "Probed", operations, []);
+        return Snapshots.Compiled(code, out var errors) is { } assembly
+            ? ((Migration)Activator.CreateInstance(assembly.GetTypes().Single(type => typeof(Migration).IsAssignableFrom(type)))!).UpOperations
+            : throw new InvalidOperationException("the migration does not compile: " + errors);
+    }
+
     private static string OneLine(string text) => text.Replace("\n", "\\n", StringComparison.Ordinal) is { Length: > 600 } whole ? whole[..600] + "…" : text.Replace("\n", "\\n", StringComparison.Ordinal);
+
+    private const string ByTheServer = "refused by the server: ";
 
     private string Way(IHostileDatabase database, Action<ModelBuilder> model, IReadOnlyList<HostileMigration> migrations, Action<HostileDb> apply, bool verified = false)
     {
@@ -432,7 +500,7 @@ internal abstract class HostileGrid : IDisposable
         }
         catch (Exception exception) when (Refusal(exception) is not null || exception is InvalidOperationException)
         {
-            return "refused: " + (Refusal(exception) ?? exception.Message);
+            return Refusal(exception) is { } refusal ? ByTheServer + refusal : "refused: " + exception.Message;
         }
 
         var catalog = database.Catalog();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -26,6 +27,26 @@ internal abstract class TranslationFacts
 
     /// <summary>Whether the column of a property path can be null; null to ask the C# annotations.</summary>
     public abstract bool? CanBeNull(string path);
+
+    /// <summary>
+    /// Whether a row of the table can hold a null in the column of a property path. More than
+    /// <see cref="CanBeNull" /> says: where another entity type shares the table, a row may hold
+    /// none of this one, and a column of a required property is null there. Null where the lambda
+    /// is written.
+    /// </summary>
+    public virtual bool? CanBeNullInTheTable(string path) => null;
+
+    /// <summary>
+    /// Whether a property path is a column of the table by itself, and not a member of a JSON
+    /// document or the document. True where the lambda is written.
+    /// </summary>
+    public virtual bool IsColumn(string path) => true;
+
+    /// <summary>
+    /// A value that stands beside no column, as the mapping of its type writes it, where that is
+    /// what a query has and the spelling's literal is another; null for the spelling's.
+    /// </summary>
+    public virtual string? LiteralOf(object value) => null;
 
     /// <summary>
     /// A value as the column of a property path stores it, as a literal; null for a value the
@@ -76,6 +97,12 @@ internal abstract class TranslationFacts
     /// written.
     /// </summary>
     public virtual Widening? Widened(string path, Type to) => null;
+
+    /// <summary>
+    /// The same for what is computed from columns, which has the store type of its C# type: a
+    /// string's length, a <c>??</c>. Null for types that are no two integers.
+    /// </summary>
+    public virtual Widening? Widened(Type from, Type to) => null;
 
     /// <summary>A column cast to the store type of the type the compiler widened it to, and how a value of that type is written.</summary>
     internal sealed record Widening(string StoreType, Func<object, string> Literal);
@@ -281,15 +308,52 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         var target = Nullable.GetUnderlyingType(to) ?? to;
         if (stored is not null || source == target || !Conversions.Integers.Contains(source) || !Conversions.Integers.Contains(target)
             || Mapping(property) is not RelationalTypeMapping column || !Plain(column)
-            || (types ?? mappings)?.FindMapping(target) is not { } wider || !Plain(wider)
+            || MappingOf(target) is not { } wider || !Plain(wider)
             || string.Equals(wider.StoreType, column.StoreType, StringComparison.OrdinalIgnoreCase))
             return null;
 
-        return new Widening(wider.StoreType, value => wider.GenerateSqlLiteral(Convert.ChangeType(value, target, CultureInfo.InvariantCulture)));
-
-        // Npgsql stores an unsigned integer and an sbyte through a converter that keeps the value.
-        static bool Plain(CoreTypeMapping mapping) => mapping.Converter is not { } converter || Conversions.StoresTheValue(converter.ConvertToProviderExpression);
+        return Cast(wider, target);
     }
+
+    public override Widening? Widened(Type from, Type to)
+    {
+        var source = Nullable.GetUnderlyingType(from) ?? from;
+        var target = Nullable.GetUnderlyingType(to) ?? to;
+        return source != target && Conversions.Integers.Contains(source) && Conversions.Integers.Contains(target)
+               && MappingOf(source) is { } computed && Plain(computed)
+               && MappingOf(target) is { } wider && Plain(wider)
+               && !string.Equals(wider.StoreType, computed.StoreType, StringComparison.OrdinalIgnoreCase)
+                   ? Cast(wider, target)
+                   : null;
+    }
+
+    private static Widening Cast(RelationalTypeMapping wider, Type target)
+        => new(wider.StoreType, value => wider.GenerateSqlLiteral(Convert.ChangeType(value, target, CultureInfo.InvariantCulture)));
+
+    // Npgsql stores an unsigned integer and an sbyte through a converter that keeps the value.
+    private static bool Plain(CoreTypeMapping mapping) => mapping.Converter is not { } converter || Conversions.StoresTheValue(converter.ConvertToProviderExpression);
+
+    private RelationalTypeMapping? MappingOf(Type type) => (types ?? mappings)?.FindMapping(type);
+
+    // EF Core's query writes a value in an expression by the mapping of its type. The spelling
+    // writes the same literal but for the two types PostgreSQL keeps as a numeric: Npgsql's
+    // mapping writes 5m and 5ul as 5.0 and 5.50m as 5.5, and the spelling 5 and 5.50. A float is
+    // the third that differs, and stays the spelling's (#127).
+    public override string? LiteralOf(object value) => value is decimal or ulong ? MappingOf(value.GetType())?.GenerateSqlLiteral(value) : null;
+
+    public override bool IsColumn(string path)
+        => PropertyPaths.Walk(entityType, path, Mapping) is { Property: not null, JsonNames.Count: 0 };
+
+    // A column of a derived type is NULL in the rows of every other type, as CanBeNull says, and
+    // where the entity type is the optional end of a shared table its columns are NULL in the
+    // rows that hold the other type alone. EF Core's query asks the column (ColumnExpression's
+    // IsNullable), which is this rule of its own. Of a member of a JSON document no table says
+    // that it is there: a document written before the class got the property lacks its key. EF
+    // Core's query takes the model's word for it and drops the test; the index keeps the rows it had.
+    public override bool? CanBeNullInTheTable(string path)
+        => CanBeNull(path) is true
+           || PropertyPaths.Walk(entityType, path, Mapping) is { Property: { } property } walked
+              && (walked.JsonNames.Count > 0 || property.GetMappedStoreObjects(StoreObjectType.Table).Any(table => property.IsColumnNullable(table)));
 
     /// <summary>Refuses a path that names no property of the entity type, by the resolver's own walk.</summary>
     public void Require(string path) => PropertyPaths.Walk(entityType, path, Mapping);

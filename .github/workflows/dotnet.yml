@@ -13,8 +13,15 @@ on:
     branches: [ "main", "release/**" ]
   pull_request:
     branches: [ "main", "release/**" ]
-  # release.yml calls this file, so that a tagged commit passes every lane before it is packed.
+  # release.yml calls this file, so that a tagged commit passes every lane before it is packed, and
+  # nightly.yml does every night. Both ask for the live tests a pull request leaves out for the
+  # time they take, the ones of the category `Nightly`.
   workflow_call:
+    inputs:
+      nightly-tests:
+        description: Whether the integration lanes run the tests of the category Nightly too.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -132,13 +139,22 @@ jobs:
 
       # A filter that matches nothing passes. The count is read back per project, so a renamed
       # category cannot retire a project's live tests while the lane reports green.
+      #
+      # A pull request leaves out the category `Nightly`: of the impact grid (#552), the pairs of
+      # changes in which neither gives a table or a column another name or drops one.
       - name: Integration tests
+        env:
+          NIGHTLY_TESTS: ${{ inputs.nightly-tests }}
         run: |
+          filter="TestCategory=Integration"
+          if [[ "$NIGHTLY_TESTS" != "true" ]]; then
+            filter="$filter&TestCategory!=Nightly"
+          fi
           for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests CodoMetis.EFCore.SchemaKit.Pgvector.Tests; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
               -c Release \
-              --filter "TestCategory=Integration" \
+              --filter "$filter" \
               --logger "trx;LogFileName=$project.integration.trx" \
               --results-directory TestResults | tee "$project.integration.log"
             echo "::endgroup::"
@@ -218,13 +234,22 @@ jobs:
       # category cannot retire a project's live tests while the lane reports green. CI is set on
       # every runner, which makes a missing server fail these tests instead of leaving them
       # inconclusive.
+      #
+      # A pull request leaves out the category `Nightly`: of the impact grid (#552), the pairs of
+      # changes in which neither gives a table or a column another name or drops one.
       - name: Integration tests
+        env:
+          NIGHTLY_TESTS: ${{ inputs.nightly-tests }}
         run: |
+          filter="TestCategory=Integration"
+          if [[ "$NIGHTLY_TESTS" != "true" ]]; then
+            filter="$filter&TestCategory!=Nightly"
+          fi
           for project in CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
               -c Release \
-              --filter "TestCategory=Integration" \
+              --filter "$filter" \
               --logger "trx;LogFileName=$project.integration.trx" \
               --results-directory TestResults | tee "$project.integration.log"
             echo "::endgroup::"

@@ -30,10 +30,10 @@ internal readonly record struct PgPart(string Name, string Text, bool IsName)
 /// line break outside a quote, or inside a comment, is only blank space to the server.
 /// </para>
 /// <para>
-/// Two things it does not read and refuses where a line break follows: a quote behind a backslash
-/// in a plain literal, which ends the literal or not as the server's
-/// <c>standard_conforming_strings</c> says, and a quote that is never closed. The kernel refuses
-/// the first beside a placeholder too (#224).
+/// A quote that is never closed it does not read, and refuses where a line break follows. A
+/// backslash in a plain literal is a backslash, as <c>standard_conforming_strings</c> has it by
+/// default and as every literal Npgsql writes assumes: <c>'c:\'</c> ends there, and a line break
+/// behind it, one the kernel writes behind a comment among them, is in no quote.
 /// </para>
 /// </remarks>
 internal static partial class PgLineBreaks
@@ -51,7 +51,18 @@ internal static partial class PgLineBreaks
     /// <param name="Kind">What it is.</param>
     /// <param name="Text">The text with its quotes, and the <c>E</c> of an escape string.</param>
     /// <param name="AsEscapeString">The same text as an escape string on one line, where the scan can say it.</param>
-    internal readonly record struct BrokenQuote(QuoteKind Kind, string Text, string? AsEscapeString);
+    internal readonly record struct BrokenQuote(QuoteKind Kind, string Text, string? AsEscapeString)
+    {
+        /// <summary>Where the quote starts in the SQL.</summary>
+        public int Start { get; init; }
+
+        /// <summary>
+        /// For a literal: where the whole of it starts and ends, with the parts it goes on in
+        /// behind a line break, and all of it as one escape string on one line, where the scan can
+        /// say it.
+        /// </summary>
+        public (int Start, int End, string? AsEscapeString) Whole { get; init; }
+    }
 
     /// <summary>The findings for one object, one for each quote that holds a line break.</summary>
     /// <param name="table">The table the object landed on.</param>
@@ -81,6 +92,81 @@ internal static partial class PgLineBreaks
                         _                                 => PgStrings.LineBreakInAQuote,
                     });
             }
+        }
+    }
+
+    /// <summary>
+    /// The SQL with no line break inside anything it quotes, saying what it said: a literal as an
+    /// escape string, a name as one with its code points. A line break is indented by EF Core's
+    /// idempotent script wherever it stands, so a value or a name with one is another after that
+    /// script (#514); on one line every way carries it (#539).
+    /// </summary>
+    /// <remarks>
+    /// For a statement of an earlier package's that is replayed: its migration exists and cannot be
+    /// declared otherwise, as a finding asks of a model. A statement without such a break is handed
+    /// back as it is. So is what the scan does not read: a quote
+    /// that never closes, a literal behind <c>B</c>, <c>X</c> or <c>N</c>, and one
+    /// of code points that states an escape character of its own.
+    /// </remarks>
+    public static string Carried(string sql)
+    {
+        StringBuilder text = new(sql.Length);
+        var from = 0;
+        foreach (var quote in In(sql))
+        {
+            var (start, end, onOneLine) = quote.Kind switch
+            {
+                QuoteKind.Literal => quote.Whole,
+                QuoteKind.Name    => (quote.Start, quote.Start + quote.Text.Length, AsCodePoints(sql, quote.Start, quote.Text)),
+                _                 => (0, 0, null),
+            };
+
+            // A literal in several parts is told of once for each part with a break, and written once.
+            if (onOneLine is null || start < from) continue;
+            text.Append(sql, from, start - from).Append(onOneLine);
+            from = end;
+        }
+
+        return from == 0 ? sql : text.Append(sql, from, sql.Length - from).ToString();
+    }
+
+    // "a⏎b" as U&"a\000Ab", in which a backslash is written twice. One that is written so already
+    // has its backslashes as they are, unless it states another escape character behind it.
+    private static string? AsCodePoints(string sql, int start, string name)
+    {
+        if (!IsOfCodePoints(sql, start)) return "U&" + BreaksAsCodePoints(name.Replace(@"\", @"\\", StringComparison.Ordinal));
+        return Uescape().IsMatch(sql, start + name.Length) ? null : BreaksAsCodePoints(name);
+    }
+
+    private static bool IsOfCodePoints(string sql, int start) => start > 1 && sql[start - 1] == '&' && sql[start - 2] is 'U' or 'u';
+
+    private static string BreaksAsCodePoints(string text)
+        => text.Replace("\r", @"\000D", StringComparison.Ordinal).Replace("\n", @"\000A", StringComparison.Ordinal);
+
+    // All parts of a literal as one: what the server joins them to, by the rules of the first. A
+    // backslash in a plain one is a backslash, ahead of the closing quote too, as the way out of a
+    // finding has it and as every literal Npgsql writes assumes (standard_conforming_strings).
+    private static (int Start, int End, string? AsEscapeString) WholeOf(string sql, int start, bool escapes)
+    {
+        StringBuilder content = new();
+        for (var quote = escapes ? start + 1 : start; ;)
+        {
+            var end = EndOfQuote(sql, quote, escapes);
+            if (end < 0) return (start, end, null);
+
+            content.Append(sql, quote + 1, end - quote - 2);
+            if (Continuation().Match(sql, end) is not { Success: true } continued)
+            {
+                var prefixed = !escapes && start > 0 && (sql[start - 1] == '&' || IsWord(sql[start - 1]));
+                var whole = content.ToString();
+                return (start, end,
+                    !escapes && IsOfCodePoints(sql, start) ? Uescape().IsMatch(sql, end) ? null : "'" + BreaksAsCodePoints(whole) + "'"
+                    : prefixed ? null
+                    : escapes ? OfAnEscapeString(whole)
+                    : AsEscapeString(whole.Replace("''", "'", StringComparison.Ordinal)));
+            }
+
+            quote = end + continued.Length - 1;
         }
     }
 
@@ -114,7 +200,7 @@ internal static partial class PgLineBreaks
                     yield break;
                 }
 
-                if (HasBreak(sql, i, end)) yield return new BrokenQuote(QuoteKind.Name, sql[i..end], null);
+                if (HasBreak(sql, i, end)) yield return new BrokenQuote(QuoteKind.Name, sql[i..end], null) { Start = i };
                 i = end;
             }
             else if (c == '\'' || (c is 'E' or 'e' && next == '\''))
@@ -123,6 +209,7 @@ internal static partial class PgLineBreaks
                 // first: 'a' ⏎ 'b' is 'ab', and the break between the two is in neither.
                 var escapes = c != '\'';
                 var start = i;
+                var first = i;
                 var quote = escapes ? i + 1 : i;
                 while (true)
                 {
@@ -143,13 +230,10 @@ internal static partial class PgLineBreaks
                             sql[start..end],
                             prefixed ? null
                             : escapes ? OfAnEscapeString(sql[(quote + 1)..(end - 1)])
-                            : AsEscapeString(sql[(quote + 1)..(end - 1)].Replace("''", "'", StringComparison.Ordinal)));
-                    }
-
-                    if (!escapes && EscapesAQuote(sql, quote, end))
-                    {
-                        if (sql.IndexOfAny(Breaks, end) >= 0) yield return new BrokenQuote(QuoteKind.NotRead, sql[start..], null);
-                        yield break;
+                            : AsEscapeString(sql[(quote + 1)..(end - 1)].Replace("''", "'", StringComparison.Ordinal)))
+                        {
+                            Start = start, Whole = WholeOf(sql, first, escapes),
+                        };
                     }
 
                     i = end;
@@ -175,7 +259,10 @@ internal static partial class PgLineBreaks
 
                 var end = close + tag.Length;
                 if (HasBreak(sql, i, end))
-                    yield return new BrokenQuote(QuoteKind.Literal, sql[i..end], AsEscapeString(sql[(i + tag.Length)..close]));
+                    yield return new BrokenQuote(QuoteKind.Literal, sql[i..end], AsEscapeString(sql[(i + tag.Length)..close]))
+                    {
+                        Start = i, Whole = (i, end, AsEscapeString(sql[(i + tag.Length)..close])),
+                    };
                 i = end;
             }
             else
@@ -263,20 +350,6 @@ internal static partial class PgLineBreaks
         return -1;
     }
 
-    // Whether a quote of the literal, the one that closes it among them, stands behind an odd
-    // number of backslashes: with standard_conforming_strings off it is no quote.
-    private static bool EscapesAQuote(string sql, int start, int end)
-    {
-        var backslashes = 0;
-        for (var i = start + 1; i < end; i++)
-        {
-            if (sql[i] == '\'' && backslashes % 2 == 1) return true;
-            backslashes = sql[i] == '\\' ? backslashes + 1 : 0;
-        }
-
-        return false;
-    }
-
     // A block comment holds others: each /* needs its */.
     private static int EndOfBlockComment(string sql, int start)
     {
@@ -298,6 +371,9 @@ internal static partial class PgLineBreaks
     private static bool IsWordStart(char c) => char.IsAsciiLetter(c) || c is '_' or >= '\u0080';
 
     private static bool IsWord(char c) => IsWordStart(c) || char.IsAsciiDigit(c) || c == '$';
+
+    [GeneratedRegex(@"\G\s*UESCAPE\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex Uescape();
 
     [GeneratedRegex(@"\G\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$", RegexOptions.CultureInvariant)]
     private static partial Regex DollarQuote();

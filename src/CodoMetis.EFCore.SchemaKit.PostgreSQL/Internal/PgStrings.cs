@@ -206,14 +206,6 @@ internal static class PgStrings
     public static string UnknownDeferral(string token)
         => $"'{token}' is no deferral of an exclusion constraint. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 
-    public static string MoveToTheDefaultSchemaNotWritten(string from, string defaultSchema)
-        => $"Npgsql writes ALTER TABLE … SET SCHEMA only for a schema the model names, and none for a table that moves from '{from}' "
-           + $"back to the default schema. Name the schema in the model, ToTable(\"…\", \"{defaultSchema}\"), and the move is written.";
-
-    public static string SequenceMoveToTheDefaultSchemaNotWritten(string from, string defaultSchema)
-        => $"Npgsql writes ALTER SEQUENCE … SET SCHEMA only for a schema the model names, and none for a sequence that moves from '{from}' "
-           + $"back to the default schema. Name the schema in the model, HasSequence(\"…\", \"{defaultSchema}\"), and the move is written.";
-
     public const string LineBreakInAName = "Give it a name without a line break in your model.";
 
     // The one form that holds on every path: an escape string is the same text to the server, and

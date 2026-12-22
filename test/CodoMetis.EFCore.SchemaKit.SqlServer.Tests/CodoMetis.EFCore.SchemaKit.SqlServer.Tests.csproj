@@ -33,12 +33,17 @@
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/Harness/SqlServerInstance.cs" Link="Harness/SqlServerInstance.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/HostileGrid.cs" Link="Harness/HostileGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/PreviewCorpus.cs" Link="Harness/PreviewCorpus.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Refusals.cs" Link="Harness/Refusals.cs" />
-        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/HostileGrid.cs" Link="Harness/HostileGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
+        <!-- The depth-two sweep's rows, its entity and its catalogue (#548), which name nothing internal of the kernel. -->
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/TranslatorParity/ParityModel.cs" Link="TranslatorParity/ParityModel.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/TranslatorParity/ParityRows.cs" Link="TranslatorParity/ParityRows.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/TranslatorParity/DepthTwoCatalogue.cs" Link="TranslatorParity/DepthTwoCatalogue.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/TranslatorParity/PostgresCanonicalForm.cs" Link="TranslatorParity/PostgresCanonicalForm.cs" />
     </ItemGroup>
 
     <!-- The model the published previews' snapshots were scaffolded from (#545), declared here with

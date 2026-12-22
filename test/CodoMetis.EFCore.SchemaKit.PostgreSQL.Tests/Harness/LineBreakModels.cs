@@ -58,6 +58,7 @@ public static class LineBreakModels
         new("escape_continued", "\"Note\" = E'a\\'b'\n'c\\'d' AND\n\"RoleId\" > 1"),
         new("escape_string", "\"Note\" = E'a\\nb'\nAND \"RoleId\" > 1"),
         new("backslash_at_the_end", "\"RoleId\" > 1\nAND \"Note\" = 'c:\\'"),
+        new("behind_a_backslash", "\"Note\" = 'c:\\'\nAND \"RoleId\" > 1"),
         new("dollar_on_one_line", "\"Note\" = $t$it's$t$\nAND \"RoleId\" > 1"),
         new("column", "\"Note\"\n=\n'a'"),
         // No line ends at one of these for EF Core's script, so nothing is written behind it.
@@ -123,6 +124,13 @@ public static class LineBreakModels
 
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
             [.. Forms.Select(form => pg.BTree(x => x.RoleId, where: x => Sql.Raw<bool>("{Note} = " + form.EscapeString), name: $"ix_{form.Name}"))]);
+    }
+
+    /// <summary>SQL by hand the kernel ends with a line break of its own, in a literal's path with two hyphens and a backslash at its end.</summary>
+    public sealed class PathWithTwoHyphens : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree(x => x.GranteeId, where: x => x.RoleId > 1 && Sql.Raw<bool>("\"Note\" <> 'c:\\old--x\\'"), name: "ix")]);
     }
 
     /// <summary>The unique index with the line break made by <c>chr(10)</c>.</summary>

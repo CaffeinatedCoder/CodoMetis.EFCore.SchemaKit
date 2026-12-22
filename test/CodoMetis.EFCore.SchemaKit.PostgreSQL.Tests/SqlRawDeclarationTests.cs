@@ -148,6 +148,7 @@ public sealed class SqlRawDeclarationTests
     [DataRow("DeleteGuard, when", "{RoleId} > 1 -- c", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD.\"RoleId\" > 1 -- c \n) EXECUTE FUNCTION public.codometis_row_constraint();")]
     [DataRow("DeleteGuard, when", "{RoleId} > 1 -- of {Note}\n AND {Note} > 'a'", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD.\"RoleId\" > 1 -- of OLD.\"Note\"\n AND OLD.\"Note\" > 'a') EXECUTE FUNCTION public.codometis_row_constraint();")]
     [DataRow("DeleteGuard, when", "{RoleId} IS NULL OR {RevokedOn} IS NULL;", """CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD."RoleId" IS NULL OR OLD."RevokedOn" IS NULL) EXECUTE FUNCTION public.codometis_row_constraint();""")]
+    [DataRow("DeleteGuard, when", "OLD.\"it's\" IS NOT NULL AND {Note} <> 'a; -- b'", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD.\"it's\" IS NOT NULL AND OLD.\"Note\" <> 'a; -- b' \n) EXECUTE FUNCTION public.codometis_row_constraint();")]
     [DataRow("DeleteGuard, when, a part of a lambda", "{RoleId} IN (1, 2) -- c", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (((OLD.\"RoleId\" IN (1, 2) -- c \n) AND OLD.\"RoleId\" > 1)) EXECUTE FUNCTION public.codometis_row_constraint();")]
     [DataRow("a part of a lambda, first", "{RoleId} > 2 -- of {Note}", "CREATE INDEX o0 ON grants (\"GranteeId\") WHERE ((\"RoleId\" > 2 -- of \"Note\" \n) AND \"RoleId\" > 1);")]
     public void What_stands_behind_SQL_by_hand_is_in_no_comment_of_it(string slot, string sql, string statement)

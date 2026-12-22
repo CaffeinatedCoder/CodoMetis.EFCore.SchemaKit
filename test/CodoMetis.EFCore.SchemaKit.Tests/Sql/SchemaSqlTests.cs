@@ -218,6 +218,7 @@ public sealed class SchemaSqlTests
         var open = ByHand("a > 1 -- c");
         Assert.AreEqual("W a > 1 -- c \n;", Statement(sql => sql.Statement($"W {open}")));
         Assert.AreEqual("W a > 1 -- c \n;", Statement(sql => sql.Statement($"  W {ByHand("a > 1 -- c\n")}\n ")), "Trimmed, with the line break behind the comment.");
+        Assert.AreEqual("W a -- \n;", Statement(sql => sql.Statement($"        W {ByHand("a --")}")), "More blanks taken off ahead than stand behind the comment.");
         Assert.AreEqual("W (a > 1 -- c \n) X;", Statement(sql => sql.Statement($"W ({open}) X")));
         Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{x}")));
         Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)}.{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{new TableRef(x, x)}")));
@@ -270,6 +271,44 @@ public sealed class SchemaSqlTests
 
         CollectionAssert.AreEqual(new[] { "W a > 1 -- c", "W a > 1 -- c \n WITH (x)" }, dialect.Asked);
         CollectionAssert.AreEqual(new[] { "EXEC(<<W a > 1 -- c>>);", "EXEC(<<W a > 1 -- c \n WITH (x)>>);" }, sql.Operations.Select(operation => operation.Sql).ToArray());
+    }
+
+    /// <summary>
+    /// A fragment that ends in a comment and has a finding against it keeps both wherever it is
+    /// made into another one: a lost position puts what follows into the comment, and a lost
+    /// finding creates an object the own model is to be refused for (issues 545 and 546).
+    /// </summary>
+    [TestMethod]
+    public void A_fragment_keeps_its_comment_and_its_finding_wherever_it_is_built_again()
+    {
+        var (sql, _) = WithConstants(Provider.SqlServer);
+        SchemaDiagnostic first = new SchemaDiagnostic.NameTooLong("n", 2, 1, [], "first"), second = new SchemaDiagnostic.NameTooLong("m", 2, 1, [], "second");
+        var plain = ByHand("a > 1 -- c");
+        var open = plain.WithFinding(first);
+
+        foreach (var (made, how) in new[]
+                 {
+                     (open, "WithFinding"),
+                     (open.As(ColumnRole.Condition), "As"),
+                     (open.As(ColumnRole.Condition).WithFinding(second).As(ColumnRole.Included), "all three"),
+                     (sql.Fragment($"{open}"), "Fragment"),
+                     (sql.List([plain, open]), "List"),
+                 })
+        {
+            CollectionAssert.Contains(made.Findings.ToList(), first, how);
+            Assert.AreEqual(made.ToString().LastIndexOf("--", StringComparison.Ordinal), made.Comment, how);
+
+            SchemaSql into = new(sql.Dialect);
+            into.Statement($"W ({made}) X");
+            Assert.AreEqual($"W ({made} \n) X;", Only(into), how);
+            CollectionAssert.Contains(into.Findings.ToList(), first, how);
+
+            // The constant closes the comment, and what was said against its statement is said of it.
+            var constant = sql.StatementConstant(sql.Fragment($"W ({made}) X"));
+            Assert.AreEqual($"<<W ({made} \n) X>>", constant.ToString(), how);
+            Assert.AreEqual(-1, constant.Comment, how);
+            CollectionAssert.Contains(constant.Findings.ToList(), first, how);
+        }
     }
 
     // ── A statement as one string constant (issue 156) ──

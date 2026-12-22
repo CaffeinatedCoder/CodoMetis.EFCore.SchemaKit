@@ -22,12 +22,12 @@ internal static class HostileSlots
 
     private static string Literal(string value, bool dollar) => dollar ? $"$${value}$$" : $"'{value}'";
 
-    private static Written Of(Func<string, string, string, string> sql, string byHandAs = "\"Note\"")
+    private static Written Of(Func<string, string, string, string> sql, string byHandAs = "\"it's\"")
         => (value, gap, byHand, dollar) => sql(byHand ? byHandAs : "{Note}", Literal(value, dollar), gap);
 
     private static readonly Written Condition = Of((note, a, gap) => $"{note}{gap}<> {a}");
 
-    private static readonly Written OldCondition = Of((note, a, gap) => $"{note}{gap}<> {a}", "OLD.\"Note\"");
+    private static readonly Written OldCondition = Of((note, a, gap) => $"{note}{gap}<> {a}", "OLD.\"it's\"");
 
     private static readonly Written Text = Of((note, a, gap) => $"coalesce({note},{gap}{a})");
 
@@ -39,6 +39,9 @@ internal static class HostileSlots
 
     /// <summary>A parameter that takes one property and nothing else, for which SQL written by hand is a path.</summary>
     public static readonly Written Path = (value, gap, byHand, dollar) => byHand ? "\"RoleId\"" : "{RoleId}";
+
+    /// <summary>No SQL: the value by itself, with whatever the text puts around it.</summary>
+    private static readonly Written AsAValue = (value, gap, _, _) => value + gap;
 
     // ── The declarations ──
 
@@ -80,8 +83,8 @@ internal static class HostileSlots
         Slot("SpGist made key, where", Condition, (pg, t) => pg.SpGist(pg.Key(x => x.Period), x => Sql.Raw<bool>(t))),
         Slot("SpGist made key, include", Path, (pg, t) => pg.SpGist(pg.Key(x => x.Period), null, Carried(x => Sql.Raw<object>(t)))),
         Slot("Gin key", Words, (pg, t) => pg.Gin(x => Sql.Raw<NpgsqlTsVector>(t))),
-        Slot("Gin key, where", Condition, (pg, t) => pg.Gin(x => Sql.Raw<NpgsqlTsVector>("to_tsvector('simple', \"Note\")"), null, x => Sql.Raw<bool>(t))),
-        Slot("Gin keys, where", Condition, (pg, t) => pg.Gin(Keys<IGinKey<RoleGrant>>(pg.Key(x => Sql.Raw<NpgsqlTsVector>("to_tsvector('simple', \"Note\")"))), x => Sql.Raw<bool>(t))),
+        Slot("Gin key, where", Condition, (pg, t) => pg.Gin(x => Sql.Raw<NpgsqlTsVector>("to_tsvector('simple', \"it's\")"), null, x => Sql.Raw<bool>(t))),
+        Slot("Gin keys, where", Condition, (pg, t) => pg.Gin(Keys<IGinKey<RoleGrant>>(pg.Key(x => Sql.Raw<NpgsqlTsVector>("to_tsvector('simple', \"it's\")"))), x => Sql.Raw<bool>(t))),
         Slot("Brin key", Text, (pg, t) => pg.Brin(x => Sql.Raw<string>(t), null, 64)),
         Slot("Brin key, where", Condition, (pg, t) => pg.Brin(x => x.GranteeId, x => Sql.Raw<bool>(t))),
         Slot("Brin keys, where", Condition, (pg, t) => pg.Brin(Keys<IBrinKey<RoleGrant>>(pg.Key(x => x.GranteeId)), x => Sql.Raw<bool>(t))),
@@ -129,12 +132,18 @@ internal static class HostileSlots
         Slot("a convention's condition, with another behind it", Condition, (pg, t) => pg.BTree(x => x.GranteeId, x => x.RoleId > 1)
             .AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>(t)).Predicate).AndWhere(x => x.GranteeId > 1)),
 
+        // The text as a value of a lambda, for which the package writes the literal.
+        Slot("a value in a condition", AsAValue, (pg, t) => pg.Unique(x => x.GranteeId, x => x.Note != t)) with { IsValue = true },
+        Slot("a value in a key", AsAValue, (pg, t) => pg.BTree(x => x.Note!.Replace("x", t))) with { IsValue = true },
+        Slot("a value in an exclusion constraint", AsAValue, (pg, t) => pg.Exclusion(pg.Equal(x => x.Note ?? t).Overlaps(x => x.Period), x => x.Note != t)) with { IsValue = true },
+        Slot("a value in a row guard", AsAValue, (pg, t) => pg.DeleteGuard("probe", x => x.Note == t)) with { IsValue = true },
+
         // What 5.x left: a snapshot, whose object the way back creates, and an operation of a migration.
         Snapshot("5.x snapshot, an index's filter", Condition, "CustomIndex:CompositeIndexes", sql => $$"""[{"paths":["GranteeId"],"unique":false,"filter":{{JsonSerializer.Serialize(sql)}},"name":"probe_5x"}]"""),
-        Snapshot("5.x snapshot, an index's expression", Of((_, a, gap) => $"coalesce(\"Note\",{gap}{a})"), "CustomIndex:CompositeIndexes", sql => $$"""[{"paths":[],"parts":[{"expr":{{JsonSerializer.Serialize(sql)}}},{"path":"RoleId"}],"unique":false,"name":"probe_5x"}]"""),
+        Snapshot("5.x snapshot, an index's expression", Of((_, a, gap) => $"coalesce(\"it's\",{gap}{a})"), "CustomIndex:CompositeIndexes", sql => $$"""[{"paths":[],"parts":[{"expr":{{JsonSerializer.Serialize(sql)}}},{"path":"RoleId"}],"unique":false,"name":"probe_5x"}]"""),
         Snapshot("5.x snapshot, an exclusion constraint's filter", Condition, "CustomExclusion:Constraints", sql => $$"""[{"parts":[{"path":"Period","op":"&&"}],"filter":{{JsonSerializer.Serialize(sql)}},"name":"probe_5x"}]"""),
-        Snapshot("5.x snapshot, an exclusion constraint's expression", Of((_, a, gap) => $"coalesce(\"Note\",{gap}{a})"), "CustomExclusion:Constraints", sql => $$"""[{"parts":[{"expr":{{JsonSerializer.Serialize(sql)}},"op":"="},{"path":"Period","op":"&&"}],"name":"probe_5x"}]"""),
-        new("5.x migration, an index's filter", ByHand(Condition), null) { Replayed = sql => Replayed("lower(\"Note\")", sql) },
+        Snapshot("5.x snapshot, an exclusion constraint's expression", Of((_, a, gap) => $"coalesce(\"it's\",{gap}{a})"), "CustomExclusion:Constraints", sql => $$"""[{"parts":[{"expr":{{JsonSerializer.Serialize(sql)}},"op":"="},{"path":"Period","op":"&&"}],"name":"probe_5x"}]"""),
+        new("5.x migration, an index's filter", ByHand(Condition), null) { Replayed = sql => Replayed("lower(\"it's\")", sql) },
         new("5.x migration, an index's expression", ByHand(Text), null) { Replayed = sql => Replayed(sql, null) },
     ];
 
@@ -177,7 +186,7 @@ internal sealed class PgHostileGrid : HostileGrid
     protected override void Tables(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("btree_gist");
-        modelBuilder.Entity<RoleGrant>().ToTable("grants");
+        modelBuilder.Entity<RoleGrant>().ToTable("grants").Property(x => x.Note).HasColumnName("it's");
     }
 
     // An index and a constraint, one of which is behind every kind's statement.

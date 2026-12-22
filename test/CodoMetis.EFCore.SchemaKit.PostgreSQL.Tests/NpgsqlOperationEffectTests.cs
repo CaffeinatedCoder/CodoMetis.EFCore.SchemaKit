@@ -94,32 +94,39 @@ public sealed class NpgsqlOperationEffectTests
     /// <summary>
     /// A table that moves into a schema is moved by a statement, and so is one that moves to a
     /// schema the operation names. For one that moves back to the default schema, which the
-    /// operation says as no schema, the generator writes nothing (#105): the dialect says so,
-    /// with the tables and the way to have it written. A table already in the default schema
-    /// under its name is where it is to be, and that is no move to write.
+    /// operation says as no schema, the generator writes no move (#105), and the dialect writes the
+    /// one it leaves out, for the name the table has by then (#544). A table already in the default
+    /// schema under its name is where it is to be, and that is no move to write.
     /// </summary>
+    /// <remarks>
+    /// The move is in the generator's SQL exactly where the dialect has nothing to add. When Npgsql
+    /// begins to write the move back itself, this fails, and the dialect's statement goes.
+    /// </remarks>
     [TestMethod]
-    public void A_move_back_to_the_default_schema_is_not_written_and_the_dialect_says_so()
+    public void The_dialect_writes_the_move_back_to_the_default_schema_where_the_generator_writes_none()
     {
-        static RenameTableOperation Move(string? from, string? to) => new() { Name = "role_grants", Schema = from, NewName = "role_grants", NewSchema = to };
+        AssertMoves(from: null, to: "grants", npgsql: "ALTER TABLE role_grants SET SCHEMA grants;", dialect: null);
+        AssertMoves(from: "grants", to: "public", npgsql: "ALTER TABLE grants.role_grants SET SCHEMA public;", dialect: null);
+        AssertMoves(from: "grants", to: null, npgsql: null, dialect: "ALTER TABLE IF EXISTS grants.role_grants SET SCHEMA public;");
+        AssertMoves(from: "grants", to: null, npgsql: null, dialect: "ALTER TABLE IF EXISTS grants.role_holdings SET SCHEMA public;", name: "role_holdings");
+        AssertMoves(from: "public", to: null, npgsql: null, dialect: null);
 
-        var into = Asked(Move(null, "grants"));
-        StringAssert.Contains(into.Sql, "ALTER TABLE role_grants SET SCHEMA grants;");
-        Assert.IsInstanceOfType<BaseChange.TableMoved>(((OperationEffect.Changes)into.Effect).List.Single());
+        static void AssertMoves(string? from, string? to, string? npgsql, string? dialect, string name = "role_grants")
+        {
+            RenameTableOperation move = new() { Name = "role_grants", Schema = from, NewName = name, NewSchema = to };
+            var (effect, written) = Asked(move);
 
-        var named = Asked(Move("grants", "public"));
-        StringAssert.Contains(named.Sql, "ALTER TABLE grants.role_grants SET SCHEMA public;");
-        Assert.IsInstanceOfType<BaseChange.TableMoved>(((OperationEffect.Changes)named.Effect).List.Single());
+            Assert.IsInstanceOfType<BaseChange.TableMoved>(((OperationEffect.Changes)effect).List[^1]);
+            if (npgsql is null) Assert.IsFalse(written.Contains("SET SCHEMA", StringComparison.Ordinal), $"Npgsql writes the move back: the dialect's own statement can go.\n{written}");
+            else StringAssert.Contains(written, npgsql);
+            CollectionAssert.AreEqual(dialect is null ? [] : new[] { dialect }, Completed(move));
+        }
+    }
 
-        var back = Asked(Move("grants", null));
-        Assert.AreEqual("", back.Sql.Trim(), "Npgsql writes the move back: the rule and its refusal can go.");
-        var notWritten = (OperationEffect.NotWritten)back.Effect;
-        CollectionAssert.AreEqual(new[] { "grants.role_grants", "role_grants" }, notWritten.Tables.Select(table => table.ToString()).ToList());
-        StringAssert.Contains(notWritten.WayOut, """ToTable("…", "public")""");
-
-        var same = Asked(Move("public", null));
-        Assert.AreEqual("", same.Sql.Trim());
-        Assert.IsInstanceOfType<OperationEffect.Changes>(same.Effect);
+    private static List<string> Completed(MigrationOperation operation)
+    {
+        using var context = Contexts.Of<Models.Scheduling>();
+        return Completions.Of(context.GetService<ISchemaDialect>(), operation);
     }
 
     /// <summary>Every operation type Npgsql brings is answered: one it gains fails this before a consumer's migration is refused for it.</summary>
@@ -139,19 +146,27 @@ public sealed class NpgsqlOperationEffectTests
     }
 
     /// <summary>
-    /// What the planner does with the move that is not written: with an object on the table it
-    /// refuses the migration, since the object would be kept or created where the table is not;
-    /// with nothing declared there it reads no operation and is not in the way. With the default
-    /// schema named in the model the move is an operation Npgsql writes, and nothing is refused.
+    /// The planner puts the statement right behind the rename where an object is on the table,
+    /// whichever of the two models declares it: the object would be kept or created where the table
+    /// is not. A table nothing is declared on stays Npgsql's, as it is without SchemaKit.
     /// </summary>
     [TestMethod]
-    public void A_move_that_is_not_written_is_refused_under_an_object_of_the_table()
+    public void A_move_back_is_written_under_an_object_of_the_table_and_no_other()
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.SchedulingMoved, Models.Scheduling>());
-        StringAssert.Contains(refused.Message, "is on the table 'grants.role_grants', and this migration holds a RenameTableOperation");
-        StringAssert.Contains(refused.Message, """Name the schema in the model, ToTable("…", "public")""");
+        const string move = "ALTER TABLE IF EXISTS grants.role_grants SET SCHEMA public;";
 
+        CollectionAssert.AreEqual(new[] { nameof(RenameTableOperation), move }, Contexts.Diff<Models.SchedulingMoved, Models.Scheduling>().Shape());
         CollectionAssert.AreEqual(new[] { nameof(RenameTableOperation) }, Contexts.Diff<Models.GrantsMovedUndeclared, Models.GrantsUndeclared>().Shape());
+
+        var declared = Contexts.Diff<Models.GrantsMovedUndeclared, Models.Scheduling>().Shape();
+        CollectionAssert.AreEqual(new[] { nameof(RenameTableOperation), move }, declared.SkipWhile(statement => statement.StartsWith("CREATE EXTENSION", StringComparison.Ordinal)).Take(2).ToList());
+        StringAssert.StartsWith(declared[^1], "ALTER TABLE role_grants ADD CONSTRAINT");
+
+        var dropped = Contexts.Diff<Models.SchedulingMoved, Models.GrantsUndeclared>().Shape();
+        CollectionAssert.AreEqual(new[] { nameof(RenameTableOperation), move }, dropped.Skip(1).ToList());
+        StringAssert.StartsWith(dropped[0], "ALTER TABLE grants.role_grants DROP CONSTRAINT");
+
+        // With the default schema named Npgsql writes the move, and taking the name off again is none.
         CollectionAssert.AreEqual(
             new[] { nameof(EnsureSchemaOperation), nameof(RenameTableOperation) },
             Contexts.Diff<Models.SchedulingMoved, Models.SchedulingInPublic>().Shape());

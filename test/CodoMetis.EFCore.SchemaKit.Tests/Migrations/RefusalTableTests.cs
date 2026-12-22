@@ -206,6 +206,14 @@ public sealed class RefusalTableTests
             Kept = (Unread, "#545: the form of a type, which guards what reaches a statement undelimited"),
         },
 
+        // ── What a statement is held to ──
+        // One at the end of a condition is left out of the statement (#546), so what is left of it is refused alone.
+        new("SchemaKitStrings.StatementHasTerminator", "a condition by hand that is a terminator and nothing else")
+        {
+            Refused = Wide(ByHand(";")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
+            Kept = (WayBack, "#546: it is no condition, and a server refuses the statement with it, so no database holds one"),
+        },
+
         // ── A path ──
         Path("NotAPropertyPath", "a path that is none", "A-B", "A"),
         Path("PathNotFound", "a path to a property that is gone", "Gone", "A"),
@@ -390,7 +398,7 @@ public sealed class RefusalTableTests
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
             "EqualityOfDifferentlyStored", "ValueBesideConverted", "ModelChangedAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
-            "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
+            "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "LiteralNotTranslated",
         ]),
@@ -412,7 +420,7 @@ public sealed class RefusalTableTests
             "ResolveReturnedNull", "DescriptorNeedsItself", "ScopeAndNameDisagree", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding",
             "CheckAnsweredAKernelId", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements", "StatementsWithoutInPlace", "ContributorWithoutPlacement",
             "TwoContributorsForOneOwner", "RebuildAroundBeforeTables", "RenameBeforeTablesCollides", "EffectOfReturnedNull", "NothingEnsures", "NotABareName",
-            "EmptyStatement", "StatementHasTerminator", "DropIfExists", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",
+            "EmptyStatement", "DropIfExists", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",
             "LegacyRewriterReturnedNothing", "LegacyRewriterPassedOn", "LegacyRewriterAnsweredForAnother", "LegacyRewriterChangedTheOperation",
             "LegacyRewriterTookOffAnother", "LegacyRewriterRevalued", "LegacyRewriterAdded", "TwoRewritersForOneAnnotation", "TwoRewritersForOneOperation",
         ]),
@@ -421,7 +429,8 @@ public sealed class RefusalTableTests
         [
             "UnknownOperation", "MadeBeforeWhatItMayNeed", "DroppedBeforeWhatUsesIt", "CreateOnARebuiltTable",
         ]),
-        ("The operations of one migration, and tracked: #544, whose rows are in the PostgreSQL package's table.",
+        ("An operation the provider writes no statement for and its package cannot complete. No dialect here answers that since #544: Npgsql's " +
+         "moves back to the default schema are written (SchemaMoveScaffoldingTests).",
         [
             "OperationNotWritten(declaration, table, operation, wayOut)", "OperationNotWritten(declaration, needed, operation, wayOut)",
         ]),

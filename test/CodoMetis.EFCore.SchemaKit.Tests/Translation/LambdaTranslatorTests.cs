@@ -161,7 +161,7 @@ public sealed class LambdaTranslatorTests
     {
         Assert.AreEqual("({Nick.Value} <> 'none' OR {Nick.Value} IS NULL)", P(x => x.Nick!.Value.Value != "none"));
         Assert.AreEqual("{Label.Value} <> 'none'", P(x => x.Label.Value != "none"), "The control: the same member of a property that cannot be null.");
-        Assert.AreEqual("({Nick} IS NOT NULL AND ({Nick.Value} <> 'none' OR {Nick.Value} IS NULL))", P(x => x.Nick != null && x.Nick.Value.Value != "none"));
+        Assert.AreEqual("({Nick} IS NOT NULL AND {Nick.Value} <> 'none')", P(x => x.Nick != null && x.Nick.Value.Value != "none"));
         Assert.AreEqual("{Nick.Value} = 'none'", P(x => x.Nick!.Value.Value == "none"));
         Assert.AreEqual("(lower({Nick.Value}) <> 'none' OR {Nick.Value} IS NULL)", P(x => x.Nick!.Value.Value.ToLower() != "none"));
         Assert.AreEqual("{Nick} IS NOT NULL", P(x => x.Nick.HasValue));

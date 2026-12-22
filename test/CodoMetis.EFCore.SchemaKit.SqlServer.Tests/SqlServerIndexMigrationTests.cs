@@ -1,6 +1,7 @@
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -327,10 +328,10 @@ public sealed class SqlServerIndexMigrationTests
     }
 
     /// <summary>
-    /// The table and the key's column renamed in one migration. A change names its table as the
-    /// target has it and the index's descriptor names it as the source has it, so the impact
-    /// table finds the column by its name alone: looked up by table and name it is in no list,
-    /// no row answers, and the index is rebuilt around a rename it would have followed.
+    /// The table and the key's column renamed in one migration. EF Core renames the column behind
+    /// the table and names the table there as the target has it. Not found among what the index
+    /// reads, the column has no row that answers, and the index is rebuilt around a rename it
+    /// would have followed.
     /// </summary>
     [TestMethod]
     public void A_renamed_column_is_followed_when_its_table_is_renamed_with_it()
@@ -340,6 +341,40 @@ public sealed class SqlServerIndexMigrationTests
         CollectionAssert.Contains(operations, "RenameColumnOperation");
         CollectionAssert.Contains(operations, "RenameTableOperation");
         Assert.IsFalse(operations.Any(operation => operation.Contains("INDEX", StringComparison.Ordinal)), string.Join("\n", operations));
+    }
+
+    /// <summary>
+    /// A column that is renamed and becomes optional, or gets a default, in one migration (#533).
+    /// EF Core alters it under its new name, and the impact table looked for that name among what
+    /// the index reads, which has the old one: no row answered, and an index was dropped and built
+    /// again that stays through each of the two alone.
+    /// </summary>
+    [TestMethod]
+    public void A_column_that_is_renamed_and_becomes_optional_leaves_the_index_where_it_is()
+    {
+        foreach (var declare in new Func<SqlServerSchema<Ticket>, ISqlServerDeclaration<Ticket>>[]
+                 {
+                     ss => ss.Nonclustered(x => x.Title, name: "IX_t"),
+                     ss => ss.Nonclustered(x => x.QueueId, include: [x => x.Title], name: "IX_t"),
+                 })
+        {
+            CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Changed(tickets => tickets.Property(x => x.Title).IsRequired(false)), "the first control");
+            CollectionAssert.AreEqual(new[] { "RenameColumnOperation" }, Changed(tickets => tickets.Property(x => x.Title).HasColumnName("Subject")), "the second");
+
+            CollectionAssert.AreEqual(
+                new[] { "RenameColumnOperation", "AlterColumnOperation" },
+                Changed(tickets => tickets.Property(x => x.Title).HasColumnName("Subject").IsRequired(false)));
+            CollectionAssert.AreEqual(
+                new[] { "RenameColumnOperation", "AlterColumnOperation" },
+                Changed(tickets => tickets.Property(x => x.Title).HasColumnName("Subject").HasDefaultValue("none")));
+
+            List<string> Changed(Action<EntityTypeBuilder<Ticket>> change)
+            {
+                using var from = Tickets.Declaring(ss => [declare(ss)]);
+                using var to = Tickets.Declaring(ss => [declare(ss)], change);
+                return to.GetService<IMigrationsModelDiffer>().GetDifferences(from.Relational(), to.Relational()).Shape();
+            }
+        }
     }
 
     /// <summary>
@@ -386,6 +421,34 @@ public sealed class SqlServerIndexMigrationTests
 
         // A column the index does not read goes without a word here.
         CollectionAssert.AreEqual(new[] { "DropColumnOperation" }, Diff<IndexModels.Indexed, IndexModels.WithoutTheNote>());
+    }
+
+    /// <summary>
+    /// The same in a migration that renames or moves the table. EF Core drops the column ahead
+    /// of the rename, from the table as the source names it, and the kernel carries that name
+    /// forward before it asks the index (#516). A record for this package and no guard: an
+    /// index that loses a column is another index, which is dropped first and created last
+    /// whether it was asked or not. The filter by hand, which reads every column, is where the
+    /// answer shows (<c>A_condition_by_hand_is_rebuilt_around_a_dropped_column_also_when_the_table_is_renamed_or_moved</c>).
+    /// </summary>
+    [TestMethod]
+    public void A_dropped_column_of_a_table_that_is_renamed_or_moved_has_the_index_out_of_its_way()
+    {
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                DropByNumber, "DropPrimaryKeyOperation", "DropColumnOperation", "RenameTableOperation", "AddPrimaryKeyOperation",
+                "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [Bills] ([CustomerId]) INCLUDE ([Total]);",
+            },
+            Diff<IndexModels.Indexed, IndexModels.WithoutTheNumberRenamed>());
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                DropByNumber, "DropColumnOperation", "EnsureSchemaOperation", "RenameTableOperation",
+                "CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [billing].[Invoices] ([CustomerId]) INCLUDE ([Total]);",
+            },
+            Diff<IndexModels.Indexed, IndexModels.WithoutTheNumberMoved>());
     }
 
     /// <summary>
