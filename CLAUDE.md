@@ -314,6 +314,32 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **`SchemaSql` appends the provider's statement terminator** and refuses a statement that brings
   one, an empty one, and a `DROP … IF EXISTS`. The drop is looked for in the statement without
   its string literals and delimited names (#211): a value that holds the words is no drop.
+- **SQL written by hand never shares its last line with what is written behind it when that line
+  holds `--`** (#546, decided by the maintainer on 2026-12-22, one rule in place of a fix per
+  slot). `SqlText` is the one composer behind the handler, `List`, a statement's terminator and
+  the resolver's `Template`: a blank and a line break are written before the next part, whatever
+  it is, so every contributor has it, a third party's too, and none writes a break of its own. The
+  terminator's is written behind the trim, which takes a contributor's break off. A fragment
+  carries where its last `--` by hand stands (`SqlFragment.Comment`), is not compared by it, and
+  has nothing written into its own text: descriptors compare by text, and a 5.x condition has to
+  stay equal to the lambda that says the same. There is no lexer: a `--` in a literal by hand
+  counts, and a break behind a closed literal is blank space; one in a package's text or a
+  lambda's literal does not count, so no such statement moved
+  (`Nothing_is_written_on_the_line_of_a_comment_that_SQL_written_by_hand_ends_with`,
+  `No_other_statement_has_a_line_break_written_into_it`). A constant is closed
+  (`A_comment_ends_with_the_constant_it_is_in`). The blank is for SQL that ends with a
+  backslash, which a constant of SQL Server's takes out with the break. **`HostileTextTests` of
+  each provider package holds it:** every text of `HostileText.All` in every slot of
+  `HostileSlots`, on every way a migration is applied, and back. A cell leaves the control's
+  catalog, or is refused before a migration exists while a snapshot that holds it can be left;
+  what is the server's to refuse is on a list with the server's codes, one of which every way has
+  to be refused with, and off it when it no longer is. A
+  new parameter that takes a lambda needs a slot (`Every_parameter_that_takes_a_lambda_has_a_slot`
+  reads the slots' own trees), and a new way for text to be misread gets a row in `HostileText`.
+  The texts go through the slots as a lambda's value too (`IsValue`), and one of the ways is EF
+  Core's generated code, compiled. What that code does not carry is three characters,
+  U+0085, U+2028 and U+2029 (`The_code_of_a_migration_carries_every_character_but_three`), which
+  are on the list with #541.
 - **A statement becomes one string constant by `sql.StatementConstant(fragment)`, written by the
   dialect** (#156, decided by the maintainer on 2026-12-21): for a database that runs a
   statement it is handed as a string, as SQL Server's `EXEC(N'…')` does, which is how a
@@ -1681,7 +1707,31 @@ what is still missing: `[SchemaFunction]`).
   the rest text, a `{Path}` of either a column. A mark is looked for outside single-quoted
   literals only, and SQL that holds one is refused. `KeyTarget.Of` asks the same function, so a
   placeholder alone is the column.
-- **SQL with braces and a literal the scan does not read is refused at the call** (#224): a
+- **The scan of `Sql.Raw` passes over comments** (#547, decided by the maintainer on 2026-12-22):
+  an apostrophe in one opened a literal, and behind it a path stayed text and a literal's braces
+  became a column. `SqlComments` reads `--` and `/* … */`, outside literals and delimited names,
+  nested as PostgreSQL and SQL Server nest them, and where that leaves a block open, not nested,
+  which is every text with an inner `/*` that SQLite takes. What a quote in a comment opens ends
+  with the comment, and within it a `{Path}` is found as before, so only text that was read
+  wrongly is stored otherwise (`A_quote_in_a_comment_opens_no_literal`). The analyzer compiles the
+  same file, so that `SK2008` is reported for what the translator refuses. `SqlTemplate.Raw`, which
+  the 5.x readers call, reads no comment, as 5.x read none
+  (`The_scan_of_a_5x_filter_is_the_one_it_was`).
+- **An apostrophe in a delimited name opens no literal either** (#558). `SqlComments` reads the
+  text into its comments, literals and names, and the scan asks where a literal is. A name in
+  double quotes is one on every database. What the databases do not agree on it reads in each way:
+  brackets and backticks as a name (SQL Server, SQLite) or not (PostgreSQL), a comment in another
+  (not SQLite). A reading in which something does not end, or a comment ends twice, is none, and
+  the first that is left is taken (`An_apostrophe_in_a_delimited_name_opens_no_literal`). Where two
+  are left and a brace is in a literal by one alone, `[it's] <> '{Code}' OR [it's] IS NULL`, the text
+  is refused at the call and by the analyzer as `SK2008`
+  (`Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces`).
+- **The reader is held by texts made of pieces whose kind is known** (`SqlCommentsTests`): for each
+  database every one, two and three of its pieces in a row, and longer ones at random. Nothing is
+  taken out of a value or a name, and a brace is what its piece says or the text is refused. A new
+  way to write a quote, a name or a comment gets its piece there.
+- **SQL with braces and a literal the scan does not read is refused at the call** (#224), a
+  comment left out (#547): a
   backslash before a quote, which in PostgreSQL's escape string does not end the literal, and a
   dollar quote. The kernel's grammar for a placeholder is single quotes, one for every
   provider; it does not learn a provider's literals, it refuses text it would misread. Only
@@ -1988,6 +2038,23 @@ what is still missing: a member of a collection's element, an owned type mapped 
   never the SQL. Under a rename of the container column the SQL takes the new name and the
   name does not: a rename of the index in place
   (`Renaming_the_documents_column`).
+- **The end of SQL written by hand is the resolver's to write,** in one place for every provider
+  (#546): a line comment is ended ahead of a package's text behind it, a parenthesis or the next
+  condition, and a terminator is taken off, wherever in the template the SQL stands (#511's rule,
+  which was SQL Server's; #545). A column right behind SQL by hand is a part of it, in its
+  comment too, so nothing is broken ahead of it. What stands before a terminator stays, the line
+  break that ends a comment too. One with only blanks and comments behind it is at the end as
+  well (#557): on the comment's line the statement's own terminator was in the comment and nothing
+  was wrong, and behind the line break it was a second one, which no idempotent script of
+  PostgreSQL's takes, so the line break alone broke a condition that applied on every way. One
+  ahead of a comment goes only where every reading of the text says it is one
+  (`SqlComments.Terminators`): brackets and backticks as names or not, a comment in another or
+  not, a dollar quote or not, a backslash that escapes or not, each reading in which everything
+  ends. `$$a; -- c$$` is a value, and `[it's] IS NOT NULL AND [Note] <> N'a; -- b'` has one behind a
+  name: read one way alone, each lost a character without a word. SQL that is nothing else is left, for `SchemaSql` or the server to
+  refuse, since a condition without it would be none
+  (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
+  `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
 - **The resolver scans nothing.** A template arrives as segments: text is written as it is, a
   column segment is resolved by its path.
 - **A fragment records what it reads,** and composition keeps it. SQL written by hand depends on
@@ -2683,9 +2750,11 @@ what is still missing).
   (`LineBreakLiveTests`, by the commands, the plain script and the idempotent one): `'…'`, `E'…'`,
   `U&'…'`, a dollar quote and `"…"` are refused with a break in them; a break between two words,
   in a comment and between two parts of a literal is let through, and so is a U+0085 or a U+2028,
-  at which EF Core's script ends no line. Two things are not read and are refused where a line
-  break follows: a quote behind a backslash in a plain literal, which `standard_conforming_strings`
-  decides about, and a quote that never closes.
+  at which EF Core's script ends no line. A quote that never closes is not read, and is refused
+  where a line break follows. A backslash ahead of a quote escapes nothing in a plain literal, as
+  `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes, so a
+  line break behind `'c:\'` is in no quote, the composer's (#546) among them
+  (`The_line_break_the_kernel_writes_is_no_finding`).
 - **The way out is the same text as an escape string, and the finding writes it** so that it can
   stand beside a `{Property}`: the kernel refuses a backslash ahead of a quote and a dollar quote
   there (#224), so those are `\x5C` and `\x24`.
@@ -2784,6 +2853,17 @@ what is still missing).
   back then holds such an index without the order, and one built from the migration today has it.
   The operation's columns, with their last one `__requires_UseNpgsqlComplexIndexes__`, are not
   read, and nothing is written for an annotation 5.x's generator passed over.
+- **The end of a filter and of an expression is the one text of the replay that is not 5.x's**
+  (#546), since the rewriter has a builder of its own, which the kernel's rules do not reach: a
+  line comment is ended and a terminator is taken off by the same two rules, the second read by the
+  kernel's `SqlComments`, which this package compiles in and does not reach into
+  (`What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it`). On that line 5.x's
+  terminator was in the comment and no script ran, and with a second one no idempotent script did.
+  And a line break inside something the statement quotes is written on one line, a literal as an
+  escape string and a name with its code points (#539, `PgLineBreaks.Carried`): an idempotent script
+  indents the line, so the index it built was another. It is the same object to the server, form by
+  form (`Each_refused_form_written_for_every_way_is_the_object_it_was`), so nothing is refused of a
+  migration that exists.
 - **The oracle for the replay is 5.x's own script too.** `LegacyIndexReplayTests` holds the
   index statements of `ScaffoldedReplay`'s two migrations, and of `ScaffoldedIndexes`',
   against the scripts character for character, and the migrator's whole script against
@@ -2938,7 +3018,9 @@ what is still missing).
   does not know is refused by name, never written without the row. A form added to that member is
   added there: `A_member_of_a_document_is_read_of_the_old_row_in_every_form_the_dialect_writes`
   compares each with the index's key. `PgJsonMembers` is not asked: a trigger takes the casts an
-  index refuses.
+  index refuses. The segments go to the resolver as one template, a column SQL by hand names as a
+  part of that SQL: joined one by one, a column named in a comment had a line break ahead of it
+  (#546).
 - **The descriptor compares the condition's SQL and not what it reads:** the reads are in an
   `Operational<>`, so a lambda and SQL written by hand that become one statement are one guard.
 - **`PgImpact`'s rows for a guard:** the renames and a table's move follow; a column the
@@ -3072,7 +3154,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
   indents every line, inside the constant too
   (`The_idempotent_script_indents_the_lines_inside_the_constant`), so the value would be another
-  on each way; the scan reads comments as EF Core's does. A line break between the words is no
+  on each way. The scan reads a comment inside a comment as the server does, so a quote behind
+  the inner one's end opens no string (#521). A line break between the words is no
   part of the statement. Spike D
   found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off
   with it; nothing is built for that.
@@ -3533,7 +3616,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   carry is refused at the diff
   (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`).
 - **A `;` at the end of a filter is taken off where the index is resolved, for every model**
-  (#511, decided by the maintainer on 2026-12-22; `SqlServerFilters.WithoutTerminator`).
+  (#511, decided by the maintainer on 2026-12-22; by the kernel's resolver since #546, for every
+  provider).
   `sql.StatementConstant` refuses a statement that brings its terminator, and that stays; the
   server took one inside `EXEC`, so `preview.6`'s snapshots and 5.x's hold such filters, and with
   the refusal the migration that takes the index out could not be scaffolded: Down creates the
@@ -3546,10 +3630,19 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`). Every one at the end
   goes, with the blanks behind it. What stands before it stays as written: the line break that
   ends a comment has to, or the comment takes in `WITH (…)`
-  (`What_a_terminator_at_the_end_of_a_condition_by_hand_becomes`). One anywhere else is the
-  consumer's own. A filter that is nothing else is still refused, or the index would be one over
+  (`What_a_terminator_at_the_end_of_a_condition_by_hand_becomes`). One ahead of a last comment
+  goes too (#557). One anywhere else is the consumer's own. A filter that is nothing else is still refused, or the index would be one over
   every row. On the server, `A_condition_by_hand_that_ends_with_a_terminator_creates_the_index_on_every_path`
   and `The_index_preview_6_built_with_a_terminator_is_the_one_built_without_it`.
+- **`WITH (…)` is in no comment of a condition written by hand** (#521), by the kernel's rule and
+  by nothing in `Create` (#546). On the comment's line the options were lost without an error
+  (`The_options_behind_a_condition_by_hand_are_in_no_comment`; on the server
+  `A_condition_by_hand_that_ends_with_a_comment_leaves_every_option_on_every_path`; that `ONLINE`
+  and `SORT_IN_TEMPDB` are read, which the catalog does not say,
+  `The_server_reads_how_an_index_is_built_behind_a_comment`). What a line break does not help is
+  the server's to refuse (`What_a_line_break_cannot_end_is_refused_by_the_server`). An index
+  `preview.7` built without its options is no migration, since the descriptors are equal
+  (`The_index_preview_7_built_without_its_options_has_them_after_a_rebuild`).
 - **The planner's word that a filtered index is used is a test**
   (`The_planner_uses_the_index_for_the_query_EF_Core_writes_with_the_same_lambda`): the plan
   of the query EF Core writes for the filter's lambda reads the index, for a flag, a null

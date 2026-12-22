@@ -26,6 +26,20 @@ public sealed class HnswMigrationTests
             operations.Shape());
     }
 
+    /// <summary>
+    /// The end of SQL written by hand is the kernel's to write behind, for a contributor of
+    /// another package too (#546): the terminator is in no comment, and there is one of it.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_ends_before_the_statements_terminator()
+        => CollectionAssert.AreEqual(
+            new[]
+            {
+                "CREATE INDEX \"IX_a\" ON documents USING hnsw (\"Embedding\" vector_l2_ops) WHERE \"Title\" > 'a' -- don't count drafts \n;",
+                "CREATE INDEX \"IX_b\" ON documents USING hnsw (\"Embedding\" vector_l2_ops) WHERE \"Title\" > 'b';",
+            },
+            Contexts.Initial<ConditionedByHand>().Shape().Skip(2).ToArray());
+
     [TestMethod]
     public void A_model_against_its_own_snapshot_is_no_migration_either_way()
     {

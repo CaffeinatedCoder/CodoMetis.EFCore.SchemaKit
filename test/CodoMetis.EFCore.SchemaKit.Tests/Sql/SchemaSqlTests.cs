@@ -192,6 +192,87 @@ public sealed class SchemaSqlTests
         Assert.AreEqual(statement + ";", Only(sql));
     }
 
+    // ── A line comment at the end of SQL written by hand (issue 546) ──
+
+    // What the resolver makes of SQL written by hand: the fragment knows where its last comment starts.
+    private static SqlFragment ByHand(string sql) => new(sql, [], nameToken: null, comment: sql.LastIndexOf("--", StringComparison.Ordinal));
+
+    /// <summary>
+    /// A fragment that ends with a line comment of SQL written by hand is followed by a blank and a
+    /// line break, whatever is written behind it: text, each kind of hole, the next of a list, a
+    /// statement's terminator, ahead of which the statement's end is trimmed.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Nothing_is_written_on_the_line_of_a_comment_that_SQL_written_by_hand_ends_with(Provider provider)
+    {
+        using var context = Context(provider);
+        var dialect = context.GetService<ISchemaDialect>();
+        string Statement(Action<SchemaSql> write)
+        {
+            var sql = new SchemaSql(dialect);
+            write(sql);
+            return Only(sql);
+        }
+
+        var x = dialect.Identifier("x");
+        var open = ByHand("a > 1 -- c");
+        Assert.AreEqual("W a > 1 -- c \n;", Statement(sql => sql.Statement($"W {open}")));
+        Assert.AreEqual("W a > 1 -- c \n;", Statement(sql => sql.Statement($"  W {ByHand("a > 1 -- c\n")}\n ")), "Trimmed, with the line break behind the comment.");
+        Assert.AreEqual("W a -- \n;", Statement(sql => sql.Statement($"        W {ByHand("a --")}")), "More blanks taken off ahead than stand behind the comment.");
+        Assert.AreEqual("W (a > 1 -- c \n) X;", Statement(sql => sql.Statement($"W ({open}) X")));
+        Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{x}")));
+        Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)}.{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{new TableRef(x, x)}")));
+        Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(x)};", Statement(sql => sql.Statement($"W {open}{new QualifiedName(null, x)}")));
+        Assert.AreEqual($"W a > 1 -- c \n{dialect.Delimit(dialect.Name("n"))};", Statement(sql => sql.Statement($"W {open}{dialect.Name("n")}")));
+        Assert.AreEqual("W a > 1 -- c \n&&;", Statement(sql => sql.Statement($"W {open}{dialect.Operator("&&")}")));
+        Assert.AreEqual("W a > 1 -- c \n1;", Statement(sql => sql.Statement($"W {open}{1}")));
+        Assert.AreEqual("W a > 1 -- c \n2;", Statement(sql => sql.Statement($"W {open}{2L}")));
+        Assert.AreEqual("W a > 1 -- c \na > 1 -- c \n;", Statement(sql => sql.Statement($"W {open}{open}")));
+        Assert.AreEqual("W a > 1 -- c \n, a > 1 -- c \n) X;", Statement(sql => sql.Statement($"W {sql.List([open, open])}) X")));
+        Assert.AreEqual("W a > 1 -- c \n) X;", Statement(sql => sql.Statement($"W {sql.Fragment($"{open}")}{SqlFragment.Empty}) X")), "Through a composed fragment, with an empty one behind it.");
+    }
+
+    /// <summary>
+    /// The rule moves nothing else: SQL that ends its comment itself, a literal or a name that
+    /// holds two dashes, SQL by hand without any. And the fragment has nothing written into it,
+    /// since descriptors compare by its text.
+    /// </summary>
+    [TestMethod]
+    public void No_other_statement_has_a_line_break_written_into_it()
+    {
+        using var context = Context(Provider.Npgsql);
+        var dialect = context.GetService<ISchemaDialect>();
+        var sql = new SchemaSql(dialect);
+
+        sql.Statement($"W ({ByHand("a -- c\n > 1")}) X");
+        sql.Statement($"W ({sql.Literal("a--b")}) X {dialect.Identifier("a--b")}");
+        sql.Statement($"W ({ByHand("a > 1")}) -- the contributor's own");
+
+        CollectionAssert.AreEqual(
+            new[] { "W (a -- c\n > 1) X;", "W ('a--b') X \"a--b\";", "W (a > 1) -- the contributor's own;" },
+            sql.Operations.Select(operation => operation.Sql).ToArray());
+
+        var open = ByHand("a > 1 -- c");
+        Assert.AreEqual("a > 1 -- c", sql.Fragment($"{open}").ToString());
+        Assert.AreEqual("a > 1 -- c", open.As(ColumnRole.Condition).ToString());
+        Assert.AreEqual(open.Comment, open.As(ColumnRole.Condition).Comment);
+        Assert.AreEqual(new SqlFragment("a > 1 -- c"), open, "Compared by its text alone.");
+    }
+
+    /// <summary>A constant is closed: the comment ends with it, and nothing is broken behind it.</summary>
+    [TestMethod]
+    public void A_comment_ends_with_the_constant_it_is_in()
+    {
+        var (sql, dialect) = WithConstants(Provider.SqlServer);
+        var open = ByHand("a > 1 -- c");
+
+        sql.Statement($"EXEC({sql.StatementConstant(sql.Fragment($"W {open}"))})");
+        sql.Statement($"EXEC({sql.StatementConstant(sql.Fragment($"W {open} WITH (x)"))})");
+
+        CollectionAssert.AreEqual(new[] { "W a > 1 -- c", "W a > 1 -- c \n WITH (x)" }, dialect.Asked);
+        CollectionAssert.AreEqual(new[] { "EXEC(<<W a > 1 -- c>>);", "EXEC(<<W a > 1 -- c \n WITH (x)>>);" }, sql.Operations.Select(operation => operation.Sql).ToArray());
+    }
+
     // ── A statement as one string constant (issue 156) ──
 
     /// <summary>

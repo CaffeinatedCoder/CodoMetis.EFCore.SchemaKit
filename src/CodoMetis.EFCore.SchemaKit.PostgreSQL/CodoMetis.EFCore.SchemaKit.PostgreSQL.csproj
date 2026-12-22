@@ -50,6 +50,13 @@
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="[11.0.0, 12.0.0)" />
     </ItemGroup>
 
+    <!-- The kernel's reader of comments, compiled in and not reached into: the statement of a 5.x
+         migration that is replayed is built here, and its end is read by the rule of the kernel's
+         own statements (#546). -->
+    <ItemGroup>
+        <Compile Include="../CodoMetis.EFCore.SchemaKit/Declarations/Internal/SqlComments.cs" Link="Legacy/Internal/SqlComments.cs" />
+    </ItemGroup>
+
     <!-- The package's own README, which is what nuget.org shows. Its links are absolute: nuget.org
          resolves none against the repository. -->
     <ItemGroup>

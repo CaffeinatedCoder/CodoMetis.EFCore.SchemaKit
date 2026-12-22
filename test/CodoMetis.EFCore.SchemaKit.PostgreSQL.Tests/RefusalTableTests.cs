@@ -95,9 +95,6 @@ public sealed class RefusalTableTests
     // Every question is refused: the snapshot is not read at all.
     private const string Unread = "without: Up, Down, Remove; corrected: Up, Down, Remove";
 
-    // The snapshot is read and its object dropped, and the statement that creates it again is refused.
-    private const string WayBack = "without: Down; corrected: Down";
-
     private static readonly string LongName = new('n', 64);
 
     private static readonly Refusal[] Rows =
@@ -215,8 +212,8 @@ public sealed class RefusalTableTests
                 m.Entity<Reading>().Property(x => x.State).HasColumnName("state");
                 m.Entity<Reading>().DeclarePostgres(pg => [pg.BTree(x => x.State, name: "ix_reading_state")]);
             }),
-        From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", "#545, row 4, built with #546",
-            m => m.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, where: x => x.Label == null, name: "ix_order_open")]), WayBack),
+        From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", null,
+            m => m.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, where: x => x.Label == null, name: "ix_order_open")])),
         From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", null,
             m => m.Entity<Parcel>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Id > 5, name: "ix_parcel")])),
         From5x<Sheet>("PgStrings.JsonPathNameReadAsNull", "a member of a document named Null", "#545, row 6",

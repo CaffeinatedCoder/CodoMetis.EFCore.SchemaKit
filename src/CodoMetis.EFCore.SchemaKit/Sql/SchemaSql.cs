@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Migrations.Internal;
@@ -66,9 +65,14 @@ public sealed partial class SchemaSql
     /// <param name="suppressTransaction">True for a statement that cannot run in a transaction, such as <c>CREATE INDEX CONCURRENTLY</c>.</param>
     public void Statement([InterpolatedStringHandlerArgument("")] ref SqlHandler sql, bool suppressTransaction = false)
     {
-        var text = Checked(sql.ToStringAndClear());
+        var (written, comment) = sql.ToText();
+        var text = Checked(written);
 
-        var operation = new SqlOperation { Sql = text + Dialect.StatementTerminator, SuppressTransaction = suppressTransaction };
+        // The end is trimmed, a line break behind a comment with it, so the comment is ended here
+        // and not by the contributor: the terminator would stand in it, and in a script the next
+        // statement would belong to this one (#530).
+        var statement = SqlText.Closed(text, comment - (written.Length - written.TrimStart().Length)) + Dialect.StatementTerminator;
+        var operation = new SqlOperation { Sql = statement, SuppressTransaction = suppressTransaction };
         if (suppressTransaction && Subject is not null)
             StatementStamp.Stamp(operation, Subject);
 
@@ -77,17 +81,24 @@ public sealed partial class SchemaSql
 
     /// <summary>Composes a piece of SQL from the same kinds of value a statement takes.</summary>
     public SqlFragment Fragment([InterpolatedStringHandlerArgument("")] ref SqlHandler sql)
-        => new(sql.ToStringAndClear(), sql.Dependencies(), nameToken: null);
+    {
+        var (text, comment) = sql.ToText();
+        return new SqlFragment(text, sql.Dependencies(), nameToken: null, comment: comment);
+    }
 
     /// <summary>The fragments, separated by commas.</summary>
     public SqlFragment List(IEnumerable<SqlFragment> items)
     {
         ArgumentNullException.ThrowIfNull(items);
         var list = items.ToList();
-        return new SqlFragment(
-            string.Join(", ", list.Select(i => i.Text)),
-            [.. list.SelectMany(i => i.Dependencies).Distinct()],
-            nameToken: null);
+        SqlText text = new();
+        foreach (var (at, item) in list.Index())
+        {
+            if (at > 0) text.Append(", ");
+            text.Append(item);
+        }
+
+        return new SqlFragment(text.ToString(), [.. list.SelectMany(i => i.Dependencies).Distinct()], nameToken: null, comment: text.Comment);
     }
 
     /// <summary>The identifiers, delimited and separated by commas.</summary>
@@ -122,6 +133,10 @@ public sealed partial class SchemaSql
     /// Not <see cref="Literal" />, which writes a value as the provider's queries write one: for
     /// a text with a line break SQL Server's is a <c>CONCAT</c>, which <c>EXEC</c> refuses
     /// (Msg 102).
+    /// </para>
+    /// <para>
+    /// The constant is one closed piece: a line comment the statement ends with ends with the
+    /// constant, and takes in nothing that is written behind it.
     /// </para>
     /// </remarks>
     /// <param name="statement">The statement, composed by <see cref="Fragment" />, without a terminator.</param>
@@ -166,6 +181,11 @@ public sealed partial class SchemaSql
 /// compile. That absence is the feature; adding an overload "for convenience" removes it.
 /// </para>
 /// <para>
+/// A fragment that ends with a line comment of SQL written by hand is followed by a line break,
+/// whatever the next part is, so nothing a contributor writes behind it is lost in the comment
+/// (issue 546). A contributor writes none itself.
+/// </para>
+/// <para>
 /// The guarantee is the holes'. The handler is public because the compiler builds it in the
 /// contributor's assembly, so nothing stops a contributor from building one by hand and calling
 /// <see cref="AppendLiteral" /> itself. Its parameter is <see cref="ConstantExpectedAttribute" />:
@@ -176,7 +196,7 @@ public sealed partial class SchemaSql
 [InterpolatedStringHandler]
 public ref struct SqlHandler
 {
-    private readonly StringBuilder _text;
+    private readonly SqlText _text;
     private readonly ISchemaDialect _dialect;
     private readonly List<Dependency> _dependencies;
 
@@ -185,7 +205,7 @@ public ref struct SqlHandler
     {
         ArgumentNullException.ThrowIfNull(sql);
         _dialect = sql.Dialect;
-        _text = new StringBuilder(literalLength + formattedCount * 16);
+        _text = new SqlText(literalLength + formattedCount * 16);
         _dependencies = [];
     }
 
@@ -227,7 +247,7 @@ public ref struct SqlHandler
     public readonly void AppendFormatted(SqlFragment fragment)
     {
         ArgumentNullException.ThrowIfNull(fragment);
-        _text.Append(fragment.Text);
+        _text.Append(fragment);
 
         // What the parts read, the whole reads: a dependency lost in composition is an operation of
         // EF Core's that can break the object unnoticed.
@@ -245,17 +265,12 @@ public ref struct SqlHandler
 
     internal readonly ValueList<Dependency> Dependencies() => [.. _dependencies];
 
-    internal readonly string ToStringAndClear()
-    {
-        var text = _text.ToString();
-        _text.Clear();
-        return text;
-    }
+    internal readonly (string Text, int Comment) ToText() => (_text.ToString(), _text.Comment);
 
     private readonly void Qualified(Identifier? schema, Identifier name)
     {
         if (schema is not null)
-            _text.Append(_dialect.Delimit(schema)).Append('.');
+            _text.Append(_dialect.Delimit(schema)).Append(".");
         _text.Append(_dialect.Delimit(name));
     }
 }

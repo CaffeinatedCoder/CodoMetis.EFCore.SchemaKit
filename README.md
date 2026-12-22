@@ -295,6 +295,13 @@ Good to know:
   kinds of literal, so SQL that has braces and a backslash before a quote, or a dollar quote,
   throws in `OnModelCreating` (`NotSupportedException`). Write the literal with plain quotes, or
   the column names without braces.
+- **Your SQL can hold comments.** When its last line has a line comment, the migration goes on
+  with the statement on the next line
+  (`What_stands_behind_SQL_by_hand_is_in_no_comment_of_it`). An apostrophe in a comment starts no
+  literal, so a `{Property}` behind `-- don't …` is still the column
+  (`An_apostrophe_in_a_comment_leaves_what_stands_behind_it`).
+- **A `;` at the end does no harm.** The migration is written without it, also when a comment
+  follows it (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`).
 - **Write a line break in a text as `\n` in an escape string.** `migrations script --idempotent`
   indents every line of a statement, also inside quotes, so your index would look for another
   text. `migrations add` therefore fails (`SK4001`) for `x => x.Note == "first line\nsecond line"`,

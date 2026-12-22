@@ -2,6 +2,9 @@ using CodoMetis.EFCore.SchemaKit.PostgreSQL.Legacy.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Legacy5x.Indexes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
 
@@ -279,5 +282,64 @@ public sealed class ComplexIndexes5xIndexReaderTests
 
         StringAssert.Contains(refusal, "indexes of Account as EFCore.ComplexIndexes 5.x stored them");
         StringAssert.Contains(refusal, expected);
+    }
+
+
+    // ── A filter that ends with a statement terminator (#545, #546) ──
+
+    private const string Terminated = """[{"paths":["Kind"],"unique":false,"filter":"{Rank} > 1;","name":"ix_ranked"}]""";
+
+    private sealed class Ranked : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Kind, where: x => Sql.Raw<bool>("{Rank} > 1"), name: "ix_ranked")]);
+    }
+
+    private sealed class RankedAsWritten : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => MovedIndexes.Tables(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Kind, where: x => Sql.Raw<bool>("{Rank} > 1;"), name: "ix_ranked")]);
+    }
+
+    /// <summary>The first migration after the move, up and down, from a 5.x snapshot with this annotation.</summary>
+    private static (List<string> Up, List<string> Down) BothWays<TModel>(string json) where TModel : ITestModel
+    {
+        using var context = LegacyFixture.Context<TModel>();
+        var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+        Source(builder, json, 3, null);
+        var snapshot = LegacyFixture.Prepare(context, builder.FinalizeModel());
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        return (differ.GetDifferences(snapshot, context.Relational()).Shape(), differ.GetDifferences(context.Relational(), snapshot).Shape());
+    }
+
+    /// <summary>
+    /// 5.x wrote its terminator behind the filter's own, and the server took the two. Against a
+    /// model that declares nothing the index is dropped, and the way back creates it without the
+    /// filter's: with it, the way back was refused and neither could be scaffolded.
+    /// </summary>
+    [TestMethod]
+    public void A_filter_that_ends_with_a_terminator_is_dropped_and_created_again_by_the_way_back()
+    {
+        var (up, down) = BothWays<MovedIndexes.NothingDeclared>(Terminated);
+
+        CollectionAssert.AreEqual(new[] { "DROP INDEX ix_ranked;" }, up);
+        CollectionAssert.AreEqual(new[] { """CREATE INDEX ix_ranked ON accounts ("Kind") WHERE "Rank" > 1;""" }, down);
+    }
+
+    /// <summary>
+    /// And it is the index the model declares, with the terminator and without it: nothing to do,
+    /// up and down. The control is the same filter over another value.
+    /// </summary>
+    [TestMethod]
+    public void A_filter_that_ends_with_a_terminator_is_the_index_declared_with_it_and_without_it()
+    {
+        foreach (var (up, down) in new[] { BothWays<Ranked>(Terminated), BothWays<RankedAsWritten>(Terminated) })
+        {
+            Assert.AreEqual("", string.Join("\n", up));
+            Assert.AreEqual("", string.Join("\n", down));
+        }
+
+        var (other, _) = BothWays<Ranked>(Terminated.Replace("> 1;", "> 2;", StringComparison.Ordinal));
+        CollectionAssert.AreEqual(new[] { "DROP INDEX ix_ranked;", """CREATE INDEX ix_ranked ON accounts ("Kind") WHERE "Rank" > 1;""" }, other);
     }
 }

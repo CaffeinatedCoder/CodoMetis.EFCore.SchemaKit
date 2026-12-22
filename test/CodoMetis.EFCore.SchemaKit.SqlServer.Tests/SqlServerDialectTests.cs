@@ -440,6 +440,7 @@ public sealed class SqlServerDialectTests
     [DataRow("SELECT N'it''s'\nAS [x]]y]\nFROM t")]
     [DataRow("-- it's\nSELECT 1")]
     [DataRow("/* it's\n[ */ SELECT 1\nAS x")]
+    [DataRow("/* one /* in */ it's */\nSELECT 1", DisplayName = "a quote in a comment, behind the end of one inside it")]
     [DataRow("SELECT N'--'\nAS x")]
     [DataRow("SELECT 1\nGOTO x")]
     [DataRow("SELECT 1 GO\nSELECT 2")]

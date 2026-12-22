@@ -604,13 +604,16 @@ public sealed class SqlServerFilterTests
 
     /// <summary>
     /// A record: a terminator that is not at the end is the consumer's own, as it was, and the
-    /// server's to refuse.
+    /// server's to refuse. Ahead of a comment (#557), and at the end of SQL that is a part of a
+    /// lambda, it is at the end, and goes (#546): the server refused the second, ahead of the
+    /// parenthesis (Msg 102).
     /// </summary>
     [TestMethod]
     public void A_terminator_inside_a_condition_by_hand_stays()
     {
-        Assert.AreEqual("[Rank] > 1; -- urgent", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; -- urgent")));
-        Assert.AreEqual("([Open] = CAST(1 AS bit) AND ([Rank] > 1;))", FilterOf(x => x.Open && Sql.Raw<bool>("{Rank} > 1;")));
+        Assert.AreEqual("[Rank] > 1; AND [Rank] < 9", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; AND {Rank} < 9")));
+        Assert.AreEqual("[Rank] > 1 -- urgent", FilterOf(x => Sql.Raw<bool>("{Rank} > 1; -- urgent")));
+        Assert.AreEqual("([Open] = CAST(1 AS bit) AND ([Rank] > 1))", FilterOf(x => x.Open && Sql.Raw<bool>("{Rank} > 1;")));
     }
 
     /// <summary>
@@ -676,6 +679,132 @@ public sealed class SqlServerFilterTests
         CollectionAssert.AreEqual(
             new[] { $"DROP INDEX [{index}] ON [Tickets];", $"EXEC(N'CREATE NONCLUSTERED INDEX [{index}] ON [Tickets] ([QueueId]) WHERE [Rank] > 1');" },
             control.GetDifferences(other.Relational(), ended.WrittenSnapshot()).Sql());
+    }
+
+    // ── A comment at the end of SQL written by hand (#521, #546) ──
+
+    private const string EveryOption = "WITH (FILLFACTOR = 70, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE)";
+
+    private static string EveryOptionBehind(Expression<Func<Ticket, bool>> where)
+    {
+        using var context = Tickets.Declaring(ss =>
+            [ss.Nonclustered(x => x.QueueId, where: where, fillFactor: 70, compression: Compression.Page, online: true, sortInTempDb: true, name: "IX_filtered")]);
+        return context.First().Sql().Single();
+    }
+
+    /// <summary>
+    /// The options are behind a line break where the last line of a condition by hand holds a line
+    /// comment: on that line the comment took them in, and the index was built with none. That is
+    /// the kernel's rule for whatever is written behind such SQL, and every other condition's
+    /// statement is the text it was. The blank ahead of the line break is there for a condition
+    /// that ends with a backslash, which the constant would take out together with the break. A
+    /// quote in a comment opens no string, in one that holds another comment neither, so the break
+    /// is not read as one inside a string.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1", "[Rank] > 1", DisplayName = "No comment")]
+    [DataRow("{Rank} > 1 -- urgent", "[Rank] > 1 -- urgent \n", DisplayName = "A line comment")]
+    [DataRow("{Rank} > 1 -- urgent\n", "[Rank] > 1 -- urgent\n", DisplayName = "One that ends its line")]
+    [DataRow("{Rank} > 1 -- urgent;", "[Rank] > 1 -- urgent \n", DisplayName = "A terminator in a line comment")]
+    [DataRow("{Rank} > 1; -- urgent", "[Rank] > 1 -- urgent \n", DisplayName = "A terminator, and a line comment")]
+    [DataRow("{Rank} > 1\n-- done;", "[Rank] > 1\n-- done \n", DisplayName = "A last line that is a comment and a terminator")]
+    [DataRow("{Rank} > 1 -- it's urgent", "[Rank] > 1 -- it''s urgent \n", DisplayName = "A quote in a line comment")]
+    [DataRow("{Rank} > 1 -- kept in c:\\", "[Rank] > 1 -- kept in c:\\ \n", DisplayName = "A backslash at the end")]
+    [DataRow("{Rank} > 1 /* it's urgent */", "[Rank] > 1 /* it''s urgent */", DisplayName = "A quote in a block comment")]
+    [DataRow("{Rank} > 1 /* one /* in */ it's */", "[Rank] > 1 /* one /* in */ it''s */", DisplayName = "A quote behind an inner comment")]
+    [DataRow("{Rank} > 1 /* one /* in */ it's */ -- urgent", "[Rank] > 1 /* one /* in */ it''s */ -- urgent \n", DisplayName = "A quote behind an inner comment, and a line comment")]
+    public void The_options_behind_a_condition_by_hand_are_in_no_comment(string where, string written)
+    {
+        Assert.AreEqual(
+            $"EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE {written} {EveryOption}');",
+            EveryOptionBehind(x => Sql.Raw<bool>(where)));
+    }
+
+    /// <summary>
+    /// SQL written by hand that is a part of a lambda, or a value in one, ends its comment ahead of
+    /// the parenthesis it stands in.
+    /// </summary>
+    [TestMethod]
+    public void A_comment_in_a_part_of_a_lambda_ends_ahead_of_its_parenthesis()
+    {
+        StringAssert.EndsWith(EveryOptionBehind(x => x.Open && Sql.Raw<bool>("{Rank} IN (1, 2) -- urgent")), $"AND ([Rank] IN (1, 2) -- urgent \n)) {EveryOption}');");
+        StringAssert.EndsWith(EveryOptionBehind(x => Sql.Raw<int>("{Rank} -- urgent") > 5), $"WHERE ([Rank] -- urgent \n) > 5 {EveryOption}');");
+    }
+
+    /// <summary>
+    /// The statement for a condition that is a lambda alone is the text it was, two dashes in a
+    /// value of it too, and so is the one for a condition by hand with nothing behind it, whose
+    /// comment ends with the constant. Records: each held before #521 too.
+    /// </summary>
+    [TestMethod]
+    public void A_statement_with_no_comment_by_hand_or_nothing_behind_it_has_not_moved()
+    {
+        Assert.AreEqual(
+            $"EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 {EveryOption}');",
+            EveryOptionBehind(x => x.Rank > 1));
+        Assert.AreEqual(
+            $"EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Title] = N''a -- b'' {EveryOption}');",
+            EveryOptionBehind(x => x.Title == "a -- b"));
+        Assert.AreEqual("[Rank] > 1 -- urgent", FilterOf(x => Sql.Raw<bool>("{Rank} > 1 -- urgent")));
+    }
+
+    /// <summary>
+    /// SQL that ends inside a string or a delimited name with two dashes in it is refused at the
+    /// diff with options behind it, since the line break would be a part of the value or the name.
+    /// No database holds such an index: the options were in the string, and the server refused it.
+    /// One without the dashes is the server's to refuse, as it was
+    /// (<c>What_a_line_break_cannot_end_is_refused_by_the_server</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Tag} = N'urgent -- c")]
+    [DataRow("{Rank} > 1 AND [Tag -- c = N")]
+    [DataRow("{Rank} > 1 AND \"Tag -- c")]
+    public void A_condition_by_hand_that_ends_inside_a_string_or_a_name_is_refused_at_the_diff(string where)
+    {
+        using var context = ByHand(where, fillFactor: 80);
+
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => context.First()).Message, "a string or a name in the statement is not closed");
+    }
+
+    /// <summary>
+    /// An ending a line break does not help, and the server refuses
+    /// (<c>What_a_line_break_cannot_end_is_refused_by_the_server</c>): a block comment that is not
+    /// closed, with a line comment in it too.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1 /* urgent", "[Rank] > 1 /* urgent")]
+    [DataRow("{Rank} > 1 /* urgent -- c", "[Rank] > 1 /* urgent -- c \n")]
+    public void A_condition_by_hand_that_ends_its_statement_is_the_servers_to_refuse(string where, string written)
+    {
+        using var context = ByHand(where, fillFactor: 80);
+
+        Assert.AreEqual(
+            $"EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE {written} WITH (FILLFACTOR = 80)');",
+            context.First().Sql().Single());
+    }
+
+    /// <summary>
+    /// A model with such a condition against its own snapshot is nothing to do, up and down: what
+    /// is stored and what is compared hold no options' line. The way back from a model without the
+    /// index creates it with its options, from the snapshot.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1 -- urgent")]
+    [DataRow("{Rank} > 1 -- urgent\n;")]
+    public void A_condition_that_ends_with_a_comment_is_no_migration_against_its_own_snapshot(string where)
+    {
+        using var context = ByHand(where, fillFactor: 80);
+        var snapshot = context.WrittenSnapshot();
+        var differ = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>();
+
+        Assert.AreEqual("", string.Join("\n", differ.GetDifferences(snapshot, context.Relational()).Sql()), "Up.");
+        Assert.AreEqual("", string.Join("\n", differ.GetDifferences(context.Relational(), snapshot).Sql()), "Down.");
+        Assert.IsFalse(differ.HasDifferences(snapshot, context.Relational()));
+
+        using var bare = Tickets.Bare();
+        CollectionAssert.AreEqual(
+            context.First().Sql(),
+            bare.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().GetDifferences(bare.Relational(), snapshot).Sql());
     }
 
     // ── What the column is ──

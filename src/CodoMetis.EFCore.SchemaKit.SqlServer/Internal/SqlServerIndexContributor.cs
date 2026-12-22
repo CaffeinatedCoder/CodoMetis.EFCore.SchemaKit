@@ -93,10 +93,8 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
             declaration.Unique,
             [.. declaration.KeyList.Select((key, index) => new SqlServerIndexKey(keys[index], key.Descending))],
             [.. declaration is SqlServerIndex.Nonclustered { Include: var include } ? include.Select(path => resolver.Column(path).As(ColumnRole.Included)) : []],
-            // Without a terminator at its end, for every model: a snapshot's index is created again by
-            // the way back (#511).
             declaration is SqlServerIndex.Nonclustered { Where: { } where }
-                ? resolver.Template(SqlServerFilters.WithoutTerminator(where.Template, resolver.Dialect.StatementTerminator)).As(ColumnRole.Condition)
+                ? resolver.Template(where.Template).As(ColumnRole.Condition)
                 : SqlFragment.Empty,
             declaration.FillFactor,
             declaration.Compression ?? Compression.None,

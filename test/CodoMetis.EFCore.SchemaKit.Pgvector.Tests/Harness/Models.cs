@@ -108,6 +108,28 @@ public sealed class HalfAndConditioned : ITestModel
         ]);
 }
 
+/// <summary>Two indexes whose conditions are SQL written by hand, the first with a line comment at its end, the second with a terminator.</summary>
+public sealed class ConditionedByHand : ITestModel
+{
+    public static void Build(ModelBuilder modelBuilder)
+        => Documents.Table(modelBuilder).DeclarePostgres(pg =>
+        [
+            pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => Sql.Raw<bool>("{Title} > 'a' -- don't count drafts"), name: "IX_a"),
+            pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => Sql.Raw<bool>("{Title} > 'b';"), name: "IX_b"),
+        ]);
+}
+
+/// <summary>The indexes of <see cref="ConditionedByHand" />, their conditions said plainly.</summary>
+public sealed class ConditionedPlainly : ITestModel
+{
+    public static void Build(ModelBuilder modelBuilder)
+        => Documents.Table(modelBuilder).DeclarePostgres(pg =>
+        [
+            pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => Sql.Raw<bool>("{Title} > 'a'"), name: "IX_a"),
+            pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => Sql.Raw<bool>("{Title} > 'b'"), name: "IX_b"),
+        ]);
+}
+
 /// <summary>The class of a vector on a halfvec column.</summary>
 public sealed class ClassForAnotherType : ITestModel
 {

@@ -214,6 +214,54 @@ public sealed class LegacyIndexReplayTests
             new[] { """CREATE INDEX "IX_Customer_lowerName" ON crm."Customer" ((lower("Name")));""" },
             Replayed([Index()]));
 
+    /// <summary>
+    /// The one end of a statement that is not 5.x's (#546). On the line of a comment the filter or
+    /// an expression ends with, 5.x's terminator or parenthesis was in the comment, and no script
+    /// of the migration ran; and a terminator of the filter's own is a second one, which the block
+    /// of an idempotent script does not take. Every other text is 5.x's.
+    /// </summary>
+    [TestMethod]
+    [DataRow("\"Name\" > 'a'", "\"Name\" > 'a'")]
+    [DataRow("\"Name\" > 'a' -- c", "\"Name\" > 'a' -- c \n")]
+    [DataRow("\"Name\" > 'a' -- c\n", "\"Name\" > 'a' -- c\n")]
+    [DataRow("\"Name\" > 'a';", "\"Name\" > 'a'")]
+    [DataRow("\"Name\" > 'a' -- c;", "\"Name\" > 'a' -- c \n")]
+    [DataRow("\"Name\" > 'a' -- c\n;", "\"Name\" > 'a' -- c\n")]
+    [DataRow("\"Name\" > 'a'; -- c", "\"Name\" > 'a' -- c \n")]
+    [DataRow("\"it's\" > 'a; -- b'", "\"it's\" > 'a; -- b' \n", DisplayName = "A name with an apostrophe, and a value that looks like a terminator and a comment")]
+    [DataRow("\"Name\" > $größe$a; -- b$größe$", "\"Name\" > $größe$a; -- b$größe$ \n", DisplayName = "The same in a dollar quote")]
+    public void What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it(string sql, string written)
+    {
+        var filtered = Index();
+        filtered.Filter = sql;
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                $"CREATE INDEX \"IX_Customer_lowerName\" ON crm.\"Customer\" ((lower(\"Name\"))) WHERE {written};",
+                $"CREATE INDEX \"IX_Customer_lowerName\" ON crm.\"Customer\" (({written}) DESC);",
+            },
+            Generate([filtered, Index($$"""[{"e":true,"v":{{System.Text.Json.JsonSerializer.Serialize(sql)}},"d":true}]""")]).Select(command => command.CommandText.TrimEnd()).ToArray());
+    }
+
+    /// <summary>
+    /// A line break inside a literal is written on one line (#539): by the idempotent script, which
+    /// indents every line, the index compared with another text. The statement is the same text for
+    /// every way of applying it, and a line break between two words stays as 5.x had it.
+    /// </summary>
+    [TestMethod]
+    [DataRow(MigrationsSqlGenerationOptions.Default)]
+    [DataRow(MigrationsSqlGenerationOptions.Idempotent | MigrationsSqlGenerationOptions.Script)]
+    public void A_line_break_in_a_literal_is_not_one_of_the_statement(MigrationsSqlGenerationOptions options)
+    {
+        var index = Index("""[{"e":true,"v":"coalesce(\"Name\", 'x\ny')"}]""");
+        index.Filter = "\"Name\" <> 'a\nb'\nAND \"Id\" > 1";
+
+        Assert.AreEqual(
+            "CREATE INDEX \"IX_Customer_lowerName\" ON crm.\"Customer\" ((coalesce(\"Name\", E'x\\ny'))) WHERE \"Name\" <> E'a\\nb'\nAND \"Id\" > 1;",
+            Generate([index], options).Single().CommandText.TrimEnd());
+    }
+
     /// <summary>What 5.x never wrote is not read loosely: the index would be built without it.</summary>
     [TestMethod]
     [DataRow("""{"e":true,"v":"x"}""", "no list of parts")]
