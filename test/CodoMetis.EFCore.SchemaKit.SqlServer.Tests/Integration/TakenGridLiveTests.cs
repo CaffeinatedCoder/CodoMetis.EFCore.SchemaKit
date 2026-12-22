@@ -77,6 +77,42 @@ public sealed class TakenGridLiveTests
         Assert.AreEqual(10794, refused.Number, refused.Message);
     }
 
+    /// <summary>
+    /// The two halves of <see cref="OptionNotTaken" /> in the other order: the index is there, and the
+    /// column comes later. The server takes a <c>text</c>, an <c>ntext</c> and an <c>image</c>
+    /// beside a clustered index that was built online, and never builds that index so again
+    /// (Msg 2725). A sparse column beside a compressed index it takes in no order (Msg 11418).
+    /// </summary>
+    [TestMethod]
+    [DataRow("text"), DataRow("ntext"), DataRow("image")]
+    public void The_server_takes_a_text_beside_an_index_built_online_and_builds_the_index_no_more(string type)
+    {
+        const string create = "CREATE CLUSTERED INDEX o ON dbo.rows (Other) WITH (ONLINE = ON, DATA_COMPRESSION = NONE)";
+        using LiveDatabase database = new();
+        using var connection = database.Open();
+        connection.Execute("CREATE TABLE dbo.rows (Id int NOT NULL PRIMARY KEY NONCLUSTERED, Other int NOT NULL); INSERT dbo.rows VALUES (1, 1), (2, 2)");
+        connection.Execute(create);
+
+        connection.Execute($"ALTER TABLE dbo.rows ADD C {type} NULL");
+
+        connection.Execute("DROP INDEX o ON dbo.rows");
+        Assert.AreEqual(2725, Assert.ThrowsExactly<SqlException>(() => connection.Execute(create)).Number);
+        connection.Execute(create.Replace("ONLINE = ON, ", "", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("CLUSTERED", "PAGE"), DataRow("CLUSTERED", "ROW"), DataRow("NONCLUSTERED", "PAGE"), DataRow("NONCLUSTERED", "ROW")]
+    public void The_server_takes_no_sparse_column_beside_a_compressed_index_that_is_there_already(string kind, string compression)
+    {
+        using LiveDatabase database = new();
+        using var connection = database.Open();
+        connection.Execute("CREATE TABLE dbo.rows (Id int NOT NULL PRIMARY KEY NONCLUSTERED, Other int NOT NULL, B nvarchar(50) NULL)");
+        connection.Execute($"CREATE {kind} INDEX o ON dbo.rows (Other) WITH (DATA_COMPRESSION = {compression})");
+
+        foreach (var column in new[] { "ADD C nvarchar(50) SPARSE NULL", "ALTER COLUMN B nvarchar(50) SPARSE NULL" })
+            Assert.AreEqual(11418, Assert.ThrowsExactly<SqlException>(() => connection.Execute($"ALTER TABLE dbo.rows {column}")).Number, column);
+    }
+
     private static void Ask(int type, int option, TakenGrid.Context asked, SqlConnection connection, TakenGrid.Answers answers)
     {
         var (mapped, name) = (TakenGrid.Types[type], TakenGrid.Options[option]);

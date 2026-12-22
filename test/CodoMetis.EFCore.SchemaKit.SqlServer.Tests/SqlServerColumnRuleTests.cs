@@ -1,6 +1,9 @@
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 
@@ -121,5 +124,46 @@ public sealed class SqlServerColumnRuleTests
 
         Taken(Text, ss => ss.Clustered(x => x.Rank, name: "CX_rank"), ss => ss.Nonclustered(x => x.QueueId, online: true, name: "IX_queue"));
         Taken(tickets => Typed(tickets, "nvarchar(max)"), ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
+    }
+
+    /// <summary>
+    /// A model that two ordinary migrations reach is refused as one that a first migration would
+    /// bring (decided by the maintainer on 2026-12-22): the clustered index is built online, and the
+    /// <c>text</c> column comes later, which the server takes
+    /// (<c>The_server_takes_a_text_beside_an_index_built_online_and_builds_the_index_no_more</c>). The
+    /// check reads the model and not the migration, as <see cref="SecondClusteredIndex" /> does. Up,
+    /// Down and the verifier say the same, a snapshot that holds the model is left, and the way
+    /// out is no migration of the index.
+    /// </summary>
+    [TestMethod]
+    public void A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index()
+    {
+        static TicketDb Step(bool online, bool text) => Tickets.Of(modelBuilder =>
+        {
+            var tickets = Tickets.Table(modelBuilder);
+            tickets.HasKey(x => x.Id).IsClustered(false);
+            if (text) tickets.Property(x => x.Tag).HasColumnType("text").Metadata.SetMaxLength(null);
+            else tickets.Ignore(x => x.Tag);
+            tickets.DeclareSqlServer(ss => [ss.Clustered(x => x.Rank, online: online, name: "CX_rank")]);
+        });
+
+        using var first = Step(online: true, text: false);
+        using var second = Step(online: true, text: true);
+        using var wayOut = Step(online: false, text: true);
+        Assert.HasCount(1, first.First().Sql());
+
+        var differ = second.GetService<IMigrationsModelDiffer>();
+        var up = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(first.Relational(), second.Relational()));
+        var down = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(second.Relational(), first.Relational()));
+        var verified = Assert.ThrowsExactly<SchemaValidationException>(() => second.Database.VerifySchemaKitAsync().GetAwaiter().GetResult());
+        Assert.AreEqual(("ONLINE = ON", "Tag"), (((OptionNotTaken)up.Diagnostics.Single()).Option, ((OptionNotTaken)up.Diagnostics.Single()).Column));
+        Assert.AreEqual(up.Message, down.Message);
+        Assert.AreEqual(up.Message, verified.Message);
+
+        // From the model before, and from a snapshot that has the refused one already.
+        var leaving = wayOut.GetService<IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(new[] { nameof(AddColumnOperation) }, leaving.GetDifferences(first.Relational(), wayOut.Relational()).Shape());
+        CollectionAssert.AreEqual(Array.Empty<string>(), leaving.GetDifferences(second.Relational(), wayOut.Relational()).Shape());
+        CollectionAssert.AreEqual(Array.Empty<string>(), leaving.GetDifferences(wayOut.Relational(), second.Relational()).Shape());
     }
 }

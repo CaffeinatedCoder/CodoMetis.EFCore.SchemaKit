@@ -3467,6 +3467,14 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (Msg 2725). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
   `SqlServerKeyTypes`' to say, `SqlServerColumnRuleTests` holds them, and a computed column is not
   asked there either.
+- **`SK3008` refuses a model that two migrations reach, too** (decided by the maintainer on
+  2026-12-22, as #400 for `SK3001`): the server adds a `text` beside a clustered index it built
+  online, and builds that index online no more. The check reads the model and not the migration,
+  and the way out, `online:` taken off, is no migration
+  (`A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index`). The
+  compression half needs no such word: beside a compressed index the server adds no sparse column
+  and makes none sparse (Msg 11418,
+  `The_server_takes_no_sparse_column_beside_a_compressed_index_that_is_there_already`).
 - **Two columns are not judged by the type the model has for them** (#405). A computed one: EF
   Core has `nvarchar(max)` for a computed string without a length and writes no type, and the
   server gives the column its expression's, `nvarchar(81)`, which it takes. The package names

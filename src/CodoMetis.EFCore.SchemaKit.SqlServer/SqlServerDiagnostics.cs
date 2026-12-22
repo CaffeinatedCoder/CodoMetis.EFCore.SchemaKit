@@ -164,6 +164,11 @@ public sealed record CarriedColumnNotTaken(string Table, string Index, string Pr
 /// <c>online:</c> for a clustered index on a table with a <c>text</c>, an <c>ntext</c> or an
 /// <c>image</c> column (Msg 2725).
 /// </summary>
+/// <remarks>
+/// The model is refused whichever migrations lead to it. SQL Server adds a <c>text</c> column beside
+/// a clustered index that was built online before, and never builds that index online again, so no
+/// new database could be created from the model. Without <c>online:</c> it is the same index.
+/// </remarks>
 /// <param name="Table">The table, as the database names it.</param>
 /// <param name="Index">The declared index.</param>
 /// <param name="Option">The option, as the statement has it: <c>DATA_COMPRESSION = PAGE</c>, <c>ONLINE = ON</c>.</param>
