@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
@@ -93,9 +94,15 @@ internal sealed class LiveDatabase : IDisposable
     public void Migrate<TFrom, TTo>()
         where TFrom : ITestModel
         where TTo : ITestModel
+        => Migrate<TFrom, TTo>(scaffolded => scaffolded);
+
+    /// <summary>The same with the migration edited by hand before it is applied, as a consumer adds a statement of their own.</summary>
+    public void Migrate<TFrom, TTo>(Func<IReadOnlyList<MigrationOperation>, IReadOnlyList<MigrationOperation>> edit)
+        where TFrom : ITestModel
+        where TTo : ITestModel
     {
         using var from = Contexts.Of<TFrom>();
-        Apply<TTo>(from.Relational());
+        Apply<TTo>(from.Relational(), edit);
     }
 
     /// <summary>
@@ -136,10 +143,11 @@ internal sealed class LiveDatabase : IDisposable
         return altered.IndexOid(AlteredColumnModels.Name) == before ? "left as it was" : "built again as declared";
     }
 
-    private void Apply<TTo>(IRelationalModel? source) where TTo : ITestModel
+    private void Apply<TTo>(IRelationalModel? source, Func<IReadOnlyList<MigrationOperation>, IReadOnlyList<MigrationOperation>>? edit = null) where TTo : ITestModel
     {
         using var context = Contexts.Of<TTo>(ConnectionString);
         var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(source, context.Relational());
+        if (edit is not null) operations = edit(operations);
         var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.GetService<IDesignTimeModel>().Model);
         context.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(commands, context.GetService<IRelationalConnection>());
 
