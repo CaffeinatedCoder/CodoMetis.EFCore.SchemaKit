@@ -2727,7 +2727,8 @@ what is still missing).
   in its place gets the drop alone, as a record; whether that is refused is #479, a rule of the
   planner. Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
   the period among the keys, a property it never wrote), and a constraint on a TPC type with
-  derived types, whose tables depend on 5.x's version and were not measured. A temporal foreign
+  derived types in a snapshot from before 5.5.0, as for an exclusion constraint. From 5.5.0 on it
+  is read, in every table and under the names the published 5.6.0 gave it (#554). A temporal foreign
   key is in the published 5.6.0 and is still refused (#478); it references the constraint, so
   the drop could not run beside it.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
@@ -3900,11 +3901,22 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   finding, has a row or stands on the list `WithoutARow` under its reason.** A refusal you add fails
   there until you say which model meets it. One that a snapshot or a statement for one can meet
   gets a row, and no row gets a `Kept` for a new refusal: refuse it of the own model alone.
+- **What a message tells a consumer to do is followed too** (#578, `WaysOutTests` of the three test
+  projects, `Harness/WaysOut.cs`; `WaysOutLiveTests` on the servers). Eight messages led to the same
+  refusal again or to another. A row is one way of one message: the words that name it, the model
+  that is refused, and the model it leads to, which has to be a migration Up, Down and as
+  `migrations remove` asks, and no second one against its own snapshot. A message with a sentence
+  that begins with an imperative (the regex there) and neither a row, nor a `Corrected` in the table
+  of refusals, nor the name of the test that follows it fails
+  `Every_way_out_a_message_names_is_followed`; a listed test has to exist. A `Corrected` is followed
+  from the model without the object as well, since a snapshot that is not read said nothing of the
+  advice (`The_model_it_asks_for_is_a_migration`). Scaffolding is not enough: SQL Server refused one
+  way that scaffolded (Msg 1925, EF Core's own statement).
 - **A 5.x reader's refusal is followed to a migration** (#524, `LegacyReaderAdviceTests` of both
   packages, beside `ComplexIndexes5xOperatorClassTests`): still refused while the snapshot holds the
   shape, and with the 5.x half of the advice done, the migration the message leads to. The places
   are read from the readers' source (`RefusalSites`), so one without a row fails. Advice that cannot
-  be followed is a record with its issue (#554).
+  be followed is a record with its issue.
 
 - **A value carries what is to say against it, and nothing on the way to a statement throws for
   what a declaration says** (#545, decided by the maintainer on 2026-12-22). A dialect returns a

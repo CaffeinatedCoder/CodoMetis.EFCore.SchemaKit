@@ -116,7 +116,7 @@ public sealed class RefusalTableTests
 
     private static readonly string LongName = new('n', 64);
 
-    private static readonly Refusal[] Rows =
+    internal static readonly Refusal[] Rows =
     [
         new("PgStrings.IncludeNeedsAColumn", "an included member of a document")
         {
@@ -253,6 +253,9 @@ public sealed class RefusalTableTests
     public void Its_snapshot_can_be_left_or_the_row_says_why_not(string shape) => Refusals.Its_snapshot_can_be_left(shape);
 
     [TestMethod, DynamicData(nameof(Shapes))]
+    public void The_model_it_asks_for_is_a_migration(string shape) => Refusals.The_model_it_asks_for_is_a_migration(shape);
+
+    [TestMethod, DynamicData(nameof(Shapes))]
     public void Migrations_add_says_the_same(string shape) => Refusals.Migrations_add_says_the_same(shape);
 
     [TestMethod]
@@ -281,7 +284,7 @@ public sealed class RefusalTableTests
         [
             "LegacyIndexUnreadable", "LegacyIndexCannotSay", "LegacyExclusionUnreadable", "LegacyExclusionOfEqualityOnly", "LegacyExclusionMethod",
             "LegacyExclusionOperator", "LegacyExclusionFilterMemberAsText", "LegacyExclusionMemberBeforeQueries", "LegacyExclusionOnTpcRootBeforeCopies", "LegacyTemporalUnreadable",
-            "LegacyTemporalOnTpcRoot",
+            "LegacyTemporalOnTpcRootBeforeCopies",
         ]),
         ("A part of another message.",
         [

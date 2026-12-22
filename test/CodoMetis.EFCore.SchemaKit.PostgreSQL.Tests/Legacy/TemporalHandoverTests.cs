@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -329,21 +330,45 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             StringAssert.Contains(refused.Message, why);
         }
 
-        /// <summary>A temporal constraint on a TPC type with derived types: which tables hold it depends on 5.x's version, and none was measured.</summary>
+        /// <summary>
+        /// A temporal constraint on a TPC type with derived types, in every table of the hierarchy from
+        /// 5.5.0 on (#554). The names are the ones the published 5.6.0 wrote for the same tables, the
+        /// one it shortened included, and what Down creates is its statement.
+        /// </summary>
         [TestMethod]
-        public void One_on_a_TPC_type_with_derived_types_is_refused()
+        [DataRow(""","name":"ak" """, "ak", "ak_crates_that_were_sealed_by_customs_before_departure")]
+        [DataRow("", "\"AK_crates_DepotId_During\"", "\"AK_crates_that_were_sealed_by_customs_before_departure_DepotId~\"")]
+        public void One_on_a_TPC_root_is_dropped_from_every_table_under_the_name_5x_gave_it(string name, string root, string copy)
         {
-            using var context = Context<Nothing>();
-            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
-            Native.Indexes(builder);
-            builder.Entity<Rental>().UseTpcMappingStrategy().HasAnnotation("CustomTemporal:Constraints", """[{"keys":["UnitId"],"period":"During"}]""");
-            builder.Entity<CarRental>();
-            builder.Entity<BoatRental>();
+            const string sealedCrates = "crates_that_were_sealed_by_customs_before_departure";
+            static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+            static void Hierarchy(ModelBuilder m)
+            {
+                m.Entity<Legacy5x.Leaving.Crate>(e =>
+                {
+                    e.UseTpcMappingStrategy().ToTable("crates");
+                    e.Property<NpgsqlTypes.NpgsqlRange<DateOnly>>("During");
+                });
+                m.Entity<Legacy5x.Leaving.SealedCrate>().ToTable(sealedCrates);
+            }
 
-            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>()
-                .GetDifferences(LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational()));
+            using var without = Leaving.Context(Npgsql, Hierarchy);
+            var answers = Leaving.Ask(without, Leaving.Written(Npgsql, m =>
+            {
+                Hierarchy(m);
+                m.HasAnnotation("CustomIndex:RenderingVersion", 3);
+                m.Entity<Legacy5x.Leaving.Crate>().HasAnnotation("CustomTemporal:Constraints", $$"""[{"keys":["DepotId"],"period":"During"{{name}}}]""");
+            }));
+            foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
 
-            StringAssert.Contains(refused.Message, "The model snapshot holds temporal constraints from EFCore.ComplexIndexes 5.x on Rental, a type of a TPC hierarchy with derived types.");
+            CollectionAssert.AreEquivalent(new[] { $"ALTER TABLE crates DROP CONSTRAINT {root};", $"ALTER TABLE {sealedCrates} DROP CONSTRAINT {copy};" }, answers[0].Shape.ToList());
+            CollectionAssert.IsSubsetOf(
+                new[]
+                {
+                    $"ALTER TABLE crates ADD CONSTRAINT {root} UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+                    $"ALTER TABLE {sealedCrates} ADD CONSTRAINT {copy} UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+                },
+                answers[1].Shape.ToList());
         }
     }
 }

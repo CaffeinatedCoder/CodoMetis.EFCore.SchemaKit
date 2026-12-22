@@ -58,11 +58,14 @@ internal sealed class ComplexIndexes5xTemporalReader : LegacyDeclarationReader<C
 
             if (document.RootElement.GetArrayLength() == 0) return [];
 
-            // 5.x copied a temporal constraint on a TPC type into the table of every type derived
-            // from it from 5.5.0 on, and kept it in the declaring type's table before. Neither
-            // was measured against a snapshot 5.x scaffolded, so neither is read.
-            if (entityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy && entityType.GetDirectlyDerivedTypes().Any())
-                throw new InvalidOperationException(PgStrings.LegacyTemporalOnTpcRoot(entity));
+            // As an exclusion constraint: from 5.5.0 on 5.x copied one on a TPC type into the table
+            // of every type derived from it, under the names a declaration lands with here, and
+            // before that it kept it in the declaring type's table alone (#554, measured with the
+            // published 5.6.0, which creates the copies for a snapshot from before).
+            if (entityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy
+                && entityType.GetDirectlyDerivedTypes().Any()
+                && ComplexIndexes5xExclusionReader.RenderingVersion(entityType.Model) < ComplexIndexes5xExclusionReader.CopiesOnEveryTable)
+                throw new InvalidOperationException(PgStrings.LegacyTemporalOnTpcRootBeforeCopies(entity));
 
             return [.. document.RootElement.EnumerateArray().Select(constraint => ReadConstraint(entity, constraint))];
         }

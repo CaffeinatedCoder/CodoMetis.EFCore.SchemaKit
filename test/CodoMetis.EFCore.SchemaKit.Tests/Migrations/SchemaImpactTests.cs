@@ -17,6 +17,23 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
 /// <summary>An operation of a package SchemaKit has never heard of.</summary>
 public sealed class StrangeOperation : MigrationOperation;
 
+/// <summary>Another package's differ, which has an operation of its own for a mark that comes or goes.</summary>
+public sealed class StrangeForACommentDiffer(
+    IRelationalTypeMappingSource typeMappingSource,
+    IMigrationsAnnotationProvider migrationsAnnotationProvider,
+    IRelationalAnnotationProvider relationalAnnotationProvider,
+    IRowIdentityMapFactory rowIdentityMapFactory,
+    CommandBatchPreparerDependencies commandBatchPreparerDependencies)
+    : MigrationsModelDiffer(typeMappingSource, migrationsAnnotationProvider, relationalAnnotationProvider, rowIdentityMapFactory, commandBatchPreparerDependencies)
+{
+    public const string Mark = "Test:Strange";
+
+    private static bool Marked(IRelationalModel? model) => model?.Model.GetEntityTypes().Any(type => type.FindAnnotation(Mark) is not null) ?? false;
+
+    public override IReadOnlyList<MigrationOperation> GetDifferences(IRelationalModel? source, IRelationalModel? target)
+        => Marked(source) == Marked(target) ? base.GetDifferences(source, target) : [.. base.GetDifferences(source, target), new StrangeOperation()];
+}
+
 /// <summary>Another package's differ, which adds its own operation to every diff.</summary>
 public sealed class StrangeDiffer(
     IRelationalTypeMappingSource typeMappingSource,

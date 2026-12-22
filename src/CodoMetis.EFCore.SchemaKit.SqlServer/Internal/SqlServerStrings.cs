@@ -62,7 +62,7 @@ internal static class SqlServerStrings
 
     public static string FilterTakesNoOr(string lambda, string part)
         => $"'{part}' in '{lambda}' is an OR, and SQL Server takes none in the filter of an index (Msg 156). {WhatAFilterTakes} " +
-           "Rows of two kinds are two indexes, each with its own condition.";
+           "Rows of two kinds are two indexes: declare each with its own condition and a name of its own.";
 
     public static string FilterComparesAColumn(string lambda, string part)
         => $"'{part}' in '{lambda}' compares something computed from a property, and the filter of an index compares the column as it is (Msg 10735). " +
@@ -97,7 +97,9 @@ internal static class SqlServerStrings
         "Take IsClustered() off the alternate key, or declare the index with ss.Nonclustered(…).";
 
     public const string WayOutOfAClusteredIndex =
-        "Take IsClustered() off EF Core's index, or declare the declared one with ss.Nonclustered(…).";
+        "Take IsClustered() off EF Core's index, or declare the declared one with ss.Nonclustered(…). Where a migration has created EF Core's index " +
+        "already, remove the index in one migration and add it again without IsClustered() in the next: EF Core writes the change as one step, " +
+        "which SQL Server refuses (Msg 1925).";
 
     public const string WayOutOfTwoDeclared =
         "Declare all but one of them with ss.Nonclustered(…).";

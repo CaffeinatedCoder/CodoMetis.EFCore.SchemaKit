@@ -336,7 +336,10 @@ compressed clustered index, under "Good to know":
   - **`SK3001`, a second clustered index on a table.** The message names what has the
     table's clustered index already. Say `HasKey(…).IsClustered(false)`, take `IsClustered()`
     off the unique constraint or `HasIndex` index, or declare all but one index with
-    `ss.Nonclustered(…)`.
+    `ss.Nonclustered(…)`. If your database already has the `HasIndex` index, remove it in one
+    migration and add it back without `IsClustered()` in the next. EF Core's single step for that
+    fails on SQL Server (Msg 1925,
+    `EF_Core_writes_an_index_that_stops_being_clustered_as_a_statement_the_server_refuses`).
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
     keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
     the column, or a computed column. Write the comparison that holds instead, or the SQL with

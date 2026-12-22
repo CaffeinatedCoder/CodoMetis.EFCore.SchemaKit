@@ -1,0 +1,402 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
+using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
+
+// The namespace Sql of these tests hides the marker.
+using Sql = CodoMetis.EFCore.SchemaKit.Sql;
+
+public interface ITagged
+{
+    string Tag { get; }
+}
+
+/// <summary>A row with a property for each lambda a declaration does not take.</summary>
+public sealed class Ware : ITagged
+{
+    public int Id { get; set; }
+    public int A { get; set; }
+    public decimal D { get; set; }
+    public string S { get; set; } = "";
+    public string? T { get; set; }
+    public char C { get; set; }
+    public Mood Mood { get; set; }
+    public Mood Later { get; set; }
+    public DateTime At { get; set; }
+
+    /// <summary>Stored as text.</summary>
+    public int Size { get; set; }
+
+    /// <summary>Stored as text.</summary>
+    public int? Extra { get; set; }
+
+    public Papers Papers { get; set; } = new();
+
+    string ITagged.Tag => S;
+}
+
+/// <summary>
+/// Every way out a message of the kernel's names, followed (#554, #553, #572). A refusal is read
+/// by somebody who does next what it says: advice that meets the same refusal again, or another
+/// one, leaves them where they were, and nothing else in the suite reads the advice.
+/// </summary>
+[TestClass]
+public sealed class WaysOutTests
+{
+    private static void Wares(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>(e =>
+    {
+        e.ToTable("wares");
+        e.Property(x => x.Size).HasConversion<string>();
+        e.Property(x => x.Extra).HasConversion<string>();
+        e.ComplexProperty(x => x.Papers, p => { p.ToJson(); p.ComplexCollection(x => x.Pages); });
+    });
+
+    private static Action<ModelBuilder> With(Action<ModelBuilder> more) => modelBuilder => { Wares(modelBuilder); more(modelBuilder); };
+
+    private static Action<ModelBuilder> Declared(Func<PgSchema<Ware>, IReadOnlyList<IPgDeclaration<Ware>>> declare) => With(m => m.Entity<Ware>().DeclarePostgres(pg => [.. declare(pg)]));
+
+    private static Action<ModelBuilder> Where(Expression<Func<Ware, bool>> where) => Declared(pg => [pg.BTree(x => x.A, where: where, name: "ix")]);
+
+    private static Action<ModelBuilder> Key(Expression<Func<Ware, string>> key) => Declared(pg => [pg.BTree(key, name: "ix")]);
+
+    private static Action<ModelBuilder> Unchecked(Predicate where) => With(m => m.Entity<Ware>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("A"))]) { Name = "ix", Where = where }]));
+
+    private static WayOut Condition(string message, string says, Expression<Func<Ware, bool>> refused, Expression<Func<Ware, bool>> followed, string writes)
+        => new($"SchemaKitStrings.{message}", says) { Refused = Where(refused), Before = Wares, Followed = Where(followed), Writes = $"WHERE {writes};" };
+
+    private static WayOut OfAKey(string message, string says, Expression<Func<Ware, string>> refused, Expression<Func<Ware, string>> followed, string writes)
+        => new($"SchemaKitStrings.{message}", says) { Refused = Key(refused), Before = Wares, Followed = Key(followed), Writes = $"({writes});" };
+
+    private static WayOut Declaring(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes)
+        => new($"SchemaKitStrings.{message}", says) { Refused = refused, Before = Wares, Followed = followed, Writes = writes };
+
+    private const string AsSql = "Write that part of the declaration as SQL, with Sql.Raw<T>(";
+
+    private static readonly Guid Some = new("00000000-0000-0000-0000-000000000001");
+
+    private static readonly WayOut[] Rows =
+    [
+        // ── What is declared ──
+        Declaring("DeclaredTwice(declaring, first, second)", "Give them different names",
+            Declared(pg => [pg.BTree(x => x.A, name: "ix"), pg.BTree(x => x.S, name: "ix")]),
+            Declared(pg => [pg.BTree(x => x.A, name: "ix"), pg.BTree(x => x.S, name: "iy")]), "CREATE INDEX iy ON wares (\"S\");"),
+        Declaring("DeclaredTwice(declaring, first, second)", "or remove one",
+            Declared(pg => [pg.BTree(x => x.A, name: "ix"), pg.BTree(x => x.S, name: "ix")]),
+            Declared(pg => [pg.BTree(x => x.A, name: "ix")]), "CREATE INDEX ix ON wares (\"A\");"),
+        Declaring("AlreadyDeclared", "Use Redeclare() to change the one that is there",
+            With(m => { m.Entity<Ware>().DeclarePostgres(pg => [pg.BTree(x => x.A, name: "ix")]); m.Entity<Ware>().DeclarePostgres(pg => [pg.BTree(x => x.A, fillFactor: 70, name: "ix")]); }),
+            With(m => { m.Entity<Ware>().DeclarePostgres(pg => [pg.BTree(x => x.A, name: "ix")]); m.Entity<Ware>().Metadata.Redeclare<PgIndex>(index => (PgIndex.BTree)index with { FillFactor = 70 }); }),
+            "CREATE INDEX ix ON wares (\"A\") WITH (fillfactor = 70);"),
+        Declaring("DeclaredOnAnEntityType", "Declare it on the model.",
+            With(m => m.Entity<Ware>().Metadata.Declare([new TestRoutine([]) { Name = "saw" }])),
+            With(m => m.Model.Declare([new TestRoutine([]) { Name = "saw" }])), "CREATE ROUTINE public.saw"),
+        Declaring("BoundToOneKey", "Remove one of them",
+            Declared(pg => [pg.BTree(x => x.S, where: x => x.A == 5), pg.BTree(x => x.S, where: x => (int?)x.A == 5)]),
+            Declared(pg => [pg.BTree(x => x.S, where: x => x.A == 5)]), "WHERE \"A\" = 5;"),
+        Declaring("NeedsWhatNothingBrings", "map one into it",
+            With(m => m.Model.Declare([new TestReport(["schema:yard"]) { Name = "report" }])),
+            With(m => { m.HasSequence("numbers", "yard"); m.Model.Declare([new TestReport(["schema:yard"]) { Name = "report" }]); }), "CREATE REPORT report"),
+
+        // ── Whose lambda it is ──
+        Declaring("ReadThroughAnotherMember", "Declare it on Ware itself, with a lambda over that type.",
+            Unchecked(PgSchema.Where<ITagged>(x => x.Tag == "a").Predicate), Where(x => x.S == "a"), "WHERE \"S\" = 'a';"),
+        Declaring("LambdaForAnotherType", "Write the lambda over Ware",
+            Unchecked(PgSchema.Where<Wide>(x => x.A == 1).Predicate), Unchecked(PgSchema.Where<Ware>(x => x.A == 1).Predicate), "WHERE \"A\" = 1;"),
+
+        // ── A property with a converter ──
+        Condition("OrderOfConverted", "Write the order of what is stored as SQL with the property's path",
+            x => x.Size > 5, x => Sql.Raw<bool>("CAST({Size} AS integer) > 5"), "CAST(\"Size\" AS integer) > 5"),
+        Condition("EqualityOfDifferentlyStored", "Write the comparison of what is stored as SQL with the properties' paths",
+            x => x.Size == x.A, x => Sql.Raw<bool>("CAST({Size} AS integer) = {A}"), "CAST(\"Size\" AS integer) = \"A\""),
+        Condition("ValueBesideConverted", "Compare the property with the value directly", x => (x.Extra ?? 5) == 7, x => x.Extra == 7, "\"Extra\" = '7'"),
+        Condition("ValueBesideConverted", "or write the expression over what is stored as SQL with the property's path",
+            x => (x.Extra ?? 5) == 7, x => Sql.Raw<bool>("coalesce({Extra}, '5') = '7'"), "coalesce(\"Extra\", '5') = '7'"),
+
+        // ── A document ──
+        Condition("PathEndsOnDocument", "compare one of its members", x => x.Papers == new Papers(), x => x.Papers.Rank == 5, "(CAST(\"Papers\" ->> 'Rank' AS integer)) = 5"),
+
+        // ── What has no translation ──
+        Condition("RawWithALiteralNotRead", "Write the literal with plain quotes", x => Sql.Raw<bool>("{T} = $$a$$"), x => Sql.Raw<bool>("{T} = 'a'"), "\"T\" = 'a'"),
+        Condition("RawWithALiteralNotRead", "or write the columns' names into the SQL yourself, without braces",
+            x => Sql.Raw<bool>("{T} = $$a$$"), x => Sql.Raw<bool>("\"T\" = $$a$$"), "\"T\" = $$a$$"),
+        OfAKey("ExpressionNotTranslated", AsSql, x => x.S.PadLeft(3), x => Sql.Raw<string>("lpad({S}, 3)"), "(lpad(\"S\", 3))"),
+        Condition("PredicateNotTranslated", AsSql, x => x.S.StartsWith("a"), x => Sql.Raw<bool>("{S} LIKE 'a%'"), "\"S\" LIKE 'a%'"),
+        Condition("EnumNotTranslated", AsSql, x => x.Mood == x.Later, x => Sql.Raw<bool>("{Mood} = {Later}"), "\"Mood\" = \"Later\""),
+        Condition("NotAValueOfTheEnum", "Compare the property with a value of the enum.", x => (long)x.Mood == 4294967296L, x => x.Mood == Mood.Calm, "\"Mood\" = 0"),
+        Condition("NotACharacter", "Compare the property with a char ('A')", x => x.C == 70000, x => x.C == 'A', "\"C\" = 'A'"),
+        Condition("NotACharacter", AsSql, x => x.C == 70000, x => Sql.Raw<bool>("ascii({C}) = 65"), "ascii(\"C\") = 65"),
+        Condition("ConversionNotTranslated", "Compare the property with a value of its own type (x.Amount == 2m", x => (int)x.D == 2, x => x.D == 2m, "\"D\" = 2.0"),
+        Condition("ConversionNotTranslated", AsSql, x => (int)x.D == 2, x => Sql.Raw<bool>("trunc({D}) = 2"), "trunc(\"D\") = 2"),
+        Condition("MemberOfScalarNotTranslated", AsSql, x => x.At.Year == 2026, x => Sql.Raw<bool>("{At} >= TIMESTAMPTZ '2026-01-01 00:00:00Z'"), "\"At\" >= TIMESTAMPTZ '2026-01-01 00:00:00Z'"),
+        OfAKey("NullHandedToMethod", "an empty string (\"\") where a text is to be taken out", x => x.S.Replace("a", null), x => x.S.Replace("a", ""), "(replace(\"S\", 'a', ''))"),
+        OfAKey("LiteralNotTranslated", AsSql, x => x.S + Some, x => Sql.Raw<string>("{S} || '-1'"), "(\"S\" || '-1')"),
+    ];
+
+    internal static readonly WaysOut Out = new(RefusalTableTests.Npgsql, Rows);
+
+    public static IEnumerable<object[]> Ways => Out.Ways;
+
+    [TestMethod, DynamicData(nameof(Ways))]
+    public void The_way_a_message_names_is_a_migration(string way) => Out.Follow(way);
+
+    [TestMethod]
+    public void Every_way_out_a_message_names_is_followed()
+        => Out.Accounts_for(typeof(SchemaKitStrings), RefusalTableTests.Rows, Elsewhere);
+
+    private const string APackagesAuthor = "to whoever writes a package: a declaration type, a contributor, a dialect, a reader or a rewriter that breaks the contract, and nothing a consumer declares";
+
+    private static readonly (string By, string[] Messages)[] Elsewhere =
+    [
+        // The wiring.
+        ("C03_no_schemakit_fails_at_the_declaration", ["NotWired"]),
+        ("The_kernels_call_alone_is_refused_where_a_PostgreSQL_object_is_declared", ["NotWiredForOwner"]),
+        ("A_package_of_another_version_is_refused_with_both_versions_and_both_names", ["MixedVersions"]),
+        ("C05_replace_service_before_schemakit_becomes_the_inner", ["DisplacedByReplaceService", "NotOutermost"]),
+        ("C14_internal_service_provider_with_schemakit_added", ["InternalServiceProviderWithoutServices", "NoInnerRegistration"]),
+        ("An_assembly_without_the_reference_passes", ["LegacyPackageReferenced"]),
+        ("One_model_with_a_check_of_the_provider_works_on_both", ["NoContributorForOwner"]),
+        ("the newer version of the package, which reads what this one refuses", ["DeclarationPropertyNotRead", "UnknownEpoch"]),
+
+        // The declarations, read and amended.
+        ("Redeclare_refuses_a_function_that_returns_null", ["AmendReturnedNull"]),
+        ("On_an_entity_type_two_under_one_name_are_two_kinds_and_the_message_says_so", ["NameIsAmbiguous"]),
+        ("What_the_refusal_of_two_under_one_name_says_to_pick_by_picks_one", ["ModelNameIsAmbiguous"]),
+        ("A_lambda_that_is_not_bound_is_found_in_every_property_and_written_once_it_is_bound", ["TemplateNotBound"]),
+        ("SQL_without_a_column_path_is_taken_on_the_model_also_with_braces_handed_over_as_a_segment", ["ColumnOnTheModel", "LambdaOnTheModel"]),
+
+        // A snapshot.
+        (nameof(The_files_of_a_preview_1_migration_are_deleted_and_the_model_scaffolded_again), ["UnknownFormatVersion"]),
+        (nameof(A_snapshot_edited_by_hand_is_read_once_it_is_put_right), ["DeclaredTwice(first, second, name)", "StoredColumnOnTheModel", "ModelOwnerAnnotationOnAnEntityType", "TableOwnerAnnotationOnTheModel"]),
+
+        // One migration made several.
+        ("The_way_out_is_two_migrations", ["StaysWhileWhatItNeedsDoesNot"]),
+        ("In_three_migrations_the_table_is_changed_and_the_index_is_there", ["CreateOnARebuiltTable"]),
+        (nameof(An_operation_nobody_knows_is_a_migration_of_its_own_between_two), ["UnknownOperation"]),
+        (nameof(What_another_differ_puts_in_the_way_is_two_migrations), ["MadeBeforeWhatItMayNeed", "DroppedBeforeWhatUsesIt"]),
+
+        // An operation of 5.x's, and the way a migration is applied.
+        (nameof(An_operation_of_5x_is_replaced_by_its_statement), ["UnreplayedLegacyOperation", "RewritersAnnotationInside"]),
+        ("An_idempotent_script_is_refused_and_no_other_way", ["NotKnownToCarry"]),
+
+        ("no contributor of this repository asks for a member's collation; SchemaResolverTests has the refusal", ["JsonMemberStatesACollation"]),
+        ("the verifier, which refuses no migration", ["VerifyWithoutSchemaKit", "DifferentWithoutAFacet"]),
+        (APackagesAuthor,
+        [
+            "StatementHasTerminator", "DropIfExists", "EmptyDeclarationName", "EmptyDeclarationSchema", "ReservedPropertyName", "ReadLostTheHeader", "ReadChangedTheDeclaration",
+            "ContributorNotDerived", "TableOwnerOnTheModel", "ModelOwnerOnAnEntityType", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding", "LegacyReaderReturnedNull",
+            "TwoReadersForOneAnnotation", "RebuildBeforeTables", "RenameBeforeTablesCollides", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements",
+            "StatementsWithoutInPlace", "ContributorWithoutPlacement", "TwoRewritersForOneOperation", "LegacyRewriterChangedTheOperation", "LegacyRewriterTookOffAnother",
+            "LegacyRewriterRevalued", "LegacyRewriterAdded", "TwoRewritersForOneAnnotation",
+        ]),
+    ];
+
+    // ── The ways that are no model's ──
+
+    /// <summary>
+    /// A snapshot of <c>11.0.0-preview.1</c> (#572): <c>migrations remove</c> asks of the snapshot
+    /// what every diff asks and is refused with it, so the files go by hand, and the model without a
+    /// snapshot is scaffolded.
+    /// </summary>
+    [TestMethod]
+    public void The_files_of_a_preview_1_migration_are_deleted_and_the_model_scaffolded_again()
+    {
+        var model = Declared(pg => [pg.BTree(x => x.A, name: "ix")]);
+        var held = Leaving.Written(RefusalTableTests.Npgsql, model);
+        foreach (var entity in ((IMutableModel)held).GetEntityTypes())
+        foreach (var annotation in entity.GetAnnotations().Where(annotation => annotation.Name.StartsWith("CodoMetis:", StringComparison.Ordinal)).ToList())
+            entity.SetAnnotation(annotation.Name, ((string)annotation.Value!).Replace("\"v\":3", "\"v\":2", StringComparison.Ordinal));
+
+        using var now = Leaving.Context(RefusalTableTests.Npgsql, model);
+        foreach (var answer in Leaving.Ask(now, held))
+        {
+            Assert.IsNotNull(answer.Refusal, answer.Way);
+            StringAssert.Contains(answer.Refusal.Message, "Delete the files of the migrations that hold it and the model snapshot, and scaffold them again");
+        }
+
+        CollectionAssert.AreEqual(
+            new[] { nameof(CreateTableOperation), "CREATE INDEX ix ON wares (\"A\");" },
+            now.GetService<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(now)).Select(operation => operation is SqlOperation sql ? sql.Sql : operation.GetType().Name).ToList());
+    }
+
+    /// <summary>What only a hand puts into a snapshot is put right by hand, as each message says: one copy deleted, the annotation moved, or taken off.</summary>
+    [TestMethod]
+    public void A_snapshot_edited_by_hand_is_read_once_it_is_put_right()
+    {
+        TestRoutine routine = new([]) { Name = "saw" };
+        PgIndex.BTree index = new([new BTreeKey(new KeyTarget.Column("A"))]) { Name = "IX_wares_A" };
+        var unnamed = index with { Name = null };
+        var model = With(m => { m.Entity<Ware>().DeclarePostgresUnchecked([index]); m.Model.Declare([routine]); });
+        using var now = Leaving.Context(RefusalTableTests.Npgsql, model);
+
+        IMutableModel Snapshot() => (IMutableModel)Leaving.Written(RefusalTableTests.Npgsql, model);
+        static IMutableEntityType Type(IMutableModel of) => of.FindEntityType(typeof(Ware).FullName!)!;
+        static void Put(IMutableAnnotatable on, ISchemaObject declaration) => on.SetAnnotation(DeclarationCodec.Key(declaration), (string)DeclarationCodec.Value(declaration));
+        static void Take(IMutableAnnotatable from, ISchemaObject declaration) => Assert.IsNotNull(from.RemoveAnnotation(DeclarationCodec.Key(declaration)));
+
+        void Holds(string message, Action<IMutableModel> edit, Action<IMutableModel> putRight)
+        {
+            var held = Snapshot();
+            edit(held);
+            foreach (var answer in Leaving.Ask(now, (IModel)held)) Assert.IsTrue(Messages.Says($"SchemaKitStrings.{message}", answer.Refusal?.Message ?? ""), $"{message}, {answer.Way}: {answer.Refusal}");
+
+            held = Snapshot();
+            edit(held);
+            putRight(held);
+            foreach (var answer in Leaving.Ask(now, (IModel)held))
+            {
+                Assert.IsNull(answer.Refusal, $"{message}, {answer.Way}: {answer.Refusal?.Message}");
+                Assert.IsEmpty(answer.Operations, $"{message}, {answer.Way}: {string.Join(", ", answer.Shape)}");
+            }
+        }
+
+        Holds("DeclaredTwice(first, second, name)", m => Put(Type(m), unnamed), m => Take(Type(m), unnamed));
+        Holds("DeclaredTwice(first, second, name)", m => Put(Type(m), unnamed with { }), m => Take(Type(m), unnamed));
+
+        Holds("ModelOwnerAnnotationOnAnEntityType", m => { Take(m, routine); Put(Type(m), routine); }, m => { Take(Type(m), routine); Put(m, routine); });
+        Holds("ModelOwnerAnnotationOnAnEntityType", m => Put(Type(m), routine), m => Take(Type(m), routine));
+
+        // A routine whose SQL names a column by a path, which no routine of the samples has: the stored text of another object.
+        TestModelObject touch = ModelDeclarationModels.Touch with { Body = SqlTemplate.Raw("SELECT 1") };
+        void ByAPath(IMutableModel m)
+        {
+            Put(m, touch);
+            var stored = m.GetAnnotations().Single(annotation => annotation.Name == DeclarationCodec.Key(touch));
+            m.SetAnnotation(stored.Name, ((string)stored.Value!).Replace("""{"raw":"SELECT 1"}""", """{"col":"Name"}""", StringComparison.Ordinal));
+        }
+
+        Holds("StoredColumnOnTheModel", ByAPath, m => Take(m, touch));
+
+        Holds("TableOwnerAnnotationOnTheModel", m => { Take(Type(m), index); Put(m, index); }, m => { Take(m, index); Put(Type(m), index); });
+        Holds("TableOwnerAnnotationOnTheModel", m => Put(m, index), m => Take(m, index));
+    }
+
+    private sealed class YardWithoutADomain : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>().ToTable("Thing", "yard");
+    }
+
+    private sealed class YardWithADomain : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            YardWithoutADomain.Build(modelBuilder);
+            modelBuilder.Model.Declare([new TestDomain("integer") { Name = "dom", Schema = "yard" }]);
+        }
+    }
+
+    private sealed class Nothing : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) { }
+    }
+
+    private static List<string> Diff<TFrom, TTo>(Action<IServiceCollection> differ) where TFrom : IPlanModel where TTo : IPlanModel
+    {
+        using var from = SchemaOperationPlannerTests.Context<TFrom>(more: differ);
+        using var to = SchemaOperationPlannerTests.Context<TTo>(more: differ);
+        return SchemaOperationPlannerTests.Describe(to.GetService<IMigrationsModelDiffer>().GetDifferences(SchemaOperationPlannerTests.Model(from), SchemaOperationPlannerTests.Model(to)));
+    }
+
+    private static void SchemasLast(IServiceCollection services) => OrderedPlanTests.MoreAndSchemasLast(services);
+
+    private static void SequencesFirst(IServiceCollection services) => OrderedPlanTests.MoreAndSequencesFirst(services);
+
+    /// <summary>Another package's differ puts what an object of the tables' own needs behind the table, or drops it ahead of one: each half by itself is a migration, there and back.</summary>
+    [TestMethod]
+    public void What_another_differ_puts_in_the_way_is_two_migrations()
+    {
+        var made = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<Nothing, YardWithADomain>(SchemasLast));
+        StringAssert.Contains(made.Message, "Make it two migrations: the change of the tables, and then the declaration.");
+        CollectionAssert.AreEqual(new[] { nameof(CreateTableOperation), nameof(EnsureSchemaOperation) }, Diff<Nothing, YardWithoutADomain>(SchemasLast));
+        CollectionAssert.AreEqual(new[] { "CREATE DOMAIN yard.dom AS integer;" }, Diff<YardWithoutADomain, YardWithADomain>(SchemasLast));
+        CollectionAssert.AreEqual(new[] { "DROP DOMAIN yard.dom;" }, Diff<YardWithADomain, YardWithoutADomain>(SchemasLast));
+        CollectionAssert.AreEqual(new[] { nameof(DropTableOperation) }, Diff<YardWithoutADomain, Nothing>(SchemasLast));
+
+        var dropped = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<OrderedModels.Coded, Nothing>(SequencesFirst));
+        StringAssert.Contains(dropped.Message, "Make it two migrations: take the declaration out of the model and add one, and then take out what it needs.");
+        CollectionAssert.AreEqual(new[] { "DROP CODE code;" }, Diff<OrderedModels.Coded, OrderedModels.NumbersAlone>(SequencesFirst));
+        CollectionAssert.AreEqual(new[] { nameof(DropSequenceOperation), nameof(DropTableOperation) }, Diff<OrderedModels.NumbersAlone, Nothing>(SequencesFirst));
+        CollectionAssert.AreEqual(new[] { "CREATE CODE code;" }, Diff<OrderedModels.NumbersAlone, OrderedModels.Coded>(SequencesFirst));
+    }
+
+    /// <summary>Another package's differ, with an operation nobody knows for a comment that changes.</summary>
+    private static void StrangeForAComment(IServiceCollection services) => services.AddScoped<IMigrationsModelDiffer, StrangeForACommentDiffer>();
+
+    private sealed class Guarded : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>().Metadata.Declare([new TestGuard.Trigger("Name") { Name = "tr" }]);
+    }
+
+    private sealed class GuardedAndStrange : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) { Guarded.Build(modelBuilder); modelBuilder.Entity<Thing>().HasAnnotation(StrangeForACommentDiffer.Mark, true); }
+    }
+
+    private sealed class Unguarded : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>();
+    }
+
+    private sealed class Strange : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Thing>().HasAnnotation(StrangeForACommentDiffer.Mark, true);
+    }
+
+    /// <summary>
+    /// "A migration of its own" was the advice, and the model still declared its objects then: the
+    /// operation alone was refused in the same words.
+    /// </summary>
+    [TestMethod]
+    public void An_operation_nobody_knows_is_a_migration_of_its_own_between_two()
+    {
+        foreach (var refused in new Func<object>[] { Diff<Unguarded, GuardedAndStrange>, Diff<Guarded, GuardedAndStrange> })
+            StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(refused).Message, "take the declarations out of the model and add a migration, add the one that holds the operation, and declare the objects again in a third.");
+
+        static List<string> Diff<TFrom, TTo>() where TFrom : IPlanModel where TTo : IPlanModel => WaysOutTests.Diff<TFrom, TTo>(StrangeForAComment);
+
+        CollectionAssert.AreEqual(new[] { "DROP TRIGGER tr ON \"Thing\";" }, Diff<Guarded, Unguarded>());
+        CollectionAssert.AreEqual(new[] { nameof(StrangeOperation) }, Diff<Unguarded, Strange>());
+        CollectionAssert.AreEqual(new[] { "CREATE TRIGGER tr ON \"Thing\" (\"Name\");" }, Diff<Strange, GuardedAndStrange>());
+
+        CollectionAssert.AreEqual(new[] { "DROP TRIGGER tr ON \"Thing\";" }, Diff<GuardedAndStrange, Strange>());
+        CollectionAssert.AreEqual(new[] { nameof(StrangeOperation) }, Diff<Strange, Unguarded>());
+    }
+
+    /// <summary>The operation in the migration's code is replaced by the statement 5.x wrote, or, inside another, taken out of it and written behind it.</summary>
+    [TestMethod]
+    public void An_operation_of_5x_is_replaced_by_its_statement()
+    {
+        const string statement = "ALTER TABLE wares ADD CONSTRAINT ak UNIQUE (\"A\", \"Period\" WITHOUT OVERLAPS);";
+        using var context = Leaving.Context(RefusalTableTests.Npgsql, Wares);
+        var generator = context.GetService<IMigrationsSqlGenerator>();
+        AddUniqueConstraintOperation Stamped()
+        {
+            AddUniqueConstraintOperation operation = new() { Name = "ak", Table = "wares", Columns = ["A", "Period"] };
+            operation.AddAnnotation("CustomTemporal:WithoutOverlaps", "Period");
+            return operation;
+        }
+
+        CreateTableOperation Table(params AddUniqueConstraintOperation[] constraints)
+        {
+            CreateTableOperation table = new() { Name = "wares", Columns = { new AddColumnOperation { Name = "A", Table = "wares", ClrType = typeof(int), ColumnType = "integer" } } };
+            table.UniqueConstraints.AddRange(constraints);
+            return table;
+        }
+
+        foreach (var refused in new MigrationOperation[] { Stamped(), Table(Stamped()) })
+            StringAssert.Contains(
+                Assert.ThrowsExactly<InvalidOperationException>(() => generator.Generate([refused], model: null)).Message,
+                "or replace the operation in the migration with migrationBuilder.Sql(…) of the statement 5.x wrote for it.");
+
+        Assert.AreEqual(statement, generator.Generate([new SqlOperation { Sql = statement }], model: null).Single().CommandText.Trim());
+        Assert.AreEqual(statement, generator.Generate([Table(), new SqlOperation { Sql = statement }], model: null)[^1].CommandText.Trim());
+    }
+}

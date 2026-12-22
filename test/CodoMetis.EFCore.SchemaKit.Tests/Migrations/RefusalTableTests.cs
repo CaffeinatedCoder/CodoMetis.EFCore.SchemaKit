@@ -76,9 +76,11 @@ public sealed class SealedCrate : Crate
 [TestClass]
 public sealed class RefusalTableTests
 {
-    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options)
+    internal static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => NpgsqlOn(options, "Host=127.0.0.1;Port=1;Database=nowhere");
+
+    internal static void NpgsqlOn(DbContextOptionsBuilder<ModelOf> options, string connection)
     {
-        options.UseNpgsql("Host=127.0.0.1;Port=1;Database=nowhere", o => o.UseSchemaKit());
+        options.UseNpgsql(connection, o => o.UseSchemaKit());
         ServicesExtension.Add(options, "refusals", Samples);
     }
 
@@ -88,10 +90,10 @@ public sealed class RefusalTableTests
 
     private static void Samples(IServiceCollection services) => services
         .AddSchemaContributor<TestGuardContributor>().AddSchemaContributor<LooseGuardContributor>().AddSchemaContributor<TestDomainContributor>()
-        .AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>().AddSchemaContributor<TestReportContributor>()
+        .AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>().AddSchemaContributor<TestReportContributor>().AddSchemaContributor<TestModelObjectContributor>()
         .AddLegacyDeclarationReader<OldGuardReader>();
 
-    private static void Table(ModelBuilder modelBuilder) => modelBuilder.Entity<Wide>(e =>
+    internal static void Table(ModelBuilder modelBuilder) => modelBuilder.Entity<Wide>(e =>
     {
         e.ToTable("wide");
         e.Property(x => x.Made).HasConversion(code => Code.Text(code), text => new Code(text));
@@ -178,7 +180,7 @@ public sealed class RefusalTableTests
     // snapshot that holds one all the same is read as is part of the rule to come.
     private const string NeverScaffolded = "#545: a path or a mapping no version ever scaffolded a migration for";
 
-    private static readonly Refusal[] Rows =
+    internal static readonly Refusal[] Rows =
     [
         // ── What a dialect says of a name, an operator and a type ──
         new("SchemaKitStrings.IdentifierTooLong", "a name over the server's limit")
@@ -362,6 +364,9 @@ public sealed class RefusalTableTests
 
     [TestMethod, DynamicData(nameof(Shapes))]
     public void Its_snapshot_can_be_left_or_the_row_says_why_not(string shape) => Refusals.Its_snapshot_can_be_left(shape);
+
+    [TestMethod, DynamicData(nameof(Shapes))]
+    public void The_model_it_asks_for_is_a_migration(string shape) => Refusals.The_model_it_asks_for_is_a_migration(shape);
 
     [TestMethod, DynamicData(nameof(Shapes))]
     public void Migrations_add_says_the_same(string shape) => Refusals.Migrations_add_says_the_same(shape);

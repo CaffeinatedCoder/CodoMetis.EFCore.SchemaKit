@@ -1,0 +1,169 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
+using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+
+namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
+
+public interface ILabelled
+{
+    int Tag { get; }
+}
+
+public sealed class Cabin : ILabelled
+{
+    public int Id { get; set; }
+    public int A { get; set; }
+    public int? B { get; set; }
+    public string? T { get; set; }
+    public string? Long { get; set; }
+    public string? Lowered { get; set; }
+    public string? No { get; set; }
+    public byte[]? Digest { get; set; }
+    public FolderContent Content { get; set; } = new();
+
+    int ILabelled.Tag => A;
+}
+
+/// <summary>
+/// Every way out a message of the package's names, followed (#554, #553, #572), as the kernel's
+/// <c>WaysOutTests</c> follows the kernel's. <c>WaysOutLiveTests</c> runs each on the server.
+/// </summary>
+[TestClass]
+public sealed class WaysOutTests
+{
+    private static void SqlServer(DbContextOptionsBuilder<ModelOf> options) => options.UseSqlServer(Contexts.Offline, o => o.UseSchemaKit());
+
+    internal static void Cabins(ModelBuilder modelBuilder) => modelBuilder.Entity<Cabin>(e =>
+    {
+        e.ToTable("cabins");
+        e.Property(x => x.T).HasMaxLength(40);
+        e.Ignore(x => x.Lowered);
+        e.Ignore(x => x.No);
+        e.ComplexProperty(x => x.Content, c => c.ToJson());
+    });
+
+    private static Action<ModelBuilder> With(Action<ModelBuilder> more) => modelBuilder => { Cabins(modelBuilder); more(modelBuilder); };
+
+    private static Action<ModelBuilder> Declared(params Func<SqlServerSchema<Cabin>, ISqlServerDeclaration<Cabin>>[] declare)
+        => With(m => m.Entity<Cabin>().DeclareSqlServer(ss => [.. declare.Select(each => each(ss))]));
+
+    private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
+
+    private static Action<ModelBuilder> Where(Expression<Func<Cabin, bool>> where) => Declared(ss => ss.Nonclustered(x => x.A, where: where, name: "ix"));
+
+    private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes, Action<ModelBuilder>? before = null)
+        => new($"SqlServerStrings.{message}", says) { Refused = refused, Before = before ?? Cabins, Followed = followed, Writes = writes };
+
+    private static readonly Action<ModelBuilder> Clustered = Declared(ss => ss.Clustered(x => x.A, name: "ix"));
+    private static readonly Action<ModelBuilder> Nonclustered = Declared(ss => ss.Nonclustered(x => x.A, name: "ix"));
+
+    private static void KeyIs(ModelBuilder modelBuilder, bool clustered) => modelBuilder.Entity<Cabin>().HasKey(x => x.Id).IsClustered(clustered);
+
+    private static void Unique(ModelBuilder modelBuilder, bool? clustered)
+    {
+        KeyIs(modelBuilder, false);
+        var key = modelBuilder.Entity<Cabin>().HasAlternateKey(x => x.A);
+        if (clustered is { } said) key.IsClustered(said);
+    }
+
+    private static void Native(ModelBuilder modelBuilder, bool? clustered)
+    {
+        KeyIs(modelBuilder, false);
+        var index = modelBuilder.Entity<Cabin>().HasIndex(x => x.B);
+        if (clustered is { } said) index.IsClustered(said);
+    }
+
+    private const string ClusteredIndex = "CREATE CLUSTERED INDEX [ix] ON [cabins] ([A])";
+    private const string PlainIndex = "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([A])";
+
+    private static Action<ModelBuilder> LongIs(string? type, int? length = null) => m =>
+    {
+        var property = m.Entity<Cabin>().Property(x => x.Long);
+        if (type is not null) property.HasColumnType(type);
+        if (length is { } characters) property.HasMaxLength(characters);
+    };
+
+    private static readonly Action<ModelBuilder> OnLong = Declared(ss => ss.Nonclustered(x => x.Long, name: "ix"));
+    private static readonly Action<ModelBuilder> CarryingLong = Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.Long], name: "ix"));
+
+    private const string Number = "JSON_VALUE([Content], '$.No')";
+
+    private static readonly WayOut[] Rows =
+    [
+        // ── A key ──
+        Row("KeyTakesAProperty", "Give the expression a computed column that is persisted, HasComputedColumnSql(…, stored: true), and name that column's property as the key.",
+            Declared(ss => ss.Nonclustered(x => x.T!.ToLower(), name: "ix")),
+            Both(Declared(ss => ss.Nonclustered(x => x.Lowered, name: "ix")), m => m.Entity<Cabin>().Property(x => x.Lowered).HasComputedColumnSql("LOWER([T])", stored: true)),
+            "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([Lowered])"),
+        Row("NoIndexOnAMember", "Give the member a computed column that is persisted, and name that column's property as a key",
+            Declared(ss => ss.Nonclustered(x => x.Content.No, name: "ix")),
+            Both(Declared(ss => ss.Nonclustered(x => x.No, name: "ix")), m => m.Entity<Cabin>().Property(x => x.No).HasComputedColumnSql(Number, stored: true)),
+            "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([No])"),
+        Row("NoIndexOnAMember", "or as a column the index carries",
+            Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.Content.No], name: "ix")),
+            Both(Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.No], name: "ix")), m => m.Entity<Cabin>().Property(x => x.No).HasComputedColumnSql(Number, stored: true)),
+            "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([A]) INCLUDE ([No])"),
+        Row("KeyAlsoIncluded", "take the property out of the included columns", Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.A], name: "ix")), Nonclustered, PlainIndex),
+        Row("ReadThroughAnotherMember", "Make the declaration over 'Cabin' itself", Declared(_ => SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")), Nonclustered, PlainIndex),
+
+        // ── A condition ──
+        Row("FilterTakesNoOr", "declare each with its own condition and a name of its own.",
+            Where(x => x.A == 1 || x.B == 5),
+            Declared(ss => ss.Nonclustered(x => x.A, where: x => x.A == 1, name: "ix"), ss => ss.Nonclustered(x => x.A, where: x => x.B == 5, name: "iy")), "[iy] ON [cabins] ([A]) WHERE [B] = 5"),
+        Row("FilterHasTheColumnFirst", "Write the comparison the other way round.", Where(x => 1 < x.A), Where(x => x.A > 1), "WHERE [A] > 1"),
+        Row("FilterHasAnOr", "A filter that leaves those rows out is SQL written by hand", Where(x => x.T != "a"), Where(x => Sql.Raw<bool>("{T} <> N'a'")), "WHERE [T] <> N''a''"),
+        Row("FilterHasANot", "write the condition that holds instead into the SQL", Where(x => !Sql.Raw<bool>("{A} > 1")), Where(x => Sql.Raw<bool>("{A} <= 1")), "WHERE [A] <= 1"),
+        Row("FilterHasACase", "Write the comparison that holds instead", Where(x => !(x.B > 5)), Where(x => x.B <= 5), "WHERE [B] <= 5"),
+        Row("FilterHasACase", "and what is to become of the null rows as a test of its own", Where(x => !(x.B > 5)),
+            Declared(ss => ss.Nonclustered(x => x.A, where: x => x.B <= 5, name: "ix"), ss => ss.Nonclustered(x => x.A, where: x => x.B == null, name: "iy")), "[iy] ON [cabins] ([A]) WHERE [B] IS NULL"),
+        Row("FilterCastsAColumn", "compare it with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
+
+        // ── A second clustered index ──
+        Row("WayOutOfAKeyThatSaysNothing", "say HasKey(…).IsClustered(false) on the entity type", Clustered, Both(Clustered, m => KeyIs(m, false)), ClusteredIndex, With(m => KeyIs(m, false))),
+        Row("WayOutOfAKeyThatSaysNothing", "or declare the index with ss.Nonclustered(…)", Clustered, Nonclustered, PlainIndex),
+        Row("WayOutOfAClusteredKey", "say HasKey(…).IsClustered(false) instead", Both(Clustered, m => KeyIs(m, true)), Both(Clustered, m => KeyIs(m, false)), ClusteredIndex, With(m => KeyIs(m, true))),
+        Row("WayOutOfAClusteredKey", "or declare the index with ss.Nonclustered(…)", Both(Clustered, m => KeyIs(m, true)), Both(Nonclustered, m => KeyIs(m, true)), PlainIndex, With(m => KeyIs(m, true))),
+        Row("WayOutOfAClusteredConstraint", "Take IsClustered() off the alternate key", Both(Clustered, m => Unique(m, true)), Both(Clustered, m => Unique(m, null)), ClusteredIndex, With(m => Unique(m, true))),
+        Row("WayOutOfAClusteredConstraint", "or declare the index with ss.Nonclustered(…)", Both(Clustered, m => Unique(m, true)), Both(Nonclustered, m => Unique(m, true)), PlainIndex, With(m => Unique(m, true))),
+        Row("WayOutOfAClusteredIndex", "Take IsClustered() off EF Core's index", Both(Clustered, m => Native(m, true)), Both(Clustered, m => Native(m, null)), ClusteredIndex),
+        Row("WayOutOfAClusteredIndex", "remove the index in one migration and add it again without IsClustered() in the next",
+            Both(Clustered, m => Native(m, true)), Both(Clustered, m => Native(m, null)), ClusteredIndex, With(m => KeyIs(m, false))),
+        Row("WayOutOfAClusteredIndex", "or declare the declared one with ss.Nonclustered(…)", Both(Clustered, m => Native(m, true)), Both(Nonclustered, m => Native(m, true)), PlainIndex, With(m => Native(m, true))),
+        Row("WayOutOfTwoDeclared", "Declare all but one of them with ss.Nonclustered(…).",
+            Both(Declared(ss => ss.Clustered(x => x.A, name: "ix"), ss => ss.Clustered(x => x.B, name: "iy")), m => KeyIs(m, false)),
+            Both(Declared(ss => ss.Clustered(x => x.A, name: "ix"), ss => ss.Nonclustered(x => x.B, name: "iy")), m => KeyIs(m, false)), "CREATE NONCLUSTERED INDEX [iy]", With(m => KeyIs(m, false))),
+
+        // ── A key of a type SQL Server takes for none ──
+        Row("WayOutOfAKeyWithoutALength", "Give the property one with HasMaxLength(…), up to 4000 characters", OnLong, Both(OnLong, LongIs(null, 4000)), "([Long])"),
+        Row("WayOutOfAKeyWithoutALength", "state one that has a length, HasColumnType(\"nvarchar(450)\")",
+            Both(OnLong, LongIs("nvarchar(max)")), Both(OnLong, LongIs("nvarchar(450)")), "([Long])", With(LongIs("nvarchar(max)"))),
+        Row("WayOutOfAKeyWithoutALength", "Or take the property out of the keys and carry its column in the include: of ss.Nonclustered(…).", OnLong, CarryingLong, "INCLUDE ([Long])"),
+        Row("WayOutOfAKeyNoIndexCarries", "HasColumnType(\"nvarchar(450)\")", Both(OnLong, LongIs("ntext")), Both(OnLong, LongIs("nvarchar(450)")), "([Long])", With(LongIs("ntext"))),
+        Row("WayOutOfAKeyNoIndexCarries", "or HasColumnType(\"varbinary(900)\")",
+            Both(Declared(ss => ss.Nonclustered(x => x.Digest, name: "ix")), m => m.Entity<Cabin>().Property(x => x.Digest).HasColumnType("image")),
+            Both(Declared(ss => ss.Nonclustered(x => x.Digest, name: "ix")), m => m.Entity<Cabin>().Property(x => x.Digest).HasColumnType("varbinary(900)")),
+            "([Digest])", With(m => m.Entity<Cabin>().Property(x => x.Digest).HasColumnType("image"))),
+        Row("WayOutOfAnXmlKey", "take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…)",
+            Both(OnLong, LongIs("xml")), Both(CarryingLong, LongIs("xml")), "INCLUDE ([Long])", With(LongIs("xml"))),
+        Row("WayOutOfASpatialKey", "take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…)",
+            Both(OnLong, LongIs("geography")), Both(CarryingLong, LongIs("geography")), "INCLUDE ([Long])", With(LongIs("geography"))),
+    ];
+
+    internal static readonly WaysOut Out = new(SqlServer, Rows);
+
+    public static IEnumerable<object[]> Ways => Out.Ways;
+
+    [TestMethod, DynamicData(nameof(Ways))]
+    public void The_way_a_message_names_is_a_migration(string way) => Out.Follow(way);
+
+    [TestMethod]
+    public void Every_way_out_a_message_names_is_followed() => Out.Accounts_for(typeof(SqlServerStrings), RefusalTableTests.Rows, Elsewhere);
+
+    private static readonly (string By, string[] Messages)[] Elsewhere =
+    [
+        ("A_declaration_of_another_package_made_over_an_interface_is_refused", ["MadeOverAnInterfaceByAnotherPackage"]),
+        ("The_advice_leads_to_a_migration", ["LegacyIndexCannotSay", "RemoveOn5x", "MoveTo56First", "ComputedColumnInstead"]),
+    ];
+}

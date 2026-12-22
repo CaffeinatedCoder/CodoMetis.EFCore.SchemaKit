@@ -44,9 +44,9 @@ internal sealed partial class ComplexIndexes5xExclusionReader : LegacyDeclaratio
     // 5.x's own reading of its version: a snapshot without the annotation is of the first.
     private const string RenderingVersionAnnotation = "CustomIndex:RenderingVersion";
 
-    private const int CopiesOnEveryTable = 3;
+    internal const int CopiesOnEveryTable = 3;
 
-    private static int RenderingVersion(IReadOnlyModel model) => model.FindAnnotation(RenderingVersionAnnotation)?.Value is int version ? version : 1;
+    internal static int RenderingVersion(IReadOnlyModel model) => model.FindAnnotation(RenderingVersionAnnotation)?.Value is int version ? version : 1;
 
     protected override IEnumerable<PgExclusion> Read(IReadOnlyEntityType entityType, string value)
     {

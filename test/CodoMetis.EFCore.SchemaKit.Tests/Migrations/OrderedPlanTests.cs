@@ -329,13 +329,13 @@ public sealed class OrderedPlanTests
     private static void More(IServiceCollection services)
         => services.AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestCodeContributor>().AddSchemaContributor<TestTypeContributor>().AddSchemaContributor<TestReportContributor>();
 
-    private static void MoreAndSchemasLast(IServiceCollection services)
+    internal static void MoreAndSchemasLast(IServiceCollection services)
     {
         More(services);
         services.AddScoped<IMigrationsModelDiffer, SchemasLastDiffer>();
     }
 
-    private static void MoreAndSequencesFirst(IServiceCollection services)
+    internal static void MoreAndSequencesFirst(IServiceCollection services)
     {
         More(services);
         services.AddScoped<IMigrationsModelDiffer, SequencesFirstDiffer>();

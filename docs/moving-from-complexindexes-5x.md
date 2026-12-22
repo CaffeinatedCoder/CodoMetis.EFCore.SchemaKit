@@ -688,8 +688,10 @@ the same overlaps (`Moving_it_to_an_exclusion_constraint_drops_it_and_creates_th
   column.
 - **A multirange period has no native key.** Your model fails to build
   (`A_multirange_period_has_no_native_key`). An exclusion constraint takes a multirange.
-- **A temporal constraint on a TPC type with derived types fails in `migrations add`.** The message
-  says how to move it with 5.x first (`One_on_a_TPC_type_with_derived_types_is_refused`).
+- **A temporal constraint on a TPC type is in every table of the hierarchy.** The migration drops
+  each (`One_on_a_TPC_root_is_dropped_from_every_table_under_the_name_5x_gave_it`). If the last
+  migration was scaffolded before 5.5.0, `migrations add` fails: move to 5.6.0 first and apply the
+  migration it adds.
 
 ## Conditions
 
