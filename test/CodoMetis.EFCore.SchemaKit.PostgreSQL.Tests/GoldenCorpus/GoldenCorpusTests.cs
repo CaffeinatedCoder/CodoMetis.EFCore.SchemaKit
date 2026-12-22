@@ -36,7 +36,7 @@ public sealed class GoldenCorpusTests
 
     private static string FileOf(int epoch) => Path.Combine(Folder, $"epoch-{epoch}.txt");
 
-    /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, exclusion constraints, the row guard's function and delete guards.</summary>
+    /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, exclusion constraints, the row guard's function, delete guards, and a value operator inside itself.</summary>
     private static IEnumerable<(string Name, DbContext Context)> Models()
     {
         yield return (nameof(JsonModels.EveryMember), Contexts.Of<JsonModels.EveryMember>());
@@ -54,6 +54,9 @@ public sealed class GoldenCorpusTests
         yield return (nameof(DeleteGuardModels) + "." + nameof(DeleteGuardModels.OnEveryMember), Contexts.Of<DeleteGuardModels.OnEveryMember>());
         // A path that names a derived type that shares the table (#85): its form is permanent.
         yield return (nameof(DerivedTypeModels) + "." + nameof(DerivedTypeModels.Declared), Contexts.Of<DerivedTypeModels.Declared>());
+
+        // A ?? inside a ?? and a concatenation inside a concatenation, which no model above has (#519).
+        yield return (nameof(ChainModels) + "." + nameof(ChainModels.Unnamed), Contexts.Of<ChainModels.Unnamed>());
     }
 
     private static string Corpus()

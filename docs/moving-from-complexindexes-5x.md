@@ -708,7 +708,7 @@ SQL Server takes fewer of these in a condition
 ### When the same lambda is other SQL than in 5.x
 
 SchemaKit writes a lambda as Npgsql writes it in a query, so PostgreSQL can use the index for that
-query. In three known cases that is not the SQL you had. The first migration then drops the object and
+query. In four known cases that is not the SQL you had. The first migration then drops the object and
 creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuilt`):
 
 - **You replace a string filter on a column that can be null.** `{Tag} <> 'blocked'` leaves out the
@@ -725,6 +725,12 @@ creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuil
   PostgreSQL uses the index for EF Core's query only when both have the cast. `byte` and `short` have
   one column type on PostgreSQL, so nothing changes between them
   ([#125](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/125)).
+- **You wrote a `??` inside a `??`.** `x.Tag ?? x.Note ?? "none"` becomes
+  `coalesce("Tag", "Note", 'none')`, where 5.x wrote `coalesce("Tag", coalesce("Note", 'none'))`.
+  Both give the same value. PostgreSQL takes them for two expressions, and EF Core's query has the
+  first, so 5.x's index served no query written with that lambda. A concatenation in parentheses of
+  its own, `a + (b + c)`, is joined from the left in the same way
+  ([#519](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/519)).
 
 ### How a value is written
 

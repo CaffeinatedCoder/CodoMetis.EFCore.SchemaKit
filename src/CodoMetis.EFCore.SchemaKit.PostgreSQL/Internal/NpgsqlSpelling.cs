@@ -106,8 +106,10 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     /// <inheritdoc />
     public override string Concatenation(string left, string right) => $"({left} || {right})";
 
+    // One function for the whole chain, as Npgsql's queries write a ?? b ?? c: to the planner
+    // coalesce(a, coalesce(b, c)) is another expression than COALESCE(a, b, c) (#519).
     /// <inheritdoc />
-    public override string Coalesce(string left, string right) => $"coalesce({left}, {right})";
+    public override string Coalesce(IReadOnlyList<string> operands) => $"coalesce({string.Join(", ", operands)})";
 
     // A boolean is a condition by itself.
     /// <inheritdoc />

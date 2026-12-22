@@ -105,41 +105,52 @@ public sealed class GuideRowTests
         public int Id { get; set; }
         public NpgsqlRange<DateOnly> During { get; set; }
         public string? Tag { get; set; }
+        public string? Note { get; set; }
         public float Ratio { get; set; }
         public int Count { get; set; }
     }
 
-    private static void Declare(ModelBuilder modelBuilder, System.Linq.Expressions.Expression<Func<Reading, bool>> tag, System.Linq.Expressions.Expression<Func<Reading, bool>> ratio, System.Linq.Expressions.Expression<Func<Reading, bool>> count)
+    // What 5.x wrote for (x.Tag ?? x.Note ?? "none") == "none": operand by operand.
+    private const string ShownOf5x = "coalesce({Tag}, coalesce({Note}, 'none')) = 'none'";
+
+    private static void Declare(
+        ModelBuilder modelBuilder,
+        System.Linq.Expressions.Expression<Func<Reading, bool>> tag,
+        System.Linq.Expressions.Expression<Func<Reading, bool>> ratio,
+        System.Linq.Expressions.Expression<Func<Reading, bool>> count,
+        System.Linq.Expressions.Expression<Func<Reading, bool>> shown)
         => modelBuilder.Entity<Reading>().ToTable("readings").DeclarePostgres(pg =>
         [
             pg.Exclusion(pg.Overlaps(x => x.During), where: tag, name: "ex_tag"),
             pg.Exclusion(pg.Overlaps(x => x.During), where: ratio, name: "ex_ratio"),
             pg.Exclusion(pg.Overlaps(x => x.During), where: count, name: "ex_count"),
+            pg.Exclusion(pg.Overlaps(x => x.During), where: shown, name: "ex_shown"),
         ]);
 
     public sealed class KeptAsSql : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Declare(modelBuilder, x => Sql.Raw<bool>("{Tag} <> 'blocked'"), x => Sql.Raw<bool>("{Ratio} = 0.1"), x => Sql.Raw<bool>("{Count} = 5"));
+            => Declare(modelBuilder, x => Sql.Raw<bool>("{Tag} <> 'blocked'"), x => Sql.Raw<bool>("{Ratio} = 0.1"), x => Sql.Raw<bool>("{Count} = 5"), x => Sql.Raw<bool>(ShownOf5x));
     }
 
     public sealed class AsLambdas : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Declare(modelBuilder, x => x.Tag != "blocked", x => x.Ratio == 0.1f, x => x.Count == 5L);
+            => Declare(modelBuilder, x => x.Tag != "blocked", x => x.Ratio == 0.1f, x => x.Count == 5L, x => (x.Tag ?? x.Note ?? "none") == "none");
     }
 
     public sealed class TagWithItsNullTest : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)
-            => Declare(modelBuilder, x => x.Tag != null && x.Tag != "blocked", x => Sql.Raw<bool>("{Ratio} = 0.1"), x => Sql.Raw<bool>("{Count} = 5"));
+            => Declare(modelBuilder, x => x.Tag != null && x.Tag != "blocked", x => Sql.Raw<bool>("{Ratio} = 0.1"), x => Sql.Raw<bool>("{Count} = 5"), x => Sql.Raw<bool>(ShownOf5x));
     }
 
     private static void ReadingsOf5x(ModelBuilder source)
-        => source.Entity<Reading>().ToTable("readings").HasAnnotation(Constraints, """
+        => source.Entity<Reading>().ToTable("readings").HasAnnotation(Constraints, $$"""
             [{"parts":[{"path":"During","op":"&&"}],"filter":"{Tag} <> 'blocked'","name":"ex_tag"},
              {"parts":[{"path":"During","op":"&&"}],"filter":"{Ratio} = 0.1","name":"ex_ratio"},
-             {"parts":[{"path":"During","op":"&&"}],"filter":"{Count} = 5","name":"ex_count"}]
+             {"parts":[{"path":"During","op":"&&"}],"filter":"{Count} = 5","name":"ex_count"},
+             {"parts":[{"path":"During","op":"&&"}],"filter":"{{ShownOf5x}}","name":"ex_shown"}]
             """);
 
     /// <summary>Whatever the condition is, the text 5.x stored in <c>Sql.Raw</c> is the same constraint.</summary>
@@ -148,9 +159,10 @@ public sealed class GuideRowTests
         => NoOperations<KeptAsSql>(ReadingsOf5x);
 
     /// <summary>
-    /// The three comparisons whose lambda is another text here than 5.x's: one that can be null
-    /// keeps its null rows, a float is the double it is (#127), and a widened column is cast
-    /// (#125). Each constraint is dropped and created with the lambda's condition.
+    /// The four conditions whose lambda is another text here than 5.x's: a comparison that can be
+    /// null keeps its null rows, a float is the double it is (#127), a widened column is cast
+    /// (#125), and a <c>??</c> inside a <c>??</c> is one <c>coalesce</c> (#519). Each constraint is
+    /// dropped and created with the lambda's condition.
     /// </summary>
     [TestMethod]
     public void A_condition_whose_lambda_is_another_text_here_is_rebuilt()
@@ -161,6 +173,8 @@ public sealed class GuideRowTests
                 "ALTER TABLE readings DROP CONSTRAINT ex_tag;",
                 "ALTER TABLE readings DROP CONSTRAINT ex_ratio;",
                 "ALTER TABLE readings DROP CONSTRAINT ex_count;",
+                "ALTER TABLE readings DROP CONSTRAINT ex_shown;",
+                """ALTER TABLE readings ADD CONSTRAINT ex_shown EXCLUDE USING gist ("During" WITH &&) WHERE (coalesce("Tag", "Note", 'none') = 'none');""",
                 """ALTER TABLE readings ADD CONSTRAINT ex_tag EXCLUDE USING gist ("During" WITH &&) WHERE (("Tag" <> 'blocked' OR "Tag" IS NULL));""",
                 """ALTER TABLE readings ADD CONSTRAINT ex_ratio EXCLUDE USING gist ("During" WITH &&) WHERE ("Ratio" = 0.10000000149011612);""",
                 """ALTER TABLE readings ADD CONSTRAINT ex_count EXCLUDE USING gist ("During" WITH &&) WHERE (CAST("Count" AS bigint) = 5);""",

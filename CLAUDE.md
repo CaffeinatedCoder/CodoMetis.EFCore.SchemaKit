@@ -484,7 +484,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **`SchemaDiagnostic` and `SchemaValidationException` carry no mark either:** a consumer catches
   and reads them. A diagnostic's id is permanent once it ships; `SK1001` is a name collision,
   and `SK1002` two names that may be one (#396, below). A package's own findings have a range
-  of the package's own, `SK3xxx` for SQL Server's (#44, with `Check` below).
+  of the package's own, `SK3xxx` for SQL Server's and `SK4xxx` for PostgreSQL's (#44, with
+  `Check` below).
 - **What the kernel refuses of the context's own model is a finding with an id, and every one
   arrives at once** (#44, the list confirmed by the maintainer on 2026-12-22;
   `Diagnostics/ModelFindings.cs`). One id for one thing a consumer does about it, not one for
@@ -608,7 +609,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
   server takes in no form, `SK3003` a key of a type it takes for none, `SecondClusteredIndex`,
   `FilterNotTaken` and `KeyNotTaken`, public and unmarked),
-  `SK4xxx` kept for the PostgreSQL package, `SK5xxx` to `SK8xxx` for later packages here, and
+  `SK4xxx` the PostgreSQL package's (`SK4001` a line break inside a quote, `LineBreakInQuotes`,
+  #514), `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
   check without naming a provider, so it is written in `SchemaDiagnostic`'s documentation and
@@ -1427,6 +1429,34 @@ what is still missing: `[SchemaFunction]`).
   of the tables in the tests would be what they hold instead.
 - **A comparison that can be NULL is written as EF Core writes it.** `x.Tag != "blocked"` keeps the
   rows whose tag is null, as C# does; a negation over such a comparison is pushed down to it.
+- **A `??` inside a `??` is one list of operands, and a concatenation is joined from left to
+  right, whatever groups the lambda has** (#519; measured on EF Core 11.0.0 and 11.0.1 with
+  Npgsql, SQL Server and SQLite). `x.Nick ?? x.First ?? x.Last` was written operand by operand,
+  `coalesce(a, coalesce(b, c))`, and `a + (b + c)` as it was grouped, `(a || (b || c))`, where
+  the queries are `COALESCE(a, b, c)` and `a || b || c`: two expressions to PostgreSQL's
+  planner, so the index served no query written with the same lambda. The kernel flattens
+  (`Coalesced`, `Concatenated`) and hands `SqlSpelling.Coalesce` the whole list, which is why
+  that member takes a list: PostgreSQL's and SQLite's queries have one function of all
+  operands, SQL Server's `ISNULL` around the operands before, and a fold of a method of two
+  could write only one of them. `Concatenation` keeps two parameters and is asked from the
+  left, which every measured provider's text is. A chain is flattened under a conversion
+  between a type and its `Nullable<T>` too (`Conversions.Unlifted`), for which a query writes
+  nothing, and not under a widening, where the query has a cast around the inner `COALESCE`.
+  A concatenation is flattened under a conversion to `object`. An operand that reads nothing
+  from the entity is a value and stays the operand it was. The null test of a chain is one
+  group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
+  as the query writes it. The coalesce a concatenation puts around an operand stays around a
+  chain, `coalesce(coalesce(a, b, c), '')`, in the query too. What is stored for two operands
+  and for `a + b + c` did not move; no line of the golden corpus moved, and its model
+  `ChainModels.Unnamed` holds the new forms. `Every_value_operator_is_swept_inside_itself`
+  holds the sweep's rows, `SpellingSweep` and the second provider's `SpellingParityTests`
+  theirs, `The_planner_takes_the_index_on_a_chain_for_the_query_EF_Core_writes` and its twin
+  for a condition the planner's word on 16 and 18, beside the forms of two operands and the
+  expressions as they were written, and `ChainRebuildTests` that a snapshot of `preview.7`
+  with such an index is a drop and a create, once. Not done, each an issue: an operand that
+  cannot be null before the end of a chain, which the query drops with what follows (#536),
+  SQL Server's `COALESCE` for operands without their type's default mapping (#535), and its
+  cast of a string converted to `object` (#537).
 - **Whether `NOT (…)` stays around what cannot be null is the spelling's to say**
   (`SqlSpelling.KeepsNegation`, #412). True unless a spelling says otherwise, which is
   PostgreSQL's and moves nothing it stored: `!(x.Rank > 5)` stays `NOT ({Rank} > 5)`, as 5.x wrote
@@ -1858,9 +1888,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of eleven PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of twelve PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
-  whose body is permanent, and delete guards over every kind of JSON member), from the configured model and from its
+  whose body is permanent, delete guards over every kind of JSON member, and a `??` inside a
+  `??` and a concatenation inside a concatenation, #519), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.
@@ -2494,6 +2525,33 @@ what is still missing).
   `ScaffoldedConvention`, that the loop run twice changes nothing, and, as the control, that
   without the loop the nine objects are rebuilt; `LegacyConventionLiveTests` compares the
   catalog with what 5.6.0's script builds.
+- **A line break inside something a statement quotes is refused at the diff, `SK4001`** (#514,
+  `LineBreakInQuotes`, decided by the maintainer on 2026-12-22). EF Core's idempotent script
+  indents every line of a statement, and PostgreSQL keeps a literal as it was sent, so that
+  script built another condition than the plain one, in silence. Refused on every path and not
+  in an idempotent script alone, so that one model has one answer. `Check` of the contributors of
+  the index, the exclusion constraint and the row guard asks it, of the context's own model alone:
+  nothing in `Resolve`, `Plan` or `Create` refuses it, or the migration that takes such an object
+  out could not be scaffolded, as with #511 (`A_snapshot_that_holds_one_is_read_both_ways`).
+- **What is asked is everything `Create` writes that can hold one:** the conditions, the keys and
+  elements as the resolver wrote them, a JSON name in them included, and each name (the object's
+  own where it is stated, the table's, a column's, a collation's, an operator class's, a
+  schema's). A default name is made of the others and is no finding of its own. A part a later
+  option adds to a statement goes into the contributor's `PartsOf`. The row guard's function has
+  a schema and no more, and is not asked.
+- **`PgLineBreaks` reads SQL as PostgreSQL's lexer does,** each form with the server's word
+  (`LineBreakLiveTests`, by the commands, the plain script and the idempotent one): `'…'`, `E'…'`,
+  `U&'…'`, a dollar quote and `"…"` are refused with a break in them; a break between two words,
+  in a comment and between two parts of a literal is let through, and so is a U+0085 or a U+2028,
+  at which EF Core's script ends no line. Two things are not read and are refused where a line
+  break follows: a quote behind a backslash in a plain literal, which `standard_conforming_strings`
+  decides about, and a quote that never closes.
+- **The way out is the same text as an escape string, and the finding writes it** so that it can
+  stand beside a `{Property}`: the kernel refuses a backslash ahead of a quote and a dollar quote
+  there (#224), so those are `\x5C` and `\x24`.
+  `The_idempotent_script_builds_another_object_for_each_refused_form` declares each one as advised
+  and compares the catalog, and `The_index_serves_the_query_EF_Core_writes_with_the_lambda` holds
+  that the planner still takes the index, for `chr(10)` too.
 - **What `PgExclusion` cannot say is refused by name, with the way off it:** a constraint of
   equality elements only, an access method other than GiST and one-element SP-GiST, a property
   5.x never wrote, and a constraint on a TPC type with derived types in a snapshot from before
@@ -2702,7 +2760,7 @@ what is still missing).
   The contributor's `Check` threw it until #44, since the package was to have no id for it, and
   the exception hid the model's other findings
   (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`). The
-  package still ships no id of its own, as the maintainer wished on 2026-12-21.
+  package has no id for it; its first, `SK4001`, is for another thing (#514, below).
 - **The function is the one in the model's default schema, and failing that in `public`,**
   whatever schema the guarded table is in: `SchemaResolver.DefaultSchema`, the rule
   `pg.RowConstraintFunction()` is resolved by, so one declaration serves the copies of a TPC
@@ -3185,7 +3243,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **`SqlServerSpelling` is how the provider's queries spell a lambda,** with its tables in
   full: `LOWER`, `UPPER`, `LTRIM(RTRIM(…))`, `REPLACE`, `SUBSTRING(…, start + 1, …)` with the
   sum not folded, `CAST(LEN(…) AS int)`, `+` with a `CAST` to `nvarchar(max)` for an operand
-  that is no string, `ISNULL` for a `??` and for an operand that can be null, a bit compared
+  that is no string, `ISNULL` for a `??`, around the operands before it for a chain (#519),
+  and for an operand that can be null, a bit compared
   with `CAST(1 AS bit)`, the `CASE` of a negated comparison that can be null, and the
   complement of one that cannot (`KeepsNegation` is false, #412). It is
   `SqlServerSchema.Spelling` for a package that adds SQL Server declarations of its own. The

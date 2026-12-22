@@ -109,7 +109,7 @@ internal static class ParityCatalogue
         var cases    = new List<ParityCase>();
 
         // Every value construct over every operand it applies to, as an expression index.
-        var values = operands.SelectMany(Values).ToList();
+        var values = operands.SelectMany(operand => Values(operand, operands)).ToList();
         foreach (var value in values)
             cases.Add(new ParityCase(ParityKind.Expression, "x => " + value.Text, value.Captures, value.Constructs));
 
@@ -237,7 +237,7 @@ internal static class ParityCatalogue
 
     // The value constructs over one operand: the operand itself, every table entry that applies to
     // its type, and the near misses. Str2 and NStr2 exist as right-hand sides only.
-    private static IEnumerable<Value> Values(Operand operand)
+    private static IEnumerable<Value> Values(Operand operand, IReadOnlyList<Operand> operands)
     {
         var identity = new Value(operand.Path, operand.Type, operand.Nullable, "", Set($"shape:{operand.Shape}"), Identity: true);
         yield return identity;
@@ -281,17 +281,31 @@ internal static class ParityCatalogue
             switch (op)
             {
                 case ExpressionType.Add when operand.Type == typeof(string):
-                    foreach (var (text, nullable) in new[]
-                             {
-                                 ($"{operand.Path} + \"x\"", operand.Nullable),
-                                 ($"\"x\" + {operand.Path}", operand.Nullable),
-                                 ($"{operand.Path} + x.Str2", operand.Nullable),
-                                 ($"{operand.Path} + x.NStr2", true),
-                                 ($"{operand.Path} + x.Int", operand.Nullable),
-                                 ($"{operand.Path} + x.NInt", true),
-                                 ($"{operand.Path} + x.Chr", operand.Nullable),
-                             })
+                    (string Text, bool Nullable)[] concatenations =
+                    [
+                        ($"{operand.Path} + \"x\"", operand.Nullable),
+                        ($"\"x\" + {operand.Path}", operand.Nullable),
+                        ($"{operand.Path} + x.Str2", operand.Nullable),
+                        ($"{operand.Path} + x.NStr2", true),
+                        ($"{operand.Path} + x.Int", operand.Nullable),
+                        ($"{operand.Path} + x.NInt", true),
+                        ($"{operand.Path} + x.Chr", operand.Nullable),
+                    ];
+
+                    foreach (var (text, nullable) in concatenations)
                         yield return new Value(text, typeof(string), nullable, "", Set($"shape:{operand.Shape}", $"operator:{op}"), Identity: false);
+
+                    // A concatenation inside a concatenation, on the right, where C# has none
+                    // unless it is written, and on both sides (#519). A query joins the operands
+                    // from left to right whatever the grouping. Not over the member of a
+                    // converted value object, which EF Core has no query for: the rows above
+                    // hold that the member is the column.
+                    if (operand.Shape == "converter")
+                        break;
+
+                    foreach (var text in new[] { $"{operand.Path} + (x.Str2 + x.NStr2)", $"({operand.Path} + x.Str2) + (x.NStr2 + \"x\")" })
+                        yield return new Value(text, typeof(string), true, "", Set($"shape:{operand.Shape}", $"operator:{op}", InsideItself(op)), Identity: false);
+
                     break;
 
                 case ExpressionType.Coalesce when operand.Nullable:
@@ -301,7 +315,30 @@ internal static class ParityCatalogue
                     if (underlying == typeof(string))
                         yield return new Value($"({operand.Path} ?? x.NStr2)", typeof(string), true, "",
                                                Set($"shape:{operand.Shape}", $"operator:{op}"), Identity: false);
+
+                    // A ?? inside a ??: on the right, which is how C# reads a ?? b ?? c, on the
+                    // left, and on both sides (#519). A query has one COALESCE for each. The
+                    // operands are the other columns of the type that can be null.
+                    var others = operands.Where(o => o.Nullable && (Nullable.GetUnderlyingType(o.Type) ?? o.Type) == underlying && o.Path != operand.Path)
+                                         .Select(o => o.Path)
+                                         .ToList();
+
+                    if (others.Count >= 1)
+                    {
+                        yield return Chain($"({operand.Path} ?? {others[0]} ?? {Sample(underlying)})", nullable: false);
+                        yield return Chain($"(({operand.Path} ?? {others[0]}) ?? {Sample(underlying)})", nullable: false);
+                    }
+
+                    if (others.Count >= 2)
+                    {
+                        yield return Chain($"({operand.Path} ?? {others[0]} ?? {others[1]})", nullable: true);
+                        yield return Chain($"(({operand.Path} ?? {others[0]}) ?? ({others[1]} ?? {Sample(underlying)}))", nullable: false);
+                    }
+
                     break;
+
+                    Value Chain(string text, bool nullable)
+                        => new(text, underlying, nullable, "", Set($"shape:{operand.Shape}", $"operator:{op}", InsideItself(op)), Identity: false);
             }
         }
 
@@ -380,6 +417,9 @@ internal static class ParityCatalogue
     }
 
     public static string ConversionKey(Type from, Type to) => $"conversion:{from.Name}->{to.Name}";
+
+    /// <summary>The key of a row that has a value operator as an operand of the same operator: a <c>??</c> inside a <c>??</c>, a concatenation inside a concatenation.</summary>
+    public static string InsideItself(ExpressionType op) => $"inside-itself:{op}";
 
     private static ParityCase Negate(ParityCase atom)
         => atom with { Lambda = $"x => !({atom.Lambda["x => ".Length..]})", Constructs = Union(atom.Constructs, Set($"operator:{ExpressionType.Not}")) };

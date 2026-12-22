@@ -191,6 +191,97 @@ public sealed class PgIndexLiveTests
         Assert.IsFalse(Plan(database, other).Contains(IndexModels.ByNoteName, StringComparison.Ordinal), other);
     }
 
+    private static string NameTagsWhere(string condition) => $"""SELECT n."Id" FROM name_tags AS n WHERE {condition}""";
+
+    /// <summary>
+    /// A <c>??</c> inside a <c>??</c> and a concatenation inside a concatenation are keys the
+    /// planner takes for the query EF Core writes with the same lambda, whatever groups the
+    /// lambda has (#519). The first was written operand by operand,
+    /// <c>coalesce(a, coalesce(b, c))</c>, and the second as it was grouped,
+    /// <c>a || (b || c)</c>: the index was built and kept up to date and served no such query.
+    /// The forms of two operands are the control, and so are the two expressions as they were
+    /// written, which the planner still takes for other expressions than the index's.
+    /// </summary>
+    [TestMethod]
+    public void The_planner_takes_the_index_on_a_chain_for_the_query_EF_Core_writes()
+    {
+        using var database = new LiveDatabase();
+        database.Create<ChainModels.Keys>();
+        using var context = Contexts.Of<ChainModels.Keys>(database.ConnectionString);
+        var tags = context.Set<NameTag>();
+
+        // The catalog's own text: one COALESCE of three, and a concatenation joined from the left.
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                """public.name_tags | CREATE INDEX ix_name_tag_from_the_left ON public.name_tags USING btree (COALESCE("First", "Nick", "Title"))""",
+                """public.name_tags | CREATE INDEX ix_name_tag_full ON public.name_tags USING btree (((("Title" || "Last") || COALESCE("First", ''::text))))""",
+                """public.name_tags | CREATE INDEX ix_name_tag_pair ON public.name_tags USING btree (COALESCE("Nick", "Last"))""",
+                """public.name_tags | CREATE INDEX ix_name_tag_shown ON public.name_tags USING btree (COALESCE("Nick", "First", "Last"))""",
+                """public.name_tags | CREATE INDEX ix_name_tag_title_last ON public.name_tags USING btree ((("Title" || "Last")))""",
+            },
+            database.Indexes());
+
+        void Uses(string index, IQueryable<NameTag> query)
+            => StringAssert.Contains(Plan(database, query.ToQueryString()), index, query.ToQueryString());
+
+        // The control: two operands.
+        Uses(ChainModels.Pair, tags.Where(x => (x.Nick ?? x.Last) == "a"));
+        Uses(ChainModels.TitleLast, tags.Where(x => x.Title + x.Last == "a"));
+
+        // A ?? inside a ??, on the right and on the left: one query for either grouping.
+        Uses(ChainModels.Shown, tags.Where(x => (x.Nick ?? x.First ?? x.Last) == "a"));
+        Uses(ChainModels.Shown, tags.Where(x => ((x.Nick ?? x.First) ?? x.Last) == "a"));
+        Uses(ChainModels.FromTheLeft, tags.Where(x => ((x.First ?? x.Nick) ?? x.Title) == "a"));
+        Uses(ChainModels.FromTheLeft, tags.Where(x => (x.First ?? x.Nick ?? x.Title) == "a"));
+
+        // A concatenation inside a concatenation, on the right, and as C# reads a + b + c.
+        Uses(ChainModels.Full, tags.Where(x => x.Title + (x.Last + x.First) == "a"));
+        Uses(ChainModels.Full, tags.Where(x => x.Title + x.Last + x.First == "a"));
+
+        // The server's reason: each expression as it was written before is another one to the planner.
+        foreach (var (index, before) in new[]
+                 {
+                     (ChainModels.Shown, NameTagsWhere("""coalesce(n."Nick", coalesce(n."First", n."Last")) = 'a'""")),
+                     (ChainModels.Full, NameTagsWhere("""(n."Title" || (n."Last" || coalesce(n."First", ''))) = 'a'""")),
+                 })
+            Assert.IsFalse(Plan(database, before).Contains(index, StringComparison.Ordinal), before);
+    }
+
+    /// <summary>
+    /// The same in the condition of a partial index (#519): the planner takes the index when the
+    /// query's condition is the index's, and a condition over a <c>??</c> inside a <c>??</c> was
+    /// another expression than the query's.
+    /// </summary>
+    [TestMethod]
+    public void The_planner_takes_the_partial_index_whose_condition_is_a_chain_for_the_query_EF_Core_writes()
+    {
+        using var database = new LiveDatabase();
+        database.Create<ChainModels.Conditions>();
+        using var context = Contexts.Of<ChainModels.Conditions>(database.ConnectionString);
+        var tags = context.Set<NameTag>();
+
+        void Uses(string index, IQueryable<NameTag> query)
+            => StringAssert.Contains(Plan(database, query.ToQueryString()), index, query.ToQueryString());
+
+        // The control: two operands.
+        Uses(ChainModels.Pair, tags.Where(x => (x.Nick ?? x.Last) == "a"));
+        Uses(ChainModels.TitleLast, tags.Where(x => x.Title + x.Last == "a"));
+
+        Uses(ChainModels.Shown, tags.Where(x => (x.Nick ?? x.First ?? x.Last) == "a"));
+        Uses(ChainModels.Shown, tags.Where(x => ((x.Nick ?? x.First) ?? x.Last) == "a"));
+        Uses(ChainModels.FromTheLeft, tags.Where(x => ((x.First ?? x.Nick) ?? x.Title) == "a"));
+        Uses(ChainModels.Full, tags.Where(x => x.Title + (x.Last + x.First) == "a"));
+        Uses(ChainModels.Full, tags.Where(x => x.Title + x.Last + x.First == "a"));
+
+        foreach (var (index, before) in new[]
+                 {
+                     (ChainModels.Shown, NameTagsWhere("""coalesce(n."Nick", coalesce(n."First", n."Last")) = 'a'""")),
+                     (ChainModels.Full, NameTagsWhere("""(n."Title" || (n."Last" || coalesce(n."First", ''))) = 'a'""")),
+                 })
+            Assert.IsFalse(Plan(database, before).Contains(index, StringComparison.Ordinal), before);
+    }
+
     /// <summary>A partial index serves the query whose condition implies the index's, as EF Core writes it.</summary>
     [TestMethod]
     public void The_partial_index_serves_the_query_EF_Core_writes_for_the_same_condition()
