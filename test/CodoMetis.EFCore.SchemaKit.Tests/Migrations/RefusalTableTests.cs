@@ -207,10 +207,11 @@ public sealed class RefusalTableTests
         },
 
         // ── What a statement is held to ──
-        new("SchemaKitStrings.StatementHasTerminator", "a condition by hand that ends with a terminator")
+        // One at the end of a condition is left out of the statement (#546), so what is left of it is refused alone.
+        new("SchemaKitStrings.StatementHasTerminator", "a condition by hand that is a terminator and nothing else")
         {
-            Refused = Wide(ByHand("\"A\" > 1;")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
-            Kept = (WayBack, "#545, row 4, built with #546"),
+            Refused = Wide(ByHand(";")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
+            Kept = (WayBack, "#546: it is no condition, and a server refuses the statement with it, so no database holds one"),
         },
         new("SchemaKitStrings.DropIfExists", "a condition by hand with the words of a drop in a comment")
         {
@@ -402,7 +403,7 @@ public sealed class RefusalTableTests
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
             "EqualityOfDifferentlyStored", "ValueBesideConverted", "ModelChangedAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
-            "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
+            "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "LiteralNotTranslated",
         ]),

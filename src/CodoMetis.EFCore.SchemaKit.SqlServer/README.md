@@ -323,6 +323,15 @@ compressed clustered index, under "Good to know":
   `A_text_the_constant_cannot_carry_as_it_is_is_refused`). A `;` at the end does no harm: the
   migration is written without it
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`).
+- **SQL in `Sql.Raw` may end with a comment.** The migration then writes `fillFactor:`,
+  `compression:`, `online:` and `sortInTempDb:` on the next line
+  (`A_condition_by_hand_that_ends_with_a_comment_leaves_every_option_on_every_path`). Up to
+  `11.0.0-preview.7` they were on the comment's line. Behind a condition that ended with
+  `-- …`, SQL Server built the index without them and reported no error. `migrations add` does
+  not find such an index. Rebuild it once, for example with
+  `ALTER INDEX [IX_invoices_open] ON [Invoices] REBUILD WITH (FILLFACTOR = 80)` in a
+  `migrationBuilder.Sql(…)` of your own
+  (`The_index_preview_7_built_without_its_options_has_them_after_a_rebuild`).
 - **Your build reports what it can, and `migrations add` the rest.** The analyzer reports what
   no provider can translate (`SK2001` to `SK2011`, and `SK2017` for a null handed to a method),
   a key that is more than a property (`SK2012`) and a condition in a form SQL Server never takes

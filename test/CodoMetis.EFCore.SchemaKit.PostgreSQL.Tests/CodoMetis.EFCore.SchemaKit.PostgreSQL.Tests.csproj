@@ -31,6 +31,7 @@
          what finds the checkout and its files (with the version type it reads). -->
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/HostileGrid.cs" Link="Harness/HostileGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/PreviewCorpus.cs" Link="Harness/PreviewCorpus.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Refusals.cs" Link="Harness/Refusals.cs" />

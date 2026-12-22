@@ -91,23 +91,29 @@ internal sealed class PgRowConstraintContributor(SchemaContributorDependencies d
     /// </remarks>
     private static SqlFragment OfTheOldRow(SqlTemplate template, TableResolver resolver, Identifier guard)
     {
-        var condition = SqlFragment.Empty;
-        foreach (var segment in template.Segments)
+        var segments = template.Segments;
+        var written = segments.Select((segment, at) => segment switch
         {
-            var piece = segment switch
-            {
-                SqlSegment.Column column => OfTheOldRow(column.Path, resolver, guard),
+            // A column SQL written by hand names by its path stays a part of that SQL, which is
+            // where the kernel looks for the SQL's end: for a comment it ends with, and for a
+            // terminator.
+            SqlSegment.Column column => OfTheOldRow(column.Path, resolver, guard).ToString() is var sql && IsWithinSqlByHand(segments, at)
+                ? new SqlSegment.Raw(sql)
+                : new SqlSegment.Text(sql),
 
-                // Text of the package's names no column. SQL written by hand may name one
-                // without a path, which nothing here sees; the server refuses it when the
-                // migration is applied, since it names no row.
-                SqlSegment.Text or SqlSegment.Raw => resolver.Template(SqlTemplate.Of([segment])),
-            };
-            condition = resolver.Sql.Fragment($"{condition}{piece}");
-        }
+            // Text of the package's names no column. SQL written by hand may name one
+            // without a path, which nothing here sees; the server refuses it when the
+            // migration is applied, since it names no row.
+            SqlSegment.Text or SqlSegment.Raw => segment,
+        });
 
-        return condition;
+        return resolver.Template(SqlTemplate.Of(written));
     }
+
+    // Nothing but columns between this one and SQL written by hand, on either side.
+    private static bool IsWithinSqlByHand(IReadOnlyList<SqlSegment> segments, int at)
+        => segments.Take(at).Reverse().SkipWhile(segment => segment is SqlSegment.Column).FirstOrDefault() is SqlSegment.Raw
+           || segments.Skip(at + 1).SkipWhile(segment => segment is SqlSegment.Column).FirstOrDefault() is SqlSegment.Raw;
 
     private static SqlFragment OfTheOldRow(string path, TableResolver resolver, Identifier guard)
     {
