@@ -3244,9 +3244,27 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   take (Msg 102, `EXEC_takes_a_constant_and_no_CONCAT`, a record): SQL by hand with a line
   break was refused at the diff, and is now created
   (`A_condition_by_hand_with_a_line_break_is_written_into_one_constant`,
-  `A_condition_by_hand_with_a_line_break_creates_the_index`). SQL by hand that ends with a `;`,
-  which the server took inside `EXEC`, is refused at the diff now, as every statement is
+  `A_condition_by_hand_with_a_line_break_creates_the_index`). What one constant cannot
+  carry is refused at the diff
   (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`).
+- **A `;` at the end of a filter is taken off where the index is resolved, for every model**
+  (#511, decided by the maintainer on 2026-12-22; `SqlServerFilters.WithoutTerminator`).
+  `sql.StatementConstant` refuses a statement that brings its terminator, and that stays; the
+  server took one inside `EXEC`, so `preview.6`'s snapshots and 5.x's hold such filters, and with
+  the refusal the migration that takes the index out could not be scaffolded: Down creates the
+  snapshot's index. Taken off in `Resolve` and not in `Create`, a filter with it and without it
+  are one descriptor, and the diff between them is empty both ways
+  (`A_terminator_taken_off_or_put_at_the_end_of_a_condition_is_no_migration`,
+  `A_snapshot_whose_condition_ends_with_a_terminator_is_left_and_gone_back_to`,
+  `A_filter_that_ends_with_a_terminator_is_dropped_and_created_again_by_the_way_back`). The
+  stored key and value keep it, as `preview.6` wrote them
+  (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`). Every one at the end
+  goes, with the blanks behind it. What stands before it stays as written: the line break that
+  ends a comment has to, or the comment takes in `WITH (…)`
+  (`What_a_terminator_at_the_end_of_a_condition_by_hand_becomes`). One anywhere else is the
+  consumer's own. A filter that is nothing else is still refused, or the index would be one over
+  every row. On the server, `A_condition_by_hand_that_ends_with_a_terminator_creates_the_index_on_every_path`
+  and `The_index_preview_6_built_with_a_terminator_is_the_one_built_without_it`.
 - **The planner's word that a filtered index is used is a test**
   (`The_planner_uses_the_index_for_the_query_EF_Core_writes_with_the_same_lambda`): the plan
   of the query EF Core writes for the filter's lambda reads the index, for a flag, a null

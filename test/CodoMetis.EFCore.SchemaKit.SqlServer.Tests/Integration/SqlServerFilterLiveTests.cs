@@ -288,6 +288,72 @@ public sealed class SqlServerFilterLiveTests
         CollectionAssert.AreEqual(database.Indexes(), scripted.Indexes());
     }
 
+    // ── A terminator at the end of SQL written by hand (#511) ──
+
+    /// <summary>
+    /// The indexes a model with the terminator leaves are the ones the model without it builds, as
+    /// the catalog writes their filter: by <c>EnsureCreated()</c>, by the migrations script, by the
+    /// idempotent script, twice, and by the migrator's commands, which also take the migration
+    /// that drops them back.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_that_ends_with_a_terminator_creates_the_index_on_every_path()
+    {
+        string[] expected =
+        [
+            "dbo.Tickets | IX_ranked | NONCLUSTERED (QueueId) WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_ranked_filled | NONCLUSTERED (QueueId) FILLFACTOR 80 WHERE ([Rank]>(1))",
+            KeyOfTheTable,
+        ];
+        CollectionAssert.AreEqual(expected, Created(connection => Contexts.Of<TerminatedModels.WithoutIt>(connection)), "The model without it.");
+        CollectionAssert.AreEqual(expected, Created(connection => Contexts.Of<TerminatedModels.WithIt>(connection)), "EnsureCreated().");
+
+        using var offline = TerminatedStepped.Of();
+        var scripts = offline.GetService<IMigrator>();
+
+        using var scripted = new LiveDatabase();
+        scripted.ExecuteScript(scripts.GenerateScript(null, TerminatedStepped.Ranked));
+        CollectionAssert.AreEqual(expected, scripted.Indexes(), "The migrations script.");
+
+        using var idempotent = new LiveDatabase();
+        var script = scripts.GenerateScript(null, TerminatedStepped.Ranked, MigrationsSqlGenerationOptions.Idempotent);
+        idempotent.ExecuteScript(script);
+        CollectionAssert.AreEqual(expected, idempotent.Indexes(), "The idempotent script.");
+        idempotent.ExecuteScript(script);
+        CollectionAssert.AreEqual(expected, idempotent.Indexes(), "The idempotent script, a second time.");
+
+        using var migrated = new LiveDatabase();
+        using var context = TerminatedStepped.Of(migrated.ConnectionString);
+        var migrator = context.GetService<IMigrator>();
+        migrator.Migrate(TerminatedStepped.Ranked);
+        CollectionAssert.AreEqual(expected, migrated.Indexes(), "The migrator's commands.");
+        migrator.Migrate();
+        CollectionAssert.AreEqual(new[] { KeyOfTheTable }, migrated.Indexes(), "The migration that takes the indexes out.");
+        migrator.Migrate(TerminatedStepped.Ranked);
+        CollectionAssert.AreEqual(expected, migrated.Indexes(), "And back.");
+    }
+
+    /// <summary>
+    /// What <c>preview.6</c> wrote for such a condition, sent as it wrote it: the server takes the
+    /// terminator inside <c>EXEC</c>, two of them too, and builds the index without it, so a
+    /// database built then holds the index the model is read as now. With an option behind the
+    /// condition the terminator ends the statement ahead of it, and the server refuses the rest.
+    /// </summary>
+    [TestMethod]
+    public void The_index_preview_6_built_with_a_terminator_is_the_one_built_without_it()
+    {
+        using var database = With(connection => Tickets.Bare(connection: connection));
+        foreach (var end in new[] { "", ";", "; ;" })
+        {
+            database.Execute($"EXEC(N'CREATE NONCLUSTERED INDEX [IX_ranked] ON [Tickets] ([QueueId]) WHERE [Rank] > 1{end}');");
+            CollectionAssert.Contains(database.Indexes(), "dbo.Tickets | IX_ranked | NONCLUSTERED (QueueId) WHERE ([Rank]>(1))", end);
+            database.Execute("DROP INDEX [IX_ranked] ON [Tickets];");
+        }
+
+        Assert.IsNotNull(database.Refused("EXEC(N'CREATE NONCLUSTERED INDEX [IX_ranked] ON [Tickets] ([QueueId]) WHERE [Rank] > 1; WITH (FILLFACTOR = 80)');"));
+        CollectionAssert.AreEqual(new[] { KeyOfTheTable }, database.Indexes());
+    }
+
     // ── The planner ──
 
     private static string Plan(LiveDatabase database, string query)
