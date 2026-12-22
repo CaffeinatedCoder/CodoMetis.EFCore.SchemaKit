@@ -247,6 +247,12 @@ internal static class DepthTwoCatalogue
                     Filter(cases, $"{not}({left} {op} {right})");
                 }
 
+        // A required member of a document, which a document may lack.
+        foreach (var text in new[] { $"x.Bool {and} x.Doc.Str != null", $"x.Doc.Str == null {or} x.Bool", "(x.Doc.Str ?? \"ab\") == \"ab\"" })
+            Filter(cases, text);
+        Key(cases, "(x.Doc.Str ?? \"ab\")");
+        Key(cases, "(x.NStr ?? x.Doc.Str ?? \"ab\")");
+
         // Several values of one column, which a query holds as one list: the null test in every
         // place of it, in either grouping, written as a negation, and with something behind the list.
         foreach (var column in new[] { ("x.NInt", "5", "6"), ("x.NStr", "\"ab\"", "\"cd\"") })

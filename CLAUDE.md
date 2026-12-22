@@ -1476,16 +1476,24 @@ what is still missing: `[SchemaFunction]`).
     settle nothing (`AsOneList`): behind `x.Count != null && x.Count != 0` the query keeps the
     `CASE`, and so does the text. `HasValue` is no comparison with a value and settles its column.
     A member of a JSON document is no column to EF Core and is never settled.
+  - In that list itself every value is without its null rows, on whichever side of the null test it
+    stands (`InTheList`), as the query's `NOT IN ('a', 'b') AND "Nick" IS NOT NULL` is. With
+    another condition between two of the values they are no list, and the second keeps its null rows
+    in the query and here (`A_null_test_settles_every_value_of_its_list`).
   - A null test of what cannot be null is dropped from an AND or an OR where another part is left
     (`Decided`). Where it decides the whole it stays: SQL Server takes `[Code] IS NOT NULL` as a
     filter and no constant.
   - What is computed from columns has a cast where it is compared with a wider integer, by the
     store types of the two C# types (`TranslationFacts.Widened(Type, Type)`), and none beside a
     `??` that the query reads as the narrower type (`ReadAs`). A column cast in the lambda has its
-    cast in a `??` too where nothing else there says the wider type.
+    cast in a `??` too where nothing else there says the wider type, beside others as narrow
+    included, and beside a wider one where the wider type has facets, `numeric(20,0)`.
   - A `decimal` inside an expression is written by its mapping (`TranslationFacts.LiteralOf`),
     `5.0`, and so is a `ulong`, which PostgreSQL keeps as a `numeric` too. Beside a column through a member it stays the spelling's `5` (#272, above), and in a
     concatenation it is the text C# makes of it.
+- **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
+  conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
+  compiled lambda is true of. The sweep stops at two constructs and compares texts.
 - **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the
   lambda is written the C# types could say it too, but the one thing kept of that translation is
   whether a key is a property (`KeyTarget.Of`), and `x.Code ?? "none"` is none
@@ -1495,6 +1503,12 @@ what is still missing: `[SchemaFunction]`).
   index (`A_required_column_that_a_row_of_the_table_may_lack_is_not_taken_for_one_that_cannot_be_null`).
   What is left out is translated all the same, so an unsupported call is refused wherever it
   stands (`What_is_left_out_of_the_SQL_is_refused_all_the_same`).
+- **Nothing is left out for a member of a JSON document, or beside `Sql.Raw<T>`** (decided by the
+  maintainer on 2026-12-22, with the review of #548's pull request). No table promises that a
+  document has a required member's key, so its null test and its `??` stay
+  (`A_required_member_of_a_document_may_be_missing_from_it`), and `T` decides the null compensation
+  alone (`Nothing_is_left_out_beside_SQL_written_by_hand`). The cost for the member is that EF Core's
+  query, which drops both, is not served by such an index.
 - **Three steps of EF Core's are not copied, each by decision** (#548,
   `The_narrowing_a_floats_literal_and_the_folding_of_a_constant_are_not_copied`): the narrowing of
   a computed operand by the other side's mapping (`x.Short > x.Text.Length` casts the length to
@@ -3322,8 +3336,10 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   kernel's catalogue at depth two on this provider (#548), declared on a model through the public
   contract (`Harness/DepthTwoSweep.cs`), with the accepted differences of its own.
 - **A comparison behind a null test of its column is a filter** (#548): `x.Tag != null && x.Tag !=
-  "spam"` and `x.Score != null && !(x.Score > 5)` have no `OR` and no `CASE`, which is the way out
-  the messages of `SK3002` name, and rows of `SqlServerFilterForms.Taken`.
+  "spam"`, with more values right behind it too, and `x.Score.HasValue && !(x.Score > 5)` have no
+  `OR` and no `CASE`, which is the way out the messages of `SK3002` name, and rows of
+  `SqlServerFilterForms.Taken`. Two shapes beside them that keep one are rows of
+  `RefusedAtTheDiff`.
 - **Each literal is the one the provider's mapping writes**
   (`Each_literal_is_the_one_the_providers_mapping_writes`): a `long` as
   `CAST(5 AS bigint)`, a decimal with its fraction, a double with seventeen digits and an

@@ -53,6 +53,7 @@ public sealed class NormalizingTests
     public sealed class Extra
     {
         public int? Rank { get; set; }
+        public string Name { get; set; } = "";
     }
 
     // Shares the parcel's table and may be missing: a required property of it is NULL in the rows
@@ -362,19 +363,30 @@ public sealed class NormalizingTests
     }
 
     /// <summary>
-    /// SQL written by hand that is of a type without a null cannot be null, by the word of the one
-    /// who wrote the type, and with a type that has one it can.
+    /// Nothing is left out beside SQL written by hand, whatever its type says: the type decides
+    /// the null compensation alone, and a fallback or a null test beside it was written on purpose.
     /// </summary>
     [TestMethod]
-    public void SQL_written_by_hand_is_null_where_its_type_has_one()
+    public void Nothing_is_left_out_beside_SQL_written_by_hand()
     {
-        Assert.AreEqual("({Count} + 1)", ByHand(Key(x => (int?)Sql.Raw<int>("{Count} + 1") ?? 5)));
+        Assert.AreEqual("coalesce(({Count} + 1), 5)", ByHand(Key(x => (int?)Sql.Raw<int>("{Count} + 1") ?? 5)));
         Assert.AreEqual("coalesce(({Rank} + 1), 5)", ByHand(Key(x => Sql.Raw<int?>("{Rank} + 1") ?? 5)));
-        Assert.AreEqual("{Active}", ByHand(Where(x => x.Active && ((int?)Sql.Raw<int>("{Count} + 1")).HasValue)));
+        Assert.AreEqual("({Active} AND ({Count} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && ((int?)Sql.Raw<int>("{Count} + 1")).HasValue)));
         Assert.AreEqual("({Active} AND ({Rank} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && Sql.Raw<int?>("{Rank} + 1") != null)));
 
         // Without the marks that tell it from what the translator wrote.
         static string ByHand(string translated) => RawSql.Template(translated).ToString();
+    }
+
+    /// <summary>
+    /// The key of a property the class got later is in no document written before it, and no table
+    /// promises that it is: the test and the fallback stay, though the query drops both.
+    /// </summary>
+    [TestMethod]
+    public void A_required_member_of_a_document_may_be_missing_from_it()
+    {
+        Assert.AreEqual("({Active} AND {Extra.Name} IS NOT NULL)", Where(x => x.Active && x.Extra.Name != null));
+        Assert.AreEqual("coalesce({Extra.Name}, 'none')", Key(x => x.Extra.Name ?? "none"));
     }
 
     // ── A computed operand, and a decimal ──

@@ -73,6 +73,10 @@ public sealed class SqlServerDepthTwoLiveTests
     // Taken at both moments the package asks: where the lambda is written, and at the diff.
     private static bool IsAFilter(DepthTwoResult row)
     {
+        // A member of a document is the dialect's to refuse, which reads the model and not the text.
+        if (row.Case.Lambda.Contains("x.Doc.", StringComparison.Ordinal))
+            return false;
+
         try
         {
             _ = SqlServerSchema.Where((Expression<Func<ParityRow, bool>>)row.Lambda);

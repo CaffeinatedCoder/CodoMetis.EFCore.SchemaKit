@@ -858,7 +858,9 @@ internal static partial class LambdaTranslator
             if (!RawSql.Is(node))
                 return base.VisitMethodCall(node);
 
-            if (RawSql.CanBeNull(node)) Found = true;
+            // Whether something beside it can be left out is not the type's to say: whoever wrote SQL
+            // and a fallback for it meant both.
+            if (root.OfTheTable || RawSql.CanBeNull(node)) Found = true;
             return node;
         }
 

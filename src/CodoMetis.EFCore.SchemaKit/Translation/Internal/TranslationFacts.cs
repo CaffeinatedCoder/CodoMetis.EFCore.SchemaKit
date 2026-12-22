@@ -347,11 +347,13 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // A column of a derived type is NULL in the rows of every other type, as CanBeNull says, and
     // where the entity type is the optional end of a shared table its columns are NULL in the
     // rows that hold the other type alone. EF Core's query asks the column (ColumnExpression's
-    // IsNullable), which is this rule of its own.
+    // IsNullable), which is this rule of its own. Of a member of a JSON document no table says
+    // that it is there: a document written before the class got the property lacks its key. EF
+    // Core's query takes the model's word for it and drops the test; the index keeps the rows it had.
     public override bool? CanBeNullInTheTable(string path)
         => CanBeNull(path) is true
-           || PropertyPaths.Walk(entityType, path, Mapping) is { Property: { } property, JsonNames.Count: 0 }
-              && property.GetMappedStoreObjects(StoreObjectType.Table).Any(table => property.IsColumnNullable(table));
+           || PropertyPaths.Walk(entityType, path, Mapping) is { Property: { } property } walked
+              && (walked.JsonNames.Count > 0 || property.GetMappedStoreObjects(StoreObjectType.Table).Any(table => property.IsColumnNullable(table)));
 
     /// <summary>Refuses a path that names no property of the entity type, by the resolver's own walk.</summary>
     public void Require(string path) => PropertyPaths.Walk(entityType, path, Mapping);
