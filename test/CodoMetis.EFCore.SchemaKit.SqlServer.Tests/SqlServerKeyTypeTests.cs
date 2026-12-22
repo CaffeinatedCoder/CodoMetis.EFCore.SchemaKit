@@ -118,6 +118,49 @@ public sealed class SqlServerKeyTypeTests
         Assert.IsTrue(findings.TrueForAll(finding => finding.Index == "SqlServer.Index clustered 'CX_tickets' on Ticket"));
     }
 
+    /// <summary>
+    /// A sparse column is no key of a clustered index, whatever its type (Msg 1919, #559), and a key
+    /// of a nonclustered one. The type is given with the word the column's definition has, the
+    /// message says which index it is about, and each way out it names is taken. A type
+    /// that is no key of either index is that finding, sparse or not.
+    /// </summary>
+    [TestMethod]
+    public void A_sparse_column_is_no_key_of_a_clustered_index()
+    {
+        static TicketDb ByTag(bool sparse, int? length, Func<SqlServerSchema<Ticket>, ISqlServerDeclaration<Ticket>> declare, bool excluded = false) => Tickets.Of(modelBuilder =>
+        {
+            var tickets = Tickets.Table(modelBuilder);
+            if (excluded) tickets.ToTable("Tickets", table => table.ExcludeFromMigrations());
+            tickets.HasKey(x => x.Id).IsClustered(false);
+            tickets.Property(x => x.Tag).IsRequired(false).IsSparse(sparse).Metadata.SetMaxLength(length);
+            tickets.DeclareSqlServer(ss => [declare(ss)]);
+        });
+
+        using var refused = ByTag(sparse: true, 50, ss => ss.Clustered(x => x.Tag, name: "CX_tag"));
+        var finding = Refused(refused).Single();
+        Assert.AreEqual("nvarchar(50) SPARSE", finding.StoreType);
+        Assert.AreEqual(
+            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on Ticket on the table 'Tickets', and its column has the type " +
+            $"'nvarchar(50) SPARSE', which SQL Server does not take as the key of a clustered index. {finding.WayOut}",
+            finding.Message);
+        StringAssert.Contains(finding.WayOut, "take IsSparse() off the property");
+        StringAssert.Contains(finding.WayOut, "ss.Nonclustered(…)");
+
+        using var notSparse = ByTag(sparse: false, 50, ss => ss.Clustered(x => x.Tag, name: "CX_tag"));
+        CollectionAssert.AreEqual(new[] { "CREATE CLUSTERED INDEX [CX_tag] ON [Tickets] ([Tag]) WITH (DATA_COMPRESSION = NONE);" }, Creates(notSparse));
+        using var nonclustered = ByTag(sparse: true, 50, ss => ss.Nonclustered(x => x.Tag, name: "IX_tag"));
+        CollectionAssert.AreEqual(new[] { "CREATE NONCLUSTERED INDEX [IX_tag] ON [Tickets] ([Tag]);" }, Creates(nonclustered));
+
+        using var withoutALength = ByTag(sparse: true, null, ss => ss.Clustered(x => x.Tag, name: "CX_tag"));
+        var both = Refused(withoutALength).Single();
+        Assert.AreEqual("nvarchar(max)", both.StoreType);
+        StringAssert.Contains(both.WayOut, "HasMaxLength(…)");
+        StringAssert.Contains(both.WayOut, "take IsSparse() off the property as well");
+
+        using var excluded = ByTag(sparse: true, 50, ss => ss.Clustered(x => x.Tag, name: "CX_tag"), excluded: true);
+        Assert.HasCount(1, Creates(excluded));
+    }
+
     // ── Where the type comes from ──
 
     /// <summary>

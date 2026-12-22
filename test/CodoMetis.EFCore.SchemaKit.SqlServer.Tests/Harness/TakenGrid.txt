@@ -1,0 +1,175 @@
+bigint nullable:
+bigint required:
+bigint sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+bigint computed: where not null 10609; where = 10609
+bigint persisted: where not null 10609; where = 10609
+int nullable:
+int required:
+int sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+int computed: where not null 10609; where = 10609
+int persisted: where not null 10609; where = 10609
+smallint nullable:
+smallint required:
+smallint sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+smallint computed: where not null 10609; where = 10609
+smallint persisted: where not null 10609; where = 10609
+tinyint nullable:
+tinyint required:
+tinyint sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+tinyint computed: where not null 10609; where = 10609
+tinyint persisted: where not null 10609; where = 10609
+bit nullable:
+bit required:
+bit sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+bit computed: where not null 10609; where = 10609
+bit persisted: where not null 10609; where = 10609
+decimal(18,2) nullable:
+decimal(18,2) required:
+decimal(18,2) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+decimal(18,2) computed: where not null 10609; where = 10609
+decimal(18,2) persisted: where not null 10609; where = 10609
+money nullable:
+money required:
+money sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+money computed: where not null 10609; where = 10609
+money persisted: where not null 10609; where = 10609
+smallmoney nullable:
+smallmoney required:
+smallmoney sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+smallmoney computed: where not null 10609; where = 10609
+smallmoney persisted: where not null 10609; where = 10609
+float nullable:
+float required:
+float sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+float computed: clustered 2799; unique clustered 2799; key 2799; unique key 2799; where not null 10609; where = 10609
+float persisted: where not null 10609; where = 10609
+real nullable:
+real required:
+real sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+real computed: clustered 2799; unique clustered 2799; key 2799; unique key 2799; where not null 10609; where = 10609
+real persisted: where not null 10609; where = 10609
+date nullable:
+date required:
+date sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+date computed: where not null 10609; where = 10609
+date persisted: where not null 10609; where = 10609
+datetime nullable:
+datetime required:
+datetime sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+datetime computed: where not null 10609; where = 10609
+datetime persisted: where not null 10609; where = 10609
+datetime2 nullable:
+datetime2 required:
+datetime2 sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+datetime2 computed: where not null 10609; where = 10609
+datetime2 persisted: where not null 10609; where = 10609
+datetimeoffset nullable:
+datetimeoffset required:
+datetimeoffset sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+datetimeoffset computed: where not null 10609; where = 10609
+datetimeoffset persisted: where not null 10609; where = 10609
+smalldatetime nullable:
+smalldatetime required:
+smalldatetime sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+smalldatetime computed: where not null 10609; where = 10609
+smalldatetime persisted: where not null 10609; where = 10609
+time nullable:
+time required:
+time sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+time computed: where not null 10609; where = 10609
+time persisted: where not null 10609; where = 10609
+char(10) nullable:
+char(10) required:
+char(10) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+char(10) computed: where not null 10609; where = 10609
+char(10) persisted: where not null 10609; where = 10609
+varchar(10) nullable:
+varchar(10) required:
+varchar(10) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+varchar(10) computed: where not null 10609; where = 10609
+varchar(10) persisted: where not null 10609; where = 10609
+varchar(max) nullable: clustered 1919; unique clustered 1919; key 1919; unique key 1919
+varchar(max) required: clustered 1919; unique clustered 1919; key 1919; unique key 1919
+varchar(max) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key 1919; unique key 1919; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+varchar(max) computed: clustered 1919; unique clustered 1919; key 1919; unique key 1919; where not null 10609; where = 10609
+varchar(max) persisted: clustered 1919; unique clustered 1919; key 1919; unique key 1919; where not null 10609; where = 10609
+nchar(10) nullable:
+nchar(10) required:
+nchar(10) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+nchar(10) computed: where not null 10609; where = 10609
+nchar(10) persisted: where not null 10609; where = 10609
+nvarchar(50) nullable:
+nvarchar(50) required:
+nvarchar(50) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+nvarchar(50) computed: where not null 10609; where = 10609
+nvarchar(50) persisted: where not null 10609; where = 10609
+nvarchar(max) nullable: clustered 1919; unique clustered 1919; key 1919; unique key 1919
+nvarchar(max) required: clustered 1919; unique clustered 1919; key 1919; unique key 1919
+nvarchar(max) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key 1919; unique key 1919; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+nvarchar(max) computed: clustered 1919; unique clustered 1919; key 1919; unique key 1919; where not null 10609; where = 10609
+nvarchar(max) persisted: clustered 1919; unique clustered 1919; key 1919; unique key 1919; where not null 10609; where = 10609
+text nullable: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where = 402
+text required: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where = 402
+text sparse: no table 1731
+text computed: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where not null 10609; where = 402
+text persisted: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where not null 10609; where = 402
+ntext nullable: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where = 402
+ntext required: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where = 402
+ntext sparse: no table 1731
+ntext computed: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where not null 10609; where = 402
+ntext persisted: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where not null 10609; where = 402
+xml nullable: clustered 1977; unique clustered 1977; key 1977; unique key 1977; where = 402
+xml required: clustered 1977; unique clustered 1977; key 1977; unique key 1977; where = 402
+xml sparse: clustered 1977; unique clustered 1977; clustered beside it [row] 10622; clustered beside it [page] 10622; key 1977; unique key 1977; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = 402
+xml computed: clustered 1977; unique clustered 1977; key 1977; unique key 1977; where not null 10609; where = 402
+xml persisted: clustered 1977; unique clustered 1977; key 1977; unique key 1977; where not null 10609; where = 402
+binary(10) nullable:
+binary(10) required:
+binary(10) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+binary(10) computed: where not null 10609; where = 10609
+binary(10) persisted: where not null 10609; where = 10609
+varbinary(900) nullable:
+varbinary(900) required:
+varbinary(900) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+varbinary(900) computed: where not null 10609; where = 10609
+varbinary(900) persisted: where not null 10609; where = 10609
+varbinary(max) nullable: clustered 1919; unique clustered 1919; key 1919; unique key 1919
+varbinary(max) required: clustered 1919; unique clustered 1919; key 1919; unique key 1919
+varbinary(max) sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key 1919; unique key 1919; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+varbinary(max) computed: clustered 1919; unique clustered 1919; key 1919; unique key 1919; where not null 10609; where = 10609
+varbinary(max) persisted: clustered 1919; unique clustered 1919; key 1919; unique key 1919; where not null 10609; where = 10609
+image nullable: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where = 402
+image required: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where = 402
+image sparse: no table 1731
+image computed: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where not null 10609; where = 402
+image persisted: clustered 1919; unique clustered 1919; clustered beside it [online] 2725; key 1919; unique key 1919; carried 1999; where not null 10609; where = 402
+rowversion nullable:
+rowversion required:
+rowversion sparse: no table 1731
+rowversion computed: where not null 10609; where = 10609
+rowversion persisted: where not null 10609; where = 10609
+hierarchyid nullable: where not null 10619; where = 10619
+hierarchyid required: where not null 10619; where = 10619
+hierarchyid sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null 10619; where = 10619
+hierarchyid computed: where not null 10619; where = 10619
+hierarchyid persisted: where not null 10619; where = 10619
+geography nullable: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geography required: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geography sparse: no table 1731
+geography computed: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geography persisted: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geometry nullable: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geometry required: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geometry sparse: no table 1731
+geometry computed: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+geometry persisted: clustered 1978; unique clustered 1978; key 1978; unique key 1978; where not null 10619; where = 403
+uniqueidentifier nullable:
+uniqueidentifier required:
+uniqueidentifier sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+uniqueidentifier computed: where not null 10609; where = 10609
+uniqueidentifier persisted: where not null 10609; where = 10609
+sql_variant nullable:
+sql_variant required:
+sql_variant sparse: clustered 1919; unique clustered 1919; clustered beside it [row] 10622; clustered beside it [page] 10622; key [row] 10622; key [page] 10622; unique key [row] 10622; unique key [page] 10622; carried [row] 10622; carried [page] 10622; beside it [row] 10622; beside it [page] 10622; where not null [row] 10622; where not null [page] 10622; where = [row] 10622; where = [page] 10622
+sql_variant computed: where not null 10609; where = 10609
+sql_variant persisted: where not null 10609; where = 10609
