@@ -424,6 +424,41 @@ public sealed class PgDeleteGuardTests
         StringAssert.Contains(message, "Lease");
     }
 
+    // ---- a row of HasData ----------------------------------------------------------------------
+
+    private static void AssertDeletesTheRow<TWith, TWithout>()
+        where TWith : ITestModel
+        where TWithout : ITestModel
+    {
+        using var with = Contexts.Of<TWith>();
+        using var without = Contexts.Of<TWithout>();
+
+        foreach (var (path, operations) in new[]
+                 {
+                     ("Up of the migration that takes the row out", Differ(without).GetDifferences(Scaffolded(without, Snapshots.Of(with).Model), without.Relational())),
+                     ("Down of the migration that adds the row", Differ(with).GetDifferences(with.Relational(), Scaffolded(with, Snapshots.Of(without).Model))),
+                 })
+        {
+            Assert.HasCount(1, operations, $"{path}, {typeof(TWith).Name}: {string.Join("\n", operations.Shape())}");
+            var delete = Assert.IsInstanceOfType<DeleteDataOperation>(operations[0], path);
+            Assert.AreEqual(("dossiers", 1), (delete.Table, delete.KeyValues[0, 0]), path);
+        }
+    }
+
+    /// <summary>
+    /// A record of what was decided with #517: EF Core's delete of a <c>HasData</c> row in a guarded
+    /// table is scaffolded as it is, Up and Down, and nothing is refused. Whether the condition
+    /// holds for the row, only the server can say, and a delete the guard lets through has to stay
+    /// possible. What the server says of each is <see cref="Integration.PgDeleteGuardLiveTests" />'s.
+    /// </summary>
+    [TestMethod]
+    public void The_delete_of_a_seeded_row_in_a_guarded_table_is_scaffolded_as_it_is()
+    {
+        AssertDeletesTheRow<DeleteGuardModels.WithAnOpenRow, DeleteGuardModels.OnClosedDossiers>();
+        AssertDeletesTheRow<DeleteGuardModels.WithAClosedRow, DeleteGuardModels.OnClosedDossiers>();
+        AssertDeletesTheRow<DeleteGuardModels.AlwaysWithARow, DeleteGuardModels.Always>();
+    }
+
     // ---- what is refused -----------------------------------------------------------------------
 
     /// <summary>
