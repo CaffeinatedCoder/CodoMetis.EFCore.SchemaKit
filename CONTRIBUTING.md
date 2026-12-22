@@ -54,6 +54,12 @@ label, a bug with no severity, or no closing reference.
   `release.yml` runs every lane of CI on it, packs, runs the consumer smoke test on the packed
   packages, and publishes after the `nuget` environment's approval. The version's changelog
   section has to exist first.
+- **After a version is published, its snapshot is checked in,** with the pull request that opens the
+  next version: add the version to `PreviewModel.Versions` in
+  `test/Fixtures/Previews/PostgreSQL/Generator/Model.cs` and in the SQL Server one, with what it
+  declares that the one before did not, and run `test/Fixtures/Previews/generate.sh PostgreSQL <version>`
+  and `… SqlServer <version>`. Each file is what that version's own package from nuget.org scaffolds,
+  and is never edited. `PreviewCorpusTests` fails while a published version has none.
 - **Previews** are `11.0.0-preview.N`. They may change any API, the contributor contract and the
   annotation format. From `11.0.0` the usual promise holds.
 - **A silent fix,** one that changes what an existing model scaffolds, ships as a minor, never as a

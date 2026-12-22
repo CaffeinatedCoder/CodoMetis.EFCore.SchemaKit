@@ -92,6 +92,13 @@ namespace Legacy5x
     public abstract class OtherKindsContext : DbContext;
 }
 
+// The entity types of this one are the generator's own file (Generator/LeavingTypes.cs).
+namespace Legacy5x.Leaving
+{
+    /// <summary>The same for the snapshot of what a declaration here is refused for (#545).</summary>
+    public abstract class LeavingContext : DbContext;
+}
+
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
 {
     using Legacy5x;
@@ -398,6 +405,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             ("ScaffoldedTpc/Initial", CompiledTpc.Value.Migration),
             ("ScaffoldedIndexes/Initial", CompiledIndexes.Value.Migration),
             ("ScaffoldedConvention/Initial", CompiledConvention.Value.Migration),
+            ("ScaffoldedLeaving/Initial", CompiledLeaving.Value.Migration),
             ("ScaffoldedReplay/Initial", Replay[0]),
             ("ScaffoldedReplay/Changed", Replay[1]),
         ];
@@ -412,6 +420,51 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                 .Select(statement => statement.Trim().TrimStart('\uFEFF'))
                 .Where(statement => statement.Length > 0),
         ];
+
+        /// <summary>What 5.6.0 scaffolded and a declaration here is refused for (#545), an entity type for each.</summary>
+        public static string LeavingFolder { get; } = Path.Combine(Fixtures, "ScaffoldedLeaving");
+
+        private static readonly Lazy<(ModelSnapshot Snapshot, Migration Migration)> CompiledLeaving = new(() => Compile(LeavingFolder));
+
+        /// <summary>
+        /// That snapshot with what it holds for one entity type alone: read as it is, the first of
+        /// its shapes to be refused would hide the others.
+        /// </summary>
+        public static IModel LeavingSnapshot(string entityType)
+        {
+            var model = ((ModelSnapshot)Activator.CreateInstance(CompiledLeaving.Value.Snapshot.GetType())!).Model;
+            var kept = 0;
+            foreach (var entity in ((IMutableModel)model).GetEntityTypes())
+            foreach (var annotation in entity.GetAnnotations().Where(annotation => annotation.Name.StartsWith("Custom", StringComparison.Ordinal)).ToList())
+            {
+                if (entity.ShortName() == entityType) kept++;
+                else entity.RemoveAnnotation(annotation.Name);
+            }
+
+            Assert.AreEqual(1, kept, $"5.6.0 stored nothing on {entityType}.");
+            return model;
+        }
+
+        /// <summary>
+        /// The names 5.x's own script gave the objects of an entity type, a copy in a derived
+        /// type's table among them: what the database has, whatever a snapshot is read as.
+        /// </summary>
+        public static string[] LeavingNames(string entityType)
+        {
+            var script = File.ReadAllText(Path.Combine(LeavingFolder, "Initial.sql"));
+            var tables = ((IMutableModel)LeavingSnapshot(entityType)).GetEntityTypes()
+                .Where(entity => entity.ShortName() == entityType || entity.BaseType?.ShortName() == entityType)
+                .Select(entity => entity.GetTableName());
+            string[] names =
+            [
+                .. from table in tables
+                   from System.Text.RegularExpressions.Match made in System.Text.RegularExpressions.Regex.Matches(
+                       script, $"""(?:CREATE INDEX "?(?<name>[^" ]+)"? ON "?{table}"? )|(?:ALTER TABLE "{table}" ADD CONSTRAINT "(?<name>[^"]+)")""")
+                   select made.Groups["name"].Value,
+            ];
+            Assert.IsNotEmpty(names, $"The script names nothing of {entityType}.");
+            return names;
+        }
 
         /// <summary>The snapshot of the kinds nothing reads yet, as 5.x wrote it.</summary>
         public static IModel OtherKinds => CompiledOtherKinds.Value.Snapshot.Model;
