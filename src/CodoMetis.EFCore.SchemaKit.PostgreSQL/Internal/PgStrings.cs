@@ -214,14 +214,6 @@ internal static class PgStrings
         => $"Npgsql writes ALTER SEQUENCE … SET SCHEMA only for a schema the model names, and none for a sequence that moves from '{from}' "
            + $"back to the default schema. Name the schema in the model, HasSequence(\"…\", \"{defaultSchema}\"), and the move is written.";
 
-    public const string LineBreakInAName = "Give it a name without a line break in your model.";
-
-    // The one form that holds on every path: an escape string is the same text to the server, and
-    // the line break is no line break of the statement.
-    public static string LineBreakInALiteral(string escapeString)
-        => $"Write this text as {escapeString}, which is the same text without a line break in the statement, as SQL of your own: "
-           + "Sql.Raw<bool>(\"{Property} = E'…'\"), with each backslash doubled in a C# string.";
-
     public const string LineBreakInAQuote =
         "Write that SQL on one line, with the text as an escape string, E'…', where \\n is a line break and \\\\ a backslash.";
 
@@ -241,6 +233,12 @@ internal static class PgStrings
         => $"The model snapshot holds an exclusion constraint of {entity} ({constraint}) from {Legacy} that uses the access method "
            + $"'{method}'. PgExclusion declares GiST constraints, and SP-GiST constraints of one element. Before moving to "
            + "SchemaKit, remove the constraint in the 5.x project and apply that migration; afterwards keep it by hand-written SQL.";
+
+    public static string LegacyExclusionOperator(string entity, string constraint, string op)
+        => $"The model snapshot holds an exclusion constraint of {entity} ({constraint}) from {Legacy} that compares an element by "
+           + $"'{op}'. PgExclusion declares an operator by its characters, such as '&&', and has no place for a schema or anything "
+           + "else beside them. Before moving to SchemaKit, remove the constraint in the 5.x project and apply that migration; "
+           + "declare it afterwards by the operator's characters if the search path finds it, or keep it by hand-written SQL.";
 
     public static string LegacyExclusionFilterMemberAsText(string entity, string constraint, string path, string what)
         => $"The model snapshot holds an exclusion constraint of {entity} ({constraint}) from {Legacy} whose filter reads '{path}', "

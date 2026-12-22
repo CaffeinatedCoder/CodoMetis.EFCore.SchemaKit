@@ -68,6 +68,24 @@ public interface ISchemaDialect
     /// <returns>The constant, as it is written into a statement.</returns>
     string StatementConstant(string statement);
 
+    /// <summary>
+    /// A whole statement as every way of applying a migration carries it. EF Core writes a
+    /// statement into the migration's code, and a provider's generator into a script, and either
+    /// may change a character inside a quote or end at it (issue 541). A dialect whose database
+    /// can say the same text otherwise writes it so here: PostgreSQL's writes a literal with a
+    /// line break in it as an escape string. <see cref="SchemaSql.Statement" /> asks it last, of
+    /// the statement with its terminator.
+    /// </summary>
+    /// <remarks>
+    /// The answer is the same statement to the database, whatever the statement holds, and one
+    /// that needs nothing is handed back as it is: what changes here is written into every new
+    /// migration. A text the database cannot say otherwise stays, and the contributor's
+    /// <c>Check</c> refuses it with the reason. As it is by default.
+    /// </remarks>
+    /// <param name="statement">The statement's text, with its terminator.</param>
+    /// <returns>The statement, as the migration holds it.</returns>
+    string Carried(string statement) => statement;
+
     /// <summary>The identifier as it is written into a statement.</summary>
     string Delimit(Identifier identifier);
 
@@ -458,6 +476,10 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
         ArgumentNullException.ThrowIfNull(statement);
         throw new InvalidOperationException(SchemaKitStrings.NoStatementConstant);
     }
+
+    /// <inheritdoc />
+    /// <remarks>As it is: how a database says a text otherwise is its package's to know.</remarks>
+    public virtual string Carried(string statement) => statement;
 
     /// <inheritdoc />
     public virtual string Delimit(Identifier identifier)

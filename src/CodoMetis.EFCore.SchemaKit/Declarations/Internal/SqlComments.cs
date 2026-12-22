@@ -76,14 +76,20 @@ internal static class SqlComments
     private static Reading Read(string sql, bool names)
         => Read(sql, names, nested: true) is { Ends: true } nested ? nested : Read(sql, names, nested: false);
 
-    private static Reading Read(string sql, bool names, bool nested)
+    // A dollar quote, and a backslash that escapes in single quotes, are PostgreSQL's. The scan for a
+    // path knows neither and refuses such text beside braces; Terminators asks each way.
+    private static Reading Read(string sql, bool names, bool nested, bool dollars = false, bool escapes = false)
     {
         Reading reading = new();
         for (var i = 0; i < sql.Length;)
         {
+            // The end of a comment that ended before: this reading is not the one.
+            if (string.CompareOrdinal(sql, i, "*/", 0, 2) == 0) (i, reading.Ends) = (i + 1, false);
+
             var end = sql[i] switch
             {
-                '\''                                                   => EndOfQuote(sql, i, '\''),
+                '\''                                                   => EndOfQuote(sql, i, '\'', escapes),
+                '$' when dollars                                       => EndOfDollarQuote(sql, i),
                 '"'                                                    => EndOfQuote(sql, i, '"'),
                 '[' when names                                         => EndOfQuote(sql, i, ']'),
                 '`' when names                                         => EndOfQuote(sql, i, '`'),
@@ -119,16 +125,28 @@ internal static class SqlComments
     }
 
     // Behind the quote that closes the one at the start, or -1. A doubled one closes nothing.
-    private static int EndOfQuote(string sql, int start, char closing)
+    private static int EndOfQuote(string sql, int start, char closing, bool escapes = false)
     {
         for (var i = start + 1; i < sql.Length; i++)
         {
-            if (sql[i] != closing) continue;
-            if (i + 1 >= sql.Length || sql[i + 1] != closing) return i + 1;
-            i++;
+            if (escapes && sql[i] == '\\') i++;
+            else if (sql[i] != closing) continue;
+            else if (i + 1 >= sql.Length || sql[i + 1] != closing) return i + 1;
+            else i++;
         }
 
         return -1;
+    }
+
+    // Behind the dollar quote that opens here, or -1. A dollar sign that opens none, one within a
+    // word among them, is a character.
+    private static int EndOfDollarQuote(string sql, int start)
+    {
+        var within = start > 0 && (char.IsLetterOrDigit(sql[start - 1]) || sql[start - 1] is '_' or '$' or >= '\u0080');
+        if (within || DollarQuote.Match(sql, start) is not { Success: true } tag || tag.Index != start) return start + 1;
+
+        var close = sql.IndexOf(tag.Value, start + tag.Length, System.StringComparison.Ordinal);
+        return close < 0 ? -1 : close + tag.Length;
     }
 
     private static int EndOfBlock(string sql, int start, bool nested)
@@ -172,10 +190,12 @@ internal static class SqlComments
     /// else is written behind the SQL is a statement of its own.
     /// </para>
     /// <para>
-    /// What stands between them stays, a line break that ends a comment too. A comment is looked
-    /// for only where the literals are read for certain: behind a dollar quote or a backslash
-    /// before a quote, what looks like a terminator and a comment may be a value, which would
-    /// lose a character without a word. Nothing is taken out of SQL that is nothing else.
+    /// What stands between them stays, a line break that ends a comment too. One ahead of a
+    /// comment is taken out only where every reading of the text says that it is one, whatever a
+    /// database makes of brackets, a dollar quote, a backslash or a comment in another:
+    /// what looks like a terminator and a comment may be a value or a name, which would lose a
+    /// character without a word. A reading in which something does not end is none. Nothing is taken
+    /// out of SQL that is nothing else.
     /// </para>
     /// </remarks>
     /// <param name="sql">The SQL, with any character that is no blank in the place of a column.</param>
@@ -183,27 +203,45 @@ internal static class SqlComments
     public static IReadOnlyList<(int Start, int End)> Terminators(string sql, string terminator)
     {
         List<(int Start, int End)> cut = [];
+        if (terminator.Length == 0) return cut;
 
         // At the very end no comment has to be known of: in one that ends the text it goes too.
         var end = sql.Length;
         while (EndsWith(sql, end, terminator) is { } at) end = at;
         if (end < sql.Length) cut.Add((end, sql.Length));
 
-        if (!HasALiteralNotRead(sql) && !IsReadInTwoWays(sql))
+        var ahead = Readings(sql).Where(reading => reading.Ends).Select(reading => AheadOfComments(sql, end, reading.Comments, terminator)).ToList();
+        if (ahead.Count > 0 && ahead.TrueForAll(reading => reading.SequenceEqual(ahead[0]))) cut.InsertRange(0, ahead[0]);
+
+        return cut.Count > 0 && HoldsSql(sql, cut) ? cut : [];
+    }
+
+    // Every terminator with nothing but comments and blanks between it and the end.
+    private static List<(int Start, int End)> AheadOfComments(string sql, int end, List<(int Start, int End)> comments, string terminator)
+    {
+        List<(int Start, int End)> cut = [];
+        for (var last = comments.Count - 1; last >= 0 && IsBlank(sql, comments[last].End, end); last--)
         {
-            var comments = Of(sql);
-            for (var last = comments.Count - 1; last >= 0 && IsBlank(sql, comments[last].End, end); last--)
+            end = comments[last].Start;
+            while (EndsWith(sql, end, terminator) is { } at)
             {
-                end = comments[last].Start;
-                while (EndsWith(sql, end, terminator) is { } at)
-                {
-                    cut.Insert(0, (at, at + terminator.Length));
-                    end = at;
-                }
+                cut.Insert(0, (at, at + terminator.Length));
+                end = at;
             }
         }
 
-        return cut.Count > 0 && HoldsSql(sql, cut) ? cut : [];
+        return cut;
+    }
+
+    // Each way a database may read the text, of those that can differ on it.
+    private static IEnumerable<Reading> Readings(string sql)
+    {
+        bool[] no = [false], either = [false, true];
+        return from names in HoldsBracketsOrBackticks(sql) ? either : no
+               from nested in either
+               from dollars in sql.IndexOf('$') >= 0 ? either : no
+               from escapes in sql.IndexOf('\\') >= 0 ? either : no
+               select Read(sql, names, nested, dollars, escapes);
     }
 
     /// <summary>The text without the ranges.</summary>
@@ -231,7 +269,7 @@ internal static class SqlComments
         return read.Contains(@"\'") || DollarQuote.IsMatch(read);
     }
 
-    private static readonly Regex DollarQuote = new(@"\$([A-Za-z_][A-Za-z0-9_]*)?\$", RegexOptions.CultureInvariant);
+    private static readonly Regex DollarQuote = new(@"\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$", RegexOptions.CultureInvariant);
 
     // Where the terminator starts that the text up to here ends with, past blanks.
     private static int? EndsWith(string sql, int end, string terminator)
@@ -240,11 +278,6 @@ internal static class SqlComments
         var at = end - terminator.Length;
         return at >= 0 && string.CompareOrdinal(sql, at, terminator, 0, terminator.Length) == 0 ? at : null;
     }
-
-    // Whether what is a comment depends on what brackets and backticks are: [a; --b] is a name.
-    private static bool IsReadInTwoWays(string sql)
-        => HoldsBracketsOrBackticks(sql) && Read(sql, names: false) is var plain && Read(sql, names: true) is var named
-           && !plain.Comments.SequenceEqual(named.Comments) && plain.Ends == named.Ends;
 
     private static bool IsBlank(string sql, int start, int end) => start >= end || sql.Substring(start, end - start).Trim().Length == 0;
 

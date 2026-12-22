@@ -116,3 +116,37 @@ public sealed record KeyNotTaken(string Table, string Index, string Property, st
         ["wayOut"] = WayOut,
     };
 }
+
+/// <summary>
+/// A declared index holds one of the three characters EF Core's code generator writes into a
+/// migration as they are and C# ends a line at, U+0085, U+2028 and U+2029: in a value its
+/// condition compares with, in SQL written by hand, or in a name. The migration that creates or
+/// drops the index would not compile, and SQL Server has no other way to write the character
+/// where an index holds it: a literal has no escapes there, and a filter takes no function
+/// (Msg 10735).
+/// </summary>
+/// <remarks>One finding for each character. A snapshot that holds one is read as it is.</remarks>
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Index">The declared index.</param>
+/// <param name="Character">The character by its code: <c>U+2028</c>.</param>
+/// <param name="WayOut">What to change in the model.</param>
+public sealed record CharacterNotCarried(string Table, string Index, string Character, string WayOut)
+    : SchemaDiagnostic(CharacterNotCarried.DiagnosticId)
+{
+    /// <summary>The id of a character no migration of EF Core's carries: <c>SK3006</c>.</summary>
+    public const string DiagnosticId = "SK3006";
+
+    /// <inheritdoc />
+    public override string Message
+        => $"{Id}: {Index} on the table '{Table}' holds the character {Character}. EF Core writes it into a migration as it is, where it ends " +
+           $"a line of C#, so the migration would not compile, and SQL Server has no other way to write it here. {WayOut}";
+
+    /// <summary><c>table</c>, <c>index</c>, <c>character</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["table"] = Table,
+        ["index"] = Index,
+        ["character"] = Character,
+        ["wayOut"] = WayOut,
+    };
+}

@@ -8,18 +8,16 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
 /// <summary>
-/// A line break inside something a declared object's statement quotes is refused at the diff, as
-/// <c>SK4001</c> (#514). EF Core's idempotent script indents every line of a statement, and
-/// PostgreSQL keeps a quoted text as it was sent: that script built a unique index that covered
-/// no row it was declared for, and a delete guard that stopped nothing. What the server makes of
-/// each form is <see cref="Integration.LineBreakLiveTests" />'s.
+/// What a statement quotes and not every way of applying a migration carries is written as its
+/// code (#514, #541): a line break, which EF Core's idempotent script indents, the three
+/// characters at which EF Core's code for a migration does not compile, and Npgsql's own tag of
+/// that script. What cannot be written so is refused at the diff, as <c>SK4001</c>. What the server
+/// makes of each form is <see cref="Integration.LineBreakLiveTests" />'s.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class LineBreakTests
 {
-    private const string OnGrants = "RoleGrant";
-
     /// <summary>The model is refused alike as the target of Up and as the source of Down, and by the verifier, which opens no connection for it.</summary>
     private static SchemaValidationException RefusedEverywhere<TModel>() where TModel : ITestModel
     {
@@ -39,21 +37,47 @@ public sealed class LineBreakTests
     private static List<LineBreakInQuotes> Findings<TModel>() where TModel : ITestModel
         => [.. RefusedEverywhere<TModel>().Diagnostics.Select(finding => Assert.IsInstanceOfType<LineBreakInQuotes>(finding))];
 
-    /// <summary>The issue's two declarations, with an exclusion constraint and an expression: every object in one exception.</summary>
-    [TestMethod]
-    public void A_text_of_several_lines_is_refused_in_every_kind_of_object_at_once()
-    {
-        var findings = Findings<LineBreakModels.Scenario>();
+    private static readonly string[] CreateScenario =
+    [
+        @"CREATE UNIQUE INDEX ux_two_lines ON role_grants (""GranteeId"") WHERE ""Note"" = E'first line\nsecond line';",
+        @"CREATE INDEX ix_two_lines ON role_grants ((replace(""Note"", E'first line\nsecond line', 'x')));",
+        @"ALTER TABLE role_grants ADD CONSTRAINT ex_two_lines EXCLUDE USING gist (""Period"" WITH &&) WHERE (""Note"" = E'first line\nsecond line');",
+        @"CREATE TRIGGER rc_two_lines BEFORE DELETE ON role_grants FOR EACH ROW WHEN (OLD.""Note"" = E'first line\nsecond line') EXECUTE FUNCTION public.codometis_row_constraint();",
+    ];
 
-        CollectionAssert.AreEquivalent(
-            new[] { "ux_two_lines condition", "ex_two_lines condition", "rc_two_lines condition", "ix_two_lines key" },
-            findings.Select(finding => $"{System.Text.RegularExpressions.Regex.Match(finding.Object, "'(.*)'").Groups[1].Value} {finding.Part}").ToList());
-        foreach (var finding in findings)
+    /// <summary>
+    /// A text of several lines in every kind of object, as a lambda says it: written on one line, and
+    /// no finding. What is stored has not moved, so a snapshot that holds the objects as
+    /// <c>preview.7</c> declared them is the model, both ways.
+    /// </summary>
+    [TestMethod]
+    public void A_text_of_several_lines_is_written_on_one_line_in_every_kind_of_object()
+    {
+        CollectionAssert.AreEquivalent(CreateScenario, Contexts.Diff<LineBreakModels.Bare, LineBreakModels.Scenario>().Sql());
+
+        var snapshot = LineBreakModels.WrittenSnapshot<LineBreakModels.Scenario>().GetRelationalModel();
+        using var context = Contexts.Of<LineBreakModels.Scenario>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        Assert.IsEmpty(differ.GetDifferences(snapshot, context.Relational()));
+        Assert.IsEmpty(differ.GetDifferences(context.Relational(), snapshot));
+
+        using var bare = Contexts.Of<LineBreakModels.Bare>();
+        CollectionAssert.AreEquivalent(CreateScenario, bare.GetService<IMigrationsModelDiffer>().GetDifferences(bare.Relational(), snapshot).Sql());
+    }
+
+    /// <summary>Every form, as the migration has it. The rest of the statement stays as it was.</summary>
+    [TestMethod]
+    public void Every_form_that_can_be_is_written_so_that_every_way_carries_it()
+    {
+        var statements = Contexts.Diff<LineBreakModels.Bare, LineBreakModels.CarriedForms>().Sql();
+
+        Assert.HasCount(LineBreakModels.Carried.Length, statements);
+        foreach (var form in LineBreakModels.Carried)
         {
-            Assert.AreEqual("role_grants", finding.Table);
-            Assert.AreEqual(@"'first line\nsecond line'", finding.Quoted);
-            StringAssert.Contains(finding.Object, OnGrants);
-            StringAssert.Contains(finding.WayOut, @"E'first line\nsecond line'");
+            // The kernel ends a comment behind the trim, with a blank and a line break.
+            var statement = statements.Single(statement => statement.StartsWith($"CREATE INDEX ix_{form.Name} ON", StringComparison.Ordinal));
+            var expected = form.Written!.EndsWith('\n') ? form.Written.TrimEnd() + " \n" : form.Written;
+            Assert.AreEqual($"CREATE INDEX ix_{form.Name} ON role_grants (\"RoleId\") WHERE {expected};", statement);
         }
     }
 
@@ -61,41 +85,55 @@ public sealed class LineBreakTests
     [TestMethod]
     public void The_finding_is_held_verbatim()
     {
-        var finding = Findings<LineBreakModels.Scenario>().Single(finding => finding.Object.Contains("ux_two_lines", StringComparison.Ordinal));
+        var finding = Findings<LineBreakModels.RefusedForms>().Single(finding => finding.Object.Contains("ix_national", StringComparison.Ordinal));
 
         Assert.AreEqual("SK4001", finding.Id);
-        const string wayOut = @"Write this text as E'first line\nsecond line', which is the same text without a line break in the statement, "
-                              + @"as SQL of your own: Sql.Raw<bool>(""{Property} = E'…'""), with each backslash doubled in a C# string.";
+        const string wayOut = @"Write that SQL on one line, with the text as an escape string, E'…', where \n is a line break and \\ a backslash.";
         CollectionAssert.AreEqual(
             new Dictionary<string, string>
             {
                 ["table"] = "role_grants",
-                ["object"] = "Pg.Index btree 'ux_two_lines' on RoleGrant",
+                ["object"] = "Pg.Index btree 'ix_national' on RoleGrant",
                 ["part"] = "condition",
-                ["quoted"] = @"'first line\nsecond line'",
+                ["quoted"] = @"N'a\nb'",
                 ["wayOut"] = wayOut,
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(
-            @"SK4001: Pg.Index btree 'ux_two_lines' on RoleGrant on the table 'role_grants' has a line break inside a quote, in its condition: "
-            + @"'first line\nsecond line'. An idempotent script indents every line of a statement, inside a quote too, and would build "
+            @"SK4001: Pg.Index btree 'ix_national' on RoleGrant on the table 'role_grants' has a line break inside a quote that cannot be written on one line for you, "
+            + @"in its condition: N'a\nb'. An idempotent script indents every line of a statement, inside a quote too, and would build "
             + "another object than your model declares. " + wayOut,
             finding.Message);
     }
 
-    /// <summary>Every form PostgreSQL quotes a text in, each named with the text on one line and, where the scan can say it, the escape string that is the same text.</summary>
+    /// <summary>What cannot be written on one line is refused, every object in one exception, each named with the text.</summary>
     [TestMethod]
-    public void Every_quoted_form_with_a_line_break_in_it_is_refused()
+    public void Every_form_that_cannot_be_written_so_is_refused()
     {
         var findings = Findings<LineBreakModels.RefusedForms>().ToDictionary(finding => LineBreakModels.Refused.Single(form => finding.Object.Contains($"'ix_{form.Name}'", StringComparison.Ordinal)));
 
         Assert.HasCount(LineBreakModels.Refused.Length, findings);
-        foreach (var (form, finding) in findings)
-        {
-            Assert.AreEqual(form.Quoted, finding.Quoted, form.Name);
-            StringAssert.Contains(finding.WayOut, form.EscapeString is { } text ? $"Write this text as {text}, " : "Write that SQL on one line", form.Name);
-        }
+        foreach (var (form, finding) in findings) Assert.AreEqual(form.Quoted, finding.Quoted, form.Name);
+        Assert.HasCount(LineBreakModels.RefusedFormsAsAdvised.Forms.Length, Contexts.Diff<LineBreakModels.Bare, LineBreakModels.RefusedFormsAsAdvised>());
     }
+
+    /// <summary>
+    /// The line break the kernel writes behind a comment is not the consumer's to take out. A
+    /// <c>--</c> in a path that ends with a backslash is no comment, and the kernel, which has no
+    /// lexer, ends it all the same.
+    /// </summary>
+    [TestMethod]
+    public void The_line_break_the_kernel_writes_is_no_finding()
+        => CollectionAssert.AreEqual(
+            new[] { "CREATE INDEX ix ON role_grants (\"GranteeId\") WHERE (\"RoleId\" > 1 AND (\"Note\" <> 'c:\\old--x\\' \n));" },
+            Contexts.Diff<LineBreakModels.Bare, LineBreakModels.PathWithTwoHyphens>().Sql());
+
+    /// <summary>In a constraint's element and condition and in a guard's too, each under the word for its part.</summary>
+    [TestMethod]
+    public void The_finding_names_the_part_of_each_kind_of_object()
+        => CollectionAssert.AreEquivalent(
+            new[] { "Pg.Index: key", "Pg.Index: condition", "Pg.Exclusion: element", "Pg.Exclusion: condition", "Pg.RowConstraint: condition" },
+            Findings<LineBreakModels.RefusedParts>().Select(finding => $"{finding.Object[..finding.Object.IndexOf(' ', StringComparison.Ordinal)]}: {finding.Part}").ToList());
 
     /// <summary>A line break between two words, at the end of a comment, inside one or between two parts of a literal is only blank space.</summary>
     [TestMethod]
@@ -110,47 +148,44 @@ public sealed class LineBreakTests
     }
 
     /// <summary>
-    /// What the scan does not read is refused where a line break follows: a quote behind a backslash
-    /// in a plain literal, which <c>standard_conforming_strings</c> decides about, and a quote
-    /// that is never closed. Without a line break behind it either is the server's to judge.
+    /// A quote that is never closed is refused where a line break follows, and so is one in a quote
+    /// that has no other form. It is written as it was. Without a line break either is the server's
+    /// to judge.
     /// </summary>
     [TestMethod]
-    [DataRow("a = 'c:\\'\nAND b = 1", "'c:\\'\nAND b = 1", DisplayName = "A quote behind a backslash")]
-    [DataRow("a = 'it\\'s\nb'", "'it\\'s\nb'", DisplayName = "The same inside the text")]
+    [DataRow("a = 'it\\'s\nc'\n", "'\n", DisplayName = "A quote behind a backslash, which ends the literal")]
     [DataRow("a = 'x\nb", "'x\nb", DisplayName = "A literal without an end")]
     [DataRow("a = \"x\nb", "\"x\nb", DisplayName = "A name without an end")]
+    [DataRow("a = U&\"x\nb", "U&\"x\nb", DisplayName = "A name of code points without an end")]
+    [DataRow("a = B'x\nb", "B'x\nb", DisplayName = "Bits without an end")]
     [DataRow("a = $t$x\nb$u$", "$t$x\nb$u$", DisplayName = "A dollar quote without an end")]
-    public void What_the_scan_does_not_read_is_refused_where_a_line_break_follows(string sql, string rest)
+    [DataRow("a = X'0\u20281'", "X'0\u20281'", DisplayName = "Digits, and a character C# ends a line at")]
+    public void What_is_not_read_is_refused_where_a_line_break_follows(string sql, string rest)
     {
-        var quote = PgLineBreaks.In(sql).Single();
-        Assert.AreEqual((PgLineBreaks.QuoteKind.NotRead, rest, null), (quote.Kind, quote.Text, quote.AsEscapeString));
+        CollectionAssert.AreEqual(new[] { rest }, PgCarried.NotCarried(sql).ToList());
+        Assert.AreEqual(sql, PgCarried.Statement(sql));
 
-        Assert.IsEmpty(PgLineBreaks.In("1 = 1\nAND " + sql.Replace("\n", " ", StringComparison.Ordinal)));
+        Assert.IsEmpty(PgCarried.NotCarried("1 = 1\nAND " + sql.Replace('\n', ' ').Replace('\u2028', ' ')));
     }
 
-    /// <summary>
-    /// The statement of a migration that exists is written with no line break inside a quote and
-    /// says what it said (#539): a literal as an escape string, all parts of one that goes on
-    /// behind a line break as one, a name with code points. What the scan does not read stays, and so
-    /// does a statement without such a break. The server's word is <c>LineBreakLiveTests</c>'.
-    /// </summary>
+    /// <summary>A statement as every way carries it, where a form alone does not show the rule. The server's word is <c>LineBreakLiveTests</c>'.</summary>
     [TestMethod]
     [DataRow("a = 'x\ny' AND b = 'x\r\ny'", "a = E'x\\ny' AND b = E'x\\r\\ny'")]
     [DataRow("a = 'x'\n  'y\nz' -- it's\n AND b", "a = E'xy\\nz' -- it's\n AND b", DisplayName = "Parts of a literal, the break in the second")]
     [DataRow("a = 'x\ny' -- c\n'z\n\\q' OR b", "a = E'x\\nyz\\n\\\\q' OR b", DisplayName = "In both, a comment between them")]
-    [DataRow("a = $t$x\ny$t$", "a = E'x\\ny'")]
-    [DataRow("a = U&'\\0061\nb'", "a = U&'\\0061\\000Ab'")]
-    [DataRow("a = U&'!0061\nb' UESCAPE '!'", "a = U&'!0061\nb' UESCAPE '!'", DisplayName = "An escape character of its own")]
     [DataRow("\"a\nb\" = \"c\\d\r\"", "U&\"a\\000Ab\" = U&\"c\\\\d\\000D\"")]
     [DataRow("U&\"\\0061\nb\" = 1", "U&\"\\0061\\000Ab\" = 1")]
+    [DataRow("a AS\"b\nc\"", "a AS U&\"b\\000Ac\"", DisplayName = "A name right behind a word")]
+    [DataRow("a &\"b\nc\" ", "a &U&\"b\\000Ac\" ", DisplayName = "A name right behind an operator")]
+    [DataRow("lu&'b\nc' ", "lu&E'b\\nc' ", DisplayName = "No prefix but the end of a word")]
     [DataRow("a = 'x' -- it's\nAND b = 'y'\n'z' /* \n */", "a = 'x' -- it's\nAND b = 'y'\n'z' /* \n */", DisplayName = "No break inside a quote")]
-    [DataRow("a = 'c:\\'\nAND b = 1", "a = 'c:\\'\nAND b = 1", DisplayName = "A quote behind a backslash")]
-    [DataRow("a = N'x\ny'", "a = N'x\ny'", DisplayName = "A national literal")]
-    [DataRow("a = 'x\ny", "a = 'x\ny", DisplayName = "One without an end")]
-    public void A_statement_that_exists_is_written_with_no_line_break_in_a_quote(string sql, string written)
-        => Assert.AreEqual(written, PgLineBreaks.Carried(sql));
+    public void A_statement_is_written_so_that_every_way_carries_it(string sql, string written)
+    {
+        Assert.AreEqual(written, PgCarried.Statement(sql));
+        Assert.IsEmpty(PgCarried.NotCarried(sql));
+    }
 
-    /// <summary>A dollar sign inside a word, a name with a quote in it, two backslashes ahead of a quote: read as the server reads each.</summary>
+    /// <summary>A dollar sign inside a word, a name with a quote in it, two backslashes ahead of a quote: read as the server reads each, so the literal behind it is found.</summary>
     [TestMethod]
     [DataRow("a$b$ = 1\nAND c$b$ = 2")]
     [DataRow("é$b$ = 1\nAND c$b$ = 2")]
@@ -158,77 +193,62 @@ public sealed class LineBreakTests
     [DataRow("\"a\"\"'\" = 1\nAND b = 2")]
     [DataRow("a = 'c:\\\\'\nAND b = 2")]
     [DataRow("a = E'\\\\'\nAND b = 2")]
+    [DataRow("a = E'\\''\nAND b = 2")]
+    [DataRow("a = 'c:\\'\nAND b = 2")]
     [DataRow("a = $1\nAND b = $2")]
     [DataRow("a - -1 / 2 * 3\n> 1")]
     [DataRow("a = $x$'$x$\nAND b = $x$'$x$")]
-    public void What_only_looks_like_a_quote_is_read_as_the_server_reads_it(string sql) => Assert.IsEmpty(PgLineBreaks.In(sql));
-
-    /// <summary>Two texts of one condition are two findings, and one written twice is one.</summary>
-    [TestMethod]
-    public void Each_text_of_a_condition_is_found()
-        => CollectionAssert.AreEqual(new[] { "'a\nb'", "\"c\nd\"", "'a\nb'" }, PgLineBreaks.In("x = 'a\nb' OR \"c\nd\" = 'a\nb'").Select(quote => quote.Text).ToList());
-
-    /// <summary>
-    /// A name is refused as a text is, once for an object however often its statement has it, and
-    /// a default name, which is made of the table's and the columns', is no finding of its own.
-    /// </summary>
-    [TestMethod]
-    public void A_line_break_in_a_name_is_refused_once_for_each_object()
+    [DataRow("/* it's /* it's */ it's */ a = 1\nAND b = 2")]
+    public void What_only_looks_like_a_quote_is_read_as_the_server_reads_it(string sql)
     {
-        var findings = Findings<LineBreakModels.Names>();
-        List<string> Of(string start) => [.. findings.Where(finding => finding.Object.StartsWith(start, StringComparison.Ordinal)).Select(finding => $"{finding.Part}: {finding.Quoted}")];
+        Assert.AreEqual(sql + " AND c = E'x\\ny'", PgCarried.Statement(sql + " AND c = 'x\ny'"));
+        Assert.IsEmpty(PgCarried.NotCarried(sql + " AND c = 'x\ny'"));
+    }
 
-        string[] table = [@"table: ""role\ngrants""", @"table's schema: ""the\r\nschema"""];
-        CollectionAssert.AreEquivalent(
-            (string[])
-            [
-                @"name: ""ix\nname""", .. table, @"key: ""no\nte""", @"collation: ""col\nlation""", @"collation's schema: ""col\nschema""",
-                @"operator class: ""op\nclass""", @"operator class's schema: ""op\nschema""",
-            ],
-            Of(@"Pg.Index btree 'the\r\nschema.ix\nname'"));
-        CollectionAssert.AreEquivalent((string[])[@"name: ""ex\nname""", .. table], Of("Pg.Exclusion"));
-        CollectionAssert.AreEquivalent((string[])[@"name: ""rc\nname""", .. table, @"function's schema: ""fn\nschema"""], Of("Pg.RowConstraint"));
-        Assert.HasCount(8 + 3 + 4 + table.Length, findings, "the index without a name has its table's two");
-        foreach (var finding in findings)
-        {
-            Assert.AreEqual(@"the\r\nschema.role\ngrants", finding.Table);
-            StringAssert.StartsWith(finding.WayOut, "Give it a name without a line break");
-            Assert.IsFalse(finding.Message.Contains('\n', StringComparison.Ordinal), finding.Message);
-        }
+    /// <summary>A name is written with its code points wherever a statement has one, and is no finding.</summary>
+    [TestMethod]
+    public void A_line_break_in_a_name_is_written_as_its_code_point()
+    {
+        using var context = Contexts.Of<LineBreakModels.Names>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var statements = differ.GetDifferences(null, context.Relational()).Sql().Where(sql => !sql.StartsWith("CREATE FUNCTION", StringComparison.Ordinal)).ToList();
+
+        const string table = @"U&""the\000D\000Aschema"".U&""role\000Agrants""";
+        CollectionAssert.IsSubsetOf(
+            new[]
+            {
+                @$"CREATE INDEX U&""ix\000Aname"" ON {table} (U&""no\000Ate"" COLLATE U&""col\000Aschema"".U&""col\000Alation"" U&""op\000Aschema"".U&""op\000Aclass"") WHERE U&""no\000Ate"" IS NOT NULL;",
+                @$"ALTER TABLE {table} ADD CONSTRAINT U&""ex\000Aname"" EXCLUDE USING gist (""Period"" WITH &&);",
+                @$"CREATE TRIGGER U&""rc\000Aname"" BEFORE DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION U&""fn\000Aschema"".codometis_row_constraint();",
+            },
+            statements,
+            string.Join("\n", statements));
+        Assert.IsFalse(statements.Any(statement => statement.Contains('\n', StringComparison.Ordinal)), string.Join("\n", statements));
+        Assert.IsNotEmpty(differ.GetDifferences(context.Relational(), null));
     }
 
     /// <summary>The dialect writes a JSON name as a literal, one step down and in a path of several.</summary>
     [TestMethod]
-    public void A_line_break_in_a_JSON_name_is_refused()
-        => CollectionAssert.AreEqual(
-            new[] { @"ix_nick key 'ni\nck'", @"ix_city condition 'ci\nty'" }.Order().ToList(),
-            Findings<LineBreakModels.JsonNames>()
-                .Select(finding => $"{System.Text.RegularExpressions.Regex.Match(finding.Object, "'(.*)'").Groups[1].Value} {finding.Part} {finding.Quoted}").Order().ToList());
+    public void A_line_break_in_a_JSON_name_is_written_on_one_line()
+    {
+        var statements = Contexts.Diff<LineBreakModels.Bare, LineBreakModels.JsonNames>().Sql();
+
+        Assert.IsTrue(statements.Any(statement => statement.Contains(@"->> E'ni\nck'", StringComparison.Ordinal)), string.Join("\n", statements));
+        Assert.IsTrue(statements.Any(statement => statement.Contains(@"#>> ARRAY['addr', E'ci\nty']::text[]", StringComparison.Ordinal)), string.Join("\n", statements));
+    }
 
     /// <summary>
-    /// A snapshot that holds such objects, as <c>preview.7</c> scaffolded one, is read on either
-    /// side of a diff, and Down writes what it wrote before: refused there, the migration that
-    /// takes the objects out could not be scaffolded (#511).
+    /// A snapshot that holds what the model is refused for is read on either side of a diff, and
+    /// Down writes what it wrote before: refused there, the migration that takes the objects out
+    /// could not be scaffolded (#511).
     /// </summary>
     [TestMethod]
     public void A_snapshot_that_holds_one_is_read_both_ways()
     {
-        const string text = "'first line\nsecond line'";
-        string[] create =
-        [
-            $"""CREATE UNIQUE INDEX ux_two_lines ON role_grants ("GranteeId") WHERE "Note" = {text};""",
-            $"""CREATE INDEX ix_two_lines ON role_grants ((replace("Note", {text}, 'x')));""",
-            $"""ALTER TABLE role_grants ADD CONSTRAINT ex_two_lines EXCLUDE USING gist ("Period" WITH &&) WHERE ("Note" = {text});""",
-            $"""CREATE TRIGGER rc_two_lines BEFORE DELETE ON role_grants FOR EACH ROW WHEN (OLD."Note" = {text}) EXECUTE FUNCTION public.codometis_row_constraint();""",
-        ];
-        string[] drop =
-        [
-            "DROP TRIGGER rc_two_lines ON role_grants;", "ALTER TABLE role_grants DROP CONSTRAINT ex_two_lines;",
-            "DROP INDEX ux_two_lines;", "DROP INDEX ix_two_lines;",
-        ];
-        var snapshot = LineBreakModels.WrittenSnapshot<LineBreakModels.Scenario>().GetRelationalModel();
+        var snapshot = LineBreakModels.WrittenSnapshot<LineBreakModels.RefusedForms>().GetRelationalModel();
+        string[] create = [.. LineBreakModels.Refused.Select(form => $"CREATE INDEX ix_{form.Name} ON role_grants (\"RoleId\") WHERE {form.Sql};")];
+        string[] drop = [.. LineBreakModels.Refused.Select(form => $"DROP INDEX ix_{form.Name};")];
 
-        // Taken out of the model.
         using (var bare = Contexts.Of<LineBreakModels.Bare>())
         {
             var differ = bare.GetService<IMigrationsModelDiffer>();
@@ -236,13 +256,11 @@ public sealed class LineBreakTests
             CollectionAssert.AreEquivalent(create, differ.GetDifferences(bare.Relational(), snapshot).Sql());
         }
 
-        // Written as the finding says: each object is dropped and created again, which is what
-        // puts one right that the idempotent script built.
-        using var now = Contexts.Of<LineBreakModels.ScenarioAsEscapeStrings>();
-        var repair = now.GetService<IMigrationsModelDiffer>();
-        CollectionAssert.AreEquivalent(
-            drop.Concat(create.Select(statement => statement.Replace(text, @"E'first line\nsecond line'", StringComparison.Ordinal))).ToList(),
-            repair.GetDifferences(snapshot, now.Relational()).Sql());
-        CollectionAssert.AreEquivalent(drop.Concat(create).ToList(), repair.GetDifferences(now.Relational(), snapshot).Sql());
+        // Written as the finding says: each is dropped and created again, which is what puts one
+        // right that the idempotent script built.
+        using var now = Contexts.Of<LineBreakModels.RefusedFormsAsAdvised>();
+        var repair = now.GetService<IMigrationsModelDiffer>().GetDifferences(snapshot, now.Relational()).Sql();
+        CollectionAssert.IsSubsetOf(drop, repair);
+        Assert.HasCount(2 * drop.Length, repair);
     }
 }

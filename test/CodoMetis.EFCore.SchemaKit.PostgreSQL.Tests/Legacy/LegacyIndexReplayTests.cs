@@ -228,6 +228,8 @@ public sealed class LegacyIndexReplayTests
     [DataRow("\"Name\" > 'a' -- c;", "\"Name\" > 'a' -- c \n")]
     [DataRow("\"Name\" > 'a' -- c\n;", "\"Name\" > 'a' -- c\n")]
     [DataRow("\"Name\" > 'a'; -- c", "\"Name\" > 'a' -- c \n")]
+    [DataRow("\"it's\" > 'a; -- b'", "\"it's\" > 'a; -- b' \n", DisplayName = "A name with an apostrophe, and a value that looks like a terminator and a comment")]
+    [DataRow("\"Name\" > $größe$a; -- b$größe$", "\"Name\" > $größe$a; -- b$größe$ \n", DisplayName = "The same in a dollar quote")]
     public void What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it(string sql, string written)
     {
         var filtered = Index();

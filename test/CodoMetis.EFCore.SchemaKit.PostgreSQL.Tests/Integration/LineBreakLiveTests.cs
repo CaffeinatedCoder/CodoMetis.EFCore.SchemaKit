@@ -10,9 +10,10 @@ using Npgsql;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 
 /// <summary>
-/// The server's word for the line breaks <c>SK4001</c> refuses and for those it lets through (#514):
-/// each model is applied by the migrator's commands, by the plain script and by the idempotent
-/// script, all three EF Core's own, and what the catalog holds afterwards is compared.
+/// The server's word for what a statement quotes and not every way carries (#514, #541): each model
+/// is applied by the migrator's commands, by the plain script and by the idempotent script, all
+/// three EF Core's own, and what the catalog holds afterwards is compared with what the server
+/// makes of the condition as it was written.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -72,99 +73,126 @@ public sealed class LineBreakLiveTests
         return connection.Column("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname");
     }
 
-    /// <summary>
-    /// Each form as it was and as <c>Carried</c> writes it for a migration of 5.x that is replayed
-    /// (#539) is one object to the server, a name with a line break too, and has no line break
-    /// left that a script could indent.
-    /// </summary>
-    [TestMethod]
-    public void Each_refused_form_written_for_every_way_is_the_object_it_was()
+    /// <summary>What the server makes of each condition, sent as it is written.</summary>
+    private static Dictionary<string, string> AsWritten(IEnumerable<LineBreakForm> forms)
     {
         using LiveDatabase database = new();
-        database.Execute("CREATE TABLE t (\"Note\" text, \"a\nb\\\" text)");
-        string Built(string statement)
-        {
-            database.Execute(statement);
-            using var connection = database.Open();
-            var definition = connection.Column("SELECT pg_get_indexdef(indexrelid) FROM pg_index WHERE indrelid = 't'::regclass").Single();
-            connection.Execute("DO $$ BEGIN EXECUTE (SELECT 'DROP INDEX ' || indexrelid::regclass FROM pg_index WHERE indrelid = 't'::regclass); END $$");
-            return definition;
-        }
+        database.Create<LineBreakModels.Bare>();
+        foreach (var form in forms) database.Execute($"CREATE INDEX ix_{form.Name} ON role_grants (\"RoleId\") WHERE {form.Sql}");
+        return Indexes(database);
+    }
 
-        foreach (var condition in LineBreakModels.Refused.Select(form => form.Sql).Append("\"a\nb\\\" = 'c'"))
-        {
-            var statement = $"CREATE INDEX \"i\nx\" ON t (\"Note\") WHERE {condition}";
-            var carried = PgLineBreaks.Carried(statement);
-
-            Assert.IsEmpty(PgLineBreaks.In(carried), carried);
-            Assert.AreEqual(Built(statement), Built(carried), carried);
-        }
+    private static IEnumerable<(string Way, Dictionary<string, string> Indexes)> EveryWay<TModel>() where TModel : ITestModel
+    {
+        using var commands = ByCommands<TModel>();
+        yield return ("commands", Indexes(commands));
+        using var plain = ByScript<TModel>(MigrationsSqlGenerationOptions.Default);
+        yield return ("plain script", Indexes(plain));
+        using var idempotent = ByScript<TModel>(MigrationsSqlGenerationOptions.Idempotent);
+        yield return ("idempotent script", Indexes(idempotent));
     }
 
     /// <summary>
-    /// The premise of the refusal, form by form: the commands and the plain script build one index,
-    /// and the idempotent script another, whose text has the indent in it.
+    /// Every way builds the index the condition means as it was written: the same text to the
+    /// server, form by form. The control is the next test's, where the idempotent script changes it.
+    /// </summary>
+    [TestMethod]
+    public void Every_path_builds_the_object_each_carried_form_means()
+    {
+        var written = AsWritten(LineBreakModels.Carried);
+        Assert.HasCount(LineBreakModels.Carried.Length, written);
+
+        foreach (var (way, indexes) in EveryWay<LineBreakModels.CarriedForms>())
+        foreach (var (name, definition) in written)
+            Assert.AreEqual(definition, indexes[name], $"{name}, {way}");
+    }
+
+    /// <summary>
+    /// The premise of what is refused, form by form: the commands and the plain script build the
+    /// index, and the idempotent script another, whose text has the indent in it. Written as the
+    /// finding says, every way builds the one the model meant.
     /// </summary>
     [TestMethod]
     public void The_idempotent_script_builds_another_object_for_each_refused_form()
     {
-        using var commands = ByCommands<LineBreakModels.RefusedForms>();
-        using var plain = ByScript<LineBreakModels.RefusedForms>(MigrationsSqlGenerationOptions.Default);
-        using var idempotent = ByScript<LineBreakModels.RefusedForms>(MigrationsSqlGenerationOptions.Idempotent);
-        var (byCommands, byPlain, byIdempotent) = (Indexes(commands), Indexes(plain), Indexes(idempotent));
-
-        foreach (var form in LineBreakModels.Refused)
+        var written = AsWritten(LineBreakModels.Refused);
+        foreach (var (way, indexes) in EveryWay<LineBreakModels.RefusedForms>())
+        foreach (var (name, definition) in written)
         {
-            var name = $"ix_{form.Name}";
-            Assert.AreEqual(byCommands[name], byPlain[name], form.Name);
-            Assert.AreNotEqual(byPlain[name], byIdempotent[name], form.Name);
-            StringAssert.Matches(byIdempotent[name], new Regex(@"\n {4}"), form.Name);
+            Assert.AreEqual(way != "idempotent script", definition == indexes[name], $"{name}, {way}");
+            if (way == "idempotent script") StringAssert.Matches(indexes[name], new Regex(@"\n {4}"), name);
         }
 
-        // Each text written as the finding says is the text the model meant.
         using var advised = new LiveDatabase();
         advised.Create<LineBreakModels.RefusedFormsAsAdvised>();
         var byAdvice = Indexes(advised);
-        Assert.HasCount(LineBreakModels.RefusedFormsAsAdvised.Forms.Length, byAdvice);
-        foreach (var (name, definition) in byAdvice) Assert.AreEqual(byPlain[name], definition, name);
+        Assert.HasCount(LineBreakModels.Refused.Length, byAdvice);
+
+        // A national literal is a character, whose comparison is another expression with the same text.
+        foreach (var (name, definition) in byAdvice.Where(index => index.Key != "ix_national")) Assert.AreEqual(written[name], definition, name);
+        StringAssert.Contains(byAdvice["ix_national"], "'a\nb'");
     }
 
     /// <summary>And of each form that is let through, every path builds the one index.</summary>
     [TestMethod]
     public void Every_path_builds_one_object_for_each_form_that_is_let_through()
     {
-        using var commands = ByCommands<LineBreakModels.LetThroughForms>();
-        using var plain = ByScript<LineBreakModels.LetThroughForms>(MigrationsSqlGenerationOptions.Default);
-        using var idempotent = ByScript<LineBreakModels.LetThroughForms>(MigrationsSqlGenerationOptions.Idempotent);
-        var (byCommands, byPlain, byIdempotent) = (Indexes(commands), Indexes(plain), Indexes(idempotent));
+        var written = AsWritten(LineBreakModels.LetThrough);
+        Assert.HasCount(LineBreakModels.LetThrough.Length, written);
+        foreach (var (way, indexes) in EveryWay<LineBreakModels.LetThroughForms>())
+        foreach (var (name, definition) in written)
+            Assert.AreEqual(definition, indexes[name], $"{name}, {way}");
+    }
 
-        Assert.HasCount(LineBreakModels.LetThrough.Length, byCommands);
-        foreach (var name in LineBreakModels.LetThrough.Select(form => $"ix_{form.Name}"))
+    /// <summary>The verifier finds what the idempotent script built to be what the model declares.</summary>
+    [TestMethod]
+    public void The_verifier_calls_each_form_present_after_the_idempotent_script()
+    {
+        Verified<LineBreakModels.CarriedForms>();
+        Verified<LineBreakModels.LetThroughForms>();
+        Verified<LineBreakModels.Scenario>();
+
+        static void Verified<TModel>() where TModel : ITestModel
         {
-            Assert.AreEqual(byCommands[name], byPlain[name], name);
-            Assert.AreEqual(byCommands[name], byIdempotent[name], name);
+            using var database = ByScript<TModel>(MigrationsSqlGenerationOptions.Idempotent);
+            using var context = Contexts.Of<TModel>(database.ConnectionString);
+            var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+            Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
         }
+    }
 
-        using var context = Contexts.Of<LineBreakModels.LetThroughForms>(idempotent.ConnectionString);
-        var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
-        Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
+    /// <summary>
+    /// An index an earlier version's migration built by the idempotent script, with the indent in
+    /// its text, is another than the model declares, and the verifier is what says it: the next diff
+    /// is empty.
+    /// </summary>
+    [TestMethod]
+    public void An_index_the_idempotent_script_built_before_is_different_to_the_verifier()
+    {
+        using var database = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Idempotent);
+        database.Execute("DROP INDEX ux_two_lines");
+        database.Execute("CREATE UNIQUE INDEX ux_two_lines ON role_grants (\"GranteeId\") WHERE \"Note\" = 'first line\n    second line'");
+
+        using var context = Contexts.Of<LineBreakModels.Scenario>(database.ConnectionString);
+        var found = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().NotPresent.Single();
+        StringAssert.Contains(found.ToString(), "ux_two_lines");
+        Assert.IsInstanceOfType<CatalogFinding.Different>(found.Finding);
     }
 
     /// <summary>The same for an object's own name and for a JSON name, which the dialect writes as a literal.</summary>
     [TestMethod]
-    public void The_idempotent_script_changes_a_name_and_a_JSON_name_too()
+    public void Every_path_carries_a_name_and_a_JSON_name_too()
     {
-        using (var plain = ByScript<LineBreakModels.NamedOverTwoLines>(MigrationsSqlGenerationOptions.Default))
-        using (var idempotent = ByScript<LineBreakModels.NamedOverTwoLines>(MigrationsSqlGenerationOptions.Idempotent))
-        {
-            Assert.AreEqual("ix\nname", Indexes(plain).Keys.Single());
-            Assert.AreEqual("ix\n    name", Regex.Replace(Indexes(idempotent).Keys.Single(), "\n +", "\n    "));
-        }
+        foreach (var (way, indexes) in EveryWay<LineBreakModels.NamedOverTwoLines>())
+            Assert.AreEqual("ix\nname", indexes.Keys.Single(), way);
 
-        using var plainMembers = ByScript<LineBreakModels.JsonNames>(MigrationsSqlGenerationOptions.Default);
-        using var idempotentMembers = ByScript<LineBreakModels.JsonNames>(MigrationsSqlGenerationOptions.Idempotent);
-        foreach (var (name, definition) in Indexes(plainMembers))
-            Assert.AreNotEqual(definition, Indexes(idempotentMembers)[name], name);
+        var ways = EveryWay<LineBreakModels.JsonNames>().ToList();
+        foreach (var (way, indexes) in ways)
+        {
+            CollectionAssert.AreEquivalent(ways[0].Indexes, indexes, way);
+            StringAssert.Contains(indexes["ix_nick"], "'ni\nck'", way);
+            StringAssert.Contains(indexes["ix_city"], "ci\nty", way);
+        }
     }
 
     private static void Grant(LiveDatabase database, int grantee)
@@ -185,19 +213,28 @@ public sealed class LineBreakLiveTests
     }
 
     /// <summary>
-    /// What the declarations are for, with the text itself in the row. By the plain script the
-    /// second row and the delete are refused; the idempotent script applies as cleanly, and both go
-    /// through. The three declarations are asked by themselves: the constraint stands in the way of
-    /// a row the unique index would refuse, so it is dropped for that.
+    /// What the declarations are for, with the text itself in the row: after every way, twice the
+    /// idempotent script, the second row and the delete are refused. Until the text was written on
+    /// one line, the idempotent script applied as cleanly and all three went through. The three
+    /// declarations are asked by themselves: the constraint stands in the way of a row the unique
+    /// index would refuse, so it is dropped for that.
     /// </summary>
     [TestMethod]
-    public void A_text_of_several_lines_guards_nothing_after_the_idempotent_script()
+    public void A_text_of_several_lines_guards_after_every_way()
     {
+        using var created = new LiveDatabase();
+        using (var context = Contexts.Of<LineBreakModels.Scenario>(created.ConnectionString)) context.Database.EnsureCreated();
+        using var commands = ByCommands<LineBreakModels.Scenario>();
         using var plain = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Default);
         using var idempotent = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Idempotent);
 
-        CollectionAssert.AreEqual(new[] { "23P01 ex_two_lines", "23505 ux_two_lines", "23514 rc_two_lines" }, Refusals(plain));
-        CollectionAssert.AreEqual(new string?[] { null, null, null }, Refusals(idempotent));
+        foreach (var database in new[] { commands, plain, idempotent })
+        {
+            CollectionAssert.AreEqual(created.Indexes(), database.Indexes());
+            CollectionAssert.AreEqual(created.Exclusions(), database.Exclusions());
+            CollectionAssert.AreEqual(Triggers(created), Triggers(database));
+            CollectionAssert.AreEqual(new[] { "23P01 ex_two_lines", "23505 ux_two_lines", "23514 rc_two_lines" }, Refusals(database));
+        }
     }
 
     private static List<string?> Refusals(LiveDatabase database)
@@ -210,41 +247,6 @@ public sealed class LineBreakLiveTests
     }
 
     /// <summary>
-    /// The way out the finding names: with the text as an escape string the model scaffolds, the
-    /// idempotent script applied twice leaves what <c>EnsureCreated()</c> builds and what the
-    /// plain script built of the lambda, the verifier is clean, and each row is refused.
-    /// </summary>
-    [TestMethod]
-    public void Written_as_escape_strings_every_path_builds_what_was_declared()
-    {
-        using var lambda = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Default);
-        using var created = new LiveDatabase();
-        using (var context = Contexts.Of<LineBreakModels.ScenarioAsEscapeStrings>(created.ConnectionString)) context.Database.EnsureCreated();
-
-        foreach (var build in new Func<LiveDatabase>[]
-                 {
-                     ByCommands<LineBreakModels.ScenarioAsEscapeStrings>,
-                     () => ByScript<LineBreakModels.ScenarioAsEscapeStrings>(MigrationsSqlGenerationOptions.Default),
-                     () => ByScript<LineBreakModels.ScenarioAsEscapeStrings>(MigrationsSqlGenerationOptions.Idempotent),
-                 })
-        {
-            using var database = build();
-            foreach (var expected in new[] { created, lambda })
-            {
-                CollectionAssert.AreEqual(expected.Indexes(), database.Indexes());
-                CollectionAssert.AreEqual(expected.Exclusions(), database.Exclusions());
-                CollectionAssert.AreEqual(Triggers(expected), Triggers(database));
-            }
-
-            using var context = Contexts.Of<LineBreakModels.ScenarioAsEscapeStrings>(database.ConnectionString);
-            var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
-            Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
-            Assert.HasCount(5, report.Objects);
-            CollectionAssert.AreEqual(new[] { "23P01 ex_two_lines", "23505 ux_two_lines", "23514 rc_two_lines" }, Refusals(database));
-        }
-    }
-
-    /// <summary>
     /// The planner still takes the index for the query EF Core writes with the lambda: an escape
     /// string is the constant the query's literal is, and <c>chr(10)</c> is computed before the
     /// two are compared. A query for another text is not served, the control.
@@ -252,7 +254,7 @@ public sealed class LineBreakLiveTests
     [TestMethod]
     public void The_index_serves_the_query_EF_Core_writes_with_the_lambda()
     {
-        using var escaped = ByScript<LineBreakModels.ScenarioAsEscapeStrings>(MigrationsSqlGenerationOptions.Idempotent);
+        using var escaped = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Idempotent);
         using var chr = ByScript<LineBreakModels.WithChr>(MigrationsSqlGenerationOptions.Idempotent);
 
         foreach (var database in new[] { escaped, chr })

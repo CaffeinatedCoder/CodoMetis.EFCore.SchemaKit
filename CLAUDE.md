@@ -328,13 +328,20 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   each provider package holds it:** every text of `HostileText.All` in every slot of
   `HostileSlots`, on every way a migration is applied, and back. A cell leaves the control's
   catalog, or is refused before a migration exists while a snapshot that holds it can be left;
-  what is the server's to refuse is on a list with its reason, and off it when it no longer is. A
+  what is the server's to refuse is on a list with the server's codes, one of which every way has
+  to be refused with, and off it when it no longer is. A
   new parameter that takes a lambda needs a slot (`Every_parameter_that_takes_a_lambda_has_a_slot`
   reads the slots' own trees), and a new way for text to be misread gets a row in `HostileText`.
   The texts go through the slots as a lambda's value too (`IsValue`), and one of the ways is EF
   Core's generated code, compiled. What that code does not carry is three characters,
-  U+0085, U+2028 and U+2029 (`The_code_of_a_migration_carries_every_character_but_three`), which
-  are on the list with #541.
+  U+0085, U+2028 and U+2029 (`The_code_of_a_migration_carries_every_character_but_three`).
+- **The dialect has the last word on a statement, `ISchemaDialect.Carried`** (#541, decided by the
+  maintainer on 2026-12-22): a text that EF Core's code for a migration or a provider's script
+  changes, written so that every way carries it. `SchemaSql.Statement` asks it of the statement with
+  its terminator. It has a default, the statement as it is
+  (`A_dialect_that_does_not_say_how_a_statement_is_carried_writes_it_as_it_is`), by the test of
+  `OrderOf` (#406): a dialect that never heard of it writes what it wrote. PostgreSQL's answers; a
+  literal of SQL Server's has no escapes, so its package refuses the three characters at the diff.
 - **A statement becomes one string constant by `sql.StatementConstant(fragment)`, written by the
   dialect** (#156, decided by the maintainer on 2026-12-21): for a database that runs a
   statement it is handed as a string, as SQL Server's `EXEC(N'…')` does, which is how a
@@ -633,10 +640,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   package's own block** (#44, decided by the maintainer on 2026-12-21). A thousand for each
   package of this repository: `SK1xxx` the kernel's findings, `SK2xxx` the analyzer's,
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
-  server takes in no form, `SK3003` a key of a type it takes for none, `SecondClusteredIndex`,
-  `FilterNotTaken` and `KeyNotTaken`, public and unmarked),
-  `SK4xxx` the PostgreSQL package's (`SK4001` a line break inside a quote, `LineBreakInQuotes`,
-  #514), `SK5xxx` to `SK8xxx` for later packages here, and
+  server takes in no form, `SK3003` a key of a type it takes for none, `SK3006` a character no
+  migration of EF Core's carries, `SecondClusteredIndex`, `FilterNotTaken`, `KeyNotTaken` and
+  `CharacterNotCarried`, public and unmarked), `SK4xxx` the PostgreSQL package's (`SK4001` a line
+  break inside a quote nothing writes otherwise, `LineBreakInQuotes`, #514), `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
   check without naming a provider, so it is written in `SchemaDiagnostic`'s documentation and
@@ -1016,7 +1023,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   that refusal is caught, so a path that names no property still fails as itself. No table: refused, the columns
   are in more than one. More than one table: the declaration reads the key's columns alone, and
   is in the first; with SQL written by hand it is refused, since nothing says which table the
-  SQL means.
+  SQL means. That refusal is of the own model alone (#545): 5.x built such an index in the main
+  table, which is the first of `Landings.Fragments`, and its snapshot is read so
+  (`What_5x_built_is_dropped_and_built_again`).
 - **A member of a JSON document is in the tables its document is mapped to** (#243,
   `GetMappedStoreObjects`): asked of the container column alone, a member had a column in
   every table of a split entity, and an index that also read the second table landed there
@@ -1911,9 +1920,12 @@ what is still missing: a member of a collection's element, an owned type mapped 
   break that ends a comment too. One with only blanks and comments behind it is at the end as
   well (#557): on the comment's line the statement's own terminator was in the comment and nothing
   was wrong, and behind the line break it was a second one, which no idempotent script of
-  PostgreSQL's takes, so the line break alone broke a condition that applied on every way. The
-  comment is looked for only where no dollar quote and no backslash before a quote is in the text:
-  `$$a; -- c$$` is a value. SQL that is nothing else is left, for `SchemaSql` or the server to
+  PostgreSQL's takes, so the line break alone broke a condition that applied on every way. One
+  ahead of a comment goes only where every reading of the text says it is one
+  (`SqlComments.Terminators`): brackets and backticks as names or not, a comment in another or
+  not, a dollar quote or not, a backslash that escapes or not, each reading in which everything
+  ends. `$$a; -- c$$` is a value, and `[it's] IS NOT NULL AND [Note] <> N'a; -- b'` has one behind a
+  name: read one way alone, each lost a character without a word. SQL that is nothing else is left, for `SchemaSql` or the server to
   refuse, since a condition without it would be none
   (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
   `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
@@ -2565,6 +2577,11 @@ what is still missing).
   compares the catalog with what `EnsureCreated()` builds. Offline alone proves little: both
   sides go through one resolver, so a default name that drifted from 5.x's would still diff to
   nothing. The live test and the drop statements of `NothingDeclared` are what hold the names.
+- **A 5.x operator is made its characters by the reader, never by the dialect** (#545): blanks
+  around it go, and `OPERATOR(pg_catalog.&&)` is `&&`, since the server looks in `pg_catalog` first
+  unasked. One of another schema, or with anything else beside it, is refused by name with its way
+  off on 5.x (`PgStrings.LegacyExclusionOperator`). The dialect's `Operator` keeps its grammar and
+  throws in every model: it guards what reaches the DDL undelimited.
 - **A 5.x exclusion constraint that reads a member of a JSON document is read only where 5.x
   and a path here agree** (#225, from 5.6.0's source). 5.x pinned a filter to its first
   rendering, the member's text, unless the current rendering casts the member, which it then
@@ -2584,33 +2601,37 @@ what is still missing).
   `ScaffoldedConvention`, that the loop run twice changes nothing, and, as the control, that
   without the loop the nine objects are rebuilt; `LegacyConventionLiveTests` compares the
   catalog with what 5.6.0's script builds.
-- **A line break inside something a statement quotes is refused at the diff, `SK4001`** (#514,
-  `LineBreakInQuotes`, decided by the maintainer on 2026-12-22). EF Core's idempotent script
-  indents every line of a statement, and PostgreSQL keeps a literal as it was sent, so that
-  script built another condition than the plain one, in silence. Refused on every path and not
-  in an idempotent script alone, so that one model has one answer. `Check` of the contributors of
-  the index, the exclusion constraint and the row guard asks it, of the context's own model alone:
-  nothing in `Resolve`, `Plan` or `Create` refuses it, or the migration that takes such an object
-  out could not be scaffolded, as with #511 (`A_snapshot_that_holds_one_is_read_both_ways`).
-- **What is asked is everything `Create` writes that can hold one:** the conditions, the keys and
-  elements as the resolver wrote them, a JSON name in them included, and each name (the object's
-  own where it is stated, the table's, a column's, a collation's, an operator class's, a
-  schema's). A default name is made of the others and is no finding of its own. A part a later
-  option adds to a statement goes into the contributor's `PartsOf`. The row guard's function has
-  a schema and no more, and is not asked.
-- **`PgLineBreaks` reads SQL as PostgreSQL's lexer does,** each form with the server's word
-  (`LineBreakLiveTests`, by the commands, the plain script and the idempotent one): `'…'`, `E'…'`,
-  `U&'…'`, a dollar quote and `"…"` are refused with a break in them; a break between two words,
-  in a comment and between two parts of a literal is let through, and so is a U+0085 or a U+2028,
-  at which EF Core's script ends no line. Two things are not read and are refused where a line
-  break follows: a quote behind a backslash in a plain literal, which `standard_conforming_strings`
-  decides about, and a quote that never closes.
-- **The way out is the same text as an escape string, and the finding writes it** so that it can
-  stand beside a `{Property}`: the kernel refuses a backslash ahead of a quote and a dollar quote
-  there (#224), so those are `\x5C` and `\x24`.
-  `The_idempotent_script_builds_another_object_for_each_refused_form` declares each one as advised
-  and compares the catalog, and `The_index_serves_the_query_EF_Core_writes_with_the_lambda` holds
-  that the planner still takes the index, for `chr(10)` too.
+- **What a statement quotes and not every way of applying carries is written by its code**
+  (`PgCarried`, #514 and #541, decided by the maintainer on 2026-12-22, against the refusal #514 had
+  first). Three things: a line break, which EF Core's idempotent script indents while PostgreSQL
+  keeps a quoted text as it was sent, so that script built another object in silence; U+0085,
+  U+2028 and U+2029, which EF Core's code for a migration has as they are, where they end a line of
+  C#; and `$EF$`, between which Npgsql writes an idempotent script's block. A literal becomes an
+  escape string, all parts of one that goes on behind a line break as one, a name one of code
+  points, and in a comment a character is a blank. `NpgsqlSchemaDialect.Carried` answers with it,
+  which `SchemaSql.Statement` asks last, so every contributor's statement has it, a third party's
+  too, and nothing stored and no descriptor moves: a snapshot of `preview.7` with such a text is the
+  model (`A_text_of_several_lines_is_written_on_one_line_in_every_kind_of_object`). Every other
+  statement is the text it was.
+- **That it is the same object is the server's word, form by form, on every way**
+  (`Every_path_builds_the_object_each_carried_form_means`, `Every_path_carries_a_name_and_a_JSON_name_too`),
+  and that it holds what it was declared for `A_text_of_several_lines_guards_after_every_way`.
+  `The_index_serves_the_query_EF_Core_writes_with_the_lambda` holds that the planner takes the
+  index. A form is added to `LineBreakModels.Carried` with what it is written as.
+- **`SK4001`, `LineBreakInQuotes`, is what is left:** a line break inside a quote nothing here
+  writes otherwise, which only SQL written by hand has: a literal behind `N`, `B` or `X` or with
+  `UESCAPE`, and a quote that never closes. A backslash ahead of a quote ends no reading: it is read
+  as `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes.
+  `Check` of the index, the exclusion constraint and the row guard asks it, piece by piece of the SQL
+  as it was written, so a line break of the composer's (#546) is none
+  (`The_line_break_the_kernel_writes_is_no_finding`), of the context's own model alone: nothing in
+  `Resolve`, `Plan` or `Create` refuses it, or the migration that takes such an object out could not
+  be scaffolded, as with #511 (`A_snapshot_that_holds_one_is_read_both_ways`; the premise is
+  `The_idempotent_script_builds_another_object_for_each_refused_form`). A part of SQL a later option
+  adds to a statement goes into the contributor's `PartsOf`. `$EF$` in such a quote, and in a word
+  of SQL by hand, is no finding: that script is refused by the server.
+- **A table or a column whose name has a line break is EF Core's to create.** Its own `CREATE TABLE`
+  is indented in that script, and SchemaKit's statement then names a table that is not there.
 - **What `PgExclusion` cannot say is refused by name, with the way off it:** a constraint of
   equality elements only, an access method other than GiST and one-element SP-GiST, a property
   5.x never wrote, and a constraint on a TPC type with derived types in a snapshot from before
@@ -2688,9 +2709,9 @@ what is still missing).
   (`What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it`). On that line 5.x's
   terminator was in the comment and no script ran, and with a second one no idempotent script did.
   And a line break inside something the statement quotes is written on one line, a literal as an
-  escape string and a name with its code points (#539, `PgLineBreaks.Carried`): an idempotent script
+  escape string and a name with its code points (#539, `PgCarried`, as every statement's): an idempotent script
   indents the line, so the index it built was another. It is the same object to the server, form by
-  form (`Each_refused_form_written_for_every_way_is_the_object_it_was`), so nothing is refused of a
+  form (`Every_path_builds_the_object_each_carried_form_means`), so nothing is refused of a
   migration that exists.
 - **The oracle for the replay is 5.x's own script too.** `LegacyIndexReplayTests` holds the
   index statements of `ScaffoldedReplay`'s two migrations, and of `ScaffoldedIndexes`',
@@ -3473,6 +3494,13 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **No `ICatalogProbe`:** the verifier is in `11.0.0` for the PostgreSQL kinds, and reports an
   index of SQL Server as `Unverifiable`, without a connection
   (`The_verifier_reports_an_index_as_unverifiable_and_opens_no_connection`).
+- **A character no migration carries is refused at the diff, `SK3006`** (#541, `CharacterNotCarried`,
+  decided by the maintainer on 2026-12-22, the id, the name and the four keys of its `Details` with
+  it): U+0085, U+2028 or U+2029 in the condition or in a name the statement has. One finding for
+  each character, by the contributor's `Check`, so a snapshot that holds one is read
+  (`A_snapshot_with_such_a_character_is_read_both_ways`); EF Core scaffolded none, since its
+  migration did not compile. A line break in a value is another matter: the provider writes it as a
+  function, which is no filter, `SK3002`.
 - **No pin of `System.Security.Cryptography.Pkcs`** (#67): the provider's 11.0.0 names the
   package itself at 10.0.13, the first version without the two advisories.
 - **The consumer smoke test has a script of its own, `test/ConsumerSmokeTest/SqlServer/run.sh`**

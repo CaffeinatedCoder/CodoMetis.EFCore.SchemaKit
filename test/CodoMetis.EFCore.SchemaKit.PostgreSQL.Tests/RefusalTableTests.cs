@@ -156,7 +156,7 @@ public sealed class RefusalTableTests
         },
         new("SK4001", "a line break inside a string of a condition by hand")
         {
-            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> 'a\nb'")) }), Without = Folders,
+            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> N'a\nb'")) }), Without = Folders,
             Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> E'a\\nb'")) }),
         },
         new("SchemaKitStrings.DependsOnAnUndeclaredObject", "a guard whose function is not declared")
@@ -208,13 +208,13 @@ public sealed class RefusalTableTests
             }),
         From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", null,
             m => m.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, where: x => x.Label == null, name: "ix_order_open")])),
-        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", "#545, row 5",
+        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", null,
             m => m.Entity<Parcel>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Id > 5, name: "ix_parcel")])),
         From5x<Sheet>("PgStrings.JsonPathNameReadAsNull", "a member of a document named Null", "#545, row 6",
             m => m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Content.Rank, name: "ix_sheet_rank")])),
-        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema", "#545, row 7",
+        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema", null,
             m => m.Entity<Booking5x>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_booking")])),
-        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it", "#545, row 7",
+        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it", null,
             m => m.Entity<Slot>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_slot")])),
         From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters", "#545, traced there and measured here",
             m => m.Entity<Memo>().DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo_text")])),
@@ -275,12 +275,12 @@ public sealed class RefusalTableTests
          "and ComplexIndexes5xOperatorClassTests follow it to a migration (#524).",
         [
             "LegacyIndexUnreadable", "LegacyIndexCannotSay", "LegacyExclusionUnreadable", "LegacyExclusionOfEqualityOnly", "LegacyExclusionMethod",
-            "LegacyExclusionFilterMemberAsText", "LegacyExclusionMemberBeforeQueries", "LegacyExclusionOnTpcRootBeforeCopies", "LegacyTemporalUnreadable",
+            "LegacyExclusionOperator", "LegacyExclusionFilterMemberAsText", "LegacyExclusionMemberBeforeQueries", "LegacyExclusionOnTpcRootBeforeCopies", "LegacyTemporalUnreadable",
             "LegacyTemporalOnTpcRoot",
         ]),
         ("A part of another message.",
         [
-            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
+            "LineBreakInAQuote", "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
             "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
         ]),
         ("The verifier, which reads a database and refuses no migration.",

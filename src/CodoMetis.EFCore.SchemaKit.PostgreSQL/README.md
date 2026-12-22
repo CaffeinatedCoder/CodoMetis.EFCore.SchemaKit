@@ -68,9 +68,10 @@ Where no lambda says what you need, write the SQL into the lambda:
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#sql-you-write-yourself)
 says what to know about it.
 
-A condition or a key that holds a text with a line break makes `migrations add` fail (`SK4001`):
-`migrations script --idempotent` would change that text. The message has the text on one line, for
-SQL of your own: `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")`.
+A text with a line break is fine in a condition or a key. The migration has it on one line, as
+`E'first line\nsecond line'`, so `migrations script --idempotent`, which indents every line, does
+not change it. SQL of your own is written the same way, except in a few forms such as `N'…'`, for
+which `migrations add` fails (`SK4001`) and says what to write.
 
 A column that [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.ValueRanges.EFCore.PostgreSQL)
 maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, as the

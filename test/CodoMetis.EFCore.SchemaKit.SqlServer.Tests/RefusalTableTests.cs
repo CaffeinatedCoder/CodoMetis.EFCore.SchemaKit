@@ -86,6 +86,10 @@ public sealed class RefusalTableTests
         {
             Refused = Declared(On("Long")), Without = Folders, Corrected = Both(Declared(On("Long")), m => m.Entity<Folder>().Property(x => x.Long).HasMaxLength(100)),
         },
+        new("SK3006", "a filter by hand with a line separator in a string")
+        {
+            Refused = ByHand("[T] <> N'a\u2028b'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"),
+        },
 
         // A statement as one constant, which is what creates an index with a filter.
         new("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter by hand with a line break in a string")
@@ -149,14 +153,14 @@ public sealed class RefusalTableTests
             "FilterHasTheColumnFirst", "NotFinite",
         ]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).", ["UnknownKind", "UnknownCompression"]),
-        ("What a finding of the own model says of itself: SK3001, SK3002 and SK3003 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
+        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003 and SK3006 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
          "SqlServerKeyTypeTests have the snapshots of their other forms.",
         [
             "WhatAFilterTakes", "ByHand", "FilterReadsAComputedColumn", "FilterEndsEarly", "FilterHasAnOr", "FilterHasANot", "FilterHasACase", "FilterCastsAColumn",
             "FilterHasAColumnThere", "FilterHasSqlByHandThere", "FilterHasAValueFirst", "FilterHasSomethingElse", "FilterHasAValueOfMax",
             "SecondClusteredBesideTheKey", "SecondClusteredBesideAConstraint", "SecondClusteredBesideAnIndex", "WayOutOfAKeyThatSaysNothing", "WayOutOfAClusteredKey",
             "WayOutOfAClusteredConstraint", "WayOutOfAClusteredIndex", "WayOutOfTwoDeclared", "WayOutOfAKeyWithoutALength", "WayOutOfAKeyNoIndexCarries",
-            "WayOutOfAnXmlKey", "WayOutOfASpatialKey",
+            "WayOutOfAnXmlKey", "WayOutOfASpatialKey", "WayOutOfACharacterInTheCondition", "WayOutOfACharacterInAName",
         ]),
         ("A stored form of 5.x's that 5.x never wrote, or that holds what no declaration here says: its way off starts on 5.x, and LegacyReaderAdviceTests " +
          "follows it to a migration (#524).", ["LegacyIndexUnreadable", "LegacyIndexCannotSay"]),

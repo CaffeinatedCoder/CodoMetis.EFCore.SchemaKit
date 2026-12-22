@@ -344,6 +344,9 @@ compressed clustered index, under "Good to know":
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
     `include:`.
+  - **`SK3006`, a character no migration can hold.** U+0085, U+2028 or U+2029, three kinds of line
+    end you rarely see, in the condition or in a name. EF Core's code for the migration would not
+    compile. Compare with another value, or rename what has it.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

@@ -291,12 +291,12 @@ Good to know:
   (`An_apostrophe_in_a_comment_leaves_what_stands_behind_it`).
 - **A `;` at the end does no harm.** The migration is written without it, also when a comment
   follows it (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`).
-- **Write a line break in a text as `\n` in an escape string.** `migrations script --idempotent`
-  indents every line of a statement, also inside quotes, so your index would look for another
-  text. `migrations add` therefore fails (`SK4001`) for `x => x.Note == "first line\nsecond line"`,
-  and for SQL of yours with a line break inside quotes. Write
-  `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")` instead. PostgreSQL still uses the index
-  for a query with the lambda. A line break between two words of your SQL is fine.
+- **On PostgreSQL a text can have several lines.** Your migration has
+  `x => x.Note == "first line\nsecond line"` on one line, as `E'first line\nsecond line'`.
+  PostgreSQL reads it as the same text, and uses the index for a query with the lambda
+  (`The_index_serves_the_query_EF_Core_writes_with_the_lambda`). SQL of your own is written the
+  same way. In a few forms that is not possible, such as `N'…'`, and `migrations add` fails
+  (`SK4001`). Write the text as `E'…\n…'` yourself there.
 - **A renamed column or table rebuilds the object.** SchemaKit cannot see which columns your SQL
   reads outside the placeholders, so the migration drops the index or constraint before the
   rename and creates it again after it.
@@ -459,7 +459,8 @@ ids and the names of the details stay the same in later versions.
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
-| `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
+| `SK3006` | An index on SQL Server holds a character that EF Core cannot write into a migration: U+0085, U+2028 or U+2029 | Compare with another value, or rename what has it |
+| `SK4001` | [SQL of your own](#sql-you-write-yourself) on PostgreSQL has a line break inside quotes that SchemaKit cannot write on one line | Write the text as `E'…\n…'` |
 
 Good to know:
 
@@ -523,8 +524,8 @@ Good to know:
   `Unverifiable` and opens no connection for it, so `IsClean` is false for a model with such an
   index. The check reads PostgreSQL's catalog in this release.
 - **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
-  index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
-  a key such as a string without a length. Each message says what to change, and they come
+  index on a table, `SK3002` for a condition SQL Server cannot use as a filter, `SK3003` for
+  a key such as a string without a length, and `SK3006` for a character no migration can hold. Each message says what to change, and they come
   together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database

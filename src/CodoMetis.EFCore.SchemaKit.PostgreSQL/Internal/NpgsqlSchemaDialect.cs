@@ -111,6 +111,10 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     // characters, which The_dialect_names_an_operator_as_the_server_stores_it asks the server.
     public override SqlOperator Operator(string token) => base.Operator(token is "!=" ? "<>" : token);
 
+    // A text EF Core's code generator or Npgsql's idempotent script does not hand on as it was, in
+    // the form both do (#514, #541): an escape string, a name with its code points.
+    public override string Carried(string statement) => PgCarried.Statement(statement);
+
     // A table without a schema, in a model without a default schema, is created where the
     // search_path's first schema is, which on a stock database is public. A search_path that
     // points elsewhere makes a database the model does not describe: its ToTable("x", "public")

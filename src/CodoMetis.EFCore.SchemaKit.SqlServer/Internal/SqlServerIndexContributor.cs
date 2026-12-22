@@ -62,8 +62,8 @@ internal sealed record SqlServerIndexDescriptor(
 /// SQL Server keeps one clustered index for a table, and the primary key is it unless the model
 /// says otherwise. Whether a table has two is a fact of the whole table, which no one declaration
 /// says, so <see cref="Check" /> holds it, with the table's keys and indexes as the relational
-/// model has them (#400), and with it the forms of a condition that only the model knows (#411)
-/// and the types of the columns the keys are (#405).
+/// model has them (#400), and with it the forms of a condition that only the model knows (#411),
+/// the types of the columns the keys are (#405) and a character no migration carries (#541).
 /// </para>
 /// </remarks>
 internal sealed class SqlServerIndexContributor(SchemaContributorDependencies dependencies)
@@ -222,6 +222,24 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
             if (item is { Declaration: SqlServerIndex.Nonclustered index, Table: { } table }
                 && SqlServerFilters.WhyNotTaken(index, item.Descriptor, table) is { } reason)
                 yield return new FilterNotTaken(Named(table), item.Description, index.Where!.Template.ToString(), reason);
+
+            foreach (var (character, wayOut) in NotCarried(item.Descriptor))
+                yield return new CharacterNotCarried(Named(item.Table!), item.Description, character, wayOut);
+        }
+    }
+
+    // The three characters at which C# ends a line and which EF Core's code generator leaves in a
+    // string (#541; MigrationCodeTests asks it of every one). SQL Server says no text of an index
+    // otherwise, where PostgreSQL's dialect writes an escape string. Asked here and not where the
+    // statement is written: the way back from a migration creates the snapshot's index again.
+    private static IEnumerable<(string Character, string WayOut)> NotCarried(SqlServerIndexDescriptor index)
+    {
+        var condition = index.Where.ToString();
+        var names = string.Join(" ", (string?[])[index.Table.Schema?.Name, index.Table.Name.Name, index.Name.Name.Name, .. index.Keys.Select(key => key.Column.ToString()), .. index.Include.Select(column => column.ToString())]);
+        foreach (var character in (char[])['\u0085', '\u2028', '\u2029'])
+        {
+            if (condition.Contains(character)) yield return ($"U+{(int)character:X4}", SqlServerStrings.WayOutOfACharacterInTheCondition);
+            else if (names.Contains(character)) yield return ($"U+{(int)character:X4}", SqlServerStrings.WayOutOfACharacterInAName);
         }
     }
 

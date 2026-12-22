@@ -11,9 +11,9 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 /// <summary>A condition written by hand with a line break in it, as an index of its own.</summary>
 /// <param name="Name">The index.</param>
 /// <param name="Sql">The condition.</param>
-/// <param name="Quoted">What the finding quotes, or null for a form that is let through.</param>
-/// <param name="EscapeString">The text the finding says to write instead, where it says one.</param>
-public sealed record LineBreakForm(string Name, string Sql, string? Quoted = null, string? EscapeString = null)
+/// <param name="Written">The condition as the migration has it, where it is not the one that was written.</param>
+/// <param name="Quoted">What the finding quotes, or null for a form that is no finding.</param>
+public sealed record LineBreakForm(string Name, string Sql, string? Written = null, string? Quoted = null)
 {
     public override string ToString() => Name;
 }
@@ -23,27 +23,51 @@ public static class LineBreakModels
 {
     public const string TwoLines = "first line\nsecond line";
 
-    /// <summary>Each form with the line break inside a quote. The server's word for each is in <c>LineBreakLiveTests</c>.</summary>
+    /// <summary>
+    /// Each form with something inside a quote that not every way of applying carries, and what it is
+    /// written as. That the two are one object is the server's word, in <c>LineBreakLiveTests</c>.
+    /// </summary>
+    public static readonly LineBreakForm[] Carried =
+    [
+        new("plain", "\"Note\" = 'a\nb'", @"""Note"" = E'a\nb'"),
+        new("plain_crlf", "\"Note\" = 'a\r\nb'", @"""Note"" = E'a\r\nb'"),
+        new("plain_cr", "\"Note\" = 'a\rb'", @"""Note"" = E'a\rb'"),
+        new("doubled_quote", "\"Note\" = 'it''s\nb'", @"""Note"" = E'it''s\nb'"),
+        new("backslash", "\"Note\" = 'c:\\d\nb'", @"""Note"" = E'c:\\d\nb'"),
+        new("escape", "\"Note\" = E'a\\tb\nc'", @"""Note"" = E'a\tb\nc'"),
+        new("escape_quote", "\"Note\" = e'it\\'s\nb'", @"""Note"" = E'it\'s\nb'"),
+        new("escaped_break", "\"Note\" = E'a\\\n\\\\b\\\\'", @"""Note"" = E'a\n\\b\\'"),
+        new("escaped_separator", "\"Note\" = E'a\\\u2028b'", @"""Note"" = E'a\u2028b'"),
+        new("escaped_backslash_quote", "\"Note\" = E'\\\\''\nb\\\\\\''", @"""Note"" = E'\\''\nb\\\''"),
+        new("backslash_at_the_end", "\"Note\" = 'a\nb\\'", @"""Note"" = E'a\nb\\'"),
+        new("behind_a_backslash", "\"Note\" = 'c:\\'\nOR \"Note\" = 'a\nb'", "\"Note\" = 'c:\\'\nOR \"Note\" = E'a\\nb'"),
+        new("backslash_quote", "\"Note\" = $$\\'\nb$$", @"""Note"" = E'\\''\nb'"),
+        new("dollar", "\"Note\" = $$it's\nb$$", @"""Note"" = E'it''s\nb'"),
+        new("dollar_tag", "\"Note\" = $t$a$$\nb$t$", @"""Note"" = E'a$$\nb'"),
+        new("escaped_dollar", "\"Note\" = E'\\$t$\nb'", @"""Note"" = E'$t$\nb'"),
+        new("unicode", "\"Note\" = U&'\\0061\nb'", @"""Note"" = U&'\0061\000Ab'"),
+        new("continued", "\"Note\" = 'a'\n'b\nc'", @"""Note"" = E'ab\nc'"),
+        new("continued_behind_a_separator", "\"Note\" = 'a' -- \u2028\n'b'", @"""Note"" = E'ab'"),
+        new("behind_a_comment", "/* it's */ \"Note\" = 'a\nb'", @"/* it's */ ""Note"" = E'a\nb'"),
+        new("behind_a_line_comment", "\"Note\" -- it's\n = 'a\nb'", "\"Note\" -- it's\n = E'a\\nb'"),
+        new("behind_a_word", "\"Note\" LIKE'a\nb'", @"""Note"" LIKE E'a\nb'"),
+        new("next_line", "\"Note\" = 'a\u0085b'", @"""Note"" = E'a\u0085b'"),
+        new("line_separator", "\"Note\" = 'a\u2028b'", @"""Note"" = E'a\u2028b'"),
+        new("paragraph_separator", "\"Note\" = $$a\u2029b$$", @"""Note"" = E'a\u2029b'"),
+        new("separator_of_code_points", "\"Note\" = U&'\\0061\u2028'", @"""Note"" = U&'\0061\2028'"),
+        new("separators_in_comments", "\"Note\" = 'a' /* \u2028 it's\n $EF$ */ OR \"RoleId\" > 1 -- \u0085\n", "\"Note\" = 'a' /*   it's\n  EF$ */ OR \"RoleId\" > 1 --  \n"),
+        new("scripts_tag", "\"Note\" = '$EF$'", @"""Note"" = E'\x24EF$'"),
+        new("scripts_tag_twice", "\"Note\" = '$EF$EF$ \\'", @"""Note"" = E'\x24EF\x24EF$ \\'"),
+        new("scripts_tag_escaped", "\"Note\" = E'\\$EF$'", @"""Note"" = E'\x24EF$'"),
+        new("scripts_tag_as_a_quote", "\"Note\" = $EF$it's$EF$", @"""Note"" = E'it''s'"),
+        new("scripts_tag_of_code_points", "\"Note\" = U&'\\0061$EF$'", @"""Note"" = U&'\0061\0024EF$'"),
+    ];
+
+    /// <summary>Each form with a line break inside a quote that nothing writes otherwise: the findings of <c>SK4001</c>.</summary>
     public static readonly LineBreakForm[] Refused =
     [
-        new("plain", "\"Note\" = 'a\nb'", @"'a\nb'", @"E'a\nb'"),
-        new("plain_crlf", "\"Note\" = 'a\r\nb'", @"'a\r\nb'", @"E'a\r\nb'"),
-        new("plain_cr", "\"Note\" = 'a\rb'", @"'a\rb'", @"E'a\rb'"),
-        new("doubled_quote", "\"Note\" = 'it''s\nb'", @"'it''s\nb'", @"E'it''s\nb'"),
-        new("backslash", "\"Note\" = 'c:\\d\nb'", @"'c:\d\nb'", @"E'c:\\d\nb'"),
-        new("escape", "\"Note\" = E'a\\tb\nc'", @"E'a\tb\nc'", @"E'a\tb\nc'"),
-        new("escape_quote", "\"Note\" = e'it\\'s\nb'", @"e'it\'s\nb'", @"E'it''s\nb'"),
-        new("escaped_break", "\"Note\" = E'a\\\n\\\\b\\\\'", @"E'a\\n\\b\\'", @"E'a\n\\b\x5C'"),
-        new("escaped_backslash_quote", "\"Note\" = E'\\\\''\nb\\\\\\''", @"E'\\''\nb\\\''", @"E'\x5C''\nb\x5C'''"),
-        new("backslash_at_the_end", "\"Note\" = 'a\nb\\'", @"'a\nb\'", @"E'a\nb\x5C'"),
-        new("backslash_quote", "\"Note\" = $$\\'\nb$$", @"$$\'\nb$$", @"E'\x5C''\nb'"),
-        new("dollar", "\"Note\" = $$it's\nb$$", @"$$it's\nb$$", @"E'it''s\nb'"),
-        new("dollar_tag", "\"Note\" = $t$a$$\nb$t$", @"$t$a$$\nb$t$", @"E'a\x24\x24\nb'"),
-        new("escaped_dollar", "\"Note\" = E'\\$t$\nb'", @"E'\$t$\nb'", @"E'\x24t\x24\nb'"),
-        new("unicode", "\"Note\" = U&'\\0061\nb'", @"'\0061\nb'"),
-        new("continued", "\"Note\" = 'a'\n'b\nc'", @"'b\nc'", @"E'b\nc'"),
-        new("behind_a_comment", "/* it's */ \"Note\" = 'a\nb'", @"'a\nb'", @"E'a\nb'"),
-        new("behind_a_line_comment", "\"Note\" -- it's\n = 'a\nb'", @"'a\nb'", @"E'a\nb'"),
+        new("national", "\"Note\" = N'a\nb'", Quoted: @"N'a\nb'"),
+        new("escape_character", "\"Note\" = U&'!0061\nb' UESCAPE '!'", Quoted: @"U&'!0061\nb'"),
     ];
 
     /// <summary>Each form with a line break outside every quote, or none that a script's lines end at.</summary>
@@ -60,9 +84,7 @@ public static class LineBreakModels
         new("backslash_at_the_end", "\"RoleId\" > 1\nAND \"Note\" = 'c:\\'"),
         new("dollar_on_one_line", "\"Note\" = $t$it's$t$\nAND \"RoleId\" > 1"),
         new("column", "\"Note\"\n=\n'a'"),
-        // No line ends at one of these for EF Core's script, so nothing is written behind it.
-        new("next_line", "\"Note\" = 'a\u0085b'"),
-        new("line_separator", "\"Note\" = 'a\u2028b'"),
+        // No line ends at one of these, for EF Core's script or for C#.
         new("vertical_tab", "\"Note\" = 'a\vb'"),
         new("form_feed", "\"Note\" = 'a\fb'"),
     ];
@@ -79,6 +101,11 @@ public static class LineBreakModels
     public sealed class Bare : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder);
+    }
+
+    public sealed class CarriedForms : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Carried);
     }
 
     public sealed class RefusedForms : ITestModel
@@ -103,26 +130,33 @@ public static class LineBreakModels
         ]);
     }
 
-    /// <summary><see cref="Scenario" /> as the finding says to write it.</summary>
-    public sealed class ScenarioAsEscapeStrings : ITestModel
+    /// <summary><see cref="RefusedForms" /> as the finding says to write them.</summary>
+    public sealed class RefusedFormsAsAdvised : ITestModel
+    {
+        public static readonly LineBreakForm[] Forms =
+        [
+            new("national", @"""Note"" = E'a\nb'"), new("escape_character", @"""Note"" = E'a\nb'"),
+        ];
+
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Forms);
+    }
+
+    /// <summary>SQL by hand the kernel ends with a line break of its own, in a literal's path with two hyphens and a backslash at its end.</summary>
+    public sealed class PathWithTwoHyphens : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree(x => x.GranteeId, where: x => x.RoleId > 1 && Sql.Raw<bool>("\"Note\" <> 'c:\\old--x\\'"), name: "ix")]);
+    }
+
+    /// <summary>A quote nothing writes otherwise in each part of each kind of object.</summary>
+    public sealed class RefusedParts : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
         [
-            pg.Unique(x => x.GranteeId, where: x => Sql.Raw<bool>("{Note} = E'first line\\nsecond line'"), name: "ux_two_lines"),
-            pg.Exclusion(pg.Overlaps(x => x.Period), where: x => Sql.Raw<bool>("{Note} = E'first line\\nsecond line'"), name: "ex_two_lines"),
-            pg.DeleteGuard("rc_two_lines", when: x => Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")),
-            pg.BTree(x => Sql.Raw<string>("replace({Note}, E'first line\\nsecond line', 'x')"), name: "ix_two_lines"),
+            pg.BTree(x => Sql.Raw<string>("replace({Note}, N'a\nb', 'x')"), where: x => Sql.Raw<bool>("{Note} = N'a\nb'"), name: "ix"),
+            pg.Exclusion(pg.Equal(x => Sql.Raw<string>("replace({Note}, N'a\nb', 'x')")).Overlaps(x => x.Period), where: x => Sql.Raw<bool>("{Note} = N'a\nb'"), name: "ex"),
+            pg.DeleteGuard("rc", when: x => Sql.Raw<bool>("{Note} = N'a\nb'")),
         ]);
-    }
-
-    /// <summary><see cref="RefusedForms" /> with each text as the finding says to write it, beside the column by its property.</summary>
-    public sealed class RefusedFormsAsAdvised : ITestModel
-    {
-        // Of a literal that goes on behind a line break the finding rewrites the part that has one.
-        public static readonly LineBreakForm[] Forms = [.. Refused.Where(form => form.EscapeString is not null && form.Name != "continued")];
-
-        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
-            [.. Forms.Select(form => pg.BTree(x => x.RoleId, where: x => Sql.Raw<bool>("{Note} = " + form.EscapeString), name: $"ix_{form.Name}"))]);
     }
 
     /// <summary>The unique index with the line break made by <c>chr(10)</c>.</summary>
@@ -222,9 +256,9 @@ public sealed class LetThroughFormsMigration : LineBreakStep<LineBreakModels.Let
 [Migration("20261222100001_LineBreaks")]
 public sealed class ScenarioMigration : LineBreakStep<LineBreakModels.Scenario>;
 
-[DbContext(typeof(LineBreakSteps<LineBreakModels.ScenarioAsEscapeStrings>))]
+[DbContext(typeof(LineBreakSteps<LineBreakModels.CarriedForms>))]
 [Migration("20261222100001_LineBreaks")]
-public sealed class ScenarioAsEscapeStringsMigration : LineBreakStep<LineBreakModels.ScenarioAsEscapeStrings>;
+public sealed class CarriedFormsMigration : LineBreakStep<LineBreakModels.CarriedForms>;
 
 [DbContext(typeof(LineBreakSteps<LineBreakModels.WithChr>))]
 [Migration("20261222100001_LineBreaks")]
