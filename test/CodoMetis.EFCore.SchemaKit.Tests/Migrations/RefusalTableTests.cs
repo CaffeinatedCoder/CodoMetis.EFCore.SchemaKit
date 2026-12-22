@@ -206,13 +206,6 @@ public sealed class RefusalTableTests
             Kept = (Unread, "#545: the form of a type, which guards what reaches a statement undelimited"),
         },
 
-        // ── What a statement is held to ──
-        new("SchemaKitStrings.DropIfExists", "a condition by hand with the words of a drop in a comment")
-        {
-            Refused = Wide(ByHand("\"A\" > 1 /* drop if exists */")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
-            Kept = (WayBack, "#545, row 8"),
-        },
-
         // ── A path ──
         Path("NotAPropertyPath", "a path that is none", "A-B", "A"),
         Path("PathNotFound", "a path to a property that is gone", "Gone", "A"),
@@ -419,7 +412,7 @@ public sealed class RefusalTableTests
             "ResolveReturnedNull", "DescriptorNeedsItself", "ScopeAndNameDisagree", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding",
             "CheckAnsweredAKernelId", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements", "StatementsWithoutInPlace", "ContributorWithoutPlacement",
             "TwoContributorsForOneOwner", "RebuildAroundBeforeTables", "RenameBeforeTablesCollides", "EffectOfReturnedNull", "NothingEnsures", "NotABareName",
-            "EmptyStatement", "StatementHasTerminator", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",
+            "EmptyStatement", "StatementHasTerminator", "DropIfExists", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",
             "LegacyRewriterReturnedNothing", "LegacyRewriterPassedOn", "LegacyRewriterAnsweredForAnother", "LegacyRewriterChangedTheOperation",
             "LegacyRewriterTookOffAnother", "LegacyRewriterRevalued", "LegacyRewriterAdded", "TwoRewritersForOneAnnotation", "TwoRewritersForOneOperation",
         ]),

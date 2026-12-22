@@ -143,11 +143,12 @@ public sealed record SqlFragment
     {
     }
 
-    internal SqlFragment(string text, ValueList<Dependency> dependencies, string? nameToken, bool isColumn = false, int comment = -1, ValueList<SchemaDiagnostic>? findings = null)
+    internal SqlFragment(string text, ValueList<Dependency> dependencies, string? nameToken, bool isColumn = false, int comment = -1, ValueList<SchemaDiagnostic>? findings = null, string? own = null)
     {
         Text = text;
         Comment = comment;
         Findings = findings ?? [];
+        Own = own ?? text;
         Dependencies = dependencies;
         NameToken = nameToken;
         IsColumn = isColumn;
@@ -170,6 +171,12 @@ public sealed record SqlFragment
     public ValueList<Dependency> Dependencies { get; }
 
     /// <summary>
+    /// The text without the SQL written by hand in it, a question mark in the place of each piece:
+    /// what a contributor or a package wrote, which is what a statement is held to.
+    /// </summary>
+    internal string Own { get; }
+
+    /// <summary>
     /// What was said against the SQL, by the dialect or by a contributor. A fragment composed of
     /// others carries what they carry, and a finding reaches the consumer when it is of the
     /// context's own model and the fragment is in a statement that creates an object.
@@ -186,7 +193,7 @@ public sealed record SqlFragment
     public SqlFragment WithFinding(SchemaDiagnostic finding)
     {
         ArgumentNullException.ThrowIfNull(finding);
-        return new SqlFragment(Text, Dependencies, NameToken, IsColumn, Comment, [.. Findings, finding]);
+        return new SqlFragment(Text, Dependencies, NameToken, IsColumn, Comment, [.. Findings, finding], Own);
     }
 
     /// <summary>
@@ -217,7 +224,7 @@ public sealed record SqlFragment
     /// </summary>
     /// <param name="role">How the object reads the fragment's columns.</param>
     public SqlFragment As(ColumnRole role)
-        => new(Text, [.. Dependencies.Select(dependency => dependency is Dependency.Column column ? column with { Role = role } : dependency).Distinct()], NameToken, IsColumn, Comment, Findings);
+        => new(Text, [.. Dependencies.Select(dependency => dependency is Dependency.Column column ? column with { Role = role } : dependency).Distinct()], NameToken, IsColumn, Comment, Findings, Own);
 
     /// <summary>A fragment with no text, for an optional clause that is absent.</summary>
     public static SqlFragment Empty { get; } = new("");

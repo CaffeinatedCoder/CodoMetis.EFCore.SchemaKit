@@ -310,6 +310,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **`SchemaSql` appends the provider's statement terminator** and refuses a statement that brings
   one, an empty one, and a `DROP … IF EXISTS`. The drop is looked for in the statement without
   its string literals and delimited names (#211): a value that holds the words is no drop.
+  Nor in SQL written by hand (#545): it is asked of `SqlFragment.Own`, what a contributor or a
+  package wrote, with a question mark for every value and every piece by hand.
 - **SQL written by hand never shares its last line with what is written behind it when that line
   holds `--`** (#546, decided by the maintainer on 2026-12-22, one rule in place of a fix per
   slot). `SqlText` is the one composer behind the handler, `List`, a statement's terminator and

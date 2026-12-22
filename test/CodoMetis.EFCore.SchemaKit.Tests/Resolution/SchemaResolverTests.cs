@@ -1077,6 +1077,29 @@ public sealed class SchemaResolverTests
         Assert.AreEqual(63, sides.Model.Name(new string('n', 63), "EX", []).Name.Length);
     }
 
+    /// <summary>
+    /// A statement is held to what a contributor or a package wrote of it, and not to SQL written by
+    /// hand, whose comment may hold the words of a drop (#545). However the pieces are composed,
+    /// the contributor's own words are still its own.
+    /// </summary>
+    [TestMethod]
+    public void The_words_of_a_drop_in_SQL_written_by_hand_are_no_drop_and_a_contributors_still_are()
+    {
+        using var sides = Resolve(Provider.Npgsql);
+        var sql = sides.Model.Sql;
+        var byHand = sides.Model.Template(SqlTemplate.Raw("{Name} > 'a' /* drop if exists */"));
+
+        sql.Statement($"CREATE INDEX ix ON people (id) WHERE {byHand}");
+        sql.Statement($"CREATE INDEX ix ON people (id) WHERE {sql.List([sql.Fragment($"({byHand})"), byHand])}");
+        Assert.HasCount(2, sql.Operations);
+        StringAssert.Contains(sql.Operations[0].Sql, "/* drop if exists */");
+
+        var verb = sql.Fragment($"DROP INDEX");
+        Assert.ThrowsExactly<InvalidOperationException>(() => sql.Statement($"{verb} IF EXISTS {byHand}"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => sql.Statement($"{sql.Fragment($"{byHand} DROP INDEX IF")} EXISTS x"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => sql.Statement($"{sides.Model.Template(SqlTemplate.Of([new SqlSegment.Text("DROP INDEX IF EXISTS x")]))}"));
+    }
+
     // ---- what a fragment reads ---------------------------------------------------------------------------
 
     /// <summary>A dependency lost in composition is an operation of EF Core's that can break the object unnoticed.</summary>

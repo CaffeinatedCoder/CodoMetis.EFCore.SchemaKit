@@ -218,6 +218,9 @@ internal sealed class ModelSchemaResolver : TableResolver
         StringBuilder token = new();
         List<Dependency> reads = [];
         List<SchemaDiagnostic> findings = [];
+
+        // What a package wrote of it, for the checks of a statement (SqlFragment.Own).
+        StringBuilder written = new();
         var byHand = false;
 
         foreach (var segment in WithoutTerminators(template.Segments, Dialect.StatementTerminator))
@@ -228,11 +231,13 @@ internal sealed class ModelSchemaResolver : TableResolver
                 // that closes it, is not to be in a comment that SQL ends with (#546).
                 case SqlSegment.Text text:
                     sql.Append(text.Sql);
+                    written.Append(text.Sql);
                     token.Append(text.Sql);
                     break;
 
                 case SqlSegment.Raw raw:
                     sql.AppendByHand(raw.Sql);
+                    written.Append('?');
                     token.Append(raw.Sql);
                     byHand = true;
                     break;
@@ -247,6 +252,7 @@ internal sealed class ModelSchemaResolver : TableResolver
                     sql.AppendWithin(fragment.IsColumn ? fragment.Text : $"({fragment.Text})");
                     token.Append(own);
                     findings.AddRange(fragment.Findings);
+                    written.Append('?');
                     foreach (var read in fragment.Dependencies)
                     {
                         if (!reads.Contains(read)) reads.Add(read);
@@ -260,7 +266,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         // there is none. So such SQL is taken to read every column, beside the ones it names by a path.
         if (byHand) reads.Add(new Dependency.WholeTable(Table));
 
-        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()), comment: sql.Comment, findings: [.. findings]);
+        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()), comment: sql.Comment, findings: [.. findings], own: written.ToString());
     }
 
     /// <summary>

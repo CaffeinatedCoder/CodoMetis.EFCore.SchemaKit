@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Migrations.Internal;
@@ -77,7 +78,7 @@ public sealed partial class SchemaSql
     {
         var (written, comment) = sql.ToText();
         _findings.AddRange(sql.Findings());
-        var text = Checked(written);
+        var text = Checked(written, sql.Own());
 
         // The end is trimmed, a line break behind a comment with it, so the comment is ended here
         // and not by the contributor: the terminator would stand in it, and in a script the next
@@ -94,7 +95,7 @@ public sealed partial class SchemaSql
     public SqlFragment Fragment([InterpolatedStringHandlerArgument("")] ref SqlHandler sql)
     {
         var (text, comment) = sql.ToText();
-        return new SqlFragment(text, sql.Dependencies(), nameToken: null, comment: comment, findings: sql.Findings());
+        return new SqlFragment(text, sql.Dependencies(), nameToken: null, comment: comment, findings: sql.Findings(), own: sql.Own());
     }
 
     /// <summary>The fragments, separated by commas.</summary>
@@ -109,7 +110,7 @@ public sealed partial class SchemaSql
             text.Append(item);
         }
 
-        return new SqlFragment(text.ToString(), [.. list.SelectMany(i => i.Dependencies).Distinct()], nameToken: null, comment: text.Comment, findings: [.. list.SelectMany(i => i.Findings)]);
+        return new SqlFragment(text.ToString(), [.. list.SelectMany(i => i.Dependencies).Distinct()], nameToken: null, comment: text.Comment, findings: [.. list.SelectMany(i => i.Findings)], own: string.Join(", ", list.Select(i => i.Own)));
     }
 
     /// <summary>The identifiers, delimited and separated by commas.</summary>
@@ -157,21 +158,23 @@ public sealed partial class SchemaSql
     public SqlFragment StatementConstant(SqlFragment statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        return new SqlFragment(Dialect.StatementConstant(Checked(statement.Text)), statement.Dependencies, nameToken: null, findings: statement.Findings);
+        return new SqlFragment(Dialect.StatementConstant(Checked(statement.Text, statement.Own)), statement.Dependencies, nameToken: null, findings: statement.Findings);
     }
 
     // What every statement is held to, whether it is added or handed to the dialect as a
     // constant: trimmed, not empty, no terminator of its own and no DROP … IF EXISTS.
-    private string Checked(string statement)
+    private string Checked(string statement, string own)
     {
         var text = statement.Trim();
         if (text.Length == 0)
             throw new InvalidOperationException(SchemaKitStrings.EmptyStatement);
         if (text.EndsWith(Dialect.StatementTerminator, StringComparison.Ordinal))
             throw new InvalidOperationException(SchemaKitStrings.StatementHasTerminator(text, Dialect.StatementTerminator));
-        // Asked of the statement without what it quotes: a value or a name that holds the words
-        // is no drop, and a condition that compares a column with them is a statement like any other.
-        if (DropIfExists().IsMatch(Quoted().Replace(text, "''")))
+        // Asked of what the contributor wrote and of nothing it was handed: SQL written by hand may
+        // hold the words in a comment, and refused for it, neither the object nor the way back to it
+        // could be scaffolded (#545). And without what the statement quotes: a value or a name that
+        // holds them is no drop.
+        if (DropIfExists().IsMatch(Quoted().Replace(own, "''")))
             throw new InvalidOperationException(SchemaKitStrings.DropIfExists(text));
 
         return text;
@@ -215,6 +218,9 @@ public ref struct SqlHandler
     private readonly List<Dependency> _dependencies;
     private readonly List<SchemaDiagnostic> _findings;
 
+    // The same without SQL written by hand: SqlFragment.Own of what is composed.
+    private readonly StringBuilder _own;
+
     /// <summary>Called by the compiler.</summary>
     public SqlHandler(int literalLength, int formattedCount, SchemaSql sql)
     {
@@ -223,6 +229,7 @@ public ref struct SqlHandler
         _text = new SqlText(literalLength + formattedCount * 16);
         _dependencies = [];
         _findings = [];
+        _own = new StringBuilder(literalLength + formattedCount * 16);
     }
 
     /// <summary>The contributor's own text: the literal parts of the interpolated string, which the compiler passes.</summary>
@@ -230,14 +237,18 @@ public ref struct SqlHandler
     /// A constant, as the compiler passes it. Called by hand with a string built at run time, the
     /// text reaches the DDL as it is, which is what <c>CA1857</c> reports (#109).
     /// </remarks>
-    public readonly void AppendLiteral([ConstantExpected] string literal) => _text.Append(literal);
+    public readonly void AppendLiteral([ConstantExpected] string literal)
+    {
+        _text.Append(literal);
+        _own.Append(literal);
+    }
 
     /// <summary>A name, delimited.</summary>
     public readonly void AppendFormatted(Identifier identifier)
     {
         ArgumentNullException.ThrowIfNull(identifier);
         Said(identifier.Finding);
-        _text.Append(_dialect.Delimit(identifier));
+        Hole(_dialect.Delimit(identifier));
     }
 
     /// <summary>A table, with its schema when it has one.</summary>
@@ -259,14 +270,14 @@ public ref struct SqlHandler
     {
         ArgumentNullException.ThrowIfNull(name);
         Said(name.Finding);
-        _text.Append(_dialect.Delimit(name));
+        Hole(_dialect.Delimit(name));
     }
 
     /// <summary>An operator.</summary>
     public readonly void AppendFormatted(SqlOperator op)
     {
         ArgumentNullException.ThrowIfNull(op);
-        _text.Append(op.Token);
+        Hole(op.Token);
     }
 
     /// <summary>SQL that SchemaKit produced.</summary>
@@ -274,6 +285,7 @@ public ref struct SqlHandler
     {
         ArgumentNullException.ThrowIfNull(fragment);
         _text.Append(fragment);
+        _own.Append(fragment.Own);
 
         // What the parts read, the whole reads: a dependency lost in composition is an operation of
         // EF Core's that can break the object unnoticed.
@@ -286,12 +298,21 @@ public ref struct SqlHandler
     }
 
     /// <summary>A whole number, in the invariant culture.</summary>
-    public readonly void AppendFormatted(int value) => _text.Append(value.ToString(CultureInfo.InvariantCulture));
+    public readonly void AppendFormatted(int value) => Hole(value.ToString(CultureInfo.InvariantCulture));
 
     /// <inheritdoc cref="AppendFormatted(int)" />
-    public readonly void AppendFormatted(long value) => _text.Append(value.ToString(CultureInfo.InvariantCulture));
+    public readonly void AppendFormatted(long value) => Hole(value.ToString(CultureInfo.InvariantCulture));
 
     internal readonly ValueList<Dependency> Dependencies() => [.. _dependencies];
+
+    // A value and no words of the contributor's, whatever it is called.
+    private readonly void Hole(string written)
+    {
+        _text.Append(written);
+        _own.Append('?');
+    }
+
+    internal readonly string Own() => _own.ToString();
 
     internal readonly ValueList<SchemaDiagnostic> Findings() => [.. _findings];
 
@@ -306,8 +327,6 @@ public ref struct SqlHandler
     {
         Said(schema?.Finding);
         Said(name.Finding);
-        if (schema is not null)
-            _text.Append(_dialect.Delimit(schema)).Append(".");
-        _text.Append(_dialect.Delimit(name));
+        Hole(schema is null ? _dialect.Delimit(name) : $"{_dialect.Delimit(schema)}.{_dialect.Delimit(name)}");
     }
 }

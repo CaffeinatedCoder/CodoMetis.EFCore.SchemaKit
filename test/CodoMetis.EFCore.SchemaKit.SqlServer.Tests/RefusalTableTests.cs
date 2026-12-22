@@ -100,10 +100,6 @@ public sealed class RefusalTableTests
         {
             Refused = ByHand("[A] > 1 /* \\\n */ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Kept = (WayBack, "#540, row 9 of #545"),
         },
-        new("SchemaKitStrings.DropIfExists", "a filter by hand with the words of a drop in a comment, which preview.6 scaffolded")
-        {
-            Refused = ByHand("[A] > 1 /* drop if exists */"), Without = Folders, Corrected = ByHand("[A] > 1"), Kept = (WayBack, "#545, row 8"),
-        },
         new("SchemaKitStrings.IdentifierTooLong", "a name over 128")
         {
             Refused = Declared(On("A") with { Name = new string('n', 129) }), Without = Folders, Corrected = Declared(On("A")),
@@ -113,9 +109,9 @@ public sealed class RefusalTableTests
         From5x<BrokenString>("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter with a line break in a string", (WayBack, "#540, row 9 of #545")),
         From5x<BatchLine>("SqlServerStrings.ConstantSeparatesABatch", "a filter with a line that is GO", (WayBack, "#540, row 9 of #545")),
         From5x<ContinuedLine>("SqlServerStrings.ConstantContinuesALine", "a filter with a backslash at a line's end", (WayBack, "#540, row 9 of #545")),
-        From5x<WordsOfADrop>("SchemaKitStrings.DropIfExists", "a filter with the words of a drop in a comment", (WayBack, "#545, row 8")),
+        From5x<WordsOfADrop>("SchemaKitStrings.DropIfExists", "a filter with the words of a drop in a comment", null),
 
-        // Left since #511, whose rule this row holds.
+        // Left since #511.
         From5x<Terminated>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", null),
     ];
 
