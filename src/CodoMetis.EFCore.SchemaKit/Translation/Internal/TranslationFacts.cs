@@ -49,6 +49,12 @@ internal abstract class TranslationFacts
     public virtual bool IsStoredMember(string path) => false;
 
     /// <summary>
+    /// Whether a property is stored as the provider stores its C# type where a model says nothing.
+    /// True where the lambda is written, where nothing says otherwise.
+    /// </summary>
+    public virtual bool HasDefaultStoreType(string path) => true;
+
+    /// <summary>
     /// The store type of a property that is an integer to C# and whose column writes it otherwise, as
     /// <c>numeric(18,2)</c> writes 5 as 5.00; null for any other property, and where the lambda is written.
     /// </summary>
@@ -358,13 +364,27 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
     public override bool IsStoredMember(string path) => PropertyPaths.Walk(entityType, path, Mapping).Stored is not null;
 
+    // By the store type, and never through a converter: what a function makes of the column depends
+    // on the two. EF Core's SQL Server provider compares the mapping objects, and a column that
+    // states the store type its C# type has anyway is another object: it writes COALESCE there,
+    // where a spelling that reads this writes ISNULL, and the two answer alike.
+    public override bool HasDefaultStoreType(string path)
+    {
+        var (property, _) = Scalar(path);
+        return Mapping(property) is RelationalTypeMapping { Converter: null } column
+               && MappingOf(Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) is { } own
+               && string.Equals(column.StoreType, own.StoreType, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // An integer stored as a floating-point number has a converter that is not known to keep its
+    // values, and is refused beside anything already (RequireReadAsStored).
     public override string? StoreTypeWithAnotherText(string path)
     {
         var (property, _) = Scalar(path);
         if (Mapping(property) is not RelationalTypeMapping column) return null;
 
         var stored = Nullable.GetUnderlyingType(column.Converter?.ProviderClrType ?? column.ClrType) ?? column.Converter?.ProviderClrType ?? column.ClrType;
-        return stored == typeof(double) || stored == typeof(float) || (stored == typeof(decimal) && HasAScale(column.StoreType)) ? column.StoreType : null;
+        return stored == typeof(decimal) && HasAScale(column.StoreType) ? column.StoreType : null;
 
         // numeric(18,2) and not numeric(20,0), numeric or bigint.
         static bool HasAScale(string storeType)

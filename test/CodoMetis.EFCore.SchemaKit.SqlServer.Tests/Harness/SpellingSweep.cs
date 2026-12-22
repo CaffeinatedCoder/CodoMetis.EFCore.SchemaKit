@@ -21,6 +21,8 @@ public sealed class SweptRow
     public string Str2 { get; set; } = "";
     public string? NStr2 { get; set; }
     public string? NStr3 { get; set; }
+    public string? Short20 { get; set; }
+    public string? Stated { get; set; }
     public bool Bool { get; set; }
     public bool? NBool { get; set; }
     public char Chr { get; set; }
@@ -36,6 +38,7 @@ public sealed class SweptRow
     public byte? NByte { get; set; }
     public decimal Decimal { get; set; }
     public decimal? NDecimal { get; set; }
+    public decimal? Precise { get; set; }
     public double Double { get; set; }
     public double? NDouble { get; set; }
     public float Float { get; set; }
@@ -85,6 +88,9 @@ internal static class SpellingSweep
         rows.ToTable("Rows");
         rows.Property(x => x.Decimal).HasPrecision(18, 2);
         rows.Property(x => x.NDecimal).HasPrecision(18, 2);
+        rows.Property(x => x.Precise).HasPrecision(18, 4);
+        rows.Property(x => x.Short20).HasMaxLength(20);
+        rows.Property(x => x.Stated).HasColumnType("nvarchar(max)");
         rows.Property(x => x.Stage).HasConversion<string>().HasMaxLength(20);
     }
 
@@ -169,7 +175,7 @@ internal static class SpellingSweep
         return spelling.Methods.Keys.Select(MethodKey)
             .Concat(spelling.Members.Keys.Select(MemberKey))
             .Concat(spelling.LiteralTypes.Select(type => $"literal:{type.Name}"))
-            .Concat(["form:Concatenation", "form:ConcatenationOperand", "form:Coalesce", "form:Condition", "form:UnlessTrue", "form:KeepsNegation"]);
+            .Concat(["form:Concatenation", "form:ConcatenationOperand", "form:Coalesce", "form:Condition", "form:Value", "form:UnlessTrue", "form:KeepsNegation"]);
     }
 
     // The rows that are written out: the compiler's own trees, with the conversions it adds.
@@ -186,6 +192,12 @@ internal static class SpellingSweep
         yield return Where(x => !x.NBool!.Value);
         yield return Where(x => x.NBool.HasValue);
         yield return Where(x => !x.NBool.HasValue);
+
+        // A condition where a boolean stands (#565).
+        yield return Where(x => x.Bool == x.NInt.HasValue, "form:Value");
+        yield return Where(x => x.NInt.HasValue != x.NLong.HasValue, "form:Value");
+        yield return Where(x => (x.NBool ?? x.NInt.HasValue) == true, "form:Value");
+        yield return Select(x => x.NInt.HasValue, "form:Value");
 
         // Null tests and the comparisons that keep their null rows.
         yield return Where(x => x.NStr == null);
@@ -285,6 +297,22 @@ internal static class SpellingSweep
         yield return Where(x => !((x.NInt ?? x.NInt2 ?? 5) > 1));
         yield return Where(x => x.Str + (x.NStr ?? x.NStr2 ?? x.NStr3) == "ab", "form:ConcatenationOperand");
 
+        // Operands that are not all stored as their type is by itself: COALESCE, which does not cut
+        // the second off at the first one's length (#535).
+        yield return Select(x => x.Short20 ?? "none", "form:Coalesce");
+        yield return Select(x => x.NStr ?? x.Short20, "form:Coalesce");
+        yield return Select(x => x.NStr ?? x.Short20 ?? x.Str, "form:Coalesce");
+        yield return Select(x => x.Stated ?? "none", "form:Coalesce");
+        yield return Select(x => x.Precise ?? 5.5m, "form:Coalesce");
+        yield return Select(x => x.NDecimal ?? x.Precise, "form:Coalesce");
+        yield return Select(x => x.NInt ?? x.Long, "form:Coalesce");
+        yield return Select(x => x.Short20 ?? "a text of more than twenty characters", "form:Coalesce");
+        yield return Select(x => (long?)x.NInt ?? x.Long, "form:Coalesce");
+        yield return Where(x => (x.Short20 ?? x.Str) == "a", "form:Coalesce");
+        yield return Where(x => x.Str + x.Short20 == "ab", "form:ConcatenationOperand");
+        yield return Where(x => x.Str + (object)x.Str2 == "ab", "form:ConcatenationOperand");
+        yield return Where(x => x.Str + (object?)x.NStr2 == "ab", "form:ConcatenationOperand");
+
         // A concatenation inside a concatenation, on the right and on both sides: joined from
         // left to right in the provider's queries, whatever the grouping (#519).
         yield return Select(x => x.Str + (x.Str2 + x.NStr2), "form:Concatenation");
@@ -349,7 +377,7 @@ internal static class SpellingSweep
     private static SweptCase Where(Expression<Func<SweptRow, bool>> condition, params string[] constructs)
         => new($"condition: {condition.Body}", true, condition, Set(constructs));
 
-    private static SweptCase Select(Expression<Func<SweptRow, string?>> value, params string[] constructs)
+    private static SweptCase Select<T>(Expression<Func<SweptRow, T>> value, params string[] constructs)
         => new($"value: {value.Body}", false, value, Set(constructs));
 
     private static object ArgumentSample(Type type, int position) => type switch

@@ -25,6 +25,9 @@ public sealed class SpellingParityTests
         public int Rank { get; set; }
         public int? Score { get; set; }
         public long Total { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public string? Short { get; set; }
     }
 
     private sealed class Rows(DbContextOptions<Rows> options) : DbContext(options)
@@ -80,6 +83,14 @@ public sealed class SpellingParityTests
         x => x.Name == null || x.Rank > 1,
         x => x.Name.Length > x.Total,
         x => (x.Score ?? 0) > x.Total,
+
+        // Operands that are not all stored as their type is by itself, a string made an object, and
+        // a null test where a value stands (issues 535, 537 and 565).
+        x => (x.Short ?? "none") == "none",
+        x => (x.Tag ?? x.Short ?? x.Name) == "none",
+        x => x.Name + x.Short == "ab",
+        x => x.Name + (object)x.Code == "ab",
+        x => x.Active == x.Score.HasValue,
     ];
 
     private static readonly Expression<Func<Row, object?>>[] Keys =
@@ -103,6 +114,8 @@ public sealed class SpellingParityTests
         x => x.Tag ?? x.Name ?? "none",
         x => (x.Name + x.Tag) ?? x.Alias,
         x => x.Tag ?? x.Tag ?? "none",
+        x => x.Short ?? "none",
+        x => x.Name + (object)x.Code,
     ];
 
     /// <summary>

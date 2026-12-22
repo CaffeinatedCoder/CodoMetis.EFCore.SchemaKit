@@ -83,6 +83,32 @@ internal static class DepthTwoCatalogue
         // Three value operators, in each grouping.
         List<string> chains = [];
         string[] four = ["x.NStr", "x.NStr2", "x.Str", "\"ab\""];
+
+        // Texts that are stored otherwise than a string is by itself, beside those that are, in every
+        // operator that makes a string of two, called on and handed to a method, and as an object.
+        string[] stored = ["x.NVar", "x.Var", "x.NAnsi"];
+        foreach (var text in stored)
+        {
+            foreach (var other in new[] { "x.NStr", "x.Str", "x.NVar", "x.Var", "\"ab\"" }.Except([text]))
+                foreach (var op in DepthTwoTables.Values.Values)
+                    foreach (var made in new[] { $"({text} {op} {other})", $"({other} {op} {text})" }.Where(made => made != "(\"ab\" ?? " + text + ")"))
+                    {
+                        Key(cases, made);
+                        Key(cases, $"(x.NStr {DepthTwoTables.Values[ExpressionType.Coalesce]} {made})");
+                        Key(cases, $"(x.Str {DepthTwoTables.Values[ExpressionType.Add]} {made})");
+                        Filter(cases, $"{made} == \"ab\"");
+                    }
+
+            foreach (var call in OnIt(text + "!").Concat(InAnArgument(text + "!")))
+            {
+                Key(cases, call);
+                Key(cases, $"({call} {DepthTwoTables.Values[ExpressionType.Coalesce]} \"ab\")");
+                Key(cases, $"(x.Str {DepthTwoTables.Values[ExpressionType.Add]} {call})");
+            }
+        }
+
+        foreach (var text in stored.Concat(four[..3]))
+            Key(cases, $"(x.Str + (object){text}!)");
         foreach (var first in DepthTwoTables.Values.Values)
         foreach (var second in DepthTwoTables.Values.Values)
         foreach (var third in DepthTwoTables.Values.Values)
@@ -166,9 +192,9 @@ internal static class DepthTwoCatalogue
             .. Members(tables, "x.Str"), .. Members(tables, "x.NStr!"), .. Members(tables, "(x.NStr ?? \"ab\")"),
             "(x.NInt ?? 5)", "(x.NInt ?? x.Int)", "(x.NInt ?? x.NLong)", "(x.NInt ?? 5L)", "(x.NInt ?? x.Str.Length)", "(x.NInt ?? x.NStr!.Length)", "(x.NInt ?? x.NShort ?? 5)", "((x.NInt ?? x.NShort) ?? 5)",
             "(x.NShort ?? 5)", "(x.NShort ?? x.Int)", "(x.NShort ?? (short)5)", "(x.NByte ?? x.NInt)", "(x.NByte ?? x.NShort)", "(x.NByte ?? (byte)5)", "(x.NLong ?? x.Int)", "(x.NLong ?? 5)",
-            "(x.NDec ?? 5m)", "(x.NDec ?? 5.50m)", "(x.NDec ?? 5.5m)", "(x.NDec ?? x.Dec)", "(x.NDec ?? x.NDec ?? 5m)", "(x.NDbl ?? 0.1)", "(x.NFlt ?? 0.1f)", "(x.NFlt ?? 5.5f)",
+            "(x.NDec ?? 5m)", "(x.NDec ?? 5.50m)", "(x.NDec ?? 5.5m)", "(x.NDec ?? x.Dec)", "(x.NDec ?? x.NDec ?? 5m)", "x.NPrec", "(x.NPrec ?? 5m)", "(x.NPrec ?? x.NDec)", "(x.NDec ?? x.NPrec)", "(x.NDbl ?? 0.1)", "(x.NFlt ?? 0.1f)", "(x.NFlt ?? 5.5f)",
             "((int?)x.Int ?? 5)", "((long?)x.Int ?? 5L)", "((int?)x.Short ?? 5)", "((long?)x.NInt ?? 5L)", "((long)x.Int)", "((long?)x.NInt)",
-            "((long?)x.NInt ?? x.NShort)", "((long?)x.NInt ?? x.Int)", "((long?)x.NShort ?? (long?)x.NInt ?? 5L)", "((long?)x.NStr!.Length ?? x.NInt)", "(x.NULong ?? x.UInt)",
+            "((long?)x.NInt ?? x.NShort)", "((long?)x.NInt ?? x.NLong)", "((long?)x.NInt ?? x.Long)", "((long?)x.NInt ?? x.Int)", "((long?)x.NShort ?? (long?)x.NInt ?? 5L)", "((long?)x.NStr!.Length ?? x.NInt)", "(x.NULong ?? x.UInt)",
             "x.NULong", "(x.NULong ?? 5ul)",
         ];
         string[] rights = ["5", "5L", "5m", "5.50m", "0.1f", "0.1", "null", "ni", "x.Int", "x.NInt", "x.NLong", "x.NDec", "6ul", "(x.NInt ?? x.Int)", "(x.NDec ?? 5m)", .. Members(tables, "x.Str2")];
@@ -193,7 +219,7 @@ internal static class DepthTwoCatalogue
     {
         string[] values =
         [
-            "x.Bool", "x.NBool", "x.NBool!.Value", "x.Flag", "x.NFlag", "x.NFlag!.Value", "x.NInt.HasValue", "x.NBool.HasValue", "x.NFlag.HasValue", "(x.NBool ?? true)", "(x.NBool ?? x.Bool)",
+            "x.Bool", "x.NBool", "x.NBool!.Value", "x.Flag", "x.NFlag", "x.NFlag!.Value", "x.NInt.HasValue", "x.NBool.HasValue", "x.NFlag.HasValue", "(x.NBool ?? true)", "(x.NBool ?? x.Bool)", "(x.NBool ?? x.NInt.HasValue)",
             "true", "false", "f", "null", "(x.Int > 5)", "!x.Bool", "(x.NInt == null)",
         ];
 

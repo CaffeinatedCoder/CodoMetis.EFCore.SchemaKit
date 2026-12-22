@@ -21,6 +21,14 @@ public sealed class SqlServerSpellingParityTests
         "The compiler compares a short or a byte as an int, so the value on the right is an int, and the kernel hands the spelling that int: "
         + "6 where EF Core's query, which reads the type off the left side, has CAST(6 AS smallint). One number, and no column is compared.";
 
+    private const string NarrowBesideWide =
+        "The query casts the int and has ISNULL. The kernel leaves the cast out beside a column of the wider type, as it is stored for every provider, "
+        + "so the operands are of two types and the package writes COALESCE, whose type is the wider one.";
+
+    private const string StatedAsItIs =
+        "HasColumnType(\"nvarchar(max)\") on a string says what the column is anyway. EF Core compares the mapping objects, finds another one and writes COALESCE; "
+        + "the package compares the store types and writes ISNULL. Of two texts without a length the two are one value.";
+
     /// <summary>
     /// The rows both sides write, differently, each with its reason. A waiver nothing needs
     /// fails, so the list cannot outlive what it excuses. None is a difference of the spelling:
@@ -32,6 +40,8 @@ public sealed class SqlServerSpellingParityTests
         ["condition: Not((x.Bool == True))"] = TrueIsCompared,
         ["condition: (Convert((x.NShort ?? 5), Int32) == 6)"] = NarrowInteger,
         ["condition: (Convert((x.NByte ?? 5), Int32) == 6)"] = NarrowInteger,
+        ["value: (x.Stated ?? \"none\")"] = StatedAsItIs,
+        ["value: (Convert(x.NInt, Nullable`1) ?? x.Long)"] = NarrowBesideWide,
     };
 
     private const string CharIsConverted =

@@ -1488,8 +1488,9 @@ what is still missing: `[SchemaFunction]`).
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused
   where the lambda is written, by the operand's type, a value's own where it is one. A key is not
   asked, since an index over it serves EF Core's query. A `Guid`'s text is in capitals on SQL
-  Server (#573). An integer whose column has decimal places or is a floating-point number is
-  refused by the model (`StoreTypeWithAnotherText`): 5 is `5.00` in a `numeric(18,2)`.
+  Server (#573). An integer whose column has decimal places is
+  refused by the model (`StoreTypeWithAnotherText`): 5 is `5.00` in a `numeric(18,2)`. One stored
+  as a floating-point number has a converter, and is refused for that.
 - **EF Core is no oracle for what a condition holds for; C# over the row is.**
   `LambdaOverARowLiveTests`, in both packages' tests, run one table of lambdas (`LedgerLines`)
   over rows that tell the two readings apart, and hold as records the places where a database
@@ -1564,9 +1565,22 @@ what is still missing: `[SchemaFunction]`).
   theirs, `The_planner_takes_the_index_on_a_chain_for_the_query_EF_Core_writes` and its twin
   for a condition the planner's word on 16 and 18, beside the forms of two operands and the
   expressions as they were written, and `ChainRebuildTests` that a snapshot of `preview.7`
-  with such an index is a drop and a create, once. Not done, each an issue: SQL Server's
-  `COALESCE` for operands without their type's default mapping (#535), and its cast of a string
-  converted to `object` (#537).
+  with such an index is a drop and a create, once.
+- **An operand of a `??` and of a concatenation is a `SpelledOperand`** (#535, decided by the
+  maintainer on 2026-12-22): its SQL, the C# type of what that SQL is, whether it can be null, and
+  whether it is stored as the provider stores its C# type (`ModelFacts.HasDefaultStoreType`, by the
+  store type and no converter). SQL Server's `ISNULL` has the type of its first operand: it cuts a
+  longer text off, rounds a decimal and overflows
+  (`ISNULL_makes_every_operand_what_the_first_is_and_COALESCE_does_not`), so its spelling writes
+  it where every operand has one type stored by default, which is when EF Core's query has it, and
+  `COALESCE` otherwise. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
+  written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
+  read neither. A string converted to `object` is a string (#537), but in a column with a store
+  type of its own, which both providers' queries cast.
+- **A null test where a value stands is the spelling's to write** (`SqlSpelling.Value`, #565, decided
+  with #535): `x.Open == x.Score.HasValue` is `CASE WHEN … THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END`
+  on SQL Server, which has no boolean, and the condition in parentheses where a spelling says
+  nothing, which is what PostgreSQL's stored conditions have.
 - **What EF Core does to a lambda between its tree and its SQL is mirrored in one file,
   `LambdaTranslator.Normalizing.cs`** (#548, decided by the maintainer on 2026-12-22; read from
   EF Core 11.0.0 and 11.0.1, whose `SqlExpressionFactory`, `SqlNullabilityProcessor` and
