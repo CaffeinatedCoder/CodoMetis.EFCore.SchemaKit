@@ -3649,7 +3649,9 @@ here yet are listed in #152, each with what has to exist first.
 
 ## The documentation
 
-`README.md`, `docs/moving-from-complexindexes-5x.md` (#73), `CHANGELOG.md` and a README per package
+`README.md`, `docs/moving-from-complexindexes-5x.md` (#73), `docs/check-the-database.md`,
+`docs/row-guards.md` and `docs/value-ranges.md`, which the README sums up under a heading that
+published links name (#153), `CHANGELOG.md` and a README per package
 under `src/*/README.md`, which is what nuget.org shows. Held by
 `test/…PostgreSQL.Tests/Documentation`, for every package: that project references the SQL
 Server package for these tests alone, and a sample is compiled with both providers' namespaces
@@ -3683,8 +3685,8 @@ in scope:
   from snapshots written there.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.
-- **The voice of a page a consumer reads is the skill `plain-docs`.** The README and the guide
-  were written before it (#153).
+- **The voice of a page a consumer reads is the skill `plain-docs`,** and the README and the
+  guide are in it since #153 and #73.
 
 ## What counts as correct
 

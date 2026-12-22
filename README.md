@@ -5,17 +5,20 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![.NET 11](https://img.shields.io/badge/.NET-11-512BD4)](https://dotnet.microsoft.com)
 
-Schema objects EF Core 11 has no API for, declared in your model and carried by your migrations.
-A declaration reaches the database through every path EF Core turns a model into DDL:
-`migrations add`, `EnsureCreated()`, `GenerateCreateScript()` and the pending-changes check.
-The successor of `EFCore.ComplexIndexes` 5.x, with a new API.
+Declare exclusion constraints, indexes on expressions and guards against deletes in your EF Core 11
+model. EF Core has no API for these. `migrations add` writes each one into your migration, and
+`EnsureCreated()`, `GenerateCreateScript()` and the pending-changes check know it too.
 
-> **`11.0.0-preview.6` is a preview.** It declares two kinds of object on PostgreSQL, exclusion
-> constraints and indexes, and checks whether a database has them. On SQL Server it declares
-> clustered and nonclustered indexes. Any API may change before `11.0.0`. The stored form of a declaration, which lands in
-> your model snapshot, is not final either: a later preview may ask you to scaffold your migrations
-> again. Scaffolding again does not change a database you already built, so try a preview on a
-> database you can build again. The permanent promise for the snapshot starts at `11.0.0`.
+SchemaKit is the successor of `EFCore.ComplexIndexes` 5.x, with a new API. If you come from 5.x,
+start with [the guide](docs/moving-from-complexindexes-5x.md).
+
+> **`11.0.0-preview.7` is a preview.** On PostgreSQL you can declare exclusion constraints, indexes
+> and row guards, and check whether a database has them. On SQL Server you can declare clustered and
+> nonclustered indexes. Any API may change before `11.0.0`. So may what SchemaKit writes into your
+> model snapshot, the file `migrations add` keeps beside your migrations. A later preview may ask you
+> to create your migrations again. That does not change a database you already built, so try a
+> preview on a database you can build again. The permanent promise for the snapshot starts at
+> `11.0.0`.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -47,24 +50,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 }
 ```
 
-The wiring is one call, inside `UseNpgsql`:
+You register SchemaKit with one call, inside `UseNpgsql`:
 
 ```csharp
 services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString, o => o.UseSchemaKit()));
 ```
 
-`migrations add` writes the constraint as SQL into the migration, and the extension that `=` on an
-integer needs under GiST before it:
+`migrations add` writes the constraint into the migration as SQL. Before it comes the extension that
+PostgreSQL needs to compare an integer by `=` in a GiST index:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING gist ("GranteeId" WITH =, "RoleId" WITH =, "Period" WITH &&) WHERE ("RevokedOn" IS NULL) DEFERRABLE INITIALLY DEFERRED;
 ```
 
-A constraint of equality elements only does not compile: `pg.Equal(…)` alone is a draft that
-`pg.Exclusion` does not take, since such a constraint is a unique constraint. A condition is a
-lambda over the entity being configured, translated where it is written; one the translator has no
-SQL for fails in `OnModelCreating`, not in a migration.
+The condition is a lambda over your entity. When SchemaKit cannot write a lambda as SQL, your build
+fails on that line (`SK2001` to `SK2017`), not a migration later. Where the build runs no analyzer,
+`OnModelCreating` throws instead. A few lambdas fail only when your model is built, because only the
+model shows the problem.
+
+A constraint that compares everything by `=` does not compile. That is a unique constraint, so
+`pg.Exclusion` does not take `pg.Equal(…)` alone.
 
 ## Indexes
 
@@ -88,16 +94,16 @@ modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
 ]);
 ```
 
-`migrations add` writes one statement for each:
+The migration contains one statement for each:
 
 ```sql
 CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT WHERE "RevokedOn" IS NULL;
 CREATE INDEX ix_role_grant_note ON role_grants ((lower("Note")), "RevokedOn" DESC NULLS LAST);
 ```
 
-An expression is spelled as Npgsql spells the same lambda in a query, so PostgreSQL can use the
+SchemaKit writes an expression as Npgsql writes the same lambda in a query, so PostgreSQL can use the
 index for `Where(x => x.Note!.ToLower() == "a")`. A test asks the server's planner for that, with
-sequential scans switched off: on a small table the planner may still prefer one.
+sequential scans switched off. On a small table the planner may still prefer one.
 
 The other access methods have a method each, with the options PostgreSQL has for them:
 
@@ -146,7 +152,7 @@ an annotation named `CodoMetis:SchemaKit:Object`.
   and names the index. An idempotent script holds every statement in a `DO` block, where
   PostgreSQL rejects this one (25001). `migrations script`, a bundle, `dotnet ef database update`
   and `Migrate()` all run it.
-- **The migration is not applied as one.** What stands before the statement is committed when the
+- **The migration does not run as one unit.** What stands before the statement is committed when the
   statement starts. If the build then fails, for example a unique index on rows that are not
   unique (23505), PostgreSQL keeps an invalid index under the name. Applied again, the migration
   starts from its first statement, and one that cannot run twice fails there, such as an added
@@ -302,58 +308,11 @@ modelBuilder.Entity<Booking>().ToTable("bookings").DeclarePostgres(pg =>
 ]);
 ```
 
-```sql
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-CREATE INDEX ix_booking_during ON bookings USING gist ("During");
-ALTER TABLE bookings ADD CONSTRAINT ex_booking_room_during EXCLUDE USING gist ("RoomId" WITH =, "During" WITH &&);
-```
+Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql`, in either order.
+Neither package references the other.
 
-Call both `UseSchemaKit()` and ValueRanges' `UseValueRanges()` inside `UseNpgsql`, in either
-order. Neither package references the other. SchemaKit reads the column's type, `daterange`
-here, and needs nothing else from ValueRanges.
-
-This is tested against ValueRanges `11.0.0`, on PostgreSQL 16 and 18, for a
-`DateRange`, a `DateRangeSet`, a `TimeRange` and the `LocalDateRange` of its
-NodaTime package (`ValueRangesLiveTests`). For each of them the migration leaves the database
-`EnsureCreated()` builds, PostgreSQL rejects a row that overlaps (23P01), and it accepts one that
-is adjacent. PostgreSQL uses the GiST index for a query with `Overlaps`
-(`The_planner_takes_the_index_for_the_overlap_query_EF_Core_writes`).
-
-Good to know:
-
-- **`pg.Overlaps` takes Npgsql's own ranges only.** A typed `Overlaps` for the types of
-  ValueRanges comes with a package of ValueRanges
-  ([CodoMetis.ValueRanges#540](https://github.com/CaffeinatedCoder/CodoMetis.ValueRanges/issues/540)).
-  Until then `WithUncheckedOperator` with `&&` declares the same constraint. The migration and
-  the database are the ones you get for a column of `NpgsqlRange<DateOnly>`
-  (`A_column_of_ValueRanges_and_one_of_Npgsqls_own_are_the_same_database`).
-- **The range can stand alone or come first.** `WithUncheckedOperator` is on `pg` too:
-  `pg.Exclusion(pg.WithUncheckedOperator(x => x.During, "&&"))` is a constraint over the range
-  alone, and `.Equal(x => x.RoomId)` after it adds the room as the second element
-  (`A_constraint_with_the_range_first_is_migrated_to_what_EnsureCreated_builds_and_refuses_an_overlap`).
-  It takes any operator but `=`. With `=` it throws in `OnModelCreating` (`ArgumentException`).
-- **Elements you wrote as records stay the same constraint.** Before `pg` had
-  `WithUncheckedOperator`, the range alone was
-  `new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)])`.
-  Write it with `pg` now, and `migrations add` writes no operations
-  (`Written_with_the_factory_a_constraint_is_the_declaration_a_snapshot_holds_from_the_records`).
-- **A range needs no `btree_gist`.** The migration installs the extension for the `=` element. A
-  constraint over the range alone installs nothing
-  (`A_constraint_over_the_range_alone_applies_on_a_database_without_any_extension`).
-- **A `TimeRange` column needs nothing extra from ValueRanges `11.0.0-preview.2` on.** Your
-  model creates the type with `HasPostgresRange("timerange", "time")`, and the migration creates
-  it before the table and the constraint. The model snapshot holds the property as
-  `NpgsqlRange<TimeOnly>`, and the model and its snapshot differ in nothing, both ways
-  (`The_snapshot_of_a_TimeRange_column_is_the_target_of_a_diff_with_or_without_SchemaKit`).
-  With `11.0.0-preview.1`, EF Core threw (`NullReferenceException`) when computing the `Down` of
-  a later migration, with or without SchemaKit, and the way round it was
-  `MapRange<TimeOnly>("timerange")` beside `UseValueRanges()`
-  ([CodoMetis.ValueRanges#561](https://github.com/CaffeinatedCoder/CodoMetis.ValueRanges/issues/561)).
-  If your project has that line, you can keep it or take it out: with it, the migration and the
-  database are the same
-  (`With_timerange_mapped_to_Npgsqls_range_too_the_model_and_its_snapshot_differ_in_nothing`).
-- **Coming from 5.x,** a constraint over such a column moves with no operations. The
-  [guide](docs/moving-from-complexindexes-5x.md#call-by-call) has the row.
+[Ranges of CodoMetis.ValueRanges](docs/value-ranges.md) has the SQL, the types this is tested with, and
+what to know about a range that stands alone and about `TimeRange`.
 
 ## Use one model on two databases
 
@@ -425,82 +384,17 @@ public static class SchemaCheck
 }
 ```
 
-Call it when your application starts, or in a pipeline step after
-`dotnet ef database update`. A line of the report reads like this:
+Call it when your application starts, or in a pipeline step after `dotnet ef database update`. Each
+index, constraint and row guard you declare is `Present`, `Missing`, `Different` or `Unverifiable`, and
+so is the function the guards call. `IsClean` is true only when every one is `Present`.
 
-```text
-Pg.Index 'ux_role_grant_active' on role_grants of RoleGrant: different: condition is ("RevokedOn" IS NOT NULL), declared ("RevokedOn" IS NULL)
-Pg.Exclusion 'ex_role_grant_active_period' on role_grants of RoleGrant: missing
-```
+- **On PostgreSQL, the check may create a temporary table,** which it rolls back. It needs one to
+  compare an expression or a condition. Pass `ReadOnly` in `SchemaVerificationOptions` to write
+  nothing. Those objects are then `Unverifiable`.
+- **On SQL Server, every index is `Unverifiable`** in this release.
 
-Each index and constraint you declare gets one finding:
-
-- **`Present`**: it is there, and it is the one you declared.
-- **`Missing`**: the table has no index or constraint of that name.
-- **`Different`**: one of that name is there, and something about it is not what you declared.
-  `Facets` lists each such thing, with what you declared and what the database has.
-- **`Unverifiable`**: nothing could tell. `Reason` says why.
-
-`IsClean` is true only when every finding is `Present`. One `Unverifiable` makes it false.
-
-On PostgreSQL the check compares the table, the access method, uniqueness and
-`NULLS NOT DISTINCT`, each key with its order, operator class and collation, the included columns,
-the storage parameters and the condition. An operator class or a collation you wrote without a
-schema is the one your database finds under that name. One of that name in another schema is
-`Different`. One you wrote with its schema is the one in that schema. A parameter set on a class
-by hand, such as `siglen`, is `Different` too. For a constraint it also compares the
-operators and the deferral, and that the triggers PostgreSQL checks a deferrable one through are
-enabled: a restore with `--disable-triggers` can leave them off. For a row guard it compares
-what the trigger fires on, whether it is enabled, the function it calls and the condition. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
-report says `Different` for it.
-
-Good to know:
-
-- **An expression or a condition is compared on a temporary table.** PostgreSQL keeps both in its
-  own wording: `"Tag" <> 'blocked'` is stored as `(("Tag")::text <> 'blocked'::text)`. To compare
-  them, the check creates your index or constraint on a temporary table that has your table's
-  columns, reads it back, and rolls everything back. It takes no lock on your table and needs
-  no privilege on it. No table and no savepoint is left behind. It needs a server that accepts
-  writes, and the `TEMP` privilege on the database, which every role has unless someone
-  revoked it.
-- **Inside a transaction of yours, your work stays.** The check undoes what it did to a
-  savepoint, and your transaction goes on. That also holds in a `TransactionScope`, and in a
-  transaction you began on the connection itself.
-- **Run it at a start or after a deploy, not every few seconds.** A check that creates a
-  temporary table uses a transaction ID, and its rollback leaves dead rows in PostgreSQL's
-  catalog for autovacuum to remove. For a health check that runs often, pass `ReadOnly`.
-- **In a transaction you prepare for a two-phase commit, pass `ReadOnly`.** PostgreSQL does not
-  prepare a transaction that created a temporary table, even after the rollback to a
-  savepoint. `PREPARE TRANSACTION` fails (0A000), and your transaction is rolled back.
-- **If your application sets `temp_buffers`, set it before the check, or pass `ReadOnly`.**
-  After the check created a hash, GIN, SP-GiST or BRIN index on the temporary table, the
-  connection rejects `SET temp_buffers` (22023). On PostgreSQL 16 that also holds after a GiST
-  index and an exclusion constraint. A connection that goes back to the pool keeps this.
-- **The check waits while another session holds an exclusive lock on your table,** as a
-  migration that alters the table does. PostgreSQL reads the table to write out an index's
-  keys and its condition.
-- **To write nothing, pass the option.** With
-  `VerifySchemaKitAsync(new SchemaVerificationOptions { ReadOnly = true })` the check only reads.
-  An index or constraint with an expression or a condition is then `Unverifiable`. Everything
-  else is compared as before.
-- **On a server that accepts no writes those are `Unverifiable` too,** with PostgreSQL's error in
-  the reason (25006). A standby is such a server, so run the check on the primary. The same
-  holds for a role without `TEMP` (42501).
-- **The same rows under another wording are `Different`.** PostgreSQL keeps a condition as it was
-  written, so `NOT ("RevokedOn" IS NOT NULL)` in the database is not `"RevokedOn" IS NULL`.
-- **SQL of your own that names its table with the schema** cannot be created on the temporary
-  table (42P01), and the finding is `Unverifiable`. Write `bookings."RoomId"`, or the column
-  alone, instead of `public.bookings."RoomId"`.
-- **A table without a schema** is looked up where the connection's `search_path` finds it.
-- **A declaration on a type of a TPC hierarchy** gets a finding for each table it is created in.
-- **The role has to read the catalog.** Every role can, unless someone revoked that. Then every
-  finding is `Unverifiable`.
-- **It checks what you declare with SchemaKit.** It does not check tables, columns or EF Core's
-  own indexes, and it does not report an index your model does not declare.
-
-`PgCatalogProbeLiveTests` and `PgShadowLiveTests` hold each of these on PostgreSQL 16 and 18.
-The consumer smoke test calls the check from the packed packages after every way of applying a
-migration.
+[Check what the database holds](docs/check-the-database.md) says what the check compares, what it needs
+on the server, and when to pass `ReadOnly`.
 
 ## When your model is rejected
 
@@ -547,6 +441,7 @@ ids and the names of the details stay the same in later versions.
 | `SK1009` | The model still has an annotation of `EFCore.ComplexIndexes` 5.x | Remove it and declare the object |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
+| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
 
 Good to know:
 
@@ -572,120 +467,13 @@ modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
 ]);
 ```
 
-`migrations add` writes the function once, and a trigger for each guard:
+The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from `ExecuteDelete` or
+from SQL someone typed. The error is the one a check constraint raises, SQLSTATE 23514, with the
+guard's name. `TRUNCATE` is not stopped.
 
-```sql
-CREATE TRIGGER rc_invoices_paid BEFORE DELETE ON invoices FOR EACH ROW WHEN (OLD."PaidOn" IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
-```
-
-The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from
-`ExecuteDelete` or from SQL someone typed. The error is the one a check constraint raises,
-SQLSTATE 23514, with the guard's name. So your application catches it the same way:
-
-```csharp
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
-
-public static class InvoiceDeletion
-{
-    /// <summary>False when the invoice is paid and stays.</summary>
-    public static async Task<bool> TryDeleteAsync(DbContext context, object invoice)
-    {
-        context.Remove(invoice);
-        try
-        {
-            await context.SaveChangesAsync();
-            return true;
-        }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.CheckViolation,
-            ConstraintName: "rc_invoices_paid",
-        })
-        {
-            return false;
-        }
-    }
-}
-```
-
-Leave out `when:` to keep every row of the table.
-
-Good to know:
-
-- **Every guard has a name you choose.** Your application reads it from the error, so there is no
-  default. A guard and a constraint of one table cannot share a name: the model is rejected
-  (`SK1001`).
-- **Declare the function too.** Without it `migrations add` fails, and the message has the line to
-  write.
-- **Null works as in C#.** `x => x.Status != "Draft"` also keeps a row without a status.
-- **The delete of a parent fails when a child row is guarded.** A cascade deletes the child, so
-  its guard stops the whole delete. The error names the child's table and the child's guard.
-- **`TRUNCATE` is not stopped.** PostgreSQL runs no such trigger for it. The same holds for a
-  session with `session_replication_role = replica`, which logical replication uses, and for a
-  table whose owner disabled the trigger.
-- **A new name is a rename,** and the error has the new name from then on. Any other change drops
-  the guard and creates it again.
-- **Renamed columns and tables are followed.** When a migration changes or drops a column the
-  condition reads, it drops the guard first and creates it again afterwards. PostgreSQL would
-  reject the change of the column otherwise.
-- **SQL of your own** goes into the lambda, `when: x => Sql.Raw<bool>("{Reference} LIKE 'A-%'")`.
-  Write each column as its property in braces. A column you name yourself makes the migration
-  fail when it runs (42702).
-- **On a type of a TPC hierarchy** the guard is created in the table of every type below it,
-  under the one name. All of them call the one function.
-- **`VerifySchemaKitAsync()` checks each guard.** A trigger that someone disabled, or changed in
-  any way that matters, is `Different`. One with a condition needs the temporary table described
-  [above](#check-what-the-database-holds).
-
-`PgDeleteGuardTests` holds what `migrations add` writes and rejects, and `PgDeleteGuardLiveTests`
-the rest on PostgreSQL 16 and 18. The consumer smoke test declares a guard from the packed
-package and tries to delete a guarded row after every path it drives.
-
-### The row guard's function
-
-The function is `codometis_row_constraint()`. It is an object of its own, so you declare it on the
-model's builder and not on an entity type:
-
-```csharp
-modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
-```
-
-`migrations add` writes it into the migration, after the tables:
-
-```sql
-CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
-```
-
-The message of the error is made from the operation, the table and the guard:
-`DELETE on table invoices violates row constraint rc_invoices_paid`.
-
-Good to know:
-
-- **Once is enough.** `pg.RowConstraintFunction()` puts the function in the model's default
-  schema, or in `public` when the model sets none. Every guard calls that one, whatever schema its
-  table is in.
-- **For another schema, name it in both places:** `pg.RowConstraintFunction("billing")`, and
-  `functionSchema: "billing"` on each guard that calls it.
-- **The function never changes.** Its name, its arguments and its body are SchemaKit's and stay
-  as they are. The migration writes a plain `CREATE FUNCTION`, never `CREATE OR REPLACE`.
-- **A function of that name that is there already is kept.** The migration fails when it runs
-  (42723), whatever the other function's body, and nothing is replaced. So two contexts on one
-  database each declare the function in a schema of their own.
-- **The migration creates the schema too.** You can put the function in a schema that holds none
-  of your tables. The migration that goes back drops the function and leaves the schema, as EF
-  Core does with the schemas of your tables.
-- **A function without a schema moves with the model's default schema.** The migration moves it
-  with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables, and creates the guards
-  that call it again.
-- **Dropping it fails while a trigger of your own calls it** (2BP01). The migration keeps both.
-  Drop the trigger first.
-- **`VerifySchemaKitAsync()` checks it.** It reports the function as an object of the model, with
-  no entity type. A function of the name with another body, return type, language, volatility,
-  security or settings is `Different`, with what differs named.
-
-`PgRowConstraintFunctionLiveTests` holds each of these on PostgreSQL 16 and 18, after the
-migration's commands, the plain script and the idempotent script applied twice.
+[Keep rows from being deleted](docs/row-guards.md) shows how to catch the error. It also says what a
+migration writes and what to know about the guard and
+[its function](docs/row-guards.md#the-row-guards-function).
 
 ## SQL Server
 
@@ -716,11 +504,10 @@ Good to know:
 - **`VerifySchemaKitAsync()` does not check SQL Server's indexes yet.** It reports each one as
   `Unverifiable` and opens no connection for it, so `IsClean` is false for a model with such an
   index. The check reads PostgreSQL's catalog in this release.
-- **`migrations add` refuses what SQL Server would.** A second clustered index on a table is
-  `SK3001`, with what has the table's clustered index already and what to change, and a
-  condition SQL Server takes no filter of is `SK3002`, with the reason. Both arrive in one
-  `SchemaValidationException` with every other finding of the model
-  ([the list](#when-your-model-is-rejected)).
+- **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
+  index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
+  a key such as a string without a length. Each message says what to change, and they come
+  together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database
   update`, a bundle and `Migrate()` need nothing.
@@ -730,107 +517,115 @@ Good to know:
 
 ## What this preview does
 
-- **Exclusion constraints on PostgreSQL,** declared with `DeclarePostgres`: elements compared by
-  `=` (`Equal`), by `&&` on a range or a multirange (`Overlaps`), or by any other operator
-  (`WithUncheckedOperator`, as the first element or after another, checked by the database when
-  the migration is applied); a condition;
-  a deferral; a name, or a default one. An element may be a property, a path through a complex
-  type, or an expression the translator renders, such as `x.Code.ToLower()`. `pg.Exclusion` is
-  backed by GiST. `pg.SpGistExclusion(x => x.Period)` is backed by SP-GiST and takes one range.
-- **SQL of your own** in a key, an element or a condition, with `Sql.Raw<T>("…")` inside the
-  lambda ([above](#sql-you-write-yourself)).
-- **Indexes on PostgreSQL,** declared with `DeclarePostgres`: B-tree and unique ones, hash, GiST,
-  SP-GiST, GIN and BRIN. Keys are properties or expressions, with an operator class and, for
-  text, a collation; a B-tree key is ascending or descending with its nulls first or last. A
-  condition; included columns where the method has them; `NULLS NOT DISTINCT` for a unique index;
-  each method's storage parameters; a name, or a default one.
-  A renamed index is renamed, and anything else about it is a drop and a create. A table or column
-  EF Core renames is followed, and a change of a column's type leaves the index in place.
-  PostgreSQL drops an index with any column it reads, so the migration writes no drop for it and
-  creates what you still declare.
+**On PostgreSQL,** with `DeclarePostgres`:
+
+- **Exclusion constraints.** You compare elements by `=` (`Equal`), by `&&` on a range or a
+  multirange (`Overlaps`), or by any other operator (`WithUncheckedOperator`, as the first element or
+  after another). PostgreSQL checks such an operator when the migration runs. An element is a
+  property, a path through a complex type, or an expression such as `x.Code.ToLower()`. You can add a
+  condition, a deferral and a name. `pg.Exclusion` uses GiST. `pg.SpGistExclusion(x => x.Period)` uses
+  SP-GiST and takes one range.
+- **Indexes:** B-tree and unique ones, hash, GiST, SP-GiST, GIN and BRIN. A key is a property or an
+  expression, with an operator class and, for text, a collation. A B-tree key is ascending or
+  descending, with its nulls first or last. You can add a condition, included columns where the method
+  has them, `NULLS NOT DISTINCT` on a unique index, the method's storage parameters and a name
+  ([above](#indexes)).
+- **Row guards.** `pg.DeleteGuard("rc_invoices_paid", when: x => x.PaidOn != null)` makes the delete
+  of such a row fail with the guard's name, as a broken check constraint does. You declare the
+  function the guards call on the model, with `pg.RowConstraintFunction()`
+  ([above](#keep-rows-from-being-deleted)).
+- **SQL of your own** in a key, an element or a condition, with `Sql.Raw<T>("…")` inside the lambda
+  ([above](#sql-you-write-yourself)).
 - **Columns of CodoMetis.ValueRanges** as elements of a constraint and as keys of a GiST index
   ([above](#ranges-of-codometisvalueranges)).
-- **Indexes on SQL Server,** declared with `DeclareSqlServer`: clustered and nonclustered, keys
-  in either order, included columns, a condition on a nonclustered index, a fill factor and a
-  compression ([above](#sql-server)).
+- **`btree_gist`.** The migration that first needs the extension installs it, unless your model
+  declares it with `HasPostgresExtension("btree_gist")`. Call `SuppressExtensionCreation()` when no
+  migration should create an extension. Install each one yourself then, before the migration runs.
 - **A check of the database,** `VerifySchemaKitAsync` ([above](#check-what-the-database-holds)).
-- **Row guards on PostgreSQL,** `pg.DeleteGuard("rc_invoices_paid", when: x => x.PaidOn != null)`:
-  the delete of such a row fails with the guard's name, as a broken check constraint does
-  ([above](#keep-rows-from-being-deleted)). The function they call is declared on the model with
-  `pg.RowConstraintFunction()`.
-- **Every migration path,** on PostgreSQL 16 and 18. The live tests apply each diff to a server in CI
-  and compare the catalog it leaves with what `EnsureCreated()` builds for the same model.
-- **Changes in place where PostgreSQL has one:** a renamed constraint is renamed. Anything else
-  about a constraint is a drop and a create. A table or column EF Core renames is followed, and
-  the constraint stays. A column EF Core drops is answered as the server answers it: PostgreSQL
-  drops a constraint with a column it compares, and refuses to drop a column that only an
-  expression or the condition reads, so there the constraint is dropped before and created after.
-- **A table per concrete type (TPC):** a constraint declared on a type of such a hierarchy is
-  created in that type's table and in the table of every type derived from it. The declaring
-  type's table keeps a name you give, and a derived type's table gets it with the table's name
-  behind it (`ex_reservation_stays`). Each table refuses its own overlapping rows; a row of one
-  table and a row of another are not compared, since no constraint holds across tables.
-- **A column only a derived type has,** where the derived type shares its base type's table: you
-  declare the object on the base type, which owns the table, and name the column through the
-  derived type, `pg.BTree(x => ((Stay)x).GuestId)` or `(x as Stay)!.GuestId`. Each sibling's
-  property of the same name is its own column. The column is NULL in the rows of the other
-  types, so a comparison on it gets the null test EF Core's query has for the same lambda. A
-  declaration on the derived type itself is refused, since the object would cover its siblings'
-  rows too.
-- **An entity split over two tables:** a constraint is created in the table that has the columns
-  it reads. One that reads a column of each table is refused, since a constraint is in one table.
-- **`btree_gist`** is installed by the migration that first needs it, unless the model declares it
-  with `HasPostgresExtension("btree_gist")` or calls `SuppressExtensionCreation()`. That call
-  stops the migrations from creating any extension a declared object needs, so install each one
-  yourself before the migration runs.
-- **The move from `EFCore.ComplexIndexes` 5.x for exclusion constraints and indexes:** a snapshot
-  5.x scaffolded is read, and a model that declares the same objects with SchemaKit scaffolds no
-  operations.
-  The [guide](docs/moving-from-complexindexes-5x.md) has each 5.x call and its new form.
-- **Migrations 5.x scaffolded** apply to a new database, the ones with an index on an expression
-  included: such an index is created by the statement 5.x wrote for it.
-- **Guards** that refuse, with a message that names the fix: a declaration on a context without
-  `UseSchemaKit()`, a second declaration of the same object, a name PostgreSQL would cut at 63 bytes,
-  a name another object of the model takes, and a 5.x package still referenced.
+
+**On SQL Server,** with `DeclareSqlServer`: clustered and nonclustered indexes, with keys in either
+order, included columns, a condition on a nonclustered index, a fill factor and a compression
+([above](#sql-server)).
+
+**When your model changes,** on PostgreSQL:
+
+- **You rename an index or a constraint.** The migration renames it in place.
+- **You change anything else about it.** The migration drops it and creates it again.
+- **You rename a table or a column.** The index or constraint follows and stays. One with SQL of your
+  own is dropped first and created again afterwards.
+- **You change a column's type.** The index or constraint stays in place.
+- **You drop a column.** PostgreSQL drops an index with any column it reads, and a constraint with a
+  column it compares. The migration creates what you still declare. PostgreSQL rejects the drop of a
+  column that only a constraint's expression or condition reads, so the migration drops that
+  constraint first and creates it again afterwards.
+
+**With inheritance and split tables:**
+
+- **A table per concrete type (TPC).** SchemaKit creates a constraint in the table of the type you
+  declare it on and in the table of every type derived from it. The first keeps a name you give, and a
+  derived type's table gets it with the table's name behind it (`ex_reservation_stays`). Each table
+  rejects its own overlapping rows. A row of one table and a row of another are not compared, since no
+  constraint holds across tables.
+- **A column only a derived type has,** where it shares its base type's table. Declare the object on
+  the base type, which owns the table, and name the column through the derived type:
+  `pg.BTree(x => ((Stay)x).GuestId)`, or `(x as Stay)!.GuestId`. Each sibling's property of the same
+  name is its own column. The column is NULL in the rows of the other types, so a comparison on it
+  gets the null test EF Core's query has for the same lambda. A declaration on the derived type itself
+  fails, since the object would cover its siblings' rows too.
+- **An entity split over two tables.** SchemaKit creates a constraint in the table that has the
+  columns it reads. One that reads a column of each table fails, since a constraint is in one table.
+
+**From `EFCore.ComplexIndexes` 5.x:** SchemaKit reads the model snapshot 5.x left. When you declare the
+same exclusion constraints and indexes, the first migration has no operations. The migrations 5.x
+wrote apply to a new database, the ones with an index on an expression included. The
+[guide](docs/moving-from-complexindexes-5x.md) has each 5.x call and its new form.
+
+**Mistakes fail early,** with a message that names the fix: a declaration on a context without
+`UseSchemaKit()`, a second declaration of the same object, a name PostgreSQL would cut at 63 bytes, a
+name another object of the model takes, and a 5.x package you still reference.
+
+**Every way to apply a migration is tested,** on PostgreSQL 16 and 18 and on SQL Server 2022. The live
+tests apply each change to a server in CI. They compare the catalog it leaves with what
+`EnsureCreated()` builds for the same model.
 
 ## What it does not do yet
 
 | | Issue |
 |---|---|
-| A 5.x project whose snapshot holds temporal foreign keys, or indexes on SQLite: the snapshot is refused, so the project stays on 5.x for now. A temporal constraint moves to Npgsql's `WithoutOverlaps()` by one migration that drops it and creates the key ([guide](docs/moving-from-complexindexes-5x.md#a-temporal-constraint-on-npgsqls-withoutoverlaps)) | [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478) |
-| A check of SQL Server's indexes with `VerifySchemaKitAsync`: each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
-| A row guard for updates or `TRUNCATE`, a message of your own on a guard, and row guards on SQL Server and SQLite | [#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47) |
-| SQLite: no contributor yet. A create on a table the same migration rebuilds is refused until it is placed after the rebuild | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
-| A table with a constraint that moves back to the default schema, `ToTable("x", "grants")` to `ToTable("x")`: refused, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and it is written | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
-| A cast in a lambda that changes the value, such as `(int)x.Amount == 2`: refused | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
-| A member of an element of a JSON collection, and an owned type mapped with `ToJson()`: refused | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
+| **Move a 5.x project with temporal foreign keys, or with indexes on SQLite.** `migrations add` fails for its snapshot, so the project stays on 5.x for now. A temporal constraint does move, to Npgsql's `WithoutOverlaps()`: one migration drops it and creates the key ([guide](docs/moving-from-complexindexes-5x.md#a-temporal-constraint-on-npgsqls-withoutoverlaps)) | [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478) |
+| **Check SQL Server's indexes** with `VerifySchemaKitAsync`. Each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
+| **Row guards** for updates or `TRUNCATE`, with a message of your own, or on SQL Server and SQLite | [#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47) |
+| **Objects on SQLite.** There is no package for it yet. A package of your own cannot create an object on a table the same migration rebuilds: `migrations add` fails | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
+| **A table with a constraint that moves back to the default schema,** `ToTable("x", "grants")` to `ToTable("x")`. `migrations add` fails, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and the migration moves the table | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
+| **A cast in a lambda that changes the value,** such as `(int)x.Amount == 2`. Your build fails (`SK2001`) | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
+| **A member of an element of a JSON collection, and an owned type mapped with `ToJson()`.** `migrations add` fails | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 
 Known limits of this preview, each with what it costs:
 
-- **A lambda is written as EF Core's query writes it, and EF Core compares what is stored.**
-  That is what lets PostgreSQL use the index for the query. Where a value converter may store
-  values in another order, an order comparison would differ from C#. So `<`, `<=`, `>` and `>=`
-  on such a property fail when the model is built (`NotSupportedException`). With
-  `HasConversion(v => -v, v => -v)`, `x.Score > 5` would be `"Score" > -5`. Compare the property
-  with `==` or `!=`, or write the order of what is stored as SQL,
-  `Sql.Raw<bool>("{Score} < -5")`. A converter that stores a wider number, such as
-  `HasConversion<long>()`, keeps the order and is taken. The guide lists
-  [the rest](docs/moving-from-complexindexes-5x.md#conditions)
-  ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)). `Trim()`
-  trims the four characters Npgsql's query trims, not every character C# calls white space.
+- **An order comparison needs a converter that keeps the order.** SchemaKit writes a lambda as EF
+  Core's query writes it, and EF Core compares what is stored. That is what lets PostgreSQL use the
+  index for the query. Where a value converter may store values in another order, `<`, `<=`, `>` and
+  `>=` would differ from C#, so your model fails to build (`NotSupportedException`). With
+  `HasConversion(v => -v, v => -v)`, `x.Score > 5` would be `"Score" > -5`. Compare the property with
+  `==` or `!=`, or write the order of what is stored as SQL, `Sql.Raw<bool>("{Score} < -5")`. A
+  converter that stores a wider number, such as `HasConversion<long>()`, keeps the order and works.
+  The guide lists [the rest](docs/moving-from-complexindexes-5x.md#conditions)
+  ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)).
+- **`Trim()` trims four characters,** the ones Npgsql's query trims, and not every character C# calls
+  white space.
 - **`DROP INDEX` and `ALTER INDEX` name the index without a schema when its table has none,** as
-  Npgsql does for EF Core's own indexes. On a connection whose `search_path` has another schema
-  in front, with an index of the same name in it, PostgreSQL takes that one
-  ([#226](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/226)). Give the table its
-  schema, `ToTable("x", "public")`, and the statements name it.
-- **An `IDesignTimeServices` of your own that registers a differ replaces SchemaKit's.** EF Core
-  adds it last, and nothing can guard that. `migrations add` then writes the tables without your
+  Npgsql does for EF Core's own indexes. If the connection's `search_path` has another schema in front,
+  with an index of the same name in it, PostgreSQL takes that one
+  ([#226](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/226)). Give the table its schema, `ToTable("x", "public")`, and the statements
+  name it.
+- **An `IDesignTimeServices` of your own that registers a differ replaces SchemaKit's.** EF Core adds
+  it last, and nothing can prevent that. `migrations add` then writes the tables without your
   declarations and reports no error. Do not register `IMigrationsModelDiffer` there.
   [`VerifySchemaKitAsync`](#check-what-the-database-holds) reports each of those declarations as
   `Missing` on a database migrated that way, which the consumer smoke test shows.
-- **A table without a declaration that moves back to the default schema stays where it was.**
-  That is Npgsql's ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)); with
-  a declaration on the table SchemaKit rejects the migration, as the table above says.
+- **A table without a declaration that moves back to the default schema stays where it was.** That is
+  Npgsql's ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)). With a declaration on the table, `migrations add` fails, as the
+  table above says.
 
 ## Which package for which EF Core
 
@@ -843,9 +638,9 @@ Reference the package for your database, `CodoMetis.EFCore.SchemaKit.PostgreSQL`
 `CodoMetis.EFCore.SchemaKit.SqlServer`. Each brings the kernel, `CodoMetis.EFCore.SchemaKit`, at
 exactly its own version.
 
-SchemaKit is a new package with a new API, not a rename. EF Core 11 and Npgsql 11 do some of what
-5.x was built for themselves (temporal keys with `WithoutOverlaps()`, indexes over complex-type
-members), and SchemaKit leaves those to them.
+SchemaKit is a new package with a new API, not a rename. EF Core 11 and Npgsql 11 now do some of what
+5.x was built for. SchemaKit leaves temporal keys to Npgsql's `WithoutOverlaps()`. For a plain index,
+also over a member of a complex type, you can use EF Core's own `HasIndex` or SchemaKit.
 
 ## Platform
 
@@ -870,7 +665,7 @@ dotnet test test/SchemaKit.ApiProbes/SchemaKit.ApiProbes.csproj
 ```
 
 The tests that need a PostgreSQL server run when `SCHEMAKIT_TEST_PG` holds an Npgsql connection
-string, and those that need SQL Server when `SCHEMAKIT_TEST_MSSQL` holds a SqlClient one. Without
+string. Those that need SQL Server run when `SCHEMAKIT_TEST_MSSQL` holds a SqlClient one. Without
 it they are inconclusive. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## The design

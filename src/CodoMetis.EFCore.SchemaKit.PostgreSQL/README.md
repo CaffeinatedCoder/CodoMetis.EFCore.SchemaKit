@@ -71,7 +71,7 @@ says what to know about it.
 A column that [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.ValueRanges.EFCore.PostgreSQL)
 maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, as the
 first element or after another, and a key of `pg.Gist`. The
-[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#ranges-of-codometisvalueranges)
+[page on these ranges](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/value-ranges.md)
 says what to know.
 
 `concurrently: true` on any of them builds the index with `CREATE INDEX CONCURRENTLY`, outside the
@@ -95,14 +95,14 @@ modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg =>
 The delete then fails as a broken check constraint does, with SQLSTATE 23514 and the guard's name
 as `ConstraintName`: from `SaveChanges`, from `ExecuteDelete` and from the cascade of a parent's
 delete. `TRUNCATE` is not stopped. The
-[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#keep-rows-from-being-deleted)
+[page on row guards](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/row-guards.md)
 shows how to catch it and says what else to know.
 
 `VerifySchemaKitAsync()`, which you call on your context's `Database`, asks the database whether
 it has what you declared. It reads the catalog, so it finds an index someone dropped or changed by
 hand, and a database that was migrated without SchemaKit. Each index, constraint and row guard is `Present`, `Missing`,
 `Different` or `Unverifiable`. The
-[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#check-what-the-database-holds)
+[page on the check](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/check-the-database.md)
 says what it compares and what it needs on the server.
 
 The package depends on

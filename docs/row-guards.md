@@ -1,0 +1,128 @@
+# Keep rows from being deleted
+
+A row guard on PostgreSQL stops the delete of a row you want to keep. You say which rows with a
+lambda. Declare the guard on the entity, and the function every guard calls on the model:
+
+```csharp
+modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+
+modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
+[
+    pg.DeleteGuard("rc_invoices_paid", when: x => x.PaidOn != null),
+]);
+```
+
+`migrations add` writes the function once, and a trigger for each guard:
+
+```sql
+CREATE TRIGGER rc_invoices_paid BEFORE DELETE ON invoices FOR EACH ROW WHEN (OLD."PaidOn" IS NOT NULL) EXECUTE FUNCTION public.codometis_row_constraint();
+```
+
+The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from
+`ExecuteDelete` or from SQL someone typed. The error is the one a check constraint raises,
+SQLSTATE 23514, with the guard's name. So your application catches it the same way:
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+public static class InvoiceDeletion
+{
+    /// <summary>False when the invoice is paid and stays.</summary>
+    public static async Task<bool> TryDeleteAsync(DbContext context, object invoice)
+    {
+        context.Remove(invoice);
+        try
+        {
+            await context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.CheckViolation,
+            ConstraintName: "rc_invoices_paid",
+        })
+        {
+            return false;
+        }
+    }
+}
+```
+
+Leave out `when:` to keep every row of the table.
+
+Good to know:
+
+- **Every guard has a name you choose.** Your application reads it from the error, so there is no
+  default. A guard and a constraint of one table cannot share a name: the model is rejected
+  (`SK1001`).
+- **Declare the function too.** Without it `migrations add` fails, and the message has the line to
+  write.
+- **Null works as in C#.** `x => x.Status != "Draft"` also keeps a row without a status.
+- **The delete of a parent fails when a child row is guarded.** A cascade deletes the child, so
+  its guard stops the whole delete. The error names the child's table and the child's guard.
+- **`TRUNCATE` is not stopped.** PostgreSQL runs no such trigger for it. The same holds for a
+  session with `session_replication_role = replica`, which logical replication uses, and for a
+  table whose owner disabled the trigger.
+- **A new name is a rename,** and the error has the new name from then on. Any other change drops
+  the guard and creates it again.
+- **Renamed columns and tables are followed.** When a migration changes or drops a column the
+  condition reads, it drops the guard first and creates it again afterwards. PostgreSQL would
+  reject the change of the column otherwise.
+- **SQL of your own** goes into the lambda, `when: x => Sql.Raw<bool>("{Reference} LIKE 'A-%'")`.
+  Write each column as its property in braces. A column you name yourself makes the migration
+  fail when it runs (42702).
+- **On a type of a TPC hierarchy** the guard is created in the table of every type below it,
+  under the one name. All of them call the one function.
+- **`VerifySchemaKitAsync()` checks each guard.** A trigger that someone disabled, or changed in
+  any way that matters, is `Different`. One with a condition needs a temporary table, as
+  [the check's page](check-the-database.md) describes.
+
+`PgDeleteGuardTests` holds what `migrations add` writes and rejects, and `PgDeleteGuardLiveTests`
+the rest on PostgreSQL 16 and 18. The consumer smoke test declares a guard from the packed
+package and tries to delete a guarded row after every path it drives.
+
+## The row guard's function
+
+The function is `codometis_row_constraint()`. It is an object of its own, so you declare it on the
+model's builder and not on an entity type:
+
+```csharp
+modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+```
+
+`migrations add` writes it into the migration, after the tables:
+
+```sql
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+```
+
+The message of the error is made from the operation, the table and the guard:
+`DELETE on table invoices violates row constraint rc_invoices_paid`.
+
+Good to know:
+
+- **Once is enough.** `pg.RowConstraintFunction()` puts the function in the model's default
+  schema, or in `public` when the model sets none. Every guard calls that one, whatever schema its
+  table is in.
+- **For another schema, name it in both places:** `pg.RowConstraintFunction("billing")`, and
+  `functionSchema: "billing"` on each guard that calls it.
+- **The function never changes.** Its name, its arguments and its body are SchemaKit's and stay
+  as they are. The migration writes a plain `CREATE FUNCTION`, never `CREATE OR REPLACE`.
+- **A function of that name that is there already is kept.** The migration fails when it runs
+  (42723), whatever the other function's body, and nothing is replaced. So two contexts on one
+  database each declare the function in a schema of their own.
+- **The migration creates the schema too.** You can put the function in a schema that holds none
+  of your tables. The migration that goes back drops the function and leaves the schema, as EF
+  Core does with the schemas of your tables.
+- **A function without a schema moves with the model's default schema.** The migration moves it
+  with `ALTER FUNCTION … SET SCHEMA`, after EF Core has moved the tables, and creates the guards
+  that call it again.
+- **Dropping it fails while a trigger of your own calls it** (2BP01). The migration keeps both.
+  Drop the trigger first.
+- **`VerifySchemaKitAsync()` checks it.** It reports the function as an object of the model, with
+  no entity type. A function of the name with another body, return type, language, volatility,
+  security or settings is `Different`, with what differs named.
+
+`PgRowConstraintFunctionLiveTests` holds each of these on PostgreSQL 16 and 18, after the
+migration's commands, the plain script and the idempotent script applied twice.
