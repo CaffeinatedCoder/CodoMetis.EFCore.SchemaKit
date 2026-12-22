@@ -18,6 +18,9 @@ public sealed class SpellingParityTests
         public int Id { get; set; }
         public string Name { get; set; } = "";
         public string? Tag { get; set; }
+        public string? Alias { get; set; }
+        public string? Nick { get; set; }
+        public string Code { get; set; } = "";
         public bool Active { get; set; }
         public int Rank { get; set; }
         public int? Score { get; set; }
@@ -43,6 +46,16 @@ public sealed class SpellingParityTests
         x => x.Name.Length > 3,
         x => x.Name + x.Tag == "ab",
         x => (x.Tag ?? "none") == "none",
+
+        // A ?? inside a ??, on the right, on the left and on both sides, and its null test over
+        // every operand in one group; a concatenation inside a concatenation (issue 519).
+        x => (x.Tag ?? x.Alias ?? "none") == "none",
+        x => ((x.Tag ?? x.Alias) ?? "none") == "none",
+        x => ((x.Tag ?? x.Alias) ?? (x.Nick ?? "none")) == "none",
+        x => (x.Tag ?? x.Alias ?? x.Nick) != "a",
+        x => ((x.Tag ?? x.Alias) ?? x.Nick) == null,
+        x => x.Name + (x.Code + x.Tag) == "abc",
+        x => (x.Name + x.Code) + (x.Tag + "x") == "abcx",
         x => !(x.Score < 5),
         x => !(x.Rank < 5),
         x => !(x.Tag == null),
@@ -61,6 +74,14 @@ public sealed class SpellingParityTests
         x => x.Name.Length,
         x => x.Name + x.Tag,
         x => x.Tag ?? "none",
+
+        // A ?? inside a ??, on the right, on the left and on both sides: one COALESCE in
+        // SQLite's queries; and a concatenation inside a concatenation (issue 519).
+        x => x.Tag ?? x.Alias ?? "none",
+        x => (x.Tag ?? x.Alias) ?? "none",
+        x => (x.Tag ?? x.Alias) ?? (x.Nick ?? "none"),
+        x => x.Name + (x.Code + x.Tag),
+        x => (x.Name + x.Code) + (x.Tag + "x"),
     ];
 
     /// <summary>

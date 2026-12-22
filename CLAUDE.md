@@ -1429,6 +1429,34 @@ what is still missing: `[SchemaFunction]`).
   of the tables in the tests would be what they hold instead.
 - **A comparison that can be NULL is written as EF Core writes it.** `x.Tag != "blocked"` keeps the
   rows whose tag is null, as C# does; a negation over such a comparison is pushed down to it.
+- **A `??` inside a `??` is one list of operands, and a concatenation is joined from left to
+  right, whatever groups the lambda has** (#519; measured on EF Core 11.0.0 and 11.0.1 with
+  Npgsql, SQL Server and SQLite). `x.Nick ?? x.First ?? x.Last` was written operand by operand,
+  `coalesce(a, coalesce(b, c))`, and `a + (b + c)` as it was grouped, `(a || (b || c))`, where
+  the queries are `COALESCE(a, b, c)` and `a || b || c`: two expressions to PostgreSQL's
+  planner, so the index served no query written with the same lambda. The kernel flattens
+  (`Coalesced`, `Concatenated`) and hands `SqlSpelling.Coalesce` the whole list, which is why
+  that member takes a list: PostgreSQL's and SQLite's queries have one function of all
+  operands, SQL Server's `ISNULL` around the operands before, and a fold of a method of two
+  could write only one of them. `Concatenation` keeps two parameters and is asked from the
+  left, which every measured provider's text is. A chain is flattened under a conversion
+  between a type and its `Nullable<T>` too (`Conversions.Unlifted`), for which a query writes
+  nothing, and not under a widening, where the query has a cast around the inner `COALESCE`.
+  A concatenation is flattened under a conversion to `object`. An operand that reads nothing
+  from the entity is a value and stays the operand it was. The null test of a chain is one
+  group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
+  as the query writes it. The coalesce a concatenation puts around an operand stays around a
+  chain, `coalesce(coalesce(a, b, c), '')`, in the query too. What is stored for two operands
+  and for `a + b + c` did not move; no line of the golden corpus moved, and its model
+  `ChainModels.Unnamed` holds the new forms. `Every_value_operator_is_swept_inside_itself`
+  holds the sweep's rows, `SpellingSweep` and the second provider's `SpellingParityTests`
+  theirs, `The_planner_takes_the_index_on_a_chain_for_the_query_EF_Core_writes` and its twin
+  for a condition the planner's word on 16 and 18, beside the forms of two operands and the
+  expressions as they were written, and `ChainRebuildTests` that a snapshot of `preview.7`
+  with such an index is a drop and a create, once. Not done, each an issue: an operand that
+  cannot be null before the end of a chain, which the query drops with what follows (#536),
+  SQL Server's `COALESCE` for operands without their type's default mapping (#535), and its
+  cast of a string converted to `object` (#537).
 - **Whether `NOT (…)` stays around what cannot be null is the spelling's to say**
   (`SqlSpelling.KeepsNegation`, #412). True unless a spelling says otherwise, which is
   PostgreSQL's and moves nothing it stored: `!(x.Rank > 5)` stays `NOT ({Rank} > 5)`, as 5.x wrote
@@ -1860,9 +1888,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of eleven PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of twelve PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
-  whose body is permanent, and delete guards over every kind of JSON member), from the configured model and from its
+  whose body is permanent, delete guards over every kind of JSON member, and a `??` inside a
+  `??` and a concatenation inside a concatenation, #519), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.
@@ -3199,7 +3228,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **`SqlServerSpelling` is how the provider's queries spell a lambda,** with its tables in
   full: `LOWER`, `UPPER`, `LTRIM(RTRIM(…))`, `REPLACE`, `SUBSTRING(…, start + 1, …)` with the
   sum not folded, `CAST(LEN(…) AS int)`, `+` with a `CAST` to `nvarchar(max)` for an operand
-  that is no string, `ISNULL` for a `??` and for an operand that can be null, a bit compared
+  that is no string, `ISNULL` for a `??`, around the operands before it for a chain (#519),
+  and for an operand that can be null, a bit compared
   with `CAST(1 AS bit)`, the `CASE` of a negated comparison that can be null, and the
   complement of one that cannot (`KeepsNegation` is false, #412). It is
   `SqlServerSchema.Spelling` for a package that adds SQL Server declarations of its own. The

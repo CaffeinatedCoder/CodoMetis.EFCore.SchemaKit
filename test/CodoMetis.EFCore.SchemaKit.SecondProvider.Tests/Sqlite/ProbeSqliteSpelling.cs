@@ -41,7 +41,8 @@ internal sealed class ProbeSqliteSpelling : SqlSpelling
 
     public override string Concatenation(string left, string right) => $"{left} || {right}";
 
-    public override string Coalesce(string left, string right) => $"COALESCE({left}, {right})";
+    // One function for the whole chain, as SQLite's queries write a ?? b ?? c (issue 519).
+    public override string Coalesce(IReadOnlyList<string> operands) => $"COALESCE({string.Join(", ", operands)})";
 
     public override string Condition(string value, bool negated) => negated ? $"NOT ({value})" : value;
 

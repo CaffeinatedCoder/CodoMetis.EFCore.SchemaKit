@@ -20,12 +20,14 @@ public sealed class SweptRow
     public string? NStr { get; set; }
     public string Str2 { get; set; } = "";
     public string? NStr2 { get; set; }
+    public string? NStr3 { get; set; }
     public bool Bool { get; set; }
     public bool? NBool { get; set; }
     public char Chr { get; set; }
     public char? NChr { get; set; }
     public int Int { get; set; }
     public int? NInt { get; set; }
+    public int? NInt2 { get; set; }
     public long Long { get; set; }
     public long? NLong { get; set; }
     public short Short { get; set; }
@@ -266,6 +268,30 @@ internal static class SpellingSweep
         yield return Where(x => (x.NStr ?? x.Str2) != "a", "form:Coalesce");
         yield return Where(x => (x.NInt ?? 5) > 1, "form:Coalesce");
         yield return Select(x => x.NStr ?? "none", "form:Coalesce");
+
+        // A ?? inside a ??, on the right, which is how C# reads a ?? b ?? c, on the left and on
+        // both sides: the provider's queries write ISNULL around the operands before, whatever
+        // the grouping, and the null test over all of them in one group (#519).
+        yield return Select(x => x.NStr ?? x.NStr2 ?? "none", "form:Coalesce");
+        yield return Select(x => (x.NStr ?? x.NStr2) ?? "none", "form:Coalesce");
+        yield return Select(x => x.NStr ?? x.NStr2 ?? x.NStr3 ?? x.Str, "form:Coalesce");
+        yield return Where(x => (x.NStr ?? x.NStr2 ?? x.Str) == "a", "form:Coalesce");
+        yield return Where(x => (x.NStr ?? x.NStr2 ?? x.NStr3) == "a", "form:Coalesce");
+        yield return Where(x => (x.NStr ?? x.NStr2 ?? x.NStr3) != "a", "form:Coalesce");
+        yield return Where(x => ((x.NStr ?? x.NStr2) ?? x.NStr3) != "a", "form:Coalesce");
+        yield return Where(x => ((x.NStr ?? x.NStr2) ?? (x.NStr3 ?? "none")) == "none", "form:Coalesce");
+        yield return Where(x => (x.NStr ?? x.NStr2 ?? x.NStr3) == null);
+        yield return Where(x => (x.NInt ?? x.NInt2 ?? 5) > 1, "form:Coalesce");
+        yield return Where(x => !((x.NInt ?? x.NInt2 ?? 5) > 1));
+        yield return Where(x => x.Str + (x.NStr ?? x.NStr2 ?? x.NStr3) == "ab", "form:ConcatenationOperand");
+
+        // A concatenation inside a concatenation, on the right and on both sides: joined from
+        // left to right in the provider's queries, whatever the grouping (#519).
+        yield return Select(x => x.Str + (x.Str2 + x.NStr2), "form:Concatenation");
+        yield return Where(x => x.Str + (x.Str2 + x.NStr2) == "abc", "form:Concatenation");
+        yield return Where(x => (x.Str + x.Str2) + (x.NStr2 + "x") != "abcx", "form:Concatenation");
+        yield return Where(x => x.Str + (x.Int + x.Str2) == "a1b", "form:Concatenation");
+        yield return Where(x => x.Str + (x.Str2 + x.NInt) == "ab1", "form:Concatenation");
 
         // A value beside no column: the spelling's own literal, for each type it has one of.
         yield return Where(x => (x.NStr ?? "it's {x}") == "a", "literal:String");
