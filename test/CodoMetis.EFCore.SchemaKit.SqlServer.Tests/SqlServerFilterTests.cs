@@ -817,7 +817,7 @@ public sealed class SqlServerFilterTests
 
         public override string Concatenation(string left, string right) => Package.Concatenation(left, right);
 
-        public override string Coalesce(string left, string right) => Package.Coalesce(left, right);
+        public override string Coalesce(IReadOnlyList<string> operands) => Package.Coalesce(operands);
 
         public override string Condition(string value, bool negated) => Package.Condition(value, negated);
 

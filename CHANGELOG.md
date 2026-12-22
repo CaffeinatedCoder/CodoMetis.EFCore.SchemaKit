@@ -8,7 +8,13 @@ One section per version, newest first, in the form
 
 ## [11.0.0-rc.1] — unreleased
 
-Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+### Breaking
+
+- In the contract, `SqlSpelling.Coalesce` takes the operands of a `??` as one list, `Coalesce(IReadOnlyList<string> operands)`, where it took two. A chain, `a ?? b ?? c`, is handed over whole, in the order C# asks its operands and whatever groups the lambda put them in, and the spelling writes it as its provider's queries write one. A spelling of your own that wrote `$"COALESCE({left}, {right})"` writes `$"COALESCE({string.Join(", ", operands)})"`; one for a database whose queries nest a function of two, as SQL Server's `ISNULL(ISNULL(a, b), c)`, folds the list from the left. `Concatenation` keeps its two parameters and is asked from left to right, so its left operand is an operand or what it wrote for the operands before ([#519](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/519)).
+
+### Fixed
+
+- A `??` inside a `??`, and a concatenation inside a concatenation, are written as EF Core's query writes the same lambda. `x.Nick ?? x.First ?? x.Last` was stored as `coalesce("Nick", coalesce("First", "Last"))`, and `x.Title + (x.Last + x.First)` as `("Title" || ("Last" || coalesce("First", '')))`, where the queries are `COALESCE("Nick", "First", "Last")` and `"Title" || "Last" || COALESCE("First", '')`. Each pair gives the same value and is two expressions to PostgreSQL's planner, so the index was built and kept up to date and served no query written with the same lambda, as a key and in the condition of a partial index alike. They are `coalesce("Nick", "First", "Last")` and `(("Title" || "Last") || coalesce("First", ''))` now, however the lambda groups its operands, and the null test of a chain that can be null is one group, `("Nick" IS NULL AND "First" IS NULL AND "Middle" IS NULL)`. A `??` of two operands and a concatenation without parentheses of its own, `a + b + c`, are stored as before. A model with such a key or condition scaffolds a drop and a create of that object with its next migration, once; an index without a name whose key is a chain of `??` gets its default name anew with it, `IX_name_tags_coalesceNickFirstLast` where it was `IX_name_tags_coalesceNickcoalesceFirstLast`. On SQL Server no index of the package holds either, and a package that spells a lambda with `SqlServerSchema.Spelling` gets `ISNULL(ISNULL(a, b), c)` for a chain, as the provider's queries write one over operands of one type ([#519](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/519)).
 
 ## [11.0.0-preview.7] — 2026-12-22
 

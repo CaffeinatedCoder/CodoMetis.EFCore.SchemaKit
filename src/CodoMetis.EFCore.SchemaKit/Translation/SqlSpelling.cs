@@ -132,15 +132,27 @@ public abstract class SqlSpelling
     /// <param name="canBeNull">Whether the operand can be null.</param>
     public abstract string ConcatenationOperand(string operand, Type type, bool canBeNull);
 
-    /// <summary>The concatenation of two strings, each written by <see cref="ConcatenationOperand" />.</summary>
-    /// <param name="left">The left operand.</param>
+    /// <summary>The concatenation of two strings.</summary>
+    /// <remarks>
+    /// The kernel joins the operands of a lambda's concatenation from left to right, whatever
+    /// groups the lambda put them in: <c>a + (b + c)</c> is asked as <c>(a + b) + c</c> is, since
+    /// the providers' queries write the two alike. So the left operand is one
+    /// <see cref="ConcatenationOperand" /> wrote, or what this method wrote for the operands
+    /// before, and the right operand is always one <see cref="ConcatenationOperand" /> wrote.
+    /// </remarks>
+    /// <param name="left">The left operand, or the concatenation of the operands before the right one.</param>
     /// <param name="right">The right operand.</param>
     public abstract string Concatenation(string left, string right);
 
-    /// <summary>C#'s <c>left ?? right</c>.</summary>
-    /// <param name="left">The left operand.</param>
-    /// <param name="right">The right operand.</param>
-    public abstract string Coalesce(string left, string right);
+    /// <summary>C#'s <c>a ?? b</c>, and a chain of it, <c>a ?? b ?? c</c>: the first of the operands that is not null.</summary>
+    /// <remarks>
+    /// The kernel hands over a chain as one list, whatever groups the lambda put it in:
+    /// <c>(a ?? b) ?? c</c> and <c>a ?? (b ?? c)</c> are the operands <c>a</c>, <c>b</c>, <c>c</c>,
+    /// since the providers' queries write one expression for either. What this writes is taken to
+    /// be null exactly when every operand is: the null compensation tests each operand's columns.
+    /// </remarks>
+    /// <param name="operands">The operands in the order C# asks them, each as SQL. At least two.</param>
+    public abstract string Coalesce(IReadOnlyList<string> operands);
 
     /// <summary>
     /// A boolean value where a condition stands, or its negation: a boolean column, or a literal.

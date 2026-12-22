@@ -233,6 +233,22 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// What is under the conversions around the node that are between a type and its
+    /// <c>Nullable&lt;T&gt;</c>, in either direction: <c>(int?)(a ?? 5)</c> is <c>a ?? 5</c>. No
+    /// provider's query writes anything for such a conversion, so what is under it stands where
+    /// the conversion stands. A conversion to another type is kept: a query writes a cast there,
+    /// and what is under the cast is an operand by itself.
+    /// </summary>
+    internal static Expression Unlifted(Expression node)
+    {
+        while (Converted(node) is { } operand
+               && (Nullable.GetUnderlyingType(operand.Type) ?? operand.Type) == (Nullable.GetUnderlyingType(node.Type) ?? node.Type))
+            node = operand;
+
+        return node;
+    }
+
+    /// <summary>
     /// A cast of the lambda's parameter to a class derived from its type, by <c>(Stay)x</c> or
     /// <c>x as Stay</c>: no conversion of a value but a step of a property path, to a property
     /// of a derived type that shares the table (#85). Neither silent nor refused: what it names

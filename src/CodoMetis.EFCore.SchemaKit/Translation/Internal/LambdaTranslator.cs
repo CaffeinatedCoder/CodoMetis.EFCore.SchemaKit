@@ -680,9 +680,10 @@ internal static class LambdaTranslator
             case BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce:
             {
                 // Null only when every input is; an input that cannot be null makes it never null.
-                var left  = NullCheck(coalesce.Left, root, isNull);
-                var right = NullCheck(coalesce.Right, root, isNull);
-                return left is null || right is null ? null : Combine([left, right], all: isNull);
+                // The inputs of the whole chain in one group, as EF Core writes the test:
+                // (a IS NULL AND b IS NULL AND c IS NULL) for a ?? b ?? c, however it is grouped.
+                var checks = Coalesced(coalesce, root, underAnyConversion: true).Select(input => NullCheck(input, root, isNull)).ToList();
+                return checks.Contains(null) ? null : Combine(checks, all: isNull);
             }
 
             case MemberExpression { Expression: { } target } member
@@ -832,12 +833,20 @@ internal static class LambdaTranslator
             case MethodCallExpression call when DependsOnParameter(call, root):
                 return VisitCall(call, root);
 
+            // The operands from left to right, joined in that order, whatever groups the lambda
+            // put them in: a + (b + c) is written as (a + b) + c is, which is how the providers'
+            // queries write both. Joined as it was grouped, the first was a || (b || c), another
+            // expression to PostgreSQL than the query's a || b || c, and its index served no
+            // query written with the same lambda (#519).
             case BinaryExpression { NodeType: ExpressionType.Add } concat
                 when concat.Type == typeof(string) && ValueOperators.Contains(concat.NodeType):
-                return root.Spelling.Concatenation(ConcatOperand(concat.Left, root), ConcatOperand(concat.Right, root));
+                return Concatenated(concat, root).Select(operand => ConcatOperand(operand, root)).Aggregate(root.Spelling.Concatenation);
 
+            // A chain of ?? is one list of operands, and the spelling's to write as one: a ?? b ?? c
+            // was written operand by operand, coalesce(a, coalesce(b, c)), where the query is
+            // COALESCE(a, b, c), and its index served no query written with the same lambda (#519).
             case BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce when ValueOperators.Contains(coalesce.NodeType):
-                return root.Spelling.Coalesce(Visit(coalesce.Left, root), Visit(coalesce.Right, root));
+                return root.Spelling.Coalesce([.. Coalesced(coalesce, root).Select(operand => Visit(operand, root))]);
 
             case ConstantExpression constant:
                 return Literal(constant.Value, root);
@@ -868,6 +877,39 @@ internal static class LambdaTranslator
 
     private static bool IsConcatenation(System.Linq.Expressions.Expression node)
         => node is BinaryExpression { NodeType: ExpressionType.Add } add && add.Type == typeof(string);
+
+    // The operands of a concatenation, from left to right. An operand that is a concatenation
+    // itself, on either side and under a conversion to what a string already is (object), is its
+    // operands: C# joins them in the same order whatever the grouping, and so do the providers'
+    // queries. One that reads nothing from the entity is a value and stays the operand it was.
+    private static IEnumerable<System.Linq.Expressions.Expression> Concatenated(BinaryExpression concat, Scope root)
+    {
+        return Operands(concat.Left).Concat(Operands(concat.Right));
+
+        IEnumerable<System.Linq.Expressions.Expression> Operands(System.Linq.Expressions.Expression operand)
+            => Conversions.Unconverted(operand) is BinaryExpression inner && IsConcatenation(inner) && DependsOnParameter(inner, root)
+                   ? Concatenated(inner, root)
+                   : [operand];
+    }
+
+    // The operands of a chain of ??, in the order C# asks them. An operand that is a ?? itself,
+    // on either side, is its operands: (a ?? b) ?? c and a ?? (b ?? c) are both the first of a, b
+    // and c that is not null, and the providers' queries write one function of the three for
+    // either. Under a conversion between a type and its Nullable<T> too, for which a query writes
+    // nothing; under one to another type, a widening, a query writes a cast, and what is under
+    // it is one operand of the outer chain. The null test reads the inputs under any conversion,
+    // since a cast is null when what it casts is. An operand that reads nothing from the entity
+    // is a value and stays the operand it was.
+    private static IEnumerable<System.Linq.Expressions.Expression> Coalesced(BinaryExpression coalesce, Scope root, bool underAnyConversion = false)
+    {
+        return Operands(coalesce.Left).Concat(Operands(coalesce.Right));
+
+        IEnumerable<System.Linq.Expressions.Expression> Operands(System.Linq.Expressions.Expression operand)
+            => (underAnyConversion ? Conversions.Unconverted(operand) : Conversions.Unlifted(operand))
+                   is BinaryExpression { NodeType: ExpressionType.Coalesce } inner && DependsOnParameter(inner, root)
+                   ? Coalesced(inner, root, underAnyConversion)
+                   : [operand];
+    }
 
     private static string VisitCall(MethodCallExpression call, Scope root)
     {
