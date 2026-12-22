@@ -243,8 +243,9 @@ Good to know:
   `pg.Equal(x => x.Name.ToLower())` there. A type SchemaKit does not know, such as an enum or a
   domain, is checked by PostgreSQL when the migration runs. So is a type that an extension like
   `btree_gin` may add support for.
-- **PostgreSQL has no index over a virtual generated column.** `HasComputedColumnSql(…)` without
-  `stored: true` makes one on PostgreSQL 18. `migrations add` fails (`SK4007`) when an index or an
+- **PostgreSQL has no index over a virtual generated column.** With
+  `SetPostgresVersion(18, 0)`, `HasComputedColumnSql(…)` without `stored: true` makes one.
+  `migrations add` fails (`SK4007`) when an index or an
   exclusion constraint reads such a column, also in `include:` or `where:`. Add `stored: true`, or
   declare the index on the expression itself.
 - **`nullsDistinct:` is a parameter of `pg.Unique` only.** PostgreSQL has `NULLS NOT DISTINCT` for

@@ -154,6 +154,78 @@ public sealed class PgKeyTypeTests
     [DataRow("varchar(20)[]", "gist")]
     public void A_type_is_known_by_each_of_its_names(string storeType, string method) => Assert.IsTrue(Internal.PgKeyTypes.HasNoClass(method, storeType));
 
+    /// <summary>The names, held verbatim: one that stood for another type would be judged as that. <c>TakenGridLiveTests</c> asks the server for each.</summary>
+    [TestMethod]
+    public void Each_other_name_stands_for_the_type_PostgreSQL_has_it_for()
+        => CollectionAssert.AreEqual(
+            new[]
+            {
+                "bool = boolean", "bpchar = character", "char = character", "decimal = numeric", "float4 = real", "float8 = double precision", "int = integer",
+                "int2 = smallint", "int4 = integer", "int8 = bigint", "time = time without time zone", "timestamp = timestamp without time zone",
+                "timestamptz = timestamp with time zone", "timetz = time with time zone", "varbit = bit varying", "varchar = character varying",
+            },
+            Internal.PgKeyTypes.Aliases.Select(alias => $"{alias.Key} = {alias.Value}").Order(StringComparer.Ordinal).ToList());
+
+    private enum Seg
+    {
+        Front,
+        Back,
+    }
+
+    private sealed class Leg
+    {
+        public int Id { get; set; }
+        public Seg Part { get; set; }
+        public Seg[] Parts { get; set; } = [];
+    }
+
+    private sealed class Legs(bool mapped) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options
+            .ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning))
+            .ReplaceService<IModelCacheKeyFactory, ByMapping>()
+            .UseNpgsql("Host=nowhere", o => { o.UseSchemaKit(); if (mapped) o.MapEnum<Seg>("seg"); });
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            var leg = modelBuilder.Entity<Leg>().ToTable("legs");
+            if (!mapped)
+            {
+                leg.Property(x => x.Part).HasConversion<string>().HasColumnType("seg");
+                leg.Ignore(x => x.Parts);
+            }
+
+            leg.DeclarePostgres(pg => [pg.Hash(x => x.Part, name: "ix_part")]);
+            if (mapped) leg.DeclarePostgres(pg => [pg.Gin(x => x.Parts, name: "ix_parts")]);
+        }
+
+        private bool Mapped => mapped;
+
+        private sealed class ByMapping : IModelCacheKeyFactory
+        {
+            public object Create(DbContext context, bool designTime) => (((Legs)context).Mapped, designTime);
+        }
+    }
+
+    /// <summary>
+    /// An enum the model maps under the name of a type an extension brings is the enum, which the
+    /// server takes under hash where it takes no <c>seg</c> of the extension's.
+    /// </summary>
+    [TestMethod]
+    public void An_enum_named_like_an_extensions_type_is_not_judged_as_that()
+    {
+        static IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation> First(Legs context)
+            => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational());
+
+        using var own = new Legs(mapped: true);
+        CollectionAssert.AreEqual(new[] { "seg", "seg[]" }, own.Relational().Tables.Single().Columns.Where(column => column.Name != "Id").Select(column => column.StoreType).ToList());
+        Assert.AreEqual(2, First(own).OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Count());
+
+        using var extensions = new Legs(mapped: false);
+        var finding = Assert.ThrowsExactly<SchemaValidationException>(() => First(extensions)).Diagnostics.Single();
+        Assert.AreEqual("seg", Assert.IsInstanceOfType<ColumnTypeNotTaken>(finding).StoreType);
+    }
+
     // ── A virtual column ──
 
     /// <summary>
@@ -192,6 +264,10 @@ public sealed class PgKeyTypeTests
 
         Taken(null, paper => paper.Property(x => x.Upper).HasComputedColumnSql("upper(\"Text\")", stored: true), readers);
         Taken(null, Virtual, pg => pg.BTree(x => x.Text!.ToUpper(), name: "key"));
+
+        // Npgsql's own generated column for full text search is stored, and says so by itself.
+        Taken(null, paper => paper.Property<NpgsqlTsVector>("Search").IsGeneratedTsVectorColumn("english", nameof(Paper.Text)),
+            pg => pg.Gin(x => Sql.Raw<NpgsqlTsVector>("{Search}"), name: "ix_search"));
 
         using var guard = TakenGrid.Context.With(modelBuilder =>
         {

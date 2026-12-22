@@ -87,9 +87,10 @@ internal static class SqlServerKeyTypes
                 // (A_computed_key_is_the_type_of_its_expression_to_the_server).
                 if (table.FindColumn(read.Name.Name) is not { ComputedColumnSql: null } column) continue;
 
+                var sparse = descriptor.IsClustered && IsSparse(column);
                 if (WayOut(column.StoreType) is { } wayOut)
-                    yield return (key.Path, column.StoreType, wayOut);
-                else if (descriptor.IsClustered && IsSparse(column))
+                    yield return (key.Path, column.StoreType, sparse ? $"{wayOut} {SqlServerStrings.AndTheKeyIsSparse}" : wayOut);
+                else if (sparse)
                     yield return (key.Path, column.StoreType + " SPARSE", SqlServerStrings.WayOutOfASparseKey);
             }
         }

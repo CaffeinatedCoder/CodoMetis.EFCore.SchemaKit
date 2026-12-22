@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
@@ -26,7 +27,8 @@ internal readonly record struct PgStatedKey(KeyTarget Target, SqlFragment Resolv
 /// </para>
 /// <para>
 /// A type that is not here is the server's to judge: a domain, an enum, a composite type, an
-/// extension's type nobody asked about, and a name with a schema or in quotes.
+/// extension's type nobody asked about, and a name with a schema or in quotes. And so is an enum
+/// of the model's whose name is here, a <c>seg</c> of the consumer's own.
 /// </para>
 /// </remarks>
 internal static class PgKeyTypes
@@ -148,6 +150,16 @@ internal static class PgKeyTypes
         => OfKeys(table, description, comparedByEquality, (_, storeType) =>
             HasNoEquality(storeType) ? ("an element compared by =", PgStrings.WayOutOfAnElement) : null);
 
+    // MapEnum<Seg>("seg"): the name is the model's own, and what it names is an enum, not the
+    // extension's type of that name.
+    private static bool IsAnEnum(ITable table, string storeType)
+    {
+        var name = storeType.Trim();
+        if (name.EndsWith("[]", StringComparison.Ordinal)) name = name[..^2];
+
+        return table.Model.Model.GetPostgresEnums().Any(declared => declared.Name == name);
+    }
+
     // The type is asked of the column the key was resolved to. A member of a JSON document and an
     // expression are no column, and what the server makes of them is its to say.
     private static IEnumerable<SchemaDiagnostic> OfKeys(ITable table, string description, IEnumerable<PgStatedKey> keys, Func<PgStatedKey, string, (string Use, string WayOut)?> judge)
@@ -156,7 +168,7 @@ internal static class PgKeyTypes
               where key.Target is KeyTarget.Column && key.Resolved.IsColumn
               from read in key.Resolved.Dependencies.OfType<Dependency.Column>()
               let column = table.FindColumn(read.Name.Name)
-              where column is not null
+              where column is not null && !IsAnEnum(table, column.StoreType)
               let refused = judge(key, column.StoreType)
               where refused is not null
               select new ColumnTypeNotTaken(Named(table), description, ((KeyTarget.Column)key.Target).Path, column.StoreType, refused.Value.Use, refused.Value.WayOut);

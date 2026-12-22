@@ -78,10 +78,14 @@ internal static class SqlServerStrings
         => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
     public static string FilterReadsAClrType(string column, string storeType)
-        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null included (Msg 10619).";
+        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null and SQL written by hand included (Msg 10619). {FilterByAnotherColumn}";
 
     public static string FilterComparesAType(string column, string storeType)
-        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column (Msg 402). A test for null is taken.";
+        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken. {FilterByAnotherColumn}";
+
+    /// <summary>The end of a reason that is the column's type: no other form of the condition is taken, so the message names none.</summary>
+    public const string FilterByAnotherColumn =
+        "Filter by another column, such as a flag your application sets, or declare the index without a condition.";
 
     public static string SecondClusteredBesideTheKey(string key)
         => $"the primary key '{key}'";
@@ -127,6 +131,11 @@ internal static class SqlServerStrings
 
     public const string WayOutOfASparseKey =
         "The column is sparse, and SQL Server keeps no clustered index on one (Msg 1919): take IsSparse() off the property, or declare the index with ss.Nonclustered(…), which takes it.";
+
+    // Behind the way out of a type that is no key, so that one message says both.
+    public const string AndTheKeyIsSparse =
+        "The column is sparse besides, and SQL Server keeps no clustered index on one whatever its type: take IsSparse() off the property as well, " +
+        "or declare the index with ss.Nonclustered(…).";
 
     // ── A carried column, and an option beside a column ──
 

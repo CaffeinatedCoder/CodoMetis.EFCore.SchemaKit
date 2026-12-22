@@ -861,9 +861,17 @@ public sealed class SqlServerFilterTests
                 tickets.Property(x => x.Tag).HasColumnName("Label").HasColumnType(type);
             });
 
+        // The reason ends with what works, and the message names no form of the condition: every
+        // other one is refused as this is.
         static string Reason(TicketDb context)
         {
-            using (context) return ((FilterNotTaken)context.RefusedBothWays().Diagnostics.Single()).Reason;
+            using (context)
+            {
+                var finding = (FilterNotTaken)context.RefusedBothWays().Diagnostics.Single();
+                StringAssert.EndsWith(finding.Message, finding.Reason);
+                StringAssert.Contains(finding.Reason, "Filter by another column");
+                return finding.Reason;
+            }
         }
 
         static void Taken(TicketDb context)
@@ -877,10 +885,51 @@ public sealed class SqlServerFilterTests
 
         StringAssert.Contains(Reason(Where("xml", x => x.Tag == "a")), "it compares the column 'Label' of the type 'xml' with a value");
         StringAssert.Contains(Reason(Where("NTEXT", x => x.Title != null && x.Rank > 1 && x.Tag == "a")), "it compares the column 'Label' of the type 'NTEXT'");
+        StringAssert.Contains(Reason(Where("national text", x => x.Tag == "a")), "of the type 'national text'");
         Taken(Where("xml", x => x.Tag != null));
+
+        // What it says to do.
+        Taken(Where("geography", x => x.Open));
+        Taken(Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, name: "IX_filtered")], tickets => tickets.Property(x => x.Tag).HasColumnType("geography")));
         Taken(Where("xml", x => x.Tag != null && x.Rank > 1 && x.Title == "a"));
         Taken(Where("xml", x => Sql.Raw<bool>("{Tag} = 'a'")));
         Taken(Where("xml", x => x.Tag == "a", excluded: true));
+    }
+
+    private class Paper
+    {
+        public int Id { get; set; }
+        public string? Body { get; set; }
+    }
+
+    private sealed class Letter : Paper
+    {
+        public string? Note { get; set; }
+    }
+
+    private sealed class Memo : Paper
+    {
+        public string? Note { get; set; }
+    }
+
+    /// <summary>
+    /// Two types that share a table may share a column, which the condition then names by two paths.
+    /// Which path is which column is not told apart there, and the column behind them is not taken
+    /// for the one that is compared: <c>Body</c> is an <c>xml</c> and is only tested for null.
+    /// </summary>
+    [TestMethod]
+    public void A_column_two_types_share_is_not_taken_for_the_one_behind_it()
+    {
+        using var context = Tickets.Of(modelBuilder =>
+        {
+            var papers = modelBuilder.Entity<Paper>().ToTable("Papers");
+            papers.Property(x => x.Body).HasColumnType("xml");
+            modelBuilder.Entity<Letter>().Property(x => x.Note).HasColumnName("Note").HasMaxLength(50);
+            modelBuilder.Entity<Memo>().Property(x => x.Note).HasColumnName("Note").HasMaxLength(50);
+            papers.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, where: x => ((Letter)x).Note != null && ((Memo)x).Note == "a" && x.Body != null, name: "IX_filtered")]);
+        });
+
+        StringAssert.Contains(context.First().Sql().Single(), "WHERE (([Note] IS NOT NULL AND [Note] = N''a'') AND [Body] IS NOT NULL)");
     }
 
     // ── A snapshot ──

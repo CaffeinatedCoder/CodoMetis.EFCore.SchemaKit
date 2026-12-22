@@ -61,7 +61,7 @@ internal static class TakenGrid
         new Mapped<NpgsqlRange<DateOnly>?>("daterange"), new Mapped<NpgsqlRange<DateTime>?>("tsrange"), new Mapped<NpgsqlRange<DateTime>?>("tstzrange"),
         new Mapped<NpgsqlRange<int>[]?>("int4multirange"), new Mapped<NpgsqlRange<long>[]?>("int8multirange"), new Mapped<NpgsqlRange<decimal>[]?>("nummultirange"),
         new Mapped<NpgsqlRange<DateOnly>[]?>("datemultirange"), new Mapped<NpgsqlRange<DateTime>[]?>("tsmultirange"), new Mapped<NpgsqlRange<DateTime>[]?>("tstzmultirange"),
-        new Mapped<int[]?>("integer[]"), new Mapped<string[]?>("text[]"), new Mapped<string[]?>("citext[]"), new Mapped<Guid[]?>("uuid[]"),
+        new Mapped<int[]?>("integer[]"), new Mapped<long[]?>("bigint[]"), new Mapped<LTree[]?>("ltree[]"), new Mapped<string[]?>("text[]"), new Mapped<string[]?>("citext[]"), new Mapped<Guid[]?>("uuid[]"),
         new Mapped<NpgsqlRange<DateOnly>[]?>("daterange[]"), new Mapped<NpgsqlPoint[]?>("point[]"), new Mapped<string[]?>("json[]"),
         new Mapped<Dictionary<string, string>?>("hstore"), new Mapped<LTree?>("ltree"), new Mapped<string?>("lquery"), new Mapped<string?>("ltxtquery"),
         new Mapped<NpgsqlCube?>("cube"), new Mapped<string?>("seg"), new Mapped<string?>("mood"), new Mapped<string?>("note"), new Mapped<string?>("pair"),

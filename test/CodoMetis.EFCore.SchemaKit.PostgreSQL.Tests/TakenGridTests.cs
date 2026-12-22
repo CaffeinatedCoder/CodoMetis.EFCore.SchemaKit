@@ -60,6 +60,9 @@ public sealed class TakenGridTests
                 refused++;
                 var left = LeftToTheServer.Where(entry => entry.Is(mapped.Type, option, kind, state)).Select(entry => entry.Name).ToList();
                 if (said is "" && left.Count == 0) wrong.Add($"{cell}: the server refuses it ({state}), and the package says nothing");
+                var id = state is "0A000" ? VirtualColumnNotTaken.DiagnosticId : ColumnTypeNotTaken.DiagnosticId;
+                if (said is not "" && option is not "virtual" && said != id || option is "virtual" && !said.Contains(VirtualColumnNotTaken.DiagnosticId, StringComparison.Ordinal))
+                    wrong.Add($"{cell}: the server refuses it ({state}), and the package says {said}");
                 if (said is not "" && left.Count > 0) wrong.Add($"{cell}: the package says {said}, and the cell is left to the server by '{left[0]}'");
                 if (said is "") needed.UnionWith(left);
             }

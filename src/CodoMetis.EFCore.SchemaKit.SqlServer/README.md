@@ -128,7 +128,8 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
   to `bigint` (Msg 10735). Compare with a value of the property's own type.
 - **A computed column, or a member of a JSON document** (Msg 10609, Msg 10735).
-- **A `hierarchyid`, `geography` or `geometry` column**, even in a test for null (Msg 10619).
+- **A `hierarchyid`, `geography` or `geometry` column**, even in a test for null or in SQL of your
+  own (Msg 10619). Filter by another column, such as a flag your application sets.
 - **A `text`, `ntext`, `image` or `xml` column compared with a value** (Msg 402). A test for null
   works.
 
@@ -360,11 +361,11 @@ compressed clustered index, under "Good to know":
     table's clustered index already. Say `HasKey(…).IsClustered(false)`, take `IsClustered()`
     off the unique constraint or `HasIndex` index, or declare all but one index with
     `ss.Nonclustered(…)`.
-  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
-    keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
-    the column, a computed column, or a column of a type no filter reads. Put a test for null in
-    front, `x.Tag != null && …`, write the comparison that holds instead, or write the SQL with
-    `Sql.Raw<bool>("…")`.
+  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why. It can be an OR
+    that keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast
+    of the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write
+    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`. If the column's
+    type is the reason, no other form works: filter by another column.
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
     `include:`. A sparse column is no key of a clustered index: use a nonclustered one.

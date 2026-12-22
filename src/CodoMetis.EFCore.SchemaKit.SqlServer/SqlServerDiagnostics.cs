@@ -64,8 +64,9 @@ public sealed record FilterNotTaken(string Table, string Index, string Condition
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: the condition of {Index} on the table '{Table}' is '{Condition}', and SQL Server takes no such filter: {Reason} " +
-           $"{SqlServerStrings.WhatAFilterTakes} {SqlServerStrings.ByHand}";
+        => $"{Id}: the condition of {Index} on the table '{Table}' is '{Condition}', and SQL Server takes no such filter: {Reason}" +
+           // Of a column whose type is the reason no form is taken, and the reason says what is.
+           (Reason.EndsWith(SqlServerStrings.FilterByAnotherColumn, StringComparison.Ordinal) ? "" : $" {SqlServerStrings.WhatAFilterTakes} {SqlServerStrings.ByHand}");
 
     /// <summary><c>table</c>, <c>index</c>, <c>condition</c> and <c>reason</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)

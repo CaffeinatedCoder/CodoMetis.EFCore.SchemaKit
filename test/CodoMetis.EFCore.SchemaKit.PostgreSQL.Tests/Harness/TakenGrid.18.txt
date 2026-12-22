@@ -178,6 +178,12 @@ tstzmultirange virtual: btree 0A000; unique 0A000; btree collated 42804; hash 0A
 integer[] plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
 integer[] stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
 integer[] virtual: btree 0A000; unique 0A000; btree collated 42804; hash 0A000; gist 42704; spgist 42704; gin 0A000; brin 42704; carried by btree 0A000; carried by gist 0A000; carried by spgist 0A000; in an expression 0A000; where not null 0A000; where equal 0A000; exclusion = 42704; exclusion && 42704; exclusion where 0A000; spgist exclusion && 42704
+bigint[] plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+bigint[] stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+bigint[] virtual: btree 0A000; unique 0A000; btree collated 42804; hash 0A000; gist 42704; spgist 42704; gin 0A000; brin 42704; carried by btree 0A000; carried by gist 0A000; carried by spgist 0A000; in an expression 0A000; where not null 0A000; where equal 0A000; exclusion = 42704; exclusion && 42704; exclusion where 0A000; spgist exclusion && 42704
+ltree[] plain: btree collated 42804; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42809; spgist exclusion && 42704
+ltree[] stored: btree collated 42804; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42809; spgist exclusion && 42704
+ltree[] virtual: no table 0A000
 text[] plain: gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
 text[] stored: gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
 text[] virtual: btree 0A000; unique 0A000; btree collated 0A000; hash 0A000; gist 42704; spgist 42704; gin 0A000; brin 42704; carried by btree 0A000; carried by gist 0A000; carried by spgist 0A000; in an expression 0A000; where not null 0A000; where equal 0A000; exclusion = 42704; exclusion && 42704; exclusion where 0A000; spgist exclusion && 42704

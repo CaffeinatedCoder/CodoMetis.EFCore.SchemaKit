@@ -152,7 +152,10 @@ public sealed class SqlServerKeyTypeTests
         CollectionAssert.AreEqual(new[] { "CREATE NONCLUSTERED INDEX [IX_tag] ON [Tickets] ([Tag]);" }, Creates(nonclustered));
 
         using var withoutALength = ByTag(sparse: true, null, ss => ss.Clustered(x => x.Tag, name: "CX_tag"));
-        Assert.AreEqual("nvarchar(max)", Refused(withoutALength).Single().StoreType);
+        var both = Refused(withoutALength).Single();
+        Assert.AreEqual("nvarchar(max)", both.StoreType);
+        StringAssert.Contains(both.WayOut, "HasMaxLength(…)");
+        StringAssert.Contains(both.WayOut, "take IsSparse() off the property as well");
 
         using var excluded = ByTag(sparse: true, 50, ss => ss.Clustered(x => x.Tag, name: "CX_tag"), excluded: true);
         Assert.HasCount(1, Creates(excluded));

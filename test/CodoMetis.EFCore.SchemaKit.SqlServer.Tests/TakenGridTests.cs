@@ -25,6 +25,16 @@ public sealed class TakenGridTests
             "The same: what an expression is to the server, precise or not, no model says."),
     ];
 
+    // The finding that is about what the server's message is about; there may be others beside it.
+    private static string IdOf(int message) => message switch
+    {
+        402 or 403 or 10609 or 10619 => FilterNotTaken.DiagnosticId,
+        1919 or 1977 or 1978         => KeyNotTaken.DiagnosticId,
+        1999                         => CarriedColumnNotTaken.DiagnosticId,
+        2725 or 10622                => OptionNotTaken.DiagnosticId,
+        _                            => throw new AssertFailedException($"Which finding is Msg {message}?"),
+    };
+
     [TestMethod]
     public void The_package_refuses_what_the_server_refuses_and_nothing_it_takes()
     {
@@ -56,6 +66,11 @@ public sealed class TakenGridTests
                 refused++;
                 var left = LeftToTheServer.Where(entry => entry.Is(mapped.Type, name, kind, with, message)).Select(entry => entry.Name).ToList();
                 if (said is "" && left.Count == 0) wrong.Add($"{cell}: the server refuses it (Msg {message}), and the package says nothing");
+                // A computed key is the server's to judge, and what the package says there is of the
+                // column it is computed from, which is one of the type as well.
+                var computedKey = name is "computed" or "persisted" && message is 1919 or 1977 or 1978;
+                if (said is not "" && !computedKey && !said.Contains(IdOf(message), StringComparison.Ordinal))
+                    wrong.Add($"{cell}: the server refuses it (Msg {message}), and the package says {said}");
                 if (said is not "" && left.Count > 0) wrong.Add($"{cell}: the package says {said}, and the cell is left to the server by '{left[0]}'");
                 if (said is "") needed.UnionWith(left);
             }

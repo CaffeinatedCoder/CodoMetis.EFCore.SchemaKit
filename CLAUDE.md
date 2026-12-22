@@ -2765,10 +2765,13 @@ what is still missing).
   index or an exclusion constraint over a virtual column, `SK4007`** (#560, `ColumnTypeNotTaken` and
   `VirtualColumnNotTaken`, decided by the maintainer on 2026-12-22). `PgKeyTypes` has both, asked by
   `Check` of the two contributors, of the context's own model alone. The first is not called
-  `KeyNotTaken`: that is the SQL Server package's, and a consumer of both would have two. The type is the column's: an
+  `KeyNotTaken`: that is the SQL Server package's, and a consumer of both would have two
+  (`The_two_packages_share_no_public_type_name`). The type is the column's: an
   expression and a member of a document are not judged, nor a key that names its class, a type the
   table does not know, or a table that is excluded from migrations
-  (`What_the_model_does_not_know_is_left_to_the_server`).
+  (`What_the_model_does_not_know_is_left_to_the_server`). An enum the model maps under a name of the
+  table's, a `seg` of its own, is the enum
+  (`An_enum_named_like_an_extensions_type_is_not_judged_as_that`).
 - **A type is in the table only when no extension PostgreSQL brings makes it right,** since no
   model has to say that one is installed: a scalar under GIN is `btree_gin`'s, an `integer[]` under
   GiST `intarray`'s, and both stay the server's. So is what one major alone refuses, `ltree` under
@@ -3455,7 +3458,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **A sparse column is no key of a clustered index** (`SK3003`, Msg 1919), whatever its type; the
   finding's `storeType` is `nvarchar(50) SPARSE`. A filter reads no `hierarchyid`, `geography` or
   `geometry` (Msg 10619) and compares no `text`, `ntext`, `image` or `xml` (Msg 402), which are
-  reasons of `SK3002`; a comparison inside SQL written by hand is not read.
+  reasons of `SK3002`; a comparison inside SQL written by hand is not read. Those two reasons end
+  with what works, `FilterByAnotherColumn`, and the message then names no form of a condition: each
+  form it names for the others is refused of such a column too.
 - **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
   can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
   sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
