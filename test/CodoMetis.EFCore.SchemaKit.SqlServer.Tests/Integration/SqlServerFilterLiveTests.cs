@@ -722,6 +722,27 @@ public sealed class SqlServerFilterLiveTests
     }
 
     /// <summary>
+    /// A filter by hand is taken to read every column, so the index is out of the way of a
+    /// column that is dropped, and in a migration that renames or moves the table too (#516):
+    /// the server takes each, it leaves what <c>EnsureCreated()</c> builds, and the index is
+    /// another one by its storage. Before, the index followed the move and stayed where the
+    /// drop alone rebuilt it, which is the first row.
+    /// </summary>
+    /// <remarks>
+    /// The storage tells it for the move alone. EF Core renames a table's primary key with the
+    /// table, as a key dropped and a key added, and the server builds a nonclustered index again
+    /// by itself when the clustered key goes: the last row is another index either way, and is
+    /// here for the catalog it leaves.
+    /// </remarks>
+    [TestMethod]
+    public void A_migration_that_drops_a_column_beside_a_condition_by_hand_rebuilds_the_index_also_when_the_table_is_renamed_or_moved()
+    {
+        Assert.IsFalse(Migrates(ByHandModel, null, tickets => tickets.Ignore(x => x.Tag), FilterModels.TaggedName), "the control");
+        Assert.IsFalse(Migrates(ByHandModel, null, tickets => tickets.ToTable("Tickets", "support").Ignore(x => x.Tag), FilterModels.TaggedName), "moved");
+        Assert.IsFalse(Migrates(ByHandModel, null, tickets => tickets.ToTable("Cases").Ignore(x => x.Tag), FilterModels.TaggedName), "renamed");
+    }
+
+    /// <summary>
     /// A column the filter reads is dropped with the condition that read it, in one migration:
     /// the index is out of the way before the column goes.
     /// </summary>

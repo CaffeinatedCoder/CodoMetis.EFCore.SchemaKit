@@ -94,6 +94,9 @@ internal static class PgImpact
         new(PgObjectKind.RowConstraint, typeof(BaseChange.TableRebuilt), null, new Impact.Lost()),
     ];
 
+    /// <summary>What the table has rows for, which a test holds against every way an object reads a column.</summary>
+    internal static IEnumerable<(PgObjectKind Kind, Type Change, ColumnRole? Role)> Answered => Rows.Select(row => (row.Kind, row.Change, row.Role));
+
     /// <summary>The table's answer for an object of this kind that reads these things.</summary>
     /// <param name="kind">The object's kind.</param>
     /// <param name="reads">The object's dependencies, as its descriptor lists them.</param>

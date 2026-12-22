@@ -18,10 +18,15 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// gains a type the table lacks.
 /// </para>
 /// <para>
-/// EF Core names a column operation's table as the target model has it, and renames a table before
-/// it touches its columns and a column before it alters it. A descriptor of the source side names
-/// both as they were, so its tables and columns are carried forward through the renames
-/// (<see cref="Forward(TableRef)" />) before they are compared.
+/// An operation names what it touches as the database has it when the operation runs: a dropped
+/// column, which goes ahead of the renames, as the source has it, and an altered one, which comes
+/// behind them, as the target has it. A descriptor of the source side has the source's names
+/// alone. So the operations are walked in their order, with what each name stands for at that
+/// moment, and every change is told in the source's names (issue 552). That is the one place a
+/// name is translated: whoever reads a change, the kernel or a contributor's table, compares it
+/// with a descriptor as it is. Translated in each reader instead, one of them compared a name of
+/// one side with a name of the other whenever two operations touched one thing (issues 193, 516
+/// and 533).
 /// </para>
 /// </remarks>
 internal sealed class BaseChanges : ISchemaRenames
@@ -81,10 +86,16 @@ internal sealed class BaseChanges : ISchemaRenames
     /// <summary>Every operation type the kernel has an answer for.</summary>
     public static IReadOnlySet<string> Known { get; } = new HashSet<string>(Harmless.Concat(Mapped), StringComparer.Ordinal);
 
-    private readonly Dictionary<TableRef, TableRef> _renamed = [];
-    private readonly Dictionary<(TableRef Table, Identifier Column), Identifier> _renamedColumns = [];
-    private readonly Dictionary<BaseObject, BaseObject> _moved = [];
+    private readonly Names<TableRef> _tables = new();
+
+    // A column's table is the source's, whatever the table is called by the time.
+    private readonly Names<(TableRef Table, Identifier Column)> _columns = new();
+
+    // Each in the schema it is in where the operation leaves it unsaid.
+    private readonly Names<BaseObject> _objects = new();
     private readonly Dictionary<BaseObject, int> _dropped = [];
+
+    private readonly HashSet<TableRef> _rebuilt = [];
 
     // An operation names a schema only where the model has one, so one it leaves unsaid is the
     // schema the database puts an object without one in.
@@ -97,16 +108,20 @@ internal sealed class BaseChanges : ISchemaRenames
         Unknown = unknown;
     }
 
+    /// <summary>What the operations change, each change in the names the source has for what it is about.</summary>
     public IReadOnlyList<BaseChange> Changes { get; }
+
+    /// <summary>The tables SQLite's provider rebuilds, as the target model names them: what a create is compared with.</summary>
+    public IReadOnlySet<TableRef> Rebuilt => _rebuilt;
 
     /// <summary>The types of the operations <see cref="Known" /> does not hold, each once.</summary>
     public IReadOnlyList<Type> Unknown { get; }
 
     /// <summary>A table of the source model as the target model names it.</summary>
-    public TableRef Forward(TableRef table) => _renamed.GetValueOrDefault(table, table);
+    public TableRef Forward(TableRef table) => _tables.Forward(table);
 
-    /// <summary>A column of a table, the table as the target names it, as the target model names the column.</summary>
-    public Identifier Forward(TableRef table, Identifier column) => _renamedColumns.GetValueOrDefault((table, column), column);
+    /// <summary>A column of the source model, its table as the source names it, as the target model names the column.</summary>
+    public Identifier Forward(TableRef table, Identifier column) => _columns.Forward((table, column)).Column;
 
     /// <summary>The operations no statement is written for, with the tables each is about.</summary>
     public IReadOnlyList<(Type Operation, OperationEffect.NotWritten Effect)> NotWritten => _notWritten;
@@ -180,10 +195,15 @@ internal sealed class BaseChanges : ISchemaRenames
         BaseObject Sequence(string? schema, string name) => new(BaseObjectKinds.Sequence, new SchemaScope.Schema(schema is null ? null : dialect.Identifier(schema)), dialect.Identifier(name));
     }
 
+    /// <summary>What a list of operations changes, in the names the source has.</summary>
+    /// <param name="operations">The operations, in the order they run.</param>
+    /// <param name="dialect">Says what each operation does.</param>
+    /// <param name="sqlite">Whether the provider is SQLite's, which rebuilds a table for most changes of it.</param>
     public static BaseChanges Of(IReadOnlyList<MigrationOperation> operations, ISchemaDialect dialect, bool sqlite)
     {
         List<BaseChange> changes = [];
         List<Type> unknown = [];
+        List<(TableRef Table, TableRef? Was)> rebuilt = [];
         var result = new BaseChanges(changes, unknown, dialect.DefaultSchema);
 
         for (var at = 0; at < operations.Count; at++)
@@ -195,27 +215,11 @@ internal sealed class BaseChanges : ISchemaRenames
             switch (dialect.EffectOf(operation) ?? throw new InvalidOperationException(SchemaKitStrings.EffectOfReturnedNull(dialect.GetType())))
             {
                 case OperationEffect.Changes described:
-                    foreach (var change in described.List)
+                    // All of an operation's changes are read before one of them moves a name: a
+                    // rename that is a move too has the table as it was in both.
+                    foreach (var change in described.List.Select(result.AsTheSourceNamesIt).OfType<BaseChange>().ToList())
                     {
-                        switch (change)
-                        {
-                            case BaseChange.ColumnRenamed renamed:
-                                result._renamedColumns[(renamed.Table, renamed.From)] = renamed.To;
-                                break;
-                            case BaseChange.TableRenamed renamed:
-                                result._renamed[renamed.From] = renamed.To;
-                                break;
-                            case BaseChange.TableMoved moved:
-                                result._renamed[moved.From] = moved.To;
-                                break;
-                            case BaseChange.BaseObjectChanged { To: { } to } moved when !to.Equals(moved.From):
-                                result._moved[moved.From.In(result._unsaid)] = to.In(result._unsaid);
-                                break;
-                            case BaseChange.BaseObjectChanged { To: null } gone:
-                                result._dropped.TryAdd(gone.From.In(result._unsaid), at);
-                                break;
-                        }
-
+                        result.Follow(change, at);
                         changes.Add(change);
                     }
 
@@ -232,22 +236,18 @@ internal sealed class BaseChanges : ISchemaRenames
 
             // SQLite has no ALTER for most changes of a table: its provider creates the table again
             // and copies the rows. Whatever was attached to the old table is not on the new one.
-            if (sqlite && RebuiltOnSqlite(operation) is var (schema, table))
+            if (sqlite && RebuiltOnSqlite(operation) is var (schema, name))
             {
-                BaseChange rebuilt = new BaseChange.TableRebuilt(Table(schema, table));
-                if (!changes.Contains(rebuilt)) changes.Add(rebuilt);
+                var table = Table(schema, name);
+                rebuilt.Add((table, result._tables.Source(table)));
+                if (result.AsTheSourceNamesIt(new BaseChange.TableRebuilt(table)) is { } change) changes.Add(change);
             }
         }
 
-        // A rebuild is written for an operation, and an operation that stands before a rename of its
-        // table names it as the source has it: EF Core drops keys and constraints first. Every
-        // other change names its table as the target has it, and so does this one, or the objects
-        // on a table that is renamed and rebuilt in one migration would not hear of the rebuild (#193).
-        for (var i = 0; i < changes.Count; i++)
-        {
-            if (changes[i] is BaseChange.TableRebuilt rebuilt)
-                changes[i] = new BaseChange.TableRebuilt(result.Forward(rebuilt.Table));
-        }
+        // A table that is new under a name another one gave up is no table of the source's, and
+        // keeps the name the operation has for it.
+        foreach (var (table, was) in rebuilt)
+            result._rebuilt.Add(was is null ? table : result.Forward(was));
 
         var distinct = changes.Distinct().ToList();
         changes.Clear();
@@ -256,6 +256,112 @@ internal sealed class BaseChanges : ISchemaRenames
         return result;
 
         TableRef Table(string? schema, string name) => new(schema is null ? null : dialect.Identifier(schema), dialect.Identifier(name));
+    }
+
+    /// <summary>
+    /// A change as its operation names it, told in the source's names, or null for a change of
+    /// something the source does not have: what is new under a name that something of the
+    /// source's gave up before.
+    /// </summary>
+    private BaseChange? AsTheSourceNamesIt(BaseChange change)
+    {
+        return change switch
+        {
+            BaseChange.ColumnRenamed renamed     => Column(renamed.Table, renamed.From) is var (table, from) ? new BaseChange.ColumnRenamed(table, from, renamed.To) : null,
+            BaseChange.ColumnAltered altered     => Column(altered.Table, altered.Column) is var (table, column) ? new BaseChange.ColumnAltered(table, column, altered.What) : null,
+            BaseChange.ColumnDropped dropped     => Column(dropped.Table, dropped.Column) is var (table, column) ? new BaseChange.ColumnDropped(table, column) : null,
+            BaseChange.TableRenamed renamed      => _tables.Source(renamed.From) is { } from ? new BaseChange.TableRenamed(from, renamed.To) : null,
+            BaseChange.TableMoved moved          => _tables.Source(moved.From) is { } from ? new BaseChange.TableMoved(from, moved.To) : null,
+            BaseChange.TableDropped dropped      => _tables.Source(dropped.Table) is { } table ? new BaseChange.TableDropped(table) : null,
+            BaseChange.TableRebuilt rebuilt      => _tables.Source(rebuilt.Table) is { } table ? new BaseChange.TableRebuilt(table) : null,
+            BaseChange.BaseObjectChanged changed => Object(changed),
+        };
+
+        (TableRef Table, Identifier Column)? Column(TableRef table, Identifier column)
+            => _tables.Source(table) is { } was && _columns.Source((was, column)) is { Column: not null } found ? found : null;
+
+        // What is altered where it is stays that under the source's name for it.
+        BaseChange? Object(BaseChange.BaseObjectChanged changed)
+        {
+            var now = changed.From.In(_unsaid);
+            if (_objects.Source(now) is not { } was) return null;
+            if (was.Equals(now)) return changed;
+
+            return new BaseChange.BaseObjectChanged(was, changed.From.Equals(changed.To) ? was : changed.To);
+        }
+    }
+
+    /// <summary>Keeps what a change, told in the source's names, does to them.</summary>
+    /// <param name="change">The change.</param>
+    /// <param name="at">The place of its operation.</param>
+    private void Follow(BaseChange change, int at)
+    {
+        switch (change)
+        {
+            case BaseChange.ColumnRenamed renamed:
+                _columns.Rename((renamed.Table, renamed.From), (renamed.Table, renamed.To));
+                break;
+            case BaseChange.ColumnDropped dropped:
+                _columns.Drop((dropped.Table, dropped.Column));
+                break;
+            case BaseChange.TableRenamed renamed:
+                _tables.Rename(renamed.From, renamed.To);
+                break;
+            case BaseChange.TableMoved moved:
+                _tables.Rename(moved.From, moved.To);
+                break;
+            case BaseChange.TableDropped dropped:
+                _tables.Drop(dropped.Table);
+                break;
+            case BaseChange.BaseObjectChanged { To: { } to } moved when !to.Equals(moved.From):
+                _objects.Rename(moved.From.In(_unsaid), to.In(_unsaid));
+                break;
+            case BaseChange.BaseObjectChanged { To: null } gone:
+                _dropped.TryAdd(gone.From.In(_unsaid), at);
+                _objects.Drop(gone.From.In(_unsaid));
+                break;
+        }
+    }
+
+    /// <summary>What the names of one kind of thing stand for while a list of operations runs.</summary>
+    /// <remarks>
+    /// A name is one thing's at a time. A rename to a name that is still held is refused by the
+    /// database, and EF Core writes none: it pairs two tables and two columns by their names
+    /// first, so a property that takes another's column is that column.
+    /// </remarks>
+    private sealed class Names<T> where T : notnull
+    {
+        private readonly Dictionary<T, T> _now = [];
+        private readonly Dictionary<T, T> _was = [];
+        private readonly HashSet<T> _left = [];
+
+        /// <summary>What the source calls the thing that is under a name now; nothing for one the source does not have.</summary>
+        public T? Source(T now)
+        {
+            if (_was.TryGetValue(now, out var was)) return was;
+
+            return _left.Contains(now) ? default : now;
+        }
+
+        /// <summary>What a thing of the source is called after the operations walked so far.</summary>
+        public T Forward(T source) => _now.GetValueOrDefault(source, source);
+
+        public void Rename(T source, T to)
+        {
+            Leave(source);
+            _now[source] = to;
+            if (to.Equals(source)) _left.Remove(source);
+            else _was[to] = source;
+        }
+
+        public void Drop(T source) => Leave(source);
+
+        private void Leave(T source)
+        {
+            var now = Forward(source);
+            if (now.Equals(source)) _left.Add(source);
+            else if (_was.TryGetValue(now, out var holder) && holder.Equals(source)) _was.Remove(now);
+        }
     }
 
     /// <summary>
@@ -354,17 +460,13 @@ internal sealed class BaseChanges : ISchemaRenames
     public IEnumerable<BaseChange> Touching(ISchemaDescriptor descriptor, Identifier? unsaid) => Changes.Where(change => change switch
     {
         BaseChange.ColumnRenamed renamed => Reads(descriptor, renamed.Table, renamed.From),
-        BaseChange.ColumnAltered altered => ReadsAsRenamed(descriptor, altered.Table, altered.Column),
-        BaseChange.ColumnDropped dropped => ReadsAsRenamed(descriptor, dropped.Table, dropped.Column),
-        BaseChange.TableRenamed renamed  => IsOn(descriptor, renamed.To),
-        BaseChange.TableMoved moved      => IsOn(descriptor, moved.To),
+        BaseChange.ColumnAltered altered => Reads(descriptor, altered.Table, altered.Column),
+        BaseChange.ColumnDropped dropped => Reads(descriptor, dropped.Table, dropped.Column),
+        BaseChange.TableRenamed renamed  => IsOn(descriptor, renamed.From),
+        BaseChange.TableMoved moved      => IsOn(descriptor, moved.From),
         BaseChange.TableDropped dropped  => IsOn(descriptor, dropped.Table),
         BaseChange.TableRebuilt rebuilt  => IsOn(descriptor, rebuilt.Table),
-
-        // EF Core moves a sequence first and names it as the target has it in what follows, an
-        // alteration or a restart. A drop and a move name it as the source has it.
-        BaseChange.BaseObjectChanged changed => Needs(descriptor, unsaid).Any(needed
-            => (changed.From.Equals(changed.To) ? _moved.GetValueOrDefault(needed, needed) : needed).Equals(changed.From.In(_unsaid))),
+        BaseChange.BaseObjectChanged changed => Needs(descriptor, unsaid).Contains(changed.From.In(_unsaid)),
     });
 
     private static IEnumerable<BaseObject> Needs(ISchemaDescriptor descriptor, Identifier? unsaid)
@@ -386,24 +488,15 @@ internal sealed class BaseChanges : ISchemaRenames
         return Needs(descriptor, unsaid).FirstOrDefault(about.Contains);
     }
 
-    private bool Reads(ISchemaDescriptor descriptor, TableRef table, Identifier column) => descriptor.Dependencies.Any(dependency => dependency switch
+    private static bool Reads(ISchemaDescriptor descriptor, TableRef table, Identifier column) => descriptor.Dependencies.Any(dependency => dependency switch
     {
-        Dependency.Column read      => Forward(read.Table).Equals(table) && read.Name.Equals(column),
-        Dependency.WholeTable whole => Forward(whole.Ref).Equals(table),
+        Dependency.Column read      => read.Table.Equals(table) && read.Name.Equals(column),
+        Dependency.WholeTable whole => whole.Ref.Equals(table),
         Dependency.SchemaObject     => false,
         Dependency.OnBaseObject     => false,
     });
 
-    /// <summary>For an operation that comes after a rename of the column and names it as the target has it.</summary>
-    private bool ReadsAsRenamed(ISchemaDescriptor descriptor, TableRef table, Identifier column) => descriptor.Dependencies.Any(dependency => dependency switch
-    {
-        Dependency.Column read      => Forward(read.Table).Equals(table) && Forward(table, read.Name).Equals(column),
-        Dependency.WholeTable whole => Forward(whole.Ref).Equals(table),
-        Dependency.SchemaObject     => false,
-        Dependency.OnBaseObject     => false,
-    });
-
-    private bool IsOn(ISchemaDescriptor descriptor, TableRef table) => TablesOf(descriptor).Any(on => Forward(on).Equals(table));
+    private static bool IsOn(ISchemaDescriptor descriptor, TableRef table) => TablesOf(descriptor).Contains(table);
 
     /// <summary>
     /// The tables an object is on: the table it is scoped to, and every table it reads. One answer

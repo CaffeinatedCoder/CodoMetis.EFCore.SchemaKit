@@ -1112,6 +1112,38 @@ public sealed class PgIndexLiveTests
     }
 
     /// <summary>
+    /// A changed index that is built concurrently loses a key whose column EF Core drops, in a
+    /// migration that renames or moves the table too (#516). EF Core drops the column ahead of
+    /// the rename and the server drops the index with it. The plan did not know and changed the
+    /// index in place: the build under <c>_ccnew</c> was committed, the drop of the old index
+    /// failed (42704), and the table was left renamed, without the column and with an index
+    /// under the wrong name, by a migration that could not be applied a second time. The first
+    /// row is the control, which applied before.
+    /// </summary>
+    [TestMethod]
+    public void A_concurrent_index_that_loses_a_key_with_its_column_is_built_once_also_when_the_table_is_renamed_or_moved()
+    {
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRole>((migrated, _) =>
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated)));
+
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleRenamed>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated));
+            CollectionAssert.AreEqual(
+                new[] { $"""public.role_holdings | CREATE INDEX {IndexModels.ByGranteeName} ON public.role_holdings USING btree ("GranteeId")""" },
+                migrated.Indexes());
+        });
+
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleMoved>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated));
+            CollectionAssert.AreEqual(
+                new[] { $"""grants.role_grants | CREATE INDEX {IndexModels.ByGranteeName} ON grants.role_grants USING btree ("GranteeId")""" },
+                migrated.Indexes());
+        });
+    }
+
+    /// <summary>
     /// While the new index is built the old one holds: a unique index that is changed refuses a
     /// duplicate at every moment, since the two are swapped in one transaction. Held by what a
     /// failed build leaves, which is the state the build runs in.

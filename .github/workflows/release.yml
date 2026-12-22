@@ -67,9 +67,12 @@ env:
 jobs:
   # Every lane of dotnet.yml, behind its `CI` job. A reusable workflow and not a copy, so a lane
   # added there gates a release without an edit here. Read-only, like every job before `publish`.
+  # With the live tests a pull request leaves out: nothing may depend on the nightly run.
   ci:
     name: CI
     uses: ./.github/workflows/dotnet.yml
+    with:
+      nightly-tests: true
     permissions:
       contents: read
 

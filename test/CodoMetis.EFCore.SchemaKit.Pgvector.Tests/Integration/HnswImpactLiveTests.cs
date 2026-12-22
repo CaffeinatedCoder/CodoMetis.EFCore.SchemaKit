@@ -60,8 +60,8 @@ public sealed class HnswImpactLiveTests
 
     /// <summary>
     /// Unaffected: the server builds the index again under the altered column, by the definition
-    /// it has, for a type the class takes and for whether the column takes a null; and for a
-    /// column of the condition.
+    /// it has, for a type the class takes and for whether the column takes a null. A condition
+    /// that only asks for a null says nothing of its column's type.
     /// </summary>
     [TestMethod]
     public void An_altered_column_keeps_the_index()
@@ -78,6 +78,27 @@ public sealed class HnswImpactLiveTests
             """);
 
         CollectionAssert.AreEqual(before, Indexes(database));
+    }
+
+    /// <summary>
+    /// Rebuilt around: a condition that compares its column goes on comparing the old type. The
+    /// column gets a cast to it, and an index made over the new type has none.
+    /// </summary>
+    [TestMethod]
+    public void A_column_of_the_condition_whose_type_changes_leaves_a_condition_over_the_old_type()
+    {
+        using var database = Table();
+        database.Execute(
+            """
+            CREATE EXTENSION citext;
+            CREATE INDEX ix_open ON documents USING hnsw ("Embedding" vector_l2_ops) WHERE "Title" = 'open';
+            ALTER TABLE documents ALTER COLUMN "Title" TYPE citext;
+            CREATE INDEX ix_open_anew ON documents USING hnsw ("Embedding" vector_l2_ops) WHERE "Title" = 'open';
+            """);
+
+        var indexes = Indexes(database);
+        CollectionAssert.Contains(indexes, """CREATE INDEX ix_open ON public.documents USING hnsw ("Embedding" vector_l2_ops) WHERE (("Title")::text = 'open'::text)""");
+        CollectionAssert.Contains(indexes, """CREATE INDEX ix_open_anew ON public.documents USING hnsw ("Embedding" vector_l2_ops) WHERE ("Title" = 'open'::citext)""");
     }
 
     /// <summary>

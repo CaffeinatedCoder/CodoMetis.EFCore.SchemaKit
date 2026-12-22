@@ -355,6 +355,41 @@ public sealed class PgIndexMigrationTests
     }
 
     /// <summary>
+    /// The same when the table is renamed or moved in the migration that drops the column (#516).
+    /// EF Core drops the column first, from the table as the source names it, and the index was
+    /// not told: a changed index that is built concurrently is changed in place (#213), so the
+    /// plan built the new one beside an index the server had dropped with the column, and its
+    /// <c>DROP INDEX</c> failed after the build was committed. Told, the index is lost: no drop,
+    /// and one build under its own name.
+    /// </summary>
+    [TestMethod]
+    public void A_dropped_column_takes_the_index_with_it_also_when_its_table_is_renamed_or_moved()
+    {
+        CollectionAssert.AreEqual(
+            new[] { "DropColumnOperation", """CREATE INDEX CONCURRENTLY ix_role_grant_grantee ON role_grants ("GranteeId");""" },
+            Contexts.Diff<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRole>().Shape(),
+            "the control: the table keeps its name");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "DropPrimaryKeyOperation", "DropColumnOperation", "RenameTableOperation", "AddPrimaryKeyOperation",
+                """CREATE INDEX CONCURRENTLY ix_role_grant_grantee ON role_holdings ("GranteeId");""",
+            },
+            Contexts.Diff<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleRenamed>().Shape(),
+            "renamed");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "DropColumnOperation", "EnsureSchemaOperation", "RenameTableOperation",
+                """CREATE INDEX CONCURRENTLY ix_role_grant_grantee ON grants.role_grants ("GranteeId");""",
+            },
+            Contexts.Diff<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleMoved>().Shape(),
+            "moved");
+    }
+
+    /// <summary>
     /// SQL written by hand names its columns in its own text, which nothing here reads. PostgreSQL
     /// renames a column inside the index, and the SQL in the model still says the old name: left
     /// to follow, the database would hold an index on the renamed column while the model

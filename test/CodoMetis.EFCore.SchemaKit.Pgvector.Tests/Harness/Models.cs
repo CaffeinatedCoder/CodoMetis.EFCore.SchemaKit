@@ -122,6 +122,46 @@ public sealed class IndexedWhereTitled : ITestModel
         => Documents.Table(modelBuilder).DeclarePostgres(pg => [pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => x.Title != null)]);
 }
 
+/// <summary>An index whose condition compares the title with a value, over a title of a type and under a name.</summary>
+public abstract class Titled : ITestModel
+{
+    protected static void Build(ModelBuilder modelBuilder, string type, string column = "Title", bool byHand = false)
+    {
+        modelBuilder.HasPostgresExtension("citext");
+        var document = Documents.Table(modelBuilder);
+        document.Property(x => x.Title).HasColumnType(type).HasColumnName(column);
+        document.DeclarePostgres(pg => [byHand
+            ? pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => Sql.Raw<bool>("{Title} = 'open'"), name: "IX_documents_open")
+            : pg.Hnsw(x => x.Embedding, HnswOps.VectorL2, where: x => x.Title == "open", name: "IX_documents_open")]);
+    }
+
+    public static void Build(ModelBuilder modelBuilder) => Build(modelBuilder, "text");
+}
+
+/// <summary><see cref="Titled" />, and the title compares without regard to case.</summary>
+public sealed class TitledInCitext : Titled, ITestModel
+{
+    public static new void Build(ModelBuilder modelBuilder) => Build(modelBuilder, "citext");
+}
+
+/// <summary><see cref="TitledInCitext" />, and EF Core renames the column in the same migration.</summary>
+public sealed class TitledInCitextRenamed : Titled, ITestModel
+{
+    public static new void Build(ModelBuilder modelBuilder) => Build(modelBuilder, "citext", "Heading");
+}
+
+/// <summary><see cref="Titled" /> with the condition written by hand.</summary>
+public sealed class TitledByHand : Titled, ITestModel
+{
+    public static new void Build(ModelBuilder modelBuilder) => Build(modelBuilder, "text", byHand: true);
+}
+
+/// <summary><see cref="TitledInCitext" /> with the condition written by hand.</summary>
+public sealed class TitledByHandInCitext : Titled, ITestModel
+{
+    public static new void Build(ModelBuilder modelBuilder) => Build(modelBuilder, "citext", byHand: true);
+}
+
 /// <summary>An index named like the one <see cref="Indexed" /> declares, made by EF Core.</summary>
 public sealed class CollidingWithANativeIndex : ITestModel
 {

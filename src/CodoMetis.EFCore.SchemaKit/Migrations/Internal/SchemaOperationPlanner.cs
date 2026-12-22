@@ -495,12 +495,11 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     private static void RefuseCreatesARebuildWouldLose(IEnumerable<DeclaredObject> creates, BaseChanges changes)
     {
-        HashSet<TableRef> rebuilt = [.. changes.Changes.OfType<BaseChange.TableRebuilt>().Select(rebuild => rebuild.Table)];
-        if (rebuilt.Count == 0) return;
+        if (changes.Rebuilt.Count == 0) return;
 
         foreach (var create in creates)
         {
-            if (TablesOf(create.Descriptor).FirstOrDefault(rebuilt.Contains) is { } table)
+            if (TablesOf(create.Descriptor).FirstOrDefault(changes.Rebuilt.Contains) is { } table)
                 throw new InvalidOperationException(SchemaKitStrings.CreateOnARebuiltTable(
                     create.Declaring, DeclarationCodec.Describe(create.Declaration), table));
         }
