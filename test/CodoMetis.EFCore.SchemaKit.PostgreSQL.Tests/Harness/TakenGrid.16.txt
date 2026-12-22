@@ -1,0 +1,231 @@
+smallint plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+smallint stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+smallint virtual: no table 42601
+integer plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+integer stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+integer virtual: no table 42601
+bigint plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bigint stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bigint virtual: no table 42601
+numeric plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+numeric stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+numeric virtual: no table 42601
+numeric(10,2) plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+numeric(10,2) stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+numeric(10,2) virtual: no table 42601
+real plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+real stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+real virtual: no table 42601
+double precision plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+double precision stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+double precision virtual: no table 42601
+money plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+money stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+money virtual: no table 42601
+boolean plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+boolean stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+boolean virtual: no table 42601
+text plain: gin 42704; exclusion && 42883; spgist exclusion && 42883
+text stored: gin 42704; exclusion && 42883; spgist exclusion && 42883
+text virtual: no table 42601
+character varying plain: gin 42704; exclusion && 42883; spgist exclusion && 42883
+character varying stored: gin 42704; exclusion && 42883; spgist exclusion && 42883
+character varying virtual: no table 42601
+character varying(50) plain: gin 42704; exclusion && 42883; spgist exclusion && 42883
+character varying(50) stored: gin 42704; exclusion && 42883; spgist exclusion && 42883
+character varying(50) virtual: no table 42601
+character(5) plain: spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+character(5) stored: spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+character(5) virtual: no table 42601
+name plain: gist 42704; spgist 42704; gin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+name stored: gist 42704; spgist 42704; gin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+name virtual: no table 42601
+citext plain: gin 42704; exclusion = 42809; exclusion && 42883; spgist exclusion && 42883
+citext stored: gin 42704; exclusion = 42809; exclusion && 42883; spgist exclusion && 42883
+citext virtual: no table 42601
+bytea plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bytea stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bytea virtual: no table 42601
+uuid plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+uuid stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+uuid virtual: no table 42601
+date plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+date stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+date virtual: no table 42601
+time without time zone plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+time without time zone stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+time without time zone virtual: no table 42601
+time with time zone plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+time with time zone stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+time with time zone virtual: no table 42601
+timestamp without time zone plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+timestamp without time zone stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+timestamp without time zone virtual: no table 42601
+timestamp with time zone plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+timestamp with time zone stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+timestamp with time zone virtual: no table 42601
+interval plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+interval stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+interval virtual: no table 42601
+json plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+json stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+json virtual: no table 42601
+jsonb plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+jsonb stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+jsonb virtual: no table 42601
+xml plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+xml stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+xml virtual: no table 42601
+jsonpath plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+jsonpath stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+jsonpath virtual: no table 42601
+inet plain: btree collated 42804; gin 42704; exclusion && 42809
+inet stored: btree collated 42804; gin 42704; exclusion && 42809
+inet virtual: no table 42601
+cidr plain: btree collated 42804; gin 42704; exclusion && 42809
+cidr stored: btree collated 42804; gin 42704; exclusion && 42809
+cidr virtual: no table 42601
+macaddr plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+macaddr stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+macaddr virtual: no table 42601
+macaddr8 plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+macaddr8 stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+macaddr8 virtual: no table 42601
+bit(4) plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bit(4) stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bit(4) virtual: no table 42601
+bit varying plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bit varying stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+bit varying virtual: no table 42601
+point plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42883; exclusion && 42883; spgist exclusion && 42883
+point stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42883; exclusion && 42883; spgist exclusion && 42883
+point virtual: no table 42601
+line plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+line stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+line virtual: no table 42601
+lseg plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+lseg stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+lseg virtual: no table 42601
+box plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gin 42704; exclusion = 42809
+box stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gin 42704; exclusion = 42809
+box virtual: no table 42601
+path plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+path stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+path virtual: no table 42601
+polygon plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42883
+polygon stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42883
+polygon virtual: no table 42601
+circle plain: btree 42704; unique 42704; btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42809; spgist exclusion && 42704
+circle stored: btree 42704; unique 42704; btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42809; spgist exclusion && 42704
+circle virtual: no table 42601
+tsvector plain: btree collated 42804; hash 42704; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42883; spgist exclusion && 42704
+tsvector stored: btree collated 42804; hash 42704; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42883; spgist exclusion && 42704
+tsvector virtual: no table 42601
+tsquery plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42809; exclusion && 42809; spgist exclusion && 42704
+tsquery stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42809; exclusion && 42809; spgist exclusion && 42704
+tsquery virtual: no table 42601
+oid plain: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+oid stored: btree collated 42804; spgist 42704; gin 42704; exclusion && 42883; spgist exclusion && 42704
+oid virtual: no table 42601
+xid plain: btree 42704; unique 42704; btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+xid stored: btree 42704; unique 42704; btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+xid virtual: no table 42601
+xid8 plain: btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+xid8 stored: btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+xid8 virtual: no table 42601
+cid plain: btree 42704; unique 42704; btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+cid stored: btree 42704; unique 42704; btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+cid virtual: no table 42601
+pg_lsn plain: btree collated 42804; gist 42704; spgist 42704; gin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+pg_lsn stored: btree collated 42804; gist 42704; spgist 42704; gin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+pg_lsn virtual: no table 42601
+int4range plain: btree collated 42804; gin 42704
+int4range stored: btree collated 42804; gin 42704
+int4range virtual: no table 42601
+int8range plain: btree collated 42804; gin 42704
+int8range stored: btree collated 42804; gin 42704
+int8range virtual: no table 42601
+numrange plain: btree collated 42804; gin 42704
+numrange stored: btree collated 42804; gin 42704
+numrange virtual: no table 42601
+daterange plain: btree collated 42804; gin 42704
+daterange stored: btree collated 42804; gin 42704
+daterange virtual: no table 42601
+tsrange plain: btree collated 42804; gin 42704
+tsrange stored: btree collated 42804; gin 42704
+tsrange virtual: no table 42601
+tstzrange plain: btree collated 42804; gin 42704
+tstzrange stored: btree collated 42804; gin 42704
+tstzrange virtual: no table 42601
+int4multirange plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+int4multirange stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+int4multirange virtual: no table 42601
+int8multirange plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+int8multirange stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+int8multirange virtual: no table 42601
+nummultirange plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+nummultirange stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+nummultirange virtual: no table 42601
+datemultirange plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+datemultirange stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+datemultirange virtual: no table 42601
+tsmultirange plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+tsmultirange stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+tsmultirange virtual: no table 42601
+tstzmultirange plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+tstzmultirange stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+tstzmultirange virtual: no table 42601
+integer[] plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+integer[] stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+integer[] virtual: no table 42601
+bigint[] plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+bigint[] stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+bigint[] virtual: no table 42601
+ltree[] plain: btree collated 42804; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42809; spgist exclusion && 42704
+ltree[] stored: btree collated 42804; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42809; spgist exclusion && 42704
+ltree[] virtual: no table 42601
+text[] plain: gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+text[] stored: gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+text[] virtual: no table 42601
+citext[] plain: gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+citext[] stored: gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+citext[] virtual: no table 42601
+uuid[] plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+uuid[] stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+uuid[] virtual: no table 42601
+daterange[] plain: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+daterange[] stored: btree collated 42804; gist 42704; spgist 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+daterange[] virtual: no table 42601
+point[] plain: btree collated 42804; gist 42704; spgist 42704; gin 42883; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+point[] stored: btree collated 42804; gist 42704; spgist 42704; gin 42883; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+point[] virtual: no table 42601
+json[] plain: btree collated 42804; gist 42704; spgist 42704; gin 42883; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+json[] stored: btree collated 42804; gist 42704; spgist 42704; gin 42883; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+json[] virtual: no table 42601
+hstore plain: btree collated 42804; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42883; spgist exclusion && 42704
+hstore stored: btree collated 42804; spgist 42704; brin 42704; exclusion = 42809; exclusion && 42883; spgist exclusion && 42704
+hstore virtual: no table 42601
+ltree plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+ltree stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+ltree virtual: no table 42601
+lquery plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+lquery stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+lquery virtual: no table 42601
+ltxtquery plain: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+ltxtquery stored: btree 42704; unique 42704; btree collated 42804; hash 42704; gist 42704; spgist 42704; gin 42704; brin 42704; where equal 42883; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+ltxtquery virtual: no table 42601
+cube plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+cube stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+cube virtual: no table 42601
+seg plain: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+seg stored: btree collated 42804; hash 42704; spgist 42704; gin 42704; brin 42704; spgist exclusion && 42704
+seg virtual: no table 42601
+mood plain: btree collated 42804; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+mood stored: btree collated 42804; spgist 42704; gin 42704; brin 42704; exclusion && 42883; spgist exclusion && 42704
+mood virtual: no table 42601
+note plain: gin 42704; exclusion && 42883; spgist exclusion && 42883
+note stored: gin 42704; exclusion && 42883; spgist exclusion && 42883
+note virtual: no table 42601
+pair plain: btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+pair stored: btree collated 42804; gist 42704; spgist 42704; gin 42704; brin 42704; exclusion = 42704; exclusion && 42704; spgist exclusion && 42704
+pair virtual: no table 42601
