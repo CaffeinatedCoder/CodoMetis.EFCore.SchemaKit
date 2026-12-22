@@ -139,8 +139,8 @@ public sealed class ImpactGridLiveTests
         Assert.AreEqual(0, unexplained.Count, string.Join("\n", unexplained));
 
         // A cell without a model says nothing, so one must not become many without a word: the
-        // server refuses the model for what is in it, and never for want of memory or a name.
-        var unexpected = results.Where(result => result.Verdict is Verdict.NoModel && !result.Detail.StartsWith("42809 ", StringComparison.Ordinal)).ToList();
+        // package refuses the model for what is in it (#560), and the server refuses none.
+        var unexpected = results.Where(result => result.Verdict is Verdict.NoModel && !result.Detail.StartsWith("SK4006: ", StringComparison.Ordinal)).ToList();
         Assert.AreEqual(0, unexpected.Count, string.Join("\n", unexpected.Take(20)));
     }
 
@@ -157,7 +157,7 @@ public sealed class ImpactGridLiveTests
             before = Fresh(cell.From, from);
             after = Fresh(cell.To, to);
         }
-        catch (PostgresException refused)
+        catch (Exception refused) when (refused is PostgresException or SchemaValidationException)
         {
             return [Of(cell.Changes, Verdict.NoModel, FirstLine(refused)), Of(wayBack, Verdict.NoModel, FirstLine(refused))];
         }
@@ -216,7 +216,8 @@ public sealed class ImpactGridLiveTests
     }
 
     private static string FirstLine(Exception thrown)
-        => thrown is PostgresException refused ? $"{refused.SqlState} {refused.MessageText}" : $"{thrown.GetType().Name}: {thrown.Message.Split('\n')[0]}";
+        => thrown is SchemaValidationException own ? string.Join(" ", own.Diagnostics.Select(finding => finding.Message))
+            : thrown is PostgresException refused ? $"{refused.SqlState} {refused.MessageText}" : $"{thrown.GetType().Name}: {thrown.Message.Split('\n')[0]}";
 
     /// <summary>What the differ scaffolds for a new database, which is what <c>EnsureCreated()</c> runs.</summary>
     private static void Create(ImpactGrid.Context context, NpgsqlConnection connection)

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -173,7 +174,8 @@ internal static class SqlServerFilters
     /// <summary>
     /// Why SQL Server takes no filter of the condition of a declared index, as the context's own
     /// model makes SQL of it, or null where it takes one: the form of the condition as it is
-    /// stored, and then whether a column it reads is computed, which the relational model says.
+    /// stored, and then whether a column it reads is computed or of a type no filter reads, which
+    /// the relational model says.
     /// </summary>
     /// <remarks>
     /// Asked by the contributor's <c>Check</c>, of the context's own model alone, wherever it
@@ -190,13 +192,53 @@ internal static class SqlServerFilters
         if (descriptor.Where.Findings.OfType<MemberNotIndexed>().Any()) return null;
         if (RequireTaken(filter) is { } reason) return reason;
 
-        foreach (var column in descriptor.Where.Dependencies.OfType<Dependency.Column>())
+        List<string> read = [.. descriptor.Where.Dependencies.OfType<Dependency.Column>().Select(column => column.Name.Name).Distinct(StringComparer.Ordinal)];
+        foreach (var name in read)
         {
-            if (table.FindColumn(column.Name.Name) is { ComputedColumnSql: not null })
-                return SqlServerStrings.FilterReadsAComputedColumn(column.Name.Name);
+            if (table.FindColumn(name) is not { } column) continue;
+            if (column.ComputedColumnSql is not null) return SqlServerStrings.FilterReadsAComputedColumn(name);
+
+            // The model does not create the table, so the column may be of another type (#405).
+            if (!table.IsExcludedFromMigrations && ClrTypes.Contains(column.StoreType.Trim())) return SqlServerStrings.FilterReadsAClrType(name, column.StoreType);
+        }
+
+        if (table.IsExcludedFromMigrations) return null;
+
+        // The paths in the order the condition names them, which is the order the resolver recorded
+        // their columns in. Two paths to one column are not told apart, and nothing is said then.
+        var tokens = Tokens(filter);
+        List<string> paths = [.. tokens.Where(token => token.Kind is TokenKind.Column).Select(token => token.Text).Distinct(StringComparer.Ordinal)];
+        if (paths.Count != read.Count) return null;
+
+        foreach (var (path, name) in paths.Zip(read))
+        {
+            if (table.FindColumn(name) is { } column && WithoutEquality.Contains(column.StoreType.Trim()) && Compares(tokens, path))
+                return SqlServerStrings.FilterComparesAType(name, column.StoreType);
         }
 
         return null;
+    }
+
+    // The types whose columns the server reads in no filter (Msg 10619), and those it has no
+    // comparison with a value for (Msg 402): asked type by type on SQL Server 2022 (#559,
+    // TakenGridLiveTests). An alias type and a name in brackets are the server's to judge.
+    private static readonly FrozenSet<string> ClrTypes = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "hierarchyid", "geography", "geometry");
+    private static readonly FrozenSet<string> WithoutEquality = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "text", "ntext", "national text", "image", "xml");
+
+    // A column and then a sign of comparison, with the parentheses of the operand between them. SQL
+    // written by hand is a token of its own and is not read.
+    private static bool Compares(List<Token> tokens, string path)
+    {
+        for (var at = 0; at < tokens.Count; at++)
+        {
+            if (tokens[at] is not { Kind: TokenKind.Column } token || token.Text != path) continue;
+
+            var next = at + 1;
+            while (next < tokens.Count && tokens[next] is { Kind: TokenKind.Sign, Text: ")" }) next++;
+            if (next < tokens.Count && tokens[next] is { Kind: TokenKind.Sign, Text: "=" or "<>" or "<" or "<=" or ">" or ">=" }) return true;
+        }
+
+        return false;
     }
 
     /// <summary>

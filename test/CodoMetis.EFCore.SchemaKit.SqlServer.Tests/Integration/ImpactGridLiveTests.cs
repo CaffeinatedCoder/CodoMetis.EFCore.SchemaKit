@@ -129,10 +129,11 @@ public sealed class ImpactGridLiveTests
         Assert.AreEqual(0, bad.Count, $"{bad.Count} of {judged.Count} cells do not leave what a new database has:\n{string.Join("\n", bad.Take(60))}");
 
         // A cell without a model says nothing, so one must not become many without a word. The
-        // server refuses a default on a sparse column (1791), such a column as a clustered key
-        // (1919), a filter on a computed column (10609) or against a constant of a type that ranks higher (10611), by hand here, since
-        // a lambda's is refused at the diff; and a key that can be null is none to EF Core.
-        string[] expected = ["Msg 1791 ", "Msg 1919 ", "Msg 10609 ", "Msg 10611 ", "SchemaValidationException: ", "InvalidOperationException: The property 'Item.B' cannot be marked as nullable"];
+        // server refuses a default on a sparse column (1791), a filter on a computed column (10609)
+        // or against a constant of a type that ranks higher (10611), by hand here, since a lambda's
+        // is refused at the diff, as such a column is as a clustered key (#559); and a key that can
+        // be null is none to EF Core.
+        string[] expected = ["Msg 1791 ", "Msg 10609 ", "Msg 10611 ", "SchemaValidationException: ", "InvalidOperationException: The property 'Item.B' cannot be marked as nullable"];
         var unexpected = results.Where(result => result.Verdict is Verdict.NoModel && !expected.Any(known => result.Detail.StartsWith(known, StringComparison.Ordinal))).ToList();
         Assert.AreEqual(0, unexpected.Count, string.Join("\n", unexpected.Take(20)));
     }

@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore.Metadata;
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 
 /// <summary>
-/// The store types SQL Server takes as a key of no index, clustered or nonclustered (#405).
+/// The store types SQL Server takes as a key of no index, clustered or nonclustered (#405), the
+/// ones it carries in none, and the options a column of the table rules out (#559).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,6 +19,10 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// <para>
 /// How wide the keys of an index are together is another rule (Msg 1944, Msg 1946), and none of
 /// this one.
+/// </para>
+/// <para>
+/// A column the model says is sparse is no key of a clustered index, whatever its type, and a key
+/// of a nonclustered one like any other (#559, <c>TakenGridLiveTests</c>).
 /// </para>
 /// </remarks>
 internal static class SqlServerKeyTypes
@@ -43,12 +48,21 @@ internal static class SqlServerKeyTypes
         ["geometry"] = SqlServerStrings.WayOutOfASpatialKey,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
+    // The three types no index carries (Msg 1999), under each name SQL Server has for them. A table
+    // with one also takes no clustered index built with ONLINE = ON (Msg 2725).
+    private static readonly FrozenSet<string> LargeObjects =
+        new[] { "text", "ntext", "nationaltext", "image" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string WithoutBlanks(string storeType) => string.Concat(storeType.Where(character => !char.IsWhiteSpace(character)));
+
+    private static bool IsLargeObject(IColumn column) => column.ComputedColumnSql is null && LargeObjects.Contains(WithoutBlanks(column.StoreType));
+
     /// <summary>
     /// What to change where the server takes no key of a type, or null where the type is not known
     /// to be one of those.
     /// </summary>
     public static string? WayOut(string storeType)
-        => WayOuts.GetValueOrDefault(string.Concat(storeType.Where(character => !char.IsWhiteSpace(character))));
+        => WayOuts.GetValueOrDefault(WithoutBlanks(storeType));
 
     /// <summary>
     /// The keys of a declared index that SQL Server does not take, as the context's own model maps
@@ -75,9 +89,44 @@ internal static class SqlServerKeyTypes
                 // A computed column has no type in its statement: the server gives it the
                 // expression's, nvarchar(21) for one the model has as nvarchar(max)
                 // (A_computed_key_is_the_type_of_its_expression_to_the_server).
-                if (table.FindColumn(read.Name.Name) is { ComputedColumnSql: null } column && WayOut(column.StoreType) is { } wayOut)
-                    yield return (key.Path, column.StoreType, wayOut);
+                if (table.FindColumn(read.Name.Name) is not { ComputedColumnSql: null } column) continue;
+
+                var sparse = descriptor.IsClustered && IsSparse(column);
+                if (WayOut(column.StoreType) is { } wayOut)
+                    yield return (key.Path, column.StoreType, sparse ? $"{wayOut} {SqlServerStrings.AndTheKeyIsSparse}" : wayOut);
+                else if (sparse)
+                    yield return (key.Path, column.StoreType + " SPARSE", SqlServerStrings.WayOutOfASparseKey);
             }
         }
     }
+
+    /// <summary>The columns a declared index carries that SQL Server carries in none, each with its property's path and its type.</summary>
+    public static IEnumerable<(string Property, string StoreType)> NotCarried(SqlServerIndex index, SqlServerIndexDescriptor descriptor, ITable table)
+        => index is not SqlServerIndex.Nonclustered { Include: var include } || table.IsExcludedFromMigrations ? []
+            : from carried in include.Zip(descriptor.Include, (path, column) => (Path: path, Column: column))
+              from read in carried.Column.Dependencies.OfType<Dependency.Column>()
+              let column = table.FindColumn(read.Name.Name)
+              where column is not null && IsLargeObject(column)
+              select (carried.Path, column.StoreType);
+
+    /// <summary>
+    /// The options of a declared index that a column of its table rules out, whether the index
+    /// reads the column or not: each as the statement has it, with the first such column and what
+    /// to change.
+    /// </summary>
+    public static IEnumerable<(string Option, string Column, string WayOut)> OptionsNotTaken(SqlServerIndexDescriptor descriptor, ITable table)
+    {
+        if (table.IsExcludedFromMigrations) yield break;
+
+        if (descriptor.Compression != Compression.None && table.Columns.FirstOrDefault(IsSparse) is { } sparse)
+            yield return ($"DATA_COMPRESSION = {(descriptor.Compression == Compression.Page ? "PAGE" : "ROW")}", sparse.Name, SqlServerStrings.WayOutOfACompressionBesideASparseColumn);
+
+        // A nonclustered index is built online beside such a column.
+        if (descriptor is { IsClustered: true, Online.Value: true } && table.Columns.FirstOrDefault(IsLargeObject) is { } large)
+            yield return ("ONLINE = ON", large.Name, SqlServerStrings.WayOutOfAnOnlineBuildBesideALargeObject);
+    }
+
+    // The provider's annotation, as its generator reads it. A name and no type of the provider's:
+    // the type that holds the name is in an internal namespace of EF Core's (EF1001).
+    private static bool IsSparse(IColumn column) => column.FindAnnotation("SqlServer:Sparse")?.Value is true;
 }

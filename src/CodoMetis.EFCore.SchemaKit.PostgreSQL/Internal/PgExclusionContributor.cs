@@ -172,8 +172,16 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
 
     // A line break inside a quote of the statement (#514), as for an index. PostgreSQL holds an
     // exclusion constraint within its own table, and a name it takes twice is the kernel's to find.
+    // And what it takes no constraint of for a column's type or for a column that is not stored (#560).
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgExclusion, PgExclusionDescriptor> model)
-        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor)));
+        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor))
+            .Concat(PgKeyTypes.OfAConstraint(item.Table!, item.Description, ComparedByEquality(item.Declaration, item.Descriptor)))
+            .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
+
+    private static IEnumerable<PgStatedKey> ComparedByEquality(PgExclusion declaration, PgExclusionDescriptor constraint)
+        => declaration.ElementList.Zip(constraint.Elements)
+            .Where(element => element.Second.Operator.Token == "=")
+            .Select(element => new PgStatedKey(element.First.Target, element.Second.Target, NamesAClass: false, Collation: null));
 
     private static IEnumerable<PgPart> PartsOf(PgExclusion declaration, PgExclusionDescriptor constraint) =>
     [

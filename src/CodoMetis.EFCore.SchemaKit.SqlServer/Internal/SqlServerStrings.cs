@@ -77,6 +77,16 @@ internal static class SqlServerStrings
     public static string FilterReadsAComputedColumn(string column)
         => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
+    public static string FilterReadsAClrType(string column, string storeType)
+        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null and SQL written by hand included (Msg 10619). {FilterByAnotherColumn}";
+
+    public static string FilterComparesAType(string column, string storeType)
+        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken. {FilterByAnotherColumn}";
+
+    /// <summary>The end of a reason that is the column's type: no other form of the condition is taken, so the message names none.</summary>
+    public const string FilterByAnotherColumn =
+        "Filter by another column, such as a flag your application sets, or declare the index without a condition.";
+
     public static string SecondClusteredBesideTheKey(string key)
         => $"the primary key '{key}'";
 
@@ -118,6 +128,28 @@ internal static class SqlServerStrings
 
     public const string WayOutOfASpatialKey =
         "An index carries such a column and has none as a key (Msg 1978): take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…).";
+
+    public const string WayOutOfASparseKey =
+        "The column is sparse, and SQL Server keeps no clustered index on one (Msg 1919): take IsSparse() off the property, or declare the index with ss.Nonclustered(…), which takes it.";
+
+    // Behind the way out of a type that is no key, so that one message says both.
+    public const string AndTheKeyIsSparse =
+        "The column is sparse besides, and SQL Server keeps no clustered index on one whatever its type: take IsSparse() off the property as well, " +
+        "or declare the index with ss.Nonclustered(…).";
+
+    // ── A carried column, and an option beside a column ──
+
+    public const string WayOutOfACarriedLargeObject =
+        "Map the property to the type that holds the same and that an index carries, HasColumnType(\"nvarchar(max)\"), HasColumnType(\"varchar(max)\") or " +
+        "HasColumnType(\"varbinary(max)\"), or take it out of include:.";
+
+    public const string WayOutOfACompressionBesideASparseColumn =
+        "The column is sparse, and SQL Server compresses no index of a table that has one (Msg 10622): take compression: out of the declaration, " +
+        "or IsSparse() off the property.";
+
+    public const string WayOutOfAnOnlineBuildBesideALargeObject =
+        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration, " +
+        "or map the property to nvarchar(max), varchar(max) or varbinary(max).";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 

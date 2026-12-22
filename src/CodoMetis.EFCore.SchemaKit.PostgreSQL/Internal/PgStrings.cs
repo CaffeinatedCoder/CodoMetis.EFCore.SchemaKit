@@ -217,6 +217,21 @@ internal static class PgStrings
     public const string LineBreakInAQuote =
         "Write that SQL on one line, with the text as an escape string, E'…', where \\n is a line break and \\\\ a backslash.";
 
+    // ── A key PostgreSQL does not take for its column's type, and a virtual column (#560) ──
+
+    public const string WayOutOfAKeyWithoutAClass =
+        "The type has no default operator class for that access method (42704): map the property to a type that has one, or declare the index with another access method " +
+        "or over an expression. Where your database has an operator class for the type, name it with Ops(…).";
+
+    public const string WayOutOfAnElement =
+        "PostgreSQL compares a column of that type by = in no exclusion constraint, with btree_gist either: compare an expression over the column of a type it does compare, " +
+        "as pg.Equal(x => x.Name.ToLower()) does for a citext, or map the property to such a type.";
+
+    public const string WayOutOfACollation = "The type has no collation (42804): take Collate(…) off the key.";
+
+    public const string WayOutOfAVirtualColumn =
+        "Store the column, HasComputedColumnSql(…, stored: true), or declare the expression it is generated from in its place.";
+
     private const string Legacy = "EFCore.ComplexIndexes 5.x";
 
     public static string LegacyExclusionUnreadable(string entity, string why)

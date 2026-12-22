@@ -640,10 +640,12 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   package's own block** (#44, decided by the maintainer on 2026-12-21). A thousand for each
   package of this repository: `SK1xxx` the kernel's findings, `SK2xxx` the analyzer's,
   `SK3xxx` the SQL Server package's (`SK3001` a second clustered index, `SK3002` a filter the
-  server takes in no form, `SK3003` a key of a type it takes for none, `SecondClusteredIndex`,
-  `FilterNotTaken` and `KeyNotTaken`, public and unmarked),
+  server takes in no form, `SK3003` a key of a type it takes for none, `SK3007` a carried column
+  of such a type, `SK3008` an option a column of the table rules out, `SecondClusteredIndex`, `FilterNotTaken`,
+  `KeyNotTaken`, `CarriedColumnNotTaken` and `OptionNotTaken`, public and unmarked),
   `SK4xxx` the PostgreSQL package's (`SK4001` a line break inside a quote, `LineBreakInQuotes`,
-  #514), `SK5xxx` to `SK8xxx` for later packages here, and
+  #514, `SK4006` a key of a type the server does not take there, `ColumnTypeNotTaken`, and `SK4007` a
+  virtual column under an index, `VirtualColumnNotTaken`, #560), `SK5xxx` to `SK8xxx` for later packages here, and
   `SK9001` the contract's experimental mark. A package outside the repository uses a prefix of
   its own and never `SK`. Which package has which block is a convention the kernel cannot
   check without naming a provider, so it is written in `SchemaDiagnostic`'s documentation and
@@ -2803,6 +2805,31 @@ what is still missing).
   `The_idempotent_script_builds_another_object_for_each_refused_form` declares each one as advised
   and compares the catalog, and `The_index_serves_the_query_EF_Core_writes_with_the_lambda` holds
   that the planner still takes the index, for `chr(10)` too.
+- **A key PostgreSQL does not take for its column's type is refused at the diff, `SK4006`, and an
+  index or an exclusion constraint over a virtual column, `SK4007`** (#560, `ColumnTypeNotTaken` and
+  `VirtualColumnNotTaken`, decided by the maintainer on 2026-12-22). `PgKeyTypes` has both, asked by
+  `Check` of the two contributors, of the context's own model alone. The first is not called
+  `KeyNotTaken`: that is the SQL Server package's, and a consumer of both would have two
+  (`The_two_packages_share_no_public_type_name`). The type is the column's: an
+  expression and a member of a document are not judged, nor a key that names its class, a type the
+  table does not know, or a table that is excluded from migrations
+  (`What_the_model_does_not_know_is_left_to_the_server`). An enum the model maps under a name of the
+  table's, a `seg` of its own, is the enum
+  (`An_enum_named_like_an_extensions_type_is_not_judged_as_that`).
+- **A type is in the table only when no extension PostgreSQL brings makes it right,** since no
+  model has to say that one is installed: a scalar under GIN is `btree_gin`'s, an `integer[]` under
+  GiST `intarray`'s, and both stay the server's. So is what one major alone refuses, `ltree` under
+  hash on 16.
+  `Each_type_the_package_refuses_is_refused_with_every_extension_the_server_brings` asks the server
+  about the whole table, both ways, and an entry is added with its word.
+- **The rows of #560 are a grid too** (`Harness/TakenGrid.cs`): store types, column options and
+  kinds of object, with the server's word in `Harness/TakenGrid.16.txt` and
+  `Harness/TakenGrid.18.txt`, held as SQL Server's grid of #559 is. `LeftToTheServer` in
+  `TakenGridTests` has each reason the package says nothing.
+- **A virtual column is one the model does not say is stored.** Npgsql writes one for a context with
+  `SetPostgresVersion(18, 0)` and refuses it for any other. A row guard may read one. Measured on
+  18; the source of 19 (`indexcmds.c`) has the same refusal, read on 2026-12-22. When a major takes
+  such an index, the 0A000 cells of its file go and the rule needs the version.
 - **What `PgExclusion` cannot say is refused by name, with the way off it:** a constraint of
   equality elements only, an access method other than GiST and one-element SP-GiST, a property
   5.x never wrote, and a constraint on a TPC type with derived types in a snapshot from before
@@ -3022,7 +3049,7 @@ what is still missing).
   The contributor's `Check` threw it until #44, since the package was to have no id for it, and
   the exception hid the model's other findings
   (`A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write`). The
-  package has no id for it; its first, `SK4001`, is for another thing (#514, below).
+  package has no id for it.
 - **The function is the one in the model's default schema, and failing that in `public`,**
   whatever schema the guarded table is in: `SchemaResolver.DefaultSchema`, the rule
   `pg.RowConstraintFunction()` is resolved by, so one declaration serves the copies of a TPC
@@ -3462,6 +3489,37 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   is added with the server's word. Left to it: an alias type, whose base type no model says, a
   name in brackets or with its schema, and `json` and `vector`, which SQL Server 2022 does not
   have.
+- **What the server refuses for a column's type or option is asked as a grid, and no chosen case**
+  (#559, `Harness/TakenGrid.cs`): every store type, every option of a column, every way an index
+  stands to the column and every option of the index. The server's word is `Harness/TakenGrid.txt`,
+  which `TakenGridLiveTests` holds to SQL Server 2022 by the very statements the package writes: a
+  third context diffs two models it does not own, so what the package refuses is written as well.
+  `TakenGridTests` holds the package to the file without a server, in both directions, and a cell
+  the server refuses and the package does not stands on `LeftToTheServer` with its reason. A new
+  type, option or kind is one line, and the file is written with `SCHEMAKIT_WRITE_TAKEN_GRID` set.
+  What is about the table and no column has a record of its own beside it: a memory-optimized table
+  takes no `CREATE INDEX` (Msg 10794, #576, left for 11.x;
+  `A_memory_optimized_table_takes_no_index_and_the_diff_does_not_say_so`).
+- **A sparse column is no key of a clustered index** (`SK3003`, Msg 1919), whatever its type; the
+  finding's `storeType` is `nvarchar(50) SPARSE`. A filter reads no `hierarchyid`, `geography` or
+  `geometry` (Msg 10619) and compares no `text`, `ntext`, `image` or `xml` (Msg 402), which are
+  reasons of `SK3002`; a comparison inside SQL written by hand is not read. Those two reasons end
+  with what works, `FilterByAnotherColumn`, and the message then names no form of a condition: each
+  form it names for the others is refused of such a column too.
+- **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
+  can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
+  sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
+  (Msg 2725). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
+  `SqlServerKeyTypes`' to say, `SqlServerColumnRuleTests` holds them, and a computed column is not
+  asked there either.
+- **`SK3008` refuses a model that two migrations reach, too** (decided by the maintainer on
+  2026-12-22, as #400 for `SK3001`): the server adds a `text` beside a clustered index it built
+  online, and builds that index online no more. The check reads the model and not the migration,
+  and the way out, `online:` taken off, is no migration
+  (`A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index`). The
+  compression half needs no such word: beside a compressed index the server adds no sparse column
+  and makes none sparse (Msg 11418,
+  `The_server_takes_no_sparse_column_beside_a_compressed_index_that_is_there_already`).
 - **Two columns are not judged by the type the model has for them** (#405). A computed one: EF
   Core has `nvarchar(max)` for a computed string without a length and writes no type, and the
   server gives the column its expression's, `nvarchar(81)`, which it takes. The package names

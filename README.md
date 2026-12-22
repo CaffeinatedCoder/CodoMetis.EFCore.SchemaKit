@@ -236,6 +236,18 @@ Good to know:
 - **A GiST key on a scalar column needs `btree_gist`,** and the migration installs it, as for an
   exclusion constraint. A key that names an operator class, `.Ops(new GistOpClass("gist_int4_ops"))`,
   gets no extension from the migration: declare it with `HasPostgresExtension("btree_gist")`.
+- **`migrations add` fails for a key PostgreSQL would reject.** You get `SK4006` when a column's
+  type has no default operator class for the index's access method, such as `json` in a B-tree
+  index, or `integer` in an SP-GiST index. The same goes for a collation on a key whose type has
+  none, and for a constraint that compares a `citext` by `=`: write
+  `pg.Equal(x => x.Name.ToLower())` there. A type SchemaKit does not know, such as an enum or a
+  domain, is checked by PostgreSQL when the migration runs. So is a type that an extension like
+  `btree_gin` may add support for.
+- **PostgreSQL has no index over a virtual generated column.** With
+  `SetPostgresVersion(18, 0)`, `HasComputedColumnSql(…)` without `stored: true` makes one.
+  `migrations add` fails (`SK4007`) when an index or an
+  exclusion constraint reads such a column, also in `include:` or `where:`. Add `stored: true`, or
+  declare the index on the expression itself.
 - **`nullsDistinct:` is a parameter of `pg.Unique` only.** PostgreSQL has `NULLS NOT DISTINCT` for
   a unique index and for no other.
 - **`include:` takes properties.** An expression there throws in `OnModelCreating`
@@ -459,14 +471,18 @@ ids and the names of the details stay the same in later versions.
 | `SK1010` | A name is longer than the database keeps: 63 bytes on PostgreSQL, 128 characters on SQL Server | Give the object, the column or the table a shorter name |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
-| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
+| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
 | `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
+| `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
+| `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
 | `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
 | `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
 | `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |
+| `SK4006` | A key of an index, or a column a constraint compares by `=`, has a type PostgreSQL does not take there, such as `json` in a B-tree index | Use another type or access method, or an expression over the column |
+| `SK4007` | An index or a constraint on PostgreSQL reads a generated column that is not stored | Call `HasComputedColumnSql(…, stored: true)` |
 
 Good to know:
 
@@ -535,7 +551,8 @@ Good to know:
   index. The check reads PostgreSQL's catalog in this release.
 - **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
   index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
-  a key such as a string without a length. Each message says what to change, and they come
+  a key such as a string without a length. `SK3007` and `SK3008` are for a column it cannot carry
+  and an option it does not take on that table. Each message says what to change, and they come
   together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database
