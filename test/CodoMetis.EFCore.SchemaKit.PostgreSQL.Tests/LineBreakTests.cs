@@ -64,7 +64,6 @@ public sealed class LineBreakTests
         var finding = Findings<LineBreakModels.Scenario>().Single(finding => finding.Object.Contains("ux_two_lines", StringComparison.Ordinal));
 
         Assert.AreEqual("SK4001", finding.Id);
-        Assert.AreEqual("SK4001", LineBreakInQuotes.DiagnosticId);
         const string wayOut = @"Write this text as E'first line\nsecond line', which is the same text without a line break in the statement, "
                               + @"as SQL of your own: Sql.Raw<bool>(""{Property} = E'…'""), with each backslash doubled in a C# string.";
         CollectionAssert.AreEqual(

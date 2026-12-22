@@ -52,7 +52,7 @@ public static class LineBreakModels
         new("between_words", "\"Note\" = 'a'\nAND \"RoleId\" > 1"),
         new("between_words_crlf", "\"Note\" = 'a'\r\nAND \"RoleId\" > 1"),
         new("line_comment", "\"Note\" = 'a' -- it's a \"note\"\nAND \"RoleId\" > 1"),
-        new("block_comment", "\"Note\" = 'a' /* it's\n /* \"nested\n */ $$ */ AND \"RoleId\" > 1"),
+        new("block_comment", "\"Note\" = 'a' /* it's\n /* \"nested\n */ it's $$\n */ AND \"RoleId\" > 1"),
         new("literal_continued", "\"Note\" = 'a'\n'b'"),
         new("literal_continued_behind_a_comment", "\"Note\" = 'a' -- it's\n  'b'"),
         new("escape_continued", "\"Note\" = E'a\\'b'\n'c\\'d' AND\n\"RoleId\" > 1"),
