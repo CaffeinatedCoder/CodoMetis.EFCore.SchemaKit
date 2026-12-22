@@ -2506,10 +2506,10 @@ what is still missing).
   word is the name and two with a dot are the schema and the name, each folded as the server
   folds an identifier without quotes: the ASCII capitals alone, which is the server's rule on
   every encoding. A plain word is ASCII letters, digits, underscores and dollar signs, the first
-  a letter or an underscore. Anything else is refused by name, with the way off it (declare the
-  index afresh, one migration): a quote, a blank, a second dot, a letter outside ASCII, whose
-  folding the database's encoding decides, a word of `PgReservedWords`, and a word longer than
-  63 bytes, which the server shortened. Npgsql's generator (6.0 to 10.0, read from its tags)
+  a letter or an underscore. Anything else is refused by name, with the way off it (below): a quote,
+  a blank, a second dot, a letter outside ASCII, whose folding the database's encoding decides, a
+  word of `PgReservedWords`, and a word longer than 63 bytes, which the server shortened.
+  Npgsql's generator (6.0 to 10.0, read from its tags)
   parts the text at its first dot and delimits each part with its helper, which keeps both as
   written, so that text is the name, or the schema and the rest, as written. A collation was delimited by both
   generators, and is one name. `ComplexIndexes5xOperatorClassTests` holds each shape, the
@@ -2517,6 +2517,18 @@ what is still missing).
   `PgOperatorClasses` judges the folded name; `LegacyOperatorClassLiveTests` builds the index
   each way with `pg_trgm` in `extensions` and compares the catalog. A lower-case word reads as
   before, so nothing stored moved.
+- **The way off a refused operator class starts on 5.x** (#512, decided by the maintainer on
+  2026-12-22: the refusal stays). The snapshot is read before anything is compared with the model,
+  so no declaration here gets a migration past the refusal, and "declare it afresh, one
+  migration", the first advice, was refused in the same words
+  (`Declared_here_while_the_snapshot_holds_it_the_index_is_still_refused`). The message
+  (`PgStrings.LegacyClassWayOff`) says to remove the index on 5.x with a migration there, and then
+  what is true of the shape: the class by its name; no class for a bare `asc` or `desc`, which was
+  the key's order; the 63 bytes the server kept; and for a class with parameters a statement of
+  one's own, since no declaration states them. A statement PostgreSQL rejected built no index, and
+  the message says that too. Each refused shape is a row that carries the model its advice leads
+  to, and `The_way_off_a_refused_class_scaffolds` follows it to the create and the drop. The
+  other refusals of the 5.x readers have no such row: nothing follows their advice.
 - **The oracle for the index readers is 5.x's own SQL.** The fixture's `Initial.sql` is the
   script the published 5.6.0 generated for its 32 indexes. `LegacyIndexHandoverLiveTests`
   applies it and compares the catalog with what `EnsureCreated()` builds for the model

@@ -521,24 +521,24 @@ internal static class ComplexIndexes5xIndexes
     /// </remarks>
     internal static OperatorClassName OperatorClass(string text, bool writtenBy5x, Func<string, string, InvalidOperationException> cannotSay)
     {
-        const string wayOff =
-            "Declare the index here afresh with the operator class as the database holds it, and add one migration: it drops the " +
-            "index 5.x built and creates the declared one.";
+        // The way off starts on 5.x: the snapshot is read before anything is compared with the
+        // model, so no declaration gets a migration past this refusal (#512).
+        InvalidOperationException Refused(string what, string then) => cannotSay($"names the operator class '{text}', {what}", PgStrings.LegacyClassWayOff(then));
 
         if (!writtenBy5x)
         {
             var dot = text.IndexOf('.', StringComparison.Ordinal);
             if (dot < 0) return new(null, text);
             if (dot == 0 || dot == text.Length - 1)
-                throw cannotSay($"names the operator class '{text}', which Npgsql's generator wrote with an empty schema or name", wayOff);
+                throw Refused("which Npgsql's generator wrote with an empty schema or name", PgStrings.LegacyClassByItsName);
             return new(text[..dot], text[(dot + 1)..]);
         }
 
         var words = text.Split('.');
         if (words.Length > 2 || !words.All(IsPlainWord))
-            throw cannotSay(
-                $"names the operator class '{text}', which 5.x wrote into the statement as it was and which is not one plain word or two with a dot between them",
-                wayOff);
+            throw Refused(
+                "which 5.x wrote into the statement as it was and which is not one plain word or two with a dot between them",
+                HasParameters(text) ? PgStrings.LegacyClassWithParameters : PgStrings.LegacyClassByItsName);
 
         var folded = words.Select(word => string.Create(word.Length, word, (span, w) =>
         {
@@ -548,12 +548,19 @@ internal static class ComplexIndexes5xIndexes
         foreach (var word in folded)
         {
             if (PgReservedWords.Contains(word))
-                throw cannotSay($"names the operator class '{text}', in which '{word}' is a word PostgreSQL reserves", wayOff);
+                throw Refused(
+                    $"in which '{word}' is a word PostgreSQL reserves",
+                    folded is ["asc" or "desc"] ? PgStrings.LegacyClassIsAnOrder(word) : PgStrings.LegacyClassByItsName);
             if (word.Length > 63)
-                throw cannotSay($"names the operator class '{text}', in which '{word}' is longer than the 63 bytes PostgreSQL keeps of a name", wayOff);
+                throw Refused(
+                    $"in which '{word}' is longer than the 63 bytes PostgreSQL keeps of a name",
+                    PgStrings.LegacyClassShortened(word[..63]));
         }
 
         return folded.Length == 2 ? new(folded[0], folded[1]) : new(null, folded[0]);
+
+        // A parenthesis inside quotes is a letter of the name.
+        static bool HasParameters(string text) => text.Split('"').Where((_, i) => i % 2 == 0).Any(outside => outside.Contains('(', StringComparison.Ordinal));
 
         static bool IsPlainWord(string word)
             => word.Length > 0

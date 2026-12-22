@@ -410,9 +410,7 @@ The first migration after the move has no operations for any of these:
   for the same thing, the next migration rebuilds that index once.
 - **An operator class in capitals depends on the index.** For an index with an expression or a null
   order, PostgreSQL read `HasOperators("Gin_Trgm_Ops")` as `gin_trgm_ops`, so declare it in lower
-  case. For any other index the capitals stay. A class with quotes or parameters on the first kind
-  of index fails in `migrations add`, and the message says what to do
-  (`ComplexIndexes5xOperatorClassTests`,
+  case. For any other index the capitals stay (`ComplexIndexes5xOperatorClassTests`,
   [#471](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/471)).
 
 `migrations add` fails and names the index when the snapshot holds one of these
@@ -421,6 +419,12 @@ while the project is still on 5.x, add a migration, and declare the replacement 
 
 - **A date or a time in a JSON document.** 5.x indexed the member as text. SchemaKit reads it
   through the cast a query uses, which PostgreSQL does not accept in an index.
+- **An operator class with quotes or parameters,** on an index with an expression or a null order.
+  A class in quotes is declared by its name: `HasOperators("\"Gin_Trgm_Ops\"")` becomes
+  `new GinOpClass("Gin_Trgm_Ops")`. SchemaKit cannot declare the parameters of a class, such as
+  `gist_trgm_ops(siglen=32)`. Create that index with `migrationBuilder.Sql(…)` in a migration of
+  your own after the move. The message says what to do for each class SchemaKit cannot read
+  (`The_way_off_a_refused_class_scaffolds`, `An_index_whose_class_has_parameters_is_a_statement_of_ones_own`).
 - **`AreNullsDistinct(false)` on an index that is not unique.** PostgreSQL keeps the setting, and
   SchemaKit has it on `pg.Unique` only.
 - **A storage parameter the access method does not have,** or an option that is none of Npgsql's.

@@ -123,6 +123,31 @@ internal static class PgStrings
            "It is in the database, so it is not passed over: read as something else, the next migration would rebuild it, or " +
            $"never would. {(wayOff.Length > 0 ? wayOff : "Remove it from the model and add a migration while the project is on 5.x; declare what replaces it here afterwards.")}";
 
+    /// <summary>
+    /// The way off a refused operator class of a 5.x index (#512). It starts on 5.x, since the
+    /// refusal comes ahead of every declaration here, and <paramref name="then" /> says what
+    /// follows after the move, which is another thing for each shape.
+    /// </summary>
+    public static string LegacyClassWayOff(string then)
+        => $"Remove the index from the model and add a migration while the project is on 5.x, which drops it. {then} If PostgreSQL " +
+           "rejected the statement 5.x wrote, no database has the index: remove the migration that creates it instead, also on 5.x.";
+
+    public const string LegacyClassByItsName =
+        "Then declare the index here, and the next migration creates it. Name the operator class as the database holds it, without " +
+        "quotes and with its schema in Schema. An order or a collation beside it goes on the key, as Desc() or Collate(…).";
+
+    public const string LegacyClassWithParameters =
+        "No declaration here states the parameters of an operator class, so after the move create the index with a statement of your " +
+        "own in a migration, migrationBuilder.Sql(\"CREATE INDEX …\"). The model does not know of that index: changing or dropping it " +
+        "is a statement of your own too.";
+
+    public static string LegacyClassIsAnOrder(string word)
+        => $"Then declare the index here without an operator class, and the next migration creates it. Behind a key PostgreSQL reads '{word}' as " +
+           $"the key's order, {(word == "desc" ? "which is Desc() on a key of a B-tree index here" : "which a key of a B-tree index has anyway")}.";
+
+    public static string LegacyClassShortened(string kept)
+        => $"Then declare the index here, and the next migration creates it. Name the operator class as the database holds it: PostgreSQL kept '{kept}'.";
+
     public static string NameTooLong(string name, int length, int limit)
         => $"The name '{name}' is {length} bytes long and PostgreSQL keeps {limit}. It shortens a longer name without an error, " +
            "and a collation or an operator class of the shortened name would be taken in its place.";
