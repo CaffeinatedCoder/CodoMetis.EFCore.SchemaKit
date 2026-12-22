@@ -50,27 +50,21 @@ public sealed class RefusalTableTests
     private static Action<ModelBuilder> ByHand(string where) => Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw(where)) });
 
     /// <summary>The snapshot 5.6.0 wrote (<c>ScaffoldedLeaving</c>), with what it holds for one entity type alone.</summary>
-    private static Refusal From5x<TNote>(string message, string shape, (string, string)? kept) where TNote : Note => new(message, $"5.x, {shape}")
+    private static Refusal From5x<TNote>(string message, string shape) where TNote : Note => new(message, $"5.x, {shape}")
     {
         Snapshot = () => LegacyFixture.LeavingSnapshot(typeof(TNote).Name),
         Refused = LeavingTables.Build,
         Without = LeavingTables.Build,
         Corrected = Both(LeavingTables.Build, m => m.Entity<TNote>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.DepotId, where: x => x.DepotId > 1, name: "ix")])),
-        Kept = kept,
     };
 
-    // Every question is refused: the snapshot is not read at all.
-    private const string Unread = "without: Up, Down, Remove; corrected: Up, Down, Remove";
-
-    // The snapshot is read and its object dropped, and the statement that creates it again is refused.
-    private const string WayBack = "without: Down; corrected: Down";
 
     private static readonly Refusal[] Rows =
     [
         new("SqlServerStrings.NoIndexOnAMember", "a member of a document as a key")
         {
             Refused = Declared(On("Content.No")), Without = Folders, Corrected = Declared(On("A")),
-            Kept = (Unread, "#545: the dialect refuses it, where the contributor's Check would find it"),
+            Also = ["SK3004"],
         },
         new("SK3001", "a second clustered index")
         {
@@ -90,15 +84,15 @@ public sealed class RefusalTableTests
         // A statement as one constant, which is what creates an index with a filter.
         new("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter by hand with a line break in a string")
         {
-            Refused = ByHand("[T] <> N'a\nb'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"), Kept = (WayBack, "#540, row 9 of #545"),
+            Refused = ByHand("[T] <> N'a\nb'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"), Also = ["SK3005"],
         },
         new("SqlServerStrings.ConstantSeparatesABatch", "a filter by hand with a line that is GO")
         {
-            Refused = ByHand("[A] > 1 /*\nGO\n*/ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Kept = (WayBack, "#540, row 9 of #545"),
+            Refused = ByHand("[A] > 1 /*\nGO\n*/ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Also = ["SK3005"],
         },
         new("SqlServerStrings.ConstantContinuesALine", "a filter by hand with a backslash at a line's end")
         {
-            Refused = ByHand("[A] > 1 /* \\\n */ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Kept = (WayBack, "#540, row 9 of #545"),
+            Refused = ByHand("[A] > 1 /* \\\n */ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Also = ["SK3005"],
         },
         new("SchemaKitStrings.IdentifierTooLong", "a name over 128")
         {
@@ -106,13 +100,13 @@ public sealed class RefusalTableTests
         },
 
         // What the published 5.6.0 scaffolded.
-        From5x<BrokenString>("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter with a line break in a string", (WayBack, "#540, row 9 of #545")),
-        From5x<BatchLine>("SqlServerStrings.ConstantSeparatesABatch", "a filter with a line that is GO", (WayBack, "#540, row 9 of #545")),
-        From5x<ContinuedLine>("SqlServerStrings.ConstantContinuesALine", "a filter with a backslash at a line's end", (WayBack, "#540, row 9 of #545")),
-        From5x<WordsOfADrop>("SchemaKitStrings.DropIfExists", "a filter with the words of a drop in a comment", null),
+        From5x<BrokenString>("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter with a line break in a string"),
+        From5x<BatchLine>("SqlServerStrings.ConstantSeparatesABatch", "a filter with a line that is GO"),
+        From5x<ContinuedLine>("SqlServerStrings.ConstantContinuesALine", "a filter with a backslash at a line's end"),
+        From5x<WordsOfADrop>("SchemaKitStrings.DropIfExists", "a filter with the words of a drop in a comment"),
 
         // Left since #511.
-        From5x<Terminated>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", null),
+        From5x<Terminated>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator"),
     ];
 
     private static readonly RefusalTable Refusals = new(SqlServer, Rows);

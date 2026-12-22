@@ -157,10 +157,12 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
 
         var name = resolver.Name(declaration.Name, "IX", targets);
 
-        PgJsonMembers.RequireImmutable(
+        // What the server would refuse of the index is said of its first key, which is in the
+        // statement that creates it: of the own model it is a finding, and a snapshot is read (#545).
+        List<SchemaDiagnostic> findings = [.. PgJsonMembers.NotImmutable(
             resolver,
             [.. keys.SelectMany(key => PgJsonMembers.PathsOf(key.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheIndex(name.Name));
+            PgStrings.TheIndex(name.Name))];
 
         foreach (var key in keys)
         {
@@ -171,9 +173,11 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             if (key is { Target: KeyTarget.Column column, OpClass: { } named }
                 && resolver.StoreType(column.Path) is var storeType
                 && PgOperatorClasses.Refuses(declaration.Kind, named, key.OpClassSchema, storeType))
-                throw new InvalidOperationException(PgStrings.OperatorClassNotForType(
-                    name.Name, key.OpClassSchema is { } schema ? $"{schema}.{named}" : named, declaration.Kind, column.Path, storeType));
+                findings.Add(new OperatorClassNotTaken(
+                    PgStrings.TheIndex(name.Name), key.OpClassSchema is { } schema ? $"{schema}.{named}" : named, declaration.Kind, column.Path, storeType));
         }
+
+        targets = targets.With(findings);
 
         return new PgIndexDescriptor(
             resolver.Table,
@@ -211,9 +215,9 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 // that does not, and the database holds one index for both.
                     NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First);
             })],
-            [.. IncludeOf(declaration).Select(path => resolver.Column(path) is { IsColumn: true } column
-                ? column.As(ColumnRole.Included)
-                : throw new InvalidOperationException(PgStrings.IncludeNeedsAColumn(name.Name, path)))],
+            [.. IncludeOf(declaration).Select(path => resolver.Column(path).As(ColumnRole.Included) is { IsColumn: false } member
+                ? member.WithFinding(new IncludedMember(PgStrings.TheIndex(name.Name), path))
+                : resolver.Column(path).As(ColumnRole.Included))],
             [.. ParametersOf(declaration, sql)],
             declaration.Where is { } where ? resolver.Template(where.Template).As(ColumnRole.Condition) : SqlFragment.Empty,
             new Operational<BaseObject?>(NeedsBtreeGist(declaration, resolver) ? PgExclusionContributor.BtreeGistOf(resolver.Dialect) : null),

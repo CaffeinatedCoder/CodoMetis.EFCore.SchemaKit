@@ -81,6 +81,10 @@ internal sealed class RefusalTable(Action<DbContextOptionsBuilder<ModelOf>> prov
         catch (Exception refused) when (refused is not AssertFailedException)
         {
             Assert.IsTrue(Says(row.Message, refused), $"{row} is refused in other words: {refused.Message}");
+
+            // A row is one mistake, and no finding is a consequence of another.
+            if (refused is SchemaValidationException { Diagnostics: var findings })
+                Assert.HasCount(1, findings, $"{row}:\n{string.Join("\n", findings.Select(finding => finding.Message))}");
             return;
         }
 

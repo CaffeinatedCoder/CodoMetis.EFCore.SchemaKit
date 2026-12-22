@@ -75,7 +75,13 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     public override SqlFragment JsonMember(JsonMember member, SchemaSql sql)
     {
         ArgumentNullException.ThrowIfNull(member);
-        throw new InvalidOperationException(SqlServerStrings.NoIndexOnAMember(member.Container.Name, string.Join(".", member.Path)));
+        ArgumentNullException.ThrowIfNull(sql);
+
+        // As the provider's queries take a value out of a document. No statement of this
+        // package's reaches the server with it: the own model is refused for it, and no version
+        // scaffolded one.
+        return sql.Fragment($"JSON_VALUE({member.Container}, {Literal("$." + string.Join(".", member.Path), unicode: false)})")
+            .WithFinding(new MemberNotIndexed(member.Container.Name, string.Join(".", member.Path)));
     }
 
     // A statement as one constant of nvarchar, N'…', with each quote doubled, which is the only
@@ -88,33 +94,40 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // it is a CONCAT, which EXEC refuses (Msg 102).
     //
     // Two things of a text are read before it is a statement, and the constant could not carry
-    // them as they are, so they are refused, never written otherwise. A backslash at the end of
+    // them as they are, so they are refused of the own model (AgainstAConstant). A backslash at the end of
     // a line continues the line: the server takes it and the line break out of a constant, and
     // EF Core's generator takes them out of the migration's text before it runs it
     // (A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant). And a line that is GO ends
-    // a batch where a script is cut into batches by its lines, as sqlcmd cuts one, which knows
-    // nothing of a constant: EF Core's generator passes over such a line inside a string when it
-    // runs a migration by commands, and writes it into a script as it is. Nobody measured sqlcmd
-    // with one, so the answer is the cautious one. A line break inside a string or a delimited
+    // a batch where a script is cut into batches by its lines: EF Core's generator passes over
+    // such a line inside a string when it runs a migration by commands, and writes it into a
+    // script as it is. sqlcmd does not cut inside a constant (measured with issue 540); what
+    // other tools do is not, so the answer is the cautious one. A line break inside a string or a delimited
     // name is a third: EF Core's generator writes every line break of a migration's text anew
     // when it runs the migration by commands, as the runtime's own, and as it is into a script
     // (A_line_break_is_written_anew_by_EF_Cores_commands), and an idempotent script indents
     // every line of it, inside the constant too
     // (The_idempotent_script_indents_the_lines_inside_the_constant, measured in CI's first run of
     // the trigger), so the value or the name would be another one on each way
-    // (A_text_the_constant_cannot_carry_as_it_is_is_refused). A line break between the words of
+    // (A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written). A line break between the words of
     // the statement is no part of it, and neither is the indent.
     public override string StatementConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        if (ContinuedLine().IsMatch(statement))
-            throw new InvalidOperationException(SqlServerStrings.ConstantContinuesALine(statement));
-        if (BatchSeparator().IsMatch(statement))
-            throw new InvalidOperationException(SqlServerStrings.ConstantSeparatesABatch(statement));
-        if (BreaksALineInAQuote(statement))
-            throw new InvalidOperationException(SqlServerStrings.ConstantBreaksALineInAQuote(statement));
-
         return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
+    // The three texts above, of the own model alone (issue 540). A snapshot's is written as it is:
+    // through sqlcmd the constant builds the index the plain statement of 5.x's migration built,
+    // for each of them (measured on SQL Server 2022), and refused here, the way back to such an
+    // index could not be scaffolded, nor the migration that leaves it.
+    public override SchemaDiagnostic? AgainstAConstant(string statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        var reason = ContinuedLine().IsMatch(statement) ? SqlServerStrings.ConstantContinuesALine
+            : BatchSeparator().IsMatch(statement)       ? SqlServerStrings.ConstantSeparatesABatch
+            : BreaksALineInAQuote(statement)            ? SqlServerStrings.ConstantBreaksALineInAQuote
+            : null;
+        return reason is null ? null : new TextNotCarried(statement, reason);
     }
 
     // A backslash before a line break, in either form.

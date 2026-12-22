@@ -240,7 +240,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             {
                 if (finding is not SchemaDiagnostic.NameTooLong name)
                 {
-                    if (!others.Contains(finding)) others.Add(finding);
+                    var own = ContributorAnswers.OfItsOwn(item.Contributor, finding);
+                    if (!others.Contains(own)) others.Add(own);
                     continue;
                 }
 

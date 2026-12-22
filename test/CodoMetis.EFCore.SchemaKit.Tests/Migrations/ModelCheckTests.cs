@@ -195,7 +195,7 @@ public sealed class ModelCheckTests
         Guards(context).CheckOverride = _ => [new FindingUnder(id)];
 
         var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
-        StringAssert.Contains(refused.Message, $"'{typeof(TestGuardContributor).FullName}'.Check answered a finding with the id '{id}', which is in a range of SchemaKit's own");
+        StringAssert.Contains(refused.Message, $"'{typeof(TestGuardContributor).FullName}' answered a finding with the id '{id}', which is in a range of SchemaKit's own");
     }
 
     /// <summary>

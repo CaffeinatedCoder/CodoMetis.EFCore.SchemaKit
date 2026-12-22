@@ -184,7 +184,7 @@ public sealed class PgQualifiedNameTests
     [TestMethod]
     public void Only_a_class_in_the_catalogs_schema_is_judged_as_PostgreSQLs_own()
     {
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.Bare, QualifiedModels.GranteeUnderTheCatalogsPatternOps>());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.Bare, QualifiedModels.GranteeUnderTheCatalogsPatternOps>());
         StringAssert.Contains(refusal.Message, "the operator class 'pg_catalog.text_pattern_ops' of btree");
 
         CollectionAssert.AreEqual(

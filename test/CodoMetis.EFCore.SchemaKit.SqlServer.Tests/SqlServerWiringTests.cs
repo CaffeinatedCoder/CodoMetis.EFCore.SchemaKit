@@ -237,6 +237,8 @@ public sealed class SqlServerWiringTests
                 nameof(SecondClusteredIndex),
                 nameof(FilterNotTaken),
                 nameof(KeyNotTaken),
+                nameof(MemberNotIndexed),
+                nameof(TextNotCarried),
             },
             exported.Select(type => type.Name).ToList());
 
@@ -307,7 +309,7 @@ public sealed class SqlServerWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken), nameof(KeyNotTaken) }, kinds.Keys.ToList());
+        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken), nameof(KeyNotTaken), nameof(MemberNotIndexed), nameof(TextNotCarried) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK3[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK3xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
@@ -315,5 +317,10 @@ public sealed class SqlServerWiringTests
         Assert.AreEqual(SecondClusteredIndex.DiagnosticId, new SecondClusteredIndex("t", "i", "h", "w").Id);
         Assert.AreEqual(FilterNotTaken.DiagnosticId, new FilterNotTaken("t", "i", "c", "r").Id);
         Assert.AreEqual(KeyNotTaken.DiagnosticId, new KeyNotTaken("t", "i", "p", "s", "w").Id);
+
+        // Permanent once they ship, so they are written out.
+        CollectionAssert.AreEqual(
+            new[] { "SK3004 container member", "SK3005 text reason" },
+            new SchemaDiagnostic[] { new MemberNotIndexed("c", "m"), new TextNotCarried("t", "r") }.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
     }
 }

@@ -158,7 +158,10 @@ public sealed partial class SchemaSql
     public SqlFragment StatementConstant(SqlFragment statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        return new SqlFragment(Dialect.StatementConstant(Checked(statement.Text, statement.Own)), statement.Dependencies, nameToken: null, findings: statement.Findings);
+        var text = Checked(statement.Text, statement.Own);
+        return new SqlFragment(
+            Dialect.StatementConstant(text), statement.Dependencies, nameToken: null,
+            findings: Dialect.AgainstAConstant(text) is { } finding ? [.. statement.Findings, finding] : statement.Findings);
     }
 
     // What every statement is held to, whether it is added or handed to the dialect as a

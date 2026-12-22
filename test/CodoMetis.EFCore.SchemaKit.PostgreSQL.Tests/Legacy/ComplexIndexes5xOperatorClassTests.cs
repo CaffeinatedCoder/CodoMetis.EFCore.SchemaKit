@@ -396,24 +396,21 @@ public sealed class ComplexIndexes5xOperatorClassTests
     // ── What else reads the class ──
 
     /// <summary>
-    /// The package's table of classes judges the class as the server was named it: one of
-    /// PostgreSQL's own on an integer is refused in capitals and with the catalog's schema, where
-    /// 5.x's generator wrote it, and not judged where Npgsql's generator kept the capitals,
-    /// which is a class the table does not know.
+    /// A class of PostgreSQL's own on an integer, in capitals or with the catalog's schema, is read
+    /// folded and not judged: whether a column takes a class is asked of the own model alone
+    /// (<c>SK4004</c>), and a project that holds such an index in its snapshot can leave it (#545).
     /// </summary>
     [TestMethod]
-    [DataRow("Text_Pattern_Ops", "'text_pattern_ops'")]
-    [DataRow("PG_CATALOG.TEXT_PATTERN_OPS", "'pg_catalog.text_pattern_ops'")]
-    public void A_folded_class_is_judged_on_its_column_as_a_declared_one(string written, string named)
+    [DataRow("Text_Pattern_Ops", "text_pattern_ops")]
+    [DataRow("PG_CATALOG.TEXT_PATTERN_OPS", "pg_catalog.text_pattern_ops")]
+    public void A_folded_class_is_read_and_not_judged_in_a_snapshot(string written, string named)
     {
-        var refusal = Refused(
+        var (up, down) = Moved<MovedIndexes.NothingDeclared>(
             """[{"paths":[],"parts":[{"path":"Rank","nulls":"First"}],"unique":false,"name":"ix_rank","props":{"Npgsql:IndexOperators":[CLASS]}}]"""
                 .Replace("CLASS", Json(written), StringComparison.Ordinal));
-        StringAssert.Contains(refusal, $"The index 'ix_rank' gives its key 'Rank' the operator class {named} of btree");
 
-        CollectionAssert.AreEqual(
-            new[] { "DROP INDEX ix_rank;" },
-            Moved<MovedIndexes.NothingDeclared>("""[{"paths":["Rank"],"unique":false,"name":"ix_rank","props":{"Npgsql:IndexOperators":["Text_Pattern_Ops"]}}]""").Up);
+        CollectionAssert.AreEqual(new[] { "DROP INDEX ix_rank;" }, up);
+        CollectionAssert.AreEqual(new[] { $"""CREATE INDEX ix_rank ON accounts ("Rank" {named} NULLS FIRST);""" }, down);
     }
 
     /// <summary>

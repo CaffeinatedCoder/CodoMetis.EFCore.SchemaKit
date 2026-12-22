@@ -562,11 +562,23 @@ public sealed class NpgsqlWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes) }, kinds.Keys.ToList());
+        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes), nameof(JsonMemberNotImmutable), nameof(JsonMemberReadAsNull), nameof(OperatorClassNotTaken), nameof(IncludedMember) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK4[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK4xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
 
-        Assert.AreEqual(LineBreakInQuotes.DiagnosticId, new LineBreakInQuotes("t", "o", "p", "q", "w").Id);
+        // The ids and the names of the details are permanent once they ship, so they are written out.
+        var each = new SchemaDiagnostic[]
+        {
+            new LineBreakInQuotes("t", "o", "p", "q", "w"), new JsonMemberNotImmutable("o", "p", "s"), new JsonMemberReadAsNull("p", "n"),
+            new OperatorClassNotTaken("o", "c", "m", "p", "s"), new IncludedMember("o", "p"),
+        };
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "SK4001 table object part quoted wayOut", "SK4002 object path storeType", "SK4003 path name", "SK4004 object operatorClass method path storeType", "SK4005 object path",
+            },
+            each.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
+        foreach (var finding in each) StringAssert.StartsWith(finding.Message, $"{finding.Id}: ");
     }
 }

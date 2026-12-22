@@ -2245,7 +2245,7 @@ what is still missing).
   constraint's element names neither, so nothing changed there. 5.x stored no schema beside a
   class or a collation: its readers take a collation as one name, and a class as the server
   read it (#471, with the reader below).
-- **`PgOperatorClasses` refuses at the diff one of PostgreSQL's own classes on a column whose
+- **`PgOperatorClasses` refuses at the diff, `SK4004`, one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
   so is a class named in a schema other than `pg_catalog`, whatever its name (#212).
@@ -2314,14 +2314,14 @@ what is still missing).
   `PgJsonMemberTests` holds each kind against `ToQueryString()` on the model and on its
   snapshot, and `The_planner_takes_a_members_index_for_the_query_EF_Core_writes` asks the
   server. A new kind of member gets its row in both.
-- **A name the array literal reads as NULL is refused by the dialect** (#235): `null` in any
+- **A name the array literal reads as NULL is a finding the dialect makes, `SK4003`** (#235, #567): `null` in any
   case, or an empty name, in a path of more than one name written `'{a,b}'`. PostgreSQL reads
   it as a NULL element and the member as NULL, so a unique index on it took two equal rows
   (measured on 18). Npgsql's queries write the same text, so another form would serve no
-  query; the expression is wrong for every reader, which is why the dialect refuses and not a
+  query; the expression is wrong for every reader, which is why the dialect says it and not a
   contributor (`A_name_the_path_literal_reads_as_null_is_refused`).
 - **A member whose cast is not immutable is refused by the index and by the exclusion
-  constraint, not by the dialect** (`PgJsonMembers`, decided with #208). A date, a time, an
+  constraint, `SK4002`, not by the dialect** (`PgJsonMembers`, decided with #208). A date, a time, an
   interval or money out of a document is a cast PostgreSQL takes neither as a key nor in a
   condition (42P17), and as text it serves no query EF Core writes. Each contributor checks
   every path it reads, in keys and in conditions, by `IsColumn` and the store type; a column of
@@ -2953,13 +2953,14 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   applies from the migrations script, the idempotent one twice and the migrator's commands
   twice). For a text without a line break it is the provider's literal, character for
   character (`Where_the_literal_is_one_constant_the_constant_is_the_literal`). Three things of a
-  text are refused, never written otherwise
-  (`A_text_the_constant_cannot_carry_as_it_is_is_refused`): a backslash before a line break,
+  text are a finding of the own model, `SK3005`, and are written as they are for a snapshot (#540,
+  `AgainstAConstant`, `A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written`): a backslash before a line break,
   which the server takes out of a constant with the break
   (`A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant`) and EF Core's generator
   takes out of a migration's text before it runs it, and a line that is `GO`, at which a script
   is cut into batches by its lines. EF Core's generator passes over such a line inside a string
-  when it runs commands, and nobody measured `sqlcmd` with one: the cautious answer. And a line
+  when it runs commands, and `sqlcmd` does not cut at one inside a constant either; other tools are
+  not measured: the cautious answer. And a line
   break inside a string or a delimited name: EF Core's generator writes every line break of a
   migration's text anew by commands, as the runtime's own, and as it is into a script
   (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
@@ -3046,7 +3047,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   path is the kernel's own walk, `KeyTarget.Of`, which takes a spelling also for a declaration
   that keeps no SQL: the package hands it `SqlServerSpelling`, so a lambda that is more than a
   path is spelled like any other and then refused for being more.
-- **A member of a JSON document as a key is refused at the diff, by the dialect**
+- **A member of a JSON document as a key is refused at the diff, by the dialect, as `SK3004`**
   (`A_key_that_is_a_member_of_a_document_is_refused_at_the_diff`): only the model says that a
   path is one. `SqlServerSchemaDialect.JsonMember` says so in the index's words, for whatever
   of an index reads the path. The filter did not change that (#379): SQL Server's queries
@@ -3917,6 +3918,14 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   (`A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own`).
   And SQL you write anew from a fragment's text has lost what the fragment carried: the row guard
   asks the resolver for its condition's findings beside it.
+- **What a package would throw in `Resolve` it attaches, with an id of its own block:** `SK4002` to
+  `SK4005` in the PostgreSQL package, `SK3004` and `SK3005` in SQL Server's (confirmed by the
+  maintainer on 2026-12-22). `Check` has no resolver and could not ask a member's store type. A
+  dialect attaches what it knows alone: `JsonMember` a name read as NULL, `AgainstAConstant` a text
+  `EXEC`'s constant does not carry on every way. A snapshot's text is written as it is: through
+  `sqlcmd` the constant builds the index 5.x's plain statement built, for all three texts of #540
+  (measured on SQL Server 2022). `RefusalTable` demands one finding for one mistake, which is how
+  a member as a key was found to be `SK3003` as well.
 - **`SK1010`, `NameTooLong`, is the kernel's for every name in a create,** one finding for a name
   with every object that writes it. `BaseChanges` and `EffectOf` ask `Identifier` as before, and
   EF Core's own names are no longer refused there.

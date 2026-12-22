@@ -537,7 +537,7 @@ public sealed class SqlServerDialectLiveTests
     /// <summary>
     /// Why the dialect refuses a backslash at the end of a line: the server reads it in a
     /// constant as a line that goes on, and takes it out with the line break
-    /// (<c>A_text_the_constant_cannot_carry_as_it_is_is_refused</c>). A record: when the server
+    /// (<c>A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written</c>). A record: when the server
     /// keeps the two, the refusal can go.
     /// </summary>
     [TestMethod]

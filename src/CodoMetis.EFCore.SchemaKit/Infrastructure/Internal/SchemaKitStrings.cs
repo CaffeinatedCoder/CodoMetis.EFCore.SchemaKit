@@ -636,7 +636,7 @@ internal static class SchemaKitStrings
         => $"'{contributor.FullName}'.Check answered a null among its findings. Answer each finding as a kind of SchemaDiagnostic.";
 
     public static string CheckAnsweredAKernelId(Type contributor, string id)
-        => $"'{contributor.FullName}'.Check answered a finding with the id '{id}', which is in a range of SchemaKit's own: " +
+        => $"'{contributor.FullName}' answered a finding with the id '{id}', which is in a range of SchemaKit's own: " +
            "SK1xxx for the kernel's findings, SK2xxx for the analyzer's, SK9xxx for the contract's mark. " +
            "A package's finding carries an id of the package's own range.";
 

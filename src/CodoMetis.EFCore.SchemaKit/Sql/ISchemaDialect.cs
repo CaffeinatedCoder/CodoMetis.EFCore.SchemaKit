@@ -67,12 +67,21 @@ public interface ISchemaDialect
     /// The answer is the database's rule for a constant, and holds whatever the statement holds:
     /// a constant the database reads otherwise than it was written runs another statement, or
     /// none. A dialect that does not know it refuses, as the kernel's own does. Text the
-    /// provider's constant cannot carry as it is, the dialect refuses with the reason, and
-    /// never writes as something else.
+    /// provider's constant may not carry on every way a migration is applied is written as it is,
+    /// and <see cref="AgainstAConstant" /> says what is against it: refused here, a snapshot that
+    /// holds such text could not be left, since the way back writes it (#540).
     /// </remarks>
     /// <param name="statement">The statement's text, without a terminator.</param>
     /// <returns>The constant, as it is written into a statement.</returns>
     string StatementConstant(string statement);
+
+    /// <summary>
+    /// What is against a statement as a string constant, or null: a finding of the package's own
+    /// kind, for text that would be another statement on some way a migration is applied. It is
+    /// reported of the context's own model, and a snapshot's statement is written all the same.
+    /// </summary>
+    /// <param name="statement">The statement's text, as <see cref="StatementConstant" /> is handed it.</param>
+    SchemaDiagnostic? AgainstAConstant(string statement) => null;
 
     /// <summary>The identifier as it is written into a statement.</summary>
     string Delimit(Identifier identifier);
@@ -493,6 +502,9 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
         ArgumentNullException.ThrowIfNull(statement);
         throw new InvalidOperationException(SchemaKitStrings.NoStatementConstant);
     }
+
+    /// <inheritdoc />
+    public virtual SchemaDiagnostic? AgainstAConstant(string statement) => null;
 
     /// <inheritdoc />
     public virtual string Delimit(Identifier identifier)
