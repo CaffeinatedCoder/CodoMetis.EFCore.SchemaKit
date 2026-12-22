@@ -371,7 +371,7 @@ public sealed class PgDeleteGuardTests
     [TestMethod]
     public void On_a_type_that_shares_its_table_a_guard_is_refused_and_on_the_base_type_it_is_the_tables()
     {
-        var message = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnATypeOfASharedTable>()).Message;
+        var message = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnATypeOfASharedTable>()).Message;
         StringAssert.Contains(message, "Stay");
         StringAssert.Contains(message, "Reservation");
 
@@ -397,7 +397,7 @@ public sealed class PgDeleteGuardTests
         Assert.IsTrue(Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnATptRoot>().Sql()
             .Contains("""CREATE TRIGGER rc_moored BEFORE DELETE ON vessels FOR EACH ROW WHEN (OLD."Moored") EXECUTE FUNCTION public.codometis_row_constraint();"""));
 
-        var message = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnATptTypeReadingTheRoot>()).Message;
+        var message = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OnATptTypeReadingTheRoot>()).Message;
         StringAssert.Contains(message, "Moored");
         StringAssert.Contains(message, "Vessel");
 
@@ -430,7 +430,8 @@ public sealed class PgDeleteGuardTests
     /// A guard brings no function: a model that does not declare the one a guard calls is refused
     /// with each guard, the function it calls and the line to write, as the target of Up and as
     /// the source of Down. The line is the package's own API: <see cref="WithTheLineWritten" /> is
-    /// the model with it, and passes. No finding and no id (decided with #47).
+    /// the model with it, and passes. The finding is the kernel's (<c>SK1005</c>, #44): the package has
+    /// no id of its own for it.
     /// </summary>
     [TestMethod]
     public void A_guard_whose_function_the_model_does_not_declare_is_refused_with_the_line_to_write()
@@ -444,16 +445,21 @@ public sealed class PgDeleteGuardTests
                      () => Differ(unsound).GetDifferences(unsound.Relational(), bare.Relational()),
                  })
         {
-            var message = Assert.ThrowsExactly<InvalidOperationException>(diff).Message;
+            var refused = Assert.ThrowsExactly<SchemaValidationException>(diff);
 
-            StringAssert.Contains(message, "Pg.RowConstraint delete 'rc_dossiers_closed' on Dossier calls 'public.codometis_row_constraint'");
-            StringAssert.Contains(message, "Pg.RowConstraint delete 'rc_entries' on Entry calls 'audit.codometis_row_constraint'");
-            StringAssert.EndsWith(message, """modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction(), pg.RowConstraintFunction("audit")]);""");
+            // One finding for each function that is missing, with every guard that calls it.
+            var missing = refused.Diagnostics.Cast<SchemaDiagnostic.MissingDependency>().OrderByDescending(finding => finding.Name).ToList();
+            CollectionAssert.AreEqual(new[] { "public.codometis_row_constraint", "audit.codometis_row_constraint" }, missing.Select(finding => finding.Name).ToList());
+            Assert.IsTrue(missing.TrueForAll(finding => finding.Kind == "Pg.RowConstraintFunction"));
+            CollectionAssert.Contains(missing[0].NeededBy.ToList(), "Pg.RowConstraint delete 'rc_dossiers_closed' on Dossier");
+            CollectionAssert.Contains(missing[1].NeededBy.ToList(), "Pg.RowConstraint delete 'rc_entries' on Entry");
+            StringAssert.EndsWith(missing[0].Message, "in OnModelCreating: modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);");
+            StringAssert.EndsWith(missing[1].Message, """in OnModelCreating: modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction("audit")]);""");
         }
 
         Assert.HasCount(4, Contexts.Diff<DeleteGuardModels.Plain, WithTheLineWritten>().Sql());
 
-        var elsewhere = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<DeleteGuardModels.Plain, DeleteGuardModels.FunctionInTheWrongSchema>()).Message;
+        var elsewhere = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<DeleteGuardModels.Plain, DeleteGuardModels.FunctionInTheWrongSchema>()).Message;
         StringAssert.EndsWith(elsewhere, "modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);");
     }
 
@@ -518,7 +524,7 @@ public sealed class PgDeleteGuardTests
         var dialect = context.GetService<ISchemaDialect>();
         TableRef table = new(null, dialect.Identifier("dossiers"));
         QualifiedName function = new(dialect.Identifier("public"), dialect.Identifier("codometis_row_constraint"));
-        PgRowConstraintDescriptor guard = new(table, new QualifiedName(null, dialect.Identifier("rc")), SqlFragment.Empty, function, new Operational<ValueList<Dependency>>([]));
+        PgRowConstraintDescriptor guard = new(table, new QualifiedName(null, dialect.Identifier("rc")), SqlFragment.Empty, function, new Operational<string>("the line"), new Operational<ValueList<Dependency>>([]));
 
         var claims = Contributor(context).Claims(guard).ToList();
 
@@ -530,5 +536,6 @@ public sealed class PgDeleteGuardTests
         CollectionAssert.AreEqual(
             new Dependency[] { new Dependency.SchemaObject("Pg.RowConstraintFunction", new SchemaScope.Schema(function.Schema), function) },
             guard.Dependencies.ToList());
+        Assert.AreEqual("the line", ((Dependency.SchemaObject)guard.Dependencies.Single()).DeclaredWith.Value);
     }
 }

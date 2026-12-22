@@ -229,7 +229,7 @@ public sealed class PgRowConstraintFunctionTests
         Assert.IsEmpty(Contexts.Diff<RowConstraintModels.InTheDefaultSchema, RowConstraintModels.InPublicNamed>());
         Assert.IsEmpty(Contexts.Diff<RowConstraintModels.InPublicNamed, RowConstraintModels.InTheDefaultSchema>());
 
-        var message = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<RowConstraintModels.Bare, RowConstraintModels.UnsaidAndNamed>()).Message;
+        var message = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<RowConstraintModels.Bare, RowConstraintModels.UnsaidAndNamed>()).Message;
         StringAssert.Contains(message, "codometis_row_constraint");
     }
 
@@ -342,10 +342,10 @@ public sealed class PgRowConstraintFunctionTests
                      () => Differ(unsound).GetDifferences(Own(unsound), bare.Relational()),
                  })
         {
-            var message = Assert.ThrowsExactly<InvalidOperationException>(diff).Message;
+            var message = Assert.ThrowsExactly<SchemaValidationException>(diff).Message;
             StringAssert.Contains(message, "public.codometis_row_constraint");
             StringAssert.Contains(message, "Pg.RowConstraintFunction");
-            StringAssert.Contains(message, "Declare what it needs in the model.");
+            StringAssert.Contains(message, "Declare what is needed in the model.");
         }
     }
 

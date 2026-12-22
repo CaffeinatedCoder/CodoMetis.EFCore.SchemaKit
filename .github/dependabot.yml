@@ -1,6 +1,7 @@
 # Actions are pinned to commit SHAs with the tag in a trailing comment; this keeps the pins current.
-# Majors are deliberate, so they are left out. The probes project's EF Core, Npgsql and Roslyn
-# references are measurements (design/schemakit-core-plan.md, section 2), not dependencies to float.
+# Majors are deliberate, so they are left out. The probes project's EF Core and Npgsql references
+# are measurements (design/schemakit-core-plan.md, section 2), not dependencies to float; its
+# compiler is the SDK's and no package (#15).
 version: 2
 updates:
   - package-ecosystem: github-actions

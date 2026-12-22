@@ -160,7 +160,7 @@ public sealed class DependencyOrderTests
         where TModel : IPlanModel
     {
         using var context = Context<TModel>(provider);
-        return Assert.ThrowsExactly<InvalidOperationException>(
+        return Assert.ThrowsExactly<SchemaValidationException>(
             () => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, SchemaOperationPlannerTests.Model(context))).Message;
     }
 
@@ -231,7 +231,7 @@ public sealed class DependencyOrderTests
 
         StringAssert.Contains(
             Refused<NeedyModels.ATypeThatNeedsARoutine>(),
-            "Test.Type type {\"name\":\"plank\"} of the model is created before the tables and needs Test.Routine routine {\"name\":\"saw\"} of the model, which is created after them");
+            "Test.Type type 'plank' of the model is created before the tables and needs Test.Routine routine 'saw' of the model, which is created after them");
     }
 
     /// <summary>
@@ -296,7 +296,7 @@ public sealed class DependencyOrderTests
     public void An_object_of_the_same_name_of_another_owner_is_not_the_one_that_is_needed()
         => StringAssert.Contains(
             Refused<NeedyModels.NeedsATypeWhereARoutineHasTheName>(),
-            "Test.Type type {\"name\":\"board\"} of the model needs the object 'plank' of Test.Type, and the model declares no such object");
+            "Test.Type type 'board' of the model needs the object 'plank' of Test.Type, and the model declares no such object");
 
     [TestMethod]
     public void Objects_that_need_each_other_in_a_circle_are_refused_with_their_names()
@@ -304,8 +304,8 @@ public sealed class DependencyOrderTests
         var refused = Refused<NeedyModels.ACircle>();
 
         StringAssert.Contains(refused, "need each other in a circle");
-        StringAssert.Contains(refused, "Test.Routine routine {\"name\":\"saw\"} of the model");
-        StringAssert.Contains(refused, "Test.Routine routine {\"name\":\"vise\"} of the model");
+        StringAssert.Contains(refused, "Test.Routine routine 'saw' of the model");
+        StringAssert.Contains(refused, "Test.Routine routine 'vise' of the model");
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ public sealed class DependencyOrderTests
     {
         StringAssert.Contains(
             Refused<NeedyModels.NeedsWhatIsNotDeclared>(),
-            "Test.Routine routine {\"name\":\"saw\"} of the model needs the object 'vise' of Test.Routine, and the model declares no such object");
+            "Test.Routine routine 'saw' of the model needs the object 'vise' of Test.Routine, and the model declares no such object");
 
         CollectionAssert.AreEqual(new[] { "DROP ROUTINE saw;" }, Statements<NeedyModels.NeedsWhatIsNotDeclared, NeedyModels.Bare>());
 
@@ -341,16 +341,16 @@ public sealed class DependencyOrderTests
         using var bare = Context<NeedyModels.Bare>();
         using var needy = Context<NeedyModels.NeedsWhatIsNotDeclared>();
         var differ = needy.GetService<IMigrationsModelDiffer>();
-        const string refusal = "Test.Routine routine {\"name\":\"saw\"} of the model needs the object 'vise' of Test.Routine, and the model declares no such object";
+        const string refusal = "Test.Routine routine 'saw' of the model needs the object 'vise' of Test.Routine, and the model declares no such object";
 
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(bare), SchemaOperationPlannerTests.Model(needy))).Message,
+            Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(bare), SchemaOperationPlannerTests.Model(needy))).Message,
             refusal);
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(needy), SchemaOperationPlannerTests.Model(bare))).Message,
+            Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(SchemaOperationPlannerTests.Model(needy), SchemaOperationPlannerTests.Model(bare))).Message,
             refusal);
         StringAssert.Contains(
-            Assert.ThrowsExactly<InvalidOperationException>(() => differ.HasDifferences(SchemaOperationPlannerTests.Model(needy), SchemaOperationPlannerTests.Model(bare))).Message,
+            Assert.ThrowsExactly<SchemaValidationException>(() => differ.HasDifferences(SchemaOperationPlannerTests.Model(needy), SchemaOperationPlannerTests.Model(bare))).Message,
             refusal);
     }
 
@@ -362,7 +362,7 @@ public sealed class DependencyOrderTests
     public void A_type_that_needs_a_routine_is_refused_as_the_source_of_a_diff_too()
         => StringAssert.Contains(
             RefusedAsTheSource<NeedyModels.ATypeThatNeedsARoutine>(),
-            "Test.Type type {\"name\":\"plank\"} of the model is created before the tables and needs Test.Routine routine {\"name\":\"saw\"} of the model, which is created after them");
+            "Test.Type type 'plank' of the model is created before the tables and needs Test.Routine routine 'saw' of the model, which is created after them");
 
     /// <summary>A record: a circle was refused as the source already, by the order of the drops, and is refused with the same words.</summary>
     [TestMethod]
@@ -374,7 +374,7 @@ public sealed class DependencyOrderTests
     {
         using var bare = Context<NeedyModels.Bare>(provider);
         using var context = Context<TModel>(provider);
-        return Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(
+        return Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(
             SchemaOperationPlannerTests.Model(context), SchemaOperationPlannerTests.Model(bare))).Message;
     }
 }

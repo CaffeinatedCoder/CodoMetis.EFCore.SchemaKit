@@ -129,36 +129,35 @@ public sealed class SqlServerDialectLiveTests
     }
 
     /// <summary>
-    /// A kind of object EF Core names and the contract has no word for: a default constraint with
-    /// a name, which EF Core 11 gives every default under <c>UseNamedDefaultConstraints()</c>. On
-    /// SQL Server it is an object of the schema like every constraint (Msg 2714), and nothing
-    /// asks the dialect about it, so a declared object of its name passes the diff (#392). A
-    /// record: it fails when <see cref="SchemaModelObject" /> gains the kind, and the dialect then
-    /// has to answer for it.
+    /// A default with a constraint name is an object of the schema like every constraint
+    /// (Msg 2714) and no index (#392), which is the premise of what the dialect claims for it:
+    /// <c>SqlServerDefaultConstraintTests</c> holds the claim without a server. The names the
+    /// server has for a model's defaults are the ones the dialect claims, and a default the model
+    /// does not name is not claimed.
     /// </summary>
     [TestMethod]
-    public void A_named_default_constraint_is_an_object_of_the_schema_and_the_contract_has_no_kind_for_it()
+    public void A_named_default_constraint_is_an_object_of_the_schema_under_the_name_the_dialect_claims()
     {
         using var database = new LiveDatabase();
-        database.Execute("CREATE TABLE Orders (Id int NOT NULL, Total int NOT NULL CONSTRAINT DF_Orders_Total DEFAULT 0)");
-        database.Execute("CREATE TABLE Invoices (Id int NOT NULL)");
+        using (var context = Contexts.Of<DefaultConstraintModels.EveryDefaultNamed>(database.ConnectionString))
+        {
+            context.Database.EnsureCreated();
+            CollectionAssert.AreEquivalent(
+                database.Column("SELECT CONCAT(SCHEMA_NAME(schema_id), '.', name) FROM sys.default_constraints"),
+                context.Dialect().ProviderClaims(context.Relational())
+                    .Select(claimed => $"{((SchemaScope.Schema)claimed.Claim.Scope).Name?.Name ?? "dbo"}.{claimed.Claim.Name.Name}").ToList());
+        }
 
         Assert.AreEqual(2714, database.Refused("ALTER TABLE Invoices ADD CONSTRAINT DF_Orders_Total CHECK (Id > 0)"));
         Assert.AreEqual(2714, database.Refused("CREATE TABLE DF_Orders_Total (Id int)"));
         Assert.IsNull(database.Refused("CREATE INDEX DF_Orders_Total ON Invoices (Id)"));
 
-        using var context = Contexts.Of<NamedDefaults>();
-        StringAssert.Contains(context.Database.GenerateCreateScript(), "CONSTRAINT [DF_Orders_Total] DEFAULT");
-        Assert.IsFalse(Enum.GetNames<SchemaModelObject>().Any(kind => kind.Contains("Default", StringComparison.Ordinal)));
-    }
+        // The migration the diff refuses, on the server.
+        Assert.AreEqual(2714, database.Refused("ALTER TABLE Invoices ADD CONSTRAINT DF_Orders_Total DEFAULT (1) FOR Total"));
 
-    private sealed class NamedDefaults : ITestModel
-    {
-        public static void Build(ModelBuilder modelBuilder)
-        {
-            modelBuilder.UseNamedDefaultConstraints();
-            modelBuilder.Entity<Order>().ToTable("Orders").Property(x => x.Total).HasDefaultValue(0m);
-        }
+        using var unnamed = new LiveDatabase();
+        using (var context = Contexts.Of<DefaultConstraintModels.NoDefaultNamed>(unnamed.ConnectionString)) context.Database.EnsureCreated();
+        Assert.AreEqual(1, unnamed.Column("SELECT name FROM sys.default_constraints WHERE is_system_named = 1").Count);
     }
 
     // ── A table without a schema ──

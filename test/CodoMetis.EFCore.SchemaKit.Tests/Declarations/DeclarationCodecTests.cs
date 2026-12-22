@@ -104,17 +104,55 @@ public sealed class DeclarationCodecTests
 
             StringAssert.Contains(json, "\"p\":", $"SchemaJsonWriter.{method.Name} left out a default value.");
         }
-
-        static object Default(Type type)
-            => type == typeof(string) ? ""
-                : type == typeof(IEnumerable<string>) ? Array.Empty<string>()
-                // A template has no default: it holds at least one segment.
-                : type == typeof(SqlTemplate) ? SqlTemplate.FromPlaceholders("x")
-                : type == typeof(Action<SchemaJsonWriter>) ? new Action<SchemaJsonWriter>(_ => { })
-                : type == typeof(Action<SchemaJsonWriter, string>) ? new Action<SchemaJsonWriter, string>((_, _) => { })
-                : Activator.CreateInstance(type)!;
     }
 
+    /// <summary>
+    /// The same for the <c>Optional…</c> methods, found like the others and named nowhere (#455):
+    /// handed null, one writes nothing, and handed the default of its type it writes that. A
+    /// <c>false</c>, a zero, an empty text or an empty object is a value, and absent is null alone.
+    /// </summary>
+    [TestMethod]
+    public void Every_optional_writer_method_writes_nothing_for_null_and_its_types_default_otherwise()
+    {
+        var methods = typeof(SchemaJsonWriter).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName && m.Name.StartsWith("Optional", StringComparison.Ordinal))
+            .ToList();
+        Assert.IsTrue(methods.Count >= 6, "Found almost no optional writer methods: the check would pass on nothing.");
+
+        var nothing = Json(_ => { });
+
+        foreach (var method in methods)
+        {
+            var generic = method.IsGenericMethodDefinition ? method.MakeGenericMethod(typeof(string)) : method;
+            var parameters = generic.GetParameters();
+            Assert.AreEqual(
+                1, parameters.Count(IsValue), $"SchemaJsonWriter.{method.Name} has no value, or more than one: say here which of them can be null.");
+
+            Assert.AreEqual(nothing, Written(p => IsValue(p) ? null : Default(p.ParameterType)), $"SchemaJsonWriter.{method.Name} wrote something for null.");
+
+            var written = Written(p => Default(Nullable.GetUnderlyingType(p.ParameterType) ?? p.ParameterType));
+            StringAssert.Contains(written, "\"p\":", $"SchemaJsonWriter.{method.Name} left out a default value.");
+            Assert.IsFalse(written.Contains("\"p\":null", StringComparison.Ordinal), $"SchemaJsonWriter.{method.Name} wrote a default value as null: {written}");
+
+            string Written(Func<ParameterInfo, object?> argument)
+                => Json(writer => generic.Invoke(writer, [.. parameters.Select(p => p.Name == "name" ? "p" : argument(p))]));
+        }
+
+        // What is neither the property's name nor how a nested object is written.
+        static bool IsValue(ParameterInfo parameter) => parameter.Name != "name" && !typeof(Delegate).IsAssignableFrom(parameter.ParameterType);
+    }
+
+    /// <summary>The default of a parameter's type, for a writer method found by reflection.</summary>
+    private static object Default(Type type)
+        => type == typeof(string) ? ""
+            : type == typeof(IEnumerable<string>) ? Array.Empty<string>()
+            // A template has no default: it holds at least one segment.
+            : type == typeof(SqlTemplate) ? SqlTemplate.FromPlaceholders("x")
+            : type == typeof(Action<SchemaJsonWriter>) ? new Action<SchemaJsonWriter>(_ => { })
+            : type == typeof(Action<SchemaJsonWriter, string>) ? new Action<SchemaJsonWriter, string>((_, _) => { })
+            : Activator.CreateInstance(type)!;
+
+    /// <summary>The text itself, for five of them. That it holds for each is the test above.</summary>
     [TestMethod]
     public void An_optional_writer_method_writes_nothing_for_null_and_the_value_otherwise()
     {

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
@@ -209,6 +210,25 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
             SchemaModelObject.PrimaryKey or SchemaModelObject.UniqueConstraint => [ofTheSchema, ofTheTable],
             _                                                                  => [ofTheSchema],
         };
+    }
+
+    // A default with a constraint name (issue 392), which EF Core 11 gives every default under
+    // UseNamedDefaultConstraints() and one whose HasDefaultValue states it. It is an object of
+    // the schema like every constraint (Msg 2714), and no index. Read from the column's
+    // annotation, which is what the generator writes the name from: a default without one is
+    // named by the server, in a form no model takes.
+    public override IEnumerable<ProviderNameClaim> ProviderClaims(IRelationalModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        return from table in model.Tables
+               from column in table.Columns
+               let name = column[RelationalAnnotationNames.DefaultConstraintName] as string
+               where name is not null
+               let reference = TableOf(table.Schema, table.Name)
+               select new ProviderNameClaim(
+                   new NameClaim(SqlServerNameKinds.SchemaObject, new SchemaScope.Schema(reference.Schema), Identifier(name)),
+                   $"the default constraint '{name}' of '{reference}'");
     }
 
     // SQL Server compares two names by the collation of the database, or on Azure SQL Database by

@@ -1,10 +1,10 @@
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 
 /// <summary>
-/// The order declared objects are dropped and created in, phase by phase: one place for the
-/// planner, which writes a migration in it, and for <see cref="DeclaredObjects.RequireOrder" />,
-/// which asks whether a model can be created from nothing (#341). Before #341 the two split the
-/// phases and sorted them each on its own, and agreed because the split was copied by hand.
+/// The order declared objects are dropped and created in, phase by phase, as the planner writes a
+/// migration. That a model can be created in it from nothing is asked of the context's own model
+/// before (<see cref="DeclaredObjects.RequireSound" />, <c>SK1006</c>), by the same two phases and
+/// the same needs.
 /// </summary>
 /// <remarks>
 /// Three things decide, in this order: what an object needs, its contributor's placement, and what

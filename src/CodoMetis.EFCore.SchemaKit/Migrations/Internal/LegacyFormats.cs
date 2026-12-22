@@ -55,18 +55,18 @@ internal static class LegacyFormats
     private const string IndexedProperty = "CustomIndex:IsIndexed";
 
     /// <summary>
-    /// The first annotation of 5.x on the entity type, or on a property of it, that declares an
-    /// object, or null. Whether that is an error depends on whose model it is, which is the
-    /// planner's to say.
+    /// The annotations of 5.x on the entity type, or on a property of it, that declare an object,
+    /// each once. Whether that is an error depends on whose model it is, which is the planner's
+    /// to say.
     /// </summary>
-    public static string? DeclaredIn(IReadOnlyEntityType entityType)
+    public static IEnumerable<string> DeclaredIn(IReadOnlyEntityType entityType)
     {
         foreach (var (annotation, _, _) in OnEntityTypes)
         {
-            if (entityType.FindAnnotation(annotation) is { } found && HoldsSomething(found.Value)) return annotation;
+            if (entityType.FindAnnotation(annotation) is { } found && HoldsSomething(found.Value)) yield return annotation;
         }
 
-        return IndexedPropertyOf(entityType) is null ? null : IndexedProperty;
+        if (IndexedPropertyOf(entityType) is not null) yield return IndexedProperty;
     }
 
     /// <summary>Throws when the entity type carries a declaration of 5.x that none of the readers reads.</summary>

@@ -140,7 +140,7 @@ public sealed class PgExclusionMigrationTests
     public void A_constraint_on_a_derived_type_that_shares_its_table_is_refused()
     {
         using var onStay = Contexts.Of<Models.StaysMayNotOverlap>();
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => onStay.Database.GenerateCreateScript());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => onStay.Database.GenerateCreateScript());
         StringAssert.Contains(refusal.Message, "Stay declares Pg.Exclusion gist 'ex_stay'");
         StringAssert.Contains(refusal.Message, "Declare it on Reservation");
 
@@ -572,11 +572,12 @@ public sealed class PgExclusionMigrationTests
             new[] { """ALTER TABLE berth_periods ADD CONSTRAINT ex_berth EXCLUDE USING gist ("Period" WITH &&);""" },
             Contexts.Diff<Models.BerthsInTwoTables, Models.BerthPeriodsMayNotOverlap>().Shape());
 
-        var across = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.BerthsInTwoTables, Models.BerthsOfAPierMayNotOverlap>());
+        var across = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.BerthsInTwoTables, Models.BerthsOfAPierMayNotOverlap>());
         StringAssert.Contains(across.Message, "Berth is split over the tables berths, berth_periods. No one of them has a column for everything");
 
-        var byHand = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<Models.BerthsInTwoTables, Models.BerthsByHandWrittenSql>());
+        var byHand = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<Models.BerthsInTwoTables, Models.BerthsByHandWrittenSql>());
         StringAssert.Contains(byHand.Message, "with SQL written by hand, and Berth is split over the tables berths, berth_periods");
+        Assert.AreEqual("berths; berth_periods", ((SchemaDiagnostic.NoSingleTable)byHand.Diagnostics.Single()).Details["tables"]);
     }
 
     /// <summary>

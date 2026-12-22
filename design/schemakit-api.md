@@ -119,7 +119,7 @@ and CaffeinatedCoder/CodoMetis.ValueRanges#148's probe.
 
 | Feature | Version | What this design uses it for | Verified |
 |---|---|---|---|
-| `closed` classes | C# 15 | Every contributor's declaration union and every fixed option set | `closed` is implicitly abstract (`abstract closed` is CS9384), class-only (CS0106 on a struct or interface). A switch over the direct cases needs no discard; a missing case is CS8509, a warning, an error under `TreatWarningsAsErrors`. Deriving in another assembly is CS9382. Exhaustiveness holds **across assemblies** with the SDK's compiler: a consumer's complete switch over `PgIndex` compiles clean. nuget.org's newest Roslyn (5.9.0) gets that last point wrong, which is why the probes pin the SDK's 5.12.0-1 from the dotnet-tools feed. `IsClosedTypeAttribute` is in `System.Private.CoreLib` on net11.0, so no polyfill. |
+| `closed` classes | C# 15 | Every contributor's declaration union and every fixed option set | `closed` is implicitly abstract (`abstract closed` is CS9384), class-only (CS0106 on a struct or interface). A switch over the direct cases needs no discard; a missing case is CS8509, a warning, an error under `TreatWarningsAsErrors`. Deriving in another assembly is CS9382. Exhaustiveness holds **across assemblies** with the SDK's compiler: a consumer's complete switch over `PgIndex` compiles clean. Roslyn 5.9.0 gets that last point wrong, which is why the probes compile with the SDK's own compiler (#15). `IsClosedTypeAttribute` is in `System.Private.CoreLib` on net11.0, so no polyfill. |
 | Extension members | C# 14 | `extension(PgKey<string>)` for `Collate`, `extension<TEntity>(EntityTypeBuilder<TEntity>)` for the apply calls, and the seam for other packages to add factory methods | Shipped with .NET 10 |
 | `field` keyword | C# 14 | `init => field = Check(value)`: the run-time guard for what bypasses the types (`with`, the annotation reader) | Shipped |
 | Collection expressions, `[CollectionBuilder]` | C# 12 | Key lists: `[pg.Key(x => x.A), pg.Key(x => x.B).Desc()]`, each element converted to the method's key type | Shipped |
@@ -991,7 +991,8 @@ Roslyn.
   collisions, provider-wide rules such as one clustered index per table).
 - **Shape.** (Superseded by #317: an open base type with `Id`, `Message` and `Details`, so that a
   later kind breaks no consumer's switch.) A closed `SchemaDiagnostic` union with one case per finding and a stable id
-  (`SK1001` name collision, …), each carrying a `DeclarationRef`: the entity type, the owner, and the
+  (`SK1001` name collision, …; the ids are in the plan, section 7, and no finding has a
+  `DeclarationRef`, #44), each carrying a `DeclarationRef`: the entity type, the owner, and the
   explicit name or, for a default-named declaration, its resolved name and its first key. The
   prototype has `NameCollision`; its message is
   `SK1001: Pg.Index 'ex_role_grant_active_period' on 'role_grants' and Pg.Exclusion 'ex_role_grant_active_period' on 'role_grants' both claim the relation name …`.

@@ -24,7 +24,10 @@ public readonly struct SqlServerSchema<TEntity>
     /// A key of an index, for where a key needs more than a lambda says: its order, or its place
     /// in a list of several.
     /// </summary>
-    /// <param name="key">A property. Its column is the key.</param>
+    /// <param name="key">
+    /// A property. Its column is the key. A string needs a length, <c>HasMaxLength(…)</c>: SQL
+    /// Server takes no <c>nvarchar(max)</c> as one (<see cref="KeyNotTaken" />, at the diff).
+    /// </param>
     /// <typeparam name="TValue">The property's type.</typeparam>
     /// <exception cref="NotSupportedException">
     /// The lambda is more than one property. SQL Server has no index on an expression: the

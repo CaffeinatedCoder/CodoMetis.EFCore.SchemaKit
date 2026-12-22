@@ -39,7 +39,7 @@ public sealed partial class DocumentationApiTests
         // EF Core
         "EnsureCreated", "Migrate", "GenerateCreateScript", "UseInternalServiceProvider", "ToTable", "ToJson", "GetIndexes", "HasKey", "HasAlternateKey", "HasForeignKey",
         "HasIndex", "HasName", "IsUnique",
-        "HasConversion", "IsRequired", "HasMaxLength", "UseSqlite",
+        "HasConversion", "IsRequired", "HasMaxLength", "ExcludeFromMigrations", "UseSqlite",
         // Npgsql
         "UseNpgsql", "HasPostgresExtension",
         "AreNullsDistinct", "WithoutOverlaps", "WithPeriod", "HasPostgresRange", "MapRange", "SetPostgresVersion",

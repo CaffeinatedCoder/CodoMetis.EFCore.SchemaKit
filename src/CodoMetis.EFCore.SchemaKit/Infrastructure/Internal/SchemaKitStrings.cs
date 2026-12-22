@@ -64,8 +64,8 @@ internal static class SchemaKitStrings
         => $"A declared object needs {needed}, and the dialect in use has no statement that brings one. A provider's SchemaKit " +
            "package has the dialect that knows its database's objects.";
 
-    public static string NeedsWhatNothingBrings(string declaration, BaseObject needed)
-        => $"{declaration} needs {needed}, and nothing brings it: the model does not have it, and the dialect in use does not " +
+    public static string NeedsWhatNothingBrings(IReadOnlyList<string> neededBy, BaseObject needed)
+        => $"{Needing(neededBy)} {needed}, and nothing brings it: the model does not have it, and the dialect in use does not " +
            $"create it. The object would be created without it, or left behind when it changes. Add the {needed.Kind} to the " +
            "model. If this is a kind of object only a provider's SchemaKit package knows, register that package.";
 
@@ -168,17 +168,6 @@ internal static class SchemaKitStrings
            "table of the entity type a declaration is on, and a declaration of the model is on none, so nothing could write its statement. " +
            "No declaration API stores one there: it was written by hand, as in a snapshot edited by hand. Name the column in the SQL " +
            "itself, or take the declaration off the model.";
-
-    public static string ModelDeclaredTwice(string first, string second, QualifiedName name)
-        => $"The model declares the object '{name}' twice, as {first} and as {second}: one object under two annotations, as when one " +
-           "leaves its schema unsaid and the other names the schema it is then in. Each would be compared on its own, and the one left " +
-           "over dropped while the other still declares the object. Take one of the two declarations out of the model.";
-
-    public static string OneNameForTwoObjectsOfTheModel(string first, string second, string owner, QualifiedName name)
-        => $"The model declares two objects of '{owner}' under the one name '{name}': {first} and {second}. SchemaKit tells two " +
-           "objects of the model apart by their schema and their name, and by nothing else: two overloads of a function, or two objects " +
-           "the database keeps once under a name, would be paired with each other in a migration, or one dropped while the model still " +
-           "declares it. Give one of them another name, or take one out.";
 
     public static string InvalidPropertyName(string name)
         => $"A declaration wrote a property named '{name}'. A property name is made of ASCII letters, digits and '_': " +
@@ -407,9 +396,16 @@ internal static class SchemaKitStrings
            "says which table the SQL means: the columns the declaration names by a property are in every one of them. Name a " +
            "column of the table by its property, or map the entity to one table.";
 
-    public static string DependsOnAnUndeclaredObject(string dependent, string owner, QualifiedName name)
-        => $"{dependent} needs the object '{name}' of {owner}, and the model declares no such object. It would be created on " +
-           "something that is not there, or on something in the database no model describes. Declare what it needs in the model.";
+    /// <param name="neededBy">What needs the object, as findings name it.</param>
+    /// <param name="owner">The object's owner.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="declaredWith">The code that declares it, where the contributor that needs it says so.</param>
+    public static string DependsOnAnUndeclaredObject(IReadOnlyList<string> neededBy, string owner, QualifiedName name, string? declaredWith)
+        => $"{Needing(neededBy)} the object '{name}' of {owner}, and the model declares no such object. It would be created on " +
+           "something that is not there, or on something in the database no model describes. Declare what is needed in the model" +
+           (declaredWith is null ? "." : $", in OnModelCreating: {declaredWith}");
+
+    private static string Needing(IReadOnlyList<string> neededBy) => $"{string.Join("; ", neededBy)} {(neededBy.Count == 1 ? "needs" : "need")}";
 
     public static string NeedsWhatIsCreatedLater(string dependent, string later)
         => $"{dependent} is created before the tables and needs {later}, which is created after them. No order creates both.";

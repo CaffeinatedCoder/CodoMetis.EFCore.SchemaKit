@@ -102,6 +102,23 @@ internal static class SqlServerStrings
     public const string WayOutOfTwoDeclared =
         "Declare all but one of them with ss.Nonclustered(…).";
 
+    // ── A key of a type SQL Server takes for none ──
+
+    public const string WayOutOfAKeyWithoutALength =
+        "The type has no length (Msg 1919). Give the property one with HasMaxLength(…), up to 4000 characters, or 8000 for varchar and varbinary; " +
+        "where the model states the column's type, state one that has a length, HasColumnType(\"nvarchar(450)\"). " +
+        "Or take the property out of the keys and carry its column in the include: of ss.Nonclustered(…).";
+
+    public const string WayOutOfAKeyNoIndexCarries =
+        "SQL Server takes the type neither as a key (Msg 1919) nor as a column an index carries (Msg 1999): " +
+        "map the property to a type with a length, HasColumnType(\"nvarchar(450)\") or HasColumnType(\"varbinary(900)\").";
+
+    public const string WayOutOfAnXmlKey =
+        "An index carries such a column and has none as a key (Msg 1977): take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…).";
+
+    public const string WayOutOfASpatialKey =
+        "An index carries such a column and has none as a key (Msg 1978): take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…).";
+
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 
     public const string FilterHasAnOr =
