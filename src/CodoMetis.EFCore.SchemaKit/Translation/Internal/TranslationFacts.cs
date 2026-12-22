@@ -43,6 +43,18 @@ internal abstract class TranslationFacts
     public virtual bool IsColumn(string path) => true;
 
     /// <summary>
+    /// Whether a path ends at the member its property's converter stores, which is the whole
+    /// column. False where the lambda is written, where nothing knows a converter.
+    /// </summary>
+    public virtual bool IsStoredMember(string path) => false;
+
+    /// <summary>
+    /// The store type of a property that is an integer to C# and whose column writes it otherwise, as
+    /// <c>numeric(18,2)</c> writes 5 as 5.00; null for any other property, and where the lambda is written.
+    /// </summary>
+    public virtual string? StoreTypeWithAnotherText(string path) => null;
+
+    /// <summary>
     /// A value that stands beside no column, as the mapping of its type writes it, where that is
     /// what a query has and the spelling's literal is another; null for the spelling's.
     /// </summary>
@@ -273,8 +285,11 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return (a, b) switch
         {
             (null, null)          => true,
-            ({ } first, { } then) => first.ProviderClrType == then.ProviderClrType
-                                     && Microsoft.EntityFrameworkCore.Query.ExpressionEqualityComparer.Instance.Equals(first.ConvertToProviderExpression, then.ConvertToProviderExpression),
+            // One over a Tag? and one over a Tag store one value for the values both have: no
+            // converter is handed a null.
+            ({ } first, { } then) => (Nullable.GetUnderlyingType(first.ProviderClrType) ?? first.ProviderClrType) == (Nullable.GetUnderlyingType(then.ProviderClrType) ?? then.ProviderClrType)
+                                     && Microsoft.EntityFrameworkCore.Query.ExpressionEqualityComparer.Instance.Equals(
+                                         Conversions.Unlifted(first.ConvertToProviderExpression), Conversions.Unlifted(then.ConvertToProviderExpression)),
             _                     => false,
         };
 
@@ -340,6 +355,21 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // mapping writes 5m and 5ul as 5.0 and 5.50m as 5.5, and the spelling 5 and 5.50. A float is
     // the third that differs, and stays the spelling's (#127).
     public override string? LiteralOf(object value) => value is decimal or ulong ? MappingOf(value.GetType())?.GenerateSqlLiteral(value) : null;
+
+    public override bool IsStoredMember(string path) => PropertyPaths.Walk(entityType, path, Mapping).Stored is not null;
+
+    public override string? StoreTypeWithAnotherText(string path)
+    {
+        var (property, _) = Scalar(path);
+        if (Mapping(property) is not RelationalTypeMapping column) return null;
+
+        var stored = Nullable.GetUnderlyingType(column.Converter?.ProviderClrType ?? column.ClrType) ?? column.Converter?.ProviderClrType ?? column.ClrType;
+        return stored == typeof(double) || stored == typeof(float) || (stored == typeof(decimal) && HasAScale(column.StoreType)) ? column.StoreType : null;
+
+        // numeric(18,2) and not numeric(20,0), numeric or bigint.
+        static bool HasAScale(string storeType)
+            => storeType.IndexOf(',') is > 0 and var comma && storeType[(comma + 1)..].Trim(' ', ')') is not "0";
+    }
 
     public override bool IsColumn(string path)
         => PropertyPaths.Walk(entityType, path, Mapping) is { Property: not null, JsonNames.Count: 0 };

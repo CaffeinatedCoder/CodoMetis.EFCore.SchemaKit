@@ -42,6 +42,9 @@ public sealed class NormalizingTests
         public bool? Fragile { get; set; }
         public Extra Extra { get; set; } = new();
         public Label? Label { get; set; }
+        public Extra? Spare { get; set; }
+        public int Floated { get; set; }
+        public Handle? Handle { get; set; }
 
         // The model says otherwise than C# of both: see Parcels.
         public string? Always { get; set; }
@@ -50,10 +53,13 @@ public sealed class NormalizingTests
 
     public readonly record struct Weight(decimal Value);
 
+    public readonly record struct Handle(string Value);
+
     public sealed class Extra
     {
         public int? Rank { get; set; }
         public string Name { get; set; } = "";
+        public string? Note { get; set; }
     }
 
     // Shares the parcel's table and may be missing: a required property of it is NULL in the rows
@@ -79,6 +85,9 @@ public sealed class NormalizingTests
                 parcel.Property(x => x.Tare).HasConversion(new ValueConverter<Weight, decimal>(w => w.Value, v => new Weight(v)));
                 parcel.Property(x => x.Fragile).HasConversion(new ValueConverter<bool, string>(v => v ? "Y" : "N", v => v == "Y"));
                 parcel.ComplexProperty(x => x.Extra, extra => extra.ToJson());
+                parcel.Property(x => x.Floated).HasConversion<double>();
+                parcel.ComplexProperty(x => x.Spare, spare => spare.ToJson());
+                parcel.Property(x => x.Handle).HasConversion(new ValueConverter<Handle, string>(h => h.Value, v => new Handle(v)));
                 parcel.HasOne(x => x.Label).WithOne().HasForeignKey<Label>(x => x.Id);
             });
             modelBuilder.Entity<Label>().ToTable("parcels");
@@ -286,6 +295,31 @@ public sealed class NormalizingTests
         => Assert.AreEqual("({Extra.Rank} IS NOT NULL AND ({Extra.Rank} <> 5 OR {Extra.Rank} IS NULL))", Where(x => x.Extra.Rank != null && x.Extra.Rank != 5));
 
     /// <summary>
+    /// A document that is there may hold no note, and <c>replace("Code", '-', NULL)</c> is NULL where
+    /// C# takes an empty string (#550). The member that is its property's whole column is there with
+    /// the property.
+    /// </summary>
+    [TestMethod]
+    public void A_null_test_of_a_document_says_nothing_of_its_members()
+    {
+        Expression<Func<Parcel, bool>> note = x => x.Spare != null && x.Code.Replace("-", x.Spare.Note) == x.Code;
+        Assert.ThrowsExactly<NotSupportedException>(() => LambdaTranslator.Predicate(note, Shipped.Spelling), "Where it is written.");
+        Assert.ThrowsExactly<NotSupportedException>(() => Where(note));
+
+        // Required of the class, and in no document written before the class got it: the model says so alone.
+        Expression<Func<Parcel, bool>> name = x => x.Spare != null && x.Code.Replace("-", x.Spare.Name) == x.Code;
+        Assert.IsNotNull(LambdaTranslator.Predicate(name, Shipped.Spelling));
+        Assert.ThrowsExactly<NotSupportedException>(() => Where(name));
+
+        Assert.AreEqual("({Spare} IS NOT NULL AND replace({Code}, '-', coalesce({Spare.Note}, '')) = {Code})", Where(x => x.Spare != null && x.Code.Replace("-", x.Spare.Note ?? "") == x.Code));
+        Assert.AreEqual("({Spare.Note} IS NOT NULL AND replace({Code}, '-', {Spare.Note}) = {Code})", Where(x => x.Spare!.Note != null && x.Code.Replace("-", x.Spare.Note) == x.Code));
+
+        Expression<Func<Parcel, bool>> handle = x => x.Handle != null && x.Code.Replace("-", x.Handle.Value.Value) == x.Code;
+        Assert.IsNotNull(LambdaTranslator.Predicate(handle, Shipped.Spelling));
+        Assert.AreEqual("({Handle} IS NOT NULL AND replace({Code}, '-', {Handle.Value}) = {Code})", Where(handle));
+    }
+
+    /// <summary>
     /// What the left side of a group settles is asked at every level of it. Asked twice at each,
     /// forty conditions in a row would take 2⁴⁰ steps, and this test would not end.
     /// </summary>
@@ -374,6 +408,9 @@ public sealed class NormalizingTests
         Assert.AreEqual("({Active} AND ({Count} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && ((int?)Sql.Raw<int>("{Count} + 1")).HasValue)));
         Assert.AreEqual("({Active} AND ({Rank} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && Sql.Raw<int?>("{Rank} + 1") != null)));
 
+        // An order beside it, where the converter keeps the order.
+        Assert.AreEqual("{Floated} > ({Count} + 1)", ByHand(Where(x => x.Floated > Sql.Raw<int>("{Count} + 1"))));
+
         // Without the marks that tell it from what the translator wrote.
         static string ByHand(string translated) => RawSql.Template(translated).ToString();
     }
@@ -435,9 +472,13 @@ public sealed class NormalizingTests
         Assert.AreEqual("{Weight.Value} = 5", Where(x => x.Weight.Value == 5m));
         Assert.AreEqual("{Price} = 5.0", Where(x => x.Price == 5m));
 
-        // To a concatenation it is the text C# makes of it.
+        // To a concatenation it is the text C# makes of it. The fallback of an operand is that in a
+        // condition, which answers as C# does, and the query's in a key, which the query has to find.
         var price5 = 5m;
         Assert.AreEqual("({Code} || 5)", Key(x => x.Code + price5));
+        Assert.AreEqual("({Code} || coalesce({Price}, 5.0))", Key(x => x.Code + (x.Price ?? 5m)));
+        Assert.AreEqual("({Code} || coalesce({Weighed}, 5.0))", Key(x => x.Code + (x.Weighed ?? 5ul)));
+        Assert.AreEqual("({Code} || coalesce({Weighed}, 5)) = 'a5'", Where(x => x.Code + (x.Weighed ?? 5ul) == "a5"));
     }
 
     // ── Not copied ──
