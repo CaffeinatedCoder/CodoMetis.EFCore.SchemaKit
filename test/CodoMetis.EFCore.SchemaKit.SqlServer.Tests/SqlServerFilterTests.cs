@@ -715,6 +715,45 @@ public sealed class SqlServerFilterTests
         }
     }
 
+    /// <summary>
+    /// A column of a CLR type is read in no filter, a test for null included (Msg 10619), and a
+    /// <c>text</c>, an <c>ntext</c>, an <c>image</c> and an <c>xml</c> are compared with no value and
+    /// tested for null (Msg 402, #559). The column is named, under its own name and wherever in the
+    /// condition it stands; what SQL written by hand does with one is not read, and a table the model
+    /// does not create may have the column as another type. <c>TakenGridTests</c> has every type.
+    /// </summary>
+    [TestMethod]
+    public void A_column_of_a_type_no_filter_reads_is_refused_at_the_diff()
+    {
+        static TicketDb Where(string type, Expression<Func<Ticket, bool>> where, bool excluded = false)
+            => Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: where, name: "IX_filtered")], tickets =>
+            {
+                if (excluded) tickets.ToTable("Tickets", table => table.ExcludeFromMigrations());
+                tickets.Property(x => x.Tag).HasColumnName("Label").HasColumnType(type);
+            });
+
+        static string Reason(TicketDb context)
+        {
+            using (context) return ((FilterNotTaken)context.RefusedBothWays().Diagnostics.Single()).Reason;
+        }
+
+        static void Taken(TicketDb context)
+        {
+            using (context) Assert.HasCount(1, context.First().Sql());
+        }
+
+        StringAssert.Contains(Reason(Where("hierarchyid", x => x.Tag != null)), "it reads the column 'Label' of the type 'hierarchyid'");
+        StringAssert.Contains(Reason(Where("geography", x => Sql.Raw<bool>("{Tag} IS NOT NULL"))), "(Msg 10619)");
+        Taken(Where("hierarchyid", x => x.Tag != null, excluded: true));
+
+        StringAssert.Contains(Reason(Where("xml", x => x.Tag == "a")), "it compares the column 'Label' of the type 'xml' with a value");
+        StringAssert.Contains(Reason(Where("NTEXT", x => x.Title != null && x.Rank > 1 && x.Tag == "a")), "it compares the column 'Label' of the type 'NTEXT'");
+        Taken(Where("xml", x => x.Tag != null));
+        Taken(Where("xml", x => x.Tag != null && x.Rank > 1 && x.Title == "a"));
+        Taken(Where("xml", x => Sql.Raw<bool>("{Tag} = 'a'")));
+        Taken(Where("xml", x => x.Tag == "a", excluded: true));
+    }
+
     // ── A snapshot ──
 
     /// <summary>

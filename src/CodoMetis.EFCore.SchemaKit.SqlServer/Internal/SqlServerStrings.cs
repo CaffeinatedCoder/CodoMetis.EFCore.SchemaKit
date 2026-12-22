@@ -77,6 +77,12 @@ internal static class SqlServerStrings
     public static string FilterReadsAComputedColumn(string column)
         => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
+    public static string FilterReadsAClrType(string column, string storeType)
+        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null included (Msg 10619).";
+
+    public static string FilterComparesAType(string column, string storeType)
+        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column (Msg 402). A test for null is taken.";
+
     public static string SecondClusteredBesideTheKey(string key)
         => $"the primary key '{key}'";
 
@@ -118,6 +124,9 @@ internal static class SqlServerStrings
 
     public const string WayOutOfASpatialKey =
         "An index carries such a column and has none as a key (Msg 1978): take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…).";
+
+    public const string WayOutOfASparseKey =
+        "The column is sparse, and SQL Server keeps no clustered index on one (Msg 1919): take IsSparse() off the property, or declare the index with ss.Nonclustered(…), which takes it.";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 

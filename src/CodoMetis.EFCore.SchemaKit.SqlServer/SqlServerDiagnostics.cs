@@ -48,8 +48,8 @@ public sealed record SecondClusteredIndex(string Table, string Index, string Hol
 /// <summary>
 /// The condition of a declared nonclustered index, as the model makes SQL of it, is no filter SQL
 /// Server takes: an <c>OR</c> a comparison that keeps its null rows was written with, a cast of
-/// a column the compiler widened, a <c>NOT</c> or a <c>CASE</c> of a negation, or a column that
-/// is computed. Which of them a lambda becomes is the model's to say, so this is a finding of the
+/// a column the compiler widened, a <c>NOT</c> or a <c>CASE</c> of a negation, a column that is
+/// computed, or one of a type no filter reads. Which of them a lambda becomes is the model's to say, so this is a finding of the
 /// model and not of the line the lambda is written on.
 /// </summary>
 /// <param name="Table">The table, as the database names it.</param>
@@ -82,7 +82,8 @@ public sealed record FilterNotTaken(string Table, string Index, string Condition
 /// index or a nonclustered one: a type with <c>max</c>, such as the <c>nvarchar(max)</c> a string
 /// property without a length has, a <c>text</c>, <c>ntext</c> or <c>image</c> (Msg 1919), an
 /// <c>xml</c> (Msg 1977), a <c>geography</c> or a <c>geometry</c> (Msg 1978). EF Core gives the
-/// column of an index of its own a length; a declared index changes no column.
+/// column of an index of its own a length; a declared index changes no column. And a key of a
+/// clustered index is a column the model says is sparse, whatever its type (Msg 1919).
 /// </summary>
 /// <remarks>
 /// The type is the column's in the model, which is what the migration creates it with. So it is
@@ -93,7 +94,10 @@ public sealed record FilterNotTaken(string Table, string Index, string Condition
 /// <param name="Table">The table, as the database names it.</param>
 /// <param name="Index">The declared index.</param>
 /// <param name="Property">The key, as the path of its property: <c>Name</c>, or <c>Address.City</c>.</param>
-/// <param name="StoreType">The type of the key's column, as the model has it: <c>nvarchar(max)</c>.</param>
+/// <param name="StoreType">
+/// The type of the key's column, as the model has it: <c>nvarchar(max)</c>. Of a sparse column with
+/// the word its definition has: <c>nvarchar(50) SPARSE</c>.
+/// </param>
 /// <param name="WayOut">What to change in the model so that the server takes the index.</param>
 public sealed record KeyNotTaken(string Table, string Index, string Property, string StoreType, string WayOut)
     : SchemaDiagnostic(KeyNotTaken.DiagnosticId)
@@ -104,7 +108,7 @@ public sealed record KeyNotTaken(string Table, string Index, string Property, st
     /// <inheritdoc />
     public override string Message
         => $"{Id}: '{Property}' is a key of {Index} on the table '{Table}', and its column has the type '{StoreType}', " +
-           $"which SQL Server does not take as the key of an index. {WayOut}";
+           $"which SQL Server does not take as the key of {(StoreType.EndsWith(" SPARSE", StringComparison.Ordinal) ? "a clustered index" : "an index")}. {WayOut}";
 
     /// <summary><c>table</c>, <c>index</c>, <c>property</c>, <c>storeType</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)

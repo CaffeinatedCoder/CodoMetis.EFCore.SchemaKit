@@ -41,6 +41,8 @@ public sealed class RefusalTableTests
         e.ComplexProperty(x => x.Content, c => c.ToJson());
     });
 
+    private static void Sparse(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().Property(x => x.T).IsRequired(false).IsSparse();
+
     private static Action<ModelBuilder> Both(Action<ModelBuilder> tables, Action<ModelBuilder> declare) => modelBuilder => { tables(modelBuilder); declare(modelBuilder); };
 
     private static Action<ModelBuilder> Declared(params ISqlServerObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclareSqlServerUnchecked(declared));
@@ -85,6 +87,11 @@ public sealed class RefusalTableTests
         new("SK3003", "a key without a length")
         {
             Refused = Declared(On("Long")), Without = Folders, Corrected = Both(Declared(On("Long")), m => m.Entity<Folder>().Property(x => x.Long).HasMaxLength(100)),
+        },
+        new("SK3003", "a clustered index on a sparse column")
+        {
+            Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("T")]) { Name = "cx" }), Sparse), Without = Both(Folders, Sparse),
+            Corrected = Both(Declared(On("T") with { Name = "cx" }), Sparse),
         },
 
         // A statement as one constant, which is what creates an index with a filter.
@@ -156,7 +163,7 @@ public sealed class RefusalTableTests
             "FilterHasAColumnThere", "FilterHasSqlByHandThere", "FilterHasAValueFirst", "FilterHasSomethingElse", "FilterHasAValueOfMax",
             "SecondClusteredBesideTheKey", "SecondClusteredBesideAConstraint", "SecondClusteredBesideAnIndex", "WayOutOfAKeyThatSaysNothing", "WayOutOfAClusteredKey",
             "WayOutOfAClusteredConstraint", "WayOutOfAClusteredIndex", "WayOutOfTwoDeclared", "WayOutOfAKeyWithoutALength", "WayOutOfAKeyNoIndexCarries",
-            "WayOutOfAnXmlKey", "WayOutOfASpatialKey",
+            "WayOutOfAnXmlKey", "WayOutOfASpatialKey", "WayOutOfASparseKey", "FilterReadsAClrType", "FilterComparesAType",
         ]),
         ("A stored form of 5.x's that 5.x never wrote, or that holds what no declaration here says: its way off starts on 5.x, and LegacyReaderAdviceTests " +
          "follows it to a migration (#524).", ["LegacyIndexUnreadable", "LegacyIndexCannotSay"]),

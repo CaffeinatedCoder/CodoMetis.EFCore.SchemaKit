@@ -19,6 +19,10 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// How wide the keys of an index are together is another rule (Msg 1944, Msg 1946), and none of
 /// this one.
 /// </para>
+/// <para>
+/// A column the model says is sparse is no key of a clustered index, whatever its type, and a key
+/// of a nonclustered one like any other (#559, <c>TakenGridLiveTests</c>).
+/// </para>
 /// </remarks>
 internal static class SqlServerKeyTypes
 {
@@ -71,9 +75,17 @@ internal static class SqlServerKeyTypes
                 // A computed column has no type in its statement: the server gives it the
                 // expression's, nvarchar(21) for one the model has as nvarchar(max)
                 // (A_computed_key_is_the_type_of_its_expression_to_the_server).
-                if (table.FindColumn(read.Name.Name) is { ComputedColumnSql: null } column && WayOut(column.StoreType) is { } wayOut)
+                if (table.FindColumn(read.Name.Name) is not { ComputedColumnSql: null } column) continue;
+
+                if (WayOut(column.StoreType) is { } wayOut)
                     yield return (key.Path, column.StoreType, wayOut);
+                else if (descriptor.IsClustered && IsSparse(column))
+                    yield return (key.Path, column.StoreType + " SPARSE", SqlServerStrings.WayOutOfASparseKey);
             }
         }
     }
+
+    // The provider's annotation, as its generator reads it. A name and no type of the provider's:
+    // the type that holds the name is in an internal namespace of EF Core's (EF1001).
+    private static bool IsSparse(IColumn column) => column.FindAnnotation("SqlServer:Sparse")?.Value is true;
 }
