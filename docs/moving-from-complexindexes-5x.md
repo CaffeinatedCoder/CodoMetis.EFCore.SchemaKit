@@ -585,7 +585,8 @@ The first migration after the move has no operations for any of these:
   lists the forms. A condition you keep as SQL is not checked for them.
 - **A string in a condition stays on one line.** `migrations add` fails (`SK3005`) for a condition
   with a line break inside a string, a line that begins with `GO` or a backslash at the end of a
-  line. Change the text, or take the index out: the next migration drops the index 5.x built
+  line. An application that calls `Migrate()` when it starts fails there with the same error
+  (`A_kept_filter_that_is_refused_fails_when_the_application_migrates`). Change the text, or take the index out: the next migration drops the index 5.x built
   (`What_5x_built_is_dropped_and_built_again`).
 - **A clustered index needs a primary key that is not clustered.** Keep
   `HasKey(…).IsClustered(false)` in your model. Without it `migrations add` fails (`SK3001`,

@@ -9,7 +9,7 @@
 # being a 5.x consumer. Packages come from nuget.org into a private folder, so nothing built here
 # can stand in for a published one.
 #
-# The result replaces ../Scaffolded, ../ScaffoldedOtherKinds, ../ScaffoldedTpc, ../ScaffoldedIndexes, ../ScaffoldedConvention, ../ScaffoldedReplay and ../ScaffoldedLeaving. It is checked in and never edited by hand: the tests compile
+# The result replaces ../Scaffolded, ../ScaffoldedOtherKinds, ../ScaffoldedTpc, ../ScaffoldedIndexes, ../ScaffoldedConvention, ../ScaffoldedReplay, ../ScaffoldedLeaving and ../ScaffoldedCopyNames. It is checked in and never edited by hand: the tests compile
 # these files as they are. EF Core stamps a migration with the time it was added; the name is fixed
 # here so that a second run changes nothing else.
 set -euo pipefail
@@ -146,9 +146,16 @@ dotnet build "$work/Generator/Legacy5x.csproj" > "$work/build.log" 2>&1 || { cat
   --output "$work/Leaving.sql"
 # The migration's id carries the time here too.
 sed -E "s/'[0-9]{14}_Initial'/'20260101000000_Initial'/" "$work/Leaving.sql" > "$here/ScaffoldedLeaving/Initial.sql"
-[ "$(grep -cE "CREATE INDEX|EXCLUDE USING" "$here/ScaffoldedLeaving/Initial.sql")" -eq 13 ] \
-  || { echo "The script holds other than ten indexes and constraints and a copy of three: 5.x did not take part." >&2; exit 1; }
+[ "$(grep -cE "CREATE INDEX|EXCLUDE USING" "$here/ScaffoldedLeaving/Initial.sql")" -eq 15 ] \
+  || { echo "The script holds other than twelve indexes and constraints and a copy of three: 5.x did not take part." >&2; exit 1; }
 grep -q "~" "$here/ScaffoldedLeaving/Initial.sql" \
   || { echo "No copy has a shortened name." >&2; exit 1; }
+
+# The names 5.6.0 gave the copies in a hundred TPC hierarchies (#545), from its own script for each.
+rm -rf "$here/ScaffoldedCopyNames"
+mkdir -p "$here/ScaffoldedCopyNames"
+dotnet run --no-build --project "$work/Generator/Legacy5x.csproj" -- copy-names "$here/ScaffoldedCopyNames/names.jsonl"
+grep -q "~1" "$here/ScaffoldedCopyNames/names.jsonl" \
+  || { echo "No two names were cut to one: 5.x did not take part." >&2; exit 1; }
 
 echo "Scaffolded into $here/Scaffolded"

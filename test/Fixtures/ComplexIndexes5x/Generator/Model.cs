@@ -104,7 +104,9 @@ public sealed class LegacyContextFactory : IDesignTimeDbContextFactory<LegacyCon
 
 public static class Program
 {
-    public static void Main()
+    /// <summary>Run by <c>dotnet ef</c> for nothing, and by <c>generate.sh</c> with the file <c>CopyNames</c> goes into.</summary>
+    public static void Main(string[] args)
     {
+        if (args is ["copy-names", var path]) CopyNames.CopyNamesOf5x.Write(path);
     }
 }

@@ -186,6 +186,10 @@ public sealed class RefusalTableTests
             m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates")])),
         From5x<Rental>("SchemaKitStrings.IdentifierTooLong", "a constraint on a TPC root whose copy has a shortened name",
             m => m.Entity<Rental>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
+        From5x<Pallet>("SchemaKitStrings.IdentifierTooLong", "an index on an abstract TPC root with one table below it",
+            m => m.Entity<Pallet>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_pallets")])),
+        From5x<Loan>("SchemaKitStrings.IdentifierTooLong", "a constraint on an abstract TPC root with one table below it",
+            m => m.Entity<Loan>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
         From5x<Reading>("SchemaKitStrings.IdentifierTooLong", "a short name on a column of 66 bytes",
             m =>
             {

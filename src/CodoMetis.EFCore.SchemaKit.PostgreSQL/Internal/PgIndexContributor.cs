@@ -332,8 +332,9 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     // its documentation tells an operator to look for and drop. A name too long to take the
     // suffix is cut, at a character, to the bytes PostgreSQL keeps; two indexes whose names then
     // come out alike fail at the second build (42P07) and replace nothing, and so does a name
-    // something else holds. A model that states a shorter limit of its own is refused by the
-    // dialect here, with the name.
+    // something else holds. A model that states a shorter limit of its own does not shorten it
+    // further: the name is the server's to keep, for the time of the migration alone, and is no
+    // name of the model's.
     private static Identifier Beside(Identifier name, ISchemaDialect dialect)
     {
         var limit = NpgsqlSchemaDialect.DefaultMaxIdentifierLength - BesideSuffix.Length;

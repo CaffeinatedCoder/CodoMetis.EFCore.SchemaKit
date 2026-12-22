@@ -20,6 +20,7 @@ public sealed class Folder
 public sealed class FolderContent
 {
     public int No { get; set; }
+    public int? Opt { get; set; }
 }
 
 /// <summary>
@@ -64,6 +65,14 @@ public sealed class RefusalTableTests
         new("SqlServerStrings.NoIndexOnAMember", "a member of a document as a key")
         {
             Refused = Declared(On("Content.No")), Without = Folders, Corrected = Declared(On("A")),
+            Also = ["SK3004"],
+        },
+        new("SqlServerStrings.NoIndexOnAMember", "a member of a document in a filter that keeps the rows without one")
+        {
+            // Its form is an OR, which SQL Server takes no filter of either: one mistake, so one finding.
+            Refused = Both(Folders, m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.Content.Opt != 1, name: "ix")])),
+            Without = Folders,
+            Corrected = Both(Folders, m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.A != 1, name: "ix")])),
             Also = ["SK3004"],
         },
         new("SK3001", "a second clustered index")
@@ -124,6 +133,19 @@ public sealed class RefusalTableTests
 
     [TestMethod]
     public void Every_message_and_every_finding_of_the_package_has_a_row_or_a_reason() => Refusals.Accounts_for(typeof(SqlServerStrings), WithoutARow);
+
+    /// <summary>
+    /// An application that migrates when it starts meets the finding there: EF Core asks whether the
+    /// model has pending changes before it opens a connection.
+    /// </summary>
+    [TestMethod]
+    public void A_kept_filter_that_is_refused_fails_when_the_application_migrates()
+    {
+        var row = Rows.Single(row => row.Shape.EndsWith("a filter by hand with a line that is GO", StringComparison.Ordinal));
+        using var context = Leaving.Context(SqlServer, row.Refused, Leaving.Written(SqlServer, row.Refused));
+
+        Assert.AreEqual("SK3005", Assert.ThrowsExactly<SchemaValidationException>(context.Database.Migrate).Diagnostics.Single().Id);
+    }
 
     /// <summary>
     /// Every message no row leaves the shape of, by the reason. A message about what a model says,

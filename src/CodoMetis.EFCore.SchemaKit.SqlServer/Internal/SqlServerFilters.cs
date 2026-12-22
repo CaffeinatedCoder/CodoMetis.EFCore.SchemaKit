@@ -177,8 +177,9 @@ internal static class SqlServerFilters
     /// </summary>
     /// <remarks>
     /// Asked by the contributor's <c>Check</c>, of the context's own model alone, wherever it
-    /// stands in a diff (#411). A member of a JSON document is not looked for here: the dialect
-    /// refuses one wherever an index reads it, before anything is checked.
+    /// stands in a diff (#411). A condition that reads a member of a JSON document is not judged: the
+    /// dialect says so of the member (<c>SK3004</c>), wherever an index reads it, and whatever form
+    /// the condition has is not what is wrong with it.
     /// </remarks>
     /// <param name="index">The declaration, whose condition is bound in the context's own model.</param>
     /// <param name="descriptor">The index as it was resolved in <paramref name="table" />: the columns its condition reads.</param>
@@ -186,6 +187,7 @@ internal static class SqlServerFilters
     public static string? WhyNotTaken(SqlServerIndex.Nonclustered index, SqlServerIndexDescriptor descriptor, ITable table)
     {
         if (index.Where is not { Template: { IsBound: true } filter }) return null;
+        if (descriptor.Where.Findings.OfType<MemberNotIndexed>().Any()) return null;
         if (RequireTaken(filter) is { } reason) return reason;
 
         foreach (var column in descriptor.Where.Dependencies.OfType<Dependency.Column>())

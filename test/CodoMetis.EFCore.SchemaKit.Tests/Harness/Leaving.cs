@@ -99,7 +99,13 @@ internal static class Leaving
         public object Create(DbContext context, bool designTime) => (context.ContextId.InstanceId, designTime);
     }
 
-    /// <summary>A migrations assembly that holds one snapshot and no migration.</summary>
+    /// <summary>The migration the snapshot was written with. Nothing makes one: a project has it, and EF Core asks of no other whether its model has changed.</summary>
+    private sealed class Last : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder) { }
+    }
+
+    /// <summary>A migrations assembly that holds one snapshot, and the name of the migration it was written with.</summary>
     private sealed class OneSnapshot(ICurrentDbContext current) : IMigrationsAssembly
     {
         private sealed class Held(IModel model) : ModelSnapshot
@@ -109,7 +115,7 @@ internal static class Leaving
             protected override void BuildModel(ModelBuilder modelBuilder) { }
         }
 
-        public IReadOnlyDictionary<string, TypeInfo> Migrations { get; } = new Dictionary<string, TypeInfo>();
+        public IReadOnlyDictionary<string, TypeInfo> Migrations { get; } = new Dictionary<string, TypeInfo> { ["20260101000000_Last"] = typeof(Last).GetTypeInfo() };
 
         public ModelSnapshot? ModelSnapshot { get; } = new Held(((ModelOf)current.Context).Snapshot!);
 

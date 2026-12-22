@@ -311,6 +311,29 @@ public sealed class SchemaSqlTests
         }
     }
 
+    /// <summary>What is said against a name is said of whatever writes it: by itself, with its schema, a table, one of a list.</summary>
+    [TestMethod]
+    public void A_name_keeps_its_finding_in_every_hole()
+    {
+        var (sql, dialect) = WithConstants(Provider.Npgsql);
+        SchemaDiagnostic said = new SchemaDiagnostic.NameTooLong("n", 2, 1, [], "said");
+        Identifier plain = new("p"), named = new("n", said);
+
+        foreach (var (made, how) in new[]
+                 {
+                     (sql.Fragment($"{named}"), "an identifier"),
+                     (sql.Fragment($"{new TableRef(null, named)}"), "a table"),
+                     (sql.Fragment($"{new TableRef(named, plain)}"), "a table's schema"),
+                     (sql.Fragment($"{new QualifiedName(null, named)}"), "a qualified name"),
+                     (sql.Fragment($"{new QualifiedName(named, plain)}"), "a qualified name's schema"),
+                     (sql.Fragment($"{new SqlName("n", isBare: false, said)}"), "a name the database defines"),
+                     (sql.List([plain, named]), "one of a list"),
+                 })
+            CollectionAssert.AreEqual(new[] { said }, made.Findings.ToArray(), how);
+
+        Assert.IsEmpty(sql.Fragment($"{plain} {new TableRef(plain, plain)} {sql.List([plain])}").Findings);
+    }
+
     // ── A statement as one string constant (issue 156) ──
 
     /// <summary>
