@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
@@ -69,6 +70,35 @@ public sealed class LineBreakLiveTests
     {
         using var connection = database.Open();
         return connection.Column("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname");
+    }
+
+    /// <summary>
+    /// Each form as it was and as <c>Carried</c> writes it for a migration of 5.x that is replayed
+    /// (#539) is one object to the server, a name with a line break too, and has no line break
+    /// left that a script could indent.
+    /// </summary>
+    [TestMethod]
+    public void Each_refused_form_written_for_every_way_is_the_object_it_was()
+    {
+        using LiveDatabase database = new();
+        database.Execute("CREATE TABLE t (\"Note\" text, \"a\nb\\\" text)");
+        string Built(string statement)
+        {
+            database.Execute(statement);
+            using var connection = database.Open();
+            var definition = connection.Column("SELECT pg_get_indexdef(indexrelid) FROM pg_index WHERE indrelid = 't'::regclass").Single();
+            connection.Execute("DO $$ BEGIN EXECUTE (SELECT 'DROP INDEX ' || indexrelid::regclass FROM pg_index WHERE indrelid = 't'::regclass); END $$");
+            return definition;
+        }
+
+        foreach (var condition in LineBreakModels.Refused.Select(form => form.Sql).Append("\"a\nb\\\" = 'c'"))
+        {
+            var statement = $"CREATE INDEX \"i\nx\" ON t (\"Note\") WHERE {condition}";
+            var carried = PgLineBreaks.Carried(statement);
+
+            Assert.IsEmpty(PgLineBreaks.In(carried), carried);
+            Assert.AreEqual(Built(statement), Built(carried), carried);
+        }
     }
 
     /// <summary>

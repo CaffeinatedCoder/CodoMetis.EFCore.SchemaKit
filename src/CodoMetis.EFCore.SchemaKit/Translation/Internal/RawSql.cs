@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
@@ -16,11 +16,8 @@ namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
 /// characters (U+FDD0 and U+FDD1, which Unicode keeps out of text for good). They are looked for
 /// outside single-quoted literals only: a value that holds one is inside a literal.
 /// </remarks>
-internal static partial class RawSql
+internal static class RawSql
 {
-    [GeneratedRegex(@"\$([A-Za-z_][A-Za-z0-9_]*)?\$")]
-    private static partial Regex DollarQuote();
-
     private const char Open = '﷐';
     private const char Close = '﷑';
 
@@ -56,9 +53,17 @@ internal static partial class RawSql
         // string does not end it, and a dollar quote, which is no quote at all. A property's
         // name in braces inside one was replaced by its column, and after the first the scan was
         // turned round for the rest of the text (issue 224). Which of them a database has is its
-        // own grammar, so text that has braces and either is not read at all.
-        if (sql.Contains('{', StringComparison.Ordinal) && (sql.Contains(@"\'", StringComparison.Ordinal) || DollarQuote().IsMatch(sql)))
+        // own grammar, so text that has braces and either is not read at all. In a comment neither
+        // is a literal, and what a comment holds ends with it (issue 547). The first of either
+        // that is in none is still found: up to it the text was read right.
+        if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.HasALiteralNotRead(sql))
             throw new NotSupportedException(SchemaKitStrings.RawWithALiteralNotRead(marker));
+
+        // Brackets and backticks are a name to one database and a subscript to another. Where the
+        // text can be both, and a brace is in a literal by one of the two alone, it is not read either
+        // (issue 558).
+        if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.IsAmbiguous(sql))
+            throw new NotSupportedException(SchemaKitStrings.RawWithANameNotRead(marker));
 
         return Open + sql + Close;
     }
@@ -86,7 +91,7 @@ internal static partial class RawSql
             if (ch == Open && !inLiteral && translated.IndexOf(Close, i + 1) is var end and > 0)
             {
                 Written();
-                var raw = SqlTemplate.Raw(translated[(i + 1)..end]);
+                var raw = SqlTemplate.ByHand(translated[(i + 1)..end]);
                 if (byHand is not null)
                     foreach (var column in raw.Segments.OfType<SqlSegment.Column>())
                         byHand(column.Path);

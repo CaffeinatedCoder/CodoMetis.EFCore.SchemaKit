@@ -511,6 +511,11 @@ internal static class SchemaKitStrings
            "or left as it is outside one. Write the literal with plain quotes, a quote in it doubled, or write the columns' " +
            "names into the SQL yourself, without braces.";
 
+    public static string RawWithANameNotRead(System.Linq.Expressions.Expression marker)
+        => $"The SQL of '{marker}' holds braces and a name in brackets or backticks with a quote or a comment sign in it. To one database that is a " +
+           "name and to another the start of a literal, and which of the two it is tells whether a {Property} behind it is a column. Write " +
+           "the name in double quotes, or as the property's own placeholder, or write the columns' names into the SQL yourself, without braces.";
+
     public static string RawHoldsAMark(System.Linq.Expressions.Expression marker)
         => $"The SQL of '{marker}' holds U+FDD0 or U+FDD1, which are no characters and which SchemaKit keeps for itself.";
 

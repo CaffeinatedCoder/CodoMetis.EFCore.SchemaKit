@@ -105,4 +105,80 @@ public sealed class SqlRawDeclarationTests
         StringAssert.Contains(refused.Message, "Remark");
         StringAssert.Contains(refused.Message, "RoleGrant");
     }
+
+
+    // ── The end of SQL written by hand (#546), and a comment in it (#547) ──
+
+    // The statements of a new database's first migration, for the slot's declaration of each SQL, by the objects' names.
+    private static List<string> Created(string slot, params string[] texts)
+    {
+        var declared = HostileSlots.All.Single(candidate => candidate.Name == slot);
+        using var context = new HostileDb(
+            new DbContextOptionsBuilder<HostileDb>()
+                .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning))
+                .ReplaceService<IModelCacheKeyFactory, HostileModelKey>()
+                .UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())
+                .Options,
+            modelBuilder =>
+            {
+                modelBuilder.HasPostgresExtension("btree_gist");
+                modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+                modelBuilder.Entity<RoleGrant>().ToTable("grants").DeclarePostgresUnchecked(texts.Select((sql, at) => HostileSlots.Made(declared, sql, $"o{at}")));
+            },
+            []);
+        return [.. context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql()
+            .Where(sql => !sql.StartsWith("CREATE FUNCTION", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// SQL that ends with a line comment ends its line ahead of what the statement goes on with: a
+    /// terminator, a parenthesis, the options of a key. Without the comment the statement is the
+    /// text it was. What each leaves on a server is <c>HostileTextTests</c>' to say.
+    /// </summary>
+    [TestMethod]
+    [DataRow("BTree key, where", "{RoleId} > 1", """CREATE INDEX o0 ON grants ("GranteeId") WITH (fillfactor = 70) WHERE "RoleId" > 1;""")]
+    [DataRow("BTree key, where", "{RoleId} > 1 -- c", "CREATE INDEX o0 ON grants (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1 -- c \n;")]
+    [DataRow("BTree key, where", "{RoleId} > 1 -- c\n", "CREATE INDEX o0 ON grants (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1 -- c \n;")]
+    [DataRow("BTree key, where", "{RoleId} > 1;", """CREATE INDEX o0 ON grants ("GranteeId") WITH (fillfactor = 70) WHERE "RoleId" > 1;""")]
+    [DataRow("BTree key, where", "{RoleId} > 1; -- of {Note}", "CREATE INDEX o0 ON grants (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1 -- of \"Note\" \n;")]
+    [DataRow("Key, collated, classed and ordered, the first of two", "lower({Note}) -- c", "CREATE INDEX o0 ON grants ((lower(\"Note\") -- c \n) COLLATE \"C\" text_pattern_ops DESC NULLS LAST, \"RoleId\") INCLUDE (\"GranteeId\") WITH (fillfactor = 70) WHERE \"RoleId\" > 1;")]
+    [DataRow("Equal, first", "lower({Note}) -- c", "ALTER TABLE grants ADD CONSTRAINT o0 EXCLUDE USING gist ((lower(\"Note\") -- c \n) WITH =, \"Period\" WITH &&);")]
+    [DataRow("Exclusion, where, ahead of the deferral", "{RoleId} > 1 -- c", "ALTER TABLE grants ADD CONSTRAINT o0 EXCLUDE USING gist (\"Period\" WITH &&) WHERE (\"RoleId\" > 1 -- c \n) DEFERRABLE INITIALLY DEFERRED;")]
+    [DataRow("DeleteGuard, when", "{RoleId} > 1 -- c", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD.\"RoleId\" > 1 -- c \n) EXECUTE FUNCTION public.codometis_row_constraint();")]
+    [DataRow("DeleteGuard, when", "{RoleId} > 1 -- of {Note}\n AND {Note} > 'a'", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD.\"RoleId\" > 1 -- of OLD.\"Note\"\n AND OLD.\"Note\" > 'a') EXECUTE FUNCTION public.codometis_row_constraint();")]
+    [DataRow("DeleteGuard, when", "{RoleId} IS NULL OR {RevokedOn} IS NULL;", """CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD."RoleId" IS NULL OR OLD."RevokedOn" IS NULL) EXECUTE FUNCTION public.codometis_row_constraint();""")]
+    [DataRow("DeleteGuard, when", "OLD.\"it's\" IS NOT NULL AND {Note} <> 'a; -- b'", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (OLD.\"it's\" IS NOT NULL AND OLD.\"Note\" <> 'a; -- b' \n) EXECUTE FUNCTION public.codometis_row_constraint();")]
+    [DataRow("DeleteGuard, when, a part of a lambda", "{RoleId} IN (1, 2) -- c", "CREATE TRIGGER o0 BEFORE DELETE ON grants FOR EACH ROW WHEN (((OLD.\"RoleId\" IN (1, 2) -- c \n) AND OLD.\"RoleId\" > 1)) EXECUTE FUNCTION public.codometis_row_constraint();")]
+    [DataRow("a part of a lambda, first", "{RoleId} > 2 -- of {Note}", "CREATE INDEX o0 ON grants (\"GranteeId\") WHERE ((\"RoleId\" > 2 -- of \"Note\" \n) AND \"RoleId\" > 1);")]
+    public void What_stands_behind_SQL_by_hand_is_in_no_comment_of_it(string slot, string sql, string statement)
+        => Assert.AreEqual(statement, Created(slot, sql).Single());
+
+    /// <summary>
+    /// The create script of #530: the first statement has its end, so the second is a statement.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_that_ends_with_a_comment_does_not_take_in_the_next_statement()
+        => CollectionAssert.AreEqual(
+            new[]
+            {
+                "CREATE INDEX o0 ON grants (\"GranteeId\") WHERE \"GranteeId\" > 1 -- urgent \n;",
+                "CREATE INDEX o1 ON grants (\"GranteeId\") WHERE \"GranteeId\" > 2;",
+            },
+            Created("BTree keys, where", "{GranteeId} > 1 -- urgent", "{GranteeId} > 2"));
+
+    /// <summary>The two declarations of #547, with the comment that has no apostrophe as the control.</summary>
+    [TestMethod]
+    [DataRow("do not"), DataRow("don't")]
+    public void An_apostrophe_in_a_comment_leaves_what_stands_behind_it(string word)
+        => CollectionAssert.AreEqual(
+            new[]
+            {
+                $"CREATE INDEX o0 ON grants (\"GranteeId\") WHERE \"RoleId\" > 1 -- {word} count drafts\n AND \"Note\" <> '{{Note}}';",
+                $"CREATE INDEX o1 ON grants (\"GranteeId\") WHERE \"RoleId\" > 1 -- {word} count drafts\n AND \"RevokedOn\" IS NULL;",
+            },
+            Created(
+                "BTree keys, where",
+                $"{{RoleId}} > 1 -- {word} count drafts\n AND \"Note\" <> '{{Note}}'",
+                $"{{RoleId}} > 1 -- {word} count drafts\n AND {{RevokedOn}} IS NULL"));
 }

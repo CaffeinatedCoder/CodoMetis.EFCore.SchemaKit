@@ -43,6 +43,21 @@ public static class People
         public static void Build(ModelBuilder modelBuilder) => Persons(modelBuilder).DeclareProbe(ByLowerName);
     }
 
+    /// <summary>
+    /// Keys that are SQL written by hand (#546, #547): a line comment at the end, a block comment
+    /// with an apostrophe that SQLite does not nest, ahead of a path, and a terminator.
+    /// </summary>
+    public sealed class IndexedByHand : ITestModel
+    {
+        private static ProbeSqliteIndex By(string name, string sql)
+            => new(KeyTarget.Of((System.Linq.Expressions.Expression<Func<Person, string>>)(x => Sql.Raw<string>(sql)), ProbeSqliteSpelling.Instance)) { Name = name };
+
+        public static void Build(ModelBuilder modelBuilder) => Persons(modelBuilder).DeclareProbe(
+            By("IX_a", "lower({Name}) -- c"),
+            By("IX_b", "/* one /* don't */ lower({Name})"),
+            By("IX_c", "lower({Name});"));
+    }
+
     /// <summary>The default name, <c>IX_People_lowerName</c>: the table, and the expression's letters and digits.</summary>
     public sealed class Unnamed : ITestModel
     {
