@@ -43,6 +43,7 @@ public sealed class NormalizingTests
         public Extra Extra { get; set; } = new();
         public Label? Label { get; set; }
         public Extra? Spare { get; set; }
+        public int Floated { get; set; }
         public Handle? Handle { get; set; }
 
         // The model says otherwise than C# of both: see Parcels.
@@ -84,6 +85,7 @@ public sealed class NormalizingTests
                 parcel.Property(x => x.Tare).HasConversion(new ValueConverter<Weight, decimal>(w => w.Value, v => new Weight(v)));
                 parcel.Property(x => x.Fragile).HasConversion(new ValueConverter<bool, string>(v => v ? "Y" : "N", v => v == "Y"));
                 parcel.ComplexProperty(x => x.Extra, extra => extra.ToJson());
+                parcel.Property(x => x.Floated).HasConversion<double>();
                 parcel.ComplexProperty(x => x.Spare, spare => spare.ToJson());
                 parcel.Property(x => x.Handle).HasConversion(new ValueConverter<Handle, string>(h => h.Value, v => new Handle(v)));
                 parcel.HasOne(x => x.Label).WithOne().HasForeignKey<Label>(x => x.Id);
@@ -405,6 +407,9 @@ public sealed class NormalizingTests
         Assert.AreEqual("coalesce(({Rank} + 1), 5)", ByHand(Key(x => Sql.Raw<int?>("{Rank} + 1") ?? 5)));
         Assert.AreEqual("({Active} AND ({Count} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && ((int?)Sql.Raw<int>("{Count} + 1")).HasValue)));
         Assert.AreEqual("({Active} AND ({Rank} + 1) IS NOT NULL)", ByHand(Where(x => x.Active && Sql.Raw<int?>("{Rank} + 1") != null)));
+
+        // An order beside it, where the converter keeps the order.
+        Assert.AreEqual("{Floated} > ({Count} + 1)", ByHand(Where(x => x.Floated > Sql.Raw<int>("{Count} + 1"))));
 
         // Without the marks that tell it from what the translator wrote.
         static string ByHand(string translated) => RawSql.Template(translated).ToString();

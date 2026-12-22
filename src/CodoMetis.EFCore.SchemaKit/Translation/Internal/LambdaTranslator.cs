@@ -224,7 +224,7 @@ internal static partial class LambdaTranslator
     // and a ?? of properties all stored alike is the first of one kind of value.
     private static void RequireKeyReadAsStored(System.Linq.Expressions.Expression key, Scope root)
     {
-        if (!root.Facts.OfTheModel || PathOf(key, root) is not null || NullTested(key, root, negated: false) is not null)
+        if (!root.Facts.OfTheModel || PathOf(key, root) is not null)
             return;
 
         if (AreStoredAlike(Properties(key, root), root))

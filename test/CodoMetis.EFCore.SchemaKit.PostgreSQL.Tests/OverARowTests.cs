@@ -52,6 +52,8 @@ public sealed class OverARowTests
         Assert.AreEqual("{Paid} = ({Amount} * 100)", Bound(x => x.Paid == Sql.Raw<decimal>("{Amount} * 100")));
         Assert.AreEqual("coalesce({Part}, {Paid}) = ({Amount} * 100)", Bound(x => (x.Part ?? x.Paid) == Sql.Raw<decimal>("{Amount} * 100")));
 
+        StringAssert.Contains(RefusedWhenBuilt(x => x.Paid > Sql.Raw<decimal>("{Amount} * 100")), "orders by 'Paid'", "An order is refused for what it is, as before (#315).");
+
         using var isThere = new LedgerContext(pg => pg.BTree(x => x.Part.HasValue, name: LedgerContext.Index));
         Assert.AreEqual("({Part} IS NOT NULL)", ((KeyTarget.Template)isThere.StoredKey()).Sql.ToString());
         using var byHand = new LedgerContext(pg => pg.BTree(x => x.Part ?? Sql.Raw<decimal>("{Amount} * 100"), name: LedgerContext.Index));
