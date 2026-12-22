@@ -80,7 +80,7 @@ index and names it, since PostgreSQL rejects the statement in that script (25001
 
 When a migration changes the type or the collation of a column that an index or a constraint reads in
 an expression or in its condition, it drops the index or constraint first and creates it again
-afterwards. An index built with `concurrently:` is missing until its build has finished. The
+afterwards. For one with SQL of your own, any column of its table counts. An index built with `concurrently:` is missing until its build has finished. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#indexes)
 says what else to know.
 

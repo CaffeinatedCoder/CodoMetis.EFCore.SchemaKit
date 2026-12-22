@@ -516,6 +516,13 @@ public sealed class PgExclusionMigrationTests
         Both<AlteredColumnModels.StatusWithAComment>(rebuilt, "something the change has no word for");
         Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
         Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
+
+        // SQL written by hand that names no column may read it too (#532).
+        CollectionAssert.AreEqual(
+            rebuilt,
+            Contexts.Diff<
+                AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriodInSqlThatNamesNoColumn, AlteredColumnModels.Plain>,
+                AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriodInSqlThatNamesNoColumn, AlteredColumnModels.StatusWithoutCase>>().Shape());
     }
 
     /// <summary>

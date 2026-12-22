@@ -919,6 +919,16 @@ public sealed class PgExclusionLiveTests
     public void Altering_the_type_of_a_column_an_elements_expression_compares_with_a_value()
         => AssertMigratesBothWays<AlteredColumnModels.StatusReplacedOverAPeriod, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
 
+    /// <summary>The same where the condition is SQL written by hand with the column's name in its text, which nothing here reads (#532).</summary>
+    [TestMethod]
+    public void Altering_the_type_of_a_column_that_SQL_which_names_no_column_reads()
+    {
+        StringAssert.Contains(
+            Altered<AlteredColumnModels.ActiveHandleOverAPeriodInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(),
+            """WHERE ((("Status")::text = 'Active'::text))""");
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandleOverAPeriodInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+    }
+
     /// <summary>Two columns at once, which EF Core alters one after the other: in between, the constraint would compare a column of the one kind with one of the other (#515).</summary>
     [TestMethod]
     public void Altering_two_columns_that_a_constraint_compares_or_joins()

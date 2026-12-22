@@ -462,22 +462,16 @@ public sealed class PgIndexLiveTests
     }
 
     /// <summary>
-    /// A record of what is still open (#532): SQL written by hand with the column's name in its
-    /// text is not known to read the column, so the migration leaves the index, and PostgreSQL
-    /// leaves it comparing text. The verifier says so.
+    /// SQL written by hand with the column's name in its text, which nothing here reads (#532).
+    /// Left in place, PostgreSQL kept it comparing text; the first assertion is the server's word for that.
     /// </summary>
     [TestMethod]
-    public void SQL_that_names_no_column_goes_on_comparing_the_old_type_and_the_verifier_says_so()
+    public void Altering_the_type_of_a_column_that_SQL_which_names_no_column_reads()
     {
-        using var database = new LiveDatabase();
-        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain>>();
-
-        var dirty = Assert.ThrowsExactly<AssertFailedException>(database.Migrate<
-            AlteredColumnModels.On<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain>,
-            AlteredColumnModels.On<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.StatusWithoutCase>>);
-
-        StringAssert.Contains(dirty.Message, "different: condition is");
-        StringAssert.Contains(database.Indexes().Single(), """WHERE (("Status")::text = 'Active'::text)""");
+        StringAssert.Contains(
+            Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(),
+            """WHERE (("Status")::text = 'Active'::text)""");
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
     }
 
     /// <summary>A default and the nullability leave the index that is there, by the package's own migration too.</summary>

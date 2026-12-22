@@ -2013,8 +2013,10 @@ what is still missing).
   silence, and of two columns that change together the first was compared with the second as it
   was (42P17, and 42P22 for two collations). An index built concurrently has no build beside
   the old one there, since the old one is under the change: it is dropped before and built
-  after, so the table is without it meanwhile. Not covered: SQL written by hand that names no
-  column is still `Unaffected` there, and drifts the same way (#532). `Other` is the cautious
+  after, so the table is without it meanwhile. **SQL written by hand is
+  rebuilt around such a change of any column of its table** (#532, decided by the maintainer the
+  same day), its own key's and one its text does not read included, since nothing here reads the
+  text; a default alone and the nullability alone leave it too. `Other` is the cautious
   answer: the one such change measured, a comment, leaves the index where it is. Beyond that, a dropped column that is an element by itself
   takes the constraint with it (`Lost`), whatever else reads it; one that only an element's
   expression or only the condition reads has to have the constraint out of its way

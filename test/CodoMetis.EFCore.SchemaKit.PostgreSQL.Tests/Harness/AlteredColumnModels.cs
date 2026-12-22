@@ -266,6 +266,13 @@ public static class AlteredColumnModels
             => Pg.Exclusion(Pg.Equal(x => x.Handle).Overlaps(x => x.Period), where: x => x.Status == "Active", name: Name);
     }
 
+    /// <summary><see cref="ActiveHandleOverAPeriod" /> with its condition as SQL written by hand, and the column's name in the text.</summary>
+    public sealed class ActiveHandleOverAPeriodInSqlThatNamesNoColumn : IMembershipObject
+    {
+        public static IPgDeclaration<Membership> Declared
+            => Pg.Exclusion(Pg.Equal(x => x.Handle).Overlaps(x => x.Period), where: x => Sql.Raw<bool>("\"Status\" = 'Active'"), name: Name);
+    }
+
     /// <summary>The status is an element.</summary>
     public sealed class StatusOverAPeriod : IMembershipObject
     {

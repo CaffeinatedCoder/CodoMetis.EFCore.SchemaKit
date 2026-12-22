@@ -368,9 +368,11 @@ public sealed class PgIndexMigrationTests
         Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
         Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
 
-        // SQL written by hand reads the column it names by a placeholder. One that names none is #532.
+        // SQL written by hand reads the column it names by a placeholder, and may read any other (#532).
         CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
-        CollectionAssert.AreEqual(stays, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
+        CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
+        CollectionAssert.AreEqual(stays, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>());
+        CollectionAssert.AreEqual(stays, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.OptionalStatus, AlteredColumnModels.Plain>());
 
         // Two columns are altered, and the index is out of the way of both.
         CollectionAssert.AreEqual(
@@ -431,6 +433,11 @@ public sealed class PgIndexMigrationTests
             }
 
             Assert.AreEqual(new Impact.Unaffected(), Of(what, ColumnRole.Key), $"{what}, a key");
+
+            // SQL written by hand may read any column of the table: this one as a key beside it, or one nothing names (#532).
+            var altered = new BaseChange.ColumnAltered(table, column, what);
+            Assert.AreEqual(read, PgImpact.Of(kind, [new Dependency.Column(table, column, ColumnRole.Key), new Dependency.WholeTable(table)], altered), $"{what}, a key beside SQL written by hand");
+            Assert.AreEqual(read, PgImpact.Of(kind, [new Dependency.WholeTable(table)], altered), $"{what}, SQL written by hand");
         }
 
         Assert.AreEqual(new Impact.Unaffected(), Of(nothingRead, ColumnRole.Condition));

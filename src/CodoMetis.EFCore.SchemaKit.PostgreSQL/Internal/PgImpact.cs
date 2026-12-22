@@ -138,6 +138,13 @@ internal static class PgImpact
         if (change is (BaseChange.ColumnRenamed or BaseChange.TableRenamed or BaseChange.TableMoved) && reads.Any(read => read is Dependency.WholeTable))
             return new Impact.RebuildAround();
 
+        // The same for an altered column PostgreSQL would read such SQL again for: whether the
+        // text names this column nothing here knows, and one that does goes on comparing the old
+        // type. So the object is built again around a change of any column of its table, also one
+        // its SQL does not read (issue 532).
+        if (change is BaseChange.ColumnAltered { What: var what } && (what & ReadAgain) != 0 && reads.Any(read => read is Dependency.WholeTable))
+            return new Impact.RebuildAround();
+
         var roles = column is null ? [] : reads.OfType<Dependency.Column>().Where(read => read.Name.Equals(column)).Select(read => read.Role).ToHashSet();
 
         foreach (var row in Rows)
