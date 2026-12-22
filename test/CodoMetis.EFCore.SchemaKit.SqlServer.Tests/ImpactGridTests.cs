@@ -66,7 +66,7 @@ public sealed class ImpactGridTests
     [TestMethod]
     public void Two_changes_in_one_migration_rebuild_what_the_two_of_them_in_turn_do()
     {
-        var cells = ImpactGrid.Cells().Where(cell => cell is { Between: not null, Everyday: true } && cell.Declared != ImpactGrid.Nothing).ToList();
+        var cells = ImpactGrid.Cells().Where(cell => cell.Between is not null && cell.Declared != ImpactGrid.Nothing).ToList();
         ConcurrentBag<string> bad = [];
         var judged = 0;
 

@@ -160,7 +160,7 @@ internal static class ImpactGrid
     /// <param name="Between">Of two changes, the side with the first of them alone.</param>
     /// <param name="To">The side it leads to.</param>
     /// <param name="Everyday">
-    /// Whether every pull request runs it: a change alone, and a pair in which one of the two moves
+    /// Whether every pull request runs it on a server: a change alone, and a pair in which one of the two moves
     /// a name (<see cref="Change.MovesAName" />). The rest is the nightly run's.
     /// </param>
     public sealed record Cell(Declared Declared, string Changes, Side From, Side? Between, Side To, bool Everyday)

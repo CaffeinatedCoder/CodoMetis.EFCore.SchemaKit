@@ -519,7 +519,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// a derived type that is added gets its copy by the next migration, and one that goes loses it.
     /// </summary>
     /// <exception cref="Refusal">There is no one table for the declaration, or it belongs on a base type.</exception>
-    private IEnumerable<DeclaredObject> Land(ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration)
+    private IEnumerable<DeclaredObject> Land(ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, bool own)
     {
         var landings = Landings.Of(entityType);
 
@@ -530,7 +530,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         // An entity split over tables: the declaration is in the one that has its columns.
         if (landings is [{ IsCopy: false }] && Landings.Fragments(entityType) is { Count: > 1 } fragments)
         {
-            var (table, split) = InItsFragment(contributor, entityType, declaration, fragments);
+            var (table, split) = InItsFragment(contributor, entityType, declaration, fragments, own);
             yield return new DeclaredObject(contributor, split, entityType, declaration) { Table = table };
             yield break;
         }
@@ -584,9 +584,12 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// (#118). None: the declaration reads columns of more than one table, and an object is in
     /// one. More than one: it reads the key's columns alone, which every table repeats, and is in
     /// the first; unless it holds SQL written by hand, where nothing says which table is meant.
+    /// That last is asked of the context's own model alone (#545): 5.x built such an index in the
+    /// entity type's main table, which is the first, and refused in its snapshot the index could
+    /// neither be dropped nor declared.
     /// </summary>
     private (StoreObjectIdentifier Table, ISchemaDescriptor Descriptor) InItsFragment(
-        ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, IReadOnlyList<StoreObjectIdentifier> fragments)
+        ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, IReadOnlyList<StoreObjectIdentifier> fragments, bool own)
     {
         List<(StoreObjectIdentifier Table, ISchemaDescriptor Descriptor)> fits = [];
         InvalidOperationException? first = null;
@@ -608,7 +611,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         if (fits.Count == 0)
             throw NoTable(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names, first);
 
-        if (fits.Count > 1 && fits[0].Descriptor.Dependencies.Any(dependency => dependency is Dependency.WholeTable))
+        if (own && fits.Count > 1 && fits[0].Descriptor.Dependencies.Any(dependency => dependency is Dependency.WholeTable))
             throw NoTable(SchemaKitStrings.HandWrittenSqlOnASplitEntity(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names);
 
         return fits[0];
@@ -646,7 +649,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                     entityType, declaration, owner);
 
             // All of them or none: a copy refused in one table leaves no object in another.
-            List<DeclaredObject> landed = [.. Land(contributor, entityType, declaration)];
+            List<DeclaredObject> landed = [.. Land(contributor, entityType, declaration, IsOwn(model))];
             read.Objects.AddRange(landed);
         }
         catch (Refusal refused)
