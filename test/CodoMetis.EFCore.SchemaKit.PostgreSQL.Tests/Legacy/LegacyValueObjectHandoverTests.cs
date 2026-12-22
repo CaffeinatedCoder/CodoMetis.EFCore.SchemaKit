@@ -182,9 +182,9 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         /// <summary>
         /// What a consumer of a generated converter gets, for a key, a condition, an element and
         /// an included column alike: the refusal, and in it what they can write, since the converter is not theirs
-        /// to rewrite. A condition, and a key and an element that are an expression, are refused
-        /// when the model is built, where its facts are asked (#549); the member by itself, which
-        /// is a path, as a key and as an included column at the first diff.
+        /// to rewrite. A condition and a key that is an expression are refused when the model is
+        /// built, where its facts are asked (#549); the member by itself, which is a path, as a
+        /// key, an element and an included column at the first diff.
         /// </summary>
         [TestMethod]
         public void The_lambda_through_the_member_is_refused_and_the_refusal_says_what_to_write()
@@ -212,8 +212,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             using var key = LegacyFixture.Context<ExpressionThroughTheMember>();
             using var element = LegacyFixture.Context<ElementThroughTheMember>();
             StringAssert.StartsWith(Assert.ThrowsExactly<InvalidOperationException>(() => key.Model).Message, Refused);
-            StringAssert.StartsWith(Assert.ThrowsExactly<InvalidOperationException>(() => element.Model).Message, Refused);
-
+            Assert.IsNotNull(element.Model.FindEntityType(typeof(Member)));
             using var byItself = LegacyFixture.Context<TheMemberByItself>();
             using var included = LegacyFixture.Context<IncludingTheMember>();
             Assert.IsNotNull(byItself.Model.FindEntityType(typeof(Member)));
