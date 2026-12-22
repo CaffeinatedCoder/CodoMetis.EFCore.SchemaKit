@@ -84,6 +84,10 @@ dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tes
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory!=Integration"
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory=Integration"
 
+# The impact grid of a package: what needs no server, and every cell on one (add &TestCategory!=Nightly for what a pull request runs)
+dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridTests"
+SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridLiveTests"
+
 # One class, one method
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "ClassName~WiringConditionTests"
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "FullyQualifiedName~C05_replace_service_before"
@@ -954,8 +958,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   type, but drops one and creates the other, in the second case under one name, and what needs it
   hears of the drop
   (`A_sequence_that_is_dropped_and_created_under_its_name_is_a_dropped_one`). It moves a sequence
-  first and names it as the target has it in what follows, so a source's object is carried
-  forward for an alteration and not for a drop
+  first and names it as the target has it in what follows; the change names it as the source
+  has it, as every change names what it is about (#552)
   (`A_sequence_moved_and_altered_reaches_the_object_that_names_it_where_it_was`). It neither
   renames nor drops a schema: one that changes in the model is a new schema and the moves out of
   the old one. A schema left unsaid by an operation is the dialect's `DefaultSchema`, by a
@@ -1141,10 +1145,50 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   package, since only that package knows it. A context that declares nothing on the table is
   not touched. The effect names other objects beside tables, and an object that needs one is
   refused the same way (#383): a sequence Npgsql does not move.
-- **`ImpactOf` is asked for each change that touches what an object depends on,** tables and
-  columns carried forward through EF Core's renames, and the answer that asks most decides:
-  `RebuildAround` drops before and creates after even when both sides are equal, `Lost` creates
-  again without a drop. Either decides before `Plan` is asked.
+- **`ImpactOf` is asked for each change that touches what an object depends on,** and the answer
+  that asks most decides: `RebuildAround` drops before and creates after even when both sides are
+  equal, `Lost` creates again without a drop. Either decides before `Plan` is asked.
+- **Every `BaseChange` names its table and its column as the source has them** (#552, decided by
+  the maintainer on 2026-12-22), which is how a descriptor names them, so whoever reads a change
+  compares it as it is and nobody translates a name after `BaseChanges.Of`. An operation names
+  what it touches as the database has it when it runs: EF Core drops a column ahead of the
+  renames, under the source's names, and alters one behind them, under the target's
+  (`EF_Cores_differ_drops_a_column_ahead_of_its_tables_rename_and_changes_the_others_behind_it`).
+  `Of` walks the operations in their order with what each name stands for at that moment (its
+  `Names`), and does not rest on EF Core's order
+  (`A_name_stands_for_what_is_under_it_when_the_operation_runs`,
+  `Every_change_of_a_column_is_told_in_the_sources_names`). A change of something that is new
+  under a name the source's gave up is handed to nobody. EF Core writes no two renames that
+  collide: it pairs tables and columns by name first
+  (`EF_Cores_differ_gives_no_table_a_name_another_table_gives_up`, and the same of a column).
+  `OperationEffect.Changes` is what a dialect answers and names things as the operation does.
+  Until then each reader carried names forward, and where two operations touched one thing some
+  reader compared a name of one side with a name of the other: an object was not asked (#193,
+  #516), an impact table found no role for a column (#533), and a condition over a column that
+  was renamed and got another type was left over the old type, in a unique index that then took
+  the row it had to refuse. What the target has is asked with `Forward`, or `Rebuilt` for the
+  tables SQLite rebuilds.
+- **The guard of it is a grid, and no chosen case** (`ImpactGrid` in each package's `Harness/`): the
+  objects a table can have, each with what it reads, and the changes EF Core makes. Every change
+  alone and every pair that fits in one migration, there and back, is a cell for each object that
+  reads something of each. A new kind of object, a new way to read a column or a new change is
+  one line, and a kind without one fails
+  (`Every_kind_of_object_the_package_declares_stands_in_the_grid`). `ImpactGridLiveTests` applies
+  each cell on a server and compares the catalog, the rows that are refused and, on PostgreSQL,
+  the verifier's word with what a new database has. `ImpactGridTests` needs no server and says
+  more than it looks like: a migration of two changes creates an object again exactly where one
+  of the two does (`Two_changes_in_one_migration_rebuild_what_the_two_of_them_in_turn_do`), which
+  fails for a change nobody heard of and for a rebuild without need, which no server shows. It
+  passes over a pair for which EF Core itself does something else than for the two. And each
+  impact table has a row for each kind, role and change of a column, and none for any role
+  that answers an altered or a dropped one.
+- **A pull request runs the cells in which one of the two changes moves a name,** and each change
+  alone, on a server; `ImpactGridTests` judges every pair. The rest is of the category `Nightly`
+  beside `Integration`, which `nightly.yml` and
+  `release.yml` ask `dotnet.yml` for (`nightly-tests`,
+  `The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out`). Each worker of the
+  grid keeps two databases and one connection to each: a connection for each statement used up
+  the machine's ports, and sixteen workers the server's memory for locks (53200).
 - **An object that follows EF Core's renames is compared under the new names.** `ImpactOf` is
   asked with the object as it is. When every rename that touches it is answered `Follows`, its
   declaration is resolved again with the table and the columns as the target names them, and that
@@ -1174,10 +1218,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   rule is a function its test asks by itself, before the generator has seen the operation:
   `NpgsqlSchemaDialect.DroppedAndAdded`, `SqlServerSchemaDialect.DroppedAndAdded`. A rule
   added to either goes into that function.
-- **A `TableRebuilt` names its table as the target has it,** like every other change (#193). Its
-  operation may stand before the table's rename and name it as the source has it: EF Core drops
-  keys and constraints first. Taken as written, the objects on a table renamed and rebuilt in
-  one migration did not hear of the rebuild, and were lost on SQLite without a word.
+- **A `TableRebuilt` names its table as the source has it,** like every other change (#193, #552),
+  wherever its operation stands: EF Core drops keys and constraints ahead of the table's rename.
+  A create is compared with `BaseChanges.Rebuilt`, the same tables under the target's names.
 - **Which operations SQLite rebuilds a table for is the provider's rule,** and
   `BaseChanges.RebuiltOnSqlite` is a copy of it, held against the provider's generator by a test.
 - **On SQLite a create on a table the same migration rebuilds is refused at the diff** (#145,
@@ -2156,7 +2199,11 @@ what is still missing).
   after, so the table is without it meanwhile. **SQL written by hand is
   rebuilt around such a change of any column of its table** (#532, decided by the maintainer the
   same day), its own key's and one its text does not read included, since nothing here reads the
-  text; a default alone and the nullability alone leave it too. `Other` is the cautious
+  text; a default alone and the nullability alone leave it too. **No row answers an altered or a
+  dropped column for any role** (#552): such a row answers a column that was not found among what
+  the object reads as well, and `Unaffected` there left a condition over the old type where the
+  same migration gave the column another name
+  (`A_condition_over_a_column_that_becomes_citext_holds_without_regard_to_case`). `Other` is the cautious
   answer: the one such change measured, a comment, leaves the index where it is. Beyond that, a dropped column that is an element by itself
   takes the constraint with it (`Lost`), whatever else reads it; one that only an element's
   expression or only the condition reads has to have the constraint out of its way
@@ -3601,9 +3648,10 @@ package (#29): nothing moves from it to `src/` without its `Audit:` comments bei
   role says whether the filter reads it (#117). One that becomes required is refused under an
   index and is `RebuildAround` (#402, `Making_a_key_column_required`).
   The rename of a key or an included column follows, the rename of a column the filter reads is
-  refused. The contributor finds a changed column by its name, never as
-  `new Dependency.Column(change.Table, change.From)`: the change names the table as the target
-  has it and the descriptor as the source has it.
+  refused. The contributor finds a changed column by its name, and would by the change's table
+  and name alike since #552
+  (`Looked_up_by_the_changes_table_and_name_the_filters_column_is_found`): the audit found that
+  the second was in no list, and the rename then refused by the server (Msg 5074).
 - **A filtered index is created through `EXEC`, always.** EF Core writes a migration into a
   script as one batch, and SQL Server binds a filter's columns when it compiles the batch: after
   a rename of the column in the same migration the plain statement fails with Msg 207, in the
@@ -3739,8 +3787,9 @@ contributor of its own, and what the built-in index has is internal to the Postg
   was, the key landed on another column. So the index is declared for an entity type and never
   over an interface several types share, and that is the satellite's `Audit:` now.
 - **`ImpactOf` has the rows `PgImpact` has for an index, each with the server's word in
-  `HnswImpactLiveTests`.** A type the class does not take is refused under the index, and the
-  contributor refuses such a model at the diff.
+  `HnswImpactLiveTests`,** a column of the condition whose type or collation changes among them
+  (#552): answered as a key is, the index kept comparing the old type. A type the class does not
+  take is refused under the index, and the contributor refuses such a model at the diff.
 - **The probe compares what the catalog holds in columns and says `Unverifiable` for a
   condition,** which the package compares through `PgShadow`. It reads a storage parameter as a
   decimal number: `A_parameter_written_with_a_zero_in_front_is_read_as_a_decimal_number` is a

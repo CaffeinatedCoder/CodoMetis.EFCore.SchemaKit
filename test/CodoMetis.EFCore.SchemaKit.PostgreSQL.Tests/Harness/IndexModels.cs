@@ -507,6 +507,42 @@ public static class IndexModels
         }
     }
 
+    public const string ByGranteeName = "ix_role_grant_grantee";
+
+    /// <summary>
+    /// An index over two keys that is built concurrently, so a change of it is made in place (#213),
+    /// and loses its second key with the column (#516).
+    /// </summary>
+    public sealed class ByGranteeAndRoleConcurrently : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.GranteeId), pg.Key(x => x.RoleId)], concurrently: true, name: ByGranteeName)]);
+    }
+
+    private static void ByGranteeWithoutTheRole(EntityTypeBuilder<RoleGrant> grants)
+    {
+        grants.Ignore(x => x.RoleId);
+        grants.DeclarePostgres(pg => [pg.BTree([pg.Key(x => x.GranteeId)], concurrently: true, name: ByGranteeName)]);
+    }
+
+    /// <summary><see cref="ByGranteeAndRoleConcurrently" /> without the role, whose column EF Core drops.</summary>
+    public sealed class ByGranteeConcurrentlyWithoutTheRole : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => ByGranteeWithoutTheRole(Grants(modelBuilder));
+    }
+
+    /// <summary>The same, and EF Core renames the table: it drops the column ahead of the rename, from the table under its old name.</summary>
+    public sealed class ByGranteeConcurrentlyWithoutTheRoleRenamed : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => ByGranteeWithoutTheRole(modelBuilder.Entity<RoleGrant>().ToTable("role_holdings"));
+    }
+
+    /// <summary>The same, and EF Core moves the table to another schema.</summary>
+    public sealed class ByGranteeConcurrentlyWithoutTheRoleMoved : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => ByGranteeWithoutTheRole(modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants"));
+    }
+
     /// <summary><see cref="Active" /> without its condition, and EF Core drops the column only the condition read.</summary>
     public sealed class ActiveWithoutRevocation : ITestModel
     {

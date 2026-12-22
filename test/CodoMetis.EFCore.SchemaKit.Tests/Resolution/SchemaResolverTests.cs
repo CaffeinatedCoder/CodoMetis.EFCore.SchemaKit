@@ -412,7 +412,7 @@ public sealed class SchemaResolverTests
         public TableRef Forward(TableRef table) => table.Name.Name == "Memo" ? new TableRef(null, dialect.Identifier("notes")) : table;
 
         public Identifier Forward(TableRef table, Identifier column)
-            => table.Name.Name == "notes" && column.Name == "Stated" ? dialect.Identifier("said") : column;
+            => table.Name.Name == "Memo" && column.Name == "Stated" ? dialect.Identifier("said") : column;
     }
 
     /// <summary>
@@ -1047,7 +1047,7 @@ public sealed class SchemaResolverTests
             => table.Name.Name == "people" ? new TableRef(dialect.Identifier("crm"), dialect.Identifier("persons")) : table;
 
         public Identifier Forward(TableRef table, Identifier column)
-            => table.Name.Name == "persons" && column.Name == "full_name" ? dialect.Identifier("display_name") : column;
+            => table.Name.Name == "people" && column.Name == "full_name" ? dialect.Identifier("display_name") : column;
     }
 
     /// <summary>

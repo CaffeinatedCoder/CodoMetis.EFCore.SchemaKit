@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
@@ -57,14 +58,14 @@ public sealed class TestLaneConventionTests
         "test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests/CodoMetis.EFCore.SchemaKit.Pgvector.Tests.csproj",
     ];
 
-    private static List<string> Calls(string job, string step)
+    private static List<string> Calls(string job, string step, string nightlyTests = "")
     {
         var folder = Directory.CreateTempSubdirectory("schemakit-lanes-").FullName;
 
         try
         {
             var calls = Path.Combine(folder, "calls.log");
-            var result = Build.RunStep(job, step, folder, new Dictionary<string, string> { ["CALLS"] = calls }, Recorder);
+            var result = Build.RunStep(job, step, folder, new Dictionary<string, string> { ["CALLS"] = calls, ["NIGHTLY_TESTS"] = nightlyTests }, Recorder);
 
             Assert.AreEqual(0, result.ExitCode, $"The step '{step}' of `{job}` failed with dotnet replaced:\n{result}");
             return [.. File.ReadAllLines(calls)];
@@ -175,5 +176,46 @@ public sealed class TestLaneConventionTests
             .ToList();
 
         Assert.IsEmpty(missing, "No integration lane of dotnet.yml runs " + string.Join(", ", missing) + ". They ran:\n" + string.Join("\n", calls));
+    }
+
+    /// <summary>
+    /// The live tests a pull request leaves out for the time they take (#552) are run every night
+    /// and on the commit a release is made of. The input is a yes or no the caller hands over, and
+    /// a runner hands the step an empty text for one that is not there, which a push and a pull
+    /// request are.
+    /// </summary>
+    [TestMethod(DisplayName = "The nightly run and a release run the live tests a pull request leaves out")]
+    public void The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out()
+    {
+        foreach (var lane in new[] { "integration", "integration-sqlserver" })
+        {
+            foreach (var notAsked in new[] { "", "false" })
+                Assert.IsTrue(
+                    Calls(lane, "Integration tests", notAsked).All(call => call.Contains(" --filter TestCategory=Integration&TestCategory!=Nightly --", StringComparison.Ordinal)),
+                    $"`{lane}` does not leave out the category Nightly, and nothing else, for '{notAsked}'.");
+
+            Assert.IsTrue(
+                Calls(lane, "Integration tests", "true").All(call => call.Contains(" --filter TestCategory=Integration --", StringComparison.Ordinal)),
+                $"`{lane}` leaves live tests out when it is asked for all of them.");
+
+            StringAssert.Contains(Build.Step(lane, "Integration tests"), "NIGHTLY_TESTS: ${{ inputs.nightly-tests }}");
+        }
+
+        foreach (var (file, job) in new[] { ("nightly.yml", "main"), ("release.yml", "ci") })
+            StringAssert.Matches(WorkflowFile.Load(file).Script(job), new Regex(@"(?m)^\s+with:\n\s+nightly-tests: true$"), $"The job `{job}` of {file} does not ask for every live test.");
+    }
+
+    /// <summary>A test of the category Nightly without the other one is an offline test to the lanes, and would be run without a server.</summary>
+    [TestMethod(DisplayName = "A nightly test is an integration test")]
+    public void A_nightly_test_is_an_integration_test()
+    {
+        const string nightly = "[TestCategory(\"Nightly\")]";
+        var files = RepositoryLayout.Files()
+            .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) && !file.EndsWith("TestLaneConventionTests.cs", StringComparison.Ordinal) && File.ReadAllText(file).Contains(nightly, StringComparison.Ordinal))
+            .ToList();
+
+        Assert.IsGreaterThanOrEqualTo(2, files.Count, "The premise: the two packages' grids.");
+        foreach (var file in files)
+            StringAssert.Matches(File.ReadAllText(file), new Regex(@"(?m)^\[TestCategory\(""Integration""\)\]"), $"{RepositoryLayout.Relative(file)}: the class is not of the category Integration.");
     }
 }

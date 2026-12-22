@@ -520,14 +520,25 @@ public sealed class PgIndexLiveTests
     {
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCaseRenamed>();
 
-        using var database = new LiveDatabase();
-        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
-        database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCase>>();
-        database.Execute(OneMembership);
+        // And with another name for the column in the same migration, where it was still left in
+        // place, and two such memberships were taken (#552).
+        RefusesTheSecond<AlteredColumnModels.StatusWithoutCase>("Status");
+        RefusesTheSecond<AlteredColumnModels.StatusWithoutCaseRenamed>("State");
 
-        var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(OneMembership.Replace("'Active', 'Active'", "'active', 'Active'")));
-        Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+        static void RefusesTheSecond<TColumns>(string column) where TColumns : IMembershipColumns
+        {
+            using var database = new LiveDatabase();
+            database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
+            database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, TColumns>>();
+
+            var one = OneMembership.Replace("\"Status\"", $"\"{column}\"");
+            database.Execute(one);
+
+            var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(one.Replace("'Active', 'Active'", "'active', 'Active'")));
+            Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+        }
     }
 
     [TestMethod]
@@ -1304,6 +1315,38 @@ public sealed class PgIndexLiveTests
             CollectionAssert.AreEqual(new[] { "ux_renamed valid" }, Validity(migrated)));
         AssertMigratesTo<IndexModels.LongNamedConcurrently, IndexModels.LongNamedConcurrentlyOnTheGrantee>((migrated, _) =>
             CollectionAssert.AreEqual(new[] { IndexModels.LongName + " valid" }, Validity(migrated)));
+    }
+
+    /// <summary>
+    /// A changed index that is built concurrently loses a key whose column EF Core drops, in a
+    /// migration that renames or moves the table too (#516). EF Core drops the column ahead of
+    /// the rename and the server drops the index with it. The plan did not know and changed the
+    /// index in place: the build under <c>_ccnew</c> was committed, the drop of the old index
+    /// failed (42704), and the table was left renamed, without the column and with an index
+    /// under the wrong name, by a migration that could not be applied a second time. The first
+    /// row is the control, which applied before.
+    /// </summary>
+    [TestMethod]
+    public void A_concurrent_index_that_loses_a_key_with_its_column_is_built_once_also_when_the_table_is_renamed_or_moved()
+    {
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRole>((migrated, _) =>
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated)));
+
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleRenamed>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated));
+            CollectionAssert.AreEqual(
+                new[] { $"""public.role_holdings | CREATE INDEX {IndexModels.ByGranteeName} ON public.role_holdings USING btree ("GranteeId")""" },
+                migrated.Indexes());
+        });
+
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleMoved>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated));
+            CollectionAssert.AreEqual(
+                new[] { $"""grants.role_grants | CREATE INDEX {IndexModels.ByGranteeName} ON grants.role_grants USING btree ("GranteeId")""" },
+                migrated.Indexes());
+        });
     }
 
     /// <summary>

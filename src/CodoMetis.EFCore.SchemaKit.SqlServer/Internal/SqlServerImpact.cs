@@ -71,11 +71,11 @@ internal static class SqlServerImpact
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnAltered), ColumnRole.Included, ColumnAlteration.BecomesNullable | ColumnAlteration.Default, new Impact.Unaffected()),
 
         // DROP COLUMN is refused while an index reads the column, as a key, as a column it
-        // carries or in its filter (Msg 5074, Msg 4922). The filter has no row here: a change
-        // no row answers is a rebuild around it, which is this answer. PostgreSQL drops the index with the column in silence;
-        // that answer is Lost.
+        // carries or in its filter (Msg 5074, Msg 4922). PostgreSQL drops the index with the
+        // column in silence; that answer is Lost.
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnDropped), ColumnRole.Key, null, new Impact.RebuildAround()),
         new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnDropped), ColumnRole.Included, null, new Impact.RebuildAround()),
+        new(SqlServerObjectKind.Index, typeof(BaseChange.ColumnDropped), ColumnRole.Condition, null, new Impact.RebuildAround()),
 
         // DROP TABLE takes the table's indexes with it.
         new(SqlServerObjectKind.Index, typeof(BaseChange.TableDropped), null, null, new Impact.Lost()),
@@ -85,15 +85,17 @@ internal static class SqlServerImpact
         new(SqlServerObjectKind.Index, typeof(BaseChange.TableRebuilt), null, null, new Impact.Lost()),
     ];
 
+    /// <summary>What the table has rows for, which a test holds against every way an object reads a column.</summary>
+    internal static IEnumerable<(SqlServerObjectKind Kind, Type Change, ColumnRole? Role)> Answered => Rows.Select(row => (row.Kind, row.Change, row.Role));
+
     /// <summary>The table's answer for an object of this kind that reads these things.</summary>
     /// <param name="kind">The object's kind.</param>
     /// <param name="reads">The object's dependencies, as its descriptor lists them.</param>
     /// <param name="change">The change.</param>
     public static Impact Of(SqlServerObjectKind kind, IEnumerable<Dependency> reads, BaseChange change)
     {
-        // The change names its table as the target has it and the object as the source has it, so
-        // a column is found by its name: an object of this package is on one table. Looked up by
-        // table and name, the column of a table renamed in the same migration is in no list.
+        // Both name a column as the source has it (#552), so it is found by its name: an object
+        // of this package is on one table.
         var (column, altered) = change switch
         {
             BaseChange.ColumnRenamed renamed => (renamed.From, (ColumnAlteration?)null),
