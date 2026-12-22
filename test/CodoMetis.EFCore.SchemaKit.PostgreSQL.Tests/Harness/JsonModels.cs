@@ -267,16 +267,6 @@ public static class JsonModels
             => modelBuilder.Entity<Dated>().ToTable("dated").DeclarePostgres(pg => [pg.BTree(x => x.Born, where: x => x.Born != null, name: "ix_born")]);
     }
 
-    public sealed class AMemberWithAColumnType : ITestModel
-    {
-        public static void Build(ModelBuilder modelBuilder)
-        {
-            var people = People(modelBuilder);
-            people.ComplexProperty(x => x.Prefs).Property(x => x.Price).HasColumnType("numeric(12,4)");
-            people.DeclarePostgres(pg => [pg.BTree(x => x.Prefs.Price, name: "ix_price")]);
-        }
-    }
-
     public sealed class AMemberIncluded : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder)

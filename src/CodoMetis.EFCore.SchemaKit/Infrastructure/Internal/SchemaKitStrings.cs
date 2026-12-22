@@ -368,12 +368,6 @@ internal static class SchemaKitStrings
         => $"The path '{path}' on {entity} goes through '{segment}', which is a collection. A member of one of its elements " +
            "has no single value in a row: the collection as a whole can be named, and nothing inside it.";
 
-    public static string JsonMemberStatesItsColumnType(string entity, string path, string storeType)
-        => $"The path '{path}' on {entity} names a member of a JSON document whose type is stated with HasColumnType('{storeType}'). " +
-           "A model snapshot does not keep the column type of such a member, so the next migration would find another " +
-           "type there and rebuild the object each time. State the type through the member's own type, a value converter, " +
-           "HasPrecision or HasMaxLength, which a snapshot keeps.";
-
     public static string JsonMemberStatesACollation(string entity, string path, string collation)
         => $"The path '{path}' on {entity} names a member of a JSON document whose collation is stated with UseCollation('{collation}'). " +
            "A member has no column of its own, so the database holds no collation for it, and what the model states would not be " +

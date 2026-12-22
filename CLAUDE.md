@@ -1851,12 +1851,14 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `resolver.Column` hands it on as an expression that reads the container as an `Expression`.
   The kernel's own dialect refuses: a member written otherwise than the provider's queries
   write it is an index no query uses. In a template a member stands in parentheses.
-- **A member's type is its mapping's, and a column type stated for it is refused.** A snapshot
-  keeps a member's type and its facets (`HasPrecision`, `HasMaxLength`) and not
-  `HasColumnType`, so the model and its snapshot would cast to two types in every diff
-  (measured, #208). Only a configured model can hold the annotation, so the refusal needs no
-  word on whose model it is. A model that was never initialized holds no mapping on a member:
-  the resolver then asks the provider's mapping source, as the binder does.
+- **A member's type is its mapping's, a column type stated for it included** (#553, decided by the
+  maintainer on 2026-12-22 against #208, whose measurement does not hold on EF Core 11.0.0: the
+  snapshot keeps `HasColumnType` of a member, on the three providers). The query casts to the
+  stated type, and so does the index. `PgJsonMemberStatedTypeTests` has the pairs of a C# type and
+  a stated one, each held to the query, on the model and on its snapshot, and
+  `PgJsonMemberStatedTypeLiveTests` asks the planner; it is no new epoch, since what is taken now
+  was refused. A model that was never initialized holds no mapping on a member: the resolver then
+  asks the provider's mapping source, as the binder does.
 - **A path through a collection is refused,** and a path into an owned type mapped with
   `ToJson()` names no property: that one is a navigation, and stays out until its snapshot's
   paths are measured.

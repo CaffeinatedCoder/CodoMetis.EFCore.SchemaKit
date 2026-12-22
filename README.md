@@ -206,9 +206,9 @@ member.
 - **A date or a time in the document cannot be a key or stand in a condition.** `migrations add`
   fails and names the member (`SK4002`). A query reads such a member through
   a cast that PostgreSQL rejects in an index (42P17). Keep the value in a column of its own.
-- **`HasColumnType` on a member you index fails in `migrations add`.** The model snapshot does
-  not keep it for a member, so every later migration would rebuild the index. `HasPrecision`,
-  `HasMaxLength` and a value converter are kept.
+- **`HasColumnType` on a member is the type the index casts to,** as it is in the query: with
+  `HasColumnType("bigint")` the key above is `CAST(prefs ->> 'Rank' AS bigint)`. Changing it to
+  another number type drops the index and creates it again.
 - **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.

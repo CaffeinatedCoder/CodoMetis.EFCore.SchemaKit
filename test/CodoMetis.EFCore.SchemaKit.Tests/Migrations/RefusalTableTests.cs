@@ -216,13 +216,6 @@ public sealed class RefusalTableTests
         Path("PathPastConverterWithoutMember", "a member of a property whose converter names none", "Made.Value", "Made", readInASnapshot: true),
         Path("PathPastConvertedMember", "a member its converter changes", "Halved.Value", "Halved", readInASnapshot: true),
         Path("PathThroughCollection", "a member of a collection's element", "Papers.Pages.No", "Papers.Pages"),
-        new("SchemaKitStrings.JsonMemberStatesItsColumnType", "a member of a document with a column type")
-        {
-            Refused = Both(Wide(On("Papers.Rank")), m => m.Entity<Wide>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Rank).HasColumnType("bigint"))),
-            Without = Table,
-            Corrected = Wide(On("Papers.Rank")),
-            Kept = (Unread, "#553"),
-        },
         new("SchemaKitStrings.PathNamesTheDeclaringType", "a path that names the type it is on")
         {
             Refused = Both(SharedCrates, m => m.Entity<Crate>().DeclarePostgresUnchecked([On($"({typeof(Crate).FullName}).DepotId")])),

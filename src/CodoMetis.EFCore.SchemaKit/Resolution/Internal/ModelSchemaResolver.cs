@@ -391,15 +391,11 @@ internal sealed class ModelSchemaResolver : TableResolver
     {
         if (walked.Property is not { } property) return null;
 
-        // A snapshot keeps a member's type and its facets and not a column type that was stated
-        // for it: the context's own model would cast to one type and its snapshot to another, in
-        // every diff. Only a configured model can hold the annotation, so only it is refused.
-        if (property.FindAnnotation(RelationalAnnotationNames.ColumnType)?.Value is string stated)
-            throw new InvalidOperationException(SchemaKitStrings.JsonMemberStatesItsColumnType(_entityType.ShortName(), path, stated));
-
-        // A member has no column of its own whose type a model could state, so its type is its
-        // mapping's. A model that was never initialized, a snapshot as it is compiled, holds no
-        // mapping yet, and the provider's mapping source is asked for the one it would get.
+        // A member's type is its mapping's, which is of the column type where one was stated: a
+        // snapshot keeps that annotation as it keeps the facets (issue 553), so both sides of a
+        // diff answer alike, and the provider's queries cast to it. A model that was never
+        // initialized, a snapshot as it is compiled, holds no mapping yet, and the provider's
+        // mapping source is asked for the one it would get.
         return property.FindRelationalTypeMapping() ?? _mappings.FindMapping((IProperty)property)
                ?? throw new InvalidOperationException(SchemaKitStrings.JsonMemberWithoutAMapping(_entityType.ShortName(), path));
     }

@@ -1,0 +1,41 @@
+using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Sqlite;
+using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
+using Microsoft.EntityFrameworkCore;
+
+namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
+
+/// <summary>
+/// Members of a JSON document whose column type the model states (issue 553), in a class of this
+/// namespace: a snapshot names the context's model, and the compiled one looks for it here.
+/// </summary>
+public static class StatedMemberModels
+{
+    private static void Stated(ModelBuilder modelBuilder)
+        => JsonMemberParityTests.Holders(modelBuilder).ComplexProperty(x => x.Prefs, prefs =>
+        {
+            prefs.Property(x => x.Rank).HasColumnType("bigint");
+            prefs.Property(x => x.Price).HasColumnType("decimal(12,4)");
+        });
+
+    public sealed class StatedOnSqlServer : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Stated(modelBuilder);
+            JsonMemberParityTests.Holders(modelBuilder).DeclareProbe(
+            [
+                new ProbeIndex(["Name"]) { Name = "IX_rank", Where = new Predicate(SqlTemplate.FromPlaceholders("{Prefs.Rank} > 5")) },
+                new ProbeIndex(["Name"]) { Name = "IX_price", Where = new Predicate(SqlTemplate.FromPlaceholders("{Prefs.Price} > 5")) },
+            ]);
+        }
+    }
+
+    public sealed class StatedOnSqlite : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Stated(modelBuilder);
+            JsonMemberParityTests.Holders(modelBuilder).DeclareProbe([new ProbeSqliteIndex(new KeyTarget.Column("Prefs.Rank")) { Name = "IX_rank" }]);
+        }
+    }
+}
