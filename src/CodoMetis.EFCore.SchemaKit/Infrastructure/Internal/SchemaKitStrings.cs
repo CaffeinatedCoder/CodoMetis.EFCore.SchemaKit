@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
 /// <summary>
@@ -186,15 +188,16 @@ internal static class SchemaKitStrings
 
     /// <param name="key">The annotation.</param>
     /// <param name="found">The version as it is stored, or "none".</param>
-    /// <param name="version">The version when it is a whole number.</param>
+    /// <param name="version">The version when it is a whole number written as its digits, however large.</param>
     /// <param name="known">The version this package reads.</param>
-    public static string UnknownFormatVersion(string key, string found, int? version, int known)
+    public static string UnknownFormatVersion(string key, string found, BigInteger? version, int known)
         => $"The annotation '{key}' has the format version {found}; this version of SchemaKit reads {known}. " + version switch
         {
-            null => "A format version is a whole number: the snapshot was edited by hand or is damaged.",
+            null => "A format version is a whole number, written as its digits: the snapshot was edited by hand or is damaged.",
             var higher when higher > known => "The snapshot was written by a newer SchemaKit: reading it as the older format would resolve it wrongly. Update the package.",
-            2 => "That is the format of 11.0.0-preview.1, which this version does not read: it kept SQL as one string, and what a " +
-                 "string leaves out cannot be read back. Remove the migrations scaffolded with the preview and scaffold them again.",
+            var preview when preview == 2 =>
+                "That is the format of 11.0.0-preview.1, which this version does not read: it kept SQL as one string, and what a " +
+                "string leaves out cannot be read back. Remove the migrations scaffolded with the preview and scaffold them again.",
             _ => "That is an older format, which this version does not read: reading it as the newer one would resolve it wrongly.",
         };
 
