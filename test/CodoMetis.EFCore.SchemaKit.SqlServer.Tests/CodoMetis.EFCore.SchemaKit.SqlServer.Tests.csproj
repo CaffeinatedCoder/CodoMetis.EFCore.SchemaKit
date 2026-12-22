@@ -33,8 +33,23 @@
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.SecondProvider.Tests/Harness/SqlServerInstance.cs" Link="Harness/SqlServerInstance.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/PreviewCorpus.cs" Link="Harness/PreviewCorpus.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Refusals.cs" Link="Harness/Refusals.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
+    </ItemGroup>
+
+    <!-- The model the published previews' snapshots were scaffolded from (#545), declared here with
+         the version in the source: one text for the generator and the tests. -->
+    <ItemGroup>
+        <Compile Include="../Fixtures/Previews/SqlServer/Generator/Model.cs" Link="Harness/PreviewModel.cs" />
+    </ItemGroup>
+
+    <!-- The entity types and tables of what the published 5.6.0 scaffolded into ScaffoldedLeaving
+         (#545), which the project keeps after the move. -->
+    <ItemGroup>
+        <Compile Include="../Fixtures/ComplexIndexes5xSqlServer/Generator/LeavingTypes.cs" Link="Legacy/LeavingTypes.cs" />
     </ItemGroup>
 
     <ItemGroup>
