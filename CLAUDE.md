@@ -55,9 +55,9 @@ the compile probes). The repository holds:
 | `design/row-guard.md` | The design of the row guard on PostgreSQL (#47): what is permanent, what a migration does, what a guard does not hold |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
-| `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers `preview.3` (#73) |
+| `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers every public entry point of 5.6.0 (#73) |
 | `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` where it is compiled |
-| `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with Roslyn and its diagnostic asserted, beside an allowed twin |
+| `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with the SDK's own compiler and its diagnostic asserted, beside an allowed twin |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
 3.8 and 3.9): an identity rule that loses a declaration, an unqualified `DROP INDEX`, and a
@@ -100,7 +100,7 @@ dotnet test test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests/CodoMetis.EFCore.S
 # The pgvector satellite; the live ones when SCHEMAKIT_TEST_PG is a server with pgvector (the image pgvector/pgvector)
 dotnet test test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests/CodoMetis.EFCore.SchemaKit.Pgvector.Tests.csproj
 
-# The probes and the prototype's behaviour tests (outside the solution: they pin their own compiler)
+# The probes and the prototype's behaviour tests (outside the solution: they compile with the SDK's own compiler, #15)
 dotnet test test/SchemaKit.ApiProbes/SchemaKit.ApiProbes.csproj
 
 # The consumer smoke test, on the server SCHEMAKIT_TEST_PG names; a folder of .nupkg as the argument tests those
@@ -3514,6 +3514,9 @@ here yet are listed in #152, each with what has to exist first.
   it is a dry run, as for a version with no section, so a dry run reaches `publish`'s approval
   from `main` while it is headed `— unreleased` (#151). The heading is read to its line's last character, as the
   step's `grep` reads it, and the step is handed the changelog itself, with the date put in.
+- **Every version of the changelog has a definition at the end of the file that links its release**
+  (`Every_version_links_its_release`, #152), the one being prepared included: it comes with the
+  section, so that the commit that dates the version changes the date alone.
 - **`verify` writes one CycloneDX SBOM per package** with the tool `.config/dotnet-tools.json`
   pins, before the pack checks, so that the packed folder is uploaded as it was checked, and
   `release` attaches them once the release exists. A reference with `PrivateAssets="all"` is named in the
@@ -3587,6 +3590,14 @@ here yet are listed in #152, each with what has to exist first.
 - **`WorkflowFile` sees every job or fails.** Each line at two spaces under `jobs:` is a job's
   key, with a comment behind it or in quotes; a job written on its key's line fails the test
   that loads the file. A job the reader passed over would be a lane no rule is asked of.
+- **Every script that pipes does so with `pipefail`** (`WorkflowGateConventionTests`, #160): the
+  `run:` scripts of every workflow, by the shell the step is given (the nearest of the step, its
+  job and the workflow) or by `set -o pipefail` ahead of the first pipe, and the repository's
+  `.sh` files, which take nothing from the step that calls them and say it themselves. Without it
+  a failed `dotnet test … | tee` is green (#150). `PipedScript` takes every `|` that is no `||`
+  for a pipe, in a string too, and does not see one in a `bash -c '…'`. `WorkflowFile.Scripts`
+  hands out every script of a job, a step's without a name and a folded one too, and fails at a
+  `run:` or a `defaults:` it does not read.
 - **No job says `continue-on-error`,** every action is used at a commit with its version in a
   comment, and no workflow but `release.yml` writes anything but the nightly's issue
   (`WorkflowGateConventionTests`, `CiInputConventionTests`, `ReleaseWiringConventionTests`).
@@ -3636,6 +3647,13 @@ in scope:
   project file, which is less: nothing says whose member it is, and a name that lingers in a
   comment counts. Write each as it is, a placeholder of a command in angle brackets, and a
   name that is another library's and that the source does not use on the test's short list.
+- **The guide is complete, and each of its rows names a test** (`MovingGuideTests`, #73, #10).
+  `ComplexIndexes5xEntryPoints.txt` is the public API of the published 5.6.0, read from its
+  assemblies by reflection: every name in it has a row in a table headed `5.x`, and every call such
+  a column names is in it. Such a table ends in a column `Held by`, which names a test or begins
+  with "No test"; one of what has no replacement has `Why it is gone` in its place. A test that a
+  README or the guide names exists. `GuideRowTests` holds the rows the 5.x fixtures do not reach,
+  from snapshots written there.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.
 - **The voice of a page a consumer reads is the skill `plain-docs`.** The README and the guide
@@ -3674,8 +3692,20 @@ The published `11.0.0-preview.1` depends on rc.3. A consumer that references Npg
 beside it restores 11.0.0 of everything without a warning (measured 2026-11-24, restore and build
 only).
 
-The probes drive Roslyn `5.12.0-1.26504.105` from the dotnet-tools feed
-(`test/SchemaKit.ApiProbes/nuget.config` says why).
+The probes of `test/SchemaKit.ApiProbes` drive the compiler of the SDK that builds them, from its
+own folder (`RoslynCoreAssembliesPath`), and no package of Roslyn (#15): what does not compile is a
+claim about the compiler a consumer has. `SdkCompilerTests` holds that the assemblies loaded are
+the SDK's. `SCHEMAKIT_PROBE_ROSLYN=5.9.0` runs them on that version from nuget.org instead, and 18
+probes fail: it does not see a switch over a closed type of another assembly as whole. Measured
+2026-12-22: the compilers of SDK 11.0.100 and 11.0.101, nuget.org's 5.12.0 and the rc.2 build
+pinned until then answer every probe alike.
+
+The probes and samples in the packages' own test projects compile with Roslyn 5.9.0, which EF Core
+Design 11.0.0 brings (`PgIndexProbeTests`, `SqlServerIndexProbeTests`, `ConsumerCompileTests`, the
+documentation's samples, the analyzer's tests). On the same day they passed on the SDK's compiler
+too, put in its place in a scratch copy. It cannot stay there: 5.9.0's Workspaces, which EF Core
+Design scans, does not load beside it. So a switch over a closed record is probed in
+`SchemaKit.ApiProbes` alone (`PostgresProbeTests`).
 
 ## Tracking
 

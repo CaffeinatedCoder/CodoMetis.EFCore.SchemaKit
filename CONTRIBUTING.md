@@ -66,7 +66,8 @@ label, a bug with no severity, or no closing reference.
 One section per version, newest first, headed `## [x.y.z] — yyyy-mm-dd`. The release workflow and
 `pr-hygiene.sh` find a section by that heading, so a heading in another style is no section. The
 version being prepared is headed `## [x.y.z] — unreleased` until the commit that is tagged, which
-puts the date there; `release.yml` refuses a tag while it stands.
+puts the date there; `release.yml` refuses a tag while it stands. A new section brings its line at
+the end of the file, `[x.y.z]: …/releases/tag/vx.y.z`, which makes the heading a link to the release.
 
 Inside a section: at most one introductory line, then `### Changed answers`, `### Breaking`,
 `### Added`, `### Changed`, `### Fixed`, in that order, one line per change, absolute links. What

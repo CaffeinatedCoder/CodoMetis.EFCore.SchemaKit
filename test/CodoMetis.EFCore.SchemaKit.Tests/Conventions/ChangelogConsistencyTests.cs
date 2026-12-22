@@ -43,6 +43,11 @@ public sealed class ChangelogConsistencyTests
     /// <summary>A reference-style link definition: <c>[11.0.0]: https://…</c>.</summary>
     private static readonly Regex ReferenceDefinition = new(@"^\[[^\]]+\]:\s+\S+$", RegexOptions.Compiled);
 
+    /// <summary>A definition of a version: <c>[11.0.0]: …/releases/tag/v11.0.0</c>, whatever it points at.</summary>
+    private static readonly Regex VersionDefinition = new($@"^\[(?<version>{ReleaseVersion.Pattern})\]:\s+(?<target>\S+)$", RegexOptions.Compiled);
+
+    private const string ReleasesPrefix = "https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v";
+
     /// <summary>The target of an inline link: <c>](target)</c>.</summary>
     private static readonly Regex LinkTarget = new(@"\]\((?<target>[^)\s]*)\)", RegexOptions.Compiled);
 
@@ -191,6 +196,31 @@ public sealed class ChangelogConsistencyTests
             $"These sections are '— {Unreleased}' and are not the first section for {version}, the version in "
             + "Directory.Build.props. A version that was tagged has its date; one that never was has no section:\n"
             + string.Join("\n", offenders));
+    }
+
+    /// <summary>
+    /// Every version has a definition at the end of the file that points at its release, so that its
+    /// heading, <c>[11.0.0-preview.6]</c>, is a link and no pair of brackets (#152).
+    /// </summary>
+    /// <remarks>
+    /// The version being prepared has its definition too, which leads to no release until the tag.
+    /// Asked for with the date instead, a definition nobody added would be found by the run that
+    /// is to publish the version. One for a version that has no section is refused with the rest: a
+    /// version that was renamed leaves it behind.
+    /// </remarks>
+    [TestMethod(DisplayName = "Every version of the changelog links its release, newest first")]
+    public void Every_version_links_its_release()
+    {
+        var versions = Sections().Select(section => section.Version.ToString()).ToList();
+        var definitions = Lines().Select(line => VersionDefinition.Match(line)).Where(match => match.Success)
+            .Select(match => $"[{match.Groups["version"].Value}]: {match.Groups["target"].Value}")
+            .ToList();
+
+        Assert.AreNotEqual(0, versions.Count, "CHANGELOG.md has no version section this test could read.");
+        Assert.AreEqual(
+            string.Join("\n", versions.Select(version => $"[{version}]: {ReleasesPrefix}{version}")),
+            string.Join("\n", definitions),
+            "The definitions at the end of CHANGELOG.md are one for each version section, in the sections' order.");
     }
 
     /// <summary>

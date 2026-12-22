@@ -92,4 +92,71 @@ public sealed class NativeIndexHandoverTests
 
         static string Quoted(string name) => name.Any(char.IsUpper) ? $"\"{name}\"" : name;
     }
+
+    // ── A member of a complex property, and of a JSON document ──
+
+    private static readonly string[] MovedMembers = ["IX_accounts_Contact_City", "IX_accounts_prefsTheme", "ux_account_level"];
+
+    /// <summary>The model that moves three indexes on members to the native API and leaves the rest of 5.x's undeclared, which is no part of the question.</summary>
+    public sealed class NativeMembers : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var account = MovedIndexes.Tables(modelBuilder);
+            account.HasIndex(x => x.Contact.City);
+            account.HasIndex(x => x.Prefs.Theme);
+            account.HasIndex(x => x.Prefs.Level, "ux_account_level").IsUnique();
+        }
+    }
+
+    public sealed class NativeColumnAndMember : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => MovedIndexes.Tables(modelBuilder).HasIndex(x => new { x.Kind, x.Prefs.Active });
+    }
+
+    /// <summary>
+    /// EF Core 11 and Npgsql 11 index a member of a complex property and one of a JSON document
+    /// themselves. The first is 5.x's index under 5.x's name. The second is 5.x's expression, and
+    /// its default name is another: 5.x built it from the document's column and the JSON names.
+    /// </summary>
+    [TestMethod]
+    public void A_member_of_a_complex_property_or_a_document_has_a_native_index()
+    {
+        using var context = LegacyFixture.Context<NativeMembers>();
+        var up = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.IndexesSnapshot(context), context.Relational());
+
+        foreach (var name in MovedMembers)
+            Assert.HasCount(1, up.OfType<SqlOperation>().Where(o => o.Sql.StartsWith("DROP INDEX", StringComparison.Ordinal) && o.Sql.Contains(name, StringComparison.Ordinal)), name);
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "CREATE INDEX \"IX_accounts_Contact_City\" ON accounts (\"Contact_City\");",
+                "CREATE INDEX \"IX_accounts_Prefs_Theme\" ON accounts ((prefs ->> 'Theme'));",
+                "CREATE UNIQUE INDEX ux_account_level ON accounts ((CAST(prefs ->> 'Level' AS integer)));",
+            },
+            context.GetService<IMigrationsSqlGenerator>().Generate([.. up.OfType<CreateIndexOperation>()], context.GetService<IDesignTimeModel>().Model).Select(c => c.CommandText.Trim()).ToList());
+
+        // What 5.6.0 wrote for the three.
+        CollectionAssert.IsSubsetOf(
+            new[]
+            {
+                "CREATE INDEX \"IX_accounts_Contact_City\" ON accounts (\"Contact_City\");",
+                "CREATE INDEX \"IX_accounts_prefsTheme\" ON accounts ((\"prefs\" ->> 'Theme'));",
+                "CREATE UNIQUE INDEX ux_account_level ON accounts ((CAST(\"prefs\" ->> 'Level' AS integer)));",
+            },
+            LegacyFixture.IndexesScript.ToList());
+    }
+
+    /// <summary>A key that is a column beside one in a document has no native index, and is one here (<see cref="MovedIndexes.OfAccounts" />).</summary>
+    [TestMethod]
+    public void A_column_beside_a_member_of_a_document_has_no_native_index()
+    {
+        using var context = LegacyFixture.Context<NativeColumnAndMember>();
+
+        StringAssert.Contains(
+            Assert.ThrowsExactly<InvalidOperationException>(() => _ = context.Model).Message,
+            "some of its properties are contained within a complex property mapped to a JSON column while others are not");
+    }
 }
