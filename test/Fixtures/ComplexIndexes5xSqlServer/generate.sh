@@ -10,8 +10,8 @@
 # being a 5.x consumer. Packages come from nuget.org into a private folder, so nothing built here
 # can stand in for a published one.
 #
-# The result replaces ../ScaffoldedIndexes. It is checked in and never edited by hand: the tests
-# compile these files as they are. EF Core stamps a migration with the time it was added; the name
+# The result replaces ../ScaffoldedIndexes and ../ScaffoldedLeaving. It is checked in and never edited
+# by hand: the tests compile these files as they are. EF Core stamps a migration with the time it was added; the name
 # is fixed here so that a second run changes nothing else.
 set -euo pipefail
 
@@ -76,4 +76,25 @@ rm "$out"/*.bak
 grep -q "IS NOT NULL" "$out/Initial.sql" \
   || { echo "The script holds no filter IS NOT NULL: 5.x's third rendering version did not take part." >&2; exit 1; }
 
-echo "Scaffolded into $out"
+# The filters a declaration of SchemaKit is refused for (#545), an entity type for each.
+leaving=$here/ScaffoldedLeaving
+mkdir -p "$leaving"
+"$work/tools/dotnet-ef" migrations add Initial --no-build \
+  --project "$work/Generator/Legacy5xSqlServer.csproj" \
+  --context LeavingContext \
+  --namespace Legacy5xSqlServer.Migrations.Leaving \
+  --output-dir Migrations/ScaffoldedLeaving
+cp "$work/Generator/Migrations/ScaffoldedLeaving"/*_Initial.cs "$leaving/Initial.cs"
+cp "$(find "$work/Generator" -name "LeavingContextModelSnapshot.cs" -not -path '*/obj/*')" "$leaving/LeavingContextModelSnapshot.cs"
+dotnet build "$work/Generator/Legacy5xSqlServer.csproj" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
+"$work/tools/dotnet-ef" migrations script --no-build \
+  --project "$work/Generator/Legacy5xSqlServer.csproj" \
+  --context LeavingContext \
+  --output "$work/Leaving.sql"
+sed -E 's/\[Migration\("[0-9]{14}_Initial"\)\]/[Migration("20260101000000_Initial")]/' \
+  "$work/Generator/Migrations/ScaffoldedLeaving"/*_Initial.Designer.cs > "$leaving/Initial.Designer.cs"
+sed -E "s/N'[0-9]{14}_Initial'/N'20260101000000_Initial'/" "$work/Leaving.sql" > "$leaving/Initial.sql"
+[ "$(grep -c "CREATE INDEX" "$leaving/Initial.sql")" -eq 5 ] \
+  || { echo "The script holds other than five indexes: 5.x did not take part." >&2; exit 1; }
+
+echo "Scaffolded into $here"

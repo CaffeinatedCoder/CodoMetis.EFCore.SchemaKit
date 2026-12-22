@@ -69,6 +69,13 @@ namespace Legacy5xSqlServer
     public abstract class IndexesContext : DbContext;
 }
 
+// The entity types of this one are the generator's own file (Generator/LeavingTypes.cs).
+namespace Legacy5xSqlServer.Leaving
+{
+    /// <summary>The same for the snapshot of the filters a declaration here is refused for (#545).</summary>
+    public abstract class LeavingContext : DbContext;
+}
+
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Legacy
 {
     using Legacy5xSqlServer;
@@ -233,6 +240,27 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Legacy
         public static string Folder { get; } = Path.Combine(FindRoot(), "test", "Fixtures", "ComplexIndexes5xSqlServer", "ScaffoldedIndexes");
 
         private static readonly Lazy<(ModelSnapshot Snapshot, Migration Migration)> Compiled = new(() => Compile(Folder));
+
+        private static readonly Lazy<Type> CompiledLeaving = new(() => Compile(Path.Combine(Path.GetDirectoryName(Folder)!, "ScaffoldedLeaving")).Item1.GetType());
+
+        /// <summary>
+        /// What 5.6.0 scaffolded and a declaration here is refused for (#545), for one entity type
+        /// alone: read as it is, the first shape to be refused would hide the others.
+        /// </summary>
+        public static IModel LeavingSnapshot(string entityType)
+        {
+            var model = ((ModelSnapshot)Activator.CreateInstance(CompiledLeaving.Value)!).Model;
+            var kept = 0;
+            foreach (var entity in ((IMutableModel)model).GetEntityTypes())
+            foreach (var annotation in entity.GetAnnotations().Where(annotation => annotation.Name.StartsWith("Custom", StringComparison.Ordinal)).ToList())
+            {
+                if (entity.ShortName() == entityType) kept++;
+                else entity.RemoveAnnotation(annotation.Name);
+            }
+
+            Assert.AreEqual(1, kept, $"5.6.0 stored nothing on {entityType}.");
+            return model;
+        }
 
         /// <summary>The 5.x snapshot as <c>dotnet ef</c> prepares it for a diff.</summary>
         public static IRelationalModel Snapshot(DbContext context) => Prepare(context, Compiled.Value.Snapshot.Model);
