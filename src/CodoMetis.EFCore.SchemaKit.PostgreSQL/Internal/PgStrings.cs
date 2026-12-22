@@ -214,6 +214,17 @@ internal static class PgStrings
         => $"Npgsql writes ALTER SEQUENCE … SET SCHEMA only for a schema the model names, and none for a sequence that moves from '{from}' "
            + $"back to the default schema. Name the schema in the model, HasSequence(\"…\", \"{defaultSchema}\"), and the move is written.";
 
+    public const string LineBreakInAName = "Give it a name without a line break in your model.";
+
+    // The one form that holds on every path: an escape string is the same text to the server, and
+    // the line break is no line break of the statement.
+    public static string LineBreakInALiteral(string escapeString)
+        => $"Write this text as {escapeString}, which is the same text without a line break in the statement, as SQL of your own: "
+           + "Sql.Raw<bool>(\"{Property} = E'…'\"), with each backslash doubled in a C# string.";
+
+    public const string LineBreakInAQuote =
+        "Write that SQL on one line, with the text as an escape string, E'…', where \\n is a line break and \\\\ a backslash.";
+
     private const string Legacy = "EFCore.ComplexIndexes 5.x";
 
     public static string LegacyExclusionUnreadable(string entity, string why)
