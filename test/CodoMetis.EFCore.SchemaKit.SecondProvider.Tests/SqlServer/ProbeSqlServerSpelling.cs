@@ -45,7 +45,9 @@ internal sealed class ProbeSqlServerSpelling : SqlSpelling
 
     public override string Concatenation(string left, string right) => $"{left} + {right}";
 
-    public override string Coalesce(string left, string right) => $"ISNULL({left}, {right})";
+    // A chain is ISNULL around the operands before it, as SQL Server's queries write a ?? b ?? c
+    // over operands of one type and its default mapping (issue 519).
+    public override string Coalesce(IReadOnlyList<string> operands) => operands.Aggregate((before, operand) => $"ISNULL({before}, {operand})");
 
     // SQL Server has no boolean that is a condition: a bit is compared with what true or false is.
     public override string Condition(string value, bool negated) => $"{value} = {Literal(!negated)}";

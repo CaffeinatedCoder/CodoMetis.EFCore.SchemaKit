@@ -51,6 +51,34 @@ public class TranslatorParitySweepTests
         Assert.IsEmpty(missing, "The translator accepts constructs no row compared with EF Core:\n" + string.Join("\n", missing));
     }
 
+    /// <summary>
+    /// A value operator that is an operand of the same operator is a row of its own: nothing
+    /// crossed a construct with itself, and <c>x.NStr ?? x.NStr2 ?? "x"</c> was written
+    /// <c>coalesce(a, coalesce(b, 'x'))</c> where the query is <c>COALESCE(a, b, 'x')</c>, and
+    /// <c>x.Str + (x.Str2 + x.NStr2)</c> as <c>a || (b || c)</c> where the query joins from the
+    /// left: two expressions to PostgreSQL, so the index served no query (#519).
+    /// </summary>
+    [TestMethod(DisplayName = "Every value operator is compared with EF Core as an operand of itself, and agrees")]
+    public void Every_value_operator_is_swept_inside_itself()
+    {
+        foreach (var op in CodoMetis.EFCore.SchemaKit.Translation.Internal.LambdaTranslator.ValueOperators)
+        {
+            var rows   = ParitySweep.Results.Where(r => r.Case.Constructs.Contains(ParityCatalogue.InsideItself(op))).ToList();
+            var keys   = rows.Count(r => r.Case.Kind == ParityKind.Expression && r.Outcome == ParityOutcome.Agree);
+            var filters = rows.Count(r => r.Case.Kind == ParityKind.Filter && r.Outcome == ParityOutcome.Agree);
+
+            Console.WriteLine($"{op} inside {op}: {rows.Count} rows, {keys} keys and {filters} conditions agree");
+
+            // Both an index's key and a condition, which is where the null compensation reads
+            // the operands. Measured on 2026-12-22: 10 keys and 20 conditions agree for a
+            // concatenation, 20 keys and 54 conditions for a ??. The rest of the rows are a
+            // negation the planner's own rewrite makes the same, and a ?? of booleans alone
+            // as a condition, which is refused where it is written.
+            Assert.IsTrue(keys >= 10, $"Keys with {op} inside {op} that agree with EF Core: {keys}");
+            Assert.IsTrue(filters >= 20, $"Conditions with {op} inside {op} that agree with EF Core: {filters}");
+        }
+    }
+
     [TestMethod(DisplayName = "Every operand shape reaches a comparison with EF Core")]
     public void Every_operand_shape_is_swept()
     {

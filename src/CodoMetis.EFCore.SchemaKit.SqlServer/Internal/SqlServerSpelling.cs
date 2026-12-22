@@ -125,8 +125,12 @@ internal sealed class SqlServerSpelling : SqlSpelling
     public override string Concatenation(string left, string right) => $"{left} + {right}";
 
     /// <inheritdoc />
-    // ISNULL and not COALESCE: the provider's queries write a ?? of two as ISNULL.
-    public override string Coalesce(string left, string right) => $"ISNULL({left}, {right})";
+    // ISNULL and not COALESCE: the provider's queries write a ?? of two as ISNULL, and a chain
+    // as ISNULL around the operands before it, ISNULL(ISNULL(a, b), c), however the lambda
+    // groups it (#519). That is the provider's form for operands that all have the default
+    // mapping of one type; for any other it writes COALESCE(a, b, c), which nothing here can
+    // tell, since an operand arrives as SQL (#535).
+    public override string Coalesce(IReadOnlyList<string> operands) => operands.Aggregate((before, operand) => $"ISNULL({before}, {operand})");
 
     // SQL Server has no boolean that is a condition: a bit is compared with what true or false is.
     /// <inheritdoc />

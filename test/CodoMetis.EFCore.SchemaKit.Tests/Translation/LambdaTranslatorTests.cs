@@ -90,6 +90,12 @@ public sealed class Doc
     public float Ratio { get; set; }
     public double Weight { get; set; }
     public decimal? Discount { get; set; }
+
+    // More that can be null, for a ?? inside a ??.
+    public string? Alias { get; set; }
+    public string? Title { get; set; }
+    public int? Bonus { get; set; }
+    public long? Total { get; set; }
 }
 
 /// <summary>
@@ -303,6 +309,116 @@ public sealed class LambdaTranslatorTests
     [TestMethod]
     public void A_null_coalescing_is_a_coalesce()
         => Assert.AreEqual("coalesce({Name}, 'none')", E(x => x.Name ?? "none"));
+
+    /// <summary>
+    /// A chain of <c>??</c> is one <c>coalesce</c> of its operands, however the lambda groups it,
+    /// which is how EF Core's query writes it. It was written operand by operand,
+    /// <c>coalesce(a, coalesce(b, c))</c>, another expression to PostgreSQL's planner than the
+    /// query's <c>COALESCE(a, b, c)</c>: the index was built and kept up to date, and no query
+    /// written with the same lambda used it (#519).
+    /// </summary>
+    [TestMethod]
+    public void A_chain_of_null_coalescing_is_one_coalesce_however_it_is_grouped()
+    {
+        Assert.AreEqual("coalesce({Name}, {Alias}, {Code})", E(x => x.Name ?? x.Alias ?? x.Code), "On the right, as C# reads a ?? b ?? c.");
+        Assert.AreEqual("coalesce({Name}, {Alias}, {Code})", E(x => (x.Name ?? x.Alias) ?? x.Code), "On the left.");
+        Assert.AreEqual("coalesce({Name}, {Alias}, {Title}, 'none')", E(x => (x.Name ?? x.Alias) ?? (x.Title ?? "none")), "On both sides.");
+        Assert.AreEqual("coalesce({Name}, {Alias}, {Title}, {Code})", E(x => x.Name ?? x.Alias ?? x.Title ?? x.Code));
+        Assert.AreEqual("coalesce({Score}, {Bonus}, 5)", E(x => x.Score ?? x.Bonus ?? 5));
+
+        // Under a conversion to Nullable<T>, for which a query writes nothing.
+        Assert.AreEqual("coalesce({Score}, {Bonus}, 5)", E(x => x.Score ?? (int?)(x.Bonus ?? 5)));
+
+        // A chain that is an operand of something else is one operand there, and what is an
+        // operand of the chain is one operand of it.
+        Assert.AreEqual("lower(coalesce({Name}, {Alias}, {Code}))", E(x => (x.Name ?? x.Alias ?? x.Code).ToLower()));
+        Assert.AreEqual("coalesce(lower({Name}), {Alias}, {Code})", E(x => x.Name!.ToLower() ?? x.Alias ?? x.Code));
+        Assert.AreEqual("coalesce({Name}, ({Code} || {Address.City}), {Alias})", E(x => x.Name ?? (x.Code + x.Address.City) ?? x.Alias));
+
+        // The coalesce a concatenation puts around an operand that can be null stays around
+        // the chain: COALESCE(COALESCE(a, b, c), '') in the query too.
+        Assert.AreEqual("({Code} || coalesce(coalesce({Name}, {Alias}, {Title}), ''))", E(x => x.Code + (x.Name ?? x.Alias ?? x.Title)));
+
+        // Two operands are what they were.
+        Assert.AreEqual("coalesce({Name}, {Alias})", E(x => x.Name ?? x.Alias));
+    }
+
+    /// <summary>
+    /// Under a widening a query writes a cast, <c>COALESCE("Total", COALESCE("Score", "Bonus")::bigint)</c>,
+    /// and what is under the cast is one operand of the outer chain. The widening itself is
+    /// left out of a template, as everywhere, and PostgreSQL puts the same cast there unasked.
+    /// </summary>
+    [TestMethod]
+    public void A_chain_under_a_widening_is_one_operand_of_the_chain_around_it()
+    {
+        Assert.AreEqual("coalesce({Total}, coalesce({Score}, {Bonus}))", E(x => x.Total ?? (x.Score ?? x.Bonus)));
+        Assert.AreEqual("coalesce({Total}, coalesce({Score}, {Bonus}, 5))", E(x => x.Total ?? (long)(x.Score ?? x.Bonus ?? 5)));
+    }
+
+    /// <summary>
+    /// The null test of a chain is over the inputs of the whole chain in one group, as EF Core
+    /// writes it, and there is none where the last input cannot be null.
+    /// </summary>
+    [TestMethod]
+    public void The_null_test_of_a_chain_is_one_group_of_its_inputs()
+    {
+        Assert.AreEqual("(coalesce({Name}, {Alias}, {Title}) <> 'a' OR ({Name} IS NULL AND {Alias} IS NULL AND {Title} IS NULL))",
+            P(x => (x.Name ?? x.Alias ?? x.Title) != "a"));
+        Assert.AreEqual("(coalesce({Name}, {Alias}, {Title}) <> 'a' OR ({Name} IS NULL AND {Alias} IS NULL AND {Title} IS NULL))",
+            P(x => ((x.Name ?? x.Alias) ?? x.Title) != "a"));
+        Assert.AreEqual("({Name} IS NULL AND {Alias} IS NULL AND {Title} IS NULL)", P(x => (x.Name ?? x.Alias ?? x.Title) == null));
+        Assert.AreEqual("({Name} IS NOT NULL OR {Alias} IS NOT NULL OR {Title} IS NOT NULL)", P(x => (x.Name ?? x.Alias ?? x.Title) != null));
+        Assert.AreEqual("coalesce({Name}, {Alias}, {Code}) <> 'a'", P(x => (x.Name ?? x.Alias ?? x.Code) != "a"), "The last input cannot be null.");
+
+        // A cast is null when what it casts is: the inputs under a widening are the chain's too.
+        Assert.AreEqual("({Total} IS NULL AND {Score} IS NULL AND {Bonus} IS NULL)", P(x => (x.Total ?? (x.Score ?? x.Bonus)) == null));
+
+        // Two inputs are what they were.
+        Assert.AreEqual("(coalesce({Name}, {Alias}) <> 'a' OR ({Name} IS NULL AND {Alias} IS NULL))", P(x => (x.Name ?? x.Alias) != "a"));
+    }
+
+    /// <summary>
+    /// A concatenation is joined from left to right, however the lambda groups it, which is how
+    /// EF Core's query writes it: <c>a || b || c</c> for <c>a + (b + c)</c> too. Joined as it was
+    /// grouped, <c>a || (b || c)</c> was another expression to PostgreSQL's planner, and the
+    /// index served no query written with the same lambda (#519).
+    /// </summary>
+    [TestMethod]
+    public void A_concatenation_is_joined_from_left_to_right_however_it_is_grouped()
+    {
+        const string three = "(({Code} || {Address.City}) || coalesce({Name}, ''))";
+        const string four  = "((({Code} || {Address.City}) || coalesce({Name}, '')) || 'x')";
+
+        Assert.AreEqual(three, E(x => x.Code + x.Address.City + x.Name), "From the left, as C# reads a + b + c, and as before.");
+        Assert.AreEqual(three, E(x => x.Code + (x.Address.City + x.Name)), "On the right.");
+        Assert.AreEqual(four, E(x => (x.Code + x.Address.City) + (x.Name + "x")), "On both sides.");
+        Assert.AreEqual(four, E(x => x.Code + (x.Address.City + (x.Name + "x"))));
+        Assert.AreEqual("(({Code} || {Address.City}) || coalesce({Score}::text, ''))", E(x => x.Code + (x.Address.City + x.Score)), "An operand that is no string is cast as before.");
+        Assert.AreEqual(three, E(x => x.Code + (object)(x.Address.City + x.Name)), "Under a conversion to what a string already is.");
+
+        // A concatenation that is an operand of something else is one operand there.
+        Assert.AreEqual("({Code} || lower(({Address.City} || coalesce({Name}, ''))))", E(x => x.Code + (x.Address.City + x.Name).ToLower()));
+        Assert.AreEqual("coalesce({Name}, (({Code} || {Address.City}) || coalesce({Alias}, '')))", E(x => x.Name ?? (x.Code + (x.Address.City + x.Alias))));
+
+        // Two operands are what they were.
+        Assert.AreEqual("({Code} || coalesce({Name}, ''))", E(x => x.Code + x.Name));
+    }
+
+    /// <summary>
+    /// An operand that reads nothing from the entity is a value, and stays the one operand it
+    /// was, also where it is a <c>??</c> or a concatenation of values itself: PostgreSQL folds
+    /// <c>'a' || 'b'</c> to the one constant EF Core's query has there before it compares an
+    /// index with a query, and could not fold it once its parts were operands of the chain.
+    /// </summary>
+    [TestMethod]
+    public void A_value_that_is_a_chain_itself_stays_one_operand()
+    {
+        string? none = null;
+        var (a, b) = ("a", "b");
+
+        Assert.AreEqual("({Code} || ('a' || 'b'))", E(x => x.Code + (a + b)));
+        Assert.AreEqual("coalesce({Name}, coalesce(NULL, 'a'))", E(x => x.Name ?? (none ?? a)));
+    }
 
     /// <summary>A captured value is known where the lambda is written: it is evaluated and written as a literal.</summary>
     [TestMethod]
