@@ -263,23 +263,6 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
             case AlterColumnOperation alter when DroppedAndAdded(alter):
                 return new OperationEffect.Changes([new BaseChange.ColumnDropped(TableOf(alter.Schema, alter.Table), Identifier(alter.Name))]);
 
-            // The generator writes ALTER TABLE … SET SCHEMA only for a schema that is named. For a
-            // table moved back to the default schema, which the operation says as no schema, it
-            // writes nothing, and the table stays where it was (issue 105; measured on 11.0.0).
-            // A table that was in the default schema under its name is where it is to be.
-            case RenameTableOperation { Schema: { } schema, NewSchema: null } rename when !Identifier(schema).Equals(DefaultSchema):
-                return new OperationEffect.NotWritten(
-                    [TableOf(rename.Schema, rename.Name), TableOf(null, rename.NewName ?? rename.Name)],
-                    [],
-                    PgStrings.MoveToTheDefaultSchemaNotWritten(schema, DefaultSchema!.Name));
-
-            // The same for a sequence (issue 383; measured on 11.0.0).
-            case RenameSequenceOperation { Schema: { } schema, NewSchema: null } rename when !Identifier(schema).Equals(DefaultSchema):
-                return new OperationEffect.NotWritten(
-                    [],
-                    [Sequence(schema, rename.Name), Sequence(null, rename.NewName ?? rename.Name)],
-                    PgStrings.SequenceMoveToTheDefaultSchemaNotWritten(schema, DefaultSchema!.Name));
-
             // Databases are no object a declaration is attached to.
             case NpgsqlCreateDatabaseOperation or NpgsqlDropDatabaseOperation:
                 return new OperationEffect.Changes([]);
@@ -287,9 +270,36 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
             default:
                 return base.EffectOf(operation);
         }
+    }
 
-        BaseObject Sequence(string? schema, string name)
-            => new(BaseObjectKinds.Sequence, new SchemaScope.Schema(schema is null ? null : Identifier(schema)), Identifier(name));
+    // The generator writes SET SCHEMA only for a schema that is named. For a table or a sequence
+    // that moves back to the default schema, which the operation says as no schema, it writes the
+    // new name if there is one and nothing else, and what moved stays where it was (issues 105 and
+    // 383; measured on 11.0.0, and held against the generator in NpgsqlOperationEffectTests and
+    // SequenceDependencyTests: these go when it writes the move). EF Core scaffolds a migration's
+    // Down with it, and the Down of a move into a schema is this one (issue 544).
+    //
+    // IF EXISTS, since the statement stays in the migration: a generator that writes the move
+    // itself has made it by then, and there is nothing under the old schema any more.
+    // What that costs: a table that is in neither place, moved to a third schema by hand, is passed
+    // over and stays there. The next statement that names it fails, and the verifier says that what
+    // is declared on it is missing (PgExclusionLiveTests).
+    /// <inheritdoc />
+    public override void Complete(MigrationOperation operation, SchemaSql sql)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(sql);
+
+        switch (operation)
+        {
+            case RenameTableOperation { Schema: { } schema, NewSchema: null } rename when !Identifier(schema).Equals(DefaultSchema):
+                sql.Statement($"ALTER TABLE IF EXISTS {TableOf(schema, rename.NewName ?? rename.Name)} SET SCHEMA {DefaultSchema!}");
+                break;
+
+            case RenameSequenceOperation { Schema: { } schema, NewSchema: null } rename when !Identifier(schema).Equals(DefaultSchema):
+                sql.Statement($"ALTER SEQUENCE IF EXISTS {TableOf(schema, rename.NewName ?? rename.Name)} SET SCHEMA {DefaultSchema!}");
+                break;
+        }
     }
 
     // A table, a sequence and an index are relations: their names are taken in the schema, among
