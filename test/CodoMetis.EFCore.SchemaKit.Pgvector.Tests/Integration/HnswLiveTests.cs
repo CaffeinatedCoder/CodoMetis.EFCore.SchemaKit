@@ -78,6 +78,26 @@ public sealed class HnswLiveTests
         Clean(database.Verify<IndexedColumnRenamed>());
     }
 
+    /// <summary>
+    /// A column of the condition gets another type, alone and with another name in one migration,
+    /// under a condition a lambda wrote and one written by hand: the index a new database has.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_over_a_column_of_another_type_is_the_one_a_new_database_has()
+    {
+        After<Titled, TitledInCitext>();
+        After<Titled, TitledInCitextRenamed>();
+        After<TitledByHand, TitledByHandInCitext>();
+
+        static void After<TFrom, TTo>() where TFrom : ITestModel where TTo : ITestModel
+        {
+            using var database = new LiveDatabase();
+            database.Create<TFrom>();
+            database.Migrate<TFrom, TTo>();
+            BuiltAlike<TTo>(database);
+        }
+    }
+
     [TestMethod]
     public void A_renamed_table_is_followed_and_it_verifies_clean()
     {

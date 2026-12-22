@@ -122,8 +122,10 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
     /// <remarks>
     /// Audit: the PostgreSQL package's table for its own indexes, <c>PgImpact</c>, is internal,
     /// and its rows for an index are the same as the ones measured here: renames follow, an
-    /// altered column leaves the index, a dropped column takes it, SQL written by hand is rebuilt
-    /// around a rename. They are written again, and so is the rule for SQL by hand.
+    /// altered key leaves the index, a column of the condition whose type or collation changes has
+    /// the index built again, a dropped column takes it, SQL written by hand is rebuilt around a
+    /// rename and around such an alteration. They are written again, and so is the rule for SQL
+    /// by hand.
     /// </remarks>
     protected override Impact ImpactOf(HnswDescriptor descriptor, BaseChange change)
     {
@@ -136,14 +138,23 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
             BaseChange.ColumnRenamed or BaseChange.TableRenamed or BaseChange.TableMoved
                 => byHand ? new Impact.RebuildAround() : new Impact.Follows(),
 
-            // The server builds the index again under the altered column. A type the class does
-            // not take is refused by Resolve on the target model, before this is asked.
-            BaseChange.ColumnAltered => new Impact.Unaffected(),
+            // PostgreSQL keeps a condition as it was parsed under the old column and puts a cast
+            // around the column where its type becomes another: over text that becomes citext it
+            // goes on comparing text, where a new database compares citext. Another collation is
+            // the same. Neither concerns a default or the nullability.
+            BaseChange.ColumnAltered altered when (altered.What & ReadAgain) != 0 && (byHand || Reads(descriptor, altered.Column, ColumnRole.Condition))
+                => new Impact.RebuildAround(),
+
+            // The server builds the index again under the altered key. A type the class does not
+            // take is refused by Resolve on the target model, before this is asked.
+            BaseChange.ColumnAltered altered when Reads(descriptor, altered.Column) || byHand => new Impact.Unaffected(),
 
             // The index goes with its key column and with a column of its condition, in silence.
             BaseChange.ColumnDropped dropped when Reads(descriptor, dropped.Column) => new Impact.Lost(),
 
-            // Only SQL written by hand may read it, or not: rebuilt around.
+            // A column that is not among what the index reads: SQL written by hand may read it, or
+            // not. Rebuilt around, which is never an index that is another one without a word.
+            BaseChange.ColumnAltered => new Impact.RebuildAround(),
             BaseChange.ColumnDropped => new Impact.RebuildAround(),
 
             BaseChange.TableDropped => new Impact.Lost(),
@@ -153,10 +164,13 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
             BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
         };
 
-        // By the column's name: the change names the table as the target has it.
-        static bool Reads(HnswDescriptor descriptor, Identifier column)
-            => descriptor.Dependencies.OfType<Dependency.Column>().Any(read => read.Name.Equals(column));
+        // A change names the column as the source has it, as the descriptor does, also where the
+        // migration renames it; and an index is on one table.
+        static bool Reads(HnswDescriptor descriptor, Identifier column, ColumnRole? role = null)
+            => descriptor.Dependencies.OfType<Dependency.Column>().Any(read => read.Name.Equals(column) && (role is null || read.Role == role));
     }
+
+    private const ColumnAlteration ReadAgain = ColumnAlteration.Type | ColumnAlteration.Collation | ColumnAlteration.Other;
 
     // Nothing of the model as a whole: PostgreSQL keeps any number of indexes on a table.
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<HnswIndex, HnswDescriptor> model) => [];

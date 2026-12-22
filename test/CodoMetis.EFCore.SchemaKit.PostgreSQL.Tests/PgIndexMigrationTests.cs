@@ -368,6 +368,15 @@ public sealed class PgIndexMigrationTests
         Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
         Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
 
+        // Another name for the column in the same migration (#552): EF Core alters it under the new
+        // one, which the index's own dependency does not have.
+        CollectionAssert.AreEqual(
+            new[] { drop, "RenameColumnOperation", "AlterColumnOperation", create.Replace("Status", "State") },
+            Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCaseRenamed>());
+        CollectionAssert.AreEqual(
+            new[] { drop, "RenameColumnOperation", "AlterColumnOperation", create },
+            Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCaseRenamed, AlteredColumnModels.Plain>());
+
         // SQL written by hand reads the column it names by a placeholder, and may read any other (#532).
         CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
         CollectionAssert.AreEqual(rebuilt, Altered<AlteredColumnModels.ActiveHandleInSqlThatNamesNoColumn, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>());
@@ -474,6 +483,41 @@ public sealed class PgIndexMigrationTests
             new[] { DropByNote, "DropColumnOperation" },
             Contexts.Diff<IndexModels.WithByNote, IndexModels.NoNoteAndNothingDeclared>().Shape(),
             "and an index nothing declares any more is dropped first, as any other");
+    }
+
+    /// <summary>
+    /// The same when the table is renamed or moved in the migration that drops the column (#516).
+    /// EF Core drops the column first, from the table as the source names it, and the index was
+    /// not told: a changed index that is built concurrently is changed in place (#213), so the
+    /// plan built the new one beside an index the server had dropped with the column, and its
+    /// <c>DROP INDEX</c> failed after the build was committed. Told, the index is lost: no drop,
+    /// and one build under its own name.
+    /// </summary>
+    [TestMethod]
+    public void A_dropped_column_takes_the_index_with_it_also_when_its_table_is_renamed_or_moved()
+    {
+        CollectionAssert.AreEqual(
+            new[] { "DropColumnOperation", """CREATE INDEX CONCURRENTLY ix_role_grant_grantee ON role_grants ("GranteeId");""" },
+            Contexts.Diff<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRole>().Shape(),
+            "the control: the table keeps its name");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "DropPrimaryKeyOperation", "DropColumnOperation", "RenameTableOperation", "AddPrimaryKeyOperation",
+                """CREATE INDEX CONCURRENTLY ix_role_grant_grantee ON role_holdings ("GranteeId");""",
+            },
+            Contexts.Diff<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleRenamed>().Shape(),
+            "renamed");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "DropColumnOperation", "EnsureSchemaOperation", "RenameTableOperation",
+                """CREATE INDEX CONCURRENTLY ix_role_grant_grantee ON grants.role_grants ("GranteeId");""",
+            },
+            Contexts.Diff<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleMoved>().Shape(),
+            "moved");
     }
 
     /// <summary>

@@ -48,6 +48,41 @@ public sealed class DeclaredTwiceTests
         }
     }
 
+    public sealed class Tag
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+        public string? Nick { get; set; }
+    }
+
+    /// <summary>An index on a column that cannot be null, and one on it with a fallback nothing reaches.</summary>
+    public sealed class ColumnAndPointlessFallback : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Tag>().ToTable("tags").DeclarePostgres(pg => [pg.BTree(x => x.Code), pg.BTree(x => x.Code ?? "none")]);
+    }
+
+    public sealed class ColumnAndFallback : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Tag>().ToTable("tags").DeclarePostgres(pg => [pg.BTree(x => x.Nick), pg.BTree(x => x.Nick ?? "none")]);
+    }
+
+    /// <summary>
+    /// A <c>??</c> over a required column is the column (#548), so the two are one index: until
+    /// then they were two. Over a column that can be null they still are.
+    /// </summary>
+    [TestMethod]
+    public void An_index_on_a_required_column_and_one_on_it_with_a_fallback_are_one_object()
+    {
+        using var one = Contexts.Of<ColumnAndPointlessFallback>();
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => one.GetService<IMigrationsModelDiffer>().GetDifferences(null, one.Relational()));
+        Assert.AreEqual("SK1003", refused.Diagnostics.Single().Id);
+
+        using var two = Contexts.Of<ColumnAndFallback>();
+        Assert.HasCount(2, two.GetService<IMigrationsModelDiffer>().GetDifferences(null, two.Relational()).Sql().Where(sql => sql.StartsWith("CREATE INDEX", StringComparison.Ordinal)));
+    }
+
     /// <summary>The control: the snapshot as the model writes it diffs to nothing.</summary>
     [TestMethod]
     public void The_snapshot_with_one_declaration_is_no_migration()

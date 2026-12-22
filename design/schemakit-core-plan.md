@@ -334,7 +334,8 @@ new core has one mechanism.
   of an expression exactly.
 - **The kernel normalises EF's operations into a closed `BaseChange`:** `ColumnRenamed`,
   `ColumnAltered`, `ColumnDropped`, `TableRenamed`, `TableMoved`, `TableDropped`, `TableRebuilt`,
-  `BaseObjectChanged`.
+  `BaseObjectChanged`. Each names what it is about as the source has it, whatever name the
+  operation has for it (#552, decided 2026-12-22).
 - **Every contributor answers `ImpactOf(descriptor, change)`**, a mandatory member:
 
   | Answer | Meaning | The kernel then |

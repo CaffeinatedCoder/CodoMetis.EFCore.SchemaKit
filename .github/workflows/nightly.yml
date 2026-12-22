@@ -41,6 +41,8 @@ jobs:
   main:
     name: Every lane on main
     uses: ./.github/workflows/dotnet.yml
+    with:
+      nightly-tests: true
     permissions:
       contents: read
 

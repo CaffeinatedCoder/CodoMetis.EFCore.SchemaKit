@@ -96,6 +96,10 @@ SQL Server accepts few forms in such a condition, and so does `where:`:
   lambda.
 - **Several of those joined by `&&`.** `!(x.PaidOn != null || x.Rank > 1)` works as well: both
   parts have to be false, which is an `AND`.
+- **`!=` and `!` on a property that can be null, behind a test for null.**
+  `x.Reference != null && x.Reference != "none"` becomes
+  `[Reference] IS NOT NULL AND [Reference] <> N'none'`
+  (`Every_condition_the_package_takes_is_a_filter_the_server_takes`).
 
 Anything else is refused before a migration exists. Some forms throw in `OnModelCreating`, on
 the line of the lambda (`NotSupportedException`), and your build reports them too:
@@ -111,12 +115,14 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 
 - **`!=` on a property that can be null.** In C#, `x.Reference != "none"` is true for a row
   without a reference. EF Core keeps those rows with `OR [Reference] IS NULL`, and SQL Server
-  takes no `OR`. Write the SQL yourself to leave those rows out:
-  `where: x => Sql.Raw<bool>("{Reference} <> N'none'")`.
+  takes no `OR`. To leave those rows out, put the test for null first:
+  `where: x => x.Reference != null && x.Reference != "none"`. To leave out several values, write
+  them right behind the test, with no other condition between them:
+  `x => x.Reference != null && x.Reference != "none" && x.Reference != "n/a"`.
 - **`!(…)` around a comparison of a property that can be null.** It is true for the rows where
   the property is null too: `!(x.Reference == "none")` is the `!=` above, and `!(x.Score > 5)` is
   a `CASE` in EF Core's query (Msg 10735). `x.Score <= 5` leaves the null rows out, and SQL
-  Server takes it.
+  Server takes it. So does `x.Score.HasValue && !(x.Score > 5)`.
 - **`!` in front of SQL of your own.** `!Sql.Raw<bool>("…")` stays a `NOT` (Msg 156). Write the
   opposite into the SQL.
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
@@ -339,8 +345,8 @@ compressed clustered index, under "Good to know":
     `ss.Nonclustered(…)`.
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
     keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
-    the column, or a computed column. Write the comparison that holds instead, or the SQL with
-    `Sql.Raw<bool>("…")`.
+    the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write
+    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`.
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
     `include:`.

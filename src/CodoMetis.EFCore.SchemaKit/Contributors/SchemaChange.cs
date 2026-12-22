@@ -65,18 +65,31 @@ public closed record Impact
 /// every <c>MigrationOperation</c> type it knows onto one of these or marks it harmless; a type it
 /// does not know, on a table with SchemaKit objects, is an error.
 /// </summary>
+/// <remarks>
+/// <para>
+/// A contributor is asked about a change in the names of the source model: the names the
+/// descriptor it is asked with has. That holds whatever else the migration renames, and whether
+/// the operation runs before the rename or after it, so a changed column is the
+/// <see cref="Dependency.Column" /> of the same table and the same name.
+/// </para>
+/// <para>
+/// A dialect that says what an operation does (<see cref="ISchemaDialect.EffectOf" />) names
+/// things as the operation does, and the kernel tells the change to a contributor in the source's
+/// names.
+/// </para>
+/// </remarks>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public closed record BaseChange
 {
     /// <summary>A column got another name.</summary>
-    /// <param name="Table">The table, as the target model names it.</param>
-    /// <param name="From">The column's name before.</param>
+    /// <param name="Table">The table, as the source model names it.</param>
+    /// <param name="From">The column's name before: the source model's.</param>
     /// <param name="To">The column's name after.</param>
     public sealed record ColumnRenamed(TableRef Table, Identifier From, Identifier To) : BaseChange;
 
     /// <summary>A column was altered: its type, its nullability, its default, its collation, or something else about it.</summary>
-    /// <param name="Table">The table.</param>
-    /// <param name="Column">The column.</param>
+    /// <param name="Table">The table, as the source model names it.</param>
+    /// <param name="Column">The column, as the source model names it, also when the migration renames it.</param>
     /// <param name="What">
     /// What the operation changed. A database may take one alteration under an object and refuse
     /// another: SQL Server lets a column become nullable under an index, and refuses to make it
@@ -85,29 +98,29 @@ public closed record BaseChange
     public sealed record ColumnAltered(TableRef Table, Identifier Column, ColumnAlteration What) : BaseChange;
 
     /// <summary>A column was dropped.</summary>
-    /// <param name="Table">The table.</param>
-    /// <param name="Column">The column.</param>
+    /// <param name="Table">The table, as the source model names it.</param>
+    /// <param name="Column">The column, as the source model names it, also when the migration renames it.</param>
     public sealed record ColumnDropped(TableRef Table, Identifier Column) : BaseChange;
 
     /// <summary>A table got another name within its schema.</summary>
-    /// <param name="From">The table before.</param>
+    /// <param name="From">The table before: as the source model names it.</param>
     /// <param name="To">The table after.</param>
     public sealed record TableRenamed(TableRef From, TableRef To) : BaseChange;
 
     /// <summary>A table moved to another schema.</summary>
-    /// <param name="From">The table before.</param>
+    /// <param name="From">The table before: as the source model names it.</param>
     /// <param name="To">The table after.</param>
     public sealed record TableMoved(TableRef From, TableRef To) : BaseChange;
 
     /// <summary>A table was dropped.</summary>
-    /// <param name="Table">The table.</param>
+    /// <param name="Table">The table, as the source model names it.</param>
     public sealed record TableDropped(TableRef Table) : BaseChange;
 
     /// <summary>
     /// A table was created again under its name and its rows copied over, as SQLite does for a
     /// change it has no <c>ALTER</c> for. Nothing that was attached to the old table is on the new one.
     /// </summary>
-    /// <param name="Table">The table.</param>
+    /// <param name="Table">The table, as the source model names it.</param>
     public sealed record TableRebuilt(TableRef Table) : BaseChange;
 
     /// <summary>
@@ -128,7 +141,7 @@ public closed record BaseChange
     /// object that did not need it.
     /// </para>
     /// </remarks>
-    /// <param name="From">The object before.</param>
+    /// <param name="From">The object before, as the source model names it, also when the migration moves it and alters it.</param>
     /// <param name="To">The object after, or null when it was dropped.</param>
     public sealed record BaseObjectChanged(BaseObject From, BaseObject? To) : BaseChange;
 }
@@ -141,7 +154,10 @@ public closed record BaseChange
 public closed record OperationEffect
 {
     /// <summary>The changes the operation stands for. None: it touches nothing a schema object depends on.</summary>
-    /// <param name="List">The changes, each naming its table as the operation does.</param>
+    /// <param name="List">
+    /// The changes, each naming its table and its column as the operation does: as the database has
+    /// them when the operation runs. The kernel tells them to a contributor in the source's names.
+    /// </param>
     public sealed record Changes(ValueList<BaseChange> List) : OperationEffect;
 
     /// <summary>

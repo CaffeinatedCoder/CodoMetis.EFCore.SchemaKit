@@ -123,7 +123,8 @@ internal static class SqlServerStrings
 
     public const string FilterHasAnOr =
         "it has an OR (Msg 156). A comparison with a property that can be null keeps the rows where it is null, as C# does, and that is written with an OR: " +
-        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. A filter that leaves those rows out is SQL written by hand, Sql.Raw<bool>(\"{Tag} <> N'a'\").";
+        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. To leave those rows out, test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR. " +
+        "Of several values, each stands behind the test with no other condition between them: x.Tag != null && x.Tag != \"a\" && x.Tag != \"b\".";
 
     public const string FilterHasANot =
         "it has a NOT (Msg 156). A negation of SQL written by hand is written as one, since nothing knows what holds where that SQL does not: " +
@@ -131,7 +132,7 @@ internal static class SqlServerStrings
 
     public const string FilterHasACase =
         "it has a CASE (Msg 10735), which is how the negation of a comparison keeps the rows where the property is null. " +
-        "Write the comparison that holds instead, and what is to become of the null rows as a test of its own.";
+        "To leave those rows out, test the property for null first, with HasValue: x.Score.HasValue && !(x.Score > 5) has no CASE.";
 
     public const string FilterCastsAColumn =
         "it casts where a column has to stand as it is (Msg 10735). A property compared with a value of a wider type is cast to that type: compare it with a value of its own type, x.Count == 5 and not x.Count == 5L.";

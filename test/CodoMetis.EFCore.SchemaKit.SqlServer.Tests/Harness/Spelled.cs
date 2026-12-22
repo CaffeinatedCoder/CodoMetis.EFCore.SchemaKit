@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,14 @@ internal static class Spelled
     public static string Value<TEntity>(LambdaExpression value, Action<EntityTypeBuilder<TEntity>>? model = null)
         where TEntity : class
         => Sql(new SpelledSql("spelled") { Value = KeyTarget.Of(value, SqlServerSchema.Spelling) }, model);
+
+    /// <summary>The declarations a model is configured with, as they are once it is finalized: each lambda as SQL, with a column as <c>{Path}</c>.</summary>
+    public static IReadOnlyList<SpelledSql> Bound<TEntity>(Action<EntityTypeBuilder<TEntity>> model)
+        where TEntity : class
+    {
+        using var context = new OneEntity<TEntity>(model);
+        return [.. context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(TEntity))!.GetDeclarations<SpelledSql>()];
+    }
 
     private static string Sql<TEntity>(SpelledSql declaration, Action<EntityTypeBuilder<TEntity>>? model)
         where TEntity : class

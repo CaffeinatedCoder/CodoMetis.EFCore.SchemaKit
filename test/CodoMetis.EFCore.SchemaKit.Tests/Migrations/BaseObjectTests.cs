@@ -333,7 +333,7 @@ public sealed class BaseObjectTests
 
     /// <summary>
     /// EF Core moves the sequence first and alters it under its new schema: the object of the
-    /// source, which names it in the old one, is asked about both.
+    /// source, which names it in the old one, is asked about both under the name it has for it.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void A_sequence_moved_and_altered_reaches_the_object_that_names_it_where_it_was(Provider provider)
@@ -341,7 +341,7 @@ public sealed class BaseObjectTests
         var (shape, asked) = Diff<BaseObjectModels.OnASequence, BaseObjectModels.MovedAndAltered>(provider);
 
         CollectionAssert.AreEqual(
-            new[] { "the sequence 'a.numbers' -> the sequence 'b.numbers'", "the sequence 'b.numbers' -> the sequence 'b.numbers'" }, asked);
+            new[] { "the sequence 'a.numbers' -> the sequence 'b.numbers'", "the sequence 'a.numbers' -> the sequence 'a.numbers'" }, asked);
 
         // The report says another sequence now, so its contributor is asked how it gets there: it rebuilds.
         CollectionAssert.AreEqual(
@@ -349,7 +349,7 @@ public sealed class BaseObjectTests
 
         (_, asked) = Diff<BaseObjectModels.MovedAndAltered, BaseObjectModels.OnASequence>(provider);
         CollectionAssert.AreEqual(
-            new[] { "the sequence 'b.numbers' -> the sequence 'a.numbers'", "the sequence 'a.numbers' -> the sequence 'a.numbers'" }, asked);
+            new[] { "the sequence 'b.numbers' -> the sequence 'a.numbers'", "the sequence 'b.numbers' -> the sequence 'b.numbers'" }, asked);
     }
 
     /// <summary>The controls: a sequence the object does not need, and one that goes with the object.</summary>

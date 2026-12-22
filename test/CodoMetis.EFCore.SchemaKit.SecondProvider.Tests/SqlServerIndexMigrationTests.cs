@@ -194,8 +194,8 @@ public sealed class SqlServerIndexMigrationTests
 
     /// <summary>
     /// The drop names the table as it is before EF Core's operations and the create as it is after
-    /// them. The contributor finds the filter's column by its name: the change names the table as
-    /// the target has it, the descriptor as the source has it.
+    /// them. The change names the table and the column as the source has them, as the descriptor
+    /// does.
     /// </summary>
     [TestMethod]
     public void A_renamed_table_and_a_renamed_filter_column_in_one_migration()
