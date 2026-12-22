@@ -83,6 +83,16 @@ public static class AlteredColumnModels
         }
     }
 
+    /// <summary><see cref="StatusWithoutCase" />, and EF Core gives the column another name in the same migration (#552).</summary>
+    public sealed class StatusWithoutCaseRenamed : IMembershipColumns
+    {
+        public static void Build(ModelBuilder modelBuilder, EntityTypeBuilder<Membership> memberships)
+        {
+            StatusWithoutCase.Build(modelBuilder, memberships);
+            memberships.Property(x => x.Status).HasColumnName("State");
+        }
+    }
+
     /// <summary>The status as a <c>character varying(40)</c>.</summary>
     public sealed class ShortStatus : IMembershipColumns
     {

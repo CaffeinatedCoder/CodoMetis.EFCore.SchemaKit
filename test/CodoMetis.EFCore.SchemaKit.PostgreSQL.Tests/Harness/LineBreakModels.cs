@@ -47,6 +47,9 @@ public static class LineBreakModels
         new("escaped_dollar", "\"Note\" = E'\\$t$\nb'", @"""Note"" = E'$t$\nb'"),
         new("unicode", "\"Note\" = U&'\\0061\nb'", @"""Note"" = U&'\0061\000Ab'"),
         new("continued", "\"Note\" = 'a'\n'b\nc'", @"""Note"" = E'ab\nc'"),
+        new("continued_behind_a_short_escape", "\"Note\" = E'x\ny\\x4'\n'1'", @"""Note"" = E'x\ny\x041'"),
+        new("continued_behind_a_short_octal", "\"Note\" = E'x\ny\\1' -- c\n'1'", @"""Note"" = E'x\ny\0011'"),
+        new("continued_behind_an_escaped_backslash", "\"Note\" = E'x\ny\\\\1'\n'1'", @"""Note"" = E'x\ny\\11'"),
         new("continued_behind_a_separator", "\"Note\" = 'a' -- \u2028\n'b'", @"""Note"" = E'ab'"),
         new("behind_a_comment", "/* it's */ \"Note\" = 'a\nb'", @"/* it's */ ""Note"" = E'a\nb'"),
         new("behind_a_line_comment", "\"Note\" -- it's\n = 'a\nb'", "\"Note\" -- it's\n = E'a\\nb'"),
@@ -82,6 +85,7 @@ public static class LineBreakModels
         new("escape_continued", "\"Note\" = E'a\\'b'\n'c\\'d' AND\n\"RoleId\" > 1"),
         new("escape_string", "\"Note\" = E'a\\nb'\nAND \"RoleId\" > 1"),
         new("backslash_at_the_end", "\"RoleId\" > 1\nAND \"Note\" = 'c:\\'"),
+        new("words_behind_a_backslash", "\"Note\" = 'c:\\'\nAND \"RoleId\" > 1"),
         new("dollar_on_one_line", "\"Note\" = $t$it's$t$\nAND \"RoleId\" > 1"),
         new("column", "\"Note\"\n=\n'a'"),
         // No line ends at one of these, for EF Core's script or for C#.

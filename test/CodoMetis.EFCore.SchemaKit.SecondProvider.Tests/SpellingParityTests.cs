@@ -24,6 +24,7 @@ public sealed class SpellingParityTests
         public bool Active { get; set; }
         public int Rank { get; set; }
         public int? Score { get; set; }
+        public long Total { get; set; }
     }
 
     private sealed class Rows(DbContextOptions<Rows> options) : DbContext(options)
@@ -64,6 +65,21 @@ public sealed class SpellingParityTests
         x => !!(x.Rank > 1),
         x => x.Rank > 1 && x.Active,
         x => x.Rank > 1 || !x.Active,
+
+        // What a query shortens before it writes it (issue 548): a ?? that ends early, a null test
+        // that settles its column for what follows, one of what cannot be null; and a computed
+        // operand that is cast.
+        x => (x.Name ?? "none") == "none",
+        x => (x.Tag ?? x.Name ?? "none") == "none",
+        x => x.Score != null && !(x.Score > 5),
+        x => x.Score == null || !(x.Score > 5),
+        x => x.Tag != null && x.Tag != x.Name,
+        x => x.Tag != null && x.Name + x.Tag == "ab",
+        x => !(x.Tag == null) && (x.Tag ?? "none") == "a",
+        x => x.Active && x.Name != null,
+        x => x.Name == null || x.Rank > 1,
+        x => x.Name.Length > x.Total,
+        x => (x.Score ?? 0) > x.Total,
     ];
 
     private static readonly Expression<Func<Row, object?>>[] Keys =
@@ -82,6 +98,11 @@ public sealed class SpellingParityTests
         x => (x.Tag ?? x.Alias) ?? (x.Nick ?? "none"),
         x => x.Name + (x.Code + x.Tag),
         x => (x.Name + x.Code) + (x.Tag + "x"),
+
+        // A ?? that ends early, whole and by a computed operand (issue 548).
+        x => x.Tag ?? x.Name ?? "none",
+        x => (x.Name + x.Tag) ?? x.Alias,
+        x => x.Tag ?? x.Tag ?? "none",
     ];
 
     /// <summary>

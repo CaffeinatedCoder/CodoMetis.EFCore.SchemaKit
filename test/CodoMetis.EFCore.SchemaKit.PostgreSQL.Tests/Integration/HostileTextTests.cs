@@ -38,11 +38,13 @@ public sealed class HostileTextTests
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "42601"),
             // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
             HostileText.ScriptsTag when declared => (HostileOutcome.Refused, null),
-            // 5.x read such a filter so, left the path in braces, and its statement was refused as this one is.
-            _ when text.TurnsAScanRoundThatReadsNoComment && text.Name.EndsWith("ahead of a path", StringComparison.Ordinal) && slot.Stored is not null && slot.Name.EndsWith("filter", StringComparison.Ordinal)
-                => (HostileOutcome.RefusedByTheServer, "42601"),
+            // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
+            // index is the one of that reading, over another text; behind a comment it left a path in
+            // braces, and its statement was refused as this one is.
+            HostileText.NameAheadOfBraces when slot.Stored is not null && slot.Name.EndsWith("filter", StringComparison.Ordinal)
+                => (HostileOutcome.Broken, "the index 5.x built compares with another text (#558)"),
             _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null && slot.Name.EndsWith("filter", StringComparison.Ordinal)
-                => (HostileOutcome.Broken, "5.x read such a filter so, and its index is the one of that reading: what it left is read as it was (#547, #558)"),
+                => (HostileOutcome.RefusedByTheServer, "42601"),
             _ => (HostileOutcome.Applied, null),
         };
     }

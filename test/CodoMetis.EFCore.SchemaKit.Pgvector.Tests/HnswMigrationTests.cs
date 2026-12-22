@@ -111,6 +111,25 @@ public sealed class HnswMigrationTests
             Contexts.Diff<Indexed, IndexedWiderGraph>().Shape());
 
     /// <summary>
+    /// The type of a column the condition reads: the index is built again around it, also where
+    /// the column gets another name in the same migration and where the condition is by hand
+    /// (#552). Answered as a key is, the index went on comparing text, in silence. And the
+    /// server's word is <c>HnswImpactLiveTests</c>'.
+    /// </summary>
+    [TestMethod]
+    public void A_column_of_the_condition_whose_type_changes_has_the_index_built_again()
+    {
+        const string drop = "DROP INDEX \"IX_documents_open\";";
+        static string Create(string condition) => $"CREATE INDEX \"IX_documents_open\" ON documents USING hnsw (\"Embedding\" vector_l2_ops) WHERE {condition};";
+
+        CollectionAssert.AreEqual(new[] { drop, nameof(AlterColumnOperation), Create("\"Title\" = 'open'") }, Contexts.Diff<Titled, TitledInCitext>().Shape());
+        CollectionAssert.AreEqual(
+            new[] { drop, nameof(RenameColumnOperation), nameof(AlterColumnOperation), Create("\"Heading\" = 'open'") },
+            Contexts.Diff<Titled, TitledInCitextRenamed>().Shape());
+        CollectionAssert.AreEqual(new[] { drop, nameof(AlterColumnOperation), Create("\"Title\" = 'open'") }, Contexts.Diff<TitledByHand, TitledByHandInCitext>().Shape());
+    }
+
+    /// <summary>
     /// A declaration taken out with the column its condition reads is dropped ahead of EF Core's
     /// operations, as any declaration that goes is. The server would take the index with the
     /// column anyway (<c>HnswImpactLiveTests</c>); the drop first is what makes the migration the

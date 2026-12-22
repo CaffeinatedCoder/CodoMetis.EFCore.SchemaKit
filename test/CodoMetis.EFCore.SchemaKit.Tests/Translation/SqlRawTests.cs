@@ -215,19 +215,28 @@ public sealed class SqlRawTests
     [DataRow("[it's] > 1 AND {Rank} > 1", "«[it's] > 1 AND »{Rank}« > 1»", DisplayName = "Brackets, a path behind it")]
     [DataRow("[a]]it's] <> '{Code}'", "«[a]]it's] <> '{Code}'»", DisplayName = "A doubled bracket in the name")]
     [DataRow("`it's` <> '{Code}'", "«`it's` <> '{Code}'»", DisplayName = "Backticks, as SQLite takes them")]
+    [DataRow("[a--b] <> '{Code}' AND [it's] > 1", "«[a--b] <> '{Code}' AND [it's] > 1»", DisplayName = "Two hyphens in a name, and readings that agree")]
     [DataRow("[it's] = [it's] AND {Rank} > 1", "«[it's] = [it's] AND »{Rank}« > 1»", DisplayName = "Two readings that agree")]
     [DataRow("{Name} = ANY (ARRAY['a', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a', '{Code}']) AND »{Rank}« > 1»", DisplayName = "A subscript, as PostgreSQL has it")]
     [DataRow("{Name} = ANY (ARRAY['a]', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a]', '{Code}']) AND »{Rank}« > 1»", DisplayName = "One with a bracket in a literal")]
     [DataRow("(ARRAY['a'])[1] = {Name}", "«(ARRAY['a'])[1] = »{Name}", DisplayName = "One of a number")]
+    [DataRow("{Name} <> '5$–6$' AND {Rank} > 1", "{Name}« <> '5$–6$' AND »{Rank}« > 1»", DisplayName = "Two dollar signs in a literal, with no ASCII between them")]
+    [DataRow("{Name} <> '$a$' AND {Rank} > 1", "{Name}« <> '$a$' AND »{Rank}« > 1»", DisplayName = "What a tag looks like, in a literal")]
+    [DataRow("\"a{Rank}\" > 1 AND \"{Rank}\" > {Rank}", "«\"a{Rank}\" > 1 AND \"{Rank}\" > »{Rank}", DisplayName = "Braces in a name in double quotes")]
+    [DataRow("[a\"b] <> '{Code}' OR [a\"b] IS NULL", "«[a\"b] <> '{Code}' OR [a\"b] IS NULL»", DisplayName = "A double quote in two names, a literal or a name between them")]
+    [DataRow("[a{Rank}b] > {Rank}", "«[a{Rank}b] > »{Rank}", DisplayName = "Braces beside a letter in brackets")]
+    [DataRow("{Rank} = ANY (ARRAY[{Rank}, 1])", "{Rank}« = ANY (ARRAY[»{Rank}«, 1])»", DisplayName = "A path in a subscript's brackets")]
     public void An_apostrophe_in_a_delimited_name_opens_no_literal(string sql, string stored) => Assert.AreEqual(stored, P(x => Sql.Raw<bool>(sql)));
 
     /// <summary>Where brackets can be names or a literal's two ends, and a brace is in a literal by one of the two alone, the text is refused.</summary>
     [TestMethod]
     [DataRow("[it's] <> '{Code}' OR [it's] IS NULL")]
     [DataRow("`it's` <> '{Code}' OR `it's` IS NULL")]
+    [DataRow("d['a]'] = '{Code}' OR a > 'it' -- it's", DisplayName = "A subscript with a bracket in its text")]
+    [DataRow("/* /* */ it's */ a > '{Code}' -- it's", DisplayName = "A comment in another")]
     public void Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces(string sql)
     {
-        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a name in brackets or backticks with an apostrophe");
+        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "brackets or backticks with a quote or a comment sign in them");
         Assert.AreEqual("«" + sql.Replace("{Code}", "a") + "»", P(x => Sql.Raw<bool>(sql.Replace("{Code}", "a"))), "Without braces there is nothing to tell apart.");
     }
 

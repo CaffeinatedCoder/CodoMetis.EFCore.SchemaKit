@@ -179,8 +179,10 @@ internal static partial class PgCarried
                 var close = sql.IndexOf(tag, i + tag.Length, StringComparison.Ordinal);
                 if (close < 0) { Leave(start, sql.Length); break; }
 
+                // Behind a dollar quote no literal goes on, and behind an escape string one would.
                 i = close + tag.Length;
-                if (Holds(sql[start..i])) Write(AsEscapeString(sql[(start + tag.Length)..close]));
+                if (Continuation().IsMatch(sql, i)) Leave(start, i);
+                else if (Holds(sql[start..i])) Write(AsEscapeString(sql[(start + tag.Length)..close]));
                 else text.Append(sql, start, i - start);
             }
             else
@@ -214,7 +216,7 @@ internal static partial class PgCarried
             if (end < 0) return new Quoted(-1, "", false);
 
             var part = sql[(quote + 1)..(end - 1)];
-            content.Append(part);
+            content.Append(escapes ? WithItsLastEscapeInFull(part) : part);
             holds |= Holds(part);
             if (Continuation().Match(sql, end) is not { Success: true, Value: var between })
                 return new Quoted(end, content.ToString(), holds);
@@ -223,6 +225,10 @@ internal static partial class PgCarried
             quote = end + between.Length - 1;
         }
     }
+
+    // An escape ends with its part: E'\x4' ⏎ '1' is \x04 and a 1, where \x41 is an A (#580).
+    private static string WithItsLastEscapeInFull(string part)
+        => ShortEscapeAtTheEnd().Replace(part, escape => escape.Groups["hex"] is { Success: true } hex ? $@"\x0{hex.Value}" : $@"\{escape.Groups["octal"].Value.PadLeft(3, '0')}");
 
     private static string AsEscapeString(string text)
         => "E'" + WithoutTheTag(string.Concat(text.Select(c => c switch { '\'' => "''", '\\' => @"\\", _ => Escaped(c) ?? c.ToString() })), @"\x24") + "'";
@@ -307,6 +313,9 @@ internal static partial class PgCarried
 
     [GeneratedRegex(@"\$(?=EF\$)", RegexOptions.CultureInvariant)]
     private static partial Regex TagsDollar();
+
+    [GeneratedRegex(@"(?<=(?<!\\)(?:\\\\)*)\\(?:x(?<hex>[0-9A-Fa-f])|(?<octal>[0-7]{1,2}))\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ShortEscapeAtTheEnd();
 
     // Blank space with a line break in it, comments to the end of their line included, and the
     // quote the literal goes on with.

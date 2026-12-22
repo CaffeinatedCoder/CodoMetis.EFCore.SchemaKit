@@ -218,6 +218,22 @@ public interface ISchemaDialect
     OperationEffect EffectOf(Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation operation);
 
     /// <summary>
+    /// Writes what the provider's generator leaves out of an operation, so that the operation does
+    /// what <see cref="EffectOf" /> says of it. The planner puts it right behind the operation, and
+    /// asks for it where a declared object is on one of the operation's tables or needs one of its
+    /// objects: what the provider does with a table nothing is declared on stays the provider's.
+    /// </summary>
+    /// <remarks>
+    /// The statement stands in migrations, where it is applied by later versions of the provider
+    /// too. So it has to do nothing, and not fail, once the provider writes it as well. A dialect
+    /// holds against the generator that it still leaves it out, as it does each rule of
+    /// <see cref="EffectOf" />.
+    /// </remarks>
+    /// <param name="operation">The operation, which names its table as the database has it when it runs.</param>
+    /// <param name="sql">Where the statement goes, if there is one.</param>
+    void Complete(Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation operation, SchemaSql sql);
+
+    /// <summary>
     /// Why a migration applied in this way cannot hold a statement that runs outside a
     /// transaction, or null when it can. The answer is a sentence of the provider's package that
     /// ends with the way out, since only that package knows it.
@@ -693,6 +709,17 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     {
         ArgumentNullException.ThrowIfNull(operation);
         return Migrations.Internal.BaseChanges.EffectOf(operation, this);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Nothing here: what a generator leaves out is known of a provider that was measured, and its
+    /// package's dialect says it.
+    /// </remarks>
+    public virtual void Complete(Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation operation, SchemaSql sql)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(sql);
     }
 
     /// <summary>A table as an operation names it: a schema that is null is the default one.</summary>

@@ -107,7 +107,12 @@ internal sealed class LiveDatabase : IDisposable
     public List<string> Indexes()
     {
         using var connection = Open();
+        return Indexes(connection);
+    }
 
+    /// <summary>The same on a connection that is open.</summary>
+    public static List<string> Indexes(SqlConnection connection)
+    {
         Dictionary<(int Object, int Index), (List<string> Keys, List<string> Included)> columns = [];
         using (var command = new SqlCommand(
                    """

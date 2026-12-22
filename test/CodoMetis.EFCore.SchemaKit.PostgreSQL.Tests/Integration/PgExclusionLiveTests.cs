@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
@@ -93,9 +94,15 @@ internal sealed class LiveDatabase : IDisposable
     public void Migrate<TFrom, TTo>()
         where TFrom : ITestModel
         where TTo : ITestModel
+        => Migrate<TFrom, TTo>(scaffolded => scaffolded);
+
+    /// <summary>The same with the migration edited by hand before it is applied, as a consumer adds a statement of their own.</summary>
+    public void Migrate<TFrom, TTo>(Func<IReadOnlyList<MigrationOperation>, IReadOnlyList<MigrationOperation>> edit)
+        where TFrom : ITestModel
+        where TTo : ITestModel
     {
         using var from = Contexts.Of<TFrom>();
-        Apply<TTo>(from.Relational());
+        Apply<TTo>(from.Relational(), edit);
     }
 
     /// <summary>
@@ -136,10 +143,11 @@ internal sealed class LiveDatabase : IDisposable
         return altered.IndexOid(AlteredColumnModels.Name) == before ? "left as it was" : "built again as declared";
     }
 
-    private void Apply<TTo>(IRelationalModel? source) where TTo : ITestModel
+    private void Apply<TTo>(IRelationalModel? source, Func<IReadOnlyList<MigrationOperation>, IReadOnlyList<MigrationOperation>>? edit = null) where TTo : ITestModel
     {
         using var context = Contexts.Of<TTo>(ConnectionString);
         var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(source, context.Relational());
+        if (edit is not null) operations = edit(operations);
         var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.GetService<IDesignTimeModel>().Model);
         context.GetService<IMigrationCommandExecutor>().ExecuteNonQuery(commands, context.GetService<IRelationalConnection>());
 
@@ -650,9 +658,8 @@ public sealed class PgExclusionLiveTests
     public void Adding_an_SP_GiST_constraint_from_the_factory() => AssertMigratesTo<Models.Bare, Models.SpGistByTheFactory>(
         (migrated, _) => StringAssert.Contains(migrated.Exclusions().Single(), "USING spgist"));
 
-    /// <summary>The constraint moves with its table; the catalog has it in the new schema, under its name.</summary>
     /// <summary>
-    /// The way back from a schema of its own (#105): with the default schema named, Npgsql writes
+    /// The way back from a schema of its own with the default schema named (#105): Npgsql writes
     /// the move, and the table and its constraint end where <c>EnsureCreated()</c> puts them.
     /// Taking the name off again afterwards is no move: the table is where it is to be.
     /// </summary>
@@ -669,12 +676,65 @@ public sealed class PgExclusionLiveTests
         CollectionAssert.AreEqual(new[] { Scheduling }, database.Exclusions());
     }
 
+    /// <summary>The constraint moves with its table; the catalog has it in the new schema, under its name.</summary>
     [TestMethod]
-    public void Moving_the_table_to_another_schema() => AssertMigratesTo<Models.Scheduling, Models.SchedulingMoved>(
-        (migrated, _) => StringAssert.StartsWith(migrated.Exclusions().Single(), "grants.role_grants | ex_role_grant_active_period"));
+    public void Moving_the_table_to_another_schema()
+    {
+        AssertMigratesTo<Models.Scheduling, Models.SchedulingMoved>(
+            (migrated, _) => StringAssert.StartsWith(migrated.Exclusions().Single(), "grants.role_grants | ex_role_grant_active_period"));
+
+        // And back, which is the Down of the first (#544).
+        AssertMigratesTo<Models.SchedulingMoved, Models.Scheduling>((migrated, _) => CollectionAssert.AreEqual(new[] { Scheduling }, migrated.Exclusions()));
+    }
 
     [TestMethod]
-    public void Moving_the_table_of_a_default_named_constraint() => AssertMigratesTo<Models.Unnamed, Models.UnnamedMoved>();
+    public void Moving_the_table_of_a_default_named_constraint()
+    {
+        AssertMigratesTo<Models.Unnamed, Models.UnnamedMoved>();
+        AssertMigratesTo<Models.UnnamedMoved, Models.Unnamed>();
+    }
+
+    /// <summary>
+    /// The statement SchemaKit writes for the move back stands in the migration for good. A
+    /// generator that writes the move itself has made it when the statement runs: it does nothing
+    /// then, and does not fail (#544).
+    /// </summary>
+    [TestMethod]
+    public void The_move_back_does_nothing_where_the_table_was_moved_already()
+    {
+        using var database = new LiveDatabase();
+        database.Create<Models.SchedulingMoved>();
+        database.Execute("ALTER TABLE grants.role_grants SET SCHEMA public");
+
+        database.Migrate<Models.SchedulingMoved, Models.Scheduling>();
+
+        CollectionAssert.AreEqual(new[] { Scheduling }, database.Exclusions());
+    }
+
+    /// <summary>
+    /// What <c>IF EXISTS</c> costs, a record: a table somebody moved by hand to a third schema is in
+    /// neither place, the statement does nothing and the migration applies. The verifier says that
+    /// the constraint is missing, and the next statement that names the table fails.
+    /// </summary>
+    [TestMethod]
+    public void The_move_back_passes_over_a_table_that_is_in_a_third_schema_and_the_verifier_says_so()
+    {
+        using var database = new LiveDatabase();
+        database.Create<Models.SchedulingMoved>();
+        database.Execute("CREATE SCHEMA archive; ALTER TABLE grants.role_grants SET SCHEMA archive");
+
+        // The harness asks the verifier after each migration, and that is all that is wrong.
+        var unclean = Assert.ThrowsExactly<AssertFailedException>(database.Migrate<Models.SchedulingMoved, Models.Scheduling>);
+        StringAssert.Contains(unclean.Message, "the verifier does not call the database clean");
+
+        StringAssert.StartsWith(database.Exclusions().Single(), "archive.role_grants | ");
+        using var context = Contexts.Of<Models.Scheduling>(database.ConnectionString);
+        var missing = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().NotPresent.Single();
+        Assert.IsInstanceOfType<CatalogFinding.Missing>(missing.Finding);
+
+        var next = Assert.ThrowsExactly<PostgresException>(database.Migrate<Models.Scheduling, Models.SchedulingWithAnotherCondition>);
+        Assert.AreEqual("42P01", next.SqlState);
+    }
 
     /// <summary>The scalar stands after the range, and the constraint is created: the extension was installed for it.</summary>
     [TestMethod]

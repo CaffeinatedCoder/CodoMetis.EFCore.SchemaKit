@@ -18,8 +18,8 @@ namespace CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 /// database decides, and the text says which it is, since read the other way it does not end:
 /// whether a block comment holds another (PostgreSQL and SQL Server: yes, SQLite: no), and whether
 /// brackets and backticks delimit a name (SQL Server and SQLite) or are a subscript and an
-/// operator's character (PostgreSQL). Where both readings end and tell another place for a
-/// literal, the text is not read (<see cref="IsAmbiguous" />).
+/// operator's character (PostgreSQL). Where both readings end and a brace is in a literal by one
+/// of them alone, the text is not read (<see cref="IsAmbiguous" />).
 /// </para>
 /// <para>
 /// The analyzer compiles this file too, for <c>netstandard2.0</c>: what it reports of such SQL is
@@ -35,14 +35,14 @@ internal static class SqlComments
         /// <summary>Where each comment starts and ends, in their order.</summary>
         public List<(int Start, int End)> Comments { get; } = [];
 
-        /// <summary>Where a brace is no placeholder: a literal, and what stands between two quotes within one comment.</summary>
+        /// <summary>Where a brace is no placeholder: a literal, a delimited name, and what stands between two quotes within one comment.</summary>
         public List<(int Start, int End)> Literals { get; } = [];
+
+        /// <summary>What stands in brackets or backticks, where they are read as a name's and may be a subscript's.</summary>
+        public List<(int Start, int End)> Names { get; } = [];
 
         /// <summary>Whether every comment, literal and name ends.</summary>
         public bool Ends { get; set; } = true;
-
-        /// <summary>Whether an apostrophe that is not one of a pair stands in brackets or backticks read as a name.</summary>
-        public bool HasAnOddQuoteInAName { get; set; }
     }
 
     /// <summary>Where each comment starts and ends, in their order.</summary>
@@ -52,47 +52,77 @@ internal static class SqlComments
     public static IReadOnlyList<(int Start, int End)> Literals(string sql) => Read(sql).Literals;
 
     /// <summary>
-    /// Whether brackets or backticks in the text can be read in two ways that tell another place
-    /// for a literal: <c>[it's] &lt;&gt; '{Code}' OR [it's] IS NULL</c> is two names or two literals.
+    /// Whether a brace of the text is a placeholder in one reading and in a literal in another,
+    /// and both end: <c>[it's] &lt;&gt; '{Code}' OR [it's] IS NULL</c> is two names or two literals.
+    /// One within the brackets tells nothing: <c>ARRAY['a', '{Code}']</c> as a name holds no path.
     /// </summary>
     public static bool IsAmbiguous(string sql)
-        => HoldsBracketsOrBackticks(sql)
-           && Read(sql, names: false) is { Ends: true } plain && Read(sql, names: true) is { Ends: true, HasAnOddQuoteInAName: true } named
-           && !Placeholders(sql, plain).SequenceEqual(Placeholders(sql, named));
+    {
+        var readings = Scans(sql).Where(reading => reading.Ends).ToList();
+        for (var at = sql.IndexOf('{'); at >= 0 && readings.Count > 1; at = sql.IndexOf('{', at + 1))
+            if (readings.Where(reading => !Holds(reading.Names, at)).Select(reading => Holds(reading.Literals, at)).Distinct().Count() > 1) return true;
+
+        return false;
+    }
 
     private static bool HoldsBracketsOrBackticks(string sql) => sql.IndexOfAny(['[', '`']) >= 0;
 
-    private static IEnumerable<int> Placeholders(string sql, Reading reading)
-        => Enumerable.Range(0, sql.Length).Where(at => sql[at] == '{' && !reading.Literals.Any(literal => literal.Start <= at && at < literal.End));
+    private static bool Holds(List<(int Start, int End)> ranges, int at) => ranges.Exists(range => range.Start <= at && at < range.End);
 
-    // A subscript, unless it does not end so and a name does. With no apostrophe that is not one of
-    // a pair in a bracket the two differ in nothing the scan asks.
+    // The first reading that ends, brackets as a subscript ahead of brackets as a name and a
+    // comment in another ahead of none; where none ends, the first. Where two end that tell
+    // something else of a brace, the text is refused (IsAmbiguous).
     private static Reading Read(string sql)
     {
-        var plain = Read(sql, names: false);
-        return !plain.Ends && HoldsBracketsOrBackticks(sql) && Read(sql, names: true) is { Ends: true } named ? named : plain;
+        Reading? first = null;
+        foreach (var reading in Scans(sql))
+        {
+            if (reading.Ends) return reading;
+            first ??= reading;
+        }
+
+        return first!;
     }
 
-    private static Reading Read(string sql, bool names)
-        => Read(sql, names, nested: true) is { Ends: true } nested ? nested : Read(sql, names, nested: false);
+    private static IEnumerable<Reading> Scans(string sql)
+        => from names in HoldsBracketsOrBackticks(sql) ? s_either : s_no
+           from nested in s_nestedFirst
+           select Read(sql, names, nested);
+
+    /// <summary>In which literals a backslash escapes what is behind it.</summary>
+    private enum Escapes
+    {
+        InNone,
+
+        /// <summary>PostgreSQL's <c>E'…'</c>.</summary>
+        BehindE,
+
+        /// <summary>PostgreSQL's with <c>standard_conforming_strings</c> off.</summary>
+        InAll,
+    }
+
+    private static readonly Escapes[] s_noEscapes = [Escapes.InNone], s_everyEscape = [Escapes.InNone, Escapes.BehindE, Escapes.InAll];
+
+    private static readonly bool[] s_no = [false], s_either = [false, true], s_nestedFirst = [true, false];
 
     // A dollar quote, and a backslash that escapes in single quotes, are PostgreSQL's. The scan for a
     // path knows neither and refuses such text beside braces; Terminators asks each way.
-    private static Reading Read(string sql, bool names, bool nested, bool dollars = false, bool escapes = false)
+    private static Reading Read(string sql, bool names, bool nested, bool dollars = false, Escapes escapes = Escapes.InNone)
     {
         Reading reading = new();
         for (var i = 0; i < sql.Length;)
         {
-            // The end of a comment that ended before: this reading is not the one.
-            if (string.CompareOrdinal(sql, i, "*/", 0, 2) == 0) (i, reading.Ends) = (i + 1, false);
+            // The end of a comment that ended before: this reading is not the one. In 2*/* c */3 the
+            // sign is ahead of a comment, which is how PostgreSQL's lexer takes an operator apart.
+            if (string.CompareOrdinal(sql, i, "*/", 0, 2) == 0 && string.CompareOrdinal(sql, i + 1, "/*", 0, 2) != 0) (i, reading.Ends) = (i + 1, false);
 
             var end = sql[i] switch
             {
-                '\''                                                   => EndOfQuote(sql, i, '\'', escapes),
+                '\''                                                   => EndOfQuote(sql, i, '\'', escapes == Escapes.InAll || escapes == Escapes.BehindE && IsBehindE(sql, i)),
                 '$' when dollars                                       => EndOfDollarQuote(sql, i),
                 '"'                                                    => EndOfQuote(sql, i, '"'),
-                '[' when names                                         => EndOfQuote(sql, i, ']'),
-                '`' when names                                         => EndOfQuote(sql, i, '`'),
+                '[' when names || IsANameWithABrace(sql, i, ']')       => EndOfQuote(sql, i, ']'),
+                '`' when names || IsANameWithABrace(sql, i, '`')       => EndOfQuote(sql, i, '`'),
                 '-' when string.CompareOrdinal(sql, i, "--", 0, 2) == 0 => sql.IndexOfAny(['\n', '\r'], i) is >= 0 and var line ? line : sql.Length,
                 '/' when string.CompareOrdinal(sql, i, "/*", 0, 2) == 0 => EndOfBlock(sql, i, nested),
                 _                                                      => i + 1,
@@ -102,7 +132,13 @@ internal static class SqlComments
             if (end < 0) (end, reading.Ends) = (sql.Length, false);
 
             if (sql[i] == '\'') reading.Literals.Add((i, end));
-            else if (sql[i] is '[' or '`' && end > i + 1) reading.HasAnOddQuoteInAName |= sql.Substring(i, end - i).Count(ch => ch == '\'') % 2 == 1;
+            else if (sql[i] == '"') reading.Literals.Add((i, end));
+            else if (sql[i] is '[' or '`' && end > i + 1)
+            {
+                // A name in either reading tells something of its brace; one that may be a subscript does not.
+                if (!IsANameWithABrace(sql, i, sql[i] == '[' ? ']' : '`')) reading.Names.Add((i, end));
+                reading.Literals.Add((i, end));
+            }
             else if (sql[i] is '-' or '/' && end > i + 1)
             {
                 reading.Comments.Add((i, end));
@@ -142,12 +178,23 @@ internal static class SqlComments
     // word among them, is a character.
     private static int EndOfDollarQuote(string sql, int start)
     {
-        var within = start > 0 && (char.IsLetterOrDigit(sql[start - 1]) || sql[start - 1] is '_' or '$' or >= '\u0080');
-        if (within || DollarQuote.Match(sql, start) is not { Success: true } tag || tag.Index != start) return start + 1;
+        if (IsWithinAWord(sql, start) || DollarQuote.Match(sql, start) is not { Success: true } tag || tag.Index != start) return start + 1;
 
         var close = sql.IndexOf(tag.Value, start + tag.Length, System.StringComparison.Ordinal);
         return close < 0 ? -1 : close + tag.Length;
     }
+
+    // [a{Q}b]: a path stands beside no letter, so this is no subscript with a path in it, which
+    // ARRAY[{P}, 1] is.
+    private static bool IsANameWithABrace(string sql, int start, char closing)
+        => EndOfQuote(sql, start, closing) is > 0 and var end && BraceBesideALetter.IsMatch(sql.Substring(start, end - start));
+
+    private static readonly Regex BraceBesideALetter = new(@"\A[^']*(?:\w\{|\}\w)[^']*\z", RegexOptions.CultureInvariant);
+
+    private static bool IsWithinAWord(string sql, int at)
+        => at > 0 && (char.IsLetterOrDigit(sql[at - 1]) || sql[at - 1] is '_' or '$' or >= '\u0080');
+
+    private static bool IsBehindE(string sql, int quote) => quote > 0 && sql[quote - 1] is 'E' or 'e' && !IsWithinAWord(sql, quote - 1);
 
     private static int EndOfBlock(string sql, int start, bool nested)
     {
@@ -166,12 +213,16 @@ internal static class SqlComments
     }
 
     /// <summary>The text with a blank in place of each comment.</summary>
-    public static string Without(string sql)
+    public static string Without(string sql) => Without(sql, Read(sql).Comments);
+
+    private static string Without(string sql, IReadOnlyList<(int Start, int End)> ranges)
     {
         StringBuilder text = new(sql.Length);
         var from = 0;
-        foreach (var (start, end) in Of(sql))
+        foreach (var (start, end) in ranges)
         {
+            // What stands between two quotes of a comment is a range of its own within it.
+            if (start < from) continue;
             text.Append(sql, from, start - from).Append(' ');
             from = end;
         }
@@ -235,14 +286,11 @@ internal static class SqlComments
 
     // Each way a database may read the text, of those that can differ on it.
     private static IEnumerable<Reading> Readings(string sql)
-    {
-        bool[] no = [false], either = [false, true];
-        return from names in HoldsBracketsOrBackticks(sql) ? either : no
-               from nested in either
-               from dollars in sql.IndexOf('$') >= 0 ? either : no
-               from escapes in sql.IndexOf('\\') >= 0 ? either : no
-               select Read(sql, names, nested, dollars, escapes);
-    }
+        => from names in HoldsBracketsOrBackticks(sql) ? s_either : s_no
+           from nested in s_nestedFirst
+           from dollars in sql.IndexOf('$') >= 0 ? s_either : s_no
+           from escapes in sql.IndexOf('\\') >= 0 ? s_everyEscape : s_noEscapes
+           select Read(sql, names, nested, dollars, escapes);
 
     /// <summary>The text without the ranges.</summary>
     public static string Cut(string sql, IReadOnlyList<(int Start, int End)> ranges)
@@ -261,13 +309,13 @@ internal static class SqlComments
     /// <summary>
     /// Whether the text holds, outside its comments, a literal the reading of quotes does not
     /// know: one with a backslash before a quote, which in an escape string does not end it, or a
-    /// dollar quote, which is no quote at all.
+    /// dollar quote, which is no quote at all. Two dollar signs within a literal it does know, a
+    /// price as <c>'5$–6$'</c>, open none (#580). Outside the comments in any reading: an apostrophe in such a
+    /// literal can turn round what is a comment.
     /// </summary>
     public static bool HasALiteralNotRead(string sql)
-    {
-        var read = Without(sql);
-        return read.Contains(@"\'") || DollarQuote.IsMatch(read);
-    }
+        => (sql.Contains(@"\'") || DollarQuote.IsMatch(sql))
+           && Scans(sql).Any(reading => Without(sql, reading.Comments).Contains(@"\'") || DollarQuote.IsMatch(Without(sql, [.. reading.Comments.Concat(reading.Literals).OrderBy(range => range.Start)])));
 
     private static readonly Regex DollarQuote = new(@"\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$", RegexOptions.CultureInvariant);
 

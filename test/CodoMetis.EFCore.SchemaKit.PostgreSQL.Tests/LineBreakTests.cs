@@ -159,6 +159,7 @@ public sealed class LineBreakTests
     [DataRow("a = U&\"x\nb", "U&\"x\nb", DisplayName = "A name of code points without an end")]
     [DataRow("a = B'x\nb", "B'x\nb", DisplayName = "Bits without an end")]
     [DataRow("a = $t$x\nb$u$", "$t$x\nb$u$", DisplayName = "A dollar quote without an end")]
+    [DataRow("a = $$x\ny$$\n'z'", "$$x\ny$$", DisplayName = "A dollar quote, behind which no literal goes on")]
     [DataRow("a = X'0\u20281'", "X'0\u20281'", DisplayName = "Digits, and a character C# ends a line at")]
     public void What_is_not_read_is_refused_where_a_line_break_follows(string sql, string rest)
     {

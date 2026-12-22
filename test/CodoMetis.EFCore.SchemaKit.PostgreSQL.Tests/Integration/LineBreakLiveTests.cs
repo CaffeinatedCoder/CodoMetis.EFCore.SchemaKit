@@ -107,6 +107,58 @@ public sealed class LineBreakLiveTests
             Assert.AreEqual(definition, indexes[name], $"{name}, {way}");
     }
 
+    // Each text that is a value, or a value with a name.
+    private static readonly string[] Texts =
+    [
+        "'x'", "'x\ny'", "'x\r\ny'", "'c:\\'", "'c:\\\nd\\'", "'it''s\nb'", "'\n'''", "'a\u2028b'", "'$EF$'", "E'x\\'y\nz'", "E'\\\\'", "E'\\\\\\\\\nq'", "E'a\\\nb'",
+        "E'\\x4\nb'", "E'x\ny\\x4'", "E'x\ny\\1'", "E'x\ny\\12'", "E'x\ny\\\\1'", "'1'", "'12'", "E'\\u0041\n'", "e'\\n\n'", "$$a\nb$$", "$t$'\n\\'$t$", "$ä$x\n'$ä$", "$EF$x$EF$",
+        "U&'\\0061\nb'", "U&'a''\nb\\\\'", "1 AS \"n\nm\"", "1 AS \"n\\\n$EF$\"", "1 AS U&\"\\0061\nb\"", "1 AS\"n\nm\"",
+    ];
+
+    /// <summary>
+    /// The rewriting itself, against the server as the judge of every two texts in a row, joined in
+    /// each way a statement joins them: what it takes as written it takes with the same names and
+    /// values as it is carried, also once every line is indented, as the idempotent script does.
+    /// </summary>
+    [TestMethod]
+    public void Every_two_texts_mean_the_same_to_the_server_as_they_are_carried()
+    {
+        using LiveDatabase database = new();
+        using var connection = database.Open();
+        string? Read(string sql)
+        {
+            using var command = new NpgsqlCommand(sql, connection) { AllResultTypesAreUnknown = true };
+            try
+            {
+                using var reader = command.ExecuteReader();
+                reader.Read();
+                return string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(at => $"{reader.GetName(at)}={reader.GetString(at)}"));
+            }
+            catch (PostgresException)
+            {
+                return null;
+            }
+        }
+
+        List<string> wrong = [];
+        var taken = 0;
+        foreach (var first in Texts)
+        foreach (var second in Texts)
+        foreach (var between in new[] { " || ", "\n", " -- it's \u2028 $EF$\n", ", ", " /* \n $EF$ */ ," })
+        {
+            var sql = $"SELECT {first}{between}{second}";
+            if (Read(sql) is not { } meant) continue;
+
+            taken++;
+            var carried = PgCarried.Statement(sql);
+            if (Read(carried.Replace("\n", "\n    ", StringComparison.Ordinal)) != meant || carried.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') || carried.Contains("$EF$", StringComparison.Ordinal))
+                wrong.Add($"{sql}\n   carried: {carried}");
+        }
+
+        Assert.IsEmpty(wrong.Take(10), $"{wrong.Count} of {taken}:\n{string.Join("\n", wrong.Take(10))}");
+        Assert.IsGreaterThan(1000, taken);
+    }
+
     /// <summary>
     /// The premise of what is refused, form by form: the commands and the plain script build the
     /// index, and the idempotent script another, whose text has the indent in it. Written as the

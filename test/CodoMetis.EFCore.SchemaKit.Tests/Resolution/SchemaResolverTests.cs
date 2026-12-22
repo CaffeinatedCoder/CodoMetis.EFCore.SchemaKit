@@ -412,7 +412,7 @@ public sealed class SchemaResolverTests
         public TableRef Forward(TableRef table) => table.Name.Name == "Memo" ? new TableRef(null, dialect.Identifier("notes")) : table;
 
         public Identifier Forward(TableRef table, Identifier column)
-            => table.Name.Name == "notes" && column.Name == "Stated" ? dialect.Identifier("said") : column;
+            => table.Name.Name == "Memo" && column.Name == "Stated" ? dialect.Identifier("said") : column;
     }
 
     /// <summary>
@@ -1000,13 +1000,16 @@ public sealed class SchemaResolverTests
             (SqlTemplate.Raw("note > 'c:\\'; -- c"), "note > 'c:\\' -- c"),
             (SqlTemplate.Raw("note > E'it\\'s'; -- c"), "note > E'it\\'s' -- c"),
             (SqlTemplate.Raw("a$b$ > 1; /* it's $c$ */ -- c"), "a$b$ > 1 /* it's $c$ */ -- c"),
+            (SqlTemplate.Raw("a$b$ <> 'x'; -- c$b$"), "a$b$ <> 'x' -- c$b$"),
             (SqlTemplate.Raw("tags[1] > 'it''s'; /* a /* b */ c */"), "tags[1] > 'it''s' /* a /* b */ c */"),
+            (SqlTemplate.Raw("note > 'a'; /* one comment, as SQLite reads /* it */"), "note > 'a' /* one comment, as SQLite reads /* it */"),
             // A value or a name behind something one database reads otherwise than another.
             (SqlTemplate.Raw("\"it's\" IS NOT NULL AND note <> 'a; -- b'"), "\"it's\" IS NOT NULL AND note <> 'a; -- b'"),
             (SqlTemplate.Raw("[it's] IS NOT NULL AND note <> N'a; -- b'"), "[it's] IS NOT NULL AND note <> N'a; -- b'"),
             (SqlTemplate.Raw("`it's` IS NOT NULL AND note <> 'a; -- b'"), "`it's` IS NOT NULL AND note <> 'a; -- b'"),
             (SqlTemplate.Raw("note <> $größe$a; -- b$größe$"), "note <> $größe$a; -- b$größe$"),
             (SqlTemplate.Raw("n = ANY (ARRAY[1 /* it's */, 2]) AND note <> 'a; -- b'"), "n = ANY (ARRAY[1 /* it's */, 2]) AND note <> 'a; -- b'"),
+            (SqlTemplate.Raw("note <> E'it\\'s; -- b' AND note <> 'c:\\'"), "note <> E'it\\'s; -- b' AND note <> 'c:\\'"),
             (SqlTemplate.Raw("1 < [a]]b; --c]"), "1 < [a]]b; --c]"),
             (SqlTemplate.Raw("note <> 'a' /* b /* c */ AND note <> 'd; -- e' /* */ */"), "note <> 'a' /* b /* c */ AND note <> 'd; -- e' /* */ */"),
             // What only looks like one: a value of another kind of literal would lose a character.
@@ -1152,7 +1155,7 @@ public sealed class SchemaResolverTests
             => table.Name.Name == "people" ? new TableRef(dialect.Identifier("crm"), dialect.Identifier("persons")) : table;
 
         public Identifier Forward(TableRef table, Identifier column)
-            => table.Name.Name == "persons" && column.Name == "full_name" ? dialect.Identifier("display_name") : column;
+            => table.Name.Name == "people" && column.Name == "full_name" ? dialect.Identifier("display_name") : column;
     }
 
     /// <summary>

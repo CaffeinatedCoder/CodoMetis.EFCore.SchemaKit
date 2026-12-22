@@ -48,8 +48,11 @@ public sealed class HostileTextTests
             HostileText.ScriptsTag when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
             _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Refused, null),
-            _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null
-                => (HostileOutcome.Broken, "5.x left the path in braces behind such a comment, and its statement was refused as this one is: no database holds the index (#547)"),
+            // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
+            // index is the one of that reading, over another text; behind a comment it left a path in
+            // braces, and its statement was refused as this one is.
+            HostileText.NameAheadOfBraces when slot.Stored is not null => (HostileOutcome.Broken, "the index 5.x built compares with another text (#558)"),
+            _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null => (HostileOutcome.RefusedByTheServer, "102"),
             _ => (HostileOutcome.Applied, null),
         };
     }

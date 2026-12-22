@@ -500,9 +500,10 @@ internal static class SchemaKitStrings
            "names into the SQL yourself, without braces.";
 
     public static string RawWithANameNotRead(System.Linq.Expressions.Expression marker)
-        => $"The SQL of '{marker}' holds braces and a name in brackets or backticks with an apostrophe in it. To one database that is a " +
-           "name and to another the start of a literal, and which of the two it is tells whether a {Property} behind it is a column. Write " +
-           "the name in double quotes, or as the property's own placeholder, or write the columns' names into the SQL yourself, without braces.";
+        => $"The SQL of '{marker}' holds braces and can be read in two ways: brackets or backticks with a quote or a comment sign in them " +
+           "are a name to one database and not to another, and so is a comment inside another one comment or two. By one of the two a {Property} " +
+           "is a column and by the other it is text. Write a name in double quotes, or as the property's own placeholder, take the inner comment " +
+           "out, or write the columns' names into the SQL yourself, without braces.";
 
     public static string RawHoldsAMark(System.Linq.Expressions.Expression marker)
         => $"The SQL of '{marker}' holds U+FDD0 or U+FDD1, which are no characters and which SchemaKit keeps for itself.";
