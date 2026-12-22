@@ -103,6 +103,7 @@ public sealed partial class DocumentationSampleTests
             public string? Nick { get; set; }
             public string Kind { get; set; } = "";
             public string Title { get; set; } = "";
+            public int GranteeId { get; set; }
             public int Rank { get; set; }
             public int? Score { get; set; }
             public DateOnly? DeletedOn { get; set; }
