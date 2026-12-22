@@ -115,8 +115,11 @@ internal static partial class LambdaTranslator
         /// </summary>
         public bool OfTheTable { get; init; }
 
-        /// <summary>Whether a value is an operand of a concatenation, or inside one, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
+        /// <summary>Whether a value is an operand of a concatenation, or in a condition inside one, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
         public bool AsText { get; init; }
+
+        /// <summary>Whether the lambda is a condition, which answers as C# does, and no key, which a query has to find.</summary>
+        public bool OfACondition { get; init; }
 
         /// <summary>
         /// Whether a null test settles its column wherever C# says so, and not only where EF Core's
@@ -145,7 +148,7 @@ internal static partial class LambdaTranslator
         new NullInputCheck(root).Visit(lambda.Body);
         RequireReadAsStored(lambda.Body, root);
         new TextCheck(root).Visit(lambda.Body);
-        return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root, negated: false);
+        return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root with { OfACondition = true }, negated: false);
     }
 
     // SQL written by hand stands in parentheses wherever it is a part of something, since nothing
@@ -1079,9 +1082,10 @@ internal static partial class LambdaTranslator
             return root.Spelling.Literal("");
 
         var stripped = canBeNull ? Conversions.Unconverted(node) : node;
-        // A value inside the operand is part of its text as well: written by its mapping, the 5ul of
-        // x.Code + (x.Big ?? 5ul) was 5.0 on PostgreSQL, and 'a5.0' is no text C# makes.
-        var sql      = Visit(stripped, root with { AsText = true });
+        // A value inside the operand is part of its text as well, and a condition is true of the rows
+        // C# says it is: written by its mapping, the 5ul of x.Code + (x.Big ?? 5ul) was 5.0 on
+        // PostgreSQL, and 'a5.0' is no text C# makes. A key is there for EF Core's query, which has 5.0.
+        var sql      = Visit(stripped, root.OfACondition || !DependsOnParameter(node, root) ? root with { AsText = true } : root);
         return root.Spelling.ConcatenationOperand(sql, stripped.Type, canBeNull);
     }
 

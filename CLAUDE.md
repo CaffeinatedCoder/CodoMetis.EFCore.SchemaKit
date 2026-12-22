@@ -1570,8 +1570,9 @@ what is still missing: `[SchemaFunction]`).
     included, and beside a wider one where the wider type has facets, `numeric(20,0)`.
   - A `decimal` inside an expression is written by its mapping (`TranslationFacts.LiteralOf`),
     `5.0`, and so is a `ulong`, which PostgreSQL keeps as a `numeric` too. Beside a column through a member it stays the spelling's `5` (#272, above), and in a
-    concatenation it is the text C# makes of it, also as the fallback inside an operand:
-    `x.Code + (x.Big ?? 5ul)` compared `5.0` with C#'s `5` until #549's pull request.
+    concatenation it is the text C# makes of it, in a condition as the
+    fallback inside an operand too, since a condition answers as C# does: `x.Code + (x.Big ?? 5ul)`
+    compared `5.0`. In a key that fallback is the query's `5.0` (`Scope.OfACondition`).
 - **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
   conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
   compiled lambda is true of. The sweep stops at two constructs and compares texts.

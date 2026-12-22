@@ -48,6 +48,10 @@ internal static partial class DepthTwo
             + "drops both by the model's word.",
             Served: false, row => row.Case.Lambda.Contains("x.Doc.", StringComparison.Ordinal) && (row.Package!.Contains(" IS N", StringComparison.Ordinal) || row.Package.Contains("coalesce(", StringComparison.Ordinal))),
 
+        new("a number inside a concatenation, in a condition",
+            "x.Str + (x.NULong ?? 5ul) == \"a5\": the query writes the fallback as 5.0, whose text is no text C# makes. A condition answers as C# does.",
+            Served: false, row => row.Case.Kind == ParityKind.Filter && row.EfCore!.Contains("::text", StringComparison.Ordinal) && row.EfCore.Contains(", 5.0)", StringComparison.Ordinal)),
+
         new("the same for every row",
             "A condition that reads no row, or that is true of every row or of none, whatever the row holds: EF Core evaluates it and leaves it out of the query. "
             + "Folding a constant is not copied, and no index is declared on purpose with one.",

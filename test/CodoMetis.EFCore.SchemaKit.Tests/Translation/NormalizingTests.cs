@@ -435,10 +435,12 @@ public sealed class NormalizingTests
         Assert.AreEqual("{Weight.Value} = 5", Where(x => x.Weight.Value == 5m));
         Assert.AreEqual("{Price} = 5.0", Where(x => x.Price == 5m));
 
-        // To a concatenation it is the text C# makes of it, also as the fallback of an operand.
+        // To a concatenation it is the text C# makes of it. The fallback of an operand is that in a
+        // condition, which answers as C# does, and the query's in a key, which the query has to find.
         var price5 = 5m;
         Assert.AreEqual("({Code} || 5)", Key(x => x.Code + price5));
-        Assert.AreEqual("({Code} || coalesce({Price}, 5))", Key(x => x.Code + (x.Price ?? 5m)));
+        Assert.AreEqual("({Code} || coalesce({Price}, 5.0))", Key(x => x.Code + (x.Price ?? 5m)));
+        Assert.AreEqual("({Code} || coalesce({Weighed}, 5.0))", Key(x => x.Code + (x.Weighed ?? 5ul)));
         Assert.AreEqual("({Code} || coalesce({Weighed}, 5)) = 'a5'", Where(x => x.Code + (x.Weighed ?? 5ul) == "a5"));
     }
 
