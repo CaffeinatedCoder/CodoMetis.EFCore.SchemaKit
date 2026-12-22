@@ -18,18 +18,34 @@ public sealed class HostileTextTests
     [ClassCleanup]
     public static void Drop() => s_grid?.Dispose();
 
+    private const string BreakInALiteral = "#540: refused at the diff, and the way back to a snapshot that holds it is refused too";
+
+    private const string NotCompiled = "#541: EF Core writes the character into the migration's code as it is, and the code does not compile";
+
     // What stays the server's to refuse, or is another rule's: with its reason, and off the list when it is no longer so.
     private static (HostileOutcome, string?) Expected(HostileText text, HostileSlot slot)
     {
         // A key and a carried column are one property: anything else is refused where it is written.
         if (slot.Shape == HostileSlots.Path) return (text.Sql(slot.Shape) == "{Rank}" ? HostileOutcome.Applied : HostileOutcome.Refused, null);
 
+        if (slot.IsValue)
+        {
+            var value = text.Sql(slot.Shape);
+            // The provider writes a line break as a function, of which SQL Server takes no filter (SK3002).
+            return value.AsSpan().ContainsAny('\r', '\n') ? (HostileOutcome.Refused, null)
+                : value.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') ? (HostileOutcome.Broken, NotCompiled)
+                : (HostileOutcome.Applied, null);
+        }
+
         return text.Name switch
         {
             HostileText.OpenBlockComment => (HostileOutcome.Broken, "nothing SchemaKit writes behind it closes the comment, and no option is lost: Msg 113 on every way"),
             HostileText.OddQuote => (HostileOutcome.Broken, "a literal without an end, Msg 105 on every way"),
             HostileText.DollarQuote => (HostileOutcome.Broken, "SQL Server has no dollar quote: Msg 126 or 102 on every way"),
-            HostileText.BreakInALiteral => (HostileOutcome.Broken, "#540: refused at the diff, and the way back to a snapshot that holds it is refused too"),
+            // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
+            HostileText.ScriptsTag when slot.Stored is null => (HostileOutcome.Refused, null),
+            HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
+            _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Broken, NotCompiled),
             _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null
                 => (HostileOutcome.Broken, "5.x left the path in braces behind such a comment, and its statement was refused as this one is: no database holds the index (#547)"),
             _ => (HostileOutcome.Applied, null),

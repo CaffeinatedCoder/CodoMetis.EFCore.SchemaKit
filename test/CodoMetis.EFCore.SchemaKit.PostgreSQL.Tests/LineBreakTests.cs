@@ -128,6 +128,28 @@ public sealed class LineBreakTests
         Assert.IsEmpty(PgLineBreaks.In("1 = 1\nAND " + sql.Replace("\n", " ", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// The statement of a migration that exists is written with no line break inside a quote and
+    /// says what it said (#539): a literal as an escape string, all parts of one that goes on
+    /// behind a line break as one, a name with code points. What the scan does not read stays, and so
+    /// does a statement without such a break. The server's word is <c>LineBreakLiveTests</c>'.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a = 'x\ny' AND b = 'x\r\ny'", "a = E'x\\ny' AND b = E'x\\r\\ny'")]
+    [DataRow("a = 'x'\n  'y\nz' -- it's\n AND b", "a = E'xy\\nz' -- it's\n AND b", DisplayName = "Parts of a literal, the break in the second")]
+    [DataRow("a = 'x\ny' -- c\n'z\n\\q' OR b", "a = E'x\\nyz\\n\\\\q' OR b", DisplayName = "In both, a comment between them")]
+    [DataRow("a = $t$x\ny$t$", "a = E'x\\ny'")]
+    [DataRow("a = U&'\\0061\nb'", "a = U&'\\0061\\000Ab'")]
+    [DataRow("a = U&'!0061\nb' UESCAPE '!'", "a = U&'!0061\nb' UESCAPE '!'", DisplayName = "An escape character of its own")]
+    [DataRow("\"a\nb\" = \"c\\d\r\"", "U&\"a\\000Ab\" = U&\"c\\\\d\\000D\"")]
+    [DataRow("U&\"\\0061\nb\" = 1", "U&\"\\0061\\000Ab\" = 1")]
+    [DataRow("a = 'x' -- it's\nAND b = 'y'\n'z' /* \n */", "a = 'x' -- it's\nAND b = 'y'\n'z' /* \n */", DisplayName = "No break inside a quote")]
+    [DataRow("a = 'c:\\'\nAND b = 1", "a = 'c:\\'\nAND b = 1", DisplayName = "A quote behind a backslash")]
+    [DataRow("a = N'x\ny'", "a = N'x\ny'", DisplayName = "A national literal")]
+    [DataRow("a = 'x\ny", "a = 'x\ny", DisplayName = "One without an end")]
+    public void A_statement_that_exists_is_written_with_no_line_break_in_a_quote(string sql, string written)
+        => Assert.AreEqual(written, PgLineBreaks.Carried(sql));
+
     /// <summary>A dollar sign inside a word, a name with a quote in it, two backslashes ahead of a quote: read as the server reads each.</summary>
     [TestMethod]
     [DataRow("a$b$ = 1\nAND c$b$ = 2")]

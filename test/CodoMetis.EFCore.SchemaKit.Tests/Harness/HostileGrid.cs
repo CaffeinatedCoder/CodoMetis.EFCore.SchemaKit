@@ -3,13 +3,17 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Design;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
@@ -22,7 +26,7 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
 /// </summary>
 /// <param name="value">What its one string literal holds.</param>
 /// <param name="gap">What stands between two of its words.</param>
-/// <param name="byHand">Whether the column is named by hand and not by its path in braces.</param>
+/// <param name="byHand">Whether the column is named by hand, delimited, and not by its path in braces. Its name holds an apostrophe.</param>
 /// <param name="dollar">Whether the literal is written with a dollar quote.</param>
 internal delegate string Written(string value = "a", string gap = " ", bool byHand = false, bool dollar = false);
 
@@ -43,8 +47,12 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
     public const string OpenBlockComment = "an open block comment";
     public const string OddQuote = "an odd quote";
     public const string DollarQuote = "a dollar quote";
+    public const string ScriptsTag = "the tag of an idempotent script's block, in a literal";
 
-    /// <summary>The texts whose comment has an odd apostrophe ahead of a path or of a literal with braces (#547).</summary>
+    /// <summary>What EF Core writes into a migration as it is, though a line of C# ends there: every one of them, asked of its generator for each code unit (<c>MigrationCodeTests</c>).</summary>
+    public const string EndsALineOfCSharp = "a character that ends a line of C#";
+
+    /// <summary>The texts with an odd apostrophe that opens no literal, in a comment or in a name, ahead of a path or of a literal with braces (#547, #558).</summary>
     public bool TurnsAScanRoundThatReadsNoComment { get; init; }
 
     public static readonly IReadOnlyList<HostileText> All =
@@ -71,7 +79,14 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new("a terminator, then a block comment, another and a comment that names a path", w => w() + "; /* c */ ;\n-- c {Id}\n"),
         new("a line comment that ends with a terminator", w => w() + " -- c;"),
         new("a last line that is a comment and a terminator", w => w() + "\n-- done;"),
+        new("a name with an apostrophe", w => w(byHand: true)),
+        new("a name with an apostrophe, ahead of a literal with braces", w => w("{Id}", byHand: true), w => w("{Id}")) { TurnsAScanRoundThatReadsNoComment = true },
         new(BreakInALiteral, w => w("a\nb"), w => w("a\nb")),
+        new(EndsALineOfCSharp + ", U+0085", w => w("a\u0085b"), w => w("a\u0085b")),
+        new(EndsALineOfCSharp + ", U+2028", w => w("a\u2028b"), w => w("a\u2028b")),
+        new(EndsALineOfCSharp + ", U+2029", w => w("a\u2029b"), w => w("a\u2029b")),
+        new(EndsALineOfCSharp + ", in a comment", w => w() + " -- c\u2028d"),
+        new(ScriptsTag, w => w("$EF$"), w => w("$EF$")),
         new("a line break between two words", w => w(gap: "\n")),
     ];
 }
@@ -101,6 +116,12 @@ internal sealed record HostileSlot(string Name, Written Shape, LambdaExpression?
 {
     /// <summary>Writes the text into a snapshot as an earlier package's annotation.</summary>
     public Action<ModelBuilder, string>? Stored { get; init; }
+
+    /// <summary>
+    /// Whether the text is a value the lambda compares with, and no SQL: the package writes the
+    /// literal, whatever the value holds, and the object is the one of that value on every way.
+    /// </summary>
+    public bool IsValue { get; init; }
 
     /// <summary>The operation an earlier package's migration holds for the text.</summary>
     public Func<string, MigrationOperation>? Replayed { get; init; }
@@ -263,7 +284,7 @@ internal abstract class HostileGrid : IDisposable
         if (slots is [{ Replayed: { } replayed } operation]) return Replay(operation, text, replayed);
 
         Action<ModelBuilder> Declaring(Func<Written, string> sql)
-            => modelBuilder => Declare(modelBuilder, [.. slots.Select((slot, at) => (slot, sql(slot.Shape), $"probe_{at:00}"))]);
+            => modelBuilder => Declare(modelBuilder, [.. slots.Select((slot, at) => (slot, (slot.IsValue ? text.Sql : sql)(slot.Shape), $"probe_{at:00}"))]);
 
         var model = Declaring(text.Sql);
         IReadOnlyList<MigrationOperation> up, back, away;
@@ -397,6 +418,11 @@ internal abstract class HostileGrid : IDisposable
             {
                 ways.Add(("create script", context => database.Run(context.Database.GenerateCreateScript())));
                 ways.Add(("EnsureCreated", context => context.Database.EnsureCreated()));
+                ways.Add(("the migration's code", context =>
+                {
+                    using var compiled = Context(model, database.ConnectionString, [new Probed(Compiled(context, migrations[0].UpOperations), migrations[0].TargetModel)]);
+                    compiled.Database.Migrate();
+                }));
                 ways.Add(("away and back", context =>
                 {
                     var migrator = context.GetService<IMigrator>();
@@ -418,6 +444,19 @@ internal abstract class HostileGrid : IDisposable
         {
             _idle.Add(database);
         }
+    }
+
+    // What a consumer has of a migration is its code: EF Core's generator writes it, and it is compiled.
+    private static IReadOnlyList<MigrationOperation> Compiled(DbContext context, IReadOnlyList<MigrationOperation> operations)
+    {
+        var code = new DesignTimeServicesBuilder(typeof(HostileGrid).Assembly, typeof(HostileGrid).Assembly, new OperationReporter(handler: null), [])
+            .Build(context)
+            .GetRequiredService<IMigrationsCodeGeneratorSelector>()
+            .Select(language: null)
+            .GenerateMigration("Scaffolded", "Probed", operations, []);
+        return Snapshots.Compiled(code, out var errors) is { } assembly
+            ? ((Migration)Activator.CreateInstance(assembly.GetTypes().Single(type => typeof(Migration).IsAssignableFrom(type)))!).UpOperations
+            : throw new InvalidOperationException("the migration does not compile: " + errors);
     }
 
     private static string OneLine(string text) => text.Replace("\n", "\\n", StringComparison.Ordinal) is { Length: > 600 } whole ? whole[..600] + "…" : text.Replace("\n", "\\n", StringComparison.Ordinal);

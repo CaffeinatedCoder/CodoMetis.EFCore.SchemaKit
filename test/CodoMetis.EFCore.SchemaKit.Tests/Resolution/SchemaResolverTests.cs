@@ -998,6 +998,7 @@ public sealed class SchemaResolverTests
             (SqlTemplate.Raw("note > $$a; -- c$$"), "note > $$a; -- c$$"),
             (SqlTemplate.Raw("note > E'it\\'s; -- c'"), "note > E'it\\'s; -- c'"),
             (SqlTemplate.Raw("note > \"a; -- c\""), "note > \"a; -- c\""),
+            (SqlTemplate.Raw("[a; --b] > 1 AND note > 'a'"), "[a; --b] > 1 AND note > 'a'"),
             (SqlTemplate.Raw(" ;"), " ;"),
             (SqlTemplate.Raw("; -- c"), "; -- c"),
             (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a';") && p.Email != null), $"(({name} > 'a') AND {email} IS NOT NULL)"),

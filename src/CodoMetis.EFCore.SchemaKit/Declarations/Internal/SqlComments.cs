@@ -1,32 +1,151 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 
 /// <summary>
-/// The comments of SQL written by hand, which the scan for a <c>{Path}</c> has to know of: an
-/// apostrophe in one opens no literal, and read as one it turned the scan round for the rest of
-/// the text, so a literal's braces became a column and a path stayed text (#547).
+/// What of SQL written by hand is a comment, a literal and a delimited name, which the scan for a
+/// <c>{Path}</c> has to know: an apostrophe opens a literal in none of the other two, and read as
+/// one it turned the scan round for the rest of the text, so a literal's braces became a column and
+/// a path stayed text (#547, #558).
 /// </summary>
 /// <remarks>
-/// A comment is told by the kernel's one grammar for every provider: <c>--</c> to the end of the
-/// line and <c>/* … */</c>, outside a literal in single quotes, and outside a name in double quotes
-/// or brackets, where neither is a comment. In brackets on PostgreSQL, a subscript, a comment is
-/// passed over and read as it was before. The analyzer compiles this file too, for
-/// <c>netstandard2.0</c>: what it reports of such SQL is what the translator refuses. So does the
-/// PostgreSQL package, for the statements of 5.x it replays, which no rule of the kernel's reaches.
+/// <para>
+/// By the kernel's one grammar for every provider: a comment is <c>--</c> to the end of the line
+/// and <c>/* … */</c>, a literal stands in single quotes, a name in double quotes. Two things a
+/// database decides, and the text says which it is, since read the other way it does not end:
+/// whether a block comment holds another (PostgreSQL and SQL Server: yes, SQLite: no), and whether
+/// brackets and backticks delimit a name (SQL Server and SQLite) or are a subscript and an
+/// operator's character (PostgreSQL). Where both readings end and tell another place for a
+/// literal, the text is not read (<see cref="IsAmbiguous" />).
+/// </para>
+/// <para>
+/// The analyzer compiles this file too, for <c>netstandard2.0</c>: what it reports of such SQL is
+/// what the translator refuses. So does the PostgreSQL package, for the statements of 5.x it
+/// replays, which no rule of the kernel's reaches.
+/// </para>
 /// </remarks>
 internal static class SqlComments
 {
+    /// <summary>One reading of a text.</summary>
+    private sealed class Reading
+    {
+        /// <summary>Where each comment starts and ends, in their order.</summary>
+        public List<(int Start, int End)> Comments { get; } = [];
+
+        /// <summary>Where a brace is no placeholder: a literal, and what stands between two quotes within one comment.</summary>
+        public List<(int Start, int End)> Literals { get; } = [];
+
+        /// <summary>Whether every comment, literal and name ends.</summary>
+        public bool Ends { get; set; } = true;
+
+        /// <summary>Whether an apostrophe that is not one of a pair stands in brackets or backticks read as a name.</summary>
+        public bool HasAnOddQuoteInAName { get; set; }
+    }
+
     /// <summary>Where each comment starts and ends, in their order.</summary>
-    /// <remarks>
-    /// PostgreSQL and SQL Server read a comment inside a comment, SQLite does not. Read with the
-    /// inner ones, a text whose block comment never ends is no SQL to the first two, and is what
-    /// every text with an inner <c>/*</c> looks like that SQLite takes, since a further
-    /// <c>*/</c> is a syntax error there. So the text itself says which of the two it is.
-    /// </remarks>
-    public static IReadOnlyList<(int Start, int End)> Of(string sql) => Read(sql, nested: true) ?? Read(sql, nested: false)!;
+    public static IReadOnlyList<(int Start, int End)> Of(string sql) => Read(sql).Comments;
+
+    /// <summary>Where a brace is text and no placeholder, in their order.</summary>
+    public static IReadOnlyList<(int Start, int End)> Literals(string sql) => Read(sql).Literals;
+
+    /// <summary>
+    /// Whether brackets or backticks in the text can be read in two ways that tell another place
+    /// for a literal: <c>[it's] &lt;&gt; '{Code}' OR [it's] IS NULL</c> is two names or two literals.
+    /// </summary>
+    public static bool IsAmbiguous(string sql)
+        => HoldsBracketsOrBackticks(sql)
+           && Read(sql, names: false) is { Ends: true } plain && Read(sql, names: true) is { Ends: true, HasAnOddQuoteInAName: true } named
+           && !Placeholders(sql, plain).SequenceEqual(Placeholders(sql, named));
+
+    private static bool HoldsBracketsOrBackticks(string sql) => sql.IndexOfAny(['[', '`']) >= 0;
+
+    private static IEnumerable<int> Placeholders(string sql, Reading reading)
+        => Enumerable.Range(0, sql.Length).Where(at => sql[at] == '{' && !reading.Literals.Any(literal => literal.Start <= at && at < literal.End));
+
+    // A subscript, unless it does not end so and a name does. With no apostrophe that is not one of
+    // a pair in a bracket the two differ in nothing the scan asks.
+    private static Reading Read(string sql)
+    {
+        var plain = Read(sql, names: false);
+        return !plain.Ends && HoldsBracketsOrBackticks(sql) && Read(sql, names: true) is { Ends: true } named ? named : plain;
+    }
+
+    private static Reading Read(string sql, bool names)
+        => Read(sql, names, nested: true) is { Ends: true } nested ? nested : Read(sql, names, nested: false);
+
+    private static Reading Read(string sql, bool names, bool nested)
+    {
+        Reading reading = new();
+        for (var i = 0; i < sql.Length;)
+        {
+            var end = sql[i] switch
+            {
+                '\''                                                   => EndOfQuote(sql, i, '\''),
+                '"'                                                    => EndOfQuote(sql, i, '"'),
+                '[' when names                                         => EndOfQuote(sql, i, ']'),
+                '`' when names                                         => EndOfQuote(sql, i, '`'),
+                '-' when string.CompareOrdinal(sql, i, "--", 0, 2) == 0 => sql.IndexOfAny(['\n', '\r'], i) is >= 0 and var line ? line : sql.Length,
+                '/' when string.CompareOrdinal(sql, i, "/*", 0, 2) == 0 => EndOfBlock(sql, i, nested),
+                _                                                      => i + 1,
+            };
+
+            // Not closed: it takes in the rest.
+            if (end < 0) (end, reading.Ends) = (sql.Length, false);
+
+            if (sql[i] == '\'') reading.Literals.Add((i, end));
+            else if (sql[i] is '[' or '`' && end > i + 1) reading.HasAnOddQuoteInAName |= sql.Substring(i, end - i).Count(ch => ch == '\'') % 2 == 1;
+            else if (sql[i] is '-' or '/' && end > i + 1)
+            {
+                reading.Comments.Add((i, end));
+
+                // Within a comment a path is found as it always was, by the comment's own quotes:
+                // nothing of a text that was read right is stored otherwise.
+                for (var at = sql.IndexOf('\'', i, end - i); at >= 0; at = at + 1 < end ? sql.IndexOf('\'', at + 1, end - at - 1) : -1)
+                {
+                    var closing = at + 1 < end ? sql.IndexOf('\'', at + 1, end - at - 1) : -1;
+                    reading.Literals.Add((at, closing < 0 ? end : closing + 1));
+                    if (closing < 0) break;
+                    at = closing;
+                }
+            }
+
+            i = end;
+        }
+
+        return reading;
+    }
+
+    // Behind the quote that closes the one at the start, or -1. A doubled one closes nothing.
+    private static int EndOfQuote(string sql, int start, char closing)
+    {
+        for (var i = start + 1; i < sql.Length; i++)
+        {
+            if (sql[i] != closing) continue;
+            if (i + 1 >= sql.Length || sql[i + 1] != closing) return i + 1;
+            i++;
+        }
+
+        return -1;
+    }
+
+    private static int EndOfBlock(string sql, int start, bool nested)
+    {
+        var depth = 1;
+        for (var i = start + 2; i < sql.Length - 1; i++)
+        {
+            if (nested && sql[i] == '/' && sql[i + 1] == '*') depth++;
+            else if (sql[i] == '*' && sql[i + 1] == '/') depth--;
+            else continue;
+
+            i++;
+            if (depth == 0) return i + 1;
+        }
+
+        return -1;
+    }
 
     /// <summary>The text with a blank in place of each comment.</summary>
     public static string Without(string sql)
@@ -70,7 +189,7 @@ internal static class SqlComments
         while (EndsWith(sql, end, terminator) is { } at) end = at;
         if (end < sql.Length) cut.Add((end, sql.Length));
 
-        if (!HasALiteralNotRead(sql))
+        if (!HasALiteralNotRead(sql) && !IsReadInTwoWays(sql))
         {
             var comments = Of(sql);
             for (var last = comments.Count - 1; last >= 0 && IsBlank(sql, comments[last].End, end); last--)
@@ -122,56 +241,12 @@ internal static class SqlComments
         return at >= 0 && string.CompareOrdinal(sql, at, terminator, 0, terminator.Length) == 0 ? at : null;
     }
 
+    // Whether what is a comment depends on what brackets and backticks are: [a; --b] is a name.
+    private static bool IsReadInTwoWays(string sql)
+        => HoldsBracketsOrBackticks(sql) && Read(sql, names: false) is var plain && Read(sql, names: true) is var named
+           && !plain.Comments.SequenceEqual(named.Comments) && plain.Ends == named.Ends;
+
     private static bool IsBlank(string sql, int start, int end) => start >= end || sql.Substring(start, end - start).Trim().Length == 0;
 
     private static bool HoldsSql(string sql, IReadOnlyList<(int Start, int End)> cut) => Without(Cut(sql, cut)).Trim().Length > 0;
-
-    // Null where the comments nest and one is not closed.
-    private static List<(int Start, int End)>? Read(string sql, bool nested)
-    {
-        List<(int, int)> comments = [];
-        var inLiteral = false;
-        char? name = null;
-
-        for (var i = 0; i < sql.Length; i++)
-        {
-            var ch = sql[i];
-
-            // As the scan reads a literal, in a name too: the two have to agree on where one is.
-            if (ch == '\'') inLiteral = !inLiteral;
-            else if (name is { } closing) name = ch == closing ? null : name;
-            else if (inLiteral) continue;
-            else if (ch is '"' or '[') name = ch == '[' ? ']' : ch;
-            else if (string.CompareOrdinal(sql, i, "--", 0, 2) == 0)
-            {
-                var end = sql.IndexOfAny(['\n', '\r'], i) is >= 0 and var line ? line : sql.Length;
-                comments.Add((i, end));
-                i = end - 1;
-            }
-            else if (string.CompareOrdinal(sql, i, "/*", 0, 2) == 0)
-            {
-                if (EndOfBlock(sql, i, nested) is not { } end) return null;
-                comments.Add((i, end));
-                i = end - 1;
-            }
-        }
-
-        return comments;
-    }
-
-    private static int? EndOfBlock(string sql, int start, bool nested)
-    {
-        var depth = 1;
-        for (var i = start + 2; i < sql.Length - 1; i++)
-        {
-            if (nested && sql[i] == '/' && sql[i + 1] == '*') depth++;
-            else if (sql[i] == '*' && sql[i + 1] == '/') depth--;
-            else continue;
-
-            i++;
-            if (depth == 0) return i + 1;
-        }
-
-        return nested ? null : sql.Length;
-    }
 }

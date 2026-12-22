@@ -404,7 +404,7 @@ public sealed class RefusalTableTests
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
             "EqualityOfDifferentlyStored", "ValueBesideConverted", "ModelChangedAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
-            "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
+            "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "LiteralNotTranslated",
         ]),

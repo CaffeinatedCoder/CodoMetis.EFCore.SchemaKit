@@ -242,6 +242,24 @@ public sealed class LegacyIndexReplayTests
             Generate([filtered, Index($$"""[{"e":true,"v":{{System.Text.Json.JsonSerializer.Serialize(sql)}},"d":true}]""")]).Select(command => command.CommandText.TrimEnd()).ToArray());
     }
 
+    /// <summary>
+    /// A line break inside a literal is written on one line (#539): by the idempotent script, which
+    /// indents every line, the index compared with another text. The statement is the same text for
+    /// every way of applying it, and a line break between two words stays as 5.x had it.
+    /// </summary>
+    [TestMethod]
+    [DataRow(MigrationsSqlGenerationOptions.Default)]
+    [DataRow(MigrationsSqlGenerationOptions.Idempotent | MigrationsSqlGenerationOptions.Script)]
+    public void A_line_break_in_a_literal_is_not_one_of_the_statement(MigrationsSqlGenerationOptions options)
+    {
+        var index = Index("""[{"e":true,"v":"coalesce(\"Name\", 'x\ny')"}]""");
+        index.Filter = "\"Name\" <> 'a\nb'\nAND \"Id\" > 1";
+
+        Assert.AreEqual(
+            "CREATE INDEX \"IX_Customer_lowerName\" ON crm.\"Customer\" ((coalesce(\"Name\", E'x\\ny'))) WHERE \"Name\" <> E'a\\nb'\nAND \"Id\" > 1;",
+            Generate([index], options).Single().CommandText.TrimEnd());
+    }
+
     /// <summary>What 5.x never wrote is not read loosely: the index would be built without it.</summary>
     [TestMethod]
     [DataRow("""{"e":true,"v":"x"}""", "no list of parts")]

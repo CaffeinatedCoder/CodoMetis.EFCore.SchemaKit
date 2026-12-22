@@ -189,7 +189,7 @@ public sealed class SqlTemplate : IEquatable<SqlTemplate>
 
     /// <summary>
     /// The template of <see cref="CodoMetis.EFCore.SchemaKit.Sql.Raw{T}" />: as <see cref="Raw" />, and a quote in a
-    /// comment opens no literal beyond the comment's end (#547).
+    /// comment opens no literal beyond the comment's end (#547), and one in a delimited name none (#558).
     /// </summary>
     /// <remarks>
     /// <see cref="Raw" /> itself stays as it is: a 5.x filter is read as 5.x read it, which is what
@@ -198,7 +198,7 @@ public sealed class SqlTemplate : IEquatable<SqlTemplate>
     /// </remarks>
     /// <param name="template">The SQL, with its placeholders.</param>
     internal static SqlTemplate ByHand(string template)
-        => Parse(template, static text => new SqlSegment.Raw(text), SqlComments.Of(template));
+        => Parse(template, static text => new SqlSegment.Raw(text), SqlComments.Literals(template));
 
     /// <summary>Whether the template is one column and nothing else, and then its path.</summary>
     internal string? SingleColumn => _parts is [SqlSegment.Column column] ? column.Path : null;
@@ -233,28 +233,29 @@ public sealed class SqlTemplate : IEquatable<SqlTemplate>
     /// <inheritdoc />
     public override int GetHashCode() => _parts.GetHashCode();
 
-    private static SqlTemplate Parse(string template, Func<string, SqlSegment> written, IReadOnlyList<(int Start, int End)>? comments = null)
+    private static SqlTemplate Parse(string template, Func<string, SqlSegment> written, IReadOnlyList<(int Start, int End)>? literals = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
 
         List<SqlSegment> segments = [];
         StringBuilder text = new(template.Length);
         var inLiteral = false;
-        var comment = 0;
+        var next = 0;
 
         for (var i = 0; i < template.Length; i++)
         {
             var ch = template[i];
 
-            // Behind a comment no literal is open, whatever quotes the comment held.
-            if (comments is not null && comment < comments.Count && i >= comments[comment].End)
+            if (literals is not null)
             {
-                comment++;
-                inLiteral = false;
+                while (next < literals.Count && literals[next].End <= i) next++;
+                inLiteral = next < literals.Count && literals[next].Start <= i;
             }
-
             // A doubled quote inside a literal toggles twice, which leaves the state where it was.
-            if (ch == '\'') inLiteral = !inLiteral;
+            else if (ch == '\'')
+            {
+                inLiteral = !inLiteral;
+            }
 
             if (ch == '{' && !inLiteral)
             {

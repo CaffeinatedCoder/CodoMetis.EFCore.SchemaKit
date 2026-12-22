@@ -201,6 +201,37 @@ public sealed class SqlRawTests
         => StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a literal that is not read");
 
     /// <summary>
+    /// An apostrophe in a delimited name opens no literal (issue 558): between double quotes on every
+    /// database, in brackets and backticks where the text ends that way and does not end as a
+    /// subscript, which is what PostgreSQL's brackets are.
+    /// </summary>
+    [TestMethod]
+    [DataRow("\"its\" <> '{Code}'", "«\"its\" <> '{Code}'»", DisplayName = "The control")]
+    [DataRow("\"it's\" <> '{Code}'", "«\"it's\" <> '{Code}'»", DisplayName = "Double quotes, a literal behind it")]
+    [DataRow("\"it's\" > 1 AND {Rank} > 1", "«\"it's\" > 1 AND »{Rank}« > 1»", DisplayName = "Double quotes, a path behind it")]
+    [DataRow("\"it's \"\"a\" <> '{Code}'", "«\"it's \"\"a\" <> '{Code}'»", DisplayName = "A doubled quote in the name")]
+    [DataRow("{Name} = 'a \" b' AND {Rank} > 1", "{Name}« = 'a \" b' AND »{Rank}« > 1»", DisplayName = "A double quote in a literal")]
+    [DataRow("[it's] <> '{Code}'", "«[it's] <> '{Code}'»", DisplayName = "Brackets, a literal behind it")]
+    [DataRow("[it's] > 1 AND {Rank} > 1", "«[it's] > 1 AND »{Rank}« > 1»", DisplayName = "Brackets, a path behind it")]
+    [DataRow("[a]]it's] <> '{Code}'", "«[a]]it's] <> '{Code}'»", DisplayName = "A doubled bracket in the name")]
+    [DataRow("`it's` <> '{Code}'", "«`it's` <> '{Code}'»", DisplayName = "Backticks, as SQLite takes them")]
+    [DataRow("[it's] = [it's] AND {Rank} > 1", "«[it's] = [it's] AND »{Rank}« > 1»", DisplayName = "Two readings that agree")]
+    [DataRow("{Name} = ANY (ARRAY['a', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a', '{Code}']) AND »{Rank}« > 1»", DisplayName = "A subscript, as PostgreSQL has it")]
+    [DataRow("{Name} = ANY (ARRAY['a]', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a]', '{Code}']) AND »{Rank}« > 1»", DisplayName = "One with a bracket in a literal")]
+    [DataRow("(ARRAY['a'])[1] = {Name}", "«(ARRAY['a'])[1] = »{Name}", DisplayName = "One of a number")]
+    public void An_apostrophe_in_a_delimited_name_opens_no_literal(string sql, string stored) => Assert.AreEqual(stored, P(x => Sql.Raw<bool>(sql)));
+
+    /// <summary>Where brackets can be names or a literal's two ends, and a brace is in a literal by one of the two alone, the text is refused.</summary>
+    [TestMethod]
+    [DataRow("[it's] <> '{Code}' OR [it's] IS NULL")]
+    [DataRow("`it's` <> '{Code}' OR `it's` IS NULL")]
+    public void Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces(string sql)
+    {
+        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a name in brackets or backticks with an apostrophe");
+        Assert.AreEqual("«" + sql.Replace("{Code}", "a") + "»", P(x => Sql.Raw<bool>(sql.Replace("{Code}", "a"))), "Without braces there is nothing to tell apart.");
+    }
+
+    /// <summary>
     /// What a 5.x reader makes of a filter is read as 5.x read it, an apostrophe in a comment
     /// among the quotes: its index was built from that.
     /// </summary>

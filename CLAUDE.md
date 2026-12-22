@@ -331,6 +331,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   what is the server's to refuse is on a list with its reason, and off it when it no longer is. A
   new parameter that takes a lambda needs a slot (`Every_parameter_that_takes_a_lambda_has_a_slot`
   reads the slots' own trees), and a new way for text to be misread gets a row in `HostileText`.
+  The texts go through the slots as a lambda's value too (`IsValue`), and one of the ways is EF
+  Core's generated code, compiled. What that code does not carry is three characters,
+  U+0085, U+2028 and U+2029 (`The_code_of_a_migration_carries_every_character_but_three`), which
+  are on the list with #541.
 - **A statement becomes one string constant by `sql.StatementConstant(fragment)`, written by the
   dialect** (#156, decided by the maintainer on 2026-12-21): for a database that runs a
   statement it is handed as a string, as SQL Server's `EXEC(N'…')` does, which is how a
@@ -1582,8 +1586,15 @@ what is still missing: `[SchemaFunction]`).
   wrongly is stored otherwise (`A_quote_in_a_comment_opens_no_literal`). The analyzer compiles the
   same file, so that `SK2008` is reported for what the translator refuses. `SqlTemplate.Raw`, which
   the 5.x readers call, reads no comment, as 5.x read none
-  (`The_scan_of_a_5x_filter_is_the_one_it_was`). An apostrophe in a delimited name is still
-  misread (#558).
+  (`The_scan_of_a_5x_filter_is_the_one_it_was`).
+- **An apostrophe in a delimited name opens no literal either** (#558). The text is read once, into
+  its comments, literals and names (`SqlComments`), and the scan asks where a literal is. A name in
+  double quotes is one on every database. Brackets and backticks are a name to SQL Server and SQLite
+  and a subscript to PostgreSQL, and no provider is asked: the reading that ends is the right one,
+  a subscript first (`An_apostrophe_in_a_delimited_name_opens_no_literal`). Where both end and a
+  brace is in a literal by one alone, `[it's] <> '{Code}' OR [it's] IS NULL`, the text is refused at
+  the call and by the analyzer as `SK2008`
+  (`Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces`).
 - **SQL with braces and a literal the scan does not read is refused at the call** (#224), a
   comment left out (#547): a
   backslash before a quote, which in PostgreSQL's escape string does not end the literal, and a
@@ -2676,6 +2687,11 @@ what is still missing).
   kernel's `SqlComments`, which this package compiles in and does not reach into
   (`What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it`). On that line 5.x's
   terminator was in the comment and no script ran, and with a second one no idempotent script did.
+  And a line break inside something the statement quotes is written on one line, a literal as an
+  escape string and a name with its code points (#539, `PgLineBreaks.Carried`): an idempotent script
+  indents the line, so the index it built was another. It is the same object to the server, form by
+  form (`Each_refused_form_written_for_every_way_is_the_object_it_was`), so nothing is refused of a
+  migration that exists.
 - **The oracle for the replay is 5.x's own script too.** `LegacyIndexReplayTests` holds the
   index statements of `ScaffoldedReplay`'s two migrations, and of `ScaffoldedIndexes`',
   against the scripts character for character, and the migrator's whole script against
