@@ -289,7 +289,7 @@ public sealed class ModelFactsBindingTests
     private static readonly (string Name, Expression<Func<Ticket, bool>> Condition, string Property, string Plain)[] BesideAProperty =
     [
         ("coalesced",      x => (x.Tens ?? 5) == 7,               "Tens", "coalesce({Tens}, 5) = 7"),
-        ("coalesced_text", x => (x.Note ?? "z") == "q",           "Note", "coalesce({Note}, 'z') = 'q'"),
+        ("coalesced_text", x => (x.Note ?? "z") == "q",           "Note", "{Note} = 'q'"), // The note cannot be null (#548).
         ("lowered",        x => x.Tag.ToLower() == "q",           "Tag",  "lower({Tag}) = 'q'"),
         ("joined",         x => x.Tag + "!" == "q",               "Tag",  "(coalesce({Tag}, '') || '!') = 'q'"),
     ];

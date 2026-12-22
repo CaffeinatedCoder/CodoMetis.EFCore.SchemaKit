@@ -35,6 +35,18 @@ internal static class PostgresCanonicalForm
     /// </summary>
     public static readonly IReadOnlySet<string> Rules = new HashSet<string> { "negator", "boolean-equality", "integer-length" };
 
+    /// <summary>
+    /// What the depth-two sweep switches on beside <see cref="Rules" />, each asked of the planner by
+    /// its live twin: <c>in-list</c> (<c>x IN (a, b)</c> is <c>x = a OR x = b</c> where a query's
+    /// condition is proved from an index's), <c>known</c> (one side of an AND or an OR in the
+    /// light of the other: what is joined to itself, and a null test beside what it settles),
+    /// <c>constant</c> (what is known before a row is read: <c>NULL IS NULL</c>, <c>x AND TRUE</c>,
+    /// <c>'a' || 'b'</c>), <c>implicit-cast</c> (the cast the parser puts around an operand of a
+    /// <c>COALESCE</c> or of <c>||</c> by itself), and <c>digits</c> (one double written
+    /// with other digits).
+    /// </summary>
+    public static readonly IReadOnlySet<string> DepthTwoRules = new HashSet<string> { "in-list", "known", "constant", "implicit-cast", "digits" };
+
     public static string Of(string sql, IReadOnlySet<string>? rules = null)
     {
         var parser = new Parser(Tokenize(sql));
@@ -69,6 +81,7 @@ internal static class PostgresCanonicalForm
             Is test         => test with { Operand = Rewrite(test.Operand, rules) },
             Call call       => call with { Arguments = call.Arguments.Select(a => Rewrite(a, rules)).ToList() },
             Cast cast       => cast with { Operand = Rewrite(cast.Operand, rules) },
+            InList among    => among with { Operand = Rewrite(among.Operand, rules), Items = among.Items.Select(i => Rewrite(i, rules)).ToList() },
             Case @case      => new Case(@case.Branches.Select(b => (Rewrite(b.When, rules), Rewrite(b.Then, rules))).ToList(),
                                         @case.Else is null ? null : Rewrite(@case.Else, rules)),
             _               => node,
@@ -98,10 +111,114 @@ internal static class PostgresCanonicalForm
                 return (constant == "TRUE") == (equality.Operator == "=") ? operand : new Prefix("NOT", operand);
         }
 
+        if (rules.Contains("in-list") && node is InList list)
+            return Logical.Of(list.Not ? "AND" : "OR", list.Items.Select(item => (Node)new Binary(list.Not ? "<>" : "=", list.Operand, item)));
+
+        // Beside an operand of an AND, that operand holds; beside one of an OR, it does not. In an
+        // order of their own, since the planner proves one clause from another wherever it stands.
+        if (rules.Contains("known") && node is Logical joinedConditions)
+        {
+            var parts = joinedConditions.Operands.DistinctBy(o => o.ToString()).OrderBy(o => o.ToString(), StringComparer.Ordinal).ToList();
+            for (var i = 0; i < parts.Count; i++)
+                for (var j = 0; j < parts.Count; j++)
+                    if (i != j)
+                        parts[j] = Knowing(parts[j], parts[i], holds: joinedConditions.Operator == "AND");
+            node = Logical.Of(joinedConditions.Operator, parts);
+
+            // (a OR n) AND (b OR n) is (a AND b) OR n: what both sides have stands once.
+            if (node is Logical { Operands: var sides } outer && sides.All(o => o is Logical))
+            {
+                var inner = sides.Cast<Logical>().ToList();
+                var shared = inner[0].Operands.Where(o => inner.All(i => i.Operands.Any(other => other.ToString() == o.ToString()))).ToList();
+                if (shared.Count > 0)
+                    node = Logical.Of(inner[0].Operator, [.. shared, Logical.Of(outer.Operator, inner.Select(i => Logical.Of(i.Operator, i.Operands.Where(o => shared.All(one => one.ToString() != o.ToString())))))]);
+            }
+        }
+
+        if (rules.Contains("constant"))
+        {
+            if (node is Is { Test: "NULL" or "NOT NULL", Operand: Leaf { IsConstant: true } known } knownTest)
+                return new Leaf(known.Text == "NULL" == (knownTest.Test == "NULL") ? "TRUE" : "FALSE");
+            if (node is Is { Test: "NULL" or "NOT NULL" } required && NeverNull(required.Operand))
+                return new Leaf(required.Test == "NULL" ? "FALSE" : "TRUE");
+            if (node is Logical logic && logic.Operands.Any(o => o is Leaf { Text: "TRUE" or "FALSE" }))
+            {
+                var (deciding, nothing) = logic.Operator == "AND" ? ("FALSE", "TRUE") : ("TRUE", "FALSE");
+                if (logic.Operands.Any(o => o is Leaf leaf && leaf.Text == deciding)) return new Leaf(deciding);
+                var rest = logic.Operands.Where(o => o is not Leaf leaf || leaf.Text != nothing).ToList();
+                return rest.Count == 0 ? new Leaf(nothing) : Logical.Of(logic.Operator, rest);
+            }
+
+            if (node is Prefix { Operator: "NOT", Operand: Leaf { Text: "TRUE" or "FALSE" } flag })
+                return new Leaf(flag.Text == "TRUE" ? "FALSE" : "TRUE");
+            if (node is Binary { Operator: "||", Left: Leaf { Text: ['\'', ..] } a, Right: Leaf { Text: ['\'', ..] } b })
+                return new Leaf(a.Text[..^1] + b.Text[1..]);
+            // A null among the operands of a COALESCE is none of them, and one operand is itself.
+            if (node is Call { Name: "coalesce" } nulls && nulls.Arguments.Any(o => o is Leaf { Text: "NULL" }) && nulls.Arguments.Where(o => o is not Leaf { Text: "NULL" }).ToList() is { Count: > 0 } known2)
+                return known2.Count == 1 ? known2[0] : nulls with { Arguments = known2 };
+        }
+
+        if (rules.Contains("implicit-cast"))
+        {
+            if (node is Call { Name: "coalesce" } mixed && mixed.Arguments.Any(o => o is Cast { Type: "bigint" or "integer" }))
+                return mixed with { Arguments = mixed.Arguments.Select(o => o is Cast { Type: "bigint" or "integer", Operand: var under } ? under : o).ToList() };
+            if (node is Binary { Operator: "||" } joined && (joined.Left is Cast { Type: "text" } || joined.Right is Cast { Type: "text" }))
+                return joined with { Left = joined.Left is Cast { Type: "text" } l ? l.Operand : joined.Left, Right = joined.Right is Cast { Type: "text" } t ? t.Operand : joined.Right };
+        }
+
+        if (rules.Contains("digits") && node is Leaf { Text: [>= '0' and <= '9', ..] } digits && digits.Text.Length > 17
+            && double.Parse(digits.Text, System.Globalization.CultureInfo.InvariantCulture).ToString("R", System.Globalization.CultureInfo.InvariantCulture) is var shortest && shortest.Length < digits.Text.Length)
+            return new Leaf(shortest);
+
+        // Beside a double, 5 and 5.0 are the double 5. Beside a decimal they are two constants.
+        if (rules.Contains("digits") && node is Binary { Operator: "=" or "<>" or "<" or "<=" or ">" or ">=" } doubles && (IsDouble(doubles.Left) || IsDouble(doubles.Right)))
+            return doubles with { Left = AsDouble(doubles.Left), Right = AsDouble(doubles.Right) };
+
         if (rules.Contains("integer-length") && node is Cast { Type: "integer", Operand: Call { Name: "length" } length })
             return length;
 
         return node;
+    }
+
+    /// <summary>The columns of <see cref="ParityRow" /> that cannot be null, by its annotations, which the model has not changed.</summary>
+    private static readonly HashSet<string> Required = [.. typeof(ParityRow).GetProperties()
+        .Where(p => new System.Reflection.NullabilityInfoContext().Create(p).ReadState == System.Reflection.NullabilityState.NotNull)
+        .Select(p => $"\"{p.Name}\"")];
+
+    private static bool IsDouble(Node node) => node is Leaf { Text: "\"Dbl\"" or "\"NDbl\"" } || node is Call { Name: "coalesce" } first && first.Arguments.Any(IsDouble);
+
+    private static Node AsDouble(Node node)
+        => node is Leaf { Text: [>= '0' and <= '9', ..] } number ? new Leaf(double.Parse(number.Text, System.Globalization.CultureInfo.InvariantCulture).ToString("R", System.Globalization.CultureInfo.InvariantCulture)) : node;
+
+    // What the planner knows of a column declared NOT NULL, and of what is computed from columns:
+    // every function here is strict, and a COALESCE is null only when every operand is.
+    private static bool NeverNull(Node node) => node switch
+    {
+        Leaf { IsConstant: true } constant => constant.Text != "NULL",
+        Leaf column                        => Required.Contains(column.Text),
+        Call { Name: "coalesce" } first    => first.Arguments.Any(NeverNull),
+        Call function                      => function.Arguments.All(argument => NeverNull(argument) || argument is Leaf { Text: "E" }),
+        Binary { Operator: "||" } joined   => NeverNull(joined.Left) && NeverNull(joined.Right),
+        Cast cast                          => NeverNull(cast.Operand),
+        _                                  => false,
+    };
+
+    private static Node Knowing(Node node, Node known, bool holds)
+    {
+        if (node.ToString() == known.ToString())
+            return new Leaf(holds ? "TRUE" : "FALSE");
+        if (node is not Prefix && known is Prefix { Operator: "NOT", Operand: var not } && node.ToString() == not.ToString()
+            || node is Prefix { Operator: "NOT", Operand: var itself } && itself.ToString() == known.ToString())
+            return new Leaf(holds ? "FALSE" : "TRUE");
+        if (node is Is { Test: "NULL" or "NOT NULL" } test && known is Is { Test: "NULL" or "NOT NULL" } other && test.Operand.ToString() == other.Operand.ToString())
+            return new Leaf(holds ? "FALSE" : "TRUE");
+
+        return node switch
+        {
+            Logical logical                    => Logical.Of(logical.Operator, logical.Operands.Select(o => Knowing(o, known, holds))),
+            Prefix { Operator: "NOT" } negated => negated with { Operand = Knowing(negated.Operand, known, holds) },
+            _                                  => node,
+        };
     }
 
     // ── Tokens ──
@@ -233,6 +350,8 @@ internal static class PostgresCanonicalForm
 
     private sealed record Leaf(string Text) : Node
     {
+        public bool IsConstant => Text is "NULL" or "TRUE" or "FALSE" || Text is ['\'' or (>= '0' and <= '9') or '-', ..];
+
         public override string ToString() => Text;
     }
 
@@ -261,6 +380,11 @@ internal static class PostgresCanonicalForm
     private sealed record Is(Node Operand, string Test) : Node
     {
         public override string ToString() => $"({Operand} IS {Test})";
+    }
+
+    private sealed record InList(Node Operand, IReadOnlyList<Node> Items, bool Not) : Node
+    {
+        public override string ToString() => $"({Operand} {(Not ? "NOT IN" : "IN")} ({string.Join(", ", Items)}))";
     }
 
     private sealed record Call(string Name, IReadOnlyList<Node> Arguments) : Node
@@ -355,6 +479,14 @@ internal static class PostgresCanonicalForm
             {
                 var op = Next().Text;
                 return new Binary(op == "!=" ? "<>" : op, left, ParseOther());
+            }
+
+            if (Current.IsWord("IN") || Current.IsWord("NOT") && tokens[_position + 1].IsWord("IN"))
+            {
+                var not = Current.IsWord("NOT");
+                _position += not ? 2 : 1;
+                Expect(t => t.IsSymbol("("), "(");
+                return new InList(left, ParseList(")"), not);
             }
 
             if (Current.IsWord("LIKE") || Current.IsWord("ILIKE"))
@@ -561,10 +693,13 @@ internal static class PostgresCanonicalForm
         private static Node TypedLiteral(Node operand, string type)
             => type == "text" && operand is Leaf { Text: ['\'', ..] } ? operand : new Cast(operand, type);
 
+        // What may stand behind a type and is no word of one: x::bigint OR y IS NULL.
+        private static readonly HashSet<string> AfterAType = new(["AS", "OR", "AND", "IS", "THEN", "ELSE", "WHEN", "END", "IN", "NOT", "LIKE", "ILIKE"], StringComparer.OrdinalIgnoreCase);
+
         private string ParseType()
         {
             var words = new List<string>();
-            while (Current.Kind == TokenKind.Word && !Current.IsWord("AS"))
+            while (Current.Kind == TokenKind.Word && !AfterAType.Contains(Current.Text))
                 words.Add(Next().Text.ToLowerInvariant());
 
             var type = TypeAliases.GetValueOrDefault(string.Join(" ", words), string.Join(" ", words));

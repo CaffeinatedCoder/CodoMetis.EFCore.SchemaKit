@@ -69,6 +69,14 @@ internal static class SqlServerFilterForms
         (x => !(x.Open || x.Rank > 1), "([Open] = CAST(0 AS bit) AND [Rank] <= 1)", "the negation of an ||"),
         (x => !(x.Open || !(x.Rank > 1)), "([Open] = CAST(0 AS bit) AND [Rank] > 1)", "a negation inside the negation of an ||"),
         (x => !!(x.Open && x.Rank > 1), "([Open] = CAST(1 AS bit) AND [Rank] > 1)", "an && negated twice"),
+
+        // Behind a null test of the column a comparison has no null rows to keep (#548): the OR or
+        // the CASE that kept them is what a filter does not take.
+        (x => x.Tag != null && x.Tag != "spam", "([Tag] IS NOT NULL AND [Tag] <> N'spam')", "an inequality behind a null test of its column"),
+        (x => x.Score != null && !(x.Score > 5), "([Score] IS NOT NULL AND [Score] <= 5)", "the negation of an order behind a null test of its column"),
+        (x => x.Score.HasValue && x.Score != 5, "([Score] IS NOT NULL AND [Score] <> 5)", "the same behind HasValue"),
+        (x => !(x.Tag == null || x.Tag == "spam"), "([Tag] IS NOT NULL AND [Tag] <> N'spam')", "the same written as the negation of an ||"),
+        (x => x.Open && x.Title != null, "[Open] = CAST(1 AS bit)", "a null test of a column that cannot be null is left out"),
     ];
 
     /// <summary>

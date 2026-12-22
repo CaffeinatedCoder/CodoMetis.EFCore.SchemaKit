@@ -708,13 +708,15 @@ SQL Server takes fewer of these in a condition
 ### When the same lambda is other SQL than in 5.x
 
 SchemaKit writes a lambda as Npgsql writes it in a query, so PostgreSQL can use the index for that
-query. In four known cases that is not the SQL you had. The first migration then drops the object and
-creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuilt`):
+query. In six known cases that is not the SQL you had. The first migration then drops the object and
+creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuilt`,
+`A_condition_that_EF_Core_shortens_is_rebuilt`):
 
 - **You replace a string filter on a column that can be null.** `{Tag} <> 'blocked'` leaves out the
   rows without a tag. `x.Tag != "blocked"` keeps them, as C# does:
   `("Tag" <> 'blocked' OR "Tag" IS NULL)`. These are two conditions.
-  `x.Tag != null && x.Tag != "blocked"` covers the rows the string covered, and is rebuilt too.
+  `x.Tag != null && x.Tag != "blocked"` covers the rows the string covered, and is rebuilt too:
+  it is `("Tag" IS NOT NULL AND "Tag" <> 'blocked')`.
 - **You compare a `float`.** SchemaKit writes `x.Ratio == 0.1f` as
   `"Ratio" = 0.10000000149011612`, the value the column holds. 5.x wrote `0.1`, which PostgreSQL
   compares as double precision, so no row with `0.1f` met the condition. A float that its shortest
@@ -731,6 +733,16 @@ creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuil
   first, so 5.x's index served no query written with that lambda. A concatenation in parentheses of
   its own, `a + (b + c)`, is joined from the left in the same way
   ([#519](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/519)).
+- **You wrote something EF Core leaves out of a query.** `x.Code ?? "none"` on a column that cannot
+  be null is `"Code"`. Behind `x.Count != null &&`, a comparison of `x.Count` has no null rows left
+  to keep, so `!(x.Count > 5)` is `"Count" <= 5` there. A test for null on a column that cannot be
+  null is dropped when something else is left of the condition
+  ([#548](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/548)).
+- **You wrote a `decimal` inside an expression, or compared a length with a `long`.**
+  `x.Price ?? 5m` is `coalesce("Price", 5.0)`, where 5.x wrote `5`. `x.Code.Length > 5L` is
+  `CAST(length("Code") AS bigint) > 5`. PostgreSQL uses the index for EF Core's query only when both
+  are written the same way
+  ([#548](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/548)).
 
 ### How a value is written
 

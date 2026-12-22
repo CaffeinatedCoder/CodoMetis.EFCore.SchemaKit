@@ -249,6 +249,35 @@ public sealed class PgIndexLiveTests
     }
 
     /// <summary>
+    /// What EF Core shortens or casts before it writes a query (#548), a key or a condition for
+    /// each: the planner takes the index for the query with the same lambda. Each was stored as the
+    /// lambda stands, an index that was built and kept up to date and served no such query; the
+    /// condition as it was stored is the control.
+    /// </summary>
+    [TestMethod]
+    public void The_planner_takes_the_index_on_a_lambda_that_EF_Core_shortens_for_the_query_it_writes()
+    {
+        using var database = new LiveDatabase();
+        database.Create<NormalizedModels.Declared>();
+        using var context = Contexts.Of<NormalizedModels.Declared>(database.ConnectionString);
+        var lines = context.Set<OrderLine>();
+
+        void Uses(string index, IQueryable<OrderLine> query)
+            => StringAssert.Contains(Plan(database, query.ToQueryString()), index, query.ToQueryString());
+
+        Uses(NormalizedModels.Pointless, lines.Where(x => (x.Code ?? "none").ToLower() == "a"));
+        Uses(NormalizedModels.Shortened, lines.Where(x => ((x.Code + x.Nick) ?? "none") == "a"));
+        Uses(NormalizedModels.Priced, lines.Where(x => (x.Price ?? 5m) == 6m));
+        Uses(NormalizedModels.Settled, lines.Where(x => x.Count != null && !(x.Count > 5)));
+        Uses(NormalizedModels.SettledByNull, lines.Where(x => x.Nick == null || x.Nick != x.Code));
+        Uses(NormalizedModels.Widened, lines.Where(x => x.Code.Length > 5L));
+        Uses(NormalizedModels.Dropped, lines.Where(x => x.Open && x.Code != null));
+
+        var before = "SELECT o.\"Id\" FROM order_lines AS o WHERE o.\"Count\" IS NOT NULL AND CASE WHEN o.\"Count\" > 5 THEN FALSE ELSE TRUE END";
+        Assert.IsFalse(Plan(database, before).Contains(NormalizedModels.Settled, StringComparison.Ordinal), before);
+    }
+
+    /// <summary>
     /// The same in the condition of a partial index (#519): the planner takes the index when the
     /// query's condition is the index's, and a condition over a <c>??</c> inside a <c>??</c> was
     /// another expression than the query's.
