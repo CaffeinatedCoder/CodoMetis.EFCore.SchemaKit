@@ -3246,6 +3246,18 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   is added with the server's word. Left to it: an alias type, whose base type no model says, a
   name in brackets or with its schema, and `json` and `vector`, which SQL Server 2022 does not
   have.
+- **What the server refuses for a column's type or option is asked as a grid, and no chosen case**
+  (#559, `Harness/TakenGrid.cs`): every store type, every option of a column, every way an index
+  stands to the column and every option of the index. The server's word is `Harness/TakenGrid.txt`,
+  which `TakenGridLiveTests` holds to SQL Server 2022 by the very statements the package writes: a
+  third context diffs two models it does not own, so what the package refuses is written as well.
+  `TakenGridTests` holds the package to the file without a server, in both directions, and a cell
+  the server refuses and the package does not stands on `LeftToTheServer` with its reason. A new
+  type, option or kind is one line, and the file is written with `SCHEMAKIT_WRITE_TAKEN_GRID` set.
+- **A sparse column is no key of a clustered index** (`SK3003`, Msg 1919), whatever its type; the
+  finding's `storeType` is `nvarchar(50) SPARSE`. A filter reads no `hierarchyid`, `geography` or
+  `geometry` (Msg 10619) and compares no `text`, `ntext`, `image` or `xml` (Msg 402), which are
+  reasons of `SK3002`; a comparison inside SQL written by hand is not read.
 - **Two columns are not judged by the type the model has for them** (#405). A computed one: EF
   Core has `nvarchar(max)` for a computed string without a length and writes no type, and the
   server gives the column its expression's, `nvarchar(81)`, which it takes. The package names

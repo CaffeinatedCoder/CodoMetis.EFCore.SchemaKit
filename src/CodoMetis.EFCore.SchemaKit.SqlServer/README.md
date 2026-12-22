@@ -122,6 +122,9 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
   to `bigint` (Msg 10735). Compare with a value of the property's own type.
 - **A computed column, or a member of a JSON document** (Msg 10609, Msg 10735).
+- **A `hierarchyid`, `geography` or `geometry` column**, even in a test for null (Msg 10619).
+- **A `text`, `ntext`, `image` or `xml` column compared with a value** (Msg 402). A test for null
+  works.
 
 For what SQL Server accepts and a lambda cannot say, write the condition as SQL:
 `where: x => Sql.Raw<bool>("{CustomerId} IN (1, 2)")`. `{CustomerId}` stands for the property's
@@ -274,6 +277,10 @@ compressed clustered index, under "Good to know":
   `varchar(max)` and `varbinary(max)`. `xml`, `geography` and `geometry` are no keys either and
   can be carried. `text`, `ntext` and `image` can be neither
   (`What_the_server_takes_for_a_key_is_what_the_package_does_not_refuse`).
+- **A clustered index cannot have a sparse column as its key.** SQL Server rejects it whatever the
+  column's type is (Msg 1919), so `migrations add` fails with `SK3003`
+  (`A_sparse_column_is_no_key_of_a_clustered_index`). Take `IsSparse()` off the property, or
+  declare the index with `ss.Nonclustered(…)`.
 - **SQL Server checks the type of some keys itself.** A computed column has the type of its
   expression, which your model does not say
   (`A_computed_key_is_the_type_of_its_expression_to_the_server`). A table with
@@ -330,11 +337,11 @@ compressed clustered index, under "Good to know":
     `ss.Nonclustered(…)`.
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
     keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
-    the column, or a computed column. Write the comparison that holds instead, or the SQL with
+    the column, a computed column, or a column of a type no filter reads. Write the comparison that holds instead, or the SQL with
     `Sql.Raw<bool>("…")`.
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
-    `include:`.
+    `include:`. A sparse column is no key of a clustered index: use a nonclustered one.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

@@ -451,7 +451,7 @@ ids and the names of the details stay the same in later versions.
 | `SK1009` | The model still has an annotation of `EFCore.ComplexIndexes` 5.x | Remove it and declare the object |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
-| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
+| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
 
 Good to know:
