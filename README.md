@@ -167,8 +167,11 @@ an annotation named `CodoMetis:SchemaKit:Object`.
   the migration again. A name too long for the suffix is cut to the 63 bytes PostgreSQL keeps.
 - **A new name and a change at once are two indexes.** The migration drops the old index and
   then builds the new one, so the table is without either during the build. Change the index in
-  one migration and rename it in another to avoid that. The same holds where a renamed column or
-  table rebuilds an index with SQL of your own.
+  one migration and rename it in another to avoid that.
+- **A changed column can leave the table without the index during the build.** That happens where a
+  renamed column or table rebuilds an index with SQL of your own, and where a column in the index's
+  expression or condition gets another type or collation. The migration drops the index before it
+  changes the column, and builds it afterwards.
 - **A drop and a rename are written as for any index.**
   Adding `concurrently:` to an index you already declared, or taking it away, is no migration.
 
@@ -553,7 +556,13 @@ order, included columns, a condition on a nonclustered index, a fill factor and 
 - **You change anything else about it.** The migration drops it and creates it again.
 - **You rename a table or a column.** The index or constraint follows and stays. One with SQL of your
   own is dropped first and created again afterwards.
-- **You change a column's type.** The index or constraint stays in place.
+- **You change a column's type or its collation.** An index stays in place when the column is a key
+  or an included column, and a constraint when the column is an element. One that reads the column in
+  an expression or in its condition is dropped first and created again afterwards. Left in place, it
+  would go on comparing the old type, or fail the migration. A comment on the column counts as such a
+  change too. An index built with `concurrently:` is missing until its build has finished.
+- **You change a column's default, or whether it can be null.** The index or constraint stays in
+  place.
 - **You drop a column.** PostgreSQL drops an index with any column it reads, and a constraint with a
   column it compares. The migration creates what you still declare. PostgreSQL rejects the drop of a
   column that only a constraint's expression or condition reads, so the migration drops that
@@ -611,6 +620,11 @@ Known limits of this preview, each with what it costs:
   converter that stores a wider number, such as `HasConversion<long>()`, keeps the order and works.
   The guide lists [the rest](docs/moving-from-complexindexes-5x.md#conditions)
   ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)).
+- **Name the columns in SQL of your own.** When `Status` goes from `text` to `citext`, an index with
+  `where: x => Sql.Raw<bool>("{Status} = 'Active'")` is created again. With `"Status"` in the text in
+  place of `{Status}`, the index stays in place and goes on comparing text
+  ([#532](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/532)).
+  [`VerifySchemaKitAsync`](#check-what-the-database-holds) reports it as `Different`.
 - **`Trim()` trims four characters,** the ones Npgsql's query trims, and not every character C# calls
   white space.
 - **`DROP INDEX` and `ALTER INDEX` name the index without a schema when its table has none,** as

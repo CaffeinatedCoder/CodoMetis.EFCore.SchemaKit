@@ -316,9 +316,9 @@ public sealed class PgIndexLiveTests
         => AssertMigratesTo<IndexModels.BothMoved, Models.GrantsMovedUndeclared>((migrated, _) => Assert.AreEqual(0, migrated.Indexes().Count));
 
     /// <summary>
-    /// The row of the impact table for an altered column, once for each way an index reads it: a
-    /// key, an included column, a column of an expression, the condition's. PostgreSQL builds the
-    /// index again by its definition, and the migration writes nothing for it.
+    /// A column of another type, once for each way an index reads it: a key, an included column,
+    /// a column of an expression, the condition's. PostgreSQL builds the index again under the
+    /// first two, and the migration does under the other two (#515).
     /// </summary>
     [TestMethod]
     public void Altering_the_type_of_a_column_an_index_reads()
@@ -326,6 +326,158 @@ public sealed class PgIndexLiveTests
         AssertMigratesTo<IndexModels.WithBoth, IndexModels.BothWithALongGrantee>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count, "a key"));
         AssertMigratesTo<IndexModels.WithBoth, IndexModels.BothWithAShortNote>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count, "an included column, and an expression's"));
         AssertMigratesTo<IndexModels.ForGrantees, IndexModels.ForLongGrantees>((migrated, _) => Assert.AreEqual(1, migrated.Indexes().Count, "the condition's"));
+    }
+
+    private static string Altered<TObject, TFrom, TTo>(string? rows = null)
+        where TObject : IMembershipObject
+        where TFrom : IMembershipColumns
+        where TTo : IMembershipColumns
+        => LiveDatabase.UnderEfCoresStatementsAlone<AlteredColumnModels.On<TObject, TFrom>, AlteredColumnModels.On<TObject, TTo>>(rows);
+
+    /// <summary>
+    /// The measurement behind the rows of <c>PgImpact</c> for an altered column (#515): what is
+    /// left of an index under EF Core's statements alone. PostgreSQL writes its definition out as
+    /// it was parsed under the old column and parses that under the new one, after each
+    /// <c>ALTER TABLE</c>. So a literal in an expression or in the condition keeps the old type
+    /// and the column gets a cast to it, and of two columns that change the first is met with
+    /// the second as it was. A default and the nullability touch no index at all.
+    /// </summary>
+    [TestMethod]
+    public void The_server_builds_an_index_again_from_the_definition_it_had_when_a_column_is_altered()
+    {
+        const string Left = "left as it was";
+        const string Again = "built again as declared";
+
+        // The condition's column.
+        StringAssert.Contains(Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(), """WHERE (("Status")::text = 'Active'::text)""", "the type");
+        StringAssert.Contains(Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCase, AlteredColumnModels.Plain>(), """WHERE ("Status" = ('Active'::citext)::text)""", "the type, back");
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.ShortStatus>(), "a type the server compares as the one before: nothing tells it from the others");
+        Assert.AreEqual("refused 42P17", Altered<AlteredColumnModels.StartingBeforeTheEnd, AlteredColumnModels.Plain, AlteredColumnModels.InTimeZones>(), "the type of two columns");
+        Assert.AreEqual("refused 42P22", Altered<AlteredColumnModels.HandleOfOneRegion, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(OneMembership), "the collation of two columns");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>(), "the default");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithADefault, AlteredColumnModels.Plain>(), "the default, back");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.OptionalStatus>(), "it can be null");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.OptionalStatus, AlteredColumnModels.Plain>(), "it cannot be null");
+
+        // A column of a key's expression.
+        StringAssert.Contains(Altered<AlteredColumnModels.ByStatusReplaced, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(), """replace(("Status")::text, 'Active'::text, 'On'::text)""", "the type");
+        Assert.AreEqual("refused 42P22", Altered<AlteredColumnModels.ByStatusAndRegion, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(), "the collation of two columns");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ByLowerStatus, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>(), "the default");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ByLowerStatus, AlteredColumnModels.Plain, AlteredColumnModels.OptionalStatus>(), "it can be null");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ByLowerStatus, AlteredColumnModels.OptionalStatus, AlteredColumnModels.Plain>(), "it cannot be null");
+
+        // A key by itself and a carried column: nothing of the type or the collation is in the definition.
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.ByStatus, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(), "a key's type");
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.ByStatus, AlteredColumnModels.StatusWithoutCase, AlteredColumnModels.Plain>(), "a key's type, back");
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.ByStatus, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(), "a key's collation");
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ByStatus, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithADefault>(), "a key's default");
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.CarryingStatus, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>(), "a carried column's type");
+        Assert.AreEqual(Again, Altered<AlteredColumnModels.CarryingStatus, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>(), "a carried column's collation");
+
+        // A comment touches nothing. The change does not say that it is one, so the table answers a rebuild.
+        Assert.AreEqual(Left, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithAComment>(), "a comment");
+    }
+
+    private const string OneMembership =
+        """INSERT INTO memberships ("Handle", "Status", "Region", "Kind", "StartsAt", "EndsAt", "Period") VALUES ('ada', 'Active', 'Active', 1, '2026-01-01', '2026-02-01', 'empty');""";
+
+    private static void AssertMigratesBothWays<TObject, TFrom, TTo>()
+        where TObject : IMembershipObject
+        where TFrom : IMembershipColumns
+        where TTo : IMembershipColumns
+    {
+        AssertMigratesTo<AlteredColumnModels.On<TObject, TFrom>, AlteredColumnModels.On<TObject, TTo>>((migrated, _) => Assert.AreEqual(1, migrated.Indexes().Count));
+        AssertMigratesTo<AlteredColumnModels.On<TObject, TTo>, AlteredColumnModels.On<TObject, TFrom>>((migrated, _) => Assert.AreEqual(1, migrated.Indexes().Count));
+    }
+
+    /// <summary>
+    /// The condition's column becomes <c>citext</c> (#515): the unique index refuses the second
+    /// membership whose status differs in case alone, as a new database does. Left in place it
+    /// went on comparing text, in a migration that applied without a word.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_over_a_column_that_becomes_citext_holds_without_regard_to_case()
+    {
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+
+        using var database = new LiveDatabase();
+        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
+        database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCase>>();
+        database.Execute(OneMembership);
+
+        var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(OneMembership.Replace("'Active', 'Active'", "'active', 'Active'")));
+        Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+    }
+
+    [TestMethod]
+    public void Altering_the_type_of_a_column_a_keys_expression_compares_with_a_value()
+        => AssertMigratesBothWays<AlteredColumnModels.ByStatusReplaced, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+
+    /// <summary>Two columns at once, which EF Core alters one after the other: in between, the index would compare a column of the one kind with one of the other (#515).</summary>
+    [TestMethod]
+    public void Altering_two_columns_that_an_index_compares_or_joins()
+    {
+        AssertMigratesBothWays<AlteredColumnModels.StartingBeforeTheEnd, AlteredColumnModels.Plain, AlteredColumnModels.InTimeZones>();
+        AssertMigratesBothWays<AlteredColumnModels.ByStatusAndRegion, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>();
+    }
+
+    /// <summary>
+    /// An index built concurrently whose condition changes with its column's type (#515): dropped
+    /// before the change and built after it. Built beside the old one, the old one was still
+    /// there under the change, which PostgreSQL refused.
+    /// </summary>
+    [TestMethod]
+    public void Altering_the_type_of_the_conditions_column_of_a_concurrent_index()
+    {
+        AssertMigratesTo<
+            AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.Plain>,
+            AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.KindAsText>>(
+            (migrated, _) => StringAssert.Contains(migrated.Indexes().Single(), "'1'::text"));
+        AssertMigratesBothWays<AlteredColumnModels.StartingLateConcurrently, AlteredColumnModels.InTimeZones, AlteredColumnModels.StartsOnADay>();
+    }
+
+    /// <summary>
+    /// The way back from a text to an integer is none of PostgreSQL's, with an index or without
+    /// (42804): EF Core's own statement fails, and the index that was dropped ahead of it is
+    /// there again with the transaction. A record.
+    /// </summary>
+    [TestMethod]
+    public void PostgreSQL_makes_no_integer_of_a_text_and_the_index_stays()
+    {
+        using var database = new LiveDatabase();
+        database.Create<AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.KindAsText>>();
+        var before = database.Indexes();
+
+        var refusal = Assert.ThrowsExactly<PostgresException>(database.Migrate<
+            AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.KindAsText>,
+            AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.Plain>>);
+        Assert.AreEqual(PostgresErrorCodes.DatatypeMismatch, refusal.SqlState);
+        CollectionAssert.AreEqual(before, database.Indexes());
+
+        using var bare = new LiveDatabase();
+        bare.Create<AlteredColumnModels.Bare<AlteredColumnModels.KindAsText>>();
+        refusal = Assert.ThrowsExactly<PostgresException>(bare.Migrate<AlteredColumnModels.Bare<AlteredColumnModels.KindAsText>, AlteredColumnModels.Bare<AlteredColumnModels.Plain>>);
+        Assert.AreEqual(PostgresErrorCodes.DatatypeMismatch, refusal.SqlState, "and with nothing declared");
+    }
+
+    /// <summary>A default and the nullability leave the index that is there, by the package's own migration too.</summary>
+    [TestMethod]
+    public void A_default_and_the_nullability_of_the_conditions_column_leave_the_index_that_is_there()
+    {
+        void Stays<TColumns>() where TColumns : IMembershipColumns
+        {
+            using var database = new LiveDatabase();
+            database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
+            var oid = database.IndexOid(AlteredColumnModels.Name);
+
+            database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, TColumns>>();
+            Assert.AreEqual(oid, database.IndexOid(AlteredColumnModels.Name), typeof(TColumns).Name);
+            database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, TColumns>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
+            Assert.AreEqual(oid, database.IndexOid(AlteredColumnModels.Name), typeof(TColumns).Name + ", back");
+        }
+
+        Stays<AlteredColumnModels.StatusWithADefault>();
+        Stays<AlteredColumnModels.OptionalStatus>();
     }
 
     /// <summary>What the server does when a column is dropped by hand, with the index in place.</summary>

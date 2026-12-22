@@ -470,12 +470,52 @@ public sealed class PgExclusionMigrationTests
             Contexts.Diff<Models.WithTheGranteeBesideSqlThatNamesNoColumn, Models.WithTheNoteRenamedBesideSqlThatNamesNoColumn>().Shape());
     }
 
-    /// <summary>A rename and a type change of a column an expression reads leave the constraint alone, as they leave one on the column itself.</summary>
+    /// <summary>
+    /// A rename of a column an expression reads leaves the constraint alone, as it leaves one on
+    /// the column itself. Another type does not: the definition PostgreSQL would build it again
+    /// by keeps the old one, so the constraint is out of the way (#515).
+    /// </summary>
     [TestMethod]
-    public void A_renamed_or_altered_column_of_an_expression_leaves_the_constraint_alone()
+    public void A_renamed_column_of_an_expression_leaves_the_constraint_alone_and_an_altered_one_does_not()
     {
         CollectionAssert.AreEqual(new[] { "RenameColumnOperation" }, Contexts.Diff<Models.WithAnExpressionOverTheNote, Models.WithAnExpressionOverARenamedNote>().Shape());
-        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Contexts.Diff<Models.WithAnExpressionOverTheNote, Models.WithAnExpressionOverAShortNote>().Shape());
+        CollectionAssert.AreEqual(
+            new[] { Extension, DropOverNotes, "AlterColumnOperation", AddOverNotes },
+            Contexts.Diff<Models.WithAnExpressionOverTheNote, Models.WithAnExpressionOverAShortNote>().Shape());
+        CollectionAssert.AreEqual(
+            new[] { Extension, DropOverNotes, "AlterColumnOperation", AddOverNotes },
+            Contexts.Diff<Models.WithAnExpressionOverAShortNote, Models.WithAnExpressionOverTheNote>().Shape(),
+            "and back");
+    }
+
+    /// <summary>The same for the column the condition reads, where its default and whether it can be null leave the constraint alone (#515).</summary>
+    [TestMethod]
+    public void What_was_altered_of_the_conditions_column_decides_whether_the_constraint_is_rebuilt()
+    {
+        const string add = """ALTER TABLE memberships ADD CONSTRAINT ob_membership EXCLUDE USING gist ("Handle" WITH =, "Period" WITH &&) WHERE ("Status" = 'Active');""";
+        string[] rebuilt = [Extension, "ALTER TABLE memberships DROP CONSTRAINT ob_membership;", "AlterColumnOperation", add];
+        string[] stays = ["AlterColumnOperation"];
+
+        void Both<TColumns>(string[] expected, string what) where TColumns : IMembershipColumns
+        {
+            CollectionAssert.AreEqual(
+                expected,
+                Contexts.Diff<
+                    AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain>,
+                    AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, TColumns>>().Shape(),
+                what);
+            CollectionAssert.AreEqual(
+                expected,
+                Contexts.Diff<
+                    AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, TColumns>,
+                    AlteredColumnModels.On<AlteredColumnModels.ActiveHandleOverAPeriod, AlteredColumnModels.Plain>>().Shape(),
+                what + ", back");
+        }
+
+        Both<AlteredColumnModels.StatusWithoutCase>(rebuilt, "the type");
+        Both<AlteredColumnModels.StatusWithAComment>(rebuilt, "something the change has no word for");
+        Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
+        Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
     }
 
     /// <summary>

@@ -76,7 +76,11 @@ says what to know.
 
 `concurrently: true` on any of them builds the index with `CREATE INDEX CONCURRENTLY`, outside the
 migration's transaction. `migrations script --idempotent` fails for a migration with such an
-index and names it, since PostgreSQL rejects the statement in that script (25001). The
+index and names it, since PostgreSQL rejects the statement in that script (25001).
+
+When a migration changes the type or the collation of a column that an index or a constraint reads in
+an expression or in its condition, it drops the index or constraint first and creates it again
+afterwards. An index built with `concurrently:` is missing until its build has finished. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#indexes)
 says what else to know.
 

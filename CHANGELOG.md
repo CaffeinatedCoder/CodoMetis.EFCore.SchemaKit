@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-rc.1] — unreleased
 
-Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+### Fixed
+
+- On PostgreSQL, a migration that changes the type or the collation of a column drops an index or an exclusion constraint that reads the column in an expression or in its condition before the change, and creates it again afterwards. It left the object in place, and PostgreSQL built it again from the definition it had, with the old type in it. With `where: x => x.Status == "Active"` and a `Status` that goes from `text` to `citext`, the migration applied and the index went on comparing text: `active` stood beside `Active`, where a new database refuses the second row (23505). Two timestamps a condition compares, both changed to `timestamp with time zone`, failed when the migration was applied (42P17), and so did an index built with `concurrently:` whose condition compares a column that gets another type (42883). Such an index is dropped before the change now, and the table is without it until it is built. The cost is a rebuild that was not needed where a comment on the column is all that changes. A change of its default or of whether it can be null leaves the object in place, and so does any change of a column that is a key, an element or included. A database an earlier version already migrated that way stays as it is: `VerifySchemaKitAsync()` reports the object as `Different`, and dropping it in one migration and declaring it again in the next puts it right ([#515](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/515)).
 
 ## [11.0.0-preview.7] — 2026-12-22
 

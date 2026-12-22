@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -313,12 +314,122 @@ public sealed class PgIndexMigrationTests
             Contexts.Diff<IndexModels.BothMoved, Models.GrantsMovedUndeclared>().Shape());
     }
 
+    /// <summary>
+    /// A column of another type under a key, or carried, leaves the index alone: PostgreSQL builds
+    /// it again by a definition that holds nothing of the type. One an expression or the condition
+    /// reads has the index out of its way (#515): there the definition keeps the old type.
+    /// </summary>
     [TestMethod]
-    public void An_altered_column_leaves_the_indexes_alone()
+    public void An_altered_column_leaves_the_indexes_alone_unless_an_expression_or_the_condition_reads_it()
     {
-        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Contexts.Diff<IndexModels.WithBoth, IndexModels.BothWithALongGrantee>().Shape());
-        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Contexts.Diff<IndexModels.WithBoth, IndexModels.BothWithAShortNote>().Shape());
-        CollectionAssert.AreEqual(new[] { "AlterColumnOperation" }, Contexts.Diff<IndexModels.ForGrantees, IndexModels.ForLongGrantees>().Shape());
+        CollectionAssert.AreEqual(
+            new[] { "AlterColumnOperation" },
+            Contexts.Diff<IndexModels.WithBoth, IndexModels.BothWithALongGrantee>().Shape(),
+            "a key");
+        CollectionAssert.AreEqual(
+            new[] { DropByNote, "AlterColumnOperation", CreateByNote },
+            Contexts.Diff<IndexModels.WithBoth, IndexModels.BothWithAShortNote>().Shape(),
+            "carried by the one index, which stays, and in a key's expression of the other");
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "DROP INDEX ix_role_for_grantees;",
+                "AlterColumnOperation",
+                """CREATE INDEX ix_role_for_grantees ON role_grants ("RoleId") WHERE "GranteeId" > 0;""",
+            },
+            Contexts.Diff<IndexModels.ForGrantees, IndexModels.ForLongGrantees>().Shape(),
+            "the condition's");
+    }
+
+    private static List<string> Altered<TObject, TFrom, TTo>()
+        where TObject : IMembershipObject
+        where TFrom : IMembershipColumns
+        where TTo : IMembershipColumns
+        => Contexts.Diff<AlteredColumnModels.On<TObject, TFrom>, AlteredColumnModels.On<TObject, TTo>>().Shape();
+
+    /// <summary>What of the column is altered decides, both ways: its default and whether it can be null leave an index alone that reads it in its condition.</summary>
+    [TestMethod]
+    public void What_was_altered_of_the_conditions_column_decides_whether_the_index_is_rebuilt()
+    {
+        const string drop = "DROP INDEX ob_membership;";
+        const string create = """CREATE UNIQUE INDEX ob_membership ON memberships ("Handle") WHERE "Status" = 'Active';""";
+        string[] rebuilt = [drop, "AlterColumnOperation", create];
+        string[] stays = ["AlterColumnOperation"];
+
+        void Both<TColumns>(string[] expected, string what) where TColumns : IMembershipColumns
+        {
+            CollectionAssert.AreEqual(expected, Altered<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, TColumns>(), what);
+            CollectionAssert.AreEqual(expected, Altered<AlteredColumnModels.ActiveHandle, TColumns, AlteredColumnModels.Plain>(), what + ", back");
+        }
+
+        Both<AlteredColumnModels.StatusWithoutCase>(rebuilt, "the type");
+        Both<AlteredColumnModels.ShortStatus>(rebuilt, "its length");
+        Both<AlteredColumnModels.StatusWithAComment>(rebuilt, "something the change has no word for");
+        Both<AlteredColumnModels.StatusWithADefault>(stays, "the default");
+        Both<AlteredColumnModels.OptionalStatus>(stays, "whether it can be null");
+
+        // Two columns are altered, and the index is out of the way of both.
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ob_membership;", "AlterColumnOperation", "AlterColumnOperation", """CREATE INDEX ob_membership ON memberships ("Handle") WHERE "StartsAt" < "EndsAt";""" },
+            Altered<AlteredColumnModels.StartingBeforeTheEnd, AlteredColumnModels.Plain, AlteredColumnModels.InTimeZones>());
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ob_membership;", "AlterColumnOperation", "AlterColumnOperation", """CREATE INDEX ob_membership ON memberships ((("Status" || "Region")));""" },
+            Altered<AlteredColumnModels.ByStatusAndRegion, AlteredColumnModels.CollatedC, AlteredColumnModels.CollatedPosix>());
+    }
+
+    /// <summary>
+    /// An index built concurrently whose condition changes with the column's type: dropped before,
+    /// and built after, still outside the transaction. Built beside the old one, the old one was
+    /// under the column's change, which it does not stand (#515).
+    /// </summary>
+    [TestMethod]
+    public void A_concurrent_index_is_out_of_the_way_of_a_type_change_of_the_conditions_column()
+    {
+        var operations = Contexts.Diff<
+            AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.Plain>,
+            AlteredColumnModels.On<AlteredColumnModels.OfOneKindConcurrently, AlteredColumnModels.KindAsText>>();
+
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ob_membership;", "AlterColumnOperation", """CREATE INDEX CONCURRENTLY ob_membership ON memberships ("Handle") WHERE "Kind" = '1';""" },
+            operations.Shape());
+        CollectionAssert.AreEqual(new[] { false, true }, operations.OfType<SqlOperation>().Select(operation => operation.SuppressTransaction).ToArray());
+    }
+
+    /// <summary>
+    /// The package's table for an altered column, cell by cell (#515): the way the column is read,
+    /// and what was altered. A column read in two ways is answered as the expression's or the
+    /// condition's, and one alteration that is read again decides beside others that are not.
+    /// </summary>
+    [TestMethod]
+    [DataRow(nameof(PgObjectKind.Index))]
+    [DataRow(nameof(PgObjectKind.ExclusionConstraint))]
+    public void The_packages_table_answers_an_altered_column_by_the_way_it_is_read_and_what_was_altered(string kindName)
+    {
+        var kind = Enum.Parse<PgObjectKind>(kindName);
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.GetService<ISchemaDialect>();
+        var table = new TableRef(null, dialect.Identifier("role_grants"));
+        var column = dialect.Identifier("Note");
+
+        Impact Of(ColumnAlteration what, params ColumnRole[] roles)
+            => PgImpact.Of(kind, roles.Select(role => (Dependency)new Dependency.Column(table, column, role)), new BaseChange.ColumnAltered(table, column, what));
+
+        const ColumnAlteration nothingRead = ColumnAlteration.Default | ColumnAlteration.BecomesNullable | ColumnAlteration.BecomesRequired;
+
+        foreach (var what in Enum.GetValues<ColumnAlteration>())
+        {
+            Impact read = (what & nothingRead) != 0 ? new Impact.Unaffected() : new Impact.RebuildAround();
+            foreach (var role in new[] { ColumnRole.Expression, ColumnRole.Condition })
+            {
+                Assert.AreEqual(read, Of(what, role), $"{what}, {role}");
+                Assert.AreEqual(read, Of(what, ColumnRole.Key, role), $"{what}, {role} and a key");
+                Assert.AreEqual(new Impact.RebuildAround(), Of(what | ColumnAlteration.Type, role), $"{what} with the type, {role}");
+            }
+
+            Assert.AreEqual(new Impact.Unaffected(), Of(what, ColumnRole.Key), $"{what}, a key");
+        }
+
+        Assert.AreEqual(new Impact.Unaffected(), Of(nothingRead, ColumnRole.Condition));
     }
 
     /// <summary>
