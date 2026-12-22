@@ -592,6 +592,10 @@ public sealed class SqlServerIndexLiveTests
         Assert.IsTrue(LeavesTheIndexThere<IndexModels.Indexed, IndexModels.KeyColumnOptionalWithADefault>(IndexModels.ByNumberName));
         Assert.IsTrue(LeavesTheIndexThere<IndexModels.KeyColumnWithADefault, IndexModels.KeyColumnOptional>(IndexModels.ByNumberName));
 
+        // Under another name as well, which EF Core gives the column ahead of the alteration (#533).
+        AssertMigratesTo<IndexModels.Indexed, IndexModels.KeyColumnRenamedAndOptional>(Leaves(ByNumber.Replace("(Number)", "(No)")));
+        Assert.IsTrue(LeavesTheIndexThere<IndexModels.Indexed, IndexModels.KeyColumnRenamedAndOptional>(IndexModels.ByNumberName));
+
         Assert.IsFalse(LeavesTheIndexThere<IndexModels.KeyColumnOptional, IndexModels.Indexed>(IndexModels.ByNumberName));
         Assert.IsFalse(LeavesTheIndexThere<IndexModels.WithTheNoteIncluded, IndexModels.IncludedColumnRequired>(IndexModels.ByNumberName));
         Assert.IsFalse(LeavesTheIndexThere<IndexModels.ByNote, IndexModels.ByNoteRequired>("CX_invoices_note"));
@@ -663,6 +667,22 @@ public sealed class SqlServerIndexLiveTests
         AssertMigratesTo<IndexModels.Indexed, IndexModels.WithoutTheTotal>(Leaves(ByNumber.Replace(" INCLUDE (Total)", "")));
         AssertMigratesTo<IndexModels.Indexed, IndexModels.WithoutTheNumber>(Leaves(ByNumber.Replace("(Number)", "(CustomerId)")));
         AssertMigratesTo<IndexModels.Clustered, IndexModels.ClusteredWithoutTheDate>(Leaves(ByIssued.Replace("(IssuedOn DESC, Id)", "(CustomerId, Id)")));
+    }
+
+    /// <summary>
+    /// The same in a migration that renames or moves the table (#516): EF Core's SQL Server
+    /// differ drops the column ahead of the rename, from the table under its old name, as
+    /// Npgsql's does. The server takes the migration, and it leaves what <c>EnsureCreated()</c>
+    /// builds. A record: an index that loses a column is dropped first whether it was asked
+    /// about the column or not, so this applied before the kernel carried the table's name forward.
+    /// </summary>
+    [TestMethod]
+    public void Dropping_a_column_the_index_reads_from_a_table_the_migration_renames_or_moves()
+    {
+        AssertMigratesTo<IndexModels.Indexed, IndexModels.WithoutTheNumberRenamed>(
+            Leaves(ByNumber.Replace("dbo.Invoices", "dbo.Bills").Replace("(Number)", "(CustomerId)")));
+        AssertMigratesTo<IndexModels.Indexed, IndexModels.WithoutTheNumberMoved>(
+            Leaves(ByNumber.Replace("dbo.Invoices", "billing.Invoices").Replace("(Number)", "(CustomerId)")));
     }
 
     [TestMethod]
