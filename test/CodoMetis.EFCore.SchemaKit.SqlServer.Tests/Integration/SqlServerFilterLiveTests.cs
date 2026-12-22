@@ -354,6 +354,120 @@ public sealed class SqlServerFilterLiveTests
         CollectionAssert.AreEqual(new[] { KeyOfTheTable }, database.Indexes());
     }
 
+    // ── A comment at the end of SQL written by hand (#521) ──
+
+    /// <summary>
+    /// The indexes a model whose conditions end with a comment leaves have every option the model
+    /// declares, and are the ones a model with a lambda builds: by <c>EnsureCreated()</c>, by the
+    /// migrations script, by the idempotent script, twice, which indents the line the options are
+    /// on, and by the migrator's commands, which also take the migration that drops them back.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_that_ends_with_a_comment_leaves_every_option_on_every_path()
+    {
+        string[] expected =
+        [
+            "dbo.Tickets | IX_backslash | NONCLUSTERED (QueueId) FILLFACTOR 60 WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_every | NONCLUSTERED (QueueId) FILLFACTOR 70 COMPRESSION PAGE WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_filled | NONCLUSTERED (QueueId) FILLFACTOR 80 WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_inner | NONCLUSTERED (QueueId) FILLFACTOR 40 WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_paged | NONCLUSTERED (QueueId) COMPRESSION PAGE WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_quote | NONCLUSTERED (QueueId) FILLFACTOR 50 WHERE ([Rank]>(1))",
+            "dbo.Tickets | IX_rowed | NONCLUSTERED (QueueId) COMPRESSION ROW WHERE ([Rank]>(1))",
+            KeyOfTheTable,
+        ];
+        CollectionAssert.AreEqual(expected, Created(connection => Contexts.Of<CommentedModels.WithoutThem>(connection)), "The model with a lambda.");
+        CollectionAssert.AreEqual(expected, Created(connection => Contexts.Of<CommentedModels.WithThem>(connection)), "EnsureCreated().");
+
+        using var offline = CommentedStepped.Of();
+        var scripts = offline.GetService<IMigrator>();
+
+        using var scripted = new LiveDatabase();
+        scripted.ExecuteScript(scripts.GenerateScript(null, CommentedStepped.Ranked));
+        CollectionAssert.AreEqual(expected, scripted.Indexes(), "The migrations script.");
+
+        using var idempotent = new LiveDatabase();
+        var script = scripts.GenerateScript(null, CommentedStepped.Ranked, MigrationsSqlGenerationOptions.Idempotent);
+        idempotent.ExecuteScript(script);
+        CollectionAssert.AreEqual(expected, idempotent.Indexes(), "The idempotent script.");
+        idempotent.ExecuteScript(script);
+        CollectionAssert.AreEqual(expected, idempotent.Indexes(), "The idempotent script, a second time.");
+
+        using var migrated = new LiveDatabase();
+        using var context = CommentedStepped.Of(migrated.ConnectionString);
+        var migrator = context.GetService<IMigrator>();
+        migrator.Migrate(CommentedStepped.Ranked);
+        CollectionAssert.AreEqual(expected, migrated.Indexes(), "The migrator's commands.");
+        migrator.Migrate();
+        CollectionAssert.AreEqual(new[] { KeyOfTheTable }, migrated.Indexes(), "The migration that takes the indexes out.");
+        migrator.Migrate(CommentedStepped.Ranked);
+        CollectionAssert.AreEqual(expected, migrated.Indexes(), "And back.");
+    }
+
+    /// <summary>
+    /// The catalog does not say that an index was built with <c>ONLINE</c> or
+    /// <c>SORT_IN_TEMPDB</c>, so the server is asked whether it reads them: with a word it does
+    /// not know in the place of <c>ON</c>, it refuses the statement the package writes, and takes
+    /// the one with the options in the comment, where it reads nothing.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, false, "ONLINE = ON")]
+    [DataRow(false, true, "SORT_IN_TEMPDB = ON")]
+    public void The_server_reads_how_an_index_is_built_behind_a_comment(bool online, bool sortInTempDb, string option)
+    {
+        using var context = Tickets.Declaring(ss =>
+            [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 -- urgent"), online: online, sortInTempDb: sortInTempDb, name: "IX_built")]);
+        var statement = context.First().Sql().Single();
+        StringAssert.Contains(statement, option);
+        var unknown = statement.Replace(option, option.Replace("ON", "PERHAPS", StringComparison.Ordinal).Replace("PERHAPSLINE", "ONLINE", StringComparison.Ordinal), StringComparison.Ordinal);
+        StringAssert.Contains(unknown, "= PERHAPS)");
+
+        using var database = With(connection => Tickets.Bare(connection: connection));
+        Assert.IsNotNull(database.Refused(unknown), unknown);
+        Assert.IsNull(database.Refused(unknown.Replace(" \n", " ", StringComparison.Ordinal)), "On one line the options are part of the comment.");
+        database.Execute("DROP INDEX [IX_built] ON [Tickets];");
+        Assert.IsNull(database.Refused(statement), statement);
+    }
+
+    /// <summary>
+    /// What <c>preview.7</c> wrote for such a condition, sent as it wrote it: the server takes it
+    /// and builds the index without the options, and the model that declares them scaffolds
+    /// nothing against its snapshot. Rebuilt once with the options, as the package's page says, it is the
+    /// index the model declares. A record of the defect and of the way off it.
+    /// </summary>
+    [TestMethod]
+    public void The_index_preview_7_built_without_its_options_has_them_after_a_rebuild()
+    {
+        using var database = With(connection => Tickets.Bare(connection: connection));
+
+        database.Execute("EXEC(N'CREATE NONCLUSTERED INDEX [IX_ranked] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- urgent WITH (FILLFACTOR = 80, DATA_COMPRESSION = PAGE)');");
+        CollectionAssert.Contains(database.Indexes(), "dbo.Tickets | IX_ranked | NONCLUSTERED (QueueId) WHERE ([Rank]>(1))");
+
+        database.Execute("ALTER INDEX [IX_ranked] ON [Tickets] REBUILD WITH (FILLFACTOR = 80, DATA_COMPRESSION = PAGE);");
+        CollectionAssert.Contains(database.Indexes(), "dbo.Tickets | IX_ranked | NONCLUSTERED (QueueId) FILLFACTOR 80 COMPRESSION PAGE WHERE ([Rank]>(1))");
+    }
+
+    /// <summary>
+    /// A block comment that is not closed takes in the line behind it too, and the server refuses
+    /// it (Msg 113), one that holds a closed comment as well, since the server reads a comment
+    /// inside a comment. A terminator ahead of a comment ends the statement, and the server refuses
+    /// what is left of it: on one line that comment took the options in, without an error. Either
+    /// way the migration fails and no index is left without its options.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1 /* urgent", 113)]
+    [DataRow("{Rank} > 1 /* one /* in */", 113)]
+    [DataRow("{Rank} > 1; -- urgent", 102)]
+    [DataRow("{Tag} = N'urgent", 105)]
+    public void What_a_line_break_cannot_end_is_refused_by_the_server(string where, int message)
+    {
+        using var context = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>(where), fillFactor: 80, name: "IX_filtered")]);
+        using var database = With(connection => Tickets.Bare(connection: connection));
+
+        CollectionAssert.Contains(database.Messages(context.First().Sql().Single()), message);
+        CollectionAssert.AreEqual(new[] { KeyOfTheTable }, database.Indexes());
+    }
+
     // ── The planner ──
 
     private static string Plan(LiveDatabase database, string query)

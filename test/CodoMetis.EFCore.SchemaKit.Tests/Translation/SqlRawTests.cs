@@ -169,6 +169,48 @@ public sealed class SqlRawTests
         Assert.AreEqual("{Rank}« > $1»", P(x => Sql.Raw<bool>("{Rank} > $1")), "One dollar sign is no quote.");
     }
 
+    /// <summary>
+    /// The scan passes over a comment: a quote in one opens no literal beyond it (issue 547).
+    /// Within the comment nothing is read otherwise than before, by its own quotes, so a text that
+    /// was read right is stored as it was.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1 -- do not\n AND {Name} <> '{Code}'", "{Rank}« > 1 -- do not\n AND »{Name}« <> '{Code}'»", DisplayName = "The control")]
+    [DataRow("{Rank} > 1 -- don't\n AND {Name} <> '{Code}'", "{Rank}« > 1 -- don't\n AND »{Name}« <> '{Code}'»", DisplayName = "A line comment")]
+    [DataRow("{Rank} > 1 -- don't\r AND {Name} <> '{Code}'", "{Rank}« > 1 -- don't\r AND »{Name}« <> '{Code}'»", DisplayName = "A line that ends with a carriage return")]
+    [DataRow("{Rank} > 1 /* don't */ AND {Name} <> '{Code}'", "{Rank}« > 1 /* don't */ AND »{Name}« <> '{Code}'»", DisplayName = "A block comment")]
+    [DataRow("/* a /* b */ don't */ {Name} <> '{Code}'", "«/* a /* b */ don't */ »{Name}« <> '{Code}'»", DisplayName = "One inside another, as PostgreSQL and SQL Server read it")]
+    [DataRow("/* a /* don't */ {Name} <> '{Code}'", "«/* a /* don't */ »{Name}« <> '{Code}'»", DisplayName = "One that does not nest, as SQLite reads it")]
+    [DataRow("{Name} <> '-- {Code}' AND {Rank} > 1", "{Name}« <> '-- {Code}' AND »{Rank}« > 1»", DisplayName = "Two dashes in a literal")]
+    [DataRow("{Name} <> '/* {Code}' AND {Rank} > 1", "{Name}« <> '/* {Code}' AND »{Rank}« > 1»", DisplayName = "A block's start in a literal")]
+    [DataRow("\"a--b\" <> 'x\n{Code}' AND {Rank} > 1", "«\"a--b\" <> 'x\n{Code}' AND »{Rank}« > 1»", DisplayName = "Two dashes in a name")]
+    [DataRow("[a/*b] <> 'x\n{Code}' AND {Rank} > 1", "«[a/*b] <> 'x\n{Code}' AND »{Rank}« > 1»", DisplayName = "A block's start in a name in brackets")]
+    [DataRow("{Rank} > 1 -- of {Name}", "{Rank}« > 1 -- of »{Name}", DisplayName = "A path in a comment is one, as before")]
+    [DataRow("{Rank} > 1 -- not '{Name}'\n AND {Name} > 'a'", "{Rank}« > 1 -- not '{Name}'\n AND »{Name}« > 'a'»", DisplayName = "Quoted in a comment it is none, as before")]
+    [DataRow("{Rank} > 1 -- c:\\'\n AND {Name} > 'a'", "{Rank}« > 1 -- c:\\'\n AND »{Name}« > 'a'»", DisplayName = "A backslash before a quote in a comment")]
+    [DataRow("{Rank} > 1 -- costs $$ {Name}", "{Rank}« > 1 -- costs $$ »{Name}", DisplayName = "Two dollar signs in a comment")]
+    public void A_quote_in_a_comment_opens_no_literal(string sql, string stored) => Assert.AreEqual(stored, P(x => Sql.Raw<bool>(sql)));
+
+    /// <summary>A literal the scan cannot read is refused beside a comment too, whichever comes first.</summary>
+    [TestMethod]
+    [DataRow("{Rank} > 1 -- c\n AND {Name} <> E'it\\'s'")]
+    [DataRow("{Name} <> E'it\\'s -- {Code}'")]
+    [DataRow("{Name} <> $$-- {Code}$$")]
+    [DataRow("/* c */ {Name} <> $q$ -- {Code}$q$")]
+    public void A_literal_the_scan_cannot_read_is_refused_beside_a_comment(string sql)
+        => StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a literal that is not read");
+
+    /// <summary>
+    /// What a 5.x reader makes of a filter is read as 5.x read it, an apostrophe in a comment
+    /// among the quotes: its index was built from that.
+    /// </summary>
+    [TestMethod]
+    public void The_scan_of_a_5x_filter_is_the_one_it_was()
+    {
+        Assert.AreEqual("{Rank}« > 1 -- don't\n AND {Name} IS NULL»", Show(SqlTemplate.Raw("{Rank} > 1 -- don't\n AND {Name} IS NULL")));
+        Assert.AreEqual("{Rank}« > 1 -- don't\n AND n <> '»{Name}«'»", Show(SqlTemplate.Raw("{Rank} > 1 -- don't\n AND n <> '{Name}'")));
+    }
+
     /// <summary>What stands around it is still checked: a conversion that can change the value has no spelling here either.</summary>
     [TestMethod]
     public void A_conversion_of_it_is_held_to_the_same_table()

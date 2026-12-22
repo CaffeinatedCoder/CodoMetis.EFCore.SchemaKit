@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
@@ -177,9 +178,27 @@ public sealed class SqlTemplate : IEquatable<SqlTemplate>
     /// A template from SQL somebody wrote by hand, in which each <c>{Path}</c> stands for that
     /// path's column. The object it becomes part of is taken to read every column of its table.
     /// </summary>
+    /// <remarks>
+    /// Comments are not read: an apostrophe in one opens a literal, as it did in a filter of
+    /// <c>EFCore.ComplexIndexes</c> 5.x, whose readers this is for. SQL in a lambda, through
+    /// <c>Sql.Raw&lt;T&gt;</c>, is read with its comments passed over.
+    /// </remarks>
     /// <param name="template">The SQL, with its placeholders.</param>
     [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
     public static SqlTemplate Raw(string template) => Parse(template, static text => new SqlSegment.Raw(text));
+
+    /// <summary>
+    /// The template of <see cref="CodoMetis.EFCore.SchemaKit.Sql.Raw{T}" />: as <see cref="Raw" />, and a quote in a
+    /// comment opens no literal beyond the comment's end (#547).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Raw" /> itself stays as it is: a 5.x filter is read as 5.x read it, which is what
+    /// its index was built from. Within a comment a <c>{Path}</c> is found as it always was, by the
+    /// comment's own quotes, so a text that was read right is stored as it was.
+    /// </remarks>
+    /// <param name="template">The SQL, with its placeholders.</param>
+    internal static SqlTemplate ByHand(string template)
+        => Parse(template, static text => new SqlSegment.Raw(text), SqlComments.Of(template));
 
     /// <summary>Whether the template is one column and nothing else, and then its path.</summary>
     internal string? SingleColumn => _parts is [SqlSegment.Column column] ? column.Path : null;
@@ -214,17 +233,25 @@ public sealed class SqlTemplate : IEquatable<SqlTemplate>
     /// <inheritdoc />
     public override int GetHashCode() => _parts.GetHashCode();
 
-    private static SqlTemplate Parse(string template, Func<string, SqlSegment> written)
+    private static SqlTemplate Parse(string template, Func<string, SqlSegment> written, IReadOnlyList<(int Start, int End)>? comments = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
 
         List<SqlSegment> segments = [];
         StringBuilder text = new(template.Length);
         var inLiteral = false;
+        var comment = 0;
 
         for (var i = 0; i < template.Length; i++)
         {
             var ch = template[i];
+
+            // Behind a comment no literal is open, whatever quotes the comment held.
+            if (comments is not null && comment < comments.Count && i >= comments[comment].End)
+            {
+                comment++;
+                inLiteral = false;
+            }
 
             // A doubled quote inside a literal toggles twice, which leaves the state where it was.
             if (ch == '\'') inLiteral = !inLiteral;

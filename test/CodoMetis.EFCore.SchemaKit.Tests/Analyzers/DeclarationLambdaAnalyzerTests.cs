@@ -101,6 +101,13 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = '\\\\'a'\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = $$a$$\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"Str = $$a$$\")"),
+
+        // The same two spellings in a comment are no literal (#547), and behind one they are.
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = 'a' -- costs $$\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = 'a' /* c:\\\\' */\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"/* one /* in */ $$ */ {Str} = 'a'\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"/* c */ {Str} = $$a$$\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = $$-- a$$\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"\\uFDD0\")"),
         new(ParityKind.Filter, "x => x.Count > 1 && Sql.Raw<bool>(\"{Str} IS NULL\")"),
         new(ParityKind.Filter, "x => x.NFlag ?? true"),

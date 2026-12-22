@@ -213,22 +213,24 @@ internal sealed class ModelSchemaResolver : TableResolver
     {
         ArgumentNullException.ThrowIfNull(template);
 
-        StringBuilder sql = new();
+        SqlText sql = new();
         StringBuilder token = new();
         List<Dependency> reads = [];
         var byHand = false;
 
-        foreach (var segment in template.Segments)
+        foreach (var segment in WithoutTerminators(template.Segments, Dialect.StatementTerminator))
         {
             switch (segment)
             {
+                // What the kernel or a package wrote behind SQL written by hand, a parenthesis
+                // that closes it, is not to be in a comment that SQL ends with (#546).
                 case SqlSegment.Text text:
                     sql.Append(text.Sql);
                     token.Append(text.Sql);
                     break;
 
                 case SqlSegment.Raw raw:
-                    sql.Append(raw.Sql);
+                    sql.AppendByHand(raw.Sql);
                     token.Append(raw.Sql);
                     byHand = true;
                     break;
@@ -238,8 +240,9 @@ internal sealed class ModelSchemaResolver : TableResolver
 
                     // A member of a JSON document is an expression, and what stands around a
                     // placeholder was written for a column: in parentheses it is one operand
-                    // whatever the operators beside it bind to.
-                    sql.Append(fragment.IsColumn ? fragment.Text : $"({fragment.Text})");
+                    // whatever the operators beside it bind to. A column right behind SQL
+                    // written by hand is that SQL's own, in a comment of it too.
+                    sql.AppendWithin(fragment.IsColumn ? fragment.Text : $"({fragment.Text})");
                     token.Append(own);
                     foreach (var read in fragment.Dependencies)
                     {
@@ -254,7 +257,47 @@ internal sealed class ModelSchemaResolver : TableResolver
         // there is none. So such SQL is taken to read every column, beside the ones it names by a path.
         if (byHand) reads.Add(new Dependency.WholeTable(Table));
 
-        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()));
+        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()), comment: sql.Comment);
+    }
+
+    /// <summary>
+    /// The segments without a statement terminator at the end of SQL written by hand, wherever in
+    /// the template that SQL stands. A server that is handed such SQL within a statement of its own
+    /// took one there, so snapshots hold it, and the kernel takes no statement that brings its own:
+    /// left on, neither the object nor the way back to it could be scaffolded (#511, #545).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// As <see cref="SchemaSql" /> looks for one, with the blanks and the line breaks behind it
+    /// passed over, and as often as there is one: a server reads two as two ends of one statement.
+    /// What stands before it stays as written, a line break that ends a comment too. A terminator
+    /// anywhere else, ahead of a comment among them, is the consumer's own: whether it is one or
+    /// is part of a literal, only the server's grammar says.
+    /// </para>
+    /// <para>
+    /// The declaration keeps what was written. SQL that is nothing but terminators is left as it
+    /// is, for <see cref="SchemaSql" /> or the server to refuse: without it a condition would be
+    /// none, and its index one over every row, in a migration that applies.
+    /// </para>
+    /// </remarks>
+    private static List<SqlSegment> WithoutTerminators(IEnumerable<SqlSegment> template, string terminator)
+    {
+        List<SqlSegment> segments = [.. template];
+        for (var at = segments.Count - 1; at >= 0; at--)
+        {
+            // The end of SQL written by hand: nothing behind it, or a package's text.
+            if (segments[at] is not SqlSegment.Raw raw || (at + 1 < segments.Count && segments[at + 1] is not SqlSegment.Text)) continue;
+
+            var kept = raw.Sql;
+            while (kept.TrimEnd() is var trimmed && trimmed.EndsWith(terminator, StringComparison.Ordinal))
+                kept = trimmed[..^terminator.Length];
+
+            if (kept.Length == raw.Sql.Length) continue;
+            if (!string.IsNullOrWhiteSpace(kept)) segments[at] = new SqlSegment.Raw(kept);
+            else if (at > 0 && segments[at - 1] is SqlSegment.Column) segments.RemoveAt(at);
+        }
+
+        return segments;
     }
 
     /// <summary>

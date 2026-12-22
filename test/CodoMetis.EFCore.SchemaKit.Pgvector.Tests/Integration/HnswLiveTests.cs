@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Hnsw;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL;
@@ -35,6 +36,32 @@ public sealed class HnswLiveTests
             database.Indexes());
         BuiltAlike<Indexed>(database);
         Clean(database.Verify<Indexed>());
+    }
+
+    /// <summary>
+    /// A condition by hand that ends with a line comment, ahead of another statement, and one with
+    /// a terminator at its end leave the indexes the same conditions said plainly leave (#546): by
+    /// <c>EnsureCreated()</c>, by the create script and by the migration.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_by_hand_that_ends_with_a_comment_or_a_terminator_leaves_its_index()
+    {
+        using var plainly = new LiveDatabase();
+        plainly.EnsureCreated<ConditionedPlainly>();
+        Assert.HasCount(2, plainly.Indexes());
+
+        using var created = new LiveDatabase();
+        created.EnsureCreated<ConditionedByHand>();
+        CollectionAssert.AreEqual(plainly.Indexes(), created.Indexes(), "EnsureCreated()");
+
+        using var scripted = new LiveDatabase();
+        using (var context = Contexts.Of<ConditionedByHand>())
+            scripted.Execute(context.Database.GenerateCreateScript());
+        CollectionAssert.AreEqual(plainly.Indexes(), scripted.Indexes(), "The create script");
+
+        using var migrated = new LiveDatabase();
+        migrated.Create<ConditionedByHand>();
+        CollectionAssert.AreEqual(plainly.Indexes(), migrated.Indexes(), "The migration");
     }
 
     [TestMethod]

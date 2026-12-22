@@ -166,7 +166,8 @@ internal static class SqlServerStrings
     public static string ConstantBreaksALineInAQuote(string statement)
         => $"The statement has a line break inside a string or a delimited name, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
            "EF Core writes the line breaks of a migration anew when it runs it by commands, as the machine's own, and as they are into a script, " +
-           "so the value or the name would be another one on each way. Write the line break as nchar(10), or keep the string on one line.";
+           "so the value or the name would be another one on each way. Write the line break as nchar(10), or keep the string on one line. " +
+           "Where you wrote no line break, a string or a name in the statement is not closed, and what follows it on the next line is read as part of it: close it.";
 
     // ── The indexes of EFCore.ComplexIndexes 5.x ──
 

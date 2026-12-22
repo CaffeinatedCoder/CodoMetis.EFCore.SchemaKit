@@ -127,12 +127,13 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     private static partial Regex BatchSeparator();
 
     // Whether a line break stands inside a string, a name in brackets or one in double quotes of
-    // the statement, which is where it is part of a value or a name. Read as EF Core's generator
-    // reads a migration's text: a comment, to the end of its line or to its end, holds nothing.
+    // the statement, which is where it is part of a value or a name. A comment, to the end
+    // of its line or to its end, holds nothing.
     private static bool BreaksALineInAQuote(string statement)
     {
         char? closing = null;
         var comment = Comment.None;
+        var depth = 0;
         for (var i = 0; i < statement.Length; i++)
         {
             var c = statement[i];
@@ -145,7 +146,11 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
 
             if (comment == Comment.Block)
             {
-                if (c == '*' && next == '/') (comment, i) = (Comment.None, i + 1);
+                // One inside another, as the server reads them: the first end is the inner one's
+                // (What_a_line_break_cannot_end_is_refused_by_the_server).
+                if (c == '/' && next == '*') (depth, i) = (depth + 1, i + 1);
+                else if (c == '*' && next == '/') (depth, i) = (depth - 1, i + 1);
+                if (depth == 0) comment = Comment.None;
                 continue;
             }
 
@@ -164,7 +169,7 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
                 case '"': closing = '"'; break;
                 case '[': closing = ']'; break;
                 case '-' when next == '-': (comment, i) = (Comment.Line, i + 1); break;
-                case '/' when next == '*': (comment, i) = (Comment.Block, i + 1); break;
+                case '/' when next == '*': (comment, depth, i) = (Comment.Block, 1, i + 1); break;
             }
         }
 

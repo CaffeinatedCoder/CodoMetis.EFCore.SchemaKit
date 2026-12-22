@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
@@ -56,8 +57,11 @@ internal static partial class RawSql
         // string does not end it, and a dollar quote, which is no quote at all. A property's
         // name in braces inside one was replaced by its column, and after the first the scan was
         // turned round for the rest of the text (issue 224). Which of them a database has is its
-        // own grammar, so text that has braces and either is not read at all.
-        if (sql.Contains('{', StringComparison.Ordinal) && (sql.Contains(@"\'", StringComparison.Ordinal) || DollarQuote().IsMatch(sql)))
+        // own grammar, so text that has braces and either is not read at all. In a comment neither
+        // is a literal, and what a comment holds ends with it (issue 547). The first of either
+        // that is in none is still found: up to it the text was read right.
+        if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.Without(sql) is var read
+            && (read.Contains(@"\'", StringComparison.Ordinal) || DollarQuote().IsMatch(read)))
             throw new NotSupportedException(SchemaKitStrings.RawWithALiteralNotRead(marker));
 
         return Open + sql + Close;
@@ -86,7 +90,7 @@ internal static partial class RawSql
             if (ch == Open && !inLiteral && translated.IndexOf(Close, i + 1) is var end and > 0)
             {
                 Written();
-                var raw = SqlTemplate.Raw(translated[(i + 1)..end]);
+                var raw = SqlTemplate.ByHand(translated[(i + 1)..end]);
                 if (byHand is not null)
                     foreach (var column in raw.Segments.OfType<SqlSegment.Column>())
                         byHand(column.Path);
