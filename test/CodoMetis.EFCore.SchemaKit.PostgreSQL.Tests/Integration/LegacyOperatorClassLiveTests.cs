@@ -82,4 +82,43 @@ public sealed class LegacyOperatorClassLiveTests
 
         BuiltAlike<QualifiedModels.TrigramInItsSchema>(scaffolded, "extensions.gin_trgm_ops");
     }
+
+    /// <summary>
+    /// "If PostgreSQL rejected the statement 5.x wrote, no database has the index", which the
+    /// refusal of an operator class says (#524): the statement is refused as a whole, for a text that
+    /// is no class to the grammar, a reserved word and a class nobody made.
+    /// </summary>
+    [TestMethod]
+    [DataRow("gin-trgm-ops", "42601")]
+    [DataRow("Select", "42601")]
+    [DataRow("gin_ops_of_nobody", "42704")]
+    public void A_statement_of_5x_the_server_rejects_leaves_no_index(string opClass, string sqlState)
+    {
+        using var database = new LiveDatabase();
+        database.Create<QualifiedModels.InTheirSchema>();
+
+        var refusal = Assert.ThrowsExactly<Npgsql.PostgresException>(() => database.Execute($"CREATE INDEX ix_refused ON role_grants USING gin ((lower(\"Note\")) {opClass});"));
+
+        Assert.AreEqual(sqlState, refusal.SqlState, refusal.MessageText);
+        Assert.IsEmpty(database.Indexes().Where(index => index.Contains("ix_refused", StringComparison.Ordinal)).ToList());
+    }
+
+    /// <summary>
+    /// The way off a class with parameters, which no declaration states (#524): a statement of the
+    /// consumer's own, in a migration as <c>migrationBuilder.Sql</c>, builds the index with them.
+    /// </summary>
+    [TestMethod]
+    public void An_index_whose_class_has_parameters_is_built_by_a_statement_of_ones_own()
+    {
+        using var database = new LiveDatabase();
+        database.Create<QualifiedModels.InTheirSchema>();
+        using (var context = Contexts.Of<QualifiedModels.InTheirSchema>(database.ConnectionString))
+        {
+            var statement = new SqlOperation { Sql = "CREATE INDEX ix_own ON role_grants USING gist ((lower(\"Note\")) extensions.gist_trgm_ops(siglen=32));" };
+            foreach (var command in context.GetService<IMigrationsSqlGenerator>().Generate([statement], model: null))
+                database.Execute(command.CommandText);
+        }
+
+        StringAssert.Contains(database.Indexes().Single(index => index.Contains("ix_own", StringComparison.Ordinal)), "siglen='32'");
+    }
 }
