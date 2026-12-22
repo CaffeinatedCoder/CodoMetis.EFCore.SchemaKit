@@ -3900,6 +3900,8 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   A finding takes no part in equality. **A value you leave out of the statement takes its finding
   with it:** a collation folded into its column's own hands it to the key
   (`A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own`).
+  And SQL you write anew from a fragment's text has lost what the fragment carried: the row guard
+  asks the resolver for its condition's findings beside it.
 - **`SK1010`, `NameTooLong`, is the kernel's for every name in a create,** one finding for a name
   with every object that writes it. `BaseChanges` and `EffectOf` ask `Identifier` as before, and
   EF Core's own names are no longer refused there.

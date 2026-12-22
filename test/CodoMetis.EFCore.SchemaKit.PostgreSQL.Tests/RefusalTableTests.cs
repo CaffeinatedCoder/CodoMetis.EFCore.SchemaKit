@@ -57,6 +57,14 @@ public sealed class RefusalTableTests
 
     private static Action<ModelBuilder> Declared(params IPostgresObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclarePostgresUnchecked(declared));
 
+    /// <summary>The table with its document in a column of 64 letters, and the guards' function.</summary>
+    private static Action<ModelBuilder> LongDocument(Action<ModelBuilder>? declare) => modelBuilder =>
+    {
+        modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+        modelBuilder.Entity<Folder>().ToTable("folders").ComplexProperty(x => x.Content, c => { c.ToJson(new string('d', 64)); c.ComplexProperty(x => x.Counts); });
+        declare?.Invoke(modelBuilder);
+    };
+
     private static PgIndex.BTree On(BTreeKey key) => new([key]) { Name = "ix" };
 
     private static PgIndex.BTree On(string path) => On(new BTreeKey(new KeyTarget.Column(path)));
@@ -174,6 +182,12 @@ public sealed class RefusalTableTests
             Refused = Both(Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])), m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard(LongName)])),
             Without = Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])),
             Corrected = Both(Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])), m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")])),
+        },
+        new("SchemaKitStrings.IdentifierTooLong", "a guard that reads a member of a document whose column's name is over 63 bytes")
+        {
+            Refused = LongDocument(m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => x.Content.No > 1)])),
+            Without = LongDocument(null),
+            Corrected = LongDocument(m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => x.A > 1)])),
         },
         new("SchemaKitStrings.IdentifierTooLong", "a model that states a shorter limit than the name its snapshot holds")
         {
