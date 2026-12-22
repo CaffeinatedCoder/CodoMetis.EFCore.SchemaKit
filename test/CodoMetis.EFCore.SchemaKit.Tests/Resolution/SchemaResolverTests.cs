@@ -931,6 +931,95 @@ public sealed class SchemaResolverTests
         }
     }
 
+    // The template of a lambda over Sql.Raw, as a declaration stores it.
+    private static SqlTemplate ByHand(System.Linq.Expressions.Expression<Func<Person, bool>> condition)
+        => CodoMetis.EFCore.SchemaKit.Metadata.Internal.DeclarationBinder.Bind(
+            CodoMetis.EFCore.SchemaKit.Translation.Internal.UnboundLambda.Of(condition, Shipped.Spelling, isPredicate: true), entityType: null);
+
+    private static void AssertResolves(Sides sides, params (SqlTemplate Template, string Sql)[] rows)
+    {
+        foreach (var (side, resolver) in sides.Both)
+            foreach (var (template, sql) in rows)
+                Assert.AreEqual(sql, resolver.Template(template).ToString(), side);
+    }
+
+    /// <summary>
+    /// What the kernel writes behind SQL written by hand, a parenthesis or the next condition, is
+    /// not in a comment that SQL ends with (#546). A column the SQL names in its own comment is a
+    /// part of the comment, and the end of the whole has nothing written into it.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it(Provider provider)
+    {
+        using var sides = Resolve(provider);
+        var name = sides.D("full_name");
+        var email = sides.D("Email");
+
+        AssertResolves(
+            sides,
+            (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a' -- c") && p.Email != null), $"(({name} > 'a' -- c \n) AND {email} IS NOT NULL)"),
+            (ByHand(p => p.Email != null && CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a' -- c")), $"({email} IS NOT NULL AND ({name} > 'a' -- c \n))"),
+            (ByHand(p => !CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a' -- c")), $"NOT ({name} > 'a' -- c \n)"),
+            (new Predicate(SqlTemplate.Raw("{Name} > 'a' -- c")).And(new Predicate(SqlTemplate.Raw("{Email} > 'b' -- d"))).Template, $"({name} > 'a' -- c \n) AND ({email} > 'b' -- d \n)"),
+            (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a' -- of {Email}, and {Name}") && p.Email != null), $"(({name} > 'a' -- of {email}, and {name} \n) AND {email} IS NOT NULL)"),
+            (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a' -- c\n AND {Email} > 'b'") && p.Email != null), $"(({name} > 'a' -- c\n AND {email} > 'b') AND {email} IS NOT NULL)"),
+            (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a' -- c")), $"{name} > 'a' -- c"),
+            (ByHand(p => p.Name != "a--b" && p.Email != null), $"({name} <> 'a--b' AND {email} IS NOT NULL)"));
+    }
+
+    /// <summary>
+    /// A terminator at the end of SQL written by hand goes, for every provider and wherever the
+    /// SQL stands (#546, #545): a server took one, so a snapshot holds it. One with nothing but
+    /// comments behind it is at the end too (#557). What stands beside it stays, one that is not at
+    /// the end stays, and SQL that is nothing else is left to be refused.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_terminator_at_the_end_of_SQL_by_hand_is_taken_off(Provider provider)
+    {
+        using var sides = Resolve(provider);
+        var name = sides.D("full_name");
+        var email = sides.D("Email");
+
+        AssertResolves(
+            sides,
+            (SqlTemplate.Raw("{Name} > 'a';"), $"{name} > 'a'"),
+            (SqlTemplate.Raw("{Name} > 'a'; ;\r\n; "), $"{name} > 'a'"),
+            (SqlTemplate.Raw("{Name} > 'a' -- c\n;"), $"{name} > 'a' -- c\n"),
+            (SqlTemplate.Raw("{Name} > 'a;'"), $"{name} > 'a;'"),
+            (SqlTemplate.Raw("{Name};"), name),
+            (SqlTemplate.Raw("{Name} > 'a'; -- c"), $"{name} > 'a' -- c"),
+            (SqlTemplate.Raw("{Name} > 'a';; /* b */ ; -- of {Email}, too;"), $"{name} > 'a' /* b */  -- of {email}, too"),
+            (SqlTemplate.Raw("{Name} ; -- c\n;"), $"{name}  -- c\n"),
+            (SqlTemplate.Raw("{Name} ;"), name),
+            (SqlTemplate.Raw("{Name} > 'a' -- b; c"), $"{name} > 'a' -- b; c"),
+            (SqlTemplate.Raw("{Name} > 'a;' -- c"), $"{name} > 'a;' -- c"),
+            (SqlTemplate.Raw("{Name} > 'a'; b"), $"{name} > 'a'; b"),
+            // What only looks like one: a value of another kind of literal would lose a character.
+            (SqlTemplate.Raw("note > $$a; -- c$$"), "note > $$a; -- c$$"),
+            (SqlTemplate.Raw("note > E'it\\'s; -- c'"), "note > E'it\\'s; -- c'"),
+            (SqlTemplate.Raw("note > \"a; -- c\""), "note > \"a; -- c\""),
+            (SqlTemplate.Raw(" ;"), " ;"),
+            (SqlTemplate.Raw("; -- c"), "; -- c"),
+            (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>("{Name} > 'a';") && p.Email != null), $"(({name} > 'a') AND {email} IS NOT NULL)"),
+            (new Predicate(SqlTemplate.Raw("{Name} > 'a';")).And(new Predicate(SqlTemplate.Raw("{Email} IS NULL;"))).Template, $"({name} > 'a') AND ({email} IS NULL)"));
+    }
+
+    /// <summary>
+    /// An apostrophe in a comment opens no literal, so what stands behind the comment is read as
+    /// it is without the apostrophe (#547): a path is its column, and a literal's braces are text.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void An_apostrophe_in_a_comment_turns_nothing_round_behind_it(Provider provider)
+    {
+        using var sides = Resolve(provider);
+
+        foreach (var comment in new[] { "-- do not count drafts\n", "-- don't count drafts\n", "/* don't */", "/* one /* in */ don't */", "-- '\n/* ' */-- '\n" })
+        {
+            var sql = "{Name} > 'a' " + comment + " AND note <> '{Email}' AND {Email} IS NULL";
+            AssertResolves(sides, (ByHand(p => CodoMetis.EFCore.SchemaKit.Sql.Raw<bool>(sql)), $"{sides.D("full_name")} > 'a' {comment} AND note <> '{{Email}}' AND {sides.D("Email")} IS NULL"));
+        }
+    }
+
     /// <summary>
     /// What the translator writes is what the resolver reads: a lambda becomes a template where it
     /// is written, and the template becomes SQL for each side of a diff.

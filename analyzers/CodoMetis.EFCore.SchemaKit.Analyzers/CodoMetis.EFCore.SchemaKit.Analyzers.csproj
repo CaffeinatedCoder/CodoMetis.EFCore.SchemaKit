@@ -21,6 +21,12 @@
         <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
     </ItemGroup>
 
+    <!-- The kernel's own reader of comments, compiled in: what of Sql.Raw is no literal is one
+         answer where the lambda is compiled and where it is written (#547). -->
+    <ItemGroup>
+        <Compile Include="../../src/CodoMetis.EFCore.SchemaKit/Declarations/Internal/SqlComments.cs" Link="SqlComments.cs" />
+    </ItemGroup>
+
     <!-- The translator's tables, as text the kernel's tests write from the runtime tables. -->
     <ItemGroup>
         <EmbeddedResource Include="Tables/*.txt" LogicalName="%(Filename)%(Extension)" />

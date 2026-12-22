@@ -36,6 +36,7 @@
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/PreviewCorpus.cs" Link="Harness/PreviewCorpus.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Refusals.cs" Link="Harness/Refusals.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/HostileGrid.cs" Link="Harness/HostileGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
     </ItemGroup>

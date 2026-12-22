@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -213,22 +214,24 @@ internal sealed class ModelSchemaResolver : TableResolver
     {
         ArgumentNullException.ThrowIfNull(template);
 
-        StringBuilder sql = new();
+        SqlText sql = new();
         StringBuilder token = new();
         List<Dependency> reads = [];
         var byHand = false;
 
-        foreach (var segment in template.Segments)
+        foreach (var segment in WithoutTerminators(template.Segments, Dialect.StatementTerminator))
         {
             switch (segment)
             {
+                // What the kernel or a package wrote behind SQL written by hand, a parenthesis
+                // that closes it, is not to be in a comment that SQL ends with (#546).
                 case SqlSegment.Text text:
                     sql.Append(text.Sql);
                     token.Append(text.Sql);
                     break;
 
                 case SqlSegment.Raw raw:
-                    sql.Append(raw.Sql);
+                    sql.AppendByHand(raw.Sql);
                     token.Append(raw.Sql);
                     byHand = true;
                     break;
@@ -238,8 +241,9 @@ internal sealed class ModelSchemaResolver : TableResolver
 
                     // A member of a JSON document is an expression, and what stands around a
                     // placeholder was written for a column: in parentheses it is one operand
-                    // whatever the operators beside it bind to.
-                    sql.Append(fragment.IsColumn ? fragment.Text : $"({fragment.Text})");
+                    // whatever the operators beside it bind to. A column right behind SQL
+                    // written by hand is that SQL's own, in a comment of it too.
+                    sql.AppendWithin(fragment.IsColumn ? fragment.Text : $"({fragment.Text})");
                     token.Append(own);
                     foreach (var read in fragment.Dependencies)
                     {
@@ -254,7 +258,60 @@ internal sealed class ModelSchemaResolver : TableResolver
         // there is none. So such SQL is taken to read every column, beside the ones it names by a path.
         if (byHand) reads.Add(new Dependency.WholeTable(Table));
 
-        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()));
+        return new SqlFragment(sql.ToString(), [.. reads], NameTokens.Of(token.ToString()), comment: sql.Comment);
+    }
+
+    /// <summary>
+    /// The segments without a statement terminator at the end of SQL written by hand, wherever in
+    /// the template that SQL stands (<see cref="SqlComments.Terminators" />). A server that is
+    /// handed such SQL within a statement of its own took one there, so snapshots hold it, and the
+    /// kernel takes no statement that brings its own: left on, neither the object nor the way back
+    /// to it could be scaffolded (#511, #545).
+    /// </summary>
+    /// <remarks>
+    /// The declaration keeps what was written. SQL that is nothing but terminators is left as it
+    /// is, for <see cref="SchemaSql" /> or the server to refuse: without it a condition would be
+    /// none, and its index one over every row, in a migration that applies.
+    /// </remarks>
+    private static List<SqlSegment> WithoutTerminators(IReadOnlyList<SqlSegment> template, string terminator)
+    {
+        List<SqlSegment> segments = [];
+        for (var at = 0; at < template.Count;)
+        {
+            if (template[at] is SqlSegment.Text)
+            {
+                segments.Add(template[at++]);
+                continue;
+            }
+
+            // SQL written by hand is one text with the columns it names by a path, up to a
+            // package's text or the end: a comment may hold a column.
+            var byHand = template.Skip(at).TakeWhile(segment => segment is not SqlSegment.Text).ToList();
+            at += byHand.Count;
+
+            var whole = string.Concat(byHand.Select(segment => segment is SqlSegment.Raw raw ? raw.Sql : "?"));
+            var ranges = SqlComments.Terminators(whole, terminator);
+            var start = 0;
+            foreach (var segment in byHand)
+            {
+                if (segment is not SqlSegment.Raw raw)
+                {
+                    segments.Add(segment);
+                    start++;
+                    continue;
+                }
+
+                var end = start + raw.Sql.Length;
+                List<(int, int)> own = [.. ranges.Where(range => range.Start < end && range.End > start).Select(range => (Math.Max(range.Start, start) - start, Math.Min(range.End, end) - start))];
+                var kept = SqlComments.Cut(raw.Sql, own);
+
+                // A column and nothing but a terminator behind it is the column.
+                if (own.Count == 0 || !string.IsNullOrWhiteSpace(kept)) segments.Add(new SqlSegment.Raw(kept));
+                start = end;
+            }
+        }
+
+        return segments;
     }
 
     /// <summary>

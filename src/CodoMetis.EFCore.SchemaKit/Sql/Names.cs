@@ -123,15 +123,23 @@ public sealed record SqlFragment
     {
     }
 
-    internal SqlFragment(string text, ValueList<Dependency> dependencies, string? nameToken, bool isColumn = false)
+    internal SqlFragment(string text, ValueList<Dependency> dependencies, string? nameToken, bool isColumn = false, int comment = -1)
     {
         Text = text;
+        Comment = comment;
         Dependencies = dependencies;
         NameToken = nameToken;
         IsColumn = isColumn;
     }
 
     internal string Text { get; }
+
+    /// <summary>
+    /// Where the last <c>--</c> of SQL written by hand stands in the text, negative for none:
+    /// whoever writes something behind the fragment ends the line first (<see cref="SqlText" />).
+    /// It is not compared, and the text has nothing written into it for it.
+    /// </summary>
+    internal int Comment { get; }
 
     /// <summary>
     /// What the SQL reads: the column of each placeholder the resolver replaced, or the whole table
@@ -168,7 +176,7 @@ public sealed record SqlFragment
     /// </summary>
     /// <param name="role">How the object reads the fragment's columns.</param>
     public SqlFragment As(ColumnRole role)
-        => new(Text, [.. Dependencies.Select(dependency => dependency is Dependency.Column column ? column with { Role = role } : dependency).Distinct()], NameToken, IsColumn);
+        => new(Text, [.. Dependencies.Select(dependency => dependency is Dependency.Column column ? column with { Role = role } : dependency).Distinct()], NameToken, IsColumn, Comment);
 
     /// <summary>A fragment with no text, for an optional clause that is absent.</summary>
     public static SqlFragment Empty { get; } = new("");

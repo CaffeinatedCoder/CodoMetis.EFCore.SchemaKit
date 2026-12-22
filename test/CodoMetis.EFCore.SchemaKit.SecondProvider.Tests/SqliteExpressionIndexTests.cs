@@ -65,6 +65,32 @@ public sealed class SqliteExpressionIndexTests
         CollectionAssert.AreEqual(new[] { Index }, database.Indexes());
     }
 
+    /// <summary>
+    /// A key that is SQL written by hand, as the database takes it from every path: a line comment
+    /// at its end does not take in the parenthesis behind it, an apostrophe in a comment ahead of a
+    /// path leaves the path a column, where SQLite's block comment ends at the first end, and a
+    /// terminator at its end is gone (#546, #547).
+    /// </summary>
+    [TestMethod]
+    public void A_key_written_by_hand_is_taken_whatever_its_comments_hold()
+    {
+        string[] expected =
+        [
+            "People | CREATE INDEX \"IX_a\" ON \"People\" (lower(\"Name\") -- c \n)",
+            "People | CREATE INDEX \"IX_b\" ON \"People\" (/* one /* don't */ lower(\"Name\"))",
+            "People | CREATE INDEX \"IX_c\" ON \"People\" (lower(\"Name\"))",
+        ];
+        CollectionAssert.AreEqual(expected, Created<People.IndexedByHand>());
+
+        using var scripted = new SqliteDatabase();
+        using (var context = Contexts.Sqlite<People.IndexedByHand>()) scripted.Execute(context.Database.GenerateCreateScript());
+        CollectionAssert.AreEqual(expected, scripted.Indexes());
+
+        using var migrated = new SqliteDatabase();
+        migrated.Create<People.IndexedByHand>();
+        CollectionAssert.AreEqual(expected, migrated.Indexes());
+    }
+
     [TestMethod]
     public void A_first_migration_creates_it()
     {

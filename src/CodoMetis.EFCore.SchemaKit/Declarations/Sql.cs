@@ -19,6 +19,10 @@ public static class Sql
     /// of is taken to read every column of its table.
     /// </para>
     /// <para>
+    /// Comments may stand in it. A quote in one opens no literal, a line comment at the end is
+    /// ended before the statement goes on, and a statement terminator at the end is left out.
+    /// </para>
+    /// <para>
     /// As the whole lambda it is the SQL as written. As a part of a larger expression it stands
     /// in parentheses. No null handling is derived from the text: a <typeparamref name="T" /> that
     /// is a value type says the SQL is never NULL, a <c>Nullable&lt;T&gt;</c> or a reference type

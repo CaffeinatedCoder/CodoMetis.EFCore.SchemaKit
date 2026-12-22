@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -27,9 +28,6 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 {
     private const string MarkerName = "DeclarationLambdaAttribute";
-
-    // RawSql's dollar quote.
-    private static readonly System.Text.RegularExpressions.Regex DollarQuote = new(@"\$([A-Za-z_][A-Za-z0-9_]*)?\$");
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
@@ -299,7 +297,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     message = "Sql.Raw holds no SQL.";
                 else if (sql.IndexOf('\uFDD0') >= 0 || sql.IndexOf('\uFDD1') >= 0)
                     message = "The SQL of Sql.Raw holds U+FDD0 or U+FDD1, which are no characters and which SchemaKit keeps for itself.";
-                else if (sql.IndexOf('{') >= 0 && (sql.Contains("\\'") || DollarQuote.IsMatch(sql)))
+                else if (sql.IndexOf('{') >= 0 && SqlComments.HasALiteralNotRead(sql))
                     message = "The SQL of Sql.Raw holds braces and a literal that is not read: a backslash before a quote, or a dollar quote. "
                               + "A {Property} is told from text in a literal by single quotes alone. Write the literal with plain quotes, a quote in it doubled.";
             }
