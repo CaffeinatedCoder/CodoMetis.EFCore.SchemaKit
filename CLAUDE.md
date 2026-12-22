@@ -989,7 +989,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   that refusal is caught, so a path that names no property still fails as itself. No table: refused, the columns
   are in more than one. More than one table: the declaration reads the key's columns alone, and
   is in the first; with SQL written by hand it is refused, since nothing says which table the
-  SQL means.
+  SQL means. That refusal is of the own model alone (#545): 5.x built such an index in the main
+  table, which is the first of `Landings.Fragments`, and its snapshot is read so
+  (`What_5x_built_is_dropped_and_built_again`).
 - **A member of a JSON document is in the tables its document is mapped to** (#243,
   `GetMappedStoreObjects`): asked of the container column alone, a member had a column in
   every table of a split entity, and an index that also read the second table landed there
@@ -2490,6 +2492,11 @@ what is still missing).
   compares the catalog with what `EnsureCreated()` builds. Offline alone proves little: both
   sides go through one resolver, so a default name that drifted from 5.x's would still diff to
   nothing. The live test and the drop statements of `NothingDeclared` are what hold the names.
+- **A 5.x operator is made its characters by the reader, never by the dialect** (#545): blanks
+  around it go, and `OPERATOR(pg_catalog.&&)` is `&&`, since the server looks in `pg_catalog` first
+  unasked. One of another schema, or with anything else beside it, is refused by name with its way
+  off on 5.x (`PgStrings.LegacyExclusionOperator`). The dialect's `Operator` keeps its grammar and
+  throws in every model: it guards what reaches the DDL undelimited.
 - **A 5.x exclusion constraint that reads a member of a JSON document is read only where 5.x
   and a path here agree** (#225, from 5.6.0's source). 5.x pinned a filter to its first
   rendering, the member's text, unless the current rendering casts the member, which it then

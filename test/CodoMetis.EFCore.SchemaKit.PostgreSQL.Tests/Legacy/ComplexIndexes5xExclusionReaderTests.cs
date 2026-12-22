@@ -34,6 +34,11 @@ public sealed class ComplexIndexes5xExclusionReaderTests
     [DataRow("""[{"parts":[{"path":"During","op":"&&"}],"method":"gist"}]""")]
     [DataRow("""[{"parts":[{"path":"During","op":"&&"}],"method":"GIST"}]""")]
     [DataRow("""[{"parts":[{"path":"During","op":"&&"}],"initiallyDeferred":true}]""")]
+    [DataRow("""[{"parts":[{"path":"During","op":" && "}]}]""")]
+    [DataRow("""[{"parts":[{"path":"During","op":"OPERATOR(pg_catalog.&&)"}]}]""")]
+    [DataRow("""[{"parts":[{"path":"During","op":"operator ( PG_CATALOG . && )"}]}]""")]
+    [DataRow("""[{"parts":[{"path":"During","op":"OPERATOR(\"pg_catalog\".&&)"}]}]""")]
+    [DataRow("""[{"parts":[{"path":"During","op":"OPERATOR(&&)"}]}]""")]
     public void The_same_constraint_however_5x_stored_it_is_no_operations(string json)
         => CollectionAssert.AreEqual(Array.Empty<string>(), Diff<MovedModels.SlotUnderGist>(json));
 
@@ -112,6 +117,10 @@ public sealed class ComplexIndexes5xExclusionReaderTests
     [DataRow("""[{"parts":[{"path":"Id","op":"="}]}]""", "whose elements are all compared with '='")]
     [DataRow("""[{"parts":[{"path":"During","op":"&&"}],"method":"btree"}]""", "uses the access method 'btree'")]
     [DataRow("""[{"parts":[{"path":"Id","op":"="},{"path":"During","op":"&&"}],"method":"spgist"}]""", "uses the access method 'spgist'")]
+    [DataRow("""[{"parts":[{"path":"During","op":"OPERATOR(ext.&&)"}]}]""", "compares an element by 'OPERATOR(ext.&&)'")]
+    [DataRow("""[{"parts":[{"path":"During","op":"OPERATOR(\"PG_CATALOG\".&&)"}],"name":"ex"}]""", "exclusion constraint of Slot (ex) from")]
+    [DataRow("""[{"parts":[{"path":"During","op":"&& /* any */"}]}]""", "compares an element by '&& /* any */'")]
+    [DataRow("""[{"parts":[{"path":"During","op":"&&--"}]}]""", "compares an element by '&&--'")]
     public void What_PgExclusion_cannot_say_is_refused_by_what_it_is(string json, string expected)
     {
         var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Diff<MovedModels.SlotAlone>(json));

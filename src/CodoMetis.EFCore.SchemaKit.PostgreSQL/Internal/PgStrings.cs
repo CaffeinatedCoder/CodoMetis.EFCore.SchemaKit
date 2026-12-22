@@ -231,6 +231,12 @@ internal static class PgStrings
            + $"'{method}'. PgExclusion declares GiST constraints, and SP-GiST constraints of one element. Before moving to "
            + "SchemaKit, remove the constraint in the 5.x project and apply that migration; afterwards keep it by hand-written SQL.";
 
+    public static string LegacyExclusionOperator(string entity, string constraint, string op)
+        => $"The model snapshot holds an exclusion constraint of {entity} ({constraint}) from {Legacy} that compares an element by "
+           + $"'{op}'. PgExclusion declares an operator by its characters, such as '&&', and has no place for a schema or anything "
+           + "else beside them. Before moving to SchemaKit, remove the constraint in the 5.x project and apply that migration; "
+           + "declare it afterwards by the operator's characters if the search path finds it, or keep it by hand-written SQL.";
+
     public static string LegacyExclusionFilterMemberAsText(string entity, string constraint, string path, string what)
         => $"The model snapshot holds an exclusion constraint of {entity} ({constraint}) from {Legacy} whose filter reads '{path}', "
            + $"{what} in a JSON document. 5.x compared the member's text in a filter, and a declaration here reads the member as "
