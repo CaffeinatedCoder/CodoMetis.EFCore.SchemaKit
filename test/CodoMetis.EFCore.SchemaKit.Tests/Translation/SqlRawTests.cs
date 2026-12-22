@@ -215,6 +215,7 @@ public sealed class SqlRawTests
     [DataRow("[it's] > 1 AND {Rank} > 1", "«[it's] > 1 AND »{Rank}« > 1»", DisplayName = "Brackets, a path behind it")]
     [DataRow("[a]]it's] <> '{Code}'", "«[a]]it's] <> '{Code}'»", DisplayName = "A doubled bracket in the name")]
     [DataRow("`it's` <> '{Code}'", "«`it's` <> '{Code}'»", DisplayName = "Backticks, as SQLite takes them")]
+    [DataRow("[a--b] <> '{Code}' AND [it's] > 1", "«[a--b] <> '{Code}' AND [it's] > 1»", DisplayName = "Two hyphens in a name, and readings that agree")]
     [DataRow("[it's] = [it's] AND {Rank} > 1", "«[it's] = [it's] AND »{Rank}« > 1»", DisplayName = "Two readings that agree")]
     [DataRow("{Name} = ANY (ARRAY['a', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a', '{Code}']) AND »{Rank}« > 1»", DisplayName = "A subscript, as PostgreSQL has it")]
     [DataRow("{Name} = ANY (ARRAY['a]', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a]', '{Code}']) AND »{Rank}« > 1»", DisplayName = "One with a bracket in a literal")]
@@ -225,7 +226,6 @@ public sealed class SqlRawTests
     [TestMethod]
     [DataRow("[it's] <> '{Code}' OR [it's] IS NULL")]
     [DataRow("`it's` <> '{Code}' OR `it's` IS NULL")]
-    [DataRow("[a--b] <> '{Code}' AND [it's] > 1")]
     [DataRow("[a\"b] <> '{Code}' OR [a\"b] IS NULL")]
     public void Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces(string sql)
     {
