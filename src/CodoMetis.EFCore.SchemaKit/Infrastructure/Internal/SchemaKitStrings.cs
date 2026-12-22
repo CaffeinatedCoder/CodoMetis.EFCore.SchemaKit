@@ -272,6 +272,18 @@ internal static class SchemaKitStrings
            "written as the column stores it, and this one would be compared with the stored column as it is in C#. Compare the property with the value " +
            $"directly, or write the expression over what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
+    public static string ConvertedInsideAnExpression(object node, string path)
+        => $"'{node}' reads '{path}' inside an expression, and '{path}' is stored through a value converter: the column holds what the converter " +
+           "writes, and the rest of the expression is in C#'s terms, so the condition would hold for other rows than the lambda. Compare the property " +
+           "by itself, with a value or with a property stored through the same converter, or write the expression over what is stored as SQL with the " +
+           $"property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
+
+    public static string ConvertedInsideAKey(object node, string path)
+        => $"The key '{node}' reads '{path}' inside an expression, and '{path}' is stored through a value converter: the column holds what the " +
+           "converter writes, and the rest of the expression is in C#'s terms, so the key would have another value than the lambda, and a unique index " +
+           "would compare those. Name the property by itself, or a ?? of properties stored through one converter, or write the key over what is stored " +
+           $"as SQL with the property's path, Sql.Raw<T>(\"… {{{path}}} …\").";
+
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";
@@ -557,6 +569,23 @@ internal static class SchemaKitStrings
            "over it holds for none, where C# answers otherwise: string.Replace takes a null newValue for an empty string, and " +
            "throws for a null oldValue. Write the value that is meant: an empty string (\"\") where a text is to be taken out. " +
            "A value that is null where the lambda is written is no input of a function in a declaration.";
+
+    public static string NullableHandedToMethod(System.Linq.Expressions.MethodCallExpression call, object input, string? parameter)
+        => $"'{call}' hands '{input}', which can be null, to {call.Method.DeclaringType?.Name}.{call.Method.Name} as its argument '{parameter}'. " +
+           "The function a declaration writes for the method is NULL for the rows where it is, where C# answers otherwise: string.Replace takes a " +
+           "null newValue for an empty string, and throws for a null oldValue. Say what a null stands for, x.Nick ?? \"\", or leave those rows out " +
+           "with a null test in front, x.Nick != null && …, or write the expression as SQL, Sql.Raw<T>(\"…\").";
+
+    public static string TextOfAValue(object operand, Type type)
+        => $"'{operand}' is a {type.Name} in a concatenation, and the text a database makes of one is not C#'s: 'true' where C# has \"True\", an " +
+           "enum's number where C# has its name, a date, a decimal and a floating-point number in a format of its own. The condition would hold for " +
+           "other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself, or write its " +
+           "text as SQL with the property's path, Sql.Raw<string>(\"… {Name} …\").";
+
+    public static string TextOfAnIntegerStoredOtherwise(object operand, string storeType)
+        => $"'{operand}' is stored as {storeType}, and its text in a concatenation is that column's and not the integer's: 5 is \"5.00\" in a column with two " +
+           "decimal places. The condition would hold for other rows than the lambda. Compare the property by itself, or write its text as SQL with the " +
+           "property's path, Sql.Raw<string>(\"… {Name} …\").";
 
     public static string LiteralNotTranslated(Type type)
         => $"A value of type '{type.Name}' cannot be written as a SQL literal in a declaration: only strings, booleans and " +

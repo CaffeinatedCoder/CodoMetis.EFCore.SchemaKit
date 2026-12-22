@@ -35,10 +35,6 @@ internal static partial class DepthTwo
             "EF Core 11.0.0 takes the HasValue of a bool? with a converter for true of every row. C# and the translator ask the column.",
             Served: false, row => row.Case.Lambda.Contains("x.NFlag.HasValue", StringComparison.Ordinal)),
 
-        new("a converted flag beside a computed boolean",
-            "Neither text is SQL the server takes: a flag stored as text is no boolean (42883). To be refused when the model is built (#549).",
-            Served: false, row => ConvertedFlagBesideAComputedOne().IsMatch(row.Case.Lambda)) { ByTheServerAlone = true },
-
         new("a comparison with a captured null",
             "Null whatever the row holds. A < or > with null is false of every row to C#, and no query is written with one.",
             Served: false, row => ComparisonWithNull().IsMatch(row.Package!)),
@@ -51,6 +47,10 @@ internal static partial class DepthTwo
             "No table promises that a document has the key of a member: one written before the class got the property lacks it. The null test and the ?? stay, and EF Core's query "
             + "drops both by the model's word.",
             Served: false, row => row.Case.Lambda.Contains("x.Doc.", StringComparison.Ordinal) && (row.Package!.Contains(" IS N", StringComparison.Ordinal) || row.Package.Contains("coalesce(", StringComparison.Ordinal))),
+
+        new("a number inside a concatenation, in a condition",
+            "x.Str + (x.NULong ?? 5ul) == \"a5\": the query writes the fallback as 5.0, whose text is no text C# makes. A condition answers as C# does.",
+            Served: false, row => row.Case.Kind == ParityKind.Filter && row.EfCore!.Contains("::text", StringComparison.Ordinal) && row.EfCore.Contains(", 5.0)", StringComparison.Ordinal)),
 
         new("the same for every row",
             "A condition that reads no row, or that is true of every row or of none, whatever the row holds: EF Core evaluates it and leaves it out of the query. "
@@ -97,9 +97,6 @@ internal static partial class DepthTwo
         => PostgresCanonicalForm.DepthTwoRules.Where(rule => !AgreeUnder(row, AllRules.Where(other => other != rule).ToHashSet()));
 
     public static AcceptedDifference? AcceptedAs(ParityResult row) => Accepted.FirstOrDefault(accepted => accepted.Has(row));
-
-    [GeneratedRegex(@"x\.Flag [!=]= (x\.\w+\.HasValue|\()|(\.HasValue|\)) [!=]= x\.Flag")]
-    private static partial Regex ConvertedFlagBesideAComputedOne();
 
     [GeneratedRegex("(<|<=|>|>=) NULL")]
     private static partial Regex ComparisonWithNull();

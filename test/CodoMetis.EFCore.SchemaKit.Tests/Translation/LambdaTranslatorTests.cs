@@ -259,7 +259,7 @@ public sealed class LambdaTranslatorTests
         Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", "")));
         Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", empty)));
         Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", null + "")), "A concatenation with null is C#'s, and an empty string.");
-        Assert.AreEqual("replace({Code}, 'x', {Name})", E(x => x.Code.Replace("x", x.Name)), "A column that can be null is null for some rows, and no value.");
+        Assert.AreEqual("replace({Code}, 'x', coalesce({Name}, ''))", E(x => x.Code.Replace("x", x.Name ?? "")), "A column that can be null is refused by itself (#550).");
         Assert.AreEqual("replace({Code}, 'x', '') = 'aa'", P(x => x.Code.Replace("x", "") == "aa"));
         Assert.AreEqual("REPLACE({Code}, N'x', N'')", LambdaTranslator.Expression((Expression<Func<Doc, string>>)(x => x.Code.Replace("x", "")), CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling));
     }

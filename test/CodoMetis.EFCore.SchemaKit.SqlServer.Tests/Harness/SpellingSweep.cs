@@ -299,8 +299,9 @@ internal static class SpellingSweep
         yield return Where(x => (x.NChr ?? 'A') == 'B');
         yield return Where(x => x.Str + 'A' == "aA", "literal:Char");
         yield return Where(x => x.Str + 5 == "a5");
-        yield return Where(x => x.Str + 5.5 == "a5.5");
-        yield return Where(x => x.Str + true == "aTrue");
+        // In a condition the text of these two is refused, being another than C#'s (#518).
+        yield return Select(x => x.Str + 5.5);
+        yield return Select(x => x.Str + true);
         yield return Where(x => (x.NInt ?? 5) == 6, "literal:Int32");
         yield return Where(x => (x.NInt ?? -5) == 6, "literal:Int32");
         yield return Where(x => (x.NLong ?? 5L) == 6L, "literal:Int64");

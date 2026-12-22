@@ -32,7 +32,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [Descriptors.Conversion, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
-         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput,
+         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput, Descriptors.Text,
          Descriptors.PathAlone, Descriptors.FilterOr, Descriptors.FilterComputed, Descriptors.FilterTwoProperties, Descriptors.FilterValueFirst];
 
     /// <inheritdoc />
@@ -73,7 +73,11 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
             var check = new Check(lambda.Symbol.Parameters[0], spelling, context.Compilation, context.ReportDiagnostic);
             if (condition)
+            {
                 check.Condition(body);
+                check.Texts(body);
+            }
+
             check.Visit(body);
             RoleRules.Check(role, lambda.Symbol.Parameters[0], body, context.ReportDiagnostic);
         }
@@ -219,7 +223,10 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             {
                 NullInput(spelled, target, parameter: null);
                 foreach (var input in spelled.Arguments)
+                {
                     NullInput(spelled, input.Value, input.Parameter?.Name);
+                    NullableInput(spelled, input);
+                }
             }
 
             // A value beside what reads the entity is written as a literal, unless it is compared
@@ -251,7 +258,43 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (!Reads(input) && IsDecidedNull(input))
                 report(Diagnostic.Create(Descriptors.NullInput, input.Syntax.GetLocation(),
                                          call.TargetMethod.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                                         parameter is null ? "the value it is called on" : $"its argument '{parameter}'"));
+                                         parameter is null ? "the value it is called on" : $"its argument '{parameter}'", "null", Descriptors.WriteTheValue));
+        }
+
+        // The translator's RequireNeverNull (#550): what reads the entity and can be null, by what
+        // the C# types say, handed to a parameter whose type can hold null, unless a null test in
+        // front has settled it. Code without annotations says nothing, and the model decides.
+        private void NullableInput(IInvocationOperation call, IArgumentOperation input)
+        {
+            if (input.Parameter is not { Type: var type } parameter || (type.IsValueType && !TypeRules.IsNullable(type)) || !Reads(input.Value)
+                || Operations.Unconverted(input.Value) is IInvocationOperation raw && Operations.IsRaw(raw)
+                || !Nullability.CanBeNull(input.Value, Nullability.Settled(call, entity), Reads))
+                return;
+
+            report(Diagnostic.Create(Descriptors.NullInput, input.Value.Syntax.GetLocation(),
+                                     call.TargetMethod.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat), $"its argument '{parameter.Name}'",
+                                     $"'{input.Value.Syntax}', which can be null,", Descriptors.SayWhatANullIs));
+        }
+
+        // The translator's TextCheck (#518): an operand of a concatenation that is no string, no
+        // integer, no Guid and no char.
+        public void Texts(IOperation node)
+        {
+            if (!Reads(node) || node is IInvocationOperation raw && Operations.IsRaw(raw))
+                return;
+
+            if (node is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String } concatenation)
+                foreach (var operand in new[] { concatenation.LeftOperand, concatenation.RightOperand })
+                {
+                    var core = Operations.Unconverted(operand);
+                    if (core.ConstantValue is { HasValue: true, Value: null } || core.Type is not { SpecialType: not SpecialType.System_Object } type || TypeRules.IsWrittenAsCSharpWritesIt(type))
+                        continue;
+
+                    report(Diagnostic.Create(Descriptors.Text, core.Syntax.GetLocation(), TypeRules.Underlying(type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+                }
+
+            foreach (var child in node.ChildOperations)
+                Texts(child);
         }
 
         // The null literal, a constant that is null, and default of a reference type or of a

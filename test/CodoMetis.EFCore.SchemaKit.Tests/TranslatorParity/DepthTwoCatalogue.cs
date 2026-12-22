@@ -247,6 +247,13 @@ internal static class DepthTwoCatalogue
                     Filter(cases, $"{not}({left} {op} {right})");
                 }
 
+        // A number inside a concatenation: the query's in a key, and C#'s text in a condition.
+        foreach (var text in new[] { "(x.Str + (x.NInt ?? 5))", "(x.Str + (x.NDec ?? 5m))", "(x.Str + (x.NULong ?? 5ul))" })
+        {
+            Key(cases, text);
+            Filter(cases, $"{text} == \"a5\"");
+        }
+
         // A required member of a document, which a document may lack.
         foreach (var text in new[] { $"x.Bool {and} x.Doc.Str != null", $"x.Doc.Str == null {or} x.Bool", "(x.Doc.Str ?? \"ab\") == \"ab\"" })
             Filter(cases, text);

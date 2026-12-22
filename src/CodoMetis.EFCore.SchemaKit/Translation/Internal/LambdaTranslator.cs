@@ -89,6 +89,7 @@ internal static partial class LambdaTranslator
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
         new NullInputCheck(root).Visit(lambda.Body);
+        RequireKeyReadAsStored(lambda.Body, root);
         return ByHandAlone(lambda.Body, root) ?? Visit(lambda.Body, root);
     }
 
@@ -104,8 +105,13 @@ internal static partial class LambdaTranslator
         /// <summary>The columns, by their paths, that a null test to the left has settled: null in none of the rows that are left to ask.</summary>
         public ImmutableHashSet<string> NotNull { get; init; } = [];
 
-        /// <summary>Whether the column of a path is settled: a member that is its property's whole column is null where the property is.</summary>
-        public bool IsNotNull(string path) => NotNull.Contains(path) || NotNull.Any(settled => path.StartsWith(settled + ".", StringComparison.Ordinal));
+        /// <summary>
+        /// Whether the column of a path is settled: a member that is its property's whole column is
+        /// null where the property is. Any other member of what is settled is asked for itself:
+        /// a JSON document that is there may hold no note.
+        /// </summary>
+        public bool IsNotNull(string path)
+            => NotNull.Contains(path) || (NotNull.Any(settled => path.StartsWith(settled + ".", StringComparison.Ordinal)) && Facts.IsStoredMember(path));
 
         /// <summary>
         /// Whether a column's nullability is asked of the table and not of its property: what is
@@ -114,8 +120,20 @@ internal static partial class LambdaTranslator
         /// </summary>
         public bool OfTheTable { get; init; }
 
-        /// <summary>Whether a value is an operand of a concatenation, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
+        /// <summary>Whether a value is an operand of a concatenation, or in a condition inside one, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
         public bool AsText { get; init; }
+
+        /// <summary>Whether the lambda is a condition, which answers as C# does, and no key, which a query has to find.</summary>
+        public bool OfACondition { get; init; }
+
+        /// <summary>
+        /// Whether a null test settles its column wherever C# says so, and not only where EF Core's
+        /// query knows it: for a refusal, which asks what the lambda means and not how it is written.
+        /// </summary>
+        public bool AsCSharp { get; init; }
+
+        /// <summary>Whether a member without an annotation is taken for one that cannot be null: nothing says that it can.</summary>
+        public bool AsSaid { get; init; }
     }
 
     /// <summary>
@@ -133,8 +151,9 @@ internal static partial class LambdaTranslator
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
         new NullInputCheck(root).Visit(lambda.Body);
-        RequireValuesWrittenAsStored(lambda.Body, root);
-        return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root, negated: false);
+        RequireReadAsStored(lambda.Body, root);
+        new TextCheck(root).Visit(lambda.Body);
+        return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root with { OfACondition = true }, negated: false);
     }
 
     // SQL written by hand stands in parentheses wherever it is a part of something, since nothing
@@ -150,34 +169,92 @@ internal static partial class LambdaTranslator
     // property itself (ValueComparison): the mapping writes it there. Anywhere else, a ?? fallback,
     // a method's argument, a value compared with a call, the spelling writes the C# value, and
     // beside a property stored through a converter that compares the stored column with what was
-    // never stored: (x.Price ?? 0m) > 10m over cents was coalesce("Price", 0) > 10 (#338). EF
-    // Core's query writes some of those through the mapping and some not at all rightly, so none
-    // is copied: such a value is refused when the model is finalized, with the property named.
-    // Where the lambda is written nothing knows a converter, so nothing is refused there.
-    private static void RequireValuesWrittenAsStored(System.Linq.Expressions.Expression node, Scope root)
+    // never stored: (x.Price ?? 0m) > 10m over cents was coalesce("Price", 0) > 10 (#338).
+    //
+    // Another column beside it is the same: x.Paid == (x.Price ?? x.Amount) over a Paid stored as
+    // cents compared cents with units, true of rows the lambda leaves out (#549). So a property that
+    // is not stored as it is stands by itself: compared with a value, compared with a property
+    // stored alike, tested for null, or in a ?? of properties stored alike that is compared with one.
+    // EF Core's query writes such a lambda no better, so nothing is copied from it. Each is refused
+    // when the model is finalized, with the property named; where the lambda is written nothing
+    // knows a converter. A key is held to the same (RequireKeyReadAsStored).
+    private static void RequireReadAsStored(System.Linq.Expressions.Expression node, Scope root)
     {
         if (!root.Facts.OfTheModel || !DependsOnParameter(node, root)) return;
 
+        var isNullTest = NullTested(node, root, negated: false) is not null;
         switch (node)
         {
             case BinaryExpression { NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } both:
-                RequireValuesWrittenAsStored(both.Left, root);
-                RequireValuesWrittenAsStored(both.Right, root);
+                RequireReadAsStored(both.Left, root);
+                RequireReadAsStored(both.Right, root);
                 return;
             case UnaryExpression { NodeType: ExpressionType.Not } not:
-                RequireValuesWrittenAsStored(not.Operand, root);
+                RequireReadAsStored(not.Operand, root);
                 return;
             case BinaryExpression comparison when ComparisonOperators.ContainsKey(comparison.NodeType)
                                                    && (ValueComparison(comparison, root) is not null
-                                                       || (PathOf(comparison.Left, root) is not null && PathOf(comparison.Right, root) is not null)):
+                                                       || IsBesideSqlByHand(comparison, root)
+                                                       || (PathOf(comparison.Left, root) is not null && PathOf(comparison.Right, root) is not null)
+                                                       || (comparison.NodeType is ExpressionType.Equal or ExpressionType.NotEqual && AllStoredAlike(comparison, root))):
+                return;
+
+            // A flag by itself is compared with what true is stored as.
+            case var _ when PathOf(node, root) is not null:
                 return;
         }
 
         var parts = new ValuesAndPaths(root);
         parts.Visit(node);
-        if (parts.HasValue && parts.Paths.FirstOrDefault(path => !root.Facts.StoresAsIs(path)) is { } converted)
-            throw new NotSupportedException(SchemaKitStrings.ValueBesideConverted(node, converted));
+
+        // A null test is written over the columns, and no converter is handed a null.
+        if (isNullTest && !parts.HasValue)
+            return;
+
+        if (parts.Paths.FirstOrDefault(path => !root.Facts.StoresAsIs(path)) is not { } converted)
+            return;
+
+        throw new NotSupportedException(parts.HasValue ? SchemaKitStrings.ValueBesideConverted(node, converted) : SchemaKitStrings.ConvertedInsideAnExpression(node, converted));
     }
+
+    // A key over what is stored has another value than the lambda, and a unique index compares the
+    // keys: x.Part ?? x.Amount over a Part stored as cents took two rows the lambda gives one
+    // value, 5 and 5, and refused two it gives different ones, 5 and 500, in silence (#549, decided
+    // by the maintainer on 2026-12-22). A property by itself is its column, whatever that stores,
+    // and a ?? of properties all stored alike is the first of one kind of value.
+    private static void RequireKeyReadAsStored(System.Linq.Expressions.Expression key, Scope root)
+    {
+        if (!root.Facts.OfTheModel || PathOf(key, root) is not null)
+            return;
+
+        if (AreStoredAlike(Properties(key, root), root))
+            return;
+
+        var parts = new ValuesAndPaths(root);
+        parts.Visit(key);
+        if (parts.Paths.FirstOrDefault(path => !root.Facts.StoresAsIs(path)) is { } converted)
+            throw new NotSupportedException(SchemaKitStrings.ConvertedInsideAKey(key, converted));
+    }
+
+    // Whether the two sides of == are each a property or a ?? of properties, and all of them stored
+    // alike: the first that is not null is then the same value in the column as in C#.
+    private static bool AllStoredAlike(BinaryExpression equality, Scope root)
+        => AreStoredAlike(Properties(equality.Left, root).Concat(Properties(equality.Right, root)), root);
+
+    // SQL written by hand is not judged: beside a property it is the consumer's own word for what
+    // the column stores, x.Paid == Sql.Raw<decimal>("{Amount} * 100").
+    private static bool IsBesideSqlByHand(BinaryExpression comparison, Scope root)
+        => (RawSql.Is(Conversions.Unconverted(comparison.Left)) && AreStoredAlike(Properties(comparison.Right, root), root))
+           || (RawSql.Is(Conversions.Unconverted(comparison.Right)) && AreStoredAlike(Properties(comparison.Left, root), root));
+
+    private static bool AreStoredAlike(IEnumerable<string?> properties, Scope root)
+        => properties.ToList() is [{ } first, .. var others] && !others.Contains(null) && others.TrueForAll(path => root.Facts.StoredAlike(first, path!));
+
+    /// <summary>The paths of a property, or of a <c>??</c>'s operands; null for an operand that is no property, and nothing for SQL written by hand.</summary>
+    private static IEnumerable<string?> Properties(System.Linq.Expressions.Expression side, Scope root)
+        => (Conversions.WithoutPromotion(side) is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce ? Coalesced(coalesce, root) : [side])
+            .Where(operand => !RawSql.Is(Conversions.Unconverted(operand)))
+            .Select(operand => PathOf(operand, root));
 
     /// <summary>The property paths a node reads, and whether it holds a value the spelling writes: neither looked for inside SQL written by hand.</summary>
     private sealed class ValuesAndPaths(Scope root) : ExpressionVisitor
@@ -196,6 +273,11 @@ internal static partial class LambdaTranslator
                     return node;
                 case MemberExpression when PathOf(node, root) is { } path:
                     Paths.Add(path);
+                    return node;
+
+                // Whether a property is null, as a value: x.Part.HasValue == x.Open. The column is
+                // null where the property is, whatever stores the rest.
+                case MemberExpression { Expression: { } target } when IsHasValue(node, root) && PathOf(target, root) is not null:
                     return node;
             }
 
@@ -305,6 +387,17 @@ internal static partial class LambdaTranslator
         public override System.Linq.Expressions.Expression? Visit(System.Linq.Expressions.Expression? node)
             => node is null || !DependsOnParameter(node, root) ? node : base.Visit(node);
 
+        // What a null test settles is known behind it: x.Nick != null && x.Code.Replace("-", x.Nick) == "ab".
+        protected override System.Linq.Expressions.Expression VisitBinary(BinaryExpression node)
+        {
+            if (node.NodeType is not (ExpressionType.AndAlso or ExpressionType.OrElse))
+                return base.VisitBinary(node);
+
+            Visit(node.Left);
+            new NullInputCheck(Behind(node.Left, root with { AsCSharp = true }, negated: false, and: node.NodeType == ExpressionType.AndAlso)).Visit(node.Right);
+            return node;
+        }
+
         protected override System.Linq.Expressions.Expression VisitMethodCall(MethodCallExpression node)
         {
             if (node.Object is { } target && root.Spelling.Methods.ContainsKey(node.Method))
@@ -313,10 +406,28 @@ internal static partial class LambdaTranslator
 
                 var parameters = node.Method.GetParameters();
                 for (var i = 0; i < node.Arguments.Count; i++)
+                {
                     RequireNotNull(node, node.Arguments[i], parameters[i].Name);
+                    RequireNeverNull(node, node.Arguments[i], parameters[i]);
+                }
             }
 
             return base.VisitMethodCall(node);
+        }
+
+        // And a column that can be null is a null for some rows: replace("Code", '-', "Nick") is
+        // NULL where Nick is, and C# takes a null newValue for an empty string (#550). The null
+        // compensation tests the column, which says what a function of a null is in SQL and not
+        // what the method answers. Where the lambda is written it is refused when the C# types say
+        // that it can be null, and by the model otherwise: code without annotations says nothing.
+        // SQL written by hand is not looked into.
+        private void RequireNeverNull(MethodCallExpression call, System.Linq.Expressions.Expression input, ParameterInfo parameter)
+        {
+            if ((!parameter.ParameterType.IsValueType || Nullable.GetUnderlyingType(parameter.ParameterType) is not null)
+                && DependsOnParameter(input, root)
+                && !RawSql.Is(Conversions.Unconverted(input))
+                && CanBeNull(input, root with { AsSaid = true }))
+                throw new NotSupportedException(SchemaKitStrings.NullableHandedToMethod(call, input, parameter.Name));
         }
 
         private static void RequireNotNull(MethodCallExpression call, System.Linq.Expressions.Expression input, string? parameter)
@@ -325,6 +436,44 @@ internal static partial class LambdaTranslator
                 && !new ParameterFinder(parameter: null).Search(input)
                 && Evaluate(input) is null)
                 throw new NotSupportedException(SchemaKitStrings.NullHandedToMethod(call, parameter));
+        }
+    }
+
+    // The text a database makes of a value is C#'s for an integer, a Guid and a char, and of no other
+    // type: PostgreSQL writes true for True, 1 for the name of an enum stored as its number, a date
+    // in its own format and 1e+20 for 1E+20, and C# writes a decimal by the current culture. A
+    // condition over such a concatenation held for other rows than its lambda, and a delete guard
+    // let the delete through (#518). EF Core's query writes the same SQL, so an index's key over
+    // one serves that query and is not asked.
+    private sealed class TextCheck(Scope root) : ExpressionVisitor
+    {
+        public override System.Linq.Expressions.Expression? Visit(System.Linq.Expressions.Expression? node)
+            => node is null || !DependsOnParameter(node, root) ? node : base.Visit(node);
+
+        protected override System.Linq.Expressions.Expression VisitBinary(BinaryExpression node)
+        {
+            if (IsConcatenation(node))
+            {
+                Require(node.Left);
+                Require(node.Right);
+            }
+
+            return base.VisitBinary(node);
+        }
+
+        private void Require(System.Linq.Expressions.Expression operand)
+        {
+            var core = Conversions.Unconverted(operand);
+            var type = DependsOnParameter(core, root) ? core.Type : Evaluate(core)?.GetType();
+            if (type is null) return;
+
+            type = Nullable.GetUnderlyingType(type) ?? type;
+            if (type != typeof(string) && type != typeof(char) && type != typeof(Guid) && !Conversions.Integers.Contains(type))
+                throw new NotSupportedException(SchemaKitStrings.TextOfAValue(operand, type));
+
+            // An integer in a column with a scale is written with it, 5.00, and only the model knows.
+            if (PathOf(core, root) is { } path && root.Facts.StoreTypeWithAnotherText(path) is { } storeType)
+                throw new NotSupportedException(SchemaKitStrings.TextOfAnIntegerStoredOtherwise(operand, storeType));
         }
     }
 
@@ -839,14 +988,16 @@ internal static partial class LambdaTranslator
 
             if (ofEntity && node.Member switch
                 {
-                    PropertyInfo property => _nullability.Create(property).ReadState != NullabilityState.NotNull,
-                    FieldInfo field       => _nullability.Create(field).ReadState != NullabilityState.NotNull,
+                    PropertyInfo property => CanBe(_nullability.Create(property).ReadState),
+                    FieldInfo field       => CanBe(_nullability.Create(field).ReadState),
                     _                     => !node.Type.IsValueType || Nullable.GetUnderlyingType(node.Type) is not null,
                 })
                 Found = true;
 
             return base.VisitMember(node);
         }
+
+        private bool CanBe(NullabilityState state) => state == NullabilityState.Nullable || (state == NullabilityState.Unknown && !root.AsSaid);
 
         // The path of a member chain, without the refusal of a member of a scalar: that is the
         // dispatch's to give, with its own message.
@@ -952,7 +1103,10 @@ internal static partial class LambdaTranslator
             return root.Spelling.Literal("");
 
         var stripped = canBeNull ? Conversions.Unconverted(node) : node;
-        var sql      = Visit(stripped, DependsOnParameter(node, root) ? root : root with { AsText = true });
+        // A value inside the operand is part of its text as well, and a condition is true of the rows
+        // C# says it is: written by its mapping, the 5ul of x.Code + (x.Big ?? 5ul) was 5.0 on
+        // PostgreSQL, and 'a5.0' is no text C# makes. A key is there for EF Core's query, which has 5.0.
+        var sql      = Visit(stripped, root.OfACondition || !DependsOnParameter(node, root) ? root with { AsText = true } : root);
         return root.Spelling.ConcatenationOperand(sql, stripped.Type, canBeNull);
     }
 

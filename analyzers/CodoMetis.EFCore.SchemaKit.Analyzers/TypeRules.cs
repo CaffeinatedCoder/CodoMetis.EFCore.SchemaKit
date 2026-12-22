@@ -69,6 +69,13 @@ internal static class TypeRules
     public static bool IsEnum(ITypeSymbol? type)
         => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
 
+    /// <summary>The translator's <c>TextCheck</c>: a type whose text a database makes as C# does, a string itself, an integer, a Guid and a char.</summary>
+    public static bool IsWrittenAsCSharpWritesIt(ITypeSymbol type)
+    {
+        type = Underlying(type);
+        return type.TypeKind != TypeKind.Enum && (Integers.Contains(Name(type)) || Name(type) is "System.String" or "System.Char" or "System.Guid");
+    }
+
     // As Type.FullName writes it, which the table holds: System.Int16, never the keyword short.
     private static string Name(ITypeSymbol type)
         => type.ContainingNamespace is { IsGlobalNamespace: false } ns ? $"{ns.ToDisplayString()}.{type.MetadataName}" : type.MetadataName;

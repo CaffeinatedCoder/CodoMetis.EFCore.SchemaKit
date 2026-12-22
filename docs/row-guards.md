@@ -72,6 +72,9 @@ Good to know:
 - **SQL of your own** goes into the lambda, `when: x => Sql.Raw<bool>("{Reference} LIKE 'A-%'")`.
   Write each column as its property in braces. A column you name yourself makes the migration
   fail when it runs (42702).
+- **Compare a `bool`, an enum or a date by itself.** `x.Code + "/" + x.Final == "a/True"` does not
+  compile, because PostgreSQL writes `true` where C# writes `True`, and the guard would stop nothing.
+  Write `x.Code == "a" && x.Final`.
 - **A condition cannot hold a text with a line break.** `migrations add` fails (`SK4001`), because
   `migrations script --idempotent` would change the text and the guard would stop nothing. Write
   `Sql.Raw<bool>("{Reference} = E'first line\\nsecond line'")` instead.
