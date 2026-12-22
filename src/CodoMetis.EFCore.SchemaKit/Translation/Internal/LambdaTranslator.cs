@@ -89,6 +89,7 @@ internal static partial class LambdaTranslator
         var root = Root(lambda, spelling, facts);
         new ConversionCheck(root).Visit(lambda.Body);
         new NullInputCheck(root).Visit(lambda.Body);
+        RequireKeyReadAsStored(lambda.Body, root);
         return ByHandAlone(lambda.Body, root) ?? Visit(lambda.Body, root);
     }
 
@@ -168,7 +169,7 @@ internal static partial class LambdaTranslator
     // stored alike, tested for null, or in a ?? of properties stored alike that is compared with one.
     // EF Core's query writes such a lambda no better, so nothing is copied from it. Each is refused
     // when the model is finalized, with the property named; where the lambda is written nothing
-    // knows a converter. A key is not asked.
+    // knows a converter. A key is held to the same (RequireKeyReadAsStored).
     private static void RequireReadAsStored(System.Linq.Expressions.Expression node, Scope root)
     {
         if (!root.Facts.OfTheModel || !DependsOnParameter(node, root)) return;
@@ -207,18 +208,38 @@ internal static partial class LambdaTranslator
         throw new NotSupportedException(parts.HasValue ? SchemaKitStrings.ValueBesideConverted(node, converted) : SchemaKitStrings.ConvertedInsideAnExpression(node, converted));
     }
 
+    // A key over what is stored has another value than the lambda, and a unique index compares the
+    // keys: x.Part ?? x.Amount over a Part stored as cents took two rows the lambda gives one
+    // value, 5 and 5, and refused two it gives different ones, 5 and 500, in silence (#549, decided
+    // by the maintainer on 2026-12-22). A property by itself is its column, whatever that stores,
+    // and a ?? of properties all stored alike is the first of one kind of value.
+    private static void RequireKeyReadAsStored(System.Linq.Expressions.Expression key, Scope root)
+    {
+        if (!root.Facts.OfTheModel || PathOf(key, root) is not null || NullTested(key, root, negated: false) is not null)
+            return;
+
+        if (Properties(key, root).ToList() is [{ } first, _, ..] paths && paths.TrueForAll(path => path is not null && root.Facts.StoredAlike(first, path)))
+            return;
+
+        var parts = new ValuesAndPaths(root);
+        parts.Visit(key);
+        if (parts.Paths.FirstOrDefault(path => !root.Facts.StoresAsIs(path)) is { } converted)
+            throw new NotSupportedException(SchemaKitStrings.ConvertedInsideAKey(key, converted));
+    }
+
     // Whether the two sides of == are each a property or a ?? of properties, and all of them stored
     // alike: the first that is not null is then the same value in the column as in C#.
     private static bool AllStoredAlike(BinaryExpression equality, Scope root)
     {
-        var paths = Properties(equality.Left).Concat(Properties(equality.Right)).ToList();
+        var paths = Properties(equality.Left, root).Concat(Properties(equality.Right, root)).ToList();
         return paths is [{ } first, _, _, ..] && paths.TrueForAll(path => path is not null && root.Facts.StoredAlike(first, path));
-
-        IEnumerable<string?> Properties(System.Linq.Expressions.Expression side)
-            => Conversions.WithoutPromotion(side) is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
-                   ? Coalesced(coalesce, root).Select(operand => PathOf(operand, root))
-                   : [PathOf(side, root)];
     }
+
+    /// <summary>The paths of a property, or of a <c>??</c>'s operands; null for an operand that is no property.</summary>
+    private static IEnumerable<string?> Properties(System.Linq.Expressions.Expression side, Scope root)
+        => Conversions.WithoutPromotion(side) is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+               ? Coalesced(coalesce, root).Select(operand => PathOf(operand, root))
+               : [PathOf(side, root)];
 
     /// <summary>The property paths a node reads, and whether it holds a value the spelling writes: neither looked for inside SQL written by hand.</summary>
     private sealed class ValuesAndPaths(Scope root) : ExpressionVisitor

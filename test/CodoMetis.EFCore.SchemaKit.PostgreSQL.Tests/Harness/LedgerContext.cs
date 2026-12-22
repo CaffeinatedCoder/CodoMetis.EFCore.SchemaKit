@@ -8,9 +8,13 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 
-/// <summary>The ledger with one index whose condition is a lambda handed over: a model for each context, not for its type.</summary>
-internal sealed class LedgerContext(Expression<Func<Line, bool>>? condition, string? connection = null) : DbContext
+/// <summary>The ledger with one index, or a condition of one, handed over: a model for each context, not for its type.</summary>
+internal sealed class LedgerContext(Func<PgSchema<Line>, IPgDeclaration<Line>>? index, string? connection = null) : DbContext
 {
+    public LedgerContext(Expression<Func<Line, bool>> condition, string? connection = null) : this(pg => pg.BTree(x => x.Id, where: condition, name: Index), connection)
+    {
+    }
+
     public const string Index = "ix_probe";
 
     protected override void OnConfiguring(DbContextOptionsBuilder options)
@@ -23,11 +27,16 @@ internal sealed class LedgerContext(Expression<Func<Line, bool>>? condition, str
         {
             lines.ToTable("lines");
             LedgerLines.Configure(lines);
-            if (condition is not null) lines.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: condition, name: Index)]);
+            if (index is not null) lines.DeclarePostgres(pg => [index(pg)]);
         });
 
-    /// <summary>The template the declaration holds once the model is finalized.</summary>
-    public string Stored() => this.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Line))!.FindDeclaration<PgIndex>(Index)!.Where!.Template.ToString();
+    private PgIndex Declared => this.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Line))!.FindDeclaration<PgIndex>(Index)!;
+
+    /// <summary>The template the condition is once the model is finalized.</summary>
+    public string Stored() => Declared.Where!.Template.ToString();
+
+    /// <summary>What the one key of a B-tree index is once the model is finalized.</summary>
+    public KeyTarget StoredKey() => ((PgIndex.BTree)Declared).Keys[0].Target;
 
     /// <summary>The statement that creates the index.</summary>
     public string Statement()

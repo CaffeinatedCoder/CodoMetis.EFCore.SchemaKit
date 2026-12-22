@@ -18,7 +18,7 @@ public sealed class LambdaOverARowLiveTests
 {
     private static NpgsqlConnection Lines(LiveDatabase database)
     {
-        using var context = new LedgerContext(null, database.ConnectionString);
+        using var context = new LedgerContext(index: null, database.ConnectionString);
         context.Database.EnsureCreated();
         return database.Open();
     }
@@ -89,13 +89,13 @@ public sealed class LambdaOverARowLiveTests
     }
 
     /// <summary>
-    /// What a key over a property stored through a converter does, which no rule refuses (the
-    /// question of #549): over cents and units a unique index takes two rows the lambda gives one
-    /// value and refuses two it gives different ones, and beside a boolean a flag stored as a letter
-    /// is no SQL the server takes. A record, until that is decided.
+    /// Why a key over a property stored through a converter is refused too (#549), with the SQL the
+    /// translator wrote for one: over cents and units a unique index takes two rows the lambda gives
+    /// one value and refuses two it gives different ones, and beside a boolean a flag stored as a
+    /// letter is no SQL the server takes. And the key that is taken, a <c>??</c> of cents alone.
     /// </summary>
     [TestMethod]
-    public void A_unique_key_over_a_converted_property_and_a_plain_one_compares_what_is_stored()
+    public void A_refused_key_would_have_compared_what_is_stored()
     {
         using var database = new LiveDatabase();
         using var connection = Lines(database);
@@ -106,7 +106,7 @@ public sealed class LambdaOverARowLiveTests
         void Add(params Line[] rows)
         {
             connection.Execute("TRUNCATE lines");
-            using var context = new LedgerContext(null, database.ConnectionString);
+            using var context = new LedgerContext(index: null, database.ConnectionString);
             for (var i = 0; i < rows.Length; i++) rows[i].Id = i + 1;
             context.AddRange(rows);
             context.SaveChanges();
@@ -146,7 +146,7 @@ public sealed class LambdaOverARowLiveTests
 
         using var database = new LiveDatabase();
         using var connection = Lines(database);
-        using var context = new LedgerContext(null, database.ConnectionString);
+        using var context = new LedgerContext(index: null, database.ConnectionString);
 
         foreach (var (row, written) in refused)
         {

@@ -278,6 +278,12 @@ internal static class SchemaKitStrings
            "by itself, with a value or with a property stored through the same converter, or write the expression over what is stored as SQL with the " +
            $"property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
+    public static string ConvertedInsideAKey(object node, string path)
+        => $"The key '{node}' reads '{path}' inside an expression, and '{path}' is stored through a value converter: the column holds what the " +
+           "converter writes, and the rest of the expression is in C#'s terms, so the key would have another value than the lambda, and a unique index " +
+           "would compare those. Name the property by itself, or a ?? of properties stored through one converter, or write the key over what is stored " +
+           $"as SQL with the property's path, Sql.Raw<T>(\"… {{{path}}} …\").";
+
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";

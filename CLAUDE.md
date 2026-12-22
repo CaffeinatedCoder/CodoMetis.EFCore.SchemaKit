@@ -1391,11 +1391,13 @@ what is still missing: `[SchemaFunction]`).
   compared with a call or a concatenation was written as the C# value against the stored column,
   `coalesce("Tens", 5) = 7` over a number stored as ten times itself. EF Core's query is no
   oracle there, so nothing is copied from it. A converter that keeps every value, and the member
-  a converter stores, hold the value as it is. A key is not asked
-  (`A_value_beside_a_property_stored_through_a_converter_is_refused`), and what one does is a
-  record on the server: a unique key over a converted property and a plain one takes two rows
-  the lambda gives one value, and refuses two it gives different ones
-  (`A_unique_key_over_a_converted_property_and_a_plain_one_compares_what_is_stored`).
+  a converter stores, hold the value as it is
+  (`A_value_beside_a_property_stored_through_a_converter_is_refused`). A key is held to the same
+  (`RequireKeyReadAsStored`, decided by the maintainer on 2026-12-22): it is the property by
+  itself, or a `??` of properties all stored alike. A unique key over cents and units took two
+  rows the lambda gives one value, and refused two it gives different ones, in silence
+  (`A_key_over_a_converted_property_is_refused_when_the_model_is_built_unless_it_is_one_kind_of_value`,
+  `A_refused_key_would_have_compared_what_is_stored`).
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused

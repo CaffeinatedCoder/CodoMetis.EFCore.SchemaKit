@@ -62,6 +62,46 @@ public sealed class OverARowTests
         StringAssert.Contains(RefusedWhenBuilt(x => x.Paid == x.Exact), "Exact", "Through another converter it is refused, as before (#335).");
     }
 
+    /// <summary>
+    /// A key is held to the same (decided with #549): over a property stored through a converter an
+    /// expression has another value than the lambda, and a unique index compares those. What the
+    /// server did with such a key is <c>LambdaOverARowLiveTests</c>' to show.
+    /// </summary>
+    [TestMethod]
+    public void A_key_over_a_converted_property_is_refused_when_the_model_is_built_unless_it_is_one_kind_of_value()
+    {
+        static KeyTarget Key(Func<PgSchema<Line>, IPgDeclaration<Line>> index)
+        {
+            using var context = new LedgerContext(index);
+            return context.StoredKey();
+        }
+
+        (string Property, Func<PgSchema<Line>, IPgDeclaration<Line>> Index)[] refused =
+        [
+            (nameof(Line.Part),   pg => pg.BTree(x => x.Part ?? x.Amount, name: LedgerContext.Index)),
+            (nameof(Line.Part),   pg => pg.BTree(x => x.Part ?? x.Exact, name: LedgerContext.Index)),
+            (nameof(Line.Part),   pg => pg.BTree(x => x.Part ?? 5m, name: LedgerContext.Index)),
+            (nameof(Line.Secret), pg => pg.BTree(x => x.Secret.ToLower(), name: LedgerContext.Index)),
+            (nameof(Line.Secret), pg => pg.BTree(x => x.Secret.Length, name: LedgerContext.Index)),
+            (nameof(Line.Flag),   pg => pg.BTree(x => x.Code + x.Flag, name: LedgerContext.Index)),
+        ];
+
+        foreach (var (property, index) in refused)
+        {
+            // Taken where it is written, since only the model knows the converter.
+            _ = index(PgSchema.For<Line>());
+            var message = Assert.ThrowsExactly<NotSupportedException>(() => Key(index)).Message;
+            StringAssert.Contains(message, $"reads '{property}' inside an expression, and '{property}' is stored through a value converter");
+            StringAssert.Contains(message, $"Sql.Raw<T>(\"… {{{property}}} …\")");
+        }
+
+        // Each way out the message names.
+        Assert.AreEqual(new KeyTarget.Column("Part"), Key(pg => pg.BTree(x => x.Part, name: LedgerContext.Index)));
+        Assert.AreEqual("coalesce({Part}, {Paid})", ((KeyTarget.Template)Key(pg => pg.BTree(x => x.Part ?? x.Paid, name: LedgerContext.Index))).Sql.ToString());
+        Assert.AreEqual("coalesce({Part}, {Amount} * 100)",
+            ((KeyTarget.Template)Key(pg => pg.BTree(x => Sql.Raw<decimal>("coalesce({Part}, {Amount} * 100)"), name: LedgerContext.Index))).Sql.ToString());
+    }
+
     [TestMethod]
     public void A_property_that_can_be_null_is_refused_where_a_null_is_no_NULL_to_CSharp()
     {
