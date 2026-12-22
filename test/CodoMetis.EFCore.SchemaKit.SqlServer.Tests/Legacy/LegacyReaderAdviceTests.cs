@@ -1,4 +1,3 @@
-using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +60,14 @@ public sealed class LegacyReaderAdviceTests
 
     // ── The rows ──
 
+    // What each message says to do, written out: held against the class's own constant, a message
+    // that sends a project where it cannot go would pass.
+    private const string OnFive = "Remove it from the model and add a migration while the project is on 5.x; declare what replaces it here afterwards.";
+    private const string MoveFirst = "Move the project to EFCore.ComplexIndexes 5.6.0 first and apply the migration it scaffolds";
+    private const string AComputedColumn =
+        "remove the index from the model and add a migration while the project is on 5.x, then give the expression a computed column that is persisted, " +
+        "HasComputedColumnSql(…, stored: true), and declare an index on its property here.";
+
     private static Action<ModelBuilder> Indexed(string json) => modelBuilder =>
     {
         modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
@@ -69,10 +76,10 @@ public sealed class LegacyReaderAdviceTests
 
     /// <summary>An index that is removed on 5.x and declared here otherwise.</summary>
     private static LegacyAdvice Replaced(string shape, string json, Func<SqlServerSchema<Lot>, ISqlServerDeclaration<Lot>> replacement, string create)
-        => new(shape, Indexed(json), SqlServerStrings.RemoveOn5x, m => Lots(m), m => Lots(m).DeclareSqlServer(ss => [replacement(ss)]), create);
+        => new(shape, Indexed(json), OnFive, m => Lots(m), m => Lots(m).DeclareSqlServer(ss => [replacement(ss)]), create);
 
     private static LegacyAdvice Expression(string shape, string json) => new(
-        shape, Indexed(json), SqlServerStrings.ComputedColumnInstead, m => Lots(m),
+        shape, Indexed(json), AComputedColumn, m => Lots(m),
         m => Computed(m).DeclareSqlServer(ss => [ss.Nonclustered(x => x.Lower, name: "ix")]),
         "AddColumnOperation", "CREATE NONCLUSTERED INDEX [ix] ON [lots] ([Lower]);");
 
@@ -95,7 +102,7 @@ public sealed class LegacyReaderAdviceTests
         Replaced("a clustered index with a condition", """{"paths":["A"],"unique":false,"name":"ix","filter":"[A] > 1","props":{"SqlServer:Clustered":true}}""",
             ss => ss.Clustered(x => x.A, name: "ix"), "CREATE CLUSTERED INDEX [ix] ON [lots] ([A]) WITH (DATA_COMPRESSION = NONE);"),
         Replaced("a property named twice", """{"paths":["A","A"],"unique":false,"name":"ix"}""", ss => ss.Nonclustered(x => x.A, name: "ix"), Plain),
-        new("an index on a TPC root before 5.5.0", Rents(2), SqlServerStrings.MoveTo56First, Rents(3),
+        new("an index on a TPC root before 5.5.0", Rents(2), MoveFirst, Rents(3),
             m => { Rents(null)(m); m.Entity<Rent>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.UnitId, name: "ix_unit")]); }),
     ];
 
