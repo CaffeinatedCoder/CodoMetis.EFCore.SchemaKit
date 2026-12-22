@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-rc.1] — unreleased
 
-Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+### Breaking
+
+- PostgreSQL: a line break inside a quoted text or a name of an index, an exclusion constraint or a row guard is refused with a finding, `SK4001` (`LineBreakInQuotes`), by `migrations add`, `EnsureCreated()`, the pending-changes check and `VerifySchemaKitAsync()`. `migrations script --idempotent` indents every line of a statement, the lines inside a quote too, so for `where: x => x.Note == "first line\nsecond line"` that script built an index with another text in its condition: a unique index covered no row it was declared for, a delete guard stopped no delete, and the next diff was empty. The message has the text on one line, to write as SQL of your own, `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")`; PostgreSQL uses the index for the lambda's query as before. The next migration then drops the object and creates it again, which also repairs one the idempotent script built. A line break between two words of your SQL or in a comment is taken as before, and a snapshot that holds such an object is read, so a migration can take it out ([#514](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/514)).
 
 ## [11.0.0-preview.7] — 2026-12-22
 
