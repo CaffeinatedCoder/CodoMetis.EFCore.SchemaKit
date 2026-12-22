@@ -31,7 +31,8 @@ public sealed class HostileTextTests
         {
             HostileText.OpenBlockComment => (HostileOutcome.Broken, "nothing SchemaKit writes behind it closes the comment, and no part of a statement is lost: 42601 on every way"),
             HostileText.OddQuote => (HostileOutcome.Broken, "a literal without an end, 42601 on every way"),
-            HostileText.BreakInALiteral when declared => (HostileOutcome.Broken, "#514: the idempotent script indents the line inside the literal"),
+            // SK4001 (#514): the idempotent script would indent the line inside the literal.
+            HostileText.BreakInALiteral when declared => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, "#539: the idempotent script indents the line inside the literal, as it did for 5.x"),
             _ when text.TurnsAScanRoundThatReadsNoComment && slot.Stored is not null && slot.Name.EndsWith("filter", StringComparison.Ordinal)
                 => (HostileOutcome.Broken, "5.x left the path in braces behind such a comment, and its statement was refused as this one is (42601): no database holds the object (#547)"),
