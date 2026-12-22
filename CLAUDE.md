@@ -2827,7 +2827,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
   indents every line, inside the constant too
   (`The_idempotent_script_indents_the_lines_inside_the_constant`), so the value would be another
-  on each way; the scan reads comments as EF Core's does. A line break between the words is no
+  on each way. The scan reads a comment inside a comment as the server does, so a quote behind
+  the inner one's end opens no string (#521). A line break between the words is no
   part of the statement. Spike D
   found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off
   with it; nothing is built for that.
@@ -3276,6 +3277,24 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   consumer's own. A filter that is nothing else is still refused, or the index would be one over
   every row. On the server, `A_condition_by_hand_that_ends_with_a_terminator_creates_the_index_on_every_path`
   and `The_index_preview_6_built_with_a_terminator_is_the_one_built_without_it`.
+- **`WITH (…)` stands on a line of its own behind a condition that holds SQL written by hand**
+  (#521, decided by the maintainer on 2026-12-22). On one line a condition that ends with
+  `-- urgent` took the options into the comment: the migration applied, and the index had none.
+  `Create` tells such a condition by its `Dependency.WholeTable`, which the resolver gives SQL
+  written by hand and nothing else, so a statement made of a lambda alone has not moved
+  (`A_statement_with_no_SQL_by_hand_or_no_options_behind_it_has_not_moved`), and no stored form
+  has. A blank stands ahead of the break: a condition that ends with a backslash would lose the
+  break to the constant, and be refused
+  (`The_options_behind_a_condition_by_hand_are_on_a_line_of_their_own`). SQL that ends inside a
+  string or a name is refused by the constant at the diff
+  (`A_condition_by_hand_that_ends_inside_a_string_or_a_name_is_refused_at_the_diff`), one that
+  ends inside a block comment (Msg 113) or has a `;` ahead of its last comment (Msg 319) by the
+  server (`What_a_line_break_cannot_end_is_refused_by_the_server`). On the server,
+  `A_condition_by_hand_that_ends_with_a_comment_leaves_every_option_on_every_path`; that `ONLINE`
+  and `SORT_IN_TEMPDB` are read, which the catalog does not say,
+  `The_server_reads_how_an_index_is_built_behind_a_comment`. An index `preview.7` built without
+  its options is no migration, since the descriptors are equal
+  (`The_index_preview_7_built_without_its_options_has_them_after_a_rebuild`).
 - **The planner's word that a filtered index is used is a test**
   (`The_planner_uses_the_index_for_the_query_EF_Core_writes_with_the_same_lambda`): the plan
   of the query EF Core writes for the filter's lambda reads the index, for a flag, a null

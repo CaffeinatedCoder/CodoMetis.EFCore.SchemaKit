@@ -8,7 +8,9 @@ One section per version, newest first, in the form
 
 ## [11.0.0-rc.1] — unreleased
 
-Nothing has changed since `11.0.0-preview.7` yet; the first change takes this line's place.
+### Fixed
+
+- On SQL Server, an index whose condition is written by hand and ends with a line comment, `where: x => Sql.Raw<bool>("{Rank} > 1 -- urgent")`, gets the options declared with it: `fillFactor:`, `compression:`, `online:` and `sortInTempDb:`. They were written on the comment's line, so the migration applied without an error and left an index with none of them. They now stand on a line of their own behind every condition that holds `Sql.Raw`; the statement for a condition that is a lambda alone has not moved, and nor has what is stored in the snapshot. `migrations add` finds nothing to change for an index an earlier version built that way: rebuild it once with a statement of your own, `ALTER INDEX [IX_invoices_open] ON [Invoices] REBUILD WITH (FILLFACTOR = 80)`. A condition that ends inside a string or a bracketed name is now refused at the diff when an option follows it, where SQL Server refused it when the migration was applied, and one with a `;` ahead of its last comment, which lost its options the same way, is now refused by SQL Server ([#521](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/521)).
 
 ## [11.0.0-preview.7] — 2026-12-22
 

@@ -114,7 +114,18 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
         var include = descriptor.Include.Count > 0 ? sql.Fragment($" INCLUDE ({sql.List(descriptor.Include)})") : SqlFragment.Empty;
         var where = descriptor.Where.IsEmpty ? SqlFragment.Empty : sql.Fragment($" WHERE {descriptor.Where}");
         var options = Options(descriptor, sql);
-        var with = options.Count > 0 ? sql.Fragment($" WITH ({sql.List(options)})") : SqlFragment.Empty;
+
+        // On a line of their own behind SQL written by hand, which may end with a line comment: on
+        // one line the options were part of the comment, and the migration applied and left an
+        // index with none of them (#521). SQL written by hand, and nothing else, reads the whole
+        // table. The blank ahead of the line break keeps it from a backslash the condition ends
+        // with, which a constant of SQL Server's takes out together with the break. SQL that ends
+        // inside a string or a name is refused by the constant at the diff, and SQL that ends
+        // inside a block comment by the server (Msg 113), as before.
+        var byHand = descriptor.Where.Dependencies.Any(read => read is Dependency.WholeTable);
+        var with = options.Count == 0 ? SqlFragment.Empty
+            : byHand ? sql.Fragment($" \nWITH ({sql.List(options)})")
+            : sql.Fragment($" WITH ({sql.List(options)})");
         var create = sql.Fragment($"CREATE {unique}{kind} INDEX {descriptor.Name.Name} ON {descriptor.Table} ({keys}){include}{where}{with}");
 
         // A plain statement for an index without a filter: it binds nothing the batch it is in
