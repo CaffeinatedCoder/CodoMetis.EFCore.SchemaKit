@@ -69,6 +69,18 @@ internal static class SqlServerFilterForms
         (x => !(x.Open || x.Rank > 1), "([Open] = CAST(0 AS bit) AND [Rank] <= 1)", "the negation of an ||"),
         (x => !(x.Open || !(x.Rank > 1)), "([Open] = CAST(0 AS bit) AND [Rank] > 1)", "a negation inside the negation of an ||"),
         (x => !!(x.Open && x.Rank > 1), "([Open] = CAST(1 AS bit) AND [Rank] > 1)", "an && negated twice"),
+
+        // Behind a null test of the column a comparison has no null rows to keep (#548): the OR or
+        // the CASE that kept them is what a filter does not take.
+        (x => x.Tag != null && x.Tag != "spam", "([Tag] IS NOT NULL AND [Tag] <> N'spam')", "an inequality behind a null test of its column"),
+        (x => x.Score != null && !(x.Score > 5), "([Score] IS NOT NULL AND [Score] <= 5)", "the negation of an order behind a null test of its column"),
+        (x => x.Score.HasValue && x.Score != 5, "([Score] IS NOT NULL AND [Score] <> 5)", "the same behind HasValue"),
+        (x => !(x.Tag == null || x.Tag == "spam"), "([Tag] IS NOT NULL AND [Tag] <> N'spam')", "the same written as the negation of an ||"),
+        (x => x.Tag != null && x.Tag != "spam" && x.Tag != "junk", "(([Tag] IS NOT NULL AND [Tag] <> N'spam') AND [Tag] <> N'junk')", "two values behind a null test, as the message of SK3002 says"),
+        (x => x.Tag != "spam" && x.Tag != "junk" && x.Tag != null, "(([Tag] <> N'spam' AND [Tag] <> N'junk') AND [Tag] IS NOT NULL)", "the same with the null test last"),
+        (x => x.Open && x.Tag != null && x.Tag != "spam" && x.Tag != "junk", "((([Open] = CAST(1 AS bit) AND [Tag] IS NOT NULL) AND [Tag] <> N'spam') AND [Tag] <> N'junk')", "the same behind another condition"),
+        (x => x.Score.HasValue && x.Score != 3 && !(x.Score > 5), "(([Score] IS NOT NULL AND [Score] <> 3) AND [Score] <= 5)", "HasValue, a value and the negation of an order"),
+        (x => x.Open && x.Title != null, "[Open] = CAST(1 AS bit)", "a null test of a column that cannot be null is left out"),
     ];
 
     /// <summary>
@@ -104,6 +116,8 @@ internal static class SqlServerFilterForms
         (x => x.Score != 5, "it has an OR (Msg 156)", 156, "the same for a number"),
         (x => x.Escalated != true, "it has an OR (Msg 156)", 156, "the same for a flag"),
         (x => !(x.Score > 5), "it has a CASE (Msg 10735)", 10735, "the negation of an order that can be null"),
+        (x => x.Tag != null && x.Tag != "spam" && x.Open && x.Tag != "junk", "it has an OR (Msg 156)", 156, "another condition between two values: the query keeps the null rows of the second"),
+        (x => x.Score != null && x.Score != 3 && !(x.Score > 5), "it has a CASE (Msg 10735)", 10735, "a null test that is one of a list of values settles nothing behind the list"),
         (x => !(x.Tag == "spam"), "it has an OR (Msg 156)", 156, "the negation of an equality that can be null keeps its null rows"),
         (x => !(x.Open || x.Tag == "spam"), "it has an OR (Msg 156)", 156, "the same inside the negation of an ||"),
         (x => !(x.Open || x.Score > 5), "it has a CASE (Msg 10735)", 10735, "an order that can be null inside the negation of an ||"),
