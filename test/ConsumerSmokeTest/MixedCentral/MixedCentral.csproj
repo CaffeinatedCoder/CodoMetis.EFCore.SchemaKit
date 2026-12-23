@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        A consumer that keeps its versions in Directory.Packages.props, with transitive pinning, and
+        has the kernel's entry above the PostgreSQL package's pin (#598). NuGet then leaves the
+        kernel out of the graph and says nothing. The program is Mixed's.
+    -->
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="../Mixed/Program.cs" />
+        <PackageReference Include="CodoMetis.EFCore.SchemaKit.PostgreSQL" />
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    </ItemGroup>
+
+</Project>
