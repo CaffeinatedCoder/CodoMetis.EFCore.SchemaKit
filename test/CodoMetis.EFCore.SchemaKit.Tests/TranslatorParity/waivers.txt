@@ -93,6 +93,36 @@ same: Concatenation with a value that is not a string
     - filter: x => !(x.Place!.Value.City + x.Int != "{it's}")
     - filter: x => !(x.Place!.Value.City + x.Chr == "{it's}")
     - filter: x => !(x.Place!.Value.City + x.Chr != "{it's}")
+    - expression: x => x.NAnsi + x.Chr
+    - expression: x => x.NAnsi + x.Int
+    - expression: x => x.NVar + x.Chr
+    - expression: x => x.NVar + x.Int
+    - expression: x => x.Var + x.Chr
+    - expression: x => x.Var + x.Int
+    - filter: x => !(x.NAnsi + x.Chr != "{it's}")
+    - filter: x => !(x.NAnsi + x.Chr == "{it's}")
+    - filter: x => !(x.NAnsi + x.Int != "{it's}")
+    - filter: x => !(x.NAnsi + x.Int == "{it's}")
+    - filter: x => !(x.NVar + x.Chr != "{it's}")
+    - filter: x => !(x.NVar + x.Chr == "{it's}")
+    - filter: x => !(x.NVar + x.Int != "{it's}")
+    - filter: x => !(x.NVar + x.Int == "{it's}")
+    - filter: x => !(x.Var + x.Chr != "{it's}")
+    - filter: x => !(x.Var + x.Chr == "{it's}")
+    - filter: x => !(x.Var + x.Int != "{it's}")
+    - filter: x => !(x.Var + x.Int == "{it's}")
+    - filter: x => x.NAnsi + x.Chr != "{it's}"
+    - filter: x => x.NAnsi + x.Chr == "{it's}"
+    - filter: x => x.NAnsi + x.Int != "{it's}"
+    - filter: x => x.NAnsi + x.Int == "{it's}"
+    - filter: x => x.NVar + x.Chr != "{it's}"
+    - filter: x => x.NVar + x.Chr == "{it's}"
+    - filter: x => x.NVar + x.Int != "{it's}"
+    - filter: x => x.NVar + x.Int == "{it's}"
+    - filter: x => x.Var + x.Chr != "{it's}"
+    - filter: x => x.Var + x.Chr == "{it's}"
+    - filter: x => x.Var + x.Int != "{it's}"
+    - filter: x => x.Var + x.Int == "{it's}"
 
 unchecked: Concatenation with a ulong
     EF Core maps ulong to numeric(20,0) and writes the value as 5.0, so its query concatenates '5.0'
@@ -224,3 +254,15 @@ unchecked: Members of a value object mapped through a converter
     - filter: x => !(x.Email.Value + x.NInt != "{it's}")
     - filter: x => !(x.Email.Value + x.Chr == "{it's}")
     - filter: x => !(x.Email.Value + x.Chr != "{it's}")
+    - filter: x => !(x.Email.Value != x.NAnsi)
+    - filter: x => !(x.Email.Value != x.NVar)
+    - filter: x => !(x.Email.Value != x.Var)
+    - filter: x => !(x.Email.Value == x.NAnsi)
+    - filter: x => !(x.Email.Value == x.NVar)
+    - filter: x => !(x.Email.Value == x.Var)
+    - filter: x => x.Email.Value != x.NAnsi
+    - filter: x => x.Email.Value != x.NVar
+    - filter: x => x.Email.Value != x.Var
+    - filter: x => x.Email.Value == x.NAnsi
+    - filter: x => x.Email.Value == x.NVar
+    - filter: x => x.Email.Value == x.Var

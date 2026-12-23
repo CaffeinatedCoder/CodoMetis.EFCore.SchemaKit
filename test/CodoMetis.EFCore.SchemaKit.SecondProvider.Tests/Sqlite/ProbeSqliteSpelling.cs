@@ -36,13 +36,13 @@ internal sealed class ProbeSqliteSpelling : SqlSpelling
         _           => throw new ArgumentException(value.GetType().Name, nameof(value)),
     };
 
-    public override string ConcatenationOperand(string operand, Type type, bool canBeNull)
-        => canBeNull ? $"COALESCE({operand}, '')" : operand;
+    public override string ConcatenationOperand(SpelledOperand operand)
+        => operand.CanBeNull ? $"COALESCE({operand.Sql}, '')" : operand.Sql;
 
     public override string Concatenation(string left, string right) => $"{left} || {right}";
 
     // One function for the whole chain, as SQLite's queries write a ?? b ?? c (issue 519).
-    public override string Coalesce(IReadOnlyList<string> operands) => $"COALESCE({string.Join(", ", operands)})";
+    public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => $"COALESCE({string.Join(", ", operands.Select(operand => operand.Sql))})";
 
     public override string Condition(string value, bool negated) => negated ? $"NOT ({value})" : value;
 

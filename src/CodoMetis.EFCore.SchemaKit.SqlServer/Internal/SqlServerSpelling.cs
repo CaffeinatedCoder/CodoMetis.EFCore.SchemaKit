@@ -113,28 +113,38 @@ internal sealed class SqlServerSpelling : SqlSpelling
 
     // SQL Server's + returns NULL for a NULL operand, and adds two numbers. So an operand that is
     // no string is cast to one, and one that can be null is given the empty string C# makes of
-    // a null, each as the provider's queries write it.
+    // a null, each as the provider's queries write it: a ?? with the empty string, in the form a ??
+    // has for that operand.
     /// <inheritdoc />
-    public override string ConcatenationOperand(string operand, Type type, bool canBeNull)
+    public override string ConcatenationOperand(SpelledOperand operand)
     {
-        var text = (Nullable.GetUnderlyingType(type) ?? type) == typeof(string) ? operand : $"CAST({operand} AS nvarchar(max))";
-        return canBeNull ? $"ISNULL({text}, N'')" : text;
+        var text = operand.Type == typeof(string)
+            ? operand
+            : operand with { Sql = $"CAST({operand.Sql} AS nvarchar(max))", Type = typeof(string), HasDefaultStoreType = true };
+        return operand.CanBeNull ? Coalesce([text, new SpelledOperand(Literal(""), typeof(string), CanBeNull: false, HasDefaultStoreType: true)]) : text.Sql;
     }
 
     /// <inheritdoc />
     public override string Concatenation(string left, string right) => $"{left} + {right}";
 
     /// <inheritdoc />
-    // ISNULL and not COALESCE: the provider's queries write a ?? of two as ISNULL, and a chain
-    // as ISNULL around the operands before it, ISNULL(ISNULL(a, b), c), however the lambda
-    // groups it (#519). That is the provider's form for operands that all have the default
-    // mapping of one type; for any other it writes COALESCE(a, b, c), which nothing here can
-    // tell, since an operand arrives as SQL (#535).
-    public override string Coalesce(IReadOnlyList<string> operands) => operands.Aggregate((before, operand) => $"ISNULL({before}, {operand})");
+    // The provider's queries write a ?? in two forms, and what the operands are stored as decides
+    // (SqlServerQuerySqlGenerator.VisitSqlFunction). Where all have one C# type and that type's own
+    // store type it is ISNULL, for a chain around the operands before it, ISNULL(ISNULL(a, b), c),
+    // however the lambda groups it (#519). ISNULL has the type of its first operand, so for any
+    // others it is COALESCE(a, b, c): ISNULL([Code], N'abcdef') over an nvarchar(2) is 'ab' (#535).
+    public override string Coalesce(IReadOnlyList<SpelledOperand> operands)
+        => operands.All(operand => operand.HasDefaultStoreType && operand.Type == operands[0].Type)
+            ? operands.Select(operand => operand.Sql).Aggregate((before, operand) => $"ISNULL({before}, {operand})")
+            : $"COALESCE({string.Join(", ", operands.Select(operand => operand.Sql))})";
 
     // SQL Server has no boolean that is a condition: a bit is compared with what true or false is.
     /// <inheritdoc />
     public override string Condition(string value, bool negated) => $"{value} = {Literal(!negated)}";
+
+    // And a condition is no value: the bit for each case, as the provider's queries write it (#565).
+    /// <inheritdoc />
+    public override string Value(string condition) => $"CASE WHEN {condition} THEN {Literal(true)} ELSE {Literal(false)} END";
 
     /// <inheritdoc />
     public override string UnlessTrue(string comparison)

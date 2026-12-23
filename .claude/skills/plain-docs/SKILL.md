@@ -17,7 +17,8 @@ readable; they never make it vaguer. Ported from `EFCore.ComplexIndexes`.
 The root `README.md`, the package READMEs under `src/*/README.md`, which are what nuget.org shows,
 and the pages under `docs/`: the guide `docs/moving-from-complexindexes-5x.md`, and
 `docs/check-the-database.md`, `docs/row-guards.md` and `docs/value-ranges.md`, which the README
-summarises under a heading each and links.
+summarises under a heading each and links, and `docs/where-the-database-answers-otherwise.md`, which
+it links from its known limits.
 
 `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, the pages under `design/` and the
 changelog keep their own style. The changelog follows CONTRIBUTING.md#changelog, which

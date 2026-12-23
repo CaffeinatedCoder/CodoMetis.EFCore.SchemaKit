@@ -79,6 +79,20 @@ public sealed class LambdaOverARowLiveTests
         }
     }
 
+    /// <summary>What the page says of a collation that tells case apart (#551): it does, and a trailing blank is passed over all the same.</summary>
+    [TestMethod]
+    [DataRow("Latin1_General_100_CS_AS")]
+    [DataRow("Latin1_General_100_BIN2")]
+    public void A_collation_that_tells_case_apart_still_passes_over_a_trailing_blank(string collation)
+    {
+        using var database = new LiveDatabase(collation);
+        using (var context = new Lines(database.ConnectionString)) context.Database.EnsureCreated();
+        using var connection = database.Open();
+
+        Assert.AreEqual("2", InTheDatabase(database, connection, new(x => x.Code == "Active", new Line { Code = "ACTIVE" }, new Line { Code = "Active" })));
+        Assert.AreEqual("1,2", InTheDatabase(database, connection, new(x => x.Code == "Active", new Line { Code = "Active " }, new Line { Code = "Active" })));
+    }
+
     /// <summary>A record: the text of a Guid is in capitals here, which only a collation that tells case apart shows (#573).</summary>
     [TestMethod]
     public void The_text_of_a_Guid_is_in_capitals()

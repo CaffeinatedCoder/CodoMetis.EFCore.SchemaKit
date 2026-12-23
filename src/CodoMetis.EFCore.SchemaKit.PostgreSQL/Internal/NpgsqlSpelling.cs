@@ -98,10 +98,10 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     // Npgsql's queries wrap it; one that is no string is cast to text first, as COALESCE needs
     // one type.
     /// <inheritdoc />
-    public override string ConcatenationOperand(string operand, Type type, bool canBeNull)
-        => !canBeNull           ? operand
-         : type == typeof(string) ? $"coalesce({operand}, '')"
-         :                          $"coalesce({operand}::text, '')";
+    public override string ConcatenationOperand(SpelledOperand operand)
+        => !operand.CanBeNull             ? operand.Sql
+         : operand.Type == typeof(string) ? $"coalesce({operand.Sql}, '')"
+         :                                  $"coalesce({operand.Sql}::text, '')";
 
     /// <inheritdoc />
     public override string Concatenation(string left, string right) => $"({left} || {right})";
@@ -109,7 +109,7 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     // One function for the whole chain, as Npgsql's queries write a ?? b ?? c: to the planner
     // coalesce(a, coalesce(b, c)) is another expression than COALESCE(a, b, c) (#519).
     /// <inheritdoc />
-    public override string Coalesce(IReadOnlyList<string> operands) => $"coalesce({string.Join(", ", operands)})";
+    public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => $"coalesce({string.Join(", ", operands.Select(operand => operand.Sql))})";
 
     // A boolean is a condition by itself.
     /// <inheritdoc />
