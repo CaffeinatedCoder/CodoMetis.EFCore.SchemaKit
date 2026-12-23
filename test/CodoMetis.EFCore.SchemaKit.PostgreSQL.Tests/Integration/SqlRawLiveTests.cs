@@ -42,6 +42,20 @@ public sealed class SqlRawLiveTests
         }
     }
 
+    /// <summary>A placeholder in double quotes over a column PostgreSQL writes bare: the server takes the column. As text it is no column (42703).</summary>
+    [TestMethod]
+    public void A_placeholder_in_double_quotes_is_the_column_on_the_server()
+    {
+        var (migrated, created) = Both<Models.Bare, SqlRawModels.PathInQuotes>();
+        using (migrated)
+        using (created)
+        {
+            CollectionAssert.AreEqual(created.Indexes(), migrated.Indexes());
+            StringAssert.EndsWith(migrated.Indexes().Single(), "WHERE (note IS NOT NULL)");
+            Assert.AreEqual("42703", Assert.ThrowsExactly<PostgresException>(() => migrated.Execute("CREATE INDEX ix_text ON role_grants (\"RoleId\") WHERE \"{Note}\" IS NOT NULL")).SqlState);
+        }
+    }
+
     /// <summary>The rebuild around a renamed column: the placeholder names the column as it is afterwards.</summary>
     [TestMethod]
     public void A_placeholder_follows_its_columns_rename()

@@ -35,7 +35,7 @@ internal static class SqlComments
         /// <summary>Where each comment starts and ends, in their order.</summary>
         public List<(int Start, int End)> Comments { get; } = [];
 
-        /// <summary>Where a brace is no placeholder: a literal, a delimited name, and what stands between two quotes within one comment.</summary>
+        /// <summary>Where a brace is no placeholder: a literal, a delimited name that is more than one, and what stands between two quotes within one comment.</summary>
         public List<(int Start, int End)> Literals { get; } = [];
 
         /// <summary>What stands in brackets or backticks, where they are read as a name's and may be a subscript's.</summary>
@@ -132,12 +132,15 @@ internal static class SqlComments
             if (end < 0) (end, reading.Ends) = (sql.Length, false);
 
             if (sql[i] == '\'') reading.Literals.Add((i, end));
-            else if (sql[i] == '"') reading.Literals.Add((i, end));
+            else if (sql[i] == '"')
+            {
+                if (!IsAPathAlone(sql, i, end)) reading.Literals.Add((i, end));
+            }
             else if (sql[i] is '[' or '`' && end > i + 1)
             {
                 // A name in either reading tells something of its brace; one that may be a subscript does not.
                 if (!IsANameWithABrace(sql, i, sql[i] == '[' ? ']' : '`')) reading.Names.Add((i, end));
-                reading.Literals.Add((i, end));
+                if (!IsAPathAlone(sql, i, end)) reading.Literals.Add((i, end));
             }
             else if (sql[i] is '-' or '/' && end > i + 1)
             {
@@ -184,12 +187,19 @@ internal static class SqlComments
         return close < 0 ? -1 : close + tag.Length;
     }
 
-    // [a{Q}b]: a path stands beside no letter, so this is no subscript with a path in it, which
-    // ARRAY[{P}, 1] is.
-    private static bool IsANameWithABrace(string sql, int start, char closing)
-        => EndOfQuote(sql, start, closing) is > 0 and var end && BraceBesideALetter.IsMatch(sql.Substring(start, end - start));
+    // "{Note}": the path is the column it was before a delimited name was read (#558). Of a column
+    // the database writes bare it is that column's name, note, delimited by hand.
+    private static bool IsAPathAlone(string sql, int start, int end) => end - start > 4 && sql[start + 1] == '{' && sql.IndexOf('}', start) == end - 2;
 
-    private static readonly Regex BraceBesideALetter = new(@"\A[^']*(?:\w\{|\}\w)[^']*\z", RegexOptions.CultureInvariant);
+    // [a{Q}b]: a path stands beside no letter, so this is no subscript with a path in it, which
+    // ARRAY[{P}, 1] is. Where it could still be one, the path is a column, as it was: behind a word
+    // or another bracket, and with a blank, a bracket or a quote in it. In a[b[1]] = {P}OR c[2] the
+    // two brackets are two ends and no doubled one.
+    private static bool IsANameWithABrace(string sql, int start, char closing)
+        => !IsWithinAWord(sql, start) && (start == 0 || sql[start - 1] is not (']' or ')' or '['))
+           && EndOfQuote(sql, start, closing) is > 0 and var end && BraceBesideALetter.IsMatch(sql.Substring(start + 1, end - start - 2));
+
+    private static readonly Regex BraceBesideALetter = new(@"\A[^'\s\[\]`]*(?:\w\{|\}\w)[^'\s\[\]`]*\z", RegexOptions.CultureInvariant);
 
     private static bool IsWithinAWord(string sql, int at)
         => at > 0 && (char.IsLetterOrDigit(sql[at - 1]) || sql[at - 1] is '_' or '$' or >= '\u0080');

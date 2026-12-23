@@ -197,6 +197,8 @@ public sealed class SqlRawTests
     [DataRow("{Name} <> E'it\\'s -- {Code}'")]
     [DataRow("{Name} <> $$-- {Code}$$")]
     [DataRow("/* c */ {Name} <> $q$ -- {Code}$q$")]
+    [DataRow("[it's] > 1 AND a = $$b$$ OR [it's] < {Rank}", DisplayName = "In the second reading alone, where brackets are names")]
+    [DataRow("/* /* */ it's */ a = $$b$$ AND {Rank} > 1 -- it's", DisplayName = "In the reading in which a comment holds no other")]
     public void A_literal_the_scan_cannot_read_is_refused_beside_a_comment(string sql)
         => StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a literal that is not read");
 
@@ -221,10 +223,21 @@ public sealed class SqlRawTests
     [DataRow("{Name} = ANY (ARRAY['a]', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a]', '{Code}']) AND »{Rank}« > 1»", DisplayName = "One with a bracket in a literal")]
     [DataRow("(ARRAY['a'])[1] = {Name}", "«(ARRAY['a'])[1] = »{Name}", DisplayName = "One of a number")]
     [DataRow("{Name} <> '5$–6$' AND {Rank} > 1", "{Name}« <> '5$–6$' AND »{Rank}« > 1»", DisplayName = "Two dollar signs in a literal, with no ASCII between them")]
+    [DataRow("{Name} <> '5$–6$' AND {Rank} > 1 -- c", "{Name}« <> '5$–6$' AND »{Rank}« > 1 -- c»", DisplayName = "The same ahead of a comment")]
     [DataRow("{Name} <> '$a$' AND {Rank} > 1", "{Name}« <> '$a$' AND »{Rank}« > 1»", DisplayName = "What a tag looks like, in a literal")]
-    [DataRow("\"a{Rank}\" > 1 AND \"{Rank}\" > {Rank}", "«\"a{Rank}\" > 1 AND \"{Rank}\" > »{Rank}", DisplayName = "Braces in a name in double quotes")]
+    [DataRow("\"a{Rank}\" > 1 AND \"{Rank}b\" > {Rank}", "«\"a{Rank}\" > 1 AND \"{Rank}b\" > »{Rank}", DisplayName = "Braces in a name in double quotes")]
+    [DataRow("\"{Name}\" IS NOT NULL", "«\"»{Name}«\" IS NOT NULL»", DisplayName = "A path alone in double quotes is the column, as before")]
+    [DataRow("[{Name}] IS NOT NULL AND [it's] > 1", "«[»{Name}«] IS NOT NULL AND [it's] > 1»", DisplayName = "And in brackets that are a name")]
+    [DataRow("(a[b[1]] = {Rank}OR c[2] > 1)", "«(a[b[1]] = »{Rank}«OR c[2] > 1)»", DisplayName = "Two brackets that end two subscripts")]
+    [DataRow("d [e [1]] = {Rank}OR c[2] > 1", "«d [e [1]] = »{Rank}«OR c[2] > 1»", DisplayName = "The same behind a blank")]
+    [DataRow("true = ANY (ARRAY[NOT{Name}])", "«true = ANY (ARRAY[NOT»{Name}«])»", DisplayName = "A path beside a word in an array")]
+    [DataRow("true = ANY (ARRAY [{Name}IS NULL])", "«true = ANY (ARRAY [»{Name}«IS NULL])»", DisplayName = "The same behind a blank, ahead of the word")]
     [DataRow("[a\"b] <> '{Code}' OR [a\"b] IS NULL", "«[a\"b] <> '{Code}' OR [a\"b] IS NULL»", DisplayName = "A double quote in two names, a literal or a name between them")]
     [DataRow("[a{Rank}b] > {Rank}", "«[a{Rank}b] > »{Rank}", DisplayName = "Braces beside a letter in brackets")]
+    [DataRow("[{Rank}b] > {Rank}", "«[{Rank}b] > »{Rank}", DisplayName = "Ahead of a letter alone")]
+    [DataRow("`a{Rank}b` > {Rank}", "«`a{Rank}b` > »{Rank}", DisplayName = "In backticks")]
+    [DataRow("d['a{Rank}'] > {Rank}", "«d['a{Rank}'] > »{Rank}", DisplayName = "In a literal in brackets")]
+    [DataRow("x [{Rank}, 'b{Rank}c'] > 1", "«x [»{Rank}«, 'b{Rank}c'] > 1»", DisplayName = "Beside a letter in a literal, in the brackets of a path")]
     [DataRow("{Rank} = ANY (ARRAY[{Rank}, 1])", "{Rank}« = ANY (ARRAY[»{Rank}«, 1])»", DisplayName = "A path in a subscript's brackets")]
     public void An_apostrophe_in_a_delimited_name_opens_no_literal(string sql, string stored) => Assert.AreEqual(stored, P(x => Sql.Raw<bool>(sql)));
 
@@ -249,6 +262,10 @@ public sealed class SqlRawTests
     {
         Assert.AreEqual("{Rank}« > 1 -- don't\n AND {Name} IS NULL»", Show(SqlTemplate.Raw("{Rank} > 1 -- don't\n AND {Name} IS NULL")));
         Assert.AreEqual("{Rank}« > 1 -- don't\n AND n <> '»{Name}«'»", Show(SqlTemplate.Raw("{Rank} > 1 -- don't\n AND n <> '{Name}'")));
+
+        // A path in quotes of the filter's own is one to both, so the index of such a filter is no migration.
+        const string delimited = "\"{Name}\" IS NOT NULL";
+        Assert.AreEqual(P(x => Sql.Raw<bool>(delimited)), Show(SqlTemplate.Raw(delimited)));
     }
 
     /// <summary>What stands around it is still checked: a conversion that can change the value has no spelling here either.</summary>

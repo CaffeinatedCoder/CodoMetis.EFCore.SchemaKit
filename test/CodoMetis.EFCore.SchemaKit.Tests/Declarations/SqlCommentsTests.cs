@@ -32,7 +32,7 @@ public sealed class SqlCommentsTests
     [
         .. Of(Kind.Plain, "a > 1"), .. Of(Kind.Path, "{P}"), .. Of(Kind.Terminator, ";"),
         .. Of(Kind.Quoted, "'x'", "'{Q}'", "'a; -- b'", "'a -- {Q}'", "'a; /* b'", "'it''s; -- {Q}'", "'5\" [ {Q}'", "'a\n-- {Q}'"),
-        .. Of(Kind.Quoted, "'5$–6$'", "\"n{Q}m\"", "\"{Q}\""), .. Of(Kind.Quoted, "\"n\"", "\"it's\"", "\"n; --m\"", "\"n /* m\"", "\"n\"\"m; --o\"", "\"n[m\""),
+        .. Of(Kind.Path, "\"{P}\""), .. Of(Kind.Quoted, "'5$–6$'", "\"n{Q}m\"", "\"{Q}m\"", "\"{Q}{Q}\""), .. Of(Kind.Quoted, "\"n\"", "\"it's\"", "\"n; --m\"", "\"n /* m\"", "\"n\"\"m; --o\"", "\"n[m\""),
         .. Of(Kind.Comment, "-- c\n", "-- don't\n", "-- \" [ /* \n", "-- it's\r\n", "/* c */", "/* it's; */", "/* it's\n -- */"),
     ];
 
@@ -43,11 +43,11 @@ public sealed class SqlCommentsTests
         ["PostgreSQL"] =
         [
             .. Everywhere, .. Nested,
-            .. Of(Kind.Plain, "x[1]", "x[1 /* it's */]", "d['a]']", "ARRAY['a]', 'b[']", "$1", "d ->> 'a''b'", "a$b$", "2*/* it's */3"),
-            .. Of(Kind.Quoted, "ARRAY['; -- c']", "$$a; -- it's$$", "$t$a; -- it's {Q}$t$", "$ä$a; -- b$ä$", "$ä$it's {Q}$ä$", "E'it\\'s; -- {Q}'", "E'a\\\\'", "'c:\\'"),
+            .. Of(Kind.Plain, "x[1]", "x[y[1]]", "x[1 /* it's */]", "d['a]']", "ARRAY['a]', 'b[']", "$1", "d ->> 'a''b'", "a$b$", "2*/* it's */3"),
+            .. Of(Kind.Path, "{P}OR b", "x[{P}]"), .. Of(Kind.Quoted, "ARRAY['; -- c']", "$$a; -- it's$$", "$t$a; -- it's {Q}$t$", "$ä$a; -- b$ä$", "$ä$it's {Q}$ä$", "E'it\\'s; -- {Q}'", "E'a\\\\'", "'c:\\'"),
         ],
-        ["SQL Server"] = [.. Everywhere, .. Nested, .. Of(Kind.Quoted, "[n{Q}m]", "N'5$–6$'", "[n; --m]", "[n]]m; --o]", "[n]]m /* o]", "[n\"m]", "[n]]\"m]", "[it's]", "N'a; -- {Q}'", "'c:\\'")],
-        ["SQLite"] = [.. Everywhere, .. Of(Kind.Comment, "/* a /* it's */"), .. Of(Kind.Quoted, "`n{Q}m`", "`n; --m`", "`it's`", "[n; --m]", "'*/ {Q}'", "'*/'")],
+        ["SQL Server"] = [.. Everywhere, .. Nested, .. Of(Kind.Quoted, "[n{Q}m]", "[{Q}m]", "[n{Q}]", "N'5$–6$'", "[n; --m]", "[n]]m; --o]", "[n]]m /* o]", "[n\"m]", "[n]]\"m]", "[it's]", "N'a; -- {Q}'", "'c:\\'")],
+        ["SQLite"] = [.. Everywhere, .. Of(Kind.Comment, "/* a /* it's */"), .. Of(Kind.Quoted, "`n{Q}m`", "`{Q}m`", "[{Q}m]", "`n; --m`", "`it's`", "[n; --m]", "'*/ {Q}'", "'*/'")],
     };
 
     [TestMethod]

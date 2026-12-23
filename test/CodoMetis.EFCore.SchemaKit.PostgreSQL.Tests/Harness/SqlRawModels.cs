@@ -53,6 +53,29 @@ public static class SqlRawModels
         }
     }
 
+    /// <summary>A placeholder in double quotes of its own, over a column PostgreSQL writes bare: the column's name, delimited.</summary>
+    public sealed class PathInQuotes : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Grants(modelBuilder).Property(x => x.Note).HasColumnName("note");
+            Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.RoleId, where: x => Sql.Raw<bool>("\"{Note}\" IS NOT NULL"), name: "ix_quoted")]);
+        }
+    }
+
+    /// <summary>The same as the reader of a 5.x snapshot makes it of the filter's text.</summary>
+    public sealed class PathInQuotesOf5x : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Grants(modelBuilder).Property(x => x.Note).HasColumnName("note");
+            Grants(modelBuilder).DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("RoleId"))])
+            {
+                Name = "ix_quoted", Where = new Predicate(SqlTemplate.Raw("\"{Note}\" IS NOT NULL")),
+            }]);
+        }
+    }
+
     /// <summary>A placeholder that names no property: the one path of a lambda that no compiler saw.</summary>
     public sealed class WithAPathThatNamesNothing : ITestModel
     {
