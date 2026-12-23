@@ -147,7 +147,7 @@ public sealed class RefusalTableTests
         },
         new("SK4001", "a line break inside a string of a condition by hand")
         {
-            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> 'a\nb'")) }), Without = Folders,
+            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> N'a\nb'")) }), Without = Folders,
             Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> E'a\\nb'")) }),
         },
         new("SK4006", "a json as a key")
@@ -284,7 +284,7 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "WayOutOfAKeyWithoutAClass", "WayOutOfAnElement", "WayOutOfACollation", "WayOutOfAVirtualColumn",
+            "LineBreakInAQuote", "CharacterInAQuote", "WayOutOfAKeyWithoutAClass", "WayOutOfAnElement", "WayOutOfACollation", "WayOutOfAVirtualColumn",
             "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
             "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
         ]),

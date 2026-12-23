@@ -404,6 +404,9 @@ compressed clustered index, under "Good to know":
   - **`SK3005`, a text that is not the same on every way a migration is applied.** It is a line
     break inside a string, a line that begins with `GO` or a backslash at the end of a line, in
     a condition.
+  - **`SK3006`, a character no migration can hold.** U+0085, U+2028 or U+2029, three kinds of line
+    end you rarely see, in the condition or in a name. EF Core's code for the migration would not
+    compile. Compare with another value, or rename what has it.
   - **`SK3007`, a carried column SQL Server carries in no index.** Map the property to a type with
     `max`, or take it out of `include:`.
   - **`SK3008`, an option a column of the table rules out.** The message names the option and the

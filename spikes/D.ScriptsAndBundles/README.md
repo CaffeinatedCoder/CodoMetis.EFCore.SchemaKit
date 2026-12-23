@@ -377,7 +377,9 @@ database after the first, the run fails with one row for each path.
   after the bundle, and 181 after the idempotent script, on 16 and 18. SQL Server's trigger with
   its line breaks inside the constant is 219 and 239; on one line it is 203 on every path. The
   trigger behaves the same. A comparison of catalog text between two databases built on
-  different paths does not come out equal. `run.sh` holds which paths agree.
+  different paths does not come out equal. `run.sh` holds which paths agree. Since #541
+  SchemaKit's PostgreSQL dialect writes such a body as an escape string on one line, so the
+  function is 153 characters on every path now; the 181 are what it was measured as before.
 - **On SQL Server an error at run time does not end the batch, and a migration is one batch.**
   The control shows it: after Msg 226 the script goes on, records the migration and commits, so
   the migration counts as applied with one of its statements never run, and the second run does
