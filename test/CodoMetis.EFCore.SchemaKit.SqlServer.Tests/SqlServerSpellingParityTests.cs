@@ -153,6 +153,8 @@ public sealed class SqlServerSpellingParityTests
 
         var nan = double.NaN;
         Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => (x.NDouble ?? nan) > 1));
+        Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => x.Double == nan));
+        Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => x.Double != double.NaN));
     }
 
     /// <summary>
