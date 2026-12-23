@@ -44,16 +44,14 @@ public sealed class RefusalTableTests
 {
     private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
-    private static void WithSequenceViews(DbContextOptionsBuilder<ModelOf> options)
-    {
-        Npgsql(options);
-        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SequenceViewExtension());
-    }
-
     private static Action<ModelBuilder> Both(Action<ModelBuilder> tables, Action<ModelBuilder> declare) => modelBuilder => { tables(modelBuilder); declare(modelBuilder); };
 
     private static void Folders(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().ToTable("folders")
         .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
+
+    private static Action<ModelBuilder> Typed(string storeType) => m => m.Entity<Folder>().Property(x => x.T).HasColumnType(storeType);
+
+    private static Action<ModelBuilder> Generated(bool? stored) => m => m.Entity<Folder>().Property(x => x.T).HasComputedColumnSql("upper('a')", stored);
 
     private static Action<ModelBuilder> Declared(params IPostgresObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclarePostgresUnchecked(declared));
 
@@ -100,19 +98,6 @@ public sealed class RefusalTableTests
         {
             Snapshot = () => Leaving.Written(Npgsql, Beside(was)), Refused = Beside(was), Corrected = now,
         };
-
-    // ── A table that moves ──
-
-    private static Action<ModelBuilder> Grants(string? schema) => modelBuilder
-        => modelBuilder.Entity<RoleGrant>().ToTable("role_grants", schema).DeclarePostgres(pg => [pg.BTree(x => x.GranteeId, name: "ix_grantee")]);
-
-    private static Action<ModelBuilder> Numbers(string? schema) => modelBuilder =>
-    {
-        modelBuilder.HasSequence<int>("numbers", schema);
-        modelBuilder.Entity<RoleGrant>().ToTable("role_grants");
-        modelBuilder.Model.Declare([new SequenceView { Name = "last_number", Sequence = "numbers", SequenceSchema = schema }]);
-    };
-
 
     private static readonly string LongName = new('n', 64);
 
@@ -161,6 +146,26 @@ public sealed class RefusalTableTests
             Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> 'a\nb'")) }), Without = Folders,
             Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.Raw("\"T\" <> E'a\\nb'")) }),
         },
+        new("SK4006", "a json as a key")
+        {
+            Refused = Both(Declared(On("T")), Typed("json")), Without = Both(Folders, Typed("json")), Corrected = Both(Declared(On("T")), Typed("jsonb")),
+        },
+        new("SK4006", "a citext compared by = in an exclusion constraint")
+        {
+            Refused = Both(Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.T).Overlaps(x => x.Open), name: "ex")])), Typed("citext")),
+            Without = Both(Folders, Typed("citext")),
+            Corrected = Both(Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.T!.ToLower()).Overlaps(x => x.Open), name: "ex")])), Typed("citext")),
+        },
+        new("SK4006", "a collation on a jsonb")
+        {
+            Refused = Both(Declared(On(new BTreeKey(new KeyTarget.Column("T")) { Collation = "C" })), Typed("jsonb")), Without = Both(Folders, Typed("jsonb")),
+            Corrected = Both(Declared(On("T")), Typed("jsonb")),
+        },
+        new("SK4007", "an index over a virtual column")
+        {
+            Refused = Both(Declared(On("T")), Generated(stored: null)), Without = Both(Folders, Generated(stored: null)), Corrected = Both(Declared(On("T")), Generated(stored: true)),
+            Provider = options => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.SetPostgresVersion(18, 0); }),
+        },
         new("SchemaKitStrings.DependsOnAnUndeclaredObject", "a guard whose function is not declared")
         {
             Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")])), Without = Folders,
@@ -205,6 +210,10 @@ public sealed class RefusalTableTests
             m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates")])),
         From5x<Rental>("SchemaKitStrings.IdentifierTooLong", "a constraint on a TPC root whose copy has a shortened name",
             m => m.Entity<Rental>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
+        From5x<Pallet>("SchemaKitStrings.IdentifierTooLong", "an index on an abstract TPC root with one table below it",
+            m => m.Entity<Pallet>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_pallets")])),
+        From5x<Loan>("SchemaKitStrings.IdentifierTooLong", "a constraint on an abstract TPC root with one table below it",
+            m => m.Entity<Loan>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
         From5x<Reading>("SchemaKitStrings.IdentifierTooLong", "a short name on a column of 66 bytes",
             m =>
             {
@@ -223,23 +232,6 @@ public sealed class RefusalTableTests
             m => m.Entity<Slot>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_slot")])),
         From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters",
             m => m.Entity<Memo>().DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo_text")])),
-
-        // A move Npgsql writes no statement for, which is the way back of every move out of the default schema.
-        new("PgStrings.MoveToTheDefaultSchemaNotWritten", "a table with an index that moves out of the default schema")
-        {
-            Snapshot = () => Leaving.Written(Npgsql, Grants(null)), Refused = Grants(null), Corrected = Grants("grants"),
-            Kept = ("corrected: Down", "#544"),
-        },
-        new("PgStrings.MoveToTheDefaultSchemaNotWritten", "a model with an index that gets a default schema")
-        {
-            Snapshot = () => Leaving.Written(Npgsql, Grants(null)), Refused = Grants(null), Corrected = Both(m => m.HasDefaultSchema("app"), Grants(null)),
-            Kept = ("corrected: Down", "#544"),
-        },
-        new("PgStrings.SequenceMoveToTheDefaultSchemaNotWritten", "a sequence an object needs that moves out of the default schema")
-        {
-            Snapshot = () => Leaving.Written(WithSequenceViews, Numbers(null)), Refused = Numbers(null), Corrected = Numbers("sales"), Provider = WithSequenceViews,
-            Kept = ("corrected: Down", "#544"),
-        },
     ];
 
     private static readonly RefusalTable Refusals = new(Npgsql, Rows);
@@ -288,7 +280,8 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
+            "LineBreakInAName", "LineBreakInALiteral", "LineBreakInAQuote", "WayOutOfAKeyWithoutAClass", "WayOutOfAnElement", "WayOutOfACollation", "WayOutOfAVirtualColumn",
+            "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
             "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
         ]),
         ("The verifier, which reads a database and refuses no migration.",

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -24,7 +25,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Legacy.Internal;
 /// expression stands in parentheses of its own whatever it holds, and a storage parameter is
 /// written <c>false</c> where <c>PgIndex</c> writes <c>off</c>. Only the end of a filter or an
 /// expression that ends with a line comment or a terminator is another text, which no script of
-/// 5.x's carried (#546). 5.x rendered when the migration
+/// 5.x's carried (#546), and so is a literal or a name with a line break in it, which its
+/// idempotent script changed (#539). 5.x rendered when the migration
 /// was applied, with the version installed then, whichever version had scaffolded it. From 5.1.0
 /// to 5.6.0 the generator wrote one text. Before 5.0.0 it wrote neither <c>DESC</c> nor a null
 /// order (read from its tags), so a database applied back then holds such an index without the
@@ -112,7 +114,10 @@ internal sealed class ComplexIndexes5xIndexPartsRewriter(ISqlGenerationHelper sq
         if (!string.IsNullOrEmpty(index.Filter)) statement.Append(" WHERE ").Append(Ended(index.Filter));
         statement.Append(sql.StatementTerminator);
 
-        return [new SqlOperation { Sql = statement.ToString(), SuppressTransaction = concurrently }];
+        // A line break in a literal or a name on one line, since an idempotent script indents it
+        // there: by that script the index was another than by every other way (#539). The value and
+        // the name are the ones 5.x's statement had, and so is the index.
+        return [new SqlOperation { Sql = PgLineBreaks.Carried(statement.ToString()), SuppressTransaction = concurrently }];
     }
 
     // Where the text is not 5.x's: the end of SQL written by hand, which the kernel's rules for one

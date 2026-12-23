@@ -65,7 +65,7 @@ ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING
 ```
 
 The condition is a lambda over your entity. When SchemaKit cannot write a lambda as SQL, your build
-fails on that line (`SK2001` to `SK2017`), not a migration later. Where the build runs no analyzer,
+fails on that line (`SK2001` to `SK2018`), not a migration later. Where the build runs no analyzer,
 `OnModelCreating` throws instead. A few lambdas fail only when your model is built, because only the
 model shows the problem.
 
@@ -236,6 +236,18 @@ Good to know:
 - **A GiST key on a scalar column needs `btree_gist`,** and the migration installs it, as for an
   exclusion constraint. A key that names an operator class, `.Ops(new GistOpClass("gist_int4_ops"))`,
   gets no extension from the migration: declare it with `HasPostgresExtension("btree_gist")`.
+- **`migrations add` fails for a key PostgreSQL would reject.** You get `SK4006` when a column's
+  type has no default operator class for the index's access method, such as `json` in a B-tree
+  index, or `integer` in an SP-GiST index. The same goes for a collation on a key whose type has
+  none, and for a constraint that compares a `citext` by `=`: write
+  `pg.Equal(x => x.Name.ToLower())` there. A type SchemaKit does not know, such as an enum or a
+  domain, is checked by PostgreSQL when the migration runs. So is a type that an extension like
+  `btree_gin` may add support for.
+- **PostgreSQL has no index over a virtual generated column.** With
+  `SetPostgresVersion(18, 0)`, `HasComputedColumnSql(…)` without `stored: true` makes one.
+  `migrations add` fails (`SK4007`) when an index or an
+  exclusion constraint reads such a column, also in `include:` or `where:`. Add `stored: true`, or
+  declare the index on the expression itself.
 - **`nullsDistinct:` is a parameter of `pg.Unique` only.** PostgreSQL has `NULLS NOT DISTINCT` for
   a unique index and for no other.
 - **`include:` takes properties.** An expression there throws in `OnModelCreating`
@@ -459,14 +471,18 @@ ids and the names of the details stay the same in later versions.
 | `SK1010` | A name is longer than the database keeps: 63 bytes on PostgreSQL, 128 characters on SQL Server | Give the object, the column or the table a shorter name |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
-| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
+| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
 | `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
+| `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
+| `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
 | `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
 | `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
 | `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |
+| `SK4006` | A key of an index, or a column a constraint compares by `=`, has a type PostgreSQL does not take there, such as `json` in a B-tree index | Use another type or access method, or an expression over the column |
+| `SK4007` | An index or a constraint on PostgreSQL reads a generated column that is not stored | Call `HasComputedColumnSql(…, stored: true)` |
 
 Good to know:
 
@@ -475,7 +491,7 @@ Good to know:
   is a missing registration. They are plain exceptions, and you see them before the findings.
 - **A finding is about your model, not about the snapshot.** A snapshot from an earlier version may
   hold what is rejected in a model. The next migration moves off it.
-- **`SK2001` to `SK2017` come from the compiler.** They report a lambda that a declaration
+- **`SK2001` to `SK2018` come from the compiler.** They report a lambda that a declaration
   cannot use, on the line where you wrote it.
 
 ## Keep rows from being deleted
@@ -495,6 +511,10 @@ modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
 The delete of a paid invoice now fails, whether it comes from `SaveChanges`, from `ExecuteDelete` or
 from SQL someone typed. The error is the one a check constraint raises, SQLSTATE 23514, with the
 guard's name. `TRUNCATE` is not stopped.
+
+A migration that deletes a guarded row of `HasData` fails too.
+[Take a seeded row out of the model](docs/row-guards.md#take-a-seeded-row-out-of-the-model) has the
+two ways round it.
 
 [Keep rows from being deleted](docs/row-guards.md) shows how to catch the error. It also says what a
 migration writes and what to know about the guard and
@@ -531,7 +551,8 @@ Good to know:
   index. The check reads PostgreSQL's catalog in this release.
 - **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
   index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
-  a key such as a string without a length. Each message says what to change, and they come
+  a key such as a string without a length. `SK3007` and `SK3008` are for a column it cannot carry
+  and an option it does not take on that table. Each message says what to change, and they come
   together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database
@@ -629,7 +650,6 @@ tests apply each change to a server in CI. They compare the catalog it leaves wi
 | **Check SQL Server's indexes** with `VerifySchemaKitAsync`. Each is `Unverifiable` | [#30](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/30) |
 | **Row guards** for updates or `TRUNCATE`, with a message of your own, or on SQL Server and SQLite | [#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47) |
 | **Objects on SQLite.** There is no package for it yet. A package of your own cannot create an object on a table the same migration rebuilds: `migrations add` fails | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
-| **A table with a constraint that moves back to the default schema,** `ToTable("x", "grants")` to `ToTable("x")`. `migrations add` fails, since Npgsql writes no statement for that move. Name the schema, `ToTable("x", "public")`, and the migration moves the table | [#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105) |
 | **A cast in a lambda that changes the value,** such as `(int)x.Amount == 2`. Your build fails (`SK2001`) | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
 | **A member of an element of a JSON collection, and an owned type mapped with `ToJson()`.** `migrations add` fails | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
 
@@ -656,9 +676,12 @@ Known limits of this preview, each with what it costs:
   declarations and reports no error. Do not register `IMigrationsModelDiffer` there.
   [`VerifySchemaKitAsync`](#check-what-the-database-holds) reports each of those declarations as
   `Missing` on a database migrated that way, which the consumer smoke test shows.
-- **A table without a declaration that moves back to the default schema stays where it was.** That is
-  Npgsql's ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)). With a declaration on the table, `migrations add` fails, as the
-  table above says.
+- **A table without a declaration that moves back to the default schema stays where it was.** That
+  happens when `ToTable("x", "grants")` becomes `ToTable("x")`, and when you revert a migration that
+  moved the table into a schema. Npgsql writes no statement for that move
+  ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
+  Name the schema, `ToTable("x", "public")`, and it does. For a table with a declaration on it, the
+  migration contains the statement, `ALTER TABLE … SET SCHEMA public`.
 
 ## Which package for which EF Core
 

@@ -253,7 +253,7 @@ What you change on the way is in the first migration too:
 | A constraint on a derived type that shares its table with its base type | Declare it on the base type. On the derived type, `migrations add` fails. For a column only the derived type has, name it through that type: `pg.Equal(x => ((Stay)x).GuestId)`, or `(x as Stay)!.GuestId` | None | `A_5x_snapshot_with_the_objects_on_the_derived_type_is_the_model_on_the_base_type_both_ways` ¹, `A_constraint_on_a_derived_type_that_shares_its_table_is_refused` |
 | `UseBtreeGist()` | `modelBuilder.HasPostgresExtension("btree_gist")`, which is what 5.x called | None. Without the line, one operation that has no SQL: Npgsql drops no extension | `The_extension_5x_declared_is_Npgsqls_and_left_out_it_is_not_dropped` ¹ |
 | Neither `UseBtreeGist()` nor the switch below | Nothing. The migration that first needs `btree_gist` writes `CREATE EXTENSION IF NOT EXISTS btree_gist` | None | `A_new_constraint_is_one_statement_after_the_extension_it_needs` |
-| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()`, which sets the same annotation | None | `Both_names_set_the_annotation_5x_wrote` |
+| `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()`, which sets the same annotation | None | `The_suppress_switch_is_the_annotation_5x_wrote` |
 | `AddExclusionConstraintFilter(…)` | `entityType.Redeclare<PgExclusion>(ex => ex.AndWhereUnchecked(…))`: [a condition a convention adds](#a-condition-a-convention-adds) | None | `LegacyConventionHandoverTests` |
 
 ¹ The test compares with a snapshot written in the test in 5.x's form, not with one 5.x wrote.
@@ -585,7 +585,8 @@ The first migration after the move has no operations for any of these:
   lists the forms. A condition you keep as SQL is not checked for them.
 - **A string in a condition stays on one line.** `migrations add` fails (`SK3005`) for a condition
   with a line break inside a string, a line that begins with `GO` or a backslash at the end of a
-  line. Change the text, or take the index out: the next migration drops the index 5.x built
+  line. An application that calls `Migrate()` when it starts fails there with the same error
+  (`A_kept_filter_that_is_refused_fails_when_the_application_migrates`). Change the text, or take the index out: the next migration drops the index 5.x built
   (`What_5x_built_is_dropped_and_built_again`).
 - **A clustered index needs a primary key that is not clustered.** Keep
   `HasKey(…).IsClustered(false)` in your model. Without it `migrations add` fails (`SK3001`,
@@ -715,13 +716,15 @@ SQL Server takes fewer of these in a condition
 ### When the same lambda is other SQL than in 5.x
 
 SchemaKit writes a lambda as Npgsql writes it in a query, so PostgreSQL can use the index for that
-query. In four known cases that is not the SQL you had. The first migration then drops the object and
-creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuilt`):
+query. In six known cases that is not the SQL you had. The first migration then drops the object and
+creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuilt`,
+`A_condition_that_EF_Core_shortens_is_rebuilt`):
 
 - **You replace a string filter on a column that can be null.** `{Tag} <> 'blocked'` leaves out the
   rows without a tag. `x.Tag != "blocked"` keeps them, as C# does:
   `("Tag" <> 'blocked' OR "Tag" IS NULL)`. These are two conditions.
-  `x.Tag != null && x.Tag != "blocked"` covers the rows the string covered, and is rebuilt too.
+  `x.Tag != null && x.Tag != "blocked"` covers the rows the string covered, and is rebuilt too:
+  it is `("Tag" IS NOT NULL AND "Tag" <> 'blocked')`.
 - **You compare a `float`.** SchemaKit writes `x.Ratio == 0.1f` as
   `"Ratio" = 0.10000000149011612`, the value the column holds. 5.x wrote `0.1`, which PostgreSQL
   compares as double precision, so no row with `0.1f` met the condition. A float that its shortest
@@ -738,6 +741,16 @@ creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuil
   first, so 5.x's index served no query written with that lambda. A concatenation in parentheses of
   its own, `a + (b + c)`, is joined from the left in the same way
   ([#519](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/519)).
+- **You wrote something EF Core leaves out of a query.** `x.Code ?? "none"` on a column that cannot
+  be null is `"Code"`. Behind `x.Count != null &&`, a comparison of `x.Count` has no null rows left
+  to keep, so `!(x.Count > 5)` is `"Count" <= 5` there. A test for null on a column that cannot be
+  null is dropped when something else is left of the condition
+  ([#548](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/548)).
+- **You wrote a `decimal` inside an expression, or compared a length with a `long`.**
+  `x.Price ?? 5m` is `coalesce("Price", 5.0)`, where 5.x wrote `5`. `x.Code.Length > 5L` is
+  `CAST(length("Code") AS bigint) > 5`. PostgreSQL uses the index for EF Core's query only when both
+  are written the same way
+  ([#548](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/548)).
 
 ### How a value is written
 
@@ -759,7 +772,7 @@ You can also compare [the member a converter stores](#a-member-of-a-value-object
 ### What is rejected
 
 **Some lambdas fail in your build.** The analyzer in SchemaKit's package reports them in the editor
-and in the build (`SK2001` to `SK2011`, and `SK2017`). Where no analyzer runs, `OnModelCreating`
+and in the build (`SK2001` to `SK2011`, `SK2017` and `SK2018`). Where no analyzer runs, `OnModelCreating`
 throws on the same line, with a message that says why (`LambdaTranslatorTests`). It also throws for
 what only shows when the code runs, such as a variable that holds null:
 
@@ -775,6 +788,16 @@ what only shows when the code runs, such as a variable that holds null:
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).
 - **A null handed to a method,** such as `x.Name.Replace("x", null)`. Write `""`
   ([#228](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/228)).
+- **A property that can be null, handed to `Replace`.** `x.Code.Replace("-", x.Nick)` is `NULL` in
+  the database for a row without a nick, where C# takes an empty string. Write `x.Nick ?? ""`, or
+  put `x.Nick != null &&` in front
+  (`A_property_that_can_be_null_is_refused_where_a_null_is_no_NULL_to_CSharp`,
+  [#550](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/550)).
+- **A `bool`, an enum, a date, a `decimal`, a `double` or a `float` added to a string, in a
+  condition.** PostgreSQL's text for `true` is `true`, and C#'s is `True`. An integer, a `Guid` and a
+  `char` work, and a key takes them all
+  (`A_value_whose_text_is_another_in_the_database_is_refused_in_a_condition`,
+  [#518](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/518)).
 - **A method that is not in the list above.**
 
 **Others fail when your model is built,** because only the model shows the problem
@@ -789,6 +812,13 @@ what only shows when the code runs, such as a variable that holds null:
 - **A value beside a property with a converter,** where it is not compared with the property itself:
   a `??` fallback or a method's argument, as in `(x.Tens ?? 5) == 7`
   ([#338](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/338)).
+- **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
+  `Paid` stored as cents would compare cents with units. Compare the property by itself, or write
+  the SQL over what is stored, `Sql.Raw<bool>("{Paid} = coalesce({Price}, {Amount}) * 100")`
+  (`A_property_stored_through_a_converter_inside_an_expression_is_refused_when_the_model_is_built`).
+  A key works the same way: `x.Part ?? x.Amount` fails when `Part` alone is stored as cents
+  (`A_key_over_a_converted_property_is_refused_when_the_model_is_built_unless_it_is_one_kind_of_value`,
+  [#549](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/549)).
 - **Two properties compared by `==` or `!=` whose columns store them differently**
   ([#335](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/335)).
 - **A value the column's type cannot hold,** such as a `DateTime` that is not UTC for a
@@ -1061,12 +1091,12 @@ These have no replacement, on purpose:
 
 ## Limits of this preview
 
-- **A table that moves back to the default schema.** `ToTable("role_grants", "grants")` becomes
-  `ToTable("role_grants")`, and Npgsql writes no statement for the move, so the table would stay in
-  `grants`. When the table has a declaration, `migrations add` fails and says so. Name the schema,
-  `ToTable("role_grants", "public")`, and the migration moves the table
-  (`Moving_the_table_back_with_the_default_schema_named`). The `Down` of every move into a schema is
-  such a move too. It is Npgsql's to fix
+- **A table without a declaration that moves back to the default schema.**
+  `ToTable("role_grants", "grants")` becomes `ToTable("role_grants")`, and Npgsql writes no statement
+  for the move, so the table stays in `grants`. The `Down` of every move into a schema is such a move
+  too. When the table has a declaration, the migration moves it with a statement of its own
+  (`A_table_leaves_the_default_schema_and_comes_back`). For any other table, name the schema:
+  `ToTable("role_grants", "public")`. It is Npgsql's to fix
   ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
 - **A `TimeRange` column of CodoMetis.ValueRanges `11.0.0-preview.1`** needs one more line. From
   `11.0.0-preview.2` on it does not. The [page on these ranges](value-ranges.md)

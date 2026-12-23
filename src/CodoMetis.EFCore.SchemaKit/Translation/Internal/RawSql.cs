@@ -59,6 +59,12 @@ internal static class RawSql
         if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.HasALiteralNotRead(sql))
             throw new NotSupportedException(SchemaKitStrings.RawWithALiteralNotRead(marker));
 
+        // Brackets and backticks are a name to one database and a subscript to another. Where the
+        // text can be both, and a brace is in a literal by one of the two alone, it is not read either
+        // (issue 558).
+        if (sql.Contains('{', StringComparison.Ordinal) && SqlComments.IsAmbiguous(sql))
+            throw new NotSupportedException(SchemaKitStrings.RawWithANameNotRead(marker));
+
         return Open + sql + Close;
     }
 

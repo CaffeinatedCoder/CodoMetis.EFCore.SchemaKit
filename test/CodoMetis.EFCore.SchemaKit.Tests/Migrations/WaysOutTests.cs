@@ -39,6 +39,15 @@ public sealed class Ware : ITagged
     /// <summary>Stored as text.</summary>
     public int? Extra { get; set; }
 
+    /// <summary>Stored as text, as <see cref="Size" /> is.</summary>
+    public int Spare { get; set; }
+
+    /// <summary>In a column with two decimal places.</summary>
+    public int Cents { get; set; }
+
+    /// <summary>In a column whose name has an apostrophe.</summary>
+    public int Its { get; set; }
+
     public Papers Papers { get; set; } = new();
 
     string ITagged.Tag => S;
@@ -57,6 +66,9 @@ public sealed class WaysOutTests
         e.ToTable("wares");
         e.Property(x => x.Size).HasConversion<string>();
         e.Property(x => x.Extra).HasConversion<string>();
+        e.Property(x => x.Spare).HasConversion<string>();
+        e.Property(x => x.Cents).HasColumnType("numeric(10,2)");
+        e.Property(x => x.Its).HasColumnName("it's");
         e.ComplexProperty(x => x.Papers, p => { p.ToJson(); p.ComplexCollection(x => x.Pages); });
     });
 
@@ -121,6 +133,17 @@ public sealed class WaysOutTests
         Condition("ValueBesideConverted", "or write the expression over what is stored as SQL with the property's path",
             x => (x.Extra ?? 5) == 7, x => Sql.Raw<bool>("coalesce({Extra}, '5') = '7'"), "coalesce(\"Extra\", '5') = '7'"),
 
+        Condition("ConvertedInsideAnExpression", "Compare the property by itself, with a value", x => (x.Extra ?? x.A) == x.A, x => x.Extra == 7, "\"Extra\" = '7'"),
+        Condition("ConvertedInsideAnExpression", "or with a property stored through the same converter", x => (x.Extra ?? x.A) == x.A, x => x.Size == x.Spare, "\"Size\" = \"Spare\""),
+        Condition("ConvertedInsideAnExpression", "or write the expression over what is stored as SQL with the property's path",
+            x => (x.Extra ?? x.A) == x.A, x => Sql.Raw<bool>("coalesce({Extra}, '5') = '7'"), "coalesce(\"Extra\", '5') = '7'"),
+        Declaring("ConvertedInsideAKey", "Name the property by itself",
+            Declared(pg => [pg.BTree(x => x.Extra ?? x.A, name: "ix")]), Declared(pg => [pg.BTree(x => x.Extra, name: "ix")]), "ON wares (\"Extra\");"),
+        Declaring("ConvertedInsideAKey", "or a ?? of properties stored through one converter",
+            Declared(pg => [pg.BTree(x => x.Extra ?? x.A, name: "ix")]), Declared(pg => [pg.BTree(x => x.Extra ?? x.Size, name: "ix")]), "((coalesce(\"Extra\", \"Size\")));"),
+        Declaring("ConvertedInsideAKey", "or write the key over what is stored as SQL with the property's path",
+            Declared(pg => [pg.BTree(x => x.Extra ?? x.A, name: "ix")]), Declared(pg => [pg.BTree(x => Sql.Raw<string>("coalesce({Extra}, '5')"), name: "ix")]), "((coalesce(\"Extra\", '5')));"),
+
         // ── A document ──
         Condition("PathEndsOnDocument", "compare one of its members", x => x.Papers == new Papers(), x => x.Papers.Rank == 5, "(CAST(\"Papers\" ->> 'Rank' AS integer)) = 5"),
 
@@ -128,6 +151,12 @@ public sealed class WaysOutTests
         Condition("RawWithALiteralNotRead", "Write the literal with plain quotes", x => Sql.Raw<bool>("{T} = $$a$$"), x => Sql.Raw<bool>("{T} = 'a'"), "\"T\" = 'a'"),
         Condition("RawWithALiteralNotRead", "or write the columns' names into the SQL yourself, without braces",
             x => Sql.Raw<bool>("{T} = $$a$$"), x => Sql.Raw<bool>("\"T\" = $$a$$"), "\"T\" = $$a$$"),
+        Condition("RawWithANameNotRead", "Write the name in double quotes",
+            x => Sql.Raw<bool>("[it's] > 1 AND {A} > 1 AND [it's] < 9"), x => Sql.Raw<bool>("\"it's\" > 1 AND {A} > 1 AND \"it's\" < 9"), "\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"),
+        Condition("RawWithANameNotRead", "or as the property's own placeholder",
+            x => Sql.Raw<bool>("[it's] > 1 AND {A} > 1 AND [it's] < 9"), x => Sql.Raw<bool>("{Its} > 1 AND {A} > 1 AND {Its} < 9"), "\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"),
+        Condition("RawWithANameNotRead", "or write the columns' names into the SQL yourself, without braces",
+            x => Sql.Raw<bool>("[it's] > 1 AND {A} > 1 AND [it's] < 9"), x => Sql.Raw<bool>("\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"), "\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"),
         OfAKey("ExpressionNotTranslated", AsSql, x => x.S.PadLeft(3), x => Sql.Raw<string>("lpad({S}, 3)"), "(lpad(\"S\", 3))"),
         Condition("PredicateNotTranslated", AsSql, x => x.S.StartsWith("a"), x => Sql.Raw<bool>("{S} LIKE 'a%'"), "\"S\" LIKE 'a%'"),
         Condition("EnumNotTranslated", AsSql, x => x.Mood == x.Later, x => Sql.Raw<bool>("{Mood} = {Later}"), "\"Mood\" = \"Later\""),
@@ -138,6 +167,15 @@ public sealed class WaysOutTests
         Condition("ConversionNotTranslated", AsSql, x => (int)x.D == 2, x => Sql.Raw<bool>("trunc({D}) = 2"), "trunc(\"D\") = 2"),
         Condition("MemberOfScalarNotTranslated", AsSql, x => x.At.Year == 2026, x => Sql.Raw<bool>("{At} >= TIMESTAMPTZ '2026-01-01 00:00:00Z'"), "\"At\" >= TIMESTAMPTZ '2026-01-01 00:00:00Z'"),
         OfAKey("NullHandedToMethod", "an empty string (\"\") where a text is to be taken out", x => x.S.Replace("a", null), x => x.S.Replace("a", ""), "(replace(\"S\", 'a', ''))"),
+        OfAKey("NullableHandedToMethod", "Say what a null stands for, x.Nick ?? \"\"", x => x.S.Replace("a", x.T), x => x.S.Replace("a", x.T ?? ""), "(replace(\"S\", 'a', coalesce(\"T\", '')))"),
+        Condition("NullableHandedToMethod", "or leave those rows out with a null test in front",
+            x => x.S.Replace("a", x.T) == "b", x => x.T != null && x.S.Replace("a", x.T) == "b", "(\"T\" IS NOT NULL AND replace(\"S\", 'a', \"T\") = 'b')"),
+        OfAKey("NullableHandedToMethod", "or write the expression as SQL", x => x.S.Replace("a", x.T), x => Sql.Raw<string>("replace({S}, 'a', {T})"), "(replace(\"S\", 'a', \"T\"))"),
+        Condition("TextOfAValue", "Compare the property by itself", x => x.S + x.D == "a2", x => x.D == 2m, "\"D\" = 2.0"),
+        Condition("TextOfAValue", "or write its text as SQL with the property's path", x => x.S + x.D == "a2", x => x.S + Sql.Raw<string>("trunc({D})::text") == "a2", "(\"S\" || coalesce((trunc(\"D\")::text), '')) = 'a2'"),
+        Condition("TextOfAnIntegerStoredOtherwise", "Compare the property by itself", x => x.S + x.Cents == "a5", x => x.Cents == 5, "\"Cents\" = 5.0"),
+        Condition("TextOfAnIntegerStoredOtherwise", "or write its text as SQL with the property's path",
+            x => x.S + x.Cents == "a5", x => x.S + Sql.Raw<string>("trunc({Cents})::text") == "a5", "(\"S\" || coalesce((trunc(\"Cents\")::text), '')) = 'a5'"),
         OfAKey("LiteralNotTranslated", AsSql, x => x.S + Some, x => Sql.Raw<string>("{S} || '-1'"), "(\"S\" || '-1')"),
     ];
 
@@ -191,7 +229,7 @@ public sealed class WaysOutTests
         ("the verifier, which refuses no migration", ["VerifyWithoutSchemaKit", "DifferentWithoutAFacet"]),
         (APackagesAuthor,
         [
-            "StatementHasTerminator", "DropIfExists", "EmptyDeclarationName", "EmptyDeclarationSchema", "ReservedPropertyName", "ReadLostTheHeader", "ReadChangedTheDeclaration",
+            "DropIfExists", "EmptyDeclarationName", "EmptyDeclarationSchema", "ReservedPropertyName", "ReadLostTheHeader", "ReadChangedTheDeclaration",
             "ContributorNotDerived", "TableOwnerOnTheModel", "ModelOwnerOnAnEntityType", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding", "LegacyReaderReturnedNull",
             "TwoReadersForOneAnnotation", "RebuildBeforeTables", "RenameBeforeTablesCollides", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements",
             "StatementsWithoutInPlace", "ContributorWithoutPlacement", "TwoRewritersForOneOperation", "LegacyRewriterChangedTheOperation", "LegacyRewriterTookOffAnother",

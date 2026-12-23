@@ -37,7 +37,7 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// A package marks each parameter of its own API through which a consumer's lambda reaches
 /// <see cref="KeyTarget.Of" /> or <see cref="Predicate.Of{TEntity}" /> for the kernel's analyzer,
 /// which then reports what the translator refuses where the lambda is compiled, and not only
-/// where it runs (<c>SK2001</c> to <c>SK2011</c>). The marker is an attribute of the package's
+/// where it runs (<c>SK2001</c> to <c>SK2011</c>, <c>SK2017</c>, <c>SK2018</c>). The marker is an attribute of the package's
 /// own, internal and in any namespace, named <c>DeclarationLambdaAttribute</c>, whose one
 /// constructor argument is a string: the <see cref="Provider" /> of the spelling the lambda is
 /// translated with, <c>[DeclarationLambda("PostgreSQL")]</c>. An attribute of that name in another
@@ -62,8 +62,9 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// <para>
 /// The kernel walks the lambda and keeps what is C#'s: which conversions keep a value, where a
 /// comparison can be null and how that is compensated, the comparison and boolean operators,
-/// which are the same on every database. Everything it writes besides those it asks of the
-/// spelling. SQL goes in and out as text in which a column is <c>{Path}</c>, the grammar of
+/// which are the same on every database, and what a query leaves out of a lambda: a <c>??</c>
+/// behind an operand that cannot be null, the null rows of a comparison behind a null test of its
+/// column. Everything it writes besides those it asks of the spelling. SQL goes in and out as text in which a column is <c>{Path}</c>, the grammar of
 /// <see cref="SqlTemplate.FromPlaceholders" />.
 /// </para>
 /// <para>
@@ -75,9 +76,11 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// </para>
 /// <para>
 /// A literal has one writer for each place it stands in (#343). The spelling writes a value that
-/// stands beside no column, <see cref="Literal" />: in a <c>??</c> fallback, as an argument. The
-/// property's mapping writes a value compared with a column, when the model is finalized, as the
-/// column stores it. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
+/// stands beside no column, <see cref="Literal" />: in a <c>??</c> fallback, as an argument. Two
+/// types are the exception, a <c>decimal</c> and a <c>ulong</c>, which the provider's mapping of the
+/// type writes there when the model is finalized, as its queries do: <c>5.0</c>, where a spelling
+/// may have <c>5</c> (#548). The property's mapping writes a value compared with a column, when
+/// the model is finalized, as the column stores it. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
 /// JSON path, and chooses the provider's Unicode or non-Unicode string type for it. A package
 /// keeps its spelling's string literal the dialect's Unicode one: the PostgreSQL package's test
 /// <c>A_string_is_one_literal_to_the_spelling_and_to_the_dialect</c> holds it there.

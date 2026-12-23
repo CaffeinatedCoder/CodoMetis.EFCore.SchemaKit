@@ -72,6 +72,10 @@ A condition or a key that holds a text with a line break makes `migrations add` 
 `migrations script --idempotent` would change that text. The message has the text on one line, for
 SQL of your own: `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")`.
 
+`migrations add` also fails for a key whose column has a type PostgreSQL does not take there, such as
+`json` in a B-tree index (`SK4006`), and for an index or a constraint that reads a generated column
+without `stored: true` (`SK4007`). Each message says what to write instead.
+
 A column that [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.ValueRanges.EFCore.PostgreSQL)
 maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, as the
 first element or after another, and a key of `pg.Gist`. The
@@ -102,7 +106,13 @@ modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg =>
 
 The delete then fails as a broken check constraint does, with SQLSTATE 23514 and the guard's name
 as `ConstraintName`: from `SaveChanges`, from `ExecuteDelete` and from the cascade of a parent's
-delete. `TRUNCATE` is not stopped. The
+delete. `TRUNCATE` is not stopped.
+
+A guard also stops EF Core's own delete of a `HasData` row you take out of the model, when its
+condition holds for that row: the migration fails when it runs. Change the row in an earlier
+migration so that the condition no longer holds, or
+[drop the guard around the delete](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/row-guards.md#take-a-seeded-row-out-of-the-model)
+with SQL of your own. The
 [page on row guards](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/row-guards.md)
 shows how to catch it and says what else to know.
 

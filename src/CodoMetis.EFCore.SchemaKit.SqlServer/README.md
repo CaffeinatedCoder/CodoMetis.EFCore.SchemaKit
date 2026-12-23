@@ -96,6 +96,10 @@ SQL Server accepts few forms in such a condition, and so does `where:`:
   lambda.
 - **Several of those joined by `&&`.** `!(x.PaidOn != null || x.Rank > 1)` works as well: both
   parts have to be false, which is an `AND`.
+- **`!=` and `!` on a property that can be null, behind a test for null.**
+  `x.Reference != null && x.Reference != "none"` becomes
+  `[Reference] IS NOT NULL AND [Reference] <> N'none'`
+  (`Every_condition_the_package_takes_is_a_filter_the_server_takes`).
 
 Anything else is refused before a migration exists. Some forms throw in `OnModelCreating`, on
 the line of the lambda (`NotSupportedException`), and your build reports them too:
@@ -111,17 +115,23 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 
 - **`!=` on a property that can be null.** In C#, `x.Reference != "none"` is true for a row
   without a reference. EF Core keeps those rows with `OR [Reference] IS NULL`, and SQL Server
-  takes no `OR`. Write the SQL yourself to leave those rows out:
-  `where: x => Sql.Raw<bool>("{Reference} <> N'none'")`.
+  takes no `OR`. To leave those rows out, put the test for null first:
+  `where: x => x.Reference != null && x.Reference != "none"`. To leave out several values, write
+  them right behind the test, with no other condition between them:
+  `x => x.Reference != null && x.Reference != "none" && x.Reference != "n/a"`.
 - **`!(…)` around a comparison of a property that can be null.** It is true for the rows where
   the property is null too: `!(x.Reference == "none")` is the `!=` above, and `!(x.Score > 5)` is
   a `CASE` in EF Core's query (Msg 10735). `x.Score <= 5` leaves the null rows out, and SQL
-  Server takes it.
+  Server takes it. So does `x.Score.HasValue && !(x.Score > 5)`.
 - **`!` in front of SQL of your own.** `!Sql.Raw<bool>("…")` stays a `NOT` (Msg 156). Write the
   opposite into the SQL.
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
   to `bigint` (Msg 10735). Compare with a value of the property's own type.
 - **A computed column, or a member of a JSON document** (Msg 10609, Msg 10735).
+- **A `hierarchyid`, `geography` or `geometry` column**, even in a test for null or in SQL of your
+  own (Msg 10619). Filter by another column, such as a flag your application sets.
+- **A `text`, `ntext`, `image` or `xml` column compared with a value** (Msg 402). A test for null
+  works.
 
 For what SQL Server accepts and a lambda cannot say, write the condition as SQL:
 `where: x => Sql.Raw<bool>("{CustomerId} IN (1, 2)")`. `{CustomerId}` stands for the property's
@@ -274,6 +284,27 @@ compressed clustered index, under "Good to know":
   `varchar(max)` and `varbinary(max)`. `xml`, `geography` and `geometry` are no keys either and
   can be carried. `text`, `ntext` and `image` can be neither
   (`What_the_server_takes_for_a_key_is_what_the_package_does_not_refuse`).
+- **A clustered index cannot have a sparse column as its key.** SQL Server rejects it whatever the
+  column's type is (Msg 1919), so `migrations add` fails with `SK3003`
+  (`A_sparse_column_is_no_key_of_a_clustered_index`). Take `IsSparse()` off the property, or
+  declare the index with `ss.Nonclustered(…)`.
+- **A table with a sparse column has no compressed index.** SQL Server rejects `Compression.Row` and
+  `Compression.Page` there, also for an index that does not read the column (Msg 10622).
+  `migrations add` fails with an `OptionNotTaken`, `SK3008`
+  (`A_compression_on_a_table_with_a_sparse_column_is_refused_at_the_diff`).
+- **`text`, `ntext` and `image` rule out two things more.** An index cannot carry such a column
+  (Msg 1999), so `migrations add` fails with a `CarriedColumnNotTaken`, `SK3007`
+  (`A_text_an_index_carries_is_refused_at_the_diff`). And a clustered index on a table that has one
+  cannot be built with `online: true` (Msg 2725), which is `SK3008` too
+  (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). Map the property to
+  `nvarchar(max)`, `varchar(max)` or `varbinary(max)`, and both work.
+- **`SK3008` also stops you when the `text` column comes later.** SQL Server adds such a column
+  beside a clustered index it built with `online: true`, and then never builds that index online
+  again
+  (`The_server_takes_a_text_beside_an_index_built_online_and_builds_the_index_no_more`). A new
+  database could not be created from your model. Take `online:` off the declaration. That changes
+  how the index is built and not the index, so the migration has nothing for it
+  (`A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index`).
 - **SQL Server checks the type of some keys itself.** A computed column has the type of its
   expression, which your model does not say
   (`A_computed_key_is_the_type_of_its_expression_to_the_server`). A table with
@@ -327,7 +358,8 @@ compressed clustered index, under "Good to know":
   `migrationBuilder.Sql(…)` of your own
   (`The_index_preview_7_built_without_its_options_has_them_after_a_rebuild`).
 - **Your build reports what it can, and `migrations add` the rest.** The analyzer reports what
-  no provider can translate (`SK2001` to `SK2011`, and `SK2017` for a null handed to a method),
+  no provider can translate (`SK2001` to `SK2011`, `SK2017` for a null handed to a method, and `SK2018` for a value
+  concatenated in a condition),
   a key that is more than a property (`SK2012`) and a condition in a form SQL Server never takes
   (`SK2013` to `SK2016`)
   ([#409](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/409)).
@@ -340,18 +372,23 @@ compressed clustered index, under "Good to know":
     migration and add it back without `IsClustered()` in the next. EF Core's single step for that
     fails on SQL Server (Msg 1925,
     `EF_Core_writes_an_index_that_stops_being_clustered_as_a_statement_the_server_refuses`).
-  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
-    keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
-    the column, or a computed column. Write the comparison that holds instead, or the SQL with
-    `Sql.Raw<bool>("…")`.
+  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why. It can be an OR
+    that keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast
+    of the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write
+    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`. If the column's
+    type is the reason, no other form works: filter by another column.
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
-    `include:`.
+    `include:`. A sparse column is no key of a clustered index: use a nonclustered one.
   - **`SK3004`, a member of a JSON document in an index.** Index a computed column that is
     persisted.
   - **`SK3005`, a text that is not the same on every way a migration is applied.** It is a line
     break inside a string, a line that begins with `GO` or a backslash at the end of a line, in
     a condition.
+  - **`SK3007`, a carried column SQL Server carries in no index.** Map the property to a type with
+    `max`, or take it out of `include:`.
+  - **`SK3008`, an option a column of the table rules out.** The message names the option and the
+    column. Take the option out of the declaration, or change the column.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

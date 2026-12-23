@@ -77,6 +77,16 @@ internal static class SqlServerStrings
     public static string FilterReadsAComputedColumn(string column)
         => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
+    public static string FilterReadsAClrType(string column, string storeType)
+        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null and SQL written by hand included (Msg 10619). {FilterByAnotherColumn}";
+
+    public static string FilterComparesAType(string column, string storeType)
+        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken. {FilterByAnotherColumn}";
+
+    /// <summary>The end of a reason that is the column's type: no other form of the condition is taken, so the message names none.</summary>
+    public const string FilterByAnotherColumn =
+        "Filter by another column, such as a flag your application sets, or declare the index without a condition.";
+
     public static string SecondClusteredBesideTheKey(string key)
         => $"the primary key '{key}'";
 
@@ -121,11 +131,34 @@ internal static class SqlServerStrings
     public const string WayOutOfASpatialKey =
         "An index carries such a column and has none as a key (Msg 1978): take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…).";
 
+    public const string WayOutOfASparseKey =
+        "The column is sparse, and SQL Server keeps no clustered index on one (Msg 1919): take IsSparse() off the property, or declare the index with ss.Nonclustered(…), which takes it.";
+
+    // Behind the way out of a type that is no key, so that one message says both.
+    public const string AndTheKeyIsSparse =
+        "The column is sparse besides, and SQL Server keeps no clustered index on one whatever its type: take IsSparse() off the property as well, " +
+        "or declare the index with ss.Nonclustered(…).";
+
+    // ── A carried column, and an option beside a column ──
+
+    public const string WayOutOfACarriedLargeObject =
+        "Map the property to the type that holds the same and that an index carries, HasColumnType(\"nvarchar(max)\"), HasColumnType(\"varchar(max)\") or " +
+        "HasColumnType(\"varbinary(max)\"), or take it out of include:.";
+
+    public const string WayOutOfACompressionBesideASparseColumn =
+        "The column is sparse, and SQL Server compresses no index of a table that has one (Msg 10622): take compression: out of the declaration, " +
+        "or IsSparse() off the property.";
+
+    public const string WayOutOfAnOnlineBuildBesideALargeObject =
+        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration, " +
+        "or map the property to nvarchar(max), varchar(max) or varbinary(max).";
+
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 
     public const string FilterHasAnOr =
         "it has an OR (Msg 156). A comparison with a property that can be null keeps the rows where it is null, as C# does, and that is written with an OR: " +
-        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. A filter that leaves those rows out is SQL written by hand, Sql.Raw<bool>(\"{Tag} <> N'a'\").";
+        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. To leave those rows out, test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR. " +
+        "Of several values, each stands behind the test with no other condition between them: x.Tag != null && x.Tag != \"a\" && x.Tag != \"b\".";
 
     public const string FilterHasANot =
         "it has a NOT (Msg 156). A negation of SQL written by hand is written as one, since nothing knows what holds where that SQL does not: " +
@@ -133,7 +166,7 @@ internal static class SqlServerStrings
 
     public const string FilterHasACase =
         "it has a CASE (Msg 10735), which is how the negation of a comparison keeps the rows where the property is null. " +
-        "Write the comparison that holds instead, and what is to become of the null rows as a test of its own.";
+        "To leave those rows out, test the property for null first, with HasValue: x.Score.HasValue && !(x.Score > 5) has no CASE.";
 
     public const string FilterCastsAColumn =
         "it casts where a column has to stand as it is (Msg 10735). A property compared with a value of a wider type is cast to that type: compare it with a value of its own type, x.Count == 5 and not x.Count == 5L.";

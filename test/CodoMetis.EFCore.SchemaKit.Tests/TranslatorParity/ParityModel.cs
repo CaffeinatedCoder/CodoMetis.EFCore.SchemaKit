@@ -1,6 +1,6 @@
-using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
 
@@ -40,6 +40,7 @@ public sealed class ParityRow
     public string?   NStr2  { get; set; }
     public int?      NInt   { get; set; }
     public long?     NLong  { get; set; }
+    public ulong?    NULong { get; set; }
     public short?    NShort { get; set; }
     public byte?     NByte  { get; set; }
     public decimal?  NDec   { get; set; }
@@ -56,7 +57,19 @@ public sealed class ParityRow
     // A struct that can be null, which EF Core maps as a complex property. A lambda reads its
     // member through Nullable<T>.Value, which is no property of the model (issues 261 and 270).
     public ParityPlace? Place { get; set; }
+
+    // An enum stored as its number and as its name, a flag stored as a letter, and a price stored as
+    // cents: what a query writes through the property's mapping (issue 548).
+    public ParityState  State  { get; set; }
+    public ParityState? NState { get; set; }
+    public ParityState  Stage  { get; set; }
+    public ParityState? NStage { get; set; }
+    public bool         Flag   { get; set; }
+    public bool?        NFlag  { get; set; }
+    public decimal      Cents  { get; set; }
 }
+
+public enum ParityState { Open, Closed, Gone }
 
 public struct ParityPlace
 {
@@ -86,27 +99,23 @@ public sealed class ParityEmail
     public string Value { get; set; } = "";
 }
 
-internal static class ParityModel
+internal static partial class ParityModel
 {
     public const string Table = "parity_rows";
-
-    /// <summary>
-    /// With SchemaKit wired as a consumer of the PostgreSQL package wires it, which is what gives
-    /// the context a resolver, and the dialect that writes a member of a JSON document.
-    /// </summary>
-    public static DbContextOptions<ParityQueryContext> Options(string connection)
-        => new DbContextOptionsBuilder<ParityQueryContext>()
-            .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning))
-            .UseNpgsql(connection, o => CodoMetis.EFCore.SchemaKit.PostgreSQL.SchemaKitNpgsqlDbContextOptionsBuilderExtensions.UseSchemaKit(o))
-            .Options;
 
     public static void Map(EntityTypeBuilder<ParityRow> b)
     {
         b.ToTable(Table);
         b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
         b.ComplexProperty(x => x.Doc, d => d.ToJson());
         b.Property(x => x.Email).HasConversion(e => e.Value, v => new ParityEmail { Value = v });
         b.ComplexProperty(x => x.Place);
+        b.Property(x => x.Stage).HasConversion<string>();
+        b.Property(x => x.NStage).HasConversion<string>();
+        b.Property(x => x.Flag).HasConversion(v => v ? "Y" : "N", v => v == "Y");
+        b.Property(x => x.NFlag).HasConversion(new ValueConverter<bool, string>(v => v ? "Y" : "N", v => v == "Y"));
+        b.Property(x => x.Cents).HasConversion(v => (int)(v * 100), v => v / 100m);
     }
 }
 

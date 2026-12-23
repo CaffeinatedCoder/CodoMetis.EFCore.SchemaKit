@@ -27,6 +27,39 @@ public sealed class PgDeleteGuardTests
 
     private const string DropFinal = "DROP TRIGGER rc_final ON dossiers;";
 
+    /// <summary>
+    /// The condition is written anew of the old row's columns, and keeps what the resolver knew of
+    /// it: the comment SQL by hand ends with, which would take in the rest of the statement, and what
+    /// is said against a column it names (#545, #546).
+    /// </summary>
+    [TestMethod]
+    public void A_condition_written_anew_keeps_its_comment_and_the_finding_of_a_column_it_names()
+    {
+        static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+        static void Bare(ModelBuilder m)
+        {
+            m.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+            m.Entity<Dossier>().ToTable("dossiers").Property(x => x.Pages).HasColumnName(new string('p', 64));
+        }
+
+        static void Guarded(ModelBuilder m)
+        {
+            Bare(m);
+            m.Entity<Dossier>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => Sql.Raw<bool>("{Pages} > 1 -- c"))]);
+        }
+
+        using var own = Leaving.Context(Npgsql, Guarded);
+        var finding = Assert.ThrowsExactly<SchemaValidationException>(() => own.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(own))).Diagnostics.Single();
+        Assert.AreEqual("SK1010", finding.Id);
+
+        using var left = Leaving.Context(Npgsql, Bare);
+        var back = Leaving.Ask(left, Leaving.Written(Npgsql, Guarded)).Single(answer => answer.Way == "Down");
+        Assert.IsNull(back.Refusal);
+        CollectionAssert.AreEqual(
+            new[] { $"CREATE TRIGGER rc BEFORE DELETE ON dossiers FOR EACH ROW WHEN (OLD.{new string('p', 64)} > 1 -- c \n) EXECUTE FUNCTION public.codometis_row_constraint();" },
+            back.Shape.ToArray());
+    }
+
     // ---- the declaration and its stored form ---------------------------------------------------
 
     [TestMethod]
@@ -422,6 +455,44 @@ public sealed class PgDeleteGuardTests
         var message = Assert.Throws<Exception>(() => Contexts.Diff<DeleteGuardModels.Bare, DeleteGuardModels.OverAnInterfaceImplementedOtherwise>()).Message;
         StringAssert.Contains(message, "IClosable.ClosedOn");
         StringAssert.Contains(message, "Lease");
+    }
+
+    // ---- a row of HasData ----------------------------------------------------------------------
+
+    private static void AssertDeletesTheRow<TWith, TWithout>()
+        where TWith : ITestModel
+        where TWithout : ITestModel
+    {
+        using var with = Contexts.Of<TWith>();
+        using var without = Contexts.Of<TWithout>();
+
+        foreach (var guarded in new DbContext[] { with, without })
+            Assert.HasCount(1, guarded.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Dossier))!.GetDeclarations<PgRowConstraint>());
+
+        foreach (var (path, operations) in new[]
+                 {
+                     ("Up of the migration that takes the row out", Differ(without).GetDifferences(Scaffolded(without, Snapshots.Of(with).Model), without.Relational())),
+                     ("Down of the migration that adds the row", Differ(with).GetDifferences(with.Relational(), Scaffolded(with, Snapshots.Of(without).Model))),
+                 })
+        {
+            Assert.HasCount(1, operations, $"{path}, {typeof(TWith).Name}: {string.Join("\n", operations.Shape())}");
+            var delete = Assert.IsInstanceOfType<DeleteDataOperation>(operations[0], path);
+            Assert.AreEqual(("dossiers", 1), (delete.Table, delete.KeyValues[0, 0]), path);
+        }
+    }
+
+    /// <summary>
+    /// A record of what was decided with #517: EF Core's delete of a <c>HasData</c> row in a guarded
+    /// table is scaffolded as it is, Up and Down, and nothing is refused. Whether the condition
+    /// holds for the row, only the server can say, and a delete the guard lets through has to stay
+    /// possible. What the server says of each is <see cref="Integration.PgDeleteGuardLiveTests" />'s.
+    /// </summary>
+    [TestMethod]
+    public void The_delete_of_a_seeded_row_in_a_guarded_table_is_scaffolded_as_it_is()
+    {
+        AssertDeletesTheRow<DeleteGuardModels.WithAnOpenRow, DeleteGuardModels.OnClosedDossiers>();
+        AssertDeletesTheRow<DeleteGuardModels.WithAClosedRow, DeleteGuardModels.OnClosedDossiers>();
+        AssertDeletesTheRow<DeleteGuardModels.AlwaysWithARow, DeleteGuardModels.Always>();
     }
 
     // ---- what is refused -----------------------------------------------------------------------

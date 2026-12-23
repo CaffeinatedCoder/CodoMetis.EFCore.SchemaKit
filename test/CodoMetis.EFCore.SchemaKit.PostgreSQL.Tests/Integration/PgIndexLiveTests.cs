@@ -249,6 +249,35 @@ public sealed class PgIndexLiveTests
     }
 
     /// <summary>
+    /// What EF Core shortens or casts before it writes a query (#548), a key or a condition for
+    /// each: the planner takes the index for the query with the same lambda. Each was stored as the
+    /// lambda stands, an index that was built and kept up to date and served no such query; the
+    /// condition as it was stored is the control.
+    /// </summary>
+    [TestMethod]
+    public void The_planner_takes_the_index_on_a_lambda_that_EF_Core_shortens_for_the_query_it_writes()
+    {
+        using var database = new LiveDatabase();
+        database.Create<NormalizedModels.Declared>();
+        using var context = Contexts.Of<NormalizedModels.Declared>(database.ConnectionString);
+        var lines = context.Set<OrderLine>();
+
+        void Uses(string index, IQueryable<OrderLine> query)
+            => StringAssert.Contains(Plan(database, query.ToQueryString()), index, query.ToQueryString());
+
+        Uses(NormalizedModels.Pointless, lines.Where(x => (x.Code ?? "none").ToLower() == "a"));
+        Uses(NormalizedModels.Shortened, lines.Where(x => ((x.Code + x.Nick) ?? "none") == "a"));
+        Uses(NormalizedModels.Priced, lines.Where(x => (x.Price ?? 5m) == 6m));
+        Uses(NormalizedModels.Settled, lines.Where(x => x.Count != null && !(x.Count > 5)));
+        Uses(NormalizedModels.SettledByNull, lines.Where(x => x.Nick == null || x.Nick != x.Code));
+        Uses(NormalizedModels.Widened, lines.Where(x => x.Code.Length > 5L));
+        Uses(NormalizedModels.Dropped, lines.Where(x => x.Open && x.Code != null));
+
+        var before = "SELECT o.\"Id\" FROM order_lines AS o WHERE o.\"Count\" IS NOT NULL AND CASE WHEN o.\"Count\" > 5 THEN FALSE ELSE TRUE END";
+        Assert.IsFalse(Plan(database, before).Contains(NormalizedModels.Settled, StringComparison.Ordinal), before);
+    }
+
+    /// <summary>
     /// The same in the condition of a partial index (#519): the planner takes the index when the
     /// query's condition is the index's, and a condition over a <c>??</c> inside a <c>??</c> was
     /// another expression than the query's.
@@ -396,10 +425,65 @@ public sealed class PgIndexLiveTests
 
     [TestMethod]
     public void Moving_the_table_to_another_schema()
-        => AssertMigratesTo<IndexModels.WithBoth, IndexModels.BothMoved>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count));
+    {
+        AssertMigratesTo<IndexModels.WithBoth, IndexModels.BothMoved>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count));
+
+        // And back, which is the Down of the first (#544).
+        AssertMigratesTo<IndexModels.BothMoved, IndexModels.WithBoth>((migrated, _) => Assert.AreEqual(2, migrated.Indexes().Count));
+    }
+
+    /// <summary>
+    /// The four ways of #544 there and back on one database, each compared with a new one: the
+    /// table gets a schema, the model gets a default schema, a first declaration comes with it,
+    /// and a guard is there with its function.
+    /// </summary>
+    [TestMethod]
+    public void A_table_leaves_the_default_schema_and_comes_back()
+    {
+        ThereAndBack<SchemaMoveModels.Indexed, SchemaMoveModels.IndexedInASchema>();
+        ThereAndBack<SchemaMoveModels.Indexed, SchemaMoveModels.IndexedUnderADefaultSchema>();
+        ThereAndBack<SchemaMoveModels.Plain, SchemaMoveModels.IndexedUnderADefaultSchema>();
+        ThereAndBack<SchemaMoveModels.Guarded, SchemaMoveModels.GuardedUnderADefaultSchema>();
+
+        static void ThereAndBack<TFrom, TTo>() where TFrom : ITestModel where TTo : ITestModel
+        {
+            using var database = new LiveDatabase();
+            database.Create<TFrom>();
+            database.Migrate<TFrom, TTo>();
+            CollectionAssert.AreEqual(Built<TTo>(), Catalog(database), typeof(TTo).Name);
+            database.Migrate<TTo, TFrom>();
+            CollectionAssert.AreEqual(Built<TFrom>(), Catalog(database), $"back from {typeof(TTo).Name}");
+        }
+
+        static List<string> Built<TModel>() where TModel : ITestModel
+        {
+            using var created = new LiveDatabase();
+            using var context = Contexts.Of<TModel>(created.ConnectionString);
+            context.Database.EnsureCreated();
+            return Catalog(created);
+        }
+
+        // Where the table, its indexes, its triggers and the guard's function are.
+        static List<string> Catalog(LiveDatabase database)
+        {
+            using var connection = database.Open();
+            return connection.Column(
+                """
+                SELECT 'table ' || schemaname || '.' || tablename FROM pg_tables WHERE schemaname IN ('public', 'grants', 'app')
+                UNION ALL SELECT indexdef FROM pg_indexes WHERE schemaname IN ('public', 'grants', 'app')
+                UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
+                UNION ALL SELECT 'function ' || oid::regprocedure::text || ' in ' || pronamespace::regnamespace::text FROM pg_proc WHERE proname = 'codometis_row_constraint'
+                ORDER BY 1
+                """);
+        }
+    }
 
     [TestMethod]
-    public void Moving_the_table_of_a_default_named_index() => AssertMigratesTo<IndexModels.Unnamed, IndexModels.UnnamedMoved>();
+    public void Moving_the_table_of_a_default_named_index()
+    {
+        AssertMigratesTo<IndexModels.Unnamed, IndexModels.UnnamedMoved>();
+        AssertMigratesTo<IndexModels.UnnamedMoved, IndexModels.Unnamed>();
+    }
 
     /// <summary>In another schema than the default one an index is dropped by its qualified name.</summary>
     [TestMethod]
@@ -491,14 +575,25 @@ public sealed class PgIndexLiveTests
     {
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
         AssertMigratesBothWays<AlteredColumnModels.ActiveHandleInSql, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCase>();
+        AssertMigratesBothWays<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain, AlteredColumnModels.StatusWithoutCaseRenamed>();
 
-        using var database = new LiveDatabase();
-        database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
-        database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.StatusWithoutCase>>();
-        database.Execute(OneMembership);
+        // And with another name for the column in the same migration, where it was still left in
+        // place, and two such memberships were taken (#552).
+        RefusesTheSecond<AlteredColumnModels.StatusWithoutCase>("Status");
+        RefusesTheSecond<AlteredColumnModels.StatusWithoutCaseRenamed>("State");
 
-        var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(OneMembership.Replace("'Active', 'Active'", "'active', 'Active'")));
-        Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+        static void RefusesTheSecond<TColumns>(string column) where TColumns : IMembershipColumns
+        {
+            using var database = new LiveDatabase();
+            database.Create<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>>();
+            database.Migrate<AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, AlteredColumnModels.Plain>, AlteredColumnModels.On<AlteredColumnModels.ActiveHandle, TColumns>>();
+
+            var one = OneMembership.Replace("\"Status\"", $"\"{column}\"");
+            database.Execute(one);
+
+            var refusal = Assert.ThrowsExactly<PostgresException>(() => database.Execute(one.Replace("'Active', 'Active'", "'active', 'Active'")));
+            Assert.AreEqual(PostgresErrorCodes.UniqueViolation, refusal.SqlState);
+        }
     }
 
     [TestMethod]
@@ -1275,6 +1370,38 @@ public sealed class PgIndexLiveTests
             CollectionAssert.AreEqual(new[] { "ux_renamed valid" }, Validity(migrated)));
         AssertMigratesTo<IndexModels.LongNamedConcurrently, IndexModels.LongNamedConcurrentlyOnTheGrantee>((migrated, _) =>
             CollectionAssert.AreEqual(new[] { IndexModels.LongName + " valid" }, Validity(migrated)));
+    }
+
+    /// <summary>
+    /// A changed index that is built concurrently loses a key whose column EF Core drops, in a
+    /// migration that renames or moves the table too (#516). EF Core drops the column ahead of
+    /// the rename and the server drops the index with it. The plan did not know and changed the
+    /// index in place: the build under <c>_ccnew</c> was committed, the drop of the old index
+    /// failed (42704), and the table was left renamed, without the column and with an index
+    /// under the wrong name, by a migration that could not be applied a second time. The first
+    /// row is the control, which applied before.
+    /// </summary>
+    [TestMethod]
+    public void A_concurrent_index_that_loses_a_key_with_its_column_is_built_once_also_when_the_table_is_renamed_or_moved()
+    {
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRole>((migrated, _) =>
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated)));
+
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleRenamed>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated));
+            CollectionAssert.AreEqual(
+                new[] { $"""public.role_holdings | CREATE INDEX {IndexModels.ByGranteeName} ON public.role_holdings USING btree ("GranteeId")""" },
+                migrated.Indexes());
+        });
+
+        AssertMigratesTo<IndexModels.ByGranteeAndRoleConcurrently, IndexModels.ByGranteeConcurrentlyWithoutTheRoleMoved>((migrated, _) =>
+        {
+            CollectionAssert.AreEqual(new[] { $"{IndexModels.ByGranteeName} valid" }, Validity(migrated));
+            CollectionAssert.AreEqual(
+                new[] { $"""grants.role_grants | CREATE INDEX {IndexModels.ByGranteeName} ON grants.role_grants USING btree ("GranteeId")""" },
+                migrated.Indexes());
+        });
     }
 
     /// <summary>

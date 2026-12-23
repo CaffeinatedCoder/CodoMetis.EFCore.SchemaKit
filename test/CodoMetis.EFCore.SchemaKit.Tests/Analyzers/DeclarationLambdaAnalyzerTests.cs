@@ -102,6 +102,10 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = $$a$$\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"Str = $$a$$\")"),
 
+        // A name with an apostrophe: read, and not read where it can be the start of a literal (#558).
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"[it's] <> '{Str}'\")"),
+        new(ParityKind.Filter, "x => Sql.Raw<bool>(\"[it's] <> '{Str}' OR [it's] IS NULL\")"),
+
         // The same two spellings in a comment are no literal (#547), and behind one they are.
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = 'a' -- costs $$\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Str} = 'a' /* c:\\\\' */\")"),
@@ -289,12 +293,80 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", \"\")"),
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", n)", "const string n = \"\";"),
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", null + \"\")"),
-        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other)"),
         new(ParityKind.Expression, "x => x.Str.Substring(1, 2)"),
         new(ParityKind.Expression, "x => x.Str + null"),
         new(ParityKind.Expression, "x => x.Other ?? null"),
         new(ParityKind.Filter, "x => x.Other == null"),
     ];
+
+    /// <summary>
+    /// A property that can be null in the place of a null (#550): refused, unless it is given a
+    /// value or a null test in front has settled it, in each shape that settles one and that does not.
+    /// </summary>
+    private static readonly Row[] NullableRows =
+    [
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(x.Other!, \"b\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other!.ToLower())"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other ?? x.Third)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other ?? \"\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other + \"b\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other ?? x.Str)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Str)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", Sql.Raw<string>(\"{Other}\"))"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Str.Substring(x.Start!.Value))"),
+        new(ParityKind.Expression, "x => x.Str.Substring(x.Start!.Value)"),
+        new(ParityKind.Expression, "x => x.Other!.Replace(\"a\", \"b\")"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Part!.Value.Text)"),
+        new(ParityKind.Filter, "x => x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Str.Replace(\"a\", x.Other) == null"),
+        new(ParityKind.Filter, "x => x.Other != null && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Other == null || x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => !(x.Other == null || x.Str.Replace(\"a\", x.Other) == \"b\")"),
+        new(ParityKind.Filter, "x => x.Other != null || x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Str.Replace(\"a\", x.Other) == \"b\" && x.Other != null"),
+        new(ParityKind.Filter, "x => x.Third != null && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Other != null && x.Other != \"c\" && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Other!.ToLower() != null && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => (x.Other ?? x.Third) != null && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => (x.Other != null && x.Str == \"a\" || x.Other != null && x.Str == \"b\") && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => (x.Other != null || x.Str == \"b\") && x.Str.Replace(\"a\", x.Other) == \"b\""),
+        new(ParityKind.Filter, "x => x.Extra != null && x.Str.Replace(\"a\", x.Extra.Note) == \"b\""),
+        new(ParityKind.Filter, "x => x.Extra != null && x.Str.Replace(\"a\", x.Extra.Name) == \"b\""),
+        new(ParityKind.Filter, "x => x.Start.HasValue && x.Str.Replace(\"a\", x.Str.Substring(x.Start.Value)) == \"b\""),
+    ];
+
+    /// <summary>An operand of a concatenation by its type, in a condition and in a key (#518).</summary>
+    private static readonly Row[] TextRows =
+    [
+        .. new[] { "Flag", "NFlag", "Day", "NDay", "Date", "Only", "Time", "Span", "Offset", "Amount", "NAmount", "Weight", "Ratio", "Count", "NCount", "Big", "Tiny", "Guid", "NGuid", "Chr", "Str", "Note" }
+            .SelectMany(name => new[]
+            {
+                new Row(ParityKind.Filter, $"x => x.Str + x.{name} == \"a\""),
+                new Row(ParityKind.Expression, $"x => x.Str + x.{name}"),
+            }),
+        new(ParityKind.Filter, "x => x.Flag + x.Str == \"a\""),
+        new(ParityKind.Filter, "x => x.Str + (x.Count + x.Str) == \"a\""),
+        new(ParityKind.Filter, "x => x.Str + (x.Amount + x.Str) == \"a\""),
+        new(ParityKind.Filter, "x => (x.Str + x.Flag).Length > 3"),
+        new(ParityKind.Filter, "x => x.Count > 1 && !(x.Str + x.Date != \"a\")"),
+        new(ParityKind.Filter, "x => x.Str + 5.5 == \"a5.5\""),
+        new(ParityKind.Filter, "x => x.Str + true == \"aTrue\""),
+        new(ParityKind.Filter, "x => x.Str + 5 == \"a5\""),
+        new(ParityKind.Filter, "x => x.Str + c == \"a5\"", "decimal c = 5m;"),
+        new(ParityKind.Filter, "x => x.Str + (x.NAmount ?? 5m) == \"a5\""),
+        new(ParityKind.Filter, "x => x.Str + (x.NCount ?? 5) == \"a5\""),
+        new(ParityKind.Filter, "x => x.Str + null == \"a\""),
+        new(ParityKind.Filter, "x => x.Str + Sql.Raw<string>(\"{Flag}::text\") == \"a\""),
+        new(ParityKind.Filter, "x => x.Str + Sql.Raw<bool>(\"{Flag}\") == \"a\""),
+    ];
+
+    private const string TextModel =
+        "public sealed class Worded { public string Str { get; set; } = \"\"; public string? Note { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } "
+        + "public DayOfWeek Day { get; set; } public DayOfWeek? NDay { get; set; } public DateTime Date { get; set; } public DateOnly Only { get; set; } public TimeOnly Time { get; set; } "
+        + "public TimeSpan Span { get; set; } public DateTimeOffset Offset { get; set; } public decimal Amount { get; set; } public decimal? NAmount { get; set; } public double Weight { get; set; } "
+        + "public float Ratio { get; set; } public int Count { get; set; } public int? NCount { get; set; } public ulong Big { get; set; } public byte Tiny { get; set; } "
+        + "public Guid Guid { get; set; } public Guid? NGuid { get; set; } public char Chr { get; set; } }";
 
     /// <summary>A null the code does not decide: the translator refuses it where the lambda is written, and the analyzer cannot know it.</summary>
     private static readonly Row[] CapturedNullRows =
@@ -303,7 +375,9 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => x.Str.Replace(\"a\", n) == \"b\"", "string? n = null;"),
     ];
 
-    private const string NullModel = "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } }";
+    private const string NullModel = "public struct Part { public string Text { get; set; } } "
+        + "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } public string? Third { get; set; } public int? Start { get; set; } public Part? Part { get; set; } public Extra? Extra { get; set; } } "
+        + "public sealed class Extra { public string? Note { get; set; } public string Name { get; set; } = \"\"; }";
 
     /// <summary>
     /// <c>SK2017</c> agrees with the translator's refusal of a null handed to a method of the
@@ -321,13 +395,37 @@ public sealed class DeclarationLambdaAnalyzerTests
             var (verdicts, disagreements) = await Compare(NullRows, "Texts", NullModel, overflowChecks, spelling);
 
             Assert.AreEqual(11, verdicts.Count(v => v.Refused), $"The rows with a null are not all refused under {spelling.Provider}'s spelling.");
-            Assert.AreEqual(8, verdicts.Count(v => !v.Refused), $"The rows without a null are not all taken under {spelling.Provider}'s spelling.");
+            Assert.AreEqual(7, verdicts.Count(v => !v.Refused), $"The rows without a null are not all taken under {spelling.Provider}'s spelling.");
             Assert.IsEmpty(disagreements, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", disagreements));
 
             var (captured, apart) = await Compare(CapturedNullRows, "Texts", NullModel, overflowChecks, spelling);
             Assert.IsTrue(captured.All(v => v.Refused), "The translator refuses a captured null where the lambda is written.");
             Assert.HasCount(CapturedNullRows.Length, apart, "A captured null is reported, which the code does not decide: " + string.Join("\n", apart));
             Assert.IsTrue(apart.All(d => d.StartsWith("Refused at the call, and not reported", StringComparison.Ordinal)), string.Join("\n", apart));
+        }
+    }
+
+    /// <summary>
+    /// <c>SK2017</c> and <c>SK2018</c> agree with the translator's refusals of a property that can be
+    /// null, handed to a method where C#'s meaning of a null is no NULL (#550), and of a value whose
+    /// text is another in the database, concatenated in a condition (#518): row by row, under each
+    /// spelling, with and without overflow checks. A key over the same concatenation is taken.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "A property that can be null and the text of a value, without overflow checks")]
+    [DataRow(true, DisplayName = "A property that can be null and the text of a value, with overflow checks")]
+    public async Task What_answers_otherwise_than_CSharp_is_reported_exactly_when_the_translator_refuses_it(bool overflowChecks)
+    {
+        foreach (var spelling in new[] { Shipped.Spelling, CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling })
+        {
+            var (nullable, first) = await Compare(NullableRows, "Texts", NullModel, overflowChecks, spelling);
+            Assert.IsEmpty(first, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", first));
+            Assert.AreEqual(14, nullable.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", nullable.Where(v => v.Refused).Select(v => v.Row.Lambda)));
+
+            var (texts, second) = await Compare(TextRows, "Worded", TextModel, overflowChecks, spelling);
+            Assert.IsEmpty(second, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", second));
+            Assert.IsTrue(texts.Where(v => v.Row.Kind == ParityKind.Expression).All(v => !v.Refused), "A key is not asked.");
+            Assert.AreEqual(22, texts.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", texts.Where(v => v.Refused).Select(v => v.Row.Lambda)));
         }
     }
 

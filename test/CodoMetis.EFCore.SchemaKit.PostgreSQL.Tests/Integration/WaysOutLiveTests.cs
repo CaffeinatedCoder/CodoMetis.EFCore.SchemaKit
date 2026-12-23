@@ -30,6 +30,9 @@ public sealed class WaysOutLiveTests
                     databases.Add(database);
                     database.Execute("CREATE SCHEMA ext");
                     database.Execute("CREATE COLLATION ext.note_c FROM \"C\"");
+                    // An operator class for a type that has none: money under hash.
+                    database.Execute("CREATE FUNCTION cash_hash(money) RETURNS int LANGUAGE sql IMMUTABLE STRICT AS 'SELECT hashtext($1::text)'");
+                    database.Execute("CREATE OPERATOR CLASS cash_ops FOR TYPE money USING hash AS OPERATOR 1 =, FUNCTION 1 cash_hash(money)");
                     return database.ConnectionString;
                 },
                 connection => databases.Single(database => database.ConnectionString == connection).Indexes());

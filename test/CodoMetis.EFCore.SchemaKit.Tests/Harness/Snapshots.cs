@@ -17,6 +17,9 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
 /// </summary>
 internal static class Snapshots
 {
+    // Each assembly is read once: a grid compiles hundreds of snapshots and migrations.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, MetadataReference> References = new();
+
     public static (IModel Model, string Code) Of(DbContext context)
     {
         var code = new DesignTimeServicesBuilder(typeof(Snapshots).Assembly, typeof(Snapshots).Assembly, new OperationReporter(handler: null), [])
@@ -45,23 +48,31 @@ internal static class Snapshots
     /// <summary>The model of a snapshot's code, as a consumer's assembly holds it: one EF Core scaffolded here, or one kept from an earlier version.</summary>
     public static IModel Compile(string snapshotCode)
     {
+        var assembly = Compiled(snapshotCode, out var errors);
+        Assert.IsNotNull(assembly, errors + "\n" + snapshotCode);
+        var type = assembly.GetTypes().Single(t => typeof(ModelSnapshot).IsAssignableFrom(t));
+        return ((ModelSnapshot)Activator.CreateInstance(type)!).Model;
+    }
+
+    /// <summary>The code of a snapshot or of a migration, compiled as a consumer's build compiles it; null with the errors where it does not compile.</summary>
+    public static System.Reflection.Assembly? Compiled(string code, out string errors)
+    {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat(AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location.Length > 0).Select(a => a.Location))
             .Distinct()
-            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path));
+            .Select(path => References.GetOrAdd(path, static path => MetadataReference.CreateFromFile(path)));
         var compilation = CSharpCompilation.Create(
             $"Snapshot_{Guid.NewGuid():N}",
-            [CSharpSyntaxTree.ParseText(snapshotCode)],
+            [CSharpSyntaxTree.ParseText(code)],
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);
-        Assert.IsTrue(result.Success, string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)) + "\n" + snapshotCode);
+        errors = string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        if (!result.Success) return null;
 
         stream.Position = 0;
-        var assembly = new AssemblyLoadContext("snapshot", isCollectible: true).LoadFromStream(stream);
-        var type = assembly.GetTypes().Single(t => typeof(ModelSnapshot).IsAssignableFrom(t));
-        return ((ModelSnapshot)Activator.CreateInstance(type)!).Model;
+        return new AssemblyLoadContext("snapshot", isCollectible: true).LoadFromStream(stream);
     }
 }

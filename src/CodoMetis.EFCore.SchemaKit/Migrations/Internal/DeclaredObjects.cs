@@ -839,8 +839,12 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                     var before = read.Objects.Count;
                     Read(read, model, contributor, entityType, declaration);
 
-                    // Several tables: 5.x gave each copy a name of its own, and shortened one that was too long.
-                    if (read.Objects.Count - before > 1 && LegacyFormats.IsOf5x(reader.Annotation)) copies.AddRange(read.Objects.Skip(before));
+                    // 5.x gave each copy a name of its own, and shortened one that was too long: a
+                    // default name where there are several tables, and a stated one in every table
+                    // but the declaring type's own, the one table below an abstract root too.
+                    if (LegacyFormats.IsOf5x(reader.Annotation)
+                        && (read.Objects.Count - before > 1 || read.Objects.Skip(before).Any(item => item.Suffixed)))
+                        copies.AddRange(read.Objects.Skip(before));
                 }
             }
 

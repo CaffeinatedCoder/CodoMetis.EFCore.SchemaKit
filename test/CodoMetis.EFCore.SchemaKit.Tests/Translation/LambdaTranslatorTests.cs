@@ -161,7 +161,7 @@ public sealed class LambdaTranslatorTests
     {
         Assert.AreEqual("({Nick.Value} <> 'none' OR {Nick.Value} IS NULL)", P(x => x.Nick!.Value.Value != "none"));
         Assert.AreEqual("{Label.Value} <> 'none'", P(x => x.Label.Value != "none"), "The control: the same member of a property that cannot be null.");
-        Assert.AreEqual("({Nick} IS NOT NULL AND ({Nick.Value} <> 'none' OR {Nick.Value} IS NULL))", P(x => x.Nick != null && x.Nick.Value.Value != "none"));
+        Assert.AreEqual("({Nick} IS NOT NULL AND {Nick.Value} <> 'none')", P(x => x.Nick != null && x.Nick.Value.Value != "none"));
         Assert.AreEqual("{Nick.Value} = 'none'", P(x => x.Nick!.Value.Value == "none"));
         Assert.AreEqual("(lower({Nick.Value}) <> 'none' OR {Nick.Value} IS NULL)", P(x => x.Nick!.Value.Value.ToLower() != "none"));
         Assert.AreEqual("{Nick} IS NOT NULL", P(x => x.Nick.HasValue));
@@ -259,7 +259,7 @@ public sealed class LambdaTranslatorTests
         Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", "")));
         Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", empty)));
         Assert.AreEqual("replace({Code}, 'x', '')", E(x => x.Code.Replace("x", null + "")), "A concatenation with null is C#'s, and an empty string.");
-        Assert.AreEqual("replace({Code}, 'x', {Name})", E(x => x.Code.Replace("x", x.Name)), "A column that can be null is null for some rows, and no value.");
+        Assert.AreEqual("replace({Code}, 'x', coalesce({Name}, ''))", E(x => x.Code.Replace("x", x.Name ?? "")), "A column that can be null is refused by itself (#550).");
         Assert.AreEqual("replace({Code}, 'x', '') = 'aa'", P(x => x.Code.Replace("x", "") == "aa"));
         Assert.AreEqual("REPLACE({Code}, N'x', N'')", LambdaTranslator.Expression((Expression<Func<Doc, string>>)(x => x.Code.Replace("x", "")), CodoMetis.EFCore.SchemaKit.SqlServer.SqlServerSchema.Spelling));
     }

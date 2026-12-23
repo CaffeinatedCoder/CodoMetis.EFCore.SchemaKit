@@ -5,6 +5,7 @@ using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
@@ -402,10 +403,11 @@ public sealed class PgDeleteGuardLiveTests
         AssertBothWays<DeleteGuardModels.ByHand, DeleteGuardModels.ByHandColumnRenamed>();
         AssertBothWays<DeleteGuardModels.FunctionInPublic, DeleteGuardModels.FunctionElsewhere>();
         AssertBothWays<DeleteGuardModels.DefaultPublic, DeleteGuardModels.DefaultLedger>();
+        AssertBothWays<DeleteGuardModels.OnStatus, DeleteGuardModels.TableMoved>();
         AssertBothWays<DeleteGuardModels.TwoGuards, DeleteGuardModels.TwoGuardsSwapped>();
     }
 
-    /// <summary>One way: Npgsql does not write a table's move back to the default schema (#105), and the diff is refused.</summary>
+    /// <summary>And back, which Npgsql does not write and SchemaKit does (#544).</summary>
     [TestMethod]
     public void A_guard_follows_its_table_to_another_schema_and_the_function_stays_where_it_is()
     {
@@ -418,6 +420,11 @@ public sealed class PgDeleteGuardLiveTests
         Assert.AreEqual(oid, Oid(database, "rc_final"));
         Dossier(database, 1, status: "Final", table: "archive.dossiers");
         AssertGuards(Refused(database, "DELETE FROM archive.dossiers"), "rc_final", schema: "archive");
+
+        database.Migrate<DeleteGuardModels.TableMoved, DeleteGuardModels.OnStatus>();
+
+        Assert.AreEqual(oid, Oid(database, "rc_final"));
+        AssertGuards(Refused(database, "DELETE FROM public.dossiers"), "rc_final");
     }
 
     /// <summary>A rename is the same trigger under another name, and the error has the new one: the function reads it from the trigger.</summary>
@@ -576,6 +583,97 @@ public sealed class PgDeleteGuardLiveTests
         AssertGuards(Refused(database, "DELETE FROM dossiers"), Closed);
         database.Execute("SET session_replication_role = replica; DELETE FROM dossiers");
         Assert.AreEqual(0, Count(database, "dossiers"));
+    }
+
+    // ---- a row of HasData ----------------------------------------------------------------------
+
+    /// <summary>
+    /// A record of what a guard does to EF Core's own delete (#517): the migration that takes a row
+    /// of <c>HasData</c> out of the model is scaffolded, and the server refuses it when the guard's
+    /// condition holds for the row. So it does the Down of the migration that added the row. Each
+    /// is rolled back: the row, the guard and the history are what they were.
+    /// </summary>
+    [TestMethod]
+    [DataRow(DeleteGuardSeedSteps.RowTakenOut, DisplayName = "Up of the migration that takes the row out")]
+    [DataRow(DeleteGuardSeedSteps.Guarded, DisplayName = "Down of the migration that added the row")]
+    public void A_migration_that_deletes_a_seeded_row_the_guard_keeps_is_refused_by_the_server(string target)
+    {
+        using var database = new LiveDatabase();
+        using var context = DeleteGuardSeedSteps.Of(database.ConnectionString);
+        var migrator = context.GetService<IMigrator>();
+        migrator.Migrate(DeleteGuardSeedSteps.RowAdded);
+        var guards = Triggers(database);
+
+        AssertGuards(Refusal(() => migrator.Migrate(target)), Closed);
+
+        Assert.AreEqual(1, Count(database, "dossiers"));
+        CollectionAssert.AreEqual(guards, Triggers(database));
+        CollectionAssert.AreEqual(new[] { DeleteGuardSeedSteps.Guarded, DeleteGuardSeedSteps.RowAdded }, context.Database.GetAppliedMigrations().ToList());
+    }
+
+    /// <summary>
+    /// The first way round it: a migration changes the row so that the condition no longer holds,
+    /// and the next one deletes it. The delete is the migration <c>migrations add</c> scaffolds,
+    /// which a refusal at the diff would have taken away.
+    /// </summary>
+    [TestMethod]
+    public void A_seeded_row_the_guard_no_longer_keeps_is_deleted_by_the_next_migration()
+    {
+        using var database = new LiveDatabase();
+        database.Create<DeleteGuardModels.WithAClosedRow>();
+        var guards = Triggers(database);
+        Assert.HasCount(1, guards);
+        AssertGuards(Refused(database, "DELETE FROM dossiers"), Closed);
+
+        database.Migrate<DeleteGuardModels.WithAClosedRow, DeleteGuardModels.WithAnOpenRow>();
+        Assert.AreEqual(1, Count(database, "dossiers"));
+        database.Migrate<DeleteGuardModels.WithAnOpenRow, DeleteGuardModels.OnClosedDossiers>();
+
+        Assert.AreEqual(0, Count(database, "dossiers"));
+        CollectionAssert.AreEqual(guards, Triggers(database));
+    }
+
+    /// <summary>
+    /// The second way round it: the guard dropped ahead of the delete and created behind it, by two
+    /// statements of the consumer's own in the migration. It leaves the guard as it was declared,
+    /// which <see cref="LiveDatabase.Migrate{TFrom,TTo}()" /> asks the verifier, and enforced.
+    /// </summary>
+    [TestMethod]
+    public void A_seeded_row_is_deleted_with_the_guard_dropped_around_the_delete()
+    {
+        using var database = new LiveDatabase();
+        database.Create<DeleteGuardModels.WithAClosedRow>();
+        var guards = Triggers(database);
+
+        database.Migrate<DeleteGuardModels.WithAClosedRow, DeleteGuardModels.OnClosedDossiers>(scaffolded =>
+        [
+            new SqlOperation { Sql = DeleteGuardModels.DropOnClosed },
+            .. scaffolded,
+            new SqlOperation { Sql = DeleteGuardModels.OnClosed },
+        ]);
+
+        Assert.AreEqual(0, Count(database, "dossiers"));
+        CollectionAssert.AreEqual(guards, Triggers(database));
+        Dossier(database, 2, closedOn: "2026-12-21");
+        AssertGuards(Refused(database, "DELETE FROM dossiers"), Closed);
+    }
+
+    /// <summary>
+    /// A guard that goes with the row is dropped ahead of EF Core's operations, so the delete
+    /// applies. That is the Down of a migration that brought the guard and the row together.
+    /// </summary>
+    [TestMethod]
+    public void A_seeded_row_is_deleted_by_the_migration_that_drops_its_guard()
+    {
+        using var database = new LiveDatabase();
+        database.Create<DeleteGuardModels.Plain>();
+        database.Migrate<DeleteGuardModels.Plain, DeleteGuardModels.WithAClosedRow>();
+        AssertGuards(Refused(database, "DELETE FROM dossiers"), Closed);
+
+        database.Migrate<DeleteGuardModels.WithAClosedRow, DeleteGuardModels.Plain>();
+
+        Assert.AreEqual(0, Count(database, "dossiers"));
+        Assert.IsEmpty(Triggers(database));
     }
 
     // ---- the verifier --------------------------------------------------------------------------

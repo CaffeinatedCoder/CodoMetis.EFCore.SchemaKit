@@ -20,6 +20,7 @@ public sealed class Folder
 public sealed class FolderContent
 {
     public int No { get; set; }
+    public int? Opt { get; set; }
 }
 
 /// <summary>
@@ -40,6 +41,12 @@ public sealed class RefusalTableTests
         e.Property(x => x.T).HasMaxLength(40);
         e.ComplexProperty(x => x.Content, c => c.ToJson());
     });
+
+    private static void Sparse(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().Property(x => x.T).IsRequired(false).IsSparse();
+
+    private static Action<ModelBuilder> Typed(string storeType) => m => m.Entity<Folder>().Property(x => x.Long).HasColumnType(storeType);
+
+    private static void NonclusteredKey(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().HasKey(x => x.Id).IsClustered(false);
 
     private static Action<ModelBuilder> Both(Action<ModelBuilder> tables, Action<ModelBuilder> declare) => modelBuilder => { tables(modelBuilder); declare(modelBuilder); };
 
@@ -66,6 +73,14 @@ public sealed class RefusalTableTests
             Refused = Declared(On("Content.No")), Without = Folders, Corrected = Declared(On("A")),
             Also = ["SK3004"],
         },
+        new("SqlServerStrings.NoIndexOnAMember", "a member of a document in a filter that keeps the rows without one")
+        {
+            // Its form is an OR, which SQL Server takes no filter of either: one mistake, so one finding.
+            Refused = Both(Folders, m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.Content.Opt != 1, name: "ix")])),
+            Without = Folders,
+            Corrected = Both(Folders, m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.A != 1, name: "ix")])),
+            Also = ["SK3004"],
+        },
         new("SK3001", "a second clustered index")
         {
             Refused = Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }), Without = Folders, Corrected = Declared(On("A") with { Name = "cx" }),
@@ -76,9 +91,36 @@ public sealed class RefusalTableTests
             Without = Folders,
             Corrected = ByHand("[B] <> 5"),
         },
+        new("SK3002", "a filter that tests a geography for null")
+        {
+            Refused = Both(Both(Folders, Typed("geography")), m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.Long != null, name: "ix")])),
+            Without = Both(Folders, Typed("geography")),
+            Corrected = Both(Both(Folders, Typed("geography")), m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.B == 1, name: "ix")])),
+        },
         new("SK3003", "a key without a length")
         {
             Refused = Declared(On("Long")), Without = Folders, Corrected = Both(Declared(On("Long")), m => m.Entity<Folder>().Property(x => x.Long).HasMaxLength(100)),
+        },
+        new("SK3003", "a clustered index on a sparse column")
+        {
+            Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("T")]) { Name = "cx" }), Both(Sparse, NonclusteredKey)), Without = Both(Folders, Both(Sparse, NonclusteredKey)),
+            Corrected = Both(Declared(On("T") with { Name = "cx" }), Both(Sparse, NonclusteredKey)),
+        },
+        new("SK3007", "an ntext an index carries")
+        {
+            Refused = Both(Declared(On("A") with { Include = ["Long"] }), Typed("ntext")), Without = Both(Folders, Typed("ntext")),
+            Corrected = Both(Declared(On("A") with { Include = ["Long"] }), Typed("nvarchar(max)")),
+        },
+        new("SK3008", "a compression beside a sparse column")
+        {
+            Refused = Both(Declared(On("A") with { Compression = Compression.Page }), Sparse), Without = Both(Folders, Sparse), Corrected = Both(Declared(On("A")), Sparse),
+        },
+        new("SK3008", "a clustered index built online beside an ntext")
+        {
+            Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx", Online = true }), Both(Typed("ntext"), NonclusteredKey)),
+            Without = Both(Folders, Both(Typed("ntext"), NonclusteredKey)),
+            Corrected = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }), Both(Typed("ntext"), NonclusteredKey)),
+            // How an index is built is no part of it: the correction is no migration.
         },
 
         // A statement as one constant, which is what creates an index with a filter.
@@ -129,6 +171,19 @@ public sealed class RefusalTableTests
     public void Every_message_and_every_finding_of_the_package_has_a_row_or_a_reason() => Refusals.Accounts_for(typeof(SqlServerStrings), WithoutARow);
 
     /// <summary>
+    /// An application that migrates when it starts meets the finding there: EF Core asks whether the
+    /// model has pending changes before it opens a connection.
+    /// </summary>
+    [TestMethod]
+    public void A_kept_filter_that_is_refused_fails_when_the_application_migrates()
+    {
+        var row = Rows.Single(row => row.Shape.EndsWith("a filter by hand with a line that is GO", StringComparison.Ordinal));
+        using var context = Leaving.Context(SqlServer, row.Refused, Leaving.Written(SqlServer, row.Refused));
+
+        Assert.AreEqual("SK3005", Assert.ThrowsExactly<SchemaValidationException>(context.Database.Migrate).Diagnostics.Single().Id);
+    }
+
+    /// <summary>
     /// Every message no row leaves the shape of, by the reason. A message about what a model says,
     /// met while a snapshot is read or written into a statement, belongs in <see cref="Rows" />.
     /// </summary>
@@ -142,14 +197,15 @@ public sealed class RefusalTableTests
             "FilterHasTheColumnFirst", "NotFinite",
         ]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).", ["UnknownKind", "UnknownCompression"]),
-        ("What a finding of the own model says of itself: SK3001, SK3002 and SK3003 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
+        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003, SK3007 and SK3008 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
          "SqlServerKeyTypeTests have the snapshots of their other forms.",
         [
             "WhatAFilterTakes", "ByHand", "FilterReadsAComputedColumn", "FilterEndsEarly", "FilterHasAnOr", "FilterHasANot", "FilterHasACase", "FilterCastsAColumn",
             "FilterHasAColumnThere", "FilterHasSqlByHandThere", "FilterHasAValueFirst", "FilterHasSomethingElse", "FilterHasAValueOfMax",
             "SecondClusteredBesideTheKey", "SecondClusteredBesideAConstraint", "SecondClusteredBesideAnIndex", "WayOutOfAKeyThatSaysNothing", "WayOutOfAClusteredKey",
             "WayOutOfAClusteredConstraint", "WayOutOfAClusteredIndex", "WayOutOfTwoDeclared", "WayOutOfAKeyWithoutALength", "WayOutOfAKeyNoIndexCarries",
-            "WayOutOfAnXmlKey", "WayOutOfASpatialKey",
+            "WayOutOfAnXmlKey", "WayOutOfASpatialKey", "WayOutOfASparseKey", "FilterReadsAClrType", "FilterComparesAType", "FilterByAnotherColumn", "AndTheKeyIsSparse",
+            "WayOutOfACarriedLargeObject", "WayOutOfACompressionBesideASparseColumn", "WayOutOfAnOnlineBuildBesideALargeObject",
         ]),
         ("A stored form of 5.x's that 5.x never wrote, or that holds what no declaration here says: its way off starts on 5.x, and LegacyReaderAdviceTests " +
          "follows it to a migration (#524).", ["LegacyIndexUnreadable", "LegacyIndexCannotSay"]),

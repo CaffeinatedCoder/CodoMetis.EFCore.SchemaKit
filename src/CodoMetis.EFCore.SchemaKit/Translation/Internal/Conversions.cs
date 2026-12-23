@@ -173,6 +173,44 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// A converter's expression over a <c>Nullable&lt;T&gt;</c> as it is over a <c>T</c>: its parameter
+    /// where it reads the parameter's <c>Value</c>, and its result without the conversion to a
+    /// <c>Nullable&lt;T&gt;</c>. As it was where it does anything else with the parameter.
+    /// </summary>
+    internal static LambdaExpression Unlifted(LambdaExpression conversion)
+    {
+        var body = conversion.Body;
+        while (Converted(body) is { } inner && Nullable.GetUnderlyingType(body.Type) == inner.Type)
+            body = inner;
+
+        if (conversion.Parameters is not [var lifted] || Nullable.GetUnderlyingType(lifted.Type) is not { } type)
+            return ReferenceEquals(body, conversion.Body) ? conversion : Expression.Lambda(body, conversion.Parameters);
+
+        var unlifting = new Unlifting(lifted, Expression.Parameter(type, lifted.Name));
+        var over = unlifting.Visit(body);
+        return unlifting.Failed ? conversion : Expression.Lambda(over, unlifting.Value);
+    }
+
+    private sealed class Unlifting(ParameterExpression lifted, ParameterExpression value) : ExpressionVisitor
+    {
+        public ParameterExpression Value => value;
+
+        public bool Failed { get; private set; }
+
+        protected override Expression VisitMember(MemberExpression node)
+            => IsValueOfNullable(node) && ReferenceEquals(node.Expression, lifted) ? value : base.VisitMember(node);
+
+        protected override Expression VisitUnary(UnaryExpression node)
+            => Converted(node) is { } operand && ReferenceEquals(operand, lifted) && node.Type == value.Type ? value : base.VisitUnary(node);
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            Failed |= ReferenceEquals(node, lifted);
+            return node;
+        }
+    }
+
+    /// <summary>
     /// Whether a converter's expression is its parameter under conversions that keep every value,
     /// and so the order: those that keep a member (<see cref="KeepsTheMember" />), a float to a
     /// double, and an enum to its own number or a wider one.
@@ -233,17 +271,26 @@ internal static class Conversions
     }
 
     /// <summary>
-    /// What is under the conversions around the node that are between a type and its
-    /// <c>Nullable&lt;T&gt;</c>, in either direction: <c>(int?)(a ?? 5)</c> is <c>a ?? 5</c>. No
-    /// provider's query writes anything for such a conversion, so what is under it stands where
-    /// the conversion stands. A conversion to another type is kept: a query writes a cast there,
-    /// and what is under the cast is an operand by itself.
+    /// What is under the conversions around the node that no provider's query writes anything
+    /// for: one between a type and its <c>Nullable&lt;T&gt;</c>, in either direction, and C#'s
+    /// promotion of a narrow integer to <c>int</c>, which the compiler adds to every operator over
+    /// one (EF Core's <c>TryRemoveImplicitConvert</c>). So <c>(int?)(a ?? 5)</c> is
+    /// <c>a ?? 5</c>, and in <c>x.Count ?? x.Small ?? 5</c>, where C# makes a <c>short</c> of the
+    /// second <c>??</c>, that one is no operand by itself. Any other conversion is kept: a query
+    /// writes a cast there, and what is under the cast is an operand by itself.
     /// </summary>
-    internal static Expression Unlifted(Expression node)
+    internal static Expression WithoutPromotion(Expression node)
     {
-        while (Converted(node) is { } operand
-               && (Nullable.GetUnderlyingType(operand.Type) ?? operand.Type) == (Nullable.GetUnderlyingType(node.Type) ?? node.Type))
+        while (Converted(node) is { } operand)
+        {
+            var from = Nullable.GetUnderlyingType(operand.Type) ?? operand.Type;
+            var to = Nullable.GetUnderlyingType(node.Type) ?? node.Type;
+            if (from.IsEnum) from = Enum.GetUnderlyingType(from);
+            if (from != to && !(to == typeof(int) && (from == typeof(byte) || from == typeof(sbyte) || from == typeof(char) || from == typeof(short) || from == typeof(ushort))))
+                break;
+
             node = operand;
+        }
 
         return node;
     }

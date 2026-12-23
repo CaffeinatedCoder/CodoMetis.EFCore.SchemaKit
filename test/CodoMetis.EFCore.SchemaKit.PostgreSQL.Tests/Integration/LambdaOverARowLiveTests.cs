@@ -1,0 +1,174 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Integration;
+using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
+
+/// <summary>
+/// The rows a declared condition is true of on the server, beside the rows its lambda is true of in
+/// C#. EF Core's query is no oracle here: it writes the same SQL, and an index serves it. A partial
+/// index, a unique one above all, and a delete guard cover what the condition covers, and the
+/// lambda is what the consumer reads.
+/// </summary>
+[TestClass]
+[TestCategory("Integration")]
+public sealed class LambdaOverARowLiveTests
+{
+    private static NpgsqlConnection Lines(LiveDatabase database)
+    {
+        using var context = new LedgerContext(index: null, database.ConnectionString);
+        context.Database.EnsureCreated();
+        return database.Open();
+    }
+
+    /// <summary>The rows, by their place, that the condition of the index is true of, as the server holds that condition.</summary>
+    private static string InTheDatabase(LiveDatabase database, NpgsqlConnection connection, RowCase row)
+    {
+        using var context = new LedgerContext(row.Condition, database.ConnectionString);
+        connection.Execute("TRUNCATE lines");
+        for (var i = 0; i < row.Rows.Length; i++) row.Rows[i].Id = i + 1;
+        context.AddRange(row.Rows);
+        context.SaveChanges();
+
+        connection.Execute(context.Statement());
+        var stored = connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{LedgerContext.Index}'::regclass").Single();
+        connection.Execute($"DROP INDEX {LedgerContext.Index}");
+        return string.Join(",", connection.Column($"SELECT \"Id\"::text FROM lines WHERE {stored} ORDER BY \"Id\""));
+    }
+
+    [TestMethod]
+    public void A_stored_condition_is_true_of_the_rows_its_lambda_is_true_of()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+
+        List<string> differ = [];
+        // Two that SQL Server's spelling has no literal for, or stores through a converter.
+        RowCase[] here =
+        [
+            new(x => x.Code + x.Grade == "ab", new Line { Code = "a", Grade = 'b' }, new Line { Code = "a", Grade = 'c' }),
+            // A null test as a value, which SQL Server has none for (#565).
+            new(x => x.Part.HasValue == x.Plain, new Line { Part = 5m, Plain = true }, new Line { Part = 5m }, new Line { Plain = true }, new Line()),
+            new(x => x.Code + (x.Big ?? 5ul) == "a5", new Line { Code = "a" }, new Line { Code = "a", Big = 6 }),
+        ];
+        foreach (var row in LedgerLines.Alike.Concat(here))
+        {
+            // The premise: the rows tell something apart.
+            Assert.IsFalse(string.IsNullOrEmpty(row.InCSharp), row.ToString());
+            if (InTheDatabase(database, connection, row) is var found && found != row.InCSharp)
+                differ.Add($"{row}: true of {row.InCSharp} in C#, and of {found} on the server");
+        }
+
+        Assert.IsEmpty(differ, string.Join("\n", differ));
+    }
+
+    /// <summary>
+    /// Records, each a sentence of a page (#551): the condition is the one EF Core's query has, and
+    /// PostgreSQL answers it otherwise than C#. A record that fails says that the server stopped, and
+    /// the sentence goes then.
+    /// </summary>
+    [TestMethod]
+    public void Where_PostgreSQL_answers_otherwise_than_CSharp()
+    {
+        (string Cause, RowCase Row, string InTheDatabase)[] records =
+        [
+            ("Trim takes off another set of characters: no no-break space", new(x => x.Code.Trim() == "ab", new Line { Code = "\u00A0ab" }, new Line { Code = "ab" }), "2"),
+            ("Trim takes off another set of characters: no vertical tab", new(x => x.Code.Trim() == "ab", new Line { Code = "\vab" }, new Line { Code = "ab" }), "2"),
+            ("Length counts code points: an emoji is one, and two chars to C#", new(x => x.Code.Length == 1, new Line { Code = "\U0001F600" }, new Line { Code = "a" }), "1,2"),
+            ("NaN is equal to itself", new(x => x.Ratio == double.NaN, new Line { Ratio = double.NaN }), "1"),
+            ("NaN is above every number", new(x => x.Ratio > 5, new Line { Ratio = double.NaN }), "1"),
+            ("a char that is a blank is lost in a concatenation", new(x => x.Code + x.Grade == "a ", new Line { Code = "a", Grade = ' ' }), ""),
+        ];
+
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+
+        foreach (var (cause, row, expected) in records)
+        {
+            Assert.AreNotEqual(expected, row.InCSharp, cause);
+            Assert.AreEqual(expected, InTheDatabase(database, connection, row), cause);
+        }
+
+        // A text and a char are ordered by the column's collation, and C# compares the codes, where B is below a.
+        connection.Execute("CREATE TABLE ordered (g character(1) COLLATE \"en-US-x-icu\"); INSERT INTO ordered VALUES ('B')");
+        CollectionAssert.AreEqual(new[] { "false" }, connection.Column("SELECT (g < 'a')::text FROM ordered"));
+    }
+
+    /// <summary>
+    /// Why a key over a property stored through a converter is refused too (#549), with the SQL the
+    /// translator wrote for one: over cents and units a unique index takes two rows the lambda gives
+    /// one value and refuses two it gives different ones, and beside a boolean a flag stored as a
+    /// letter is no SQL the server takes. And the key that is taken, a <c>??</c> of cents alone.
+    /// </summary>
+    [TestMethod]
+    public void A_refused_key_would_have_compared_what_is_stored()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+        connection.Execute("CREATE UNIQUE INDEX ux_mixed ON lines ((coalesce(\"Part\", \"Amount\")))");
+        System.Linq.Expressions.Expression<Func<Line, decimal>> key = x => x.Part ?? x.Amount;
+        var value = key.Compile();
+
+        void Add(params Line[] rows)
+        {
+            connection.Execute("TRUNCATE lines");
+            using var context = new LedgerContext(index: null, database.ConnectionString);
+            for (var i = 0; i < rows.Length; i++) rows[i].Id = i + 1;
+            context.AddRange(rows);
+            context.SaveChanges();
+        }
+
+        Line[] alike = [new() { Part = 5m }, new() { Amount = 5m }];
+        Assert.AreEqual(value(alike[0]), value(alike[1]));
+        Add(alike);
+
+        Line[] apart = [new() { Part = 5m }, new() { Amount = 500m }];
+        Assert.AreNotEqual(value(apart[0]), value(apart[1]));
+        Assert.AreEqual("23505", ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => Add(apart)).InnerException!).SqlState);
+
+        Assert.AreEqual("42804", Assert.ThrowsExactly<PostgresException>(() => connection.Execute("CREATE INDEX ix_flag ON lines ((coalesce(\"Flag\", TRUE)))")).SqlState);
+    }
+
+    /// <summary>
+    /// Why each refusal is there: the SQL the translator wrote, over the rows of the refused lambda,
+    /// is true of other rows than the lambda, or no SQL the server takes.
+    /// </summary>
+    [TestMethod]
+    public void A_refused_lambda_would_have_been_true_of_other_rows()
+    {
+        (RowCase Row, string Written)[] refused =
+        [
+            (LedgerLines.ConvertedInside[0].Case, "\"Paid\" = coalesce(\"Price\", \"Amount\")"),
+            (LedgerLines.ConvertedInside[1].Case, "coalesce(\"Part\", \"Amount\") = \"Amount\""),
+            (LedgerLines.ConvertedInside[2].Case, "coalesce(\"Part\", \"Exact\") = \"Paid\""),
+            (LedgerLines.ConvertedInside[3].Case, "length(\"Secret\") = \"Total\""),
+            (LedgerLines.ConvertedInside[4].Case, "lower(\"Secret\") = \"Name\""),
+            (LedgerLines.NullableInput[0], "replace(\"Code\", '-', \"Nick\") = \"Name\""),
+            (LedgerLines.NullableInput[1], "\"Nick\" IS NULL"),
+            (LedgerLines.OtherText[0].Case, "((\"Code\" || '/') || \"Plain\") = 'a/True'"),
+            (LedgerLines.OtherText[1].Case, "((\"Code\" || '/') || \"Kind\") = 'a/Closed'"),
+            (LedgerLines.OtherText[3].Case, "(\"Code\" || \"Ratio\") = 'a1E+20'"),
+            (new RowCase(x => x.Code + x.Scaled == "a5", new Line { Code = "a", Scaled = 5 }), "(\"Code\" || \"Scaled\") = 'a5'"),
+        ];
+
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+        using var context = new LedgerContext(index: null, database.ConnectionString);
+
+        foreach (var (row, written) in refused)
+        {
+            connection.Execute("TRUNCATE lines");
+            for (var i = 0; i < row.Rows.Length; i++) row.Rows[i].Id = i + 1;
+            context.AddRange(row.Rows);
+            context.SaveChanges();
+            context.ChangeTracker.Clear();
+
+            var found = string.Join(",", connection.Column($"SELECT \"Id\"::text FROM lines WHERE {written} ORDER BY \"Id\""));
+            Assert.AreNotEqual(row.InCSharp, found, $"{row}: {written}");
+        }
+
+        Assert.AreEqual("42883", Assert.ThrowsExactly<PostgresException>(() => connection.Execute("SELECT 1 FROM lines WHERE \"Flag\" = (\"Count\" IS NOT NULL)")).SqlState);
+    }
+}

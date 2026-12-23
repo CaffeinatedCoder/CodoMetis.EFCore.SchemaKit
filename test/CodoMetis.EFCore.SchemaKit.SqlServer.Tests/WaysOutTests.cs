@@ -88,6 +88,21 @@ public sealed class WaysOutTests
     private static readonly Action<ModelBuilder> OnLong = Declared(ss => ss.Nonclustered(x => x.Long, name: "ix"));
     private static readonly Action<ModelBuilder> CarryingLong = Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.Long], name: "ix"));
 
+    private static readonly Action<ModelBuilder> CarryingDigest = Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.Digest], name: "ix"));
+    private static readonly Action<ModelBuilder> ClusteredOnT = Declared(ss => ss.Clustered(x => x.T, name: "ix"));
+    private static readonly Action<ModelBuilder> ClusteredOnLong = Declared(ss => ss.Clustered(x => x.Long, name: "ix"));
+    private static readonly Action<ModelBuilder> Compressed = Declared(ss => ss.Nonclustered(x => x.A, compression: Compression.Page, name: "ix"));
+    private static readonly Action<ModelBuilder> Online = Declared(ss => ss.Clustered(x => x.A, online: true, name: "ix"));
+
+    // Each leaves the table's clustered index to the declared one.
+    private static void SparseT(ModelBuilder modelBuilder) { KeyIs(modelBuilder, false); modelBuilder.Entity<Cabin>().Property(x => x.T).IsSparse(); }
+
+    private static void SparseLong(ModelBuilder modelBuilder) { KeyIs(modelBuilder, false); modelBuilder.Entity<Cabin>().Property(x => x.Long).IsSparse(); }
+
+    private static void LargeLong(ModelBuilder modelBuilder) { KeyIs(modelBuilder, false); LongIs("ntext")(modelBuilder); }
+
+    private static Action<ModelBuilder> DigestIs(string type) => m => m.Entity<Cabin>().Property(x => x.Digest).HasColumnType(type);
+
     private const string Number = "JSON_VALUE([Content], '$.No')";
 
     private static readonly WayOut[] Rows =
@@ -113,11 +128,12 @@ public sealed class WaysOutTests
             Where(x => x.A == 1 || x.B == 5),
             Declared(ss => ss.Nonclustered(x => x.A, where: x => x.A == 1, name: "ix"), ss => ss.Nonclustered(x => x.A, where: x => x.B == 5, name: "iy")), "[iy] ON [cabins] ([A]) WHERE [B] = 5"),
         Row("FilterHasTheColumnFirst", "Write the comparison the other way round.", Where(x => 1 < x.A), Where(x => x.A > 1), "WHERE [A] > 1"),
-        Row("FilterHasAnOr", "A filter that leaves those rows out is SQL written by hand", Where(x => x.T != "a"), Where(x => Sql.Raw<bool>("{T} <> N'a'")), "WHERE [T] <> N''a''"),
+        Row("FilterHasAnOr", "test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR", Where(x => x.T != "a"), Where(x => x.T != null && x.T != "a"), "WHERE ([T] IS NOT NULL AND [T] <> N''a'')"),
+        Row("FilterHasAnOr", "x.Tag != null && x.Tag != \"a\" && x.Tag != \"b\"", Where(x => x.T != "a" && x.T != "b"), Where(x => x.T != null && x.T != "a" && x.T != "b"), "[T] <> N''b''"),
         Row("FilterHasANot", "write the condition that holds instead into the SQL", Where(x => !Sql.Raw<bool>("{A} > 1")), Where(x => Sql.Raw<bool>("{A} <= 1")), "WHERE [A] <= 1"),
-        Row("FilterHasACase", "Write the comparison that holds instead", Where(x => !(x.B > 5)), Where(x => x.B <= 5), "WHERE [B] <= 5"),
-        Row("FilterHasACase", "and what is to become of the null rows as a test of its own", Where(x => !(x.B > 5)),
-            Declared(ss => ss.Nonclustered(x => x.A, where: x => x.B <= 5, name: "ix"), ss => ss.Nonclustered(x => x.A, where: x => x.B == null, name: "iy")), "[iy] ON [cabins] ([A]) WHERE [B] IS NULL"),
+        Row("FilterHasACase", "test the property for null first, with HasValue", Where(x => !(x.B > 5)), Where(x => x.B.HasValue && !(x.B > 5)), "WHERE ([B] IS NOT NULL AND [B] <= 5)"),
+        Row("FilterByAnotherColumn", "Filter by another column", Both(Where(x => x.Long != null), LongIs("geography")), Both(Where(x => x.B == 5), LongIs("geography")), "WHERE [B] = 5", With(LongIs("geography"))),
+        Row("FilterByAnotherColumn", "or declare the index without a condition", Both(Where(x => x.Long != null), LongIs("geography")), Both(Nonclustered, LongIs("geography")), PlainIndex, With(LongIs("geography"))),
         Row("FilterCastsAColumn", "compare it with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
 
         // ── A second clustered index ──
@@ -149,6 +165,21 @@ public sealed class WaysOutTests
             Both(OnLong, LongIs("xml")), Both(CarryingLong, LongIs("xml")), "INCLUDE ([Long])", With(LongIs("xml"))),
         Row("WayOutOfASpatialKey", "take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…)",
             Both(OnLong, LongIs("geography")), Both(CarryingLong, LongIs("geography")), "INCLUDE ([Long])", With(LongIs("geography"))),
+        Row("WayOutOfASparseKey", "take IsSparse() off the property", Both(ClusteredOnT, SparseT), Both(ClusteredOnT, m => KeyIs(m, false)), "CREATE CLUSTERED INDEX [ix] ON [cabins] ([T])", With(SparseT)),
+        Row("WayOutOfASparseKey", "or declare the index with ss.Nonclustered(…), which takes it", Both(ClusteredOnT, SparseT), Both(Declared(ss => ss.Nonclustered(x => x.T, name: "ix")), SparseT), "([T])", With(SparseT)),
+        Row("AndTheKeyIsSparse", "take IsSparse() off the property as well", Both(ClusteredOnLong, SparseLong), Both(ClusteredOnLong, Both(LongIs(null, 100), m => KeyIs(m, false))), "CREATE CLUSTERED INDEX [ix] ON [cabins] ([Long])", With(SparseLong)),
+        Row("AndTheKeyIsSparse", "or declare the index with ss.Nonclustered(…)", Both(ClusteredOnLong, SparseLong), Both(OnLong, Both(LongIs(null, 100), SparseLong)), "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([Long])", With(SparseLong)),
+
+        // ── A carried column, and an option beside a column ──
+        Row("WayOutOfACarriedLargeObject", "HasColumnType(\"nvarchar(max)\")", Both(CarryingLong, LongIs("ntext")), Both(CarryingLong, LongIs("nvarchar(max)")), "INCLUDE ([Long])", With(LongIs("ntext"))),
+        Row("WayOutOfACarriedLargeObject", "HasColumnType(\"varchar(max)\")", Both(CarryingLong, LongIs("text")), Both(CarryingLong, LongIs("varchar(max)")), "INCLUDE ([Long])", With(LongIs("text"))),
+        Row("WayOutOfACarriedLargeObject", "or HasColumnType(\"varbinary(max)\")", Both(CarryingDigest, DigestIs("image")), Both(CarryingDigest, DigestIs("varbinary(max)")), "INCLUDE ([Digest])", With(DigestIs("image"))),
+        Row("WayOutOfACarriedLargeObject", "or take it out of include:", Both(CarryingLong, LongIs("ntext")), Both(Nonclustered, LongIs("ntext")), PlainIndex, With(LongIs("ntext"))),
+        Row("WayOutOfACompressionBesideASparseColumn", "take compression: out of the declaration", Both(Compressed, SparseT), Both(Nonclustered, SparseT), PlainIndex, With(SparseT)),
+        Row("WayOutOfACompressionBesideASparseColumn", "or IsSparse() off the property", Both(Compressed, SparseT), Both(Compressed, m => KeyIs(m, false)), "DATA_COMPRESSION = PAGE", With(SparseT)),
+        Row("WayOutOfAnOnlineBuildBesideALargeObject", "take online: out of the declaration", Both(Online, LargeLong), Both(Clustered, LargeLong), ClusteredIndex, With(LargeLong)),
+        Row("WayOutOfAnOnlineBuildBesideALargeObject", "or map the property to nvarchar(max), varchar(max) or varbinary(max)",
+            Both(Online, LargeLong), Both(Online, Both(LongIs("nvarchar(max)"), m => KeyIs(m, false))), "ONLINE = ON", With(LargeLong)),
     ];
 
     internal static readonly WaysOut Out = new(SqlServer, Rows);

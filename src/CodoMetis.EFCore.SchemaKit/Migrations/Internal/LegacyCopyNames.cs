@@ -21,7 +21,7 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// </remarks>
 internal static class LegacyCopyNames
 {
-    /// <param name="copies">The objects of 5.x's declarations that landed in more than one table.</param>
+    /// <param name="copies">The objects of 5.x's declarations that landed in more than one table, or in one that is not the declaring type's own.</param>
     /// <param name="objects">Every object of the model; a shortened copy takes its place there.</param>
     /// <param name="model">The model, which says the limit 5.x held its names to.</param>
     /// <param name="dialect">Counts a name as the database does, and says what names what.</param>

@@ -1,5 +1,6 @@
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -102,10 +103,10 @@ public sealed class SqlServerTriggerTests
     }
 
     /// <summary>
-    /// What a constant of SQL Server's cannot carry as it is, the probe's dialect refuses, as the
-    /// SQL Server package's does: a backslash at the end of a line, which the server and EF
-    /// Core's generator take out with the line break, and a line that is <c>GO</c>, at which a
-    /// script is cut into batches.
+    /// What a constant of SQL Server's cannot carry as it is, the probe's dialect says and writes
+    /// all the same, as the SQL Server package's does: a backslash at the end of a line, which the
+    /// server and EF Core's generator take out with the line break, and a line that is <c>GO</c>,
+    /// at which a script is cut into batches.
     /// </summary>
     [TestMethod]
     public void A_dialect_of_ones_own_writes_a_statement_as_one_constant()
@@ -114,10 +115,34 @@ public sealed class SqlServerTriggerTests
         var dialect = context.GetService<ISchemaDialect>();
 
         Assert.AreEqual("N'SELECT N''it''''s''\nAS x'", dialect.StatementConstant("SELECT N'it''s'\nAS x"));
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.StatementConstant("SELECT 1 \\\nAS x"));
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.StatementConstant("SELECT 1\nGO\nSELECT 2"));
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.StatementConstant("SELECT 1\n  go 2\nSELECT 2"));
         Assert.AreEqual("N'SELECT 1\nGOTO x'", dialect.StatementConstant("SELECT 1\nGOTO x"));
+        Assert.IsNull(dialect.AgainstAConstant("SELECT 1\nGOTO x"));
+        foreach (var text in new[] { "SELECT 1 \\\nAS x", "SELECT 1\nGO\nSELECT 2", "SELECT 1\n  go 2\nSELECT 2" })
+        {
+            Assert.AreEqual($"N'{text}'", dialect.StatementConstant(text));
+            Assert.AreEqual("PROBE1002", dialect.AgainstAConstant(text)?.Id);
+        }
+    }
+
+    /// <summary>
+    /// So the context's own model is refused with the finding of the package, wherever it stands in
+    /// a diff, and a snapshot that holds such a filter is left and gone back to (issue 545).
+    /// </summary>
+    [TestMethod]
+    public void A_finding_of_ones_own_dialect_refuses_the_own_model_and_no_snapshot()
+    {
+        using var own = Contexts.SqlServer<Sales.FilteredByATextNoConstantCarries>();
+        using var bare = Contexts.SqlServer<Sales.Bare>();
+        var differ = own.GetService<IMigrationsModelDiffer>();
+
+        foreach (var ask in new Func<object>[] { () => differ.GetDifferences(bare.Relational(), own.Relational()), () => differ.GetDifferences(own.Relational(), bare.Relational()) })
+            Assert.AreEqual("PROBE1002", Assert.ThrowsExactly<SchemaValidationException>(ask).Diagnostics.Single().Id);
+
+        // Written by EF Core's snapshot generator alone: its scaffolder asks the differ, which refuses.
+        var snapshot = bare.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Written(own).Model, designTime: true, validationLogger: null).GetRelationalModel();
+        var leaving = bare.GetService<IMigrationsModelDiffer>();
+        StringAssert.StartsWith(leaving.GetDifferences(snapshot, bare.Relational()).Shape().Single(), "DROP INDEX [IX_batch] ON ");
+        StringAssert.Contains(leaving.GetDifferences(bare.Relational(), snapshot).Shape().Single(), "/*\nGO\n*/");
     }
 
     /// <summary>

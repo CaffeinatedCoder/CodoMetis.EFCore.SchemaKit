@@ -1,5 +1,7 @@
+using System.Text.Json;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Legacy5x.CopyNames;
 using Legacy5x.Leaving;
 using Microsoft.EntityFrameworkCore;
 
@@ -101,5 +103,75 @@ public sealed class LegacyCopyNamesTests
         CollectionAssert.IsSubsetOf(
             new[] { $"ALTER INDEX \"{Stated}_cr~\" RENAME TO ix_depot_sealed;", $"ALTER INDEX {Stated} RENAME TO ix_depot;" }, answers[0].Shape.ToList(), string.Join("\n", answers[0].Shape));
         CollectionAssert.Contains(answers[1].Shape.ToList(), $"ALTER INDEX ix_depot_sealed RENAME TO \"{Stated}_cr~\";", string.Join("\n", answers[1].Shape));
+    }
+
+    /// <summary>
+    /// An abstract root with one table below it. A stated name has the table's behind it there as it
+    /// has in every table but the declaring type's own, however many there are, and is shortened
+    /// with it; a default name is the one table's, and 5.x refused one that was too long.
+    /// </summary>
+    [TestMethod]
+    [DataRow(nameof(Pallet), "ix_pallets_by_depot_for_the_inventory_pallets_that_were_built_~", DisplayName = "an index")]
+    [DataRow(nameof(Loan), "ex_no_two_loans_of_one_unit_at_the_same_time_loans_of_tools_th~", DisplayName = "a constraint")]
+    public void A_stated_name_in_the_one_table_below_an_abstract_root_is_shortened(string root, string name)
+    {
+        CollectionAssert.AreEqual(new[] { name }, LegacyFixture.LeavingNames(root), "what 5.6.0's own script creates");
+
+        using var without = Leaving.Context(Npgsql, LeavingTables.Build);
+        var answers = Leaving.Ask(without, LegacyFixture.LeavingSnapshot(root));
+        foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+
+        StringAssert.Contains(answers[0].Shape.Single(), $"\"{name}\";");
+        Assert.IsTrue(answers[1].Shape.Any(sql => sql.Contains($" \"{name}\" ", StringComparison.Ordinal)), string.Join("\n", answers[1].Shape));
+    }
+
+    /// <summary>
+    /// A hundred seeded hierarchies, each with a name the published 5.6.0 shortened: what Down
+    /// creates has the name, the table and the condition 5.6.0's own script has for it, and Up drops
+    /// each by that name. The hierarchies are made by one file, which the generator of the fixture
+    /// compiles too, and what 5.6.0 stored is in the fixture beside what it created.
+    /// </summary>
+    [TestMethod]
+    public void Every_object_of_a_hierarchy_has_the_name_5x_gave_it()
+    {
+        var lines = File.ReadAllLines(LegacyFixture.CopyNames);
+        Assert.HasCount(100, lines);
+
+        List<string> wrong = [];
+        var underAnAbstractRoot = 0;
+        foreach (var line in lines)
+        {
+            var written = JsonDocument.Parse(line).RootElement;
+            var number = written.GetProperty("number").GetInt32();
+            var expected = written.GetProperty("created").EnumerateArray().Select(name => name.GetString()!).ToList();
+            Hierarchies model = new(number);
+            using var without = Leaving.Context(Npgsql, model.Tables);
+            var answers = Leaving.Ask(without, Leaving.Written(Npgsql, modelBuilder =>
+            {
+                model.Tables(modelBuilder);
+                modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
+                foreach (var stored in written.GetProperty("stored").EnumerateArray())
+                    modelBuilder.Entity($"Legacy5x.CopyNames.{stored[0].GetString()}").HasAnnotation(stored[1].GetString()!, stored[2].GetString());
+            }));
+
+            if (answers.FirstOrDefault(answer => answer.Refusal is not null) is { } refused)
+            {
+                wrong.Add($"{number}, {refused.Way}: {refused.Refusal!.Message}");
+                continue;
+            }
+
+            var created = Hierarchies.Created(answers[1].Shape);
+            if (!expected.SequenceEqual(created))
+                wrong.Add($"{number}, 5.6.0:\n  {string.Join("\n  ", expected.Except(created))}\nhere:\n  {string.Join("\n  ", created.Except(expected))}");
+
+            foreach (var name in expected.Select(entry => entry[..entry.IndexOf(" on ", StringComparison.Ordinal)]).Distinct())
+                if (!answers[0].Shape.Any(sql => sql.Replace("\"", "").Replace(".", " ").EndsWith($" {name};", StringComparison.Ordinal)))
+                    wrong.Add($"{number}: Up drops nothing named {name}");
+
+            if (model.HasOneTableBelowTheAbstractRoot && expected.Any(name => name.Contains('~', StringComparison.Ordinal))) underAnAbstractRoot++;
+        }
+
+        Assert.IsEmpty(wrong, $"{wrong.Count} differences:\n{string.Join("\n", wrong.Take(20))}");
+        Assert.IsGreaterThan(20, underAnAbstractRoot, "The shape every hierarchy of the other fixtures lacks.");
     }
 }

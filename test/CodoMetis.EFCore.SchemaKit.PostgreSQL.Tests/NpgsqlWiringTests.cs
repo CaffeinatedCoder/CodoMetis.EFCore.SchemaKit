@@ -562,7 +562,7 @@ public sealed class NpgsqlWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes), nameof(JsonMemberNotImmutable), nameof(JsonMemberReadAsNull), nameof(OperatorClassNotTaken), nameof(IncludedMember) }, kinds.Keys.ToList());
+        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes), nameof(JsonMemberNotImmutable), nameof(JsonMemberReadAsNull), nameof(OperatorClassNotTaken), nameof(IncludedMember), nameof(ColumnTypeNotTaken), nameof(VirtualColumnNotTaken) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK4[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK4xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
@@ -572,11 +572,13 @@ public sealed class NpgsqlWiringTests
         {
             new LineBreakInQuotes("t", "o", "p", "q", "w"), new JsonMemberNotImmutable("o", "p", "s"), new JsonMemberReadAsNull("p", "n"),
             new OperatorClassNotTaken("o", "c", "m", "p", "s"), new IncludedMember("o", "p"),
+            new ColumnTypeNotTaken("t", "o", "p", "s", "u", "w"), new VirtualColumnNotTaken("t", "o", "p", "w"),
         };
         CollectionAssert.AreEqual(
             new[]
             {
                 "SK4001 table object part quoted wayOut", "SK4002 object path storeType", "SK4003 path name", "SK4004 object operatorClass method path storeType", "SK4005 object path",
+                "SK4006 table object property storeType use wayOut", "SK4007 table object property wayOut",
             },
             each.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
         foreach (var finding in each) StringAssert.StartsWith(finding.Message, $"{finding.Id}: ");
