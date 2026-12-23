@@ -65,6 +65,16 @@ public static class MarkedModels
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Burrow>().ComplexProperty(x => x.Spot);
     }
 
+    /// <summary>The same with the drop of the marked property's guard confirmed (#479).</summary>
+    public sealed class LetGo : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Undeclared.Build(modelBuilder);
+            modelBuilder.Entity<Burrow>().AcknowledgeLegacyDrop("ux_spot_name");
+        }
+    }
+
     /// <summary>A marker that is not set.</summary>
     public sealed class MarkedFalse : IPlanModel
     {
@@ -82,11 +92,11 @@ public static class MarkedModels
         }
     }
 
-    public sealed class AnimalsUndeclared : IPlanModel
+    public sealed class AnimalsLetGo : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Animal>();
+            modelBuilder.Entity<Animal>().AcknowledgeLegacyDrop("ux_name");
             modelBuilder.Entity<Dog>();
         }
     }
@@ -134,8 +144,8 @@ public sealed class LegacyPropertyDeclarationReaderTests
         => Assert.HasCount(1, Diff<MarkedModels.InTheOldFormat, MarkedModels.Declared>(more: null));
 
     [TestMethod]
-    public void What_a_property_is_marked_with_and_the_model_does_not_declare_is_dropped()
-        => CollectionAssert.AreEqual(new[] { "DROP INDEX ux_spot_name;" }, Diff<MarkedModels.InTheOldFormat, MarkedModels.Undeclared>(WithTheMarkReader));
+    public void What_a_property_is_marked_with_and_the_model_lets_go_is_dropped()
+        => CollectionAssert.AreEqual(new[] { "DROP INDEX ux_spot_name;" }, Diff<MarkedModels.InTheOldFormat, MarkedModels.LetGo>(WithTheMarkReader));
 
     [TestMethod]
     public void The_reader_decides_what_a_value_declares()
@@ -155,7 +165,7 @@ public sealed class LegacyPropertyDeclarationReaderTests
     /// </summary>
     [TestMethod]
     public void A_property_is_read_where_it_is_declared()
-        => CollectionAssert.AreEqual(new[] { "DROP INDEX ux_name;" }, Diff<MarkedModels.OnAnInheritedProperty, MarkedModels.AnimalsUndeclared>(WithTheMarkReader));
+        => CollectionAssert.AreEqual(new[] { "DROP INDEX ux_name;" }, Diff<MarkedModels.OnAnInheritedProperty, MarkedModels.AnimalsLetGo>(WithTheMarkReader));
 
     /// <summary>One annotation of a property has one reader, as one of an entity type has (#108).</summary>
     [TestMethod]
@@ -169,7 +179,7 @@ public sealed class LegacyPropertyDeclarationReaderTests
     /// <summary>An annotation of an entity type under the same name is another annotation, with a reader of its own.</summary>
     [TestMethod]
     public void A_reader_of_an_entity_types_annotation_of_the_same_name_is_another_reader()
-        => CollectionAssert.AreEqual(new[] { "DROP INDEX ux_spot_name;" }, Diff<MarkedModels.InTheOldFormat, MarkedModels.Undeclared>(WithAReaderOfTheEntityToo));
+        => CollectionAssert.AreEqual(new[] { "DROP INDEX ux_spot_name;" }, Diff<MarkedModels.InTheOldFormat, MarkedModels.LetGo>(WithAReaderOfTheEntityToo));
 
     [TestMethod]
     public void A_reader_that_returns_null_is_refused()

@@ -14,6 +14,9 @@ public sealed class PublicSurfaceTests
     private static readonly string[] Registration =
     [
         "CodoMetis.EFCore.SchemaKit.SchemaKitDbContextOptionsBuilderExtensions",
+
+        // Not a registration: AcknowledgeLegacyDrop (#479), which a project that moves writes, unmarked.
+        "CodoMetis.EFCore.SchemaKit.SchemaKitEntityTypeBuilderExtensions",
         "CodoMetis.EFCore.SchemaKit.SchemaKitServiceCollectionExtensions",
     ];
 
@@ -366,7 +369,7 @@ public sealed class PublicSurfaceTests
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
             .Select(m => m.Name).Order().ToList();
 
-        CollectionAssert.AreEqual(new[] { "AddEntityFrameworkSchemaKit", "AddLegacyDeclarationReader", "AddLegacyOperationRewriter", "AddSchemaContributor", "UseSchemaKit", "UseSchemaKit" }, methods);
+        CollectionAssert.AreEqual(new[] { "AcknowledgeLegacyDrop", "AddEntityFrameworkSchemaKit", "AddLegacyDeclarationReader", "AddLegacyOperationRewriter", "AddSchemaContributor", "UseSchemaKit", "UseSchemaKit" }, methods);
     }
 
     /// <summary>The registration methods that belong to the contract carry its mark, on a type that does not.</summary>

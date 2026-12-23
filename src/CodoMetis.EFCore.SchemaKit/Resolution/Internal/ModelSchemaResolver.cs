@@ -393,17 +393,20 @@ internal sealed class ModelSchemaResolver : TableResolver
     // The type a member has to the snapshot of this model, where the dialect writes another member of
     // it than of the model's own; null where the two are one. A snapshot has no converters: it holds
     // a converted member in the type the converter writes, with the type that was stated and without
-    // what the converter adds to it, numeric(20,0) for a long stored as a numeric. The model
-    // would then differ from its own snapshot in every migration (issue 553). A snapshot itself has
-    // no converter and nothing to compare.
+    // what the converter adds to it, numeric(20,0) for a long stored as a numeric. And it holds no
+    // scale of 0, with a converter or without: EF Core writes HasPrecision(12, 0) as
+    // HasPrecision(12). The model would then differ from its own snapshot in every migration
+    // (issue 553). A snapshot itself holds what it was read from, and answers null.
     private string? TypeOfTheSnapshot(PropertyPaths.Walked walked, JsonMember member, SqlFragment written)
     {
-        if (walked.Property is not { } property || member.Mapping?.Converter is not { } converter) return null;
+        if (walked.Property is not { } property || member.Mapping is not { } mapping) return null;
 
-        var type = Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType;
+        var held = mapping.Converter?.ProviderClrType ?? property.ClrType;
+        var type = Nullable.GetUnderlyingType(held) ?? held;
+        var scale = property.GetScale() is 0 ? null : property.GetScale();
         var stated = property.FindAnnotation(RelationalAnnotationNames.ColumnType)?.Value as string;
         var kept = Mapped(() => _mappings.FindMapping(
-            type, stated, keyOrIndex: false, property.IsUnicode(), property.GetMaxLength(), rowVersion: false, property.IsFixedLength(), property.GetPrecision(), property.GetScale()));
+            type, stated, keyOrIndex: false, property.IsUnicode(), property.GetMaxLength(), rowVersion: false, property.IsFixedLength(), property.GetPrecision(), scale));
 
         // None at all is a snapshot nothing can be resolved from.
         if (kept is null) return stated ?? type.Name;

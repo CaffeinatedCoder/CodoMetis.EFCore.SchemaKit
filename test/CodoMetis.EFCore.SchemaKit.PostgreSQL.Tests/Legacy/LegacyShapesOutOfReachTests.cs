@@ -2,6 +2,7 @@ using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using NpgsqlTypes;
 
@@ -63,7 +64,14 @@ public sealed class LegacyShapesOutOfReachTests
     };
 
     /// <summary>A shape 5.6.0 built: the stated type of the member, the annotation, and the statement it wrote.</summary>
-    internal sealed record Shape(string Name, string? Type, string Annotation, string Json, string Statement);
+    internal sealed record Shape(string Name, string? Type, string Annotation, string Json, string Statement)
+    {
+        /// <summary>The model with the object in 5.x's format.</summary>
+        public Action<ModelBuilder> Held => Shelves(Type, e => e.HasAnnotation(Annotation, Json));
+
+        /// <summary>The model without it, which says that it may go (#479).</summary>
+        public Action<ModelBuilder> Left => Shelves(Type, e => e.AcknowledgeLegacyDrop(Annotation == Constraints ? "ex" : "ix"));
+    }
 
     private static Shape Filter(string filter, string written) => new($"a filter {filter}", null, Indexes,
         $$"""[{"paths":["A"],"unique":false,"filter":"{{filter}}","name":"ix"}]""", $"CREATE INDEX ix ON t (\"A\") WHERE {written};");
@@ -90,8 +98,8 @@ public sealed class LegacyShapesOutOfReachTests
     public void What_5x_built_is_dropped_and_written_again_as_5x_wrote_it(string name)
     {
         var shape = Shapes.Single(shape => shape.Name == name);
-        using var now = Leaving.Context(Npgsql, Shelves(shape.Type));
-        var answers = Leaving.Ask(now, Leaving.Written(Npgsql, Shelves(shape.Type, e => e.HasAnnotation(shape.Annotation, shape.Json))));
+        using var now = Leaving.Context(Npgsql, shape.Left);
+        var answers = Leaving.Ask(now, Leaving.Written(Npgsql, shape.Held));
 
         foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
         CollectionAssert.AreEqual(new[] { shape.Annotation == Constraints ? "ALTER TABLE t DROP CONSTRAINT ex;" : "DROP INDEX ix;" }, Sql(answers[0]));
@@ -105,7 +113,8 @@ public sealed class LegacyShapesOutOfReachTests
 
     /// <summary>
     /// 5.6.0 kept a declaration on a view and on a query in the snapshot and built nothing for it,
-    /// so there is nothing to drop, nothing to create on the way back, and nothing to read.
+    /// so there is nothing to drop, nothing to create on the way back, and nothing to read. In the
+    /// context's own model it is refused as on any other type: nothing here would act on it.
     /// </summary>
     [TestMethod]
     [DataRow(Indexes, OnA, false, DisplayName = "an index on a view")]
@@ -137,5 +146,9 @@ public sealed class LegacyShapesOutOfReachTests
             Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
             Assert.IsEmpty(answer.Operations, answer.Way);
         }
+
+        using var own = Leaving.Context(Npgsql, Viewed(declared: true));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => own.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(own)));
+        Assert.AreEqual("SK1009", refused.Diagnostics.Single().Id);
     }
 }

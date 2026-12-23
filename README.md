@@ -213,7 +213,8 @@ member.
   `HasColumnType("numeric")` the query casts to `numeric(20,0)`, and the model snapshot does not keep
   the `(20,0)`. Every migration would drop the index and create it again, so `migrations add` fails
   with `SK1011` and names the type to state: `HasColumnType("numeric(20,0)")`. A `ulong` needs it
-  too.
+  too, and so does a member with a scale of 0: EF Core writes `HasPrecision(12, 0)` into the
+  snapshot as `HasPrecision(12)`, so state `HasColumnType("numeric(12,0)")`.
 - **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.
@@ -636,7 +637,8 @@ order, included columns, a condition on a nonclustered index, a fill factor and 
   columns it reads. One that reads a column of each table fails, since a constraint is in one table.
 
 **From `EFCore.ComplexIndexes` 5.x:** SchemaKit reads the model snapshot 5.x left. When you declare the
-same exclusion constraints and indexes, the first migration has no operations. The migrations 5.x
+same exclusion constraints and indexes, the first migration has no operations. `migrations add`
+fails and names an object you forgot, until you declare it or confirm its drop. The migrations 5.x
 wrote apply to a new database, the ones with an index on an expression included. The
 [guide](docs/moving-from-complexindexes-5x.md) has each 5.x call and its new form.
 

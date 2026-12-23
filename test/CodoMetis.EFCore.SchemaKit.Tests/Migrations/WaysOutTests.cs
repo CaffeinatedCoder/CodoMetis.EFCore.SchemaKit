@@ -208,6 +208,7 @@ public sealed class WaysOutTests
         ("C14_internal_service_provider_with_schemakit_added", ["InternalServiceProviderWithoutServices", "NoInnerRegistration"]),
         ("An_assembly_without_the_reference_passes", ["LegacyPackageReferenced"]),
         ("One_model_with_a_check_of_the_provider_works_on_both", ["NoContributorForOwner"]),
+        ("Migrations_add_and_Migrate_say_the_same", ["AcknowledgedWithoutSchemaKit"]),
         ("A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named", ["PathEndsOnComplexProperty: test the member EF Core's own query tests", "PathEndsOnComplexProperty: test its discriminator"]),
         ("AddSchemaContributor's own tests: which package has the kind, the kernel does not know", ["NeedsWhatNothingBrings: register that package"]),
         ("the newer version of the package, which reads what this one refuses", ["DeclarationPropertyNotRead", "UnknownEpoch"]),
@@ -222,6 +223,11 @@ public sealed class WaysOutTests
         // A snapshot.
         (nameof(The_files_of_a_preview_1_migration_are_deleted_and_the_model_scaffolded_again), ["UnknownFormatVersion"]),
         (nameof(A_snapshot_edited_by_hand_is_read_once_it_is_put_right), ["DeclaredTwice(first, second, name)", "StoredColumnOnTheModel", "ModelOwnerAnnotationOnAnEntityType", "TableOwnerAnnotationOnTheModel"]),
+
+        // An object of 5.x's that nothing replaces (#479).
+        ("Something_declared_with_its_name_on_its_table_is_in_its_place", ["LegacyObjectsGoWithNothingInTheirPlace: declare it"]),
+        ("The_owner_speaks_for_the_table_of_an_owned_type", ["LegacyObjectsGoWithNothingInTheirPlace: confirm the drop at the end of OnModelCreating"]),
+        ("A_table_excluded_from_migrations_stays_when_the_model_leaves_it", ["TablesThatStay"]),
 
         // One migration made several.
         ("The_way_out_is_two_migrations", ["StaysWhileWhatItNeedsDoesNot"]),

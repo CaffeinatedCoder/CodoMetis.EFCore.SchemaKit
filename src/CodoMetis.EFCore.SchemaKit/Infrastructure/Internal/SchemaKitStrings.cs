@@ -383,8 +383,8 @@ internal static class SchemaKitStrings
            "has no single value in a row: the collection as a whole can be named, and nothing inside it.";
 
     public static string JsonMemberTypeNotKept(string entity, string path, string storeType, string snapshotType)
-        => $"The path '{path}' on {entity} names a member of a JSON document that is stored through a value converter. EF Core's queries read it as " +
-           $"{storeType}, and the model snapshot does not keep that: it is read as {snapshotType} there, so every migration would drop the object that " +
+        => $"The path '{path}' on {entity} names a member of a JSON document whose type the model snapshot does not keep. EF Core's queries read it as " +
+           $"{storeType}, and the snapshot holds it as {snapshotType}, so every migration would drop the object that " +
            $"reads the member and create it again. State the type on the member, HasColumnType(\"{storeType}\").";
 
     public static string JsonMemberStatesACollation(string entity, string path, string collation)
@@ -699,6 +699,41 @@ internal static class SchemaKitStrings
         => $"{entity} carries the annotation '{annotation}' in the context's own model. It is the format of an earlier " +
            "package, which this version reads from a model snapshot only: nothing renders it from the model, and beside a " +
            "declaration of the same object it would be a second one. Remove the annotation and declare the object.";
+
+    public static string LegacyObjectsGoWithNothingInTheirPlace(IReadOnlyList<string> objects, IReadOnlyList<string> lines, IReadOnlyList<string> stay)
+        => "This migration would drop what an earlier package declared, and the model has nothing in its place:\n" +
+           $"  {string.Join("\n  ", objects)}\n" +
+           "A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF " +
+           "Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the " +
+           "drop at the end of OnModelCreating, with 'using CodoMetis.EFCore.SchemaKit;' in the file:\n" +
+           $"  {string.Join("\n  ", lines)}\n" +
+           "The call can be deleted once the migration is there." +
+           (stay.Count == 0 ? "" : $"\n{TablesThatStay(string.Join(", ", stay.Select(table => $"'{table}'")))}");
+
+    /// <summary>The end of that message, for the tables the model no longer has and the migration does not drop.</summary>
+    public static string TablesThatStay(string tables)
+        => $"The model no longer has {tables}, and the migration does not drop what the database has under that name: EF Core writes " +
+           "nothing for a table that is or was excluded from migrations. Map it again as the last migration has it, declare the " +
+           "object or confirm its drop, and take the table out of the model in the migration after that one.";
+
+    /// <summary>One of those objects whose name an index or a key of EF Core's has in the model, and not in the database.</summary>
+    public static string WhereEFCoreCreatesNothing(string gone, bool isExcluded)
+        => $"{gone}: the model has an index or a key of EF Core's with that name, which no migration creates, since the table {(isExcluded ? "is" : "was")} excluded from migrations";
+
+    /// <summary>One of those objects: its name, its table and what it is.</summary>
+    public static string AnObjectThatGoes(string name, TableRef table, string owner, string kind) => $"'{name}' on the table '{table}' ({owner} {kind})";
+
+    /// <summary>The line that confirms the drops of one entity type, to be pasted.</summary>
+    public static string AcknowledgingLine(string entity, IReadOnlyList<string> names)
+        => $"modelBuilder.{entity}.AcknowledgeLegacyDrop({string.Join(", ", names.Select(Quoted))});";
+
+    /// <summary>A text as a C# literal.</summary>
+    public static string Quoted(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)}\"";
+
+    public const string AcknowledgedWithoutSchemaKit =
+        "AcknowledgeLegacyDrop() was called on a context whose options have no UseSchemaKit(). Nothing there reads what " +
+        "EFCore.ComplexIndexes 5.x declared, so the drop is neither made nor refused. Add UseSchemaKit() where the context's " +
+        "options are built, including in an IDesignTimeDbContextFactory.";
 
     public static string UnreadLegacyAnnotation(string entity, string what, string annotation, string advice)
         => $"The model snapshot holds {what} of {entity} as EFCore.ComplexIndexes 5.x stored them ('{annotation}'), and nothing " +

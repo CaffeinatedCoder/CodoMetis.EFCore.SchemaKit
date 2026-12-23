@@ -46,6 +46,13 @@ internal static class SchemaKitModelStamp
             throw new InvalidOperationException(SchemaKitStrings.NotWired(declaring));
     }
 
+    /// <summary>Requires the stamp for what is no declaration: the acknowledgement of a drop (#479).</summary>
+    public static void RequireWired(IReadOnlyModel model)
+    {
+        if (model.FindAnnotation(Annotation) is null)
+            throw new InvalidOperationException(SchemaKitStrings.AcknowledgedWithoutSchemaKit);
+    }
+
     /// <summary>
     /// Requires the stamp and a contributor for the declaration's owner. The kernel's
     /// <c>UseSchemaKit()</c> alone stamps a model and renders nothing: without this the declaration
