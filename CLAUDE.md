@@ -1823,7 +1823,11 @@ what is still missing: `[SchemaFunction]`).
   is refused at the call and by the analyzer as `SK2008`
   (`Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces`). A brace in a delimited name
   is text, `"a{Q}b"`, and in brackets where it stands beside a letter and the brackets can be no
-  subscript, `[a{Q}b]`, since `ARRAY[{P}, 1]` holds a path (#580). **A path alone between the
+  subscript, `[a{Q}b]`, since `ARRAY[{P}, 1]` holds a path (#580). A subscript can stand behind a
+  word, a name, a path or another bracket, past blanks and comments, `ARRAY [NOT{P}]`, and behind a
+  comma within open brackets; not behind `AND` and its like, unless that is a name behind a dot. So
+  no path that was read right for PostgreSQL is text, and SQL Server's name behind any other word is
+  read as the path it was before. **A path alone between the
   delimiters is the column,** `"{Note}"`: over a column PostgreSQL writes bare that is right SQL, 5.x
   read it so and every published version stored it so. Read as text, a snapshot's working index was
   dropped and one over no column created (`A_placeholder_in_double_quotes_is_the_column`).

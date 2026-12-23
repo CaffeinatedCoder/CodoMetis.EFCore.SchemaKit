@@ -110,19 +110,24 @@ internal static class SqlComments
     private static Reading Read(string sql, bool names, bool nested, bool dollars = false, Escapes escapes = Escapes.InNone)
     {
         Reading reading = new();
+
+        // Where the last character stands that is no blank and in no comment, whether the word it is
+        // of stands behind a dot, and how many brackets are open.
+        var (behind, afterADot, open) = (-1, false, 0);
         for (var i = 0; i < sql.Length;)
         {
             // The end of a comment that ended before: this reading is not the one. In 2*/* c */3 the
             // sign is ahead of a comment, which is how PostgreSQL's lexer takes an operator apart.
             if (string.CompareOrdinal(sql, i, "*/", 0, 2) == 0 && string.CompareOrdinal(sql, i + 1, "/*", 0, 2) != 0) (i, reading.Ends) = (i + 1, false);
 
+            var isAName = sql[i] is '[' or '`' && !CanBeASubscript(sql, behind, afterADot, open) && IsANameWithABrace(sql, i, sql[i] == '[' ? ']' : '`');
             var end = sql[i] switch
             {
                 '\''                                                   => EndOfQuote(sql, i, '\'', escapes == Escapes.InAll || escapes == Escapes.BehindE && IsBehindE(sql, i)),
                 '$' when dollars                                       => EndOfDollarQuote(sql, i),
                 '"'                                                    => EndOfQuote(sql, i, '"'),
-                '[' when names || IsANameWithABrace(sql, i, ']')       => EndOfQuote(sql, i, ']'),
-                '`' when names || IsANameWithABrace(sql, i, '`')       => EndOfQuote(sql, i, '`'),
+                '[' when names || isAName                              => EndOfQuote(sql, i, ']'),
+                '`' when names || isAName                              => EndOfQuote(sql, i, '`'),
                 '-' when string.CompareOrdinal(sql, i, "--", 0, 2) == 0 => sql.IndexOfAny(['\n', '\r'], i) is >= 0 and var line ? line : sql.Length,
                 '/' when string.CompareOrdinal(sql, i, "/*", 0, 2) == 0 => EndOfBlock(sql, i, nested),
                 _                                                      => i + 1,
@@ -139,7 +144,7 @@ internal static class SqlComments
             else if (sql[i] is '[' or '`' && end > i + 1)
             {
                 // A name in either reading tells something of its brace; one that may be a subscript does not.
-                if (!IsANameWithABrace(sql, i, sql[i] == '[' ? ']' : '`')) reading.Names.Add((i, end));
+                if (!isAName) reading.Names.Add((i, end));
                 if (!IsAPathAlone(sql, i, end)) reading.Literals.Add((i, end));
             }
             else if (sql[i] is '-' or '/' && end > i + 1)
@@ -155,6 +160,21 @@ internal static class SqlComments
                     if (closing < 0) break;
                     at = closing;
                 }
+
+                i = end;
+                continue;
+            }
+
+            // Counted within brackets too, so that the count is one in each reading.
+            if (sql[i] is '[' or ']')
+                for (var at = i; at < end; at++)
+                    if (sql[at] == '[') open++;
+                    else if (sql[at] == ']' && open > 0) open--;
+
+            if (!char.IsWhiteSpace(sql[i]))
+            {
+                if (!IsWithinAWord(sql, i)) afterADot = behind >= 0 && sql[behind] == '.';
+                behind = end - 1;
             }
 
             i = end;
@@ -192,12 +212,28 @@ internal static class SqlComments
     private static bool IsAPathAlone(string sql, int start, int end) => end - start > 4 && sql[start + 1] == '{' && sql.IndexOf('}', start) == end - 2;
 
     // [a{Q}b]: a path stands beside no letter, so this is no subscript with a path in it, which
-    // ARRAY[{P}, 1] is. Where it could still be one, the path is a column, as it was: behind a word
-    // or another bracket, and with a blank, a bracket or a quote in it. In a[b[1]] = {P}OR c[2] the
-    // two brackets are two ends and no doubled one.
+    // ARRAY[{P}, 1] is. NOT{P} is one that does, so where a subscript or an array can stand the path
+    // is a column, as it was, and with a blank, a bracket or a quote in it.
     private static bool IsANameWithABrace(string sql, int start, char closing)
-        => !IsWithinAWord(sql, start) && (start == 0 || sql[start - 1] is not (']' or ')' or '['))
-           && EndOfQuote(sql, start, closing) is > 0 and var end && BraceBesideALetter.IsMatch(sql.Substring(start + 1, end - start - 2));
+        => EndOfQuote(sql, start, closing) is > 0 and var end && BraceBesideALetter.IsMatch(sql.Substring(start + 1, end - start - 2));
+
+    // By what stands ahead of it, blanks and comments passed over: a word, a name, a path or another
+    // bracket, a[b[1]] = {P}OR c[2] and ARRAY [NOT{P}], and a comma in an array of arrays. Behind
+    // anything else, AND and its like among the words, PostgreSQL takes no bracket.
+    private static bool CanBeASubscript(string sql, int behind, bool afterADot, int open)
+        => behind >= 0
+           && (sql[behind] is ']' or ')' or '[' or '}' or '"' || sql[behind] == ',' && open > 0
+               || IsWithinAWord(sql, behind + 1) && (afterADot || !s_operators.Contains(WordThatEndsAt(sql, behind))));
+
+    private static string WordThatEndsAt(string sql, int end)
+    {
+        var start = end;
+        while (IsWithinAWord(sql, start)) start--;
+        return sql.Substring(start, end + 1 - start);
+    }
+
+    // Words PostgreSQL reserves, so that none is a column but behind a dot, and behind which an expression begins.
+    private static readonly HashSet<string> s_operators = new(System.StringComparer.OrdinalIgnoreCase) { "AND", "OR", "NOT", "LIKE", "CASE", "WHEN", "THEN", "ELSE" };
 
     private static readonly Regex BraceBesideALetter = new(@"\A[^'\s\[\]`]*(?:\w\{|\}\w)[^'\s\[\]`]*\z", RegexOptions.CultureInvariant);
 

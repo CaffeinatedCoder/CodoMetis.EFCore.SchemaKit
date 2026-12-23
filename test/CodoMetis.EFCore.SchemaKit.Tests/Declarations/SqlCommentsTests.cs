@@ -38,16 +38,18 @@ public sealed class SqlCommentsTests
 
     private static readonly Piece[] Nested = Of(Kind.Comment, "/* a /* it's */ b */", "/* /* */ it's */");
 
+    // A name with a brace in brackets or backticks has ahead of it what an expression begins behind:
+    // right behind a word, a name or a path, brackets are a subscript.
     private static readonly Dictionary<string, Piece[]> Pieces = new(StringComparer.Ordinal)
     {
         ["PostgreSQL"] =
         [
             .. Everywhere, .. Nested,
             .. Of(Kind.Plain, "x[1]", "x[y[1]]", "x[1 /* it's */]", "d['a]']", "ARRAY['a]', 'b[']", "$1", "d ->> 'a''b'", "a$b$", "2*/* it's */3"),
-            .. Of(Kind.Path, "{P}OR b", "x[{P}]"), .. Of(Kind.Quoted, "ARRAY['; -- c']", "$$a; -- it's$$", "$t$a; -- it's {Q}$t$", "$ä$a; -- b$ä$", "$ä$it's {Q}$ä$", "E'it\\'s; -- {Q}'", "E'a\\\\'", "'c:\\'"),
+            .. Of(Kind.Path, "{P}OR b", "x[{P}]", "ARRAY [NOT{P}]", "ARRAY[[true],[NOT{P}],[true]]", "x -- AND\n [abs{P}]"), .. Of(Kind.Quoted, "ARRAY['; -- c']", "$$a; -- it's$$", "$t$a; -- it's {Q}$t$", "$ä$a; -- b$ä$", "$ä$it's {Q}$ä$", "E'it\\'s; -- {Q}'", "E'a\\\\'", "'c:\\'"),
         ],
-        ["SQL Server"] = [.. Everywhere, .. Nested, .. Of(Kind.Quoted, "[n{Q}m]", "[{Q}m]", "[n{Q}]", "N'5$–6$'", "[n; --m]", "[n]]m; --o]", "[n]]m /* o]", "[n\"m]", "[n]]\"m]", "[it's]", "N'a; -- {Q}'", "'c:\\'")],
-        ["SQLite"] = [.. Everywhere, .. Of(Kind.Comment, "/* a /* it's */"), .. Of(Kind.Quoted, "`n{Q}m`", "`{Q}m`", "[{Q}m]", "`n; --m`", "`it's`", "[n; --m]", "'*/ {Q}'", "'*/'")],
+        ["SQL Server"] = [.. Everywhere, .. Nested, .. Of(Kind.Quoted, "= [n{Q}m]", "AND /* c */ [{Q}m]", "or\n[n{Q}]", ",[n{Q}m]", "N'5$–6$'", "[n; --m]", "[n]]m; --o]", "[n]]m /* o]", "[n\"m]", "[n]]\"m]", "[it's]", "N'a; -- {Q}'", "'c:\\'")],
+        ["SQLite"] = [.. Everywhere, .. Of(Kind.Comment, "/* a /* it's */"), .. Of(Kind.Quoted, "= `n{Q}m`", "AND `{Q}m`", "not [{Q}m]", "`n; --m`", "`it's`", "[n; --m]", "'*/ {Q}'", "'*/'")],
     };
 
     [TestMethod]
