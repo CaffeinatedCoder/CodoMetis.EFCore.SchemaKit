@@ -99,6 +99,10 @@ public sealed class ParityDoc
     public string? NStr  { get; set; }
     public int?    NInt  { get; set; }
     public bool?   NBool { get; set; }
+
+    // Stored as a number and as a letter, as the flags of the row are: operands at depth two alone.
+    public bool    Flag  { get; set; }
+    public bool?   NFlag { get; set; }
 }
 
 public sealed class ParityEmail
@@ -115,7 +119,12 @@ internal static partial class ParityModel
         b.ToTable(Table);
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
-        b.ComplexProperty(x => x.Doc, d => d.ToJson());
+        b.ComplexProperty(x => x.Doc, d =>
+        {
+            d.ToJson();
+            d.Property(x => x.Flag).HasConversion<int>();
+            d.Property(x => x.NFlag).HasConversion(new ValueConverter<bool, string>(v => v ? "Y" : "N", v => v == "Y"));
+        });
         b.Property(x => x.Email).HasConversion(e => e.Value, v => new ParityEmail { Value = v });
         b.ComplexProperty(x => x.Place);
         b.Property(x => x.Stage).HasConversion<string>();

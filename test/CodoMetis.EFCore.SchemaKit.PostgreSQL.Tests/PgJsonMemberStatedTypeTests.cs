@@ -112,6 +112,9 @@ public sealed class PgJsonMemberStatedTypeTests
         Key("string", x => x.S, "citext", x => x.Doc.S, "\"Doc\" ->> 'S'", x => x.Doc.S == "a"),
         Key("string", x => x.S, "character(3)", x => x.Doc.S, "\"Doc\" ->> 'S'", x => x.Doc.S == "a"),
         Key("string", x => x.S, "my_domain", x => x.Doc.S, "\"Doc\" ->> 'S'", x => x.Doc.S == "a"),
+        // Read as text, so no cast an index refuses: the rule of SK4002 is the cast's and not the type's (#588).
+        Key("string", x => x.S, "xml", x => x.Doc.S, "\"Doc\" ->> 'S'", x => x.Doc.S == "a"),
+        Key("string", x => x.S, "int4multirange", x => x.Doc.S, "\"Doc\" ->> 'S'", x => x.Doc.S == "a"),
         Key("string", x => x.S, "jsonb", x => x.Doc.S, "\"Doc\" -> 'S'", x => x.Doc.S == "\"a\""),
         Key("DateTime", x => x.T, "timestamp without time zone", x => x.Doc.T, null, x => x.Doc.T == new DateTime(2026, 1, 1)),
         Key("Guid", x => x.G, "uuid", x => x.Doc.G, "CAST(\"Doc\" ->> 'G' AS uuid)", x => x.Doc.G == Guid.Empty),
@@ -168,6 +171,18 @@ public sealed class PgJsonMemberStatedTypeTests
 
         Assert.AreEqual("SK4002", finding.Id);
         StringAssert.Contains(finding.Message, $"'{type}'");
+    }
+
+    /// <summary>
+    /// A record: Npgsql maps no string to one of these types, so there is no such model, with
+    /// SchemaKit or without it. When one builds, whether its index is taken is a question to ask.
+    /// </summary>
+    [TestMethod]
+    [DataRow("date"), DataRow("time"), DataRow("timestamp without time zone"), DataRow("timestamp with time zone"), DataRow("interval"), DataRow("money"), DataRow("daterange")]
+    public void A_string_stated_as_a_type_an_index_refuses_is_no_model(string type)
+    {
+        using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline), m => Model(m, x => x.S, type));
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => Leaving.Own(context)).Message, $"could not be mapped to the database type '{type}'");
     }
 
     /// <summary>A stated type that changes is another expression, so another index; one a query reads as the same text is the same one.</summary>

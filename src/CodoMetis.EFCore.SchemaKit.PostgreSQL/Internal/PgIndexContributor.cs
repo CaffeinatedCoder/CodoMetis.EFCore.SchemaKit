@@ -1,4 +1,6 @@
 using System.Text;
+using Microsoft.EntityFrameworkCore.Metadata;
+
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
 /// <summary>
@@ -73,7 +75,7 @@ internal sealed record PgIndexDescriptor(
 /// Renders <see cref="PgIndex" />: a plain <c>CREATE INDEX</c>, a drop by the qualified name, a
 /// rename in place. And reads the catalog for one, for the verifier.
 /// </summary>
-internal sealed class PgIndexContributor(SchemaContributorDependencies dependencies)
+internal sealed class PgIndexContributor(SchemaContributorDependencies dependencies, IDesignTimeModel own)
     : SchemaContributor<PgIndex, PgIndexDescriptor>(dependencies), ICatalogProbe
 {
     public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
@@ -168,6 +170,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
         // statement that creates it: of the own model it is a finding, and a snapshot is read (#545).
         List<SchemaDiagnostic> findings = [.. PgJsonMembers.NotImmutable(
             resolver,
+            own.Model,
             [.. keys.SelectMany(key => PgJsonMembers.PathsOf(key.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
             PgStrings.TheIndex(name.Name))];
 

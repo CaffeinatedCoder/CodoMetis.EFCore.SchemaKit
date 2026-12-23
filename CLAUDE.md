@@ -1631,7 +1631,14 @@ what is still missing: `[SchemaFunction]`).
   both, and EF Core's query writes the same text, so the sweep cannot see it
   (`Two_properties_stored_differently_are_not_compared_by_equality`).
 - **A boolean stored as something else is compared with what true is stored as,** and a negation
-  with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both.
+  with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both. **Of a
+  member of a JSON document the negation is `<>` what true is stored as,** `{Doc.Flag} <> 1` where a
+  column is `= 0` (#586, decided by the maintainer on 2026-12-23): the queries of all three
+  providers write it so, and PostgreSQL's planner takes neither for the other. The rows are the
+  same, a missing key NULL under both. A comparison that was written, `x.Doc.Flag == false`, stays
+  one. The text moved after `preview.7`, whose own snapshot is in
+  `The_objects_a_preview_stored_with_the_other_text_are_rebuilt_once`; `PgJsonFlagTests` has each
+  form with the planner's word and the rows, and the sweeps at depth two have such a member.
 - **`SchemaKitBindingCheckConvention` binds a second time, first on the finalized model,** and
   refuses a different result: a convention of another package that runs after the binding can
   change a column's nullability or a property's conversion, and the stored condition would say
@@ -2668,12 +2675,29 @@ what is still missing).
   contributor (`A_name_the_path_literal_reads_as_null_is_refused`).
 - **A member whose cast is not immutable is refused by the index and by the exclusion
   constraint, `SK4002`, not by the dialect** (`PgJsonMembers`, decided with #208). A date, a time, an
-  interval or money out of a document is a cast PostgreSQL takes neither as a key nor in a
-  condition (42P17), and as text it serves no query EF Core writes. Each contributor checks
-  every path it reads, in keys and in conditions, by `IsColumn` and the store type; a column of
-  such a type is no member. The list is asked of the server type by type
-  (`The_casts_an_index_refuses_are_the_servers`). A later object, a trigger, may read such a
-  member, which is why the rule is not the dialect's.
+  interval, money, a range, a multirange or an enum out of a document is a cast PostgreSQL takes
+  neither as a key nor in a condition (42P17), and as text it serves no query EF Core writes. Each
+  contributor checks every path it reads, in keys and in conditions. What is judged is the cast the
+  dialect wrote and not the store type alone: a member whose stated type is `xml` is read as text
+  and is taken, and so is a collection of enums (#588). The server refuses a cast to `xml`, so the
+  list has it, and no kind of member is written as one. A `string` stated as a date, an interval or
+  money is no model at all (`A_string_stated_as_a_type_an_index_refuses_is_no_model`). The list is asked of the server for every
+  type `PgKeyTypes` knows (`The_casts_an_index_refuses_are_the_servers`), and
+  `PgJsonMemberTypeGridTests` holds each refusal and each member that is taken to that list. A
+  trigger may read such a member, which is why the rule is not the dialect's.
+- **An enum is told by the model that declares it** (#588, `PgKeyTypes.IsAnEnum`): its schema and
+  its name as the server reads the store type, `ext."Pitch"` too. The two contributors take
+  `IDesignTimeModel` for it, a diff-time service as the dialect is. A finding is said of the own model
+  alone, so a snapshot's enums are not asked. A domain is in no model and is the server's to judge:
+  one over an enum is refused there, one over an integer taken. So is a range type the model declares
+  itself. Where an enum's owner made an immutable cast from text, the server takes the index and the
+  package refuses it all the same
+  (`With_an_immutable_cast_of_ones_own_the_server_takes_an_enum_the_package_refuses`).
+- **Npgsql 11.0.0 writes an enum's C# name into a document and casts it to the enum in the query**
+  (measured for #588, without SchemaKit too): with labels of another spelling, which are Npgsql's
+  default, that query fails (22P02), and so does a delete under a row guard that reads the member.
+  So `HasConversion<string>()`, which the message of `SK4002` names, changes no document
+  (`An_enum_stored_as_its_name_is_what_the_documents_hold_already`). It saves no range in a document at all.
 - **A key stands bare when the resolver says it is a column, and in parentheses otherwise,** in
   both contributors. `include:` takes a column: the document's is one, a member is refused.
 - **`concurrently:` is how an index is built, not what it is** (#206, slice C of #27). It is

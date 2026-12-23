@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore.Metadata;
+
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
 /// <summary>One element of an exclusion constraint.</summary>
@@ -44,7 +46,7 @@ internal sealed record PgExclusionDescriptor(
 /// Renders <see cref="PgExclusion" />: a plain <c>ADD CONSTRAINT … EXCLUDE</c>, a drop that names
 /// the constraint, a rename in place. And reads the catalog for one, for the verifier.
 /// </summary>
-internal sealed class PgExclusionContributor(SchemaContributorDependencies dependencies)
+internal sealed class PgExclusionContributor(SchemaContributorDependencies dependencies, IDesignTimeModel own)
     : SchemaContributor<PgExclusion, PgExclusionDescriptor>(dependencies), ICatalogProbe
 {
     public Task<IReadOnlyList<CatalogFinding>> ProbeAsync(IReadOnlyList<ISchemaDescriptor> objects, CatalogProbeContext context, CancellationToken cancellationToken)
@@ -76,6 +78,7 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
         // Said of the first element, which is in the statement that creates the constraint (#545).
         keys = keys.With(PgJsonMembers.NotImmutable(
             resolver,
+            own.Model,
             [.. elements.SelectMany(element => PgJsonMembers.PathsOf(element.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
             PgStrings.TheConstraint(name.Name)));
 

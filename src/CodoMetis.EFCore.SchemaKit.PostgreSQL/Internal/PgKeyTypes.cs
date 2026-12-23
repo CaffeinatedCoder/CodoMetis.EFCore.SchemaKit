@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -31,10 +32,10 @@ internal readonly record struct PgStatedKey(KeyTarget Target, SqlFragment Resolv
 /// of the model's whose name is here, a <c>seg</c> of the consumer's own.
 /// </para>
 /// </remarks>
-internal static class PgKeyTypes
+internal static partial class PgKeyTypes
 {
-    private static readonly string[] Ranges = ["int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange"];
-    private static readonly string[] Multiranges = ["int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange"];
+    internal static readonly string[] Ranges = ["int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange"];
+    internal static readonly string[] Multiranges = ["int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange"];
 
     // The types that have a collation.
     private static readonly string[] Texts = ["text", "character varying", "character", "name", "citext"];
@@ -108,6 +109,9 @@ internal static class PgKeyTypes
         return Known.Contains(name) ? (name, isArray) : null;
     }
 
+    /// <summary>PostgreSQL's own name of a type, without its modifiers; null for an array and for a type the package does not know.</summary>
+    internal static string? NameOf(string storeType) => Read(storeType) is (var type, false) ? type : null;
+
     /// <summary>Whether an access method has no operator class that is a type's default, with any extension PostgreSQL brings.</summary>
     internal static bool HasNoClass(string method, string storeType) => Read(storeType) switch
     {
@@ -150,14 +154,29 @@ internal static class PgKeyTypes
         => OfKeys(table, description, comparedByEquality, (_, storeType) =>
             HasNoEquality(storeType) ? ("an element compared by =", PgStrings.WayOutOfAnElement) : null);
 
+    /// <summary>
+    /// Whether a store type is an enum a model declares, as <c>MapEnum</c> and
+    /// <c>HasPostgresEnum</c> do: <c>mood</c>, <c>ext.mood</c>, <c>"Mood"</c>. Not an array of one.
+    /// </summary>
+    internal static bool IsAnEnum(IReadOnlyModel model, string storeType)
+        => EnumName().Match(storeType.Trim()) is { Success: true } named
+           && (named.Groups["schema"].Success ? Unquoted(named.Groups["schema"].Value) : null) is var schema
+           && Unquoted(named.Groups["name"].Value) is var name
+           && model.GetPostgresEnums().Any(declared => declared.Name == name && declared.Schema == schema);
+
+    // As the server reads a name: in quotes as it stands, and in lower case without them.
+    private static string Unquoted(string name)
+        => name[0] == '"' ? name[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal) : name.ToLowerInvariant();
+
+    [GeneratedRegex("""\A(?:(?<schema>"(?:[^"]|"")+"|[^".]+)\.)?(?<name>"(?:[^"]|"")+"|[^".]+)\z""", RegexOptions.CultureInvariant)]
+    private static partial Regex EnumName();
+
     // MapEnum<Seg>("seg"): the name is the model's own, and what it names is an enum, not the
-    // extension's type of that name.
+    // extension's type of that name. An array of the enum neither.
     private static bool IsAnEnum(ITable table, string storeType)
     {
         var name = storeType.Trim();
-        if (name.EndsWith("[]", StringComparison.Ordinal)) name = name[..^2];
-
-        return table.Model.Model.GetPostgresEnums().Any(declared => declared.Name == name);
+        return IsAnEnum(table.Model.Model, name.EndsWith("[]", StringComparison.Ordinal) ? name[..^2] : name);
     }
 
     // The type is asked of the column the key was resolved to. A member of a JSON document and an

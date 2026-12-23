@@ -595,12 +595,15 @@ internal static partial class LambdaTranslator
             // Negated, a flag whose column can be null is no comparison with what false is stored
             // as: that is NULL for a null row, which C# and EF Core's query keep. EF Core takes the
             // Value of a bool? as the comparison with true and negates that with its null test,
-            // and so does this (#340). A flag that cannot be null keeps the comparison with false.
+            // and so does this (#340). A column that cannot be null keeps the comparison with false.
+            // A member of a JSON document does not: EF Core negates one as "not what true is stored
+            // as" whether it can be null or not, and an index with the other text served no query,
+            // since no planner proves <> 1 from = 0 (#586). The rows are the same.
             case MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag:
-                if (negated && FlagCanBeNull(member, flag, root))
+                if (negated && (FlagCanBeNull(member, flag, root) || !root.Facts.IsColumn(flag)))
                 {
                     var isNotTrue = $"{{{flag}}} <> {root.Facts.Literal(flag, true) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
-                    return root.IsNotNull(flag) ? isNotTrue : $"({isNotTrue} OR {{{flag}}} IS NULL)";
+                    return !FlagCanBeNull(member, flag, root) || root.IsNotNull(flag) ? isNotTrue : $"({isNotTrue} OR {{{flag}}} IS NULL)";
                 }
 
                 return $"{{{flag}}} = {root.Facts.Literal(flag, !negated) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";

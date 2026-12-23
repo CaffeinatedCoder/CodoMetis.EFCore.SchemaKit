@@ -24,7 +24,14 @@ public sealed class FolderContent
 {
     public DateOnly On { get; set; }
     public int No { get; set; }
+    public FolderMood Mood { get; set; }
     public FolderCounts Counts { get; set; } = new();
+}
+
+public enum FolderMood
+{
+    Calm,
+    Busy,
 }
 
 public sealed class FolderCounts
@@ -105,6 +112,10 @@ public sealed class RefusalTableTests
 
     private static readonly string LongName = new('n', 64);
 
+    // The document's enum as one of PostgreSQL's, in the default schema or in one of its own.
+    private static Action<DbContextOptionsBuilder<ModelOf>> WithTheEnum(string? schema)
+        => options => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapEnum<FolderMood>("mood", schema); });
+
     internal static readonly Refusal[] Rows =
     [
         new("PgStrings.IncludeNeedsAColumn", "an included member of a document")
@@ -124,6 +135,27 @@ public sealed class RefusalTableTests
             Without = Folders,
             Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Open), where: x => Sql.Raw<bool>("(\"Content\" ->> 'On') > '2026-01-01'"), name: "ex")])),
         },
+        .. new (string? Schema, string Enum)[] { (null, "an enum of a document"), ("ext", "an enum with a schema, of a document,") }.SelectMany(named => new Refusal[]
+        {
+            new("PgStrings.JsonMemberCastNotImmutable", $"{named.Enum} as a key")
+            {
+                Provider = WithTheEnum(named.Schema), Refused = Declared(On("Content.Mood")), Without = Folders,
+                Corrected = Both(Declared(On("Content.Mood")), m => m.Entity<Folder>().ComplexProperty(x => x.Content, c => c.Property(x => x.Mood).HasConversion<string>())),
+            },
+            new("PgStrings.JsonMemberCastNotImmutable", $"{named.Enum} in a condition")
+            {
+                Provider = WithTheEnum(named.Schema),
+                Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => x.A, where: x => x.Content.Mood == FolderMood.Busy, name: "ix")])),
+                Without = Folders,
+                Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => x.A, where: x => Sql.Raw<bool>("(\"Content\" ->> 'Mood') = 'busy'"), name: "ix")])),
+            },
+            new("PgStrings.JsonMemberCastNotImmutable", $"{named.Enum} in an element and in the condition of a constraint")
+            {
+                Provider = WithTheEnum(named.Schema),
+                Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.Content.Mood).Overlaps(x => x.Open), where: x => x.Content.Mood == FolderMood.Busy, name: "ex")])),
+                Without = Folders,
+            },
+        }),
         new("PgStrings.JsonPathNameReadAsNull", "a member of a document named like null")
         {
             Refused = Declared(On("Content.Counts.Null")), Without = Folders,
