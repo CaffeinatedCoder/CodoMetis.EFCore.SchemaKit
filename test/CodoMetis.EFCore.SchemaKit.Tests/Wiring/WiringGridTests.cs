@@ -45,6 +45,7 @@ public sealed class WiringGridTests
     {
         var expected = WiringGrid.Expected(cell);
         WiredContext? context = null;
+        var refused = false;
         try
         {
             context = contexts();
@@ -63,10 +64,12 @@ public sealed class WiringGridTests
         }
         catch (InvalidOperationException e) when (expected is not null && e.Message.Contains(expected))
         {
+            refused = true;
             return IsTrue(cell, context);
         }
         catch (Exception e)
         {
+            refused = true;
             return $"{e.GetType().Name}: {e.Message.Split('\n')[0]}{(expected is null ? "" : $" (expected: {expected})")}";
         }
         finally
@@ -74,7 +77,7 @@ public sealed class WiringGridTests
             // EF Core reads the model where a pooled context is given back, so a context whose model
             // is refused throws there again, which is not to take the place of the cell's answer.
             try { context?.Dispose(); }
-            catch (InvalidOperationException) when (expected is not null) { }
+            catch (Exception) when (refused || expected is not null) { }
         }
     }
 
@@ -86,6 +89,8 @@ public sealed class WiringGridTests
         if (cell.Displacement is Displacement.None) return null;
 
         object inner = cell.Service is Decorated.Differ ? differ.Inner : generator.Inner;
+        if (WiringGrid.IsKeyed(cell.Displacement)) return inner.GetType() == WiringGrid.EfCoresType(WiringGrid.NameOf(cell.Provider), cell.Service) ? null : $"the inner is {inner.GetType().Name}";
+
         var other    = WiringGrid.OtherType(cell.Service, cell.Displacement);
         if (inner.GetType() != other) return $"the other package's service is lost: the inner is {inner.GetType().Name}";
         return script.Contains(cell.Service is Decorated.Differ ? OtherDiffer.Marker : OtherGenerator.Marker) ? null : "the other package's service was not asked";
@@ -104,6 +109,11 @@ public sealed class WiringGridTests
         if (WiringGrid.Expected(cell) is { } message && message.Contains("runs when the model is finalized"))
             return WiringGrid.IsRefusedBehindTheBinding(cell.Site) ? null : "no convention of this model declares or changes a lambda";
         if (context is null) return "the context could not be made, and the message is about what it has";
+
+        // The service in front is SchemaKit's own, made for no context, or there is none to wrap (C28).
+        if (cell.Displacement is Displacement.AsASingletonAfter or Displacement.KeyedSingletonAfter && !WiringGrid.IsOwnProvider(cell.Way))
+            return (cell.Service is Decorated.Differ ? (object)context.GetService<IMigrationsModelDiffer>() : context.GetService<IMigrationsSqlGenerator>()) is IDecorator { HasContext: false } ? null : "SchemaKit's has a context";
+        if (WiringGrid.IsKeyed(cell.Displacement)) return null;
 
         var other     = WiringGrid.OtherType(cell.Service, cell.Displacement);
         object actual = cell.Service is Decorated.Differ ? context.GetService<IMigrationsModelDiffer>() : context.GetService<IMigrationsSqlGenerator>();

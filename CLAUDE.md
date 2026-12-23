@@ -194,7 +194,19 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   keeps the check two small objects for each context
   (`C24_a_context_that_builds_no_model_does_not_make_the_inner_services`). For each model that is
   built, `ModifyConventions` makes the inner ones, so that options with nothing to wrap are refused
-  there.
+  there. A wrapped differ may make a convention set in its own constructor, which asks
+  `ModifyConventions` again: `WiringCheck` answers nothing while it is running, or that is a stack
+  overflow at the first query
+  (`C26_a_differ_that_makes_a_convention_set_in_its_constructor_is_kept_before_and_refused_after`).
+- **A decorator without a context is refused** (#611, `IDecorator.HasContext`). EF Core rewrites every
+  registration of a service that has a `ReplaceService` entry and keeps its lifetime, so a singleton
+  of another package behind SchemaKit's makes SchemaKit's decorator one. It drops the key too, so a
+  keyed singleton there is the same. Otherwise a keyed registration is none of the service, and
+  `InnerServices` passes over it; ahead of the provider it keeps EF Core's provider from adding its own
+  (`C28_a_keyed_registration_ahead_of_the_provider_leaves_EF_Core_without_a_differ`, a record).
+- **`Validate` looks for SchemaKit's convention plugin in a provider of the caller's own,** since that
+  plugin is what asks everything else: taken away, a context that is handed its model had nobody ask
+  (`C29_a_provider_whose_convention_plugin_was_taken_away_is_refused`).
 - **A convention takes what it needs as a value, never the context's service provider** (#601). It
   outlives the context whose convention set it is in: a model built with
   `ConventionSet.CreateConventionSet(context)` is finalized, or checked by the next context, after
@@ -642,10 +654,11 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   there (`DeclaredAfterBinding`), and `Redeclare` one that gets a lambda or was bound from one,
   whatever is changed of it (`RedeclaredAfterBinding`); until then the first failed every diff and
   the second was blamed on a column nobody changed. What has no lambda may be declared and changed
-  there, and a loop that hands a declaration back as it is changes nothing. The two messages name
-  different ways out: a convention that runs when an entity type is added declares with a lambda,
-  and finds nothing to change (`LateConventionTests`,
-  `Where_an_entity_type_is_added_there_is_nothing_to_change_yet`). Binding what such a convention
+  there, and a loop that hands a declaration back as it is changes nothing. Both messages name
+  the loop at the end of `OnModelCreating` and no convention that runs when an entity type is added:
+  that one can declare with a lambda, but only through an `EntityTypeBuilder` it has to make, which is
+  EF1001, not for an entity type a late convention adds, and it finds nothing to change
+  (`LateConventionTests`, `Where_an_entity_type_is_added_there_is_nothing_to_change_yet`). Binding what such a convention
   leaves is not built and can be added in 11.x.
 - **A lambda is bound only on an entity type that is what its parameter is** (#452,
   `LambdaParameters`, decided by the maintainer on 2026-12-21). Every member a lambda reads

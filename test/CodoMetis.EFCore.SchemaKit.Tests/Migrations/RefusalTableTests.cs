@@ -405,7 +405,7 @@ public sealed class RefusalTableTests
     [
         ("The wiring of a context: no model is read before it is right, and registering a package leaves no trace in a snapshot.",
         [
-            "NotWired", "NotWiredForOwner", "MixedVersions", "DisplacedByReplaceService", "NotOutermost", "InternalServiceProviderWithoutServices",
+            "NotWired", "NotWiredForOwner", "MixedVersions", "DisplacedByReplaceService", "NotOutermost", "SingletonBehind", "OnlyKeyedRegistrations", "InternalServiceProviderWithoutServices", "InternalServiceProviderWithoutPlugin",
             "NoInnerRegistration", "LegacyPackageReferenced", "NoContributorForOwner", "AcknowledgedWithoutSchemaKit",
         ]),
         ("Refused where a declaration is written or amended, so no snapshot holds the shape.",

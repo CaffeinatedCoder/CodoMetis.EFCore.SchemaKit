@@ -43,6 +43,27 @@ internal static class SchemaKitStrings
            "service: before UseSchemaKit() on the options, or before AddEntityFrameworkSchemaKit() in a service " +
            "collection passed to UseInternalServiceProvider().";
 
+    public static string SingletonBehind(Type service)
+        => $"Another package registers {service.Name} as a singleton behind SchemaKit. EF Core then makes one of SchemaKit's " +
+           "for all contexts, and it needs the context it is asked for. " + ProviderThenOtherThenSchemaKit;
+
+    public static string OnlyKeyedRegistrations(Type service)
+        => $"No {service.Name} is registered for SchemaKit to wrap. Another package registers one under a key ahead of the " +
+           "provider, and EF Core's provider then adds none of its own. " + ProviderThenOtherThenSchemaKit;
+
+    // One order for both: ahead of the provider a keyed one keeps the provider's away, behind SchemaKit
+    // a singleton makes SchemaKit's one.
+    private const string ProviderThenOtherThenSchemaKit =
+        "Make the calls in this order: the provider's Use…(), the other package's, then UseSchemaKit(), which for a provider's " +
+        "SchemaKit package is a second Use…() of the provider with UseSchemaKit() inside. In a service collection passed to " +
+        "UseInternalServiceProvider(): AddEntityFramework…(), the other package's, AddEntityFrameworkSchemaKit…().";
+
+    public const string InternalServiceProviderWithoutPlugin =
+        "UseSchemaKit() is on the options, and the service provider passed to UseInternalServiceProvider() has SchemaKit's " +
+        "services without its IConventionSetPlugin: it was replaced or removed after AddEntityFrameworkSchemaKit(). SchemaKit " +
+        "declarations could be left out of migrations without an error. Add another IConventionSetPlugin beside it, with " +
+        "services.AddScoped<IConventionSetPlugin, …>(), and remove none.";
+
     public const string InternalServiceProviderWithoutServices =
         "UseSchemaKit() is on the options, but the service provider passed to UseInternalServiceProvider() has no " +
         "SchemaKit services. Call AddEntityFrameworkSchemaKit() on its collection, after the provider's AddEntityFramework…().";
@@ -297,7 +318,7 @@ internal static class SchemaKitStrings
     public static string DeclaredAfterBinding(string within, string declaration)
         => $"The declaration {declaration} on {within} has a lambda, and the convention that declares it runs when the model is finalized, after " +
            "SchemaKit made SQL of the model's lambdas: this one would stay a lambda. Declare it at the end of OnModelCreating, in a loop over the " +
-           "entity types, or in a convention that runs when an entity type is added (IEntityTypeAddedConvention).";
+           "entity types. An entity type that only a convention adds is not in the model by then: add it in OnModelCreating as well.";
 
     public static string RedeclaredAfterBinding(string within, string declaration)
         => $"The declaration {declaration} on {within} was declared with a lambda or gets one here, and the convention that changes it runs when " +

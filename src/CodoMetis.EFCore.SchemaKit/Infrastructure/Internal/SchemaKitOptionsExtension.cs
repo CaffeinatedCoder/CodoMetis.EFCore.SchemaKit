@@ -1,6 +1,7 @@
 using CodoMetis.EFCore.SchemaKit.Metadata.Internal;
 using CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -51,6 +52,12 @@ internal sealed class SchemaKitOptionsExtension(Type? innerDiffer, Type? innerGe
             // asked for: there is no context yet.
             if (provider.GetService<InnerServices>() is null)
                 throw new InvalidOperationException(SchemaKitStrings.InternalServiceProviderWithoutServices);
+
+            // What another package did to the convention plugins: without SchemaKit's nothing checks the
+            // differ of a context that is handed its model, and one with its own has no stamp.
+            using var scope = provider.CreateScope();
+            if (!scope.ServiceProvider.GetServices<IConventionSetPlugin>().OfType<SchemaKitConventionSetPlugin>().Any())
+                throw new InvalidOperationException(SchemaKitStrings.InternalServiceProviderWithoutPlugin);
             return;
         }
 

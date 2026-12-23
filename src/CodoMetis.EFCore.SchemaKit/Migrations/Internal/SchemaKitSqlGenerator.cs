@@ -40,7 +40,7 @@ internal interface IMigrationOperationRewriter
 internal sealed class SchemaKitSqlGenerator(
     IServiceProvider services,
     IDbContextOptions options,
-    InnerServices inner) : IMigrationsSqlGenerator
+    InnerServices inner) : IMigrationsSqlGenerator, IDecorator
 {
     // Resolved on first use, for the reason SchemaKitModelDiffer gives for its planner.
     private IEnumerable<IMigrationOperationRewriter> Rewriters => field ??= services.GetServices<IMigrationOperationRewriter>();
@@ -52,6 +52,9 @@ internal sealed class SchemaKitSqlGenerator(
     /// <summary>The generator this one wraps, made on first use for the reason <see cref="SchemaKitModelDiffer.Inner" /> gives.</summary>
     public IMigrationsSqlGenerator Inner => field ??=
         inner.Create<IMigrationsSqlGenerator>(services, options, options.FindExtension<SchemaKitOptionsExtension>()?.InnerGenerator);
+
+    /// <inheritdoc cref="SchemaKitModelDiffer.HasContext" />
+    public bool HasContext => (IDbContextOptions?)options is not null;
 
     public IReadOnlyList<MigrationCommand> Generate(
         IReadOnlyList<MigrationOperation> operations,

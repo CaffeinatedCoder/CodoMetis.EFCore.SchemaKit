@@ -26,6 +26,9 @@ public enum Displacement
     RegisteredByTypeBefore, RegisteredByTypeAfter,
     RegisteredByFactoryBefore, RegisteredByFactoryAfter,
     DecoratingBefore, DecoratingAfter,
+    AsASingletonBefore, AsASingletonAfter,
+    KeyedBefore, KeyedAfter,
+    KeyedSingletonBefore, KeyedSingletonAfter,
 }
 
 /// <summary>How the context comes to its options.</summary>
@@ -182,6 +185,21 @@ public sealed class DecoratingDiffer(IMigrationsModelDiffer inner) : IMigrations
         => [.. inner.GetDifferences(source, target), new SqlOperation { Sql = OtherDiffer.Marker }];
 }
 
+/// <summary>A stranger's differ with no state, as one is that is registered as a singleton: what it needs it takes when it is asked (#611).</summary>
+public sealed class StatelessDiffer(IServiceProvider services) : IMigrationsModelDiffer
+{
+    public bool HasDifferences(IRelationalModel? source, IRelationalModel? target) => GetDifferences(source, target).Count > 0;
+    public IReadOnlyList<MigrationOperation> GetDifferences(IRelationalModel? source, IRelationalModel? target)
+        => ActivatorUtilities.CreateInstance<OtherDiffer>(services).GetDifferences(source, target);
+}
+
+/// <inheritdoc cref="StatelessDiffer" />
+public sealed class StatelessGenerator(IServiceProvider services) : IMigrationsSqlGenerator
+{
+    public IReadOnlyList<MigrationCommand> Generate(IReadOnlyList<MigrationOperation> operations, IModel? model = null, MigrationsSqlGenerationOptions options = default)
+        => ActivatorUtilities.CreateInstance<OtherGenerator>(services).Generate(operations, model, options);
+}
+
 /// <summary>A stranger's generator, which adds a statement of its own to what the provider's writes.</summary>
 public sealed class OtherGenerator(IServiceProvider services, MigrationsSqlGeneratorDependencies dependencies) : IMigrationsSqlGenerator
 {
@@ -303,10 +321,17 @@ public static class WiringGrid
         Displacement.KeyedOnEfCoresTypeBefore or Displacement.KeyedOnEfCoresTypeAfter or Displacement.KeyedOnSchemaKitsTypeAfter;
 
     /// <summary>The type another package's service has in a cell, which is the one SchemaKit wraps or refuses.</summary>
-    public static Type OtherType(Decorated service, Displacement displacement)
-        => displacement is Displacement.DecoratingBefore or Displacement.DecoratingAfter
-            ? service is Decorated.Differ ? typeof(DecoratingDiffer) : typeof(DecoratingGenerator)
-            : service is Decorated.Differ ? typeof(OtherDiffer) : typeof(OtherGenerator);
+    public static Type OtherType(Decorated service, Displacement displacement) => displacement switch
+    {
+        Displacement.DecoratingBefore or Displacement.DecoratingAfter => service is Decorated.Differ ? typeof(DecoratingDiffer) : typeof(DecoratingGenerator),
+        Displacement.AsASingletonBefore or Displacement.AsASingletonAfter or Displacement.KeyedSingletonBefore or Displacement.KeyedSingletonAfter
+            => service is Decorated.Differ ? typeof(StatelessDiffer) : typeof(StatelessGenerator),
+        _ => service is Decorated.Differ ? typeof(OtherDiffer) : typeof(OtherGenerator),
+    };
+
+    /// <summary>A registration under a key is none of the service: who asks for the service never gets it (#611).</summary>
+    public static bool IsKeyed(Displacement displacement) => displacement is
+        Displacement.KeyedBefore or Displacement.KeyedAfter or Displacement.KeyedSingletonBefore or Displacement.KeyedSingletonAfter;
 
     /// <summary>EF Core's differ, or the provider's own generator.</summary>
     public static Type EfCoresType(string provider, Decorated service) => service is Decorated.Differ
@@ -318,7 +343,7 @@ public static class WiringGrid
             _                                         => typeof(SqliteMigrationsSqlGenerator),
         };
 
-    private static string NameOf(Provider provider) => provider switch
+    public static string NameOf(Provider provider) => provider switch
     {
         Provider.Npgsql    => "Npgsql.EntityFrameworkCore.PostgreSQL",
         Provider.SqlServer => "Microsoft.EntityFrameworkCore.SqlServer",
@@ -337,6 +362,9 @@ public static class WiringGrid
                 => ServiceDescriptor.Scoped(registered, other),
             Displacement.RegisteredByFactoryBefore or Displacement.RegisteredByFactoryAfter
                 => ServiceDescriptor.Scoped(registered, p => ActivatorUtilities.CreateInstance(p, other)),
+            Displacement.AsASingletonBefore or Displacement.AsASingletonAfter         => ServiceDescriptor.Singleton(registered, other),
+            Displacement.KeyedBefore or Displacement.KeyedAfter                       => ServiceDescriptor.KeyedScoped(registered, "other", other),
+            Displacement.KeyedSingletonBefore or Displacement.KeyedSingletonAfter     => ServiceDescriptor.KeyedSingleton(registered, "other", other),
             _   => ServiceDescriptor.Scoped(registered, p => ActivatorUtilities.CreateInstance(p, other, last switch
             {
                 { ImplementationFactory: { } factory } => factory(p),
@@ -434,15 +462,24 @@ public static class WiringGrid
 
     private static string? Displaced(WiringCell cell)
     {
-        if (!IsAfter(cell.Displacement)) return null;
+        // In options the package's extension is ahead of the provider's unless the provider is called first, and
+        // EF Core rewrites every registration of a service it has a replacement for, a keyed one too. A second
+        // UseSchemaKit() leaves the extensions in the order they were in.
+        var registered = cell.Service is Decorated.Differ ? nameof(IMigrationsModelDiffer) : nameof(IMigrationsSqlGenerator);
+        if (!IsOwnProvider(cell.Way))
+        {
+            if (cell.Displacement is Displacement.AsASingletonAfter or Displacement.KeyedSingletonAfter) return $"Another package registers {registered} as a singleton behind SchemaKit";
+            if (cell.Displacement is Displacement.KeyedBefore or Displacement.KeyedSingletonBefore && cell.Way is not Way.ProviderFirstWithout)
+                return $"No {registered} is registered for SchemaKit to wrap. Another package registers one under a key";
+        }
+        if (!IsAfter(cell.Displacement) || IsKeyed(cell.Displacement)) return null;
 
         // SchemaKit is called again behind the other package, which makes that call the later one.
         if (cell.Way is Way.SchemaKitAgain && cell.Displacement is not Displacement.KeyedOnSchemaKitsTypeAfter) return null;
 
-        var service = cell.Service is Decorated.Differ ? nameof(IMigrationsModelDiffer) : nameof(IMigrationsSqlGenerator);
-        var other   = OtherType(cell.Service, cell.Displacement);
-        if (cell.Displacement is Displacement.ReplacedAfter) return $"ReplaceService<{service}, {other.Name}>() was called after UseSchemaKit() and displaced it";
-        if (cell.Displacement is Displacement.KeyedOnSchemaKitsTypeAfter || IsOwnProvider(cell.Way)) return $"{service} is '{other.FullName}', not SchemaKit's";
+        var other = OtherType(cell.Service, cell.Displacement);
+        if (cell.Displacement is Displacement.ReplacedAfter) return $"ReplaceService<{registered}, {other.Name}>() was called after UseSchemaKit() and displaced it";
+        if (cell.Displacement is Displacement.KeyedOnSchemaKitsTypeAfter || IsOwnProvider(cell.Way)) return $"{registered} is '{other.FullName}', not SchemaKit's";
         return null;
     }
 

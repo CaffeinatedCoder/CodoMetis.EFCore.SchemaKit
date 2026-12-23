@@ -129,14 +129,28 @@ internal sealed class WiringCheck(IServiceProvider services)
     /// </summary>
     public void RequireInner()
     {
-        _ = Outermost<IMigrationsModelDiffer, SchemaKitModelDiffer>().Inner;
-        _ = Outermost<IMigrationsSqlGenerator, SchemaKitSqlGenerator>().Inner;
+        // A wrapped service that makes a convention set where it is made comes back here, and would
+        // be made again for that one, without end.
+        if (_running) return;
+
+        _running = true;
+        try
+        {
+            _ = Outermost<IMigrationsModelDiffer, SchemaKitModelDiffer>().Inner;
+            _ = Outermost<IMigrationsSqlGenerator, SchemaKitSqlGenerator>().Inner;
+        }
+        finally
+        {
+            _running = false;
+        }
     }
 
     private TOurs Outermost<TService, TOurs>()
         where TService : notnull
-        where TOurs : TService
-        => services.GetRequiredService<TService>() is var actual && actual is TOurs ours
-            ? ours
-            : throw new InvalidOperationException(SchemaKitStrings.NotOutermost(typeof(TService), actual.GetType()));
+        where TOurs : TService, IDecorator
+    {
+        var actual = services.GetRequiredService<TService>();
+        if (actual is not TOurs ours) throw new InvalidOperationException(SchemaKitStrings.NotOutermost(typeof(TService), actual.GetType()));
+        return ours.HasContext ? ours : throw new InvalidOperationException(SchemaKitStrings.SingletonBehind(typeof(TService)));
+    }
 }

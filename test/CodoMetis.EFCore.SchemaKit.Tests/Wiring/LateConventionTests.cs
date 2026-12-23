@@ -77,19 +77,47 @@ public sealed class LateConventionTests
 
     /// <summary>The model was built, and every diff threw that the SQL "is not there yet".</summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
-    public void What_a_late_convention_declares_with_a_lambda_is_refused_where_the_model_is_built_and_both_ways_out_work(Provider provider)
+    public void What_a_late_convention_declares_with_a_lambda_is_refused_where_the_model_is_built_and_the_way_out_works(Provider provider)
     {
         using var refused = Context(provider, c => c.Add(_ => new Finalizing(Declares(provider))), Mapped);
         var message = Refusal(refused);
         StringAssert.Contains(message, "'ix_wired' on 'Ware' has a lambda, and the convention that declares it runs when the model is finalized");
-        StringAssert.Contains(message, "Declare it at the end of OnModelCreating, in a loop over the entity types");
-        StringAssert.Contains(message, "or in a convention that runs when an entity type is added (IEntityTypeAddedConvention)");
+        StringAssert.Contains(message, "Declare it at the end of OnModelCreating, in a loop over the entity types.");
+        Assert.IsFalse(message.Contains("IEntityTypeAddedConvention"), "It takes an EntityTypeBuilder of EF Core's internals (EF1001).");
 
         using var inALoop = Context(provider, _ => { }, m => { Mapped(m); Loop(m.Model, Declares(provider)); });
         Assert.AreEqual(WithTheCondition(provider), Index(inALoop));
+    }
 
+    /// <summary>A convention that runs when an entity type is added still declares with a lambda, for one the model has before it is finalized.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
+    public void What_is_declared_where_an_entity_type_is_added_is_bound(Provider provider)
+    {
         using var whenAdded = Context(provider, c => c.Add(_ => new Added(Declares(provider))), Mapped);
         Assert.AreEqual(WithTheCondition(provider), Index(whenAdded));
+    }
+
+    /// <summary>
+    /// An entity type a late convention adds is not there for the loop, and the convention that runs
+    /// where it is added runs behind the binding with it (review of #608). Added in
+    /// <c>OnModelCreating</c> as well, as the message says, the loop has it.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
+    public void An_entity_type_that_only_a_late_convention_adds_goes_into_the_model_first(Provider provider)
+    {
+        void Conventions(ConventionSetBuilder c) => c.Add(_ => new Adding());
+
+        using var refused = Context(provider, c => { Conventions(c); c.Add(_ => new Added(Declares(provider))); }, _ => { });
+        StringAssert.Contains(Refusal(refused), "An entity type that only a convention adds is not in the model by then: add it in OnModelCreating as well.");
+
+        using var followed = Context(provider, Conventions, m => { Mapped(m); Loop(m.Model, Declares(provider)); });
+        Assert.AreEqual(WithTheCondition(provider), Index(followed));
+    }
+
+    private sealed class Adding : IModelFinalizingConvention
+    {
+        public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
+            => modelBuilder.Entity(typeof(Ware));
     }
 
     // ---- a changed one ----------------------------------------------------------------------------
@@ -166,6 +194,41 @@ public sealed class LateConventionTests
         StringAssert.Contains(script, "ix_renamed");
         StringAssert.Contains(script, "CREATE INDEX ix_wired");
         Assert.IsFalse(script.Contains("ix_plain"), script);
+    }
+
+    /// <summary>
+    /// One name on two entity types, with a lambda on the one and without on the other: the two are
+    /// stored under one key, and what was bound on the one says nothing of the other.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
+    public void A_late_convention_changes_what_has_no_lambda_beside_one_of_its_name_on_another_entity_type(Provider provider)
+    {
+        void Both(ModelBuilder m)
+        {
+            WiringGrid.Declare(m.Entity<Ware>(), provider);
+            m.Entity<Crate>().ToTable("crates", "depot").Property(x => x.Name).HasMaxLength(50);
+            if (provider is Provider.Npgsql) m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.Name, name: WiringGrid.Name)]);
+            else m.Entity<Crate>().DeclareSqlServer(ss => [ss.Nonclustered([ss.Key(x => x.Name)], name: WiringGrid.Name)]);
+        }
+        Conventional Changing(Type changed) => Context(provider, c => c.Add(_ => new Finalizing(entityType =>
+        {
+            if (entityType.ClrType == changed) WiringGrid.Change(entityType, provider, condition: false);
+        })), Both);
+
+        using var other = Changing(typeof(Crate));
+        var statements = other.GetService<IMigrationsModelDiffer>().GetDifferences(null, other.GetService<IDesignTimeModel>().Model.GetRelationalModel())
+                              .OfType<SqlOperation>().Select(o => o.Sql).ToList();
+        Assert.HasCount(2, statements);
+        Assert.HasCount(1, statements.Where(s => s.Contains("crates") && s.Contains(provider is Provider.Npgsql ? "CONCURRENTLY" : "ONLINE = ON")).ToList());
+
+        using var same = Changing(typeof(Ware));
+        StringAssert.Contains(Refusal(same), "'ix_wired' on 'Ware' was declared with a lambda");
+    }
+
+    private sealed class Crate
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
     }
 
     /// <summary>The message about a changed column is for a changed column, and still says so.</summary>

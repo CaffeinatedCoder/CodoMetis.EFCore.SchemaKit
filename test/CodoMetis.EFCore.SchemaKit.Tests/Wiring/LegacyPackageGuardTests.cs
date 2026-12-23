@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Reflection.Emit;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -59,6 +61,50 @@ public sealed class LegacyPackageGuardTests
         using var context = (DbContext)Activator.CreateInstance(ReferencingContext(), builder.Options)!;
         var error = Assert.ThrowsExactly<InvalidOperationException>(() => _ = context.GetService<IDesignTimeModel>().Model);
         StringAssert.Contains(error.Message, "EFCore.ComplexIndexes.CustomDesignTimeServices");
+    }
+
+    /// <summary>
+    /// The startup project of <c>dotnet ef</c> is the entry assembly, and its reference counts beside
+    /// the context's own assembly, which has none here.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_context_is_refused_when_the_entry_assembly_has_the_reference(Provider provider)
+    {
+        WiredContext Context()
+        {
+            var cell    = new WiringCell(provider, Way.Options, ModelFrom.ItsOwn, WrittenIn.OnModelCreating, Decorated.Differ, Displacement.None);
+            var builder = new DbContextOptionsBuilder();
+            ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new CellExtension(cell, -2));
+            builder.ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+            WiringGrid.Wire(builder, provider);
+            return new WiredContext(builder.Options);
+        }
+
+        var entry = Assembly.GetEntryAssembly();
+        try
+        {
+            Assembly.SetEntryAssembly(ReferencingAssembly());
+            using var refused = Context();
+            StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => _ = refused.Model).Message, "'StartupOf5x'");
+        }
+        finally
+        {
+            Assembly.SetEntryAssembly(entry);
+        }
+
+        using var context = Context();
+        Assert.IsNotNull(context.Model);
+    }
+
+    /// <summary>A compiled assembly, since the runtime takes no dynamic one for the entry assembly.</summary>
+    private static Assembly ReferencingAssembly()
+    {
+        var source = "[assembly: Microsoft.EntityFrameworkCore.Design.DesignTimeServicesReference(\"EFCore.ComplexIndexes.CustomDesignTimeServices, EFCore.ComplexIndexes\")]";
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+        using var image = new MemoryStream();
+        var emitted = CSharpCompilation.Create("StartupOf5x", [CSharpSyntaxTree.ParseText(source)], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)).Emit(image);
+        Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
+        return Assembly.Load(image.ToArray());
     }
 
     /// <summary>A context in an assembly that carries what the 5.x packages' targets put there.</summary>
