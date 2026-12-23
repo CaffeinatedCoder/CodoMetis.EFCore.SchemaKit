@@ -43,6 +43,10 @@ internal static class TypeRules
     public static bool IsNullable(ITypeSymbol? type)
         => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
 
+    /// <summary>A type parameter, or a <c>Nullable&lt;T&gt;</c> of one: what it is, only the lambda's own run says.</summary>
+    public static bool IsTypeParameter(ITypeSymbol type)
+        => Underlying(type).TypeKind == TypeKind.TypeParameter;
+
     public static ITypeSymbol Underlying(ITypeSymbol type)
         => IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
 
@@ -112,14 +116,12 @@ internal static class TypeRules
     }
 
     /// <summary>
-    /// <c>Conversions.EnumHolds</c>: a value of the enum itself, anything that is no integer, or an
-    /// integer within the range of the enum's underlying type. A constant of an enum is its number
-    /// to Roslyn, so the value's own type says whether it is the enum's.
+    /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of
+    /// the enum's underlying type. A constant of the enum itself is its number to Roslyn, and one of
+    /// that type.
     /// </summary>
-    public static bool EnumHolds(ITypeSymbol underlying, object value, ITypeSymbol? valueType, ITypeSymbol enumType)
+    public static bool EnumHolds(ITypeSymbol underlying, object value)
     {
-        if (valueType is not null && SymbolEqualityComparer.Default.Equals(Underlying(valueType), enumType))
-            return true;
         if (!Integers.Contains(value.GetType().FullName!))
             return true;
 

@@ -142,9 +142,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                             if (!TypeRules.KeepsEnum(conversion.Operand.Type!, conversion.Type!))
                                 Report(Descriptors.EnumConversion, conversion, conversion.Operand.Type!, conversion.Type!);
 
-                        if (value.ConstantValue is { HasValue: true, Value: { } number }
+                        if (ValueRules.Constant(value) is { } number
                             && TypeRules.Underlying(Operations.Unconverted(side).Type!) is INamedTypeSymbol { EnumUnderlyingType: { } underlying } enumType
-                            && !TypeRules.EnumHolds(underlying, number, Operations.Unconverted(value).Type, enumType))
+                            && !TypeRules.EnumHolds(underlying, number))
                             report(Diagnostic.Create(Descriptors.EnumValue, comparison.Syntax.GetLocation(), enumType.Name, number, underlying.Name));
 
                         Visit(ReferenceEquals(side, comparison.LeftOperand) ? comparison.RightOperand : comparison.LeftOperand);
@@ -160,6 +160,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 // ((Stay)x).GuestId and (x as Stay)!.GuestId: a step of a path to a property of a
                 // derived type that shares the table, which the translator takes (#85).
                 case IConversionOperation conversion when conversion.Operand.Type is { } from && conversion.Type is { } to
+                                                          && !TypeRules.IsTypeParameter(from) && !TypeRules.IsTypeParameter(to)
                                                           && !TypeRules.IsSilentConversion(from, to, compilation)
                                                           && !Operations.IsDerivedStep(conversion, entity):
                     Report(Descriptors.Conversion, conversion, from, to);
@@ -197,7 +198,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     report(Diagnostic.Create(Descriptors.Operator, binary.Syntax.GetLocation(), binary.OperatorKind.ToString()));
                     break;
 
-                case IUnaryOperation unary when unary.OperatorKind != UnaryOperatorKind.Not:
+                // A plus in front of a number is nothing: the compiler writes none into the lambda.
+                case IUnaryOperation unary when unary.OperatorKind != UnaryOperatorKind.Not && !Operations.IsPlus(unary):
                     report(Diagnostic.Create(Descriptors.Operator, unary.Syntax.GetLocation(), unary.OperatorKind.ToString()));
                     break;
 
@@ -238,24 +240,19 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 if (ReferenceEquals(child, compared) || Reads(value) || IsNull(value))
                     continue;
 
-                // A struct the compiler boxed, as into a concatenation, `x.Str + c`, is the struct
-                // to the translator: it evaluates the box and writes what is in it (#410).
-                if (value is IConversionOperation { Type.IsReferenceType: true, Operand: { Type.IsValueType: true } boxed })
-                    value = boxed;
-
-                // A struct that is no Nullable<T>: a reference or a Nullable<T> can hold null,
-                // which every spelling writes. An enum too: no spelling has a literal of one, and
-                // where it is compared with a property the mapping writes it and it is passed
-                // over above (#410).
-                if (value.Type is { IsValueType: true } type && !TypeRules.IsNullable(type)
-                    && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
+                // Judged as it is written, without the box around it (ValueRules): a struct in a
+                // concatenation, `x.Str + c`, is the struct to the translator, which evaluates the
+                // box and writes what is in it. What can hold null can be one, which every spelling
+                // writes. An enum too: no spelling has a literal of one, and where it is compared
+                // with a property the mapping writes it and it is passed over above (#410).
+                if (ValueRules.Of(value) is ({ } type, CanBeNull: false) && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
                     report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
             }
         }
 
         private void NullInput(IInvocationOperation call, IOperation input, string? parameter)
         {
-            if (!Reads(input) && IsDecidedNull(input))
+            if (!Reads(input) && ValueRules.IsDecidedNull(input))
                 report(Diagnostic.Create(Descriptors.NullInput, input.Syntax.GetLocation(),
                                          call.TargetMethod.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                                          parameter is null ? "the value it is called on" : $"its argument '{parameter}'", "null", Descriptors.WriteTheValue));
@@ -286,8 +283,12 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (node is IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String } concatenation)
                 foreach (var operand in new[] { concatenation.LeftOperand, concatenation.RightOperand })
                 {
-                    var core = Operations.Unconverted(operand);
-                    if (core.ConstantValue is { HasValue: true, Value: null } || core.Type is not { SpecialType: not SpecialType.System_Object } type || TypeRules.IsWrittenAsCSharpWritesIt(type))
+                    // What reads the entity has the type of the property or of what is computed,
+                    // under any conversion; a value is the object C# makes of it, which may be null
+                    // and then has no text. A type parameter says neither.
+                    var core = Reads(operand) ? Operations.Unconverted(operand) : operand;
+                    var (type, canBeNull) = Reads(operand) ? (core.Type, false) : ValueRules.Of(operand);
+                    if (type is null || canBeNull || TypeRules.IsTypeParameter(type) || TypeRules.IsWrittenAsCSharpWritesIt(type))
                         continue;
 
                     report(Diagnostic.Create(Descriptors.Text, core.Syntax.GetLocation(), TypeRules.Underlying(type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
@@ -295,15 +296,6 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
             foreach (var child in node.ChildOperations)
                 Texts(child);
-        }
-
-        // The null literal, a constant that is null, and default of a reference type or of a
-        // Nullable<T>, under the conversions the compiler or the code put around them.
-        private static bool IsDecidedNull(IOperation value)
-        {
-            var core = Operations.Unconverted(value);
-            return core.ConstantValue is { HasValue: true, Value: null }
-                   || (core is IDefaultValueOperation { Type: { } type } && (type.IsReferenceType || TypeRules.IsNullable(type)));
         }
 
         // VisitPredicate: where a condition stands, under &&, || and !, a ?? is no condition. What
@@ -355,15 +347,16 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // The translator's CharCode: a char compared with a number, which C# compares as one.
         private void CharCode(IOperation side, IOperation other)
         {
-            if (side is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
-                && !Reads(other) && Operations.Unconverted(other).ConstantValue is { HasValue: true, Value: int code }
-                && code is < char.MinValue or > char.MaxValue)
+            if (Operations.WithoutPlus(side) is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
+                && !Reads(other) && ValueRules.Constant(other) is int code and (< char.MinValue or > char.MaxValue))
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
         }
 
+        // The enum under a cast is the column's where the side reads the entity. A value under one
+        // is the number C# makes of it, (int)Kind.Final, and is compared as that.
         private void RefuseEnum(IOperation side)
         {
-            if (TypeRules.IsEnum(Operations.Unconverted(side).Type))
+            if (TypeRules.IsEnum((Reads(side) ? Operations.Unconverted(side) : side).Type))
                 report(Diagnostic.Create(Descriptors.EnumCompared, side.Parent!.Syntax.GetLocation()));
         }
 
@@ -429,26 +422,54 @@ internal static class Operations
     public static bool IsDerivedStep(IConversionOperation conversion, IParameterSymbol entity)
     {
         if (conversion.Operand is not IParameterReferenceOperation reference || !SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
-            || conversion.Operand.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } from
-            || conversion.Type is not INamedTypeSymbol { TypeKind: TypeKind.Class } to
+            || conversion.Operand.Type is not { } from || conversion.Type is not { } to || !IsClass(from) || !IsClass(to)
             || SymbolEqualityComparer.Default.Equals(from, to)
             || conversion.Parent is not IMemberReferenceOperation member || !ReferenceEquals(member.Instance, conversion))
             return false;
 
-        for (var type = to.BaseType; type is not null; type = type.BaseType)
-            if (SymbolEqualityComparer.Default.Equals(type, from))
+        // A type parameter is a class its constraint says, or one derived from it: (x as Rush)!.Hours
+        // with T : Order is the step for T = Order. One without a class for a constraint may be any.
+        if (Class(from) is not { } declared || Class(to) is not { } derived)
+            return true;
+        if (to.TypeKind == TypeKind.TypeParameter && SymbolEqualityComparer.Default.Equals(declared, derived))
+            return true;
+
+        for (var type = derived.BaseType; type is not null; type = type.BaseType)
+            if (SymbolEqualityComparer.Default.Equals(type, declared))
                 return true;
 
         return false;
+
+        static bool IsClass(ITypeSymbol type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class } or ITypeParameterSymbol { IsValueType: false };
+
+        static INamedTypeSymbol? Class(ITypeSymbol type)
+            => type is ITypeParameterSymbol parameter
+                   ? parameter.ConstraintTypes.Where(IsClass).Select(Class).FirstOrDefault(constraint => constraint is not null)
+                   : (INamedTypeSymbol)type;
     }
 
     public static bool IsComparison(BinaryOperatorKind kind)
         => kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals or BinaryOperatorKind.LessThan
                 or BinaryOperatorKind.LessThanOrEqual or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
 
+    /// <summary>
+    /// The plus of C# itself in front of a number, which it has no operation for: the compiler
+    /// writes the operand into an expression tree and nothing around it. An operator + of a type
+    /// of the consumer's is a call like any other.
+    /// </summary>
+    public static bool IsPlus(IOperation node) => node is IUnaryOperation { OperatorKind: UnaryOperatorKind.Plus, OperatorMethod: null };
+
+    public static IOperation WithoutPlus(IOperation node)
+    {
+        while (IsPlus(node))
+            node = ((IUnaryOperation)node).Operand;
+
+        return node;
+    }
+
     public static IOperation Unconverted(IOperation node)
     {
-        while (node is IConversionOperation conversion)
+        while ((node = WithoutPlus(node)) is IConversionOperation conversion)
             node = conversion.Operand;
 
         return node;
@@ -460,6 +481,7 @@ internal static class Operations
         var conversions = new List<IConversionOperation>();
         while (true)
         {
+            node = WithoutPlus(node);
             if (node is IConversionOperation conversion)
             {
                 conversions.Add(conversion);

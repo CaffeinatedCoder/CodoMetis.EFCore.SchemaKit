@@ -19,9 +19,9 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Analyzers;
 /// so every conversion it writes is one the table takes.
 /// </summary>
 /// <remarks>
-/// The translator is asked as the call asks it, with the C# types' facts
-/// (<see cref="TranslationFacts.OfTheTypes" />): what only the model refuses when it is finalized
-/// is no compile-time fact. Each row set is compiled without overflow checks and with them.
+/// The translator is asked as the call asks it, through <see cref="UnboundLambda" /> and with the C#
+/// types' facts (<see cref="TranslationFacts.OfTheTypes" />): what only the model refuses when it is
+/// finalized is no compile-time fact. Each row set is compiled without overflow checks and with them.
 /// </remarks>
 [TestClass]
 public sealed class DeclarationLambdaAnalyzerTests
@@ -60,6 +60,15 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => (int)x.Size <= 255"),
         new(ParityKind.Filter, "x => x.Status == x.Other"),
         new(ParityKind.Filter, "x => x.Status == wanted", "Status wanted = Status.Final;"),
+
+        // A value under a cast is the value C# makes of it, and no enum (#602).
+        new(ParityKind.Filter, "x => x.Count == (int)Status.Final"),
+        new(ParityKind.Filter, "x => x.Count == (int)wanted", "Status wanted = Status.Final;"),
+        new(ParityKind.Filter, "x => (x.NCount ?? 0) == (int)Status.Final"),
+        new(ParityKind.Filter, "x => (int?)x.Size == 300"),
+        new(ParityKind.Filter, "x => (long?)x.Size == 300"),
+        new(ParityKind.Filter, "x => (int)x.Size == (int)Wide.Far"),
+        new(ParityKind.Filter, "x => (int?)x.Size == 200"),
     ];
 
     /// <summary>Methods, operators, members, literals, chars and SQL by hand: refused and taken, side by side.</summary>
@@ -95,6 +104,10 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => x.Chr == 65"),
         new(ParityKind.Filter, "x => x.Chr == 70000"),
         new(ParityKind.Filter, "x => x.Chr > -1"),
+        new(ParityKind.Filter, "x => x.NChr == 65"),
+        new(ParityKind.Filter, "x => x.NChr == 70000"),
+        new(ParityKind.Filter, "x => x.NChr == (short)-1"),
+        new(ParityKind.Filter, "x => +x.Chr == 70000"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\"{Count} > 1\")"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(x.Str)"),
         new(ParityKind.Filter, "x => Sql.Raw<bool>(\" \")"),
@@ -137,7 +150,7 @@ public sealed class DeclarationLambdaAnalyzerTests
         "public interface IThing { int Count { get; } } public sealed class ThingPlus : Thing { public int Extra { get; set; } public string? Note { get; set; } } "
         + "public class Thing : IThing { public int Count { get; set; } public int? NCount { get; set; } public string Str { get; set; } = \"\"; "
         + "public bool Flag { get; set; } public bool Other { get; set; } public bool? NFlag { get; set; } public DateTime Date { get; set; } public DateTime? NDate { get; set; } "
-        + "public Guid Guid { get; set; } public Guid? NGuid { get; set; } public int[] Tags { get; set; } = []; public char Chr { get; set; } }";
+        + "public Guid Guid { get; set; } public Guid? NGuid { get; set; } public int[] Tags { get; set; } = []; public char Chr { get; set; } public char? NChr { get; set; } }";
 
     [TestMethod]
     [DataRow(false, DisplayName = "Methods, operators, members, literals and SQL by hand, without overflow checks")]
@@ -152,7 +165,7 @@ public sealed class DeclarationLambdaAnalyzerTests
     }
 
     private const string ConversionModel =
-        "public enum Status { Draft, Final } public enum Size : byte { Small, Big } "
+        "public enum Status { Draft, Final } public enum Size : byte { Small, Big } public enum Wide { Near, Far = 300 } "
         + "public sealed class Doc { public int Count { get; set; } public decimal Amount { get; set; } public short Small { get; set; } "
         + "public char Grade { get; set; } public int? NCount { get; set; } public Status Status { get; set; } public Status Other { get; set; } "
         + "public Status? NStatus { get; set; } public Size Size { get; set; } }";
@@ -313,6 +326,10 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other + \"b\")"),
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Other ?? x.Str)"),
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Str)"),
+
+        // What the attributes say of a property goes before its annotation (#602).
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Always)"),
+        new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Perhaps)"),
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", Sql.Raw<string>(\"{Other}\"))"),
         new(ParityKind.Expression, "x => x.Str.Replace(\"a\", x.Str.Substring(x.Start!.Value))"),
         new(ParityKind.Expression, "x => x.Str.Substring(x.Start!.Value)"),
@@ -359,10 +376,16 @@ public sealed class DeclarationLambdaAnalyzerTests
         new(ParityKind.Filter, "x => x.Str + null == \"a\""),
         new(ParityKind.Filter, "x => x.Str + Sql.Raw<string>(\"{Flag}::text\") == \"a\""),
         new(ParityKind.Filter, "x => x.Str + Sql.Raw<bool>(\"{Flag}\") == \"a\""),
+
+        // An object made in place is there, and is its class; a cast that may fail, or one of the
+        // consumer's own, makes something else of it (#602).
+        new(ParityKind.Filter, "x => x.Str + new Exception() == \"a\""),
+        new(ParityKind.Filter, "x => x.Str + (new Exception() as ArgumentException) == \"a\""),
+        new(ParityKind.Filter, "x => x.Str + (string)h == \"a\"", "Handle h = default;"),
     ];
 
     private const string TextModel =
-        "public sealed class Worded { public string Str { get; set; } = \"\"; public string? Note { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } "
+        "public struct Handle { public static explicit operator string(Handle h) => \"a\"; } public sealed class Worded { public string Str { get; set; } = \"\"; public string? Note { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } "
         + "public DayOfWeek Day { get; set; } public DayOfWeek? NDay { get; set; } public DateTime Date { get; set; } public DateOnly Only { get; set; } public TimeOnly Time { get; set; } "
         + "public TimeSpan Span { get; set; } public DateTimeOffset Offset { get; set; } public decimal Amount { get; set; } public decimal? NAmount { get; set; } public double Weight { get; set; } "
         + "public float Ratio { get; set; } public int Count { get; set; } public int? NCount { get; set; } public ulong Big { get; set; } public byte Tiny { get; set; } "
@@ -376,7 +399,8 @@ public sealed class DeclarationLambdaAnalyzerTests
     ];
 
     private const string NullModel = "public struct Part { public string Text { get; set; } } "
-        + "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } public string? Third { get; set; } public int? Start { get; set; } public Part? Part { get; set; } public Extra? Extra { get; set; } } "
+        + "public sealed class Texts { public string Str { get; set; } = \"\"; public string? Other { get; set; } public string? Third { get; set; } public int? Start { get; set; } public Part? Part { get; set; } public Extra? Extra { get; set; } "
+        + "[System.Diagnostics.CodeAnalysis.NotNull] public string? Always { get; set; } [System.Diagnostics.CodeAnalysis.MaybeNull] public string Perhaps { get; set; } = \"\"; } "
         + "public sealed class Extra { public string? Note { get; set; } public string Name { get; set; } = \"\"; }";
 
     /// <summary>
@@ -420,12 +444,12 @@ public sealed class DeclarationLambdaAnalyzerTests
         {
             var (nullable, first) = await Compare(NullableRows, "Texts", NullModel, overflowChecks, spelling);
             Assert.IsEmpty(first, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", first));
-            Assert.AreEqual(14, nullable.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", nullable.Where(v => v.Refused).Select(v => v.Row.Lambda)));
+            Assert.AreEqual(15, nullable.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", nullable.Where(v => v.Refused).Select(v => v.Row.Lambda)));
 
             var (texts, second) = await Compare(TextRows, "Worded", TextModel, overflowChecks, spelling);
             Assert.IsEmpty(second, $"Under {spelling.Provider}'s spelling:\n" + string.Join("\n", second));
             Assert.IsTrue(texts.Where(v => v.Row.Kind == ParityKind.Expression).All(v => !v.Refused), "A key is not asked.");
-            Assert.AreEqual(22, texts.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", texts.Where(v => v.Refused).Select(v => v.Row.Lambda)));
+            Assert.AreEqual(23, texts.Count(v => v.Refused), $"Refused under {spelling.Provider}'s spelling:\n" + string.Join("\n", texts.Where(v => v.Refused).Select(v => v.Row.Lambda)));
         }
     }
 
@@ -755,13 +779,14 @@ public sealed class DeclarationLambdaAnalyzerTests
         return (verdicts, disagreements);
     }
 
+    // The route every factory takes, KeyTarget.Of and Predicate.Of: what the lambda captured is read
+    // first, so the translator is asked about the value C# made and never about how it was written
+    // (#602). Asked with the tree as written, it agreed with the analyzer's defect.
     private static string? Refusal(ParityKind kind, LambdaExpression lambda, SqlSpelling spelling)
     {
         try
         {
-            _ = kind == ParityKind.Filter
-                    ? LambdaTranslator.Predicate(lambda, spelling)
-                    : LambdaTranslator.Expression(lambda, spelling);
+            _ = UnboundLambda.Of(lambda, spelling, isPredicate: kind == ParityKind.Filter);
             return null;
         }
         catch (NotSupportedException e)

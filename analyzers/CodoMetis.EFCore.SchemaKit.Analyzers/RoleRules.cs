@@ -190,11 +190,13 @@ internal static class RoleRules
         // Length), is computed from a column, and so is a call, a concatenation and a ??.
         private Side SideOf(IOperation node)
         {
-            node = Operations.Unconverted(node);
             if (HoldsRaw(node))
                 return Side.ByHand;
+
+            // The package evaluates the value where the lambda is written and passes a null over.
+            // Only a value the code says is none is one here.
             if (!Reads(node))
-                return MayBeNull(node) ? Side.NullValue : Side.Value;
+                return ValueRules.Of(node).CanBeNull ? Side.NullValue : Side.Value;
 
             for (var current = node; ;)
             {
@@ -211,13 +213,6 @@ internal static class RoleRules
                 current = target;
             }
         }
-
-        // The package evaluates the value where the lambda is written and passes a null over. Only
-        // a constant, and a value of a type that holds no null, are known here.
-        private static bool MayBeNull(IOperation value)
-            => value.ConstantValue is { HasValue: true } constant
-                ? constant.Value is null
-                : value.Type is not { IsValueType: true } type || TypeRules.IsNullable(type);
 
         private bool Reads(IOperation node)
             => node is IParameterReferenceOperation reference

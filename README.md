@@ -67,7 +67,7 @@ ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING
 The condition is a lambda over your entity. When SchemaKit cannot write a lambda as SQL, your build
 fails on that line (`SK2001` to `SK2018`), not a migration later. Where the build runs no analyzer,
 `OnModelCreating` throws instead. A few lambdas fail only when your model is built, because only the
-model shows the problem.
+model shows the problem, or the value a variable holds.
 
 A constraint that compares everything by `=` does not compile. That is a unique constraint, so
 `pg.Exclusion` does not take `pg.Equal(…)` alone.

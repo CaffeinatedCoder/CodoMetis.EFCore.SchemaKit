@@ -1913,16 +1913,37 @@ refusal stays, for a compiler that runs no analyzer.
   SQL Server's spelling writes no literal of the unsigned types and the signed byte, so a
   `ushort` that is the fallback of a `??` is `SK2010` under its marker and nothing under
   PostgreSQL's (`Under_SQL_Servers_spelling_a_row_is_reported_exactly_when_the_translator_refuses_it`).
-- **Exact agreement with the translator at the call is the test** (`DeclarationLambdaAnalyzerTests`):
+- **Exact agreement with the shipped route at the call is the test** (`DeclarationLambdaAnalyzerTests`):
   over every row of the parity sweep and over rows of conversions, enums and the other shapes,
-  with and without overflow checks, a row is reported exactly when `LambdaTranslator` refuses it
-  with the C# types' facts. A refusal the translator gains at the call fails there until the
-  analyzer has its rule. What only the model refuses, when it is finalized, is no rule of the
-  analyzer's.
-- **A rule reports only what is decided by the code:** a captured variable that is not a
-  constant is not judged as a number for an enum, and a value that can be null at run time is not
-  judged as a literal. Each such gap is a refusal the translator still makes when the model is
-  built.
+  with and without overflow checks, a row is reported exactly when `UnboundLambda.Of` refuses it,
+  which is what every factory asks. It reads what the lambda captured first; `LambdaTranslator`
+  asked with the tree as written agreed with the analyzer's defect of #602. A refusal the
+  translator gains at the call fails there until the analyzer has its rule. What only the model
+  refuses, when it is finalized, is no rule of the analyzer's.
+- **Two generated grids hold the same under every marker and role** (#602, `AnalyzerGridTests`,
+  `AnalyzerGrid`): every form of a value, a constant, a variable, one that can hold null, each
+  under every cast and boxed, in every place a value stands (5,136 rows), and a property of
+  every type under a plus, in a text, under every cast and beside every other (3,493 rows). A
+  type or a cast is a word in a list there, and what does not compile is no row. The rows that
+  wait for #603 and #604 are counted, so one more or one less fails.
+- **A rule reports only what is decided by the code, and the grid says what that is:** a row with a
+  variable is asked with several values of its type, a null among them, and is to be reported
+  exactly when the factory refuses it with every one. Code over a type parameter is held the
+  same way, over the types it is called with
+  (`Under_a_type_parameter_a_lambda_is_reported_exactly_when_the_factory_refuses_it_for_every_type`).
+  Each gap is a refusal the translator still makes when the model is built.
+- **A value is judged as it is written, by `ValueRules` alone** (#602): `(int)Kind.Final` is a
+  number and no enum, since the compiler folds a constant and `UnboundLambda` evaluates a
+  variable before the translator sees either. Only what leaves the object the same is looked
+  through: a box, a cast to an interface or a base class, and the way into a `Nullable<T>`. What
+  a variable of `object`, an interface or a type parameter holds is not said, and neither is
+  whether one that can hold null does. `Operations.Unconverted` is for what reads the entity,
+  where the conversion around a column is the question; asked of a value, it was the defect.
+- **A comparison with a variable that can hold null counts as a null test** for `SK2017`:
+  `x.Nick != none && x.Code.Replace("a", x.Nick) == "b"` is taken where `none` is null. And
+  `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them.
+- **A plus in front of a number is nothing** (`Operations.IsPlus`): the compiler writes none into
+  the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
   them until the release that ships them moves them to `Shipped`.
 - **A null handed to a method of the spelling's table is `SK2017`** (#228), on the null, for what
@@ -1975,7 +1996,9 @@ refusal stays, for a compiler that runs no analyzer.
 - **A cast of the entity to a derived class that a member is read on is a step of a path,**
   `((Stay)x).GuestId` and `(x as Stay)!.GuestId` (#85, `Operations.IsDerivedStep`), as the
   translator takes it, and no `SK2002`; one that is not read for a member is a conversion as
-  before. Under the role `Path` such a lambda is one property, so `SK2012` passes it. The SQL
+  before. A type parameter is a class its constraint names or one derived from it, so
+  `(x as Rush)!.Hours` with `T : Order` is the step (#602). Under the role `Path` such a lambda is
+  one property, so `SK2012` passes it. The SQL
   Server package's `SqlServerFilters` takes the `as` form for a property beside the cast.
 - **A value beside no column is judged as the translator writes it** (#410): a struct the
   compiler boxed, as into a concatenation (`x.Str + c` with a `Guid`, or a `ushort` under SQL
