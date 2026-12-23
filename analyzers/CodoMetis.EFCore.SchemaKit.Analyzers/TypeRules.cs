@@ -78,6 +78,13 @@ internal static class TypeRules
         return Name(type) is "System.DateTimeOffset" or "System.DateOnly" or "System.TimeOnly" or "System.TimeSpan" or "System.Guid";
     }
 
+    public static bool IsCharacter(ITypeSymbol type) => Underlying(type).SpecialType == SpecialType.System_Char;
+
+    public static bool IsInteger(ITypeSymbol type) => Integers.Contains(Name(Underlying(type)));
+
+    public static bool IsNumber(ITypeSymbol type)
+        => IsInteger(type) || Underlying(type).SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
     public static bool IsEnum(ITypeSymbol? type)
         => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
 

@@ -340,12 +340,28 @@ internal static partial class LambdaTranslator
             if (node.Conversion is { } conversion)
                 new ConversionCheck(root with { Parameter = conversion.Parameters[0] }).Visit(conversion.Body);
 
-            // A widening between numbers, x.Total ?? 0.5 over a long?, has no node at all: the
-            // compiler leaves it to the ?? itself (#603).
-            else if (node.NodeType == ExpressionType.Coalesce && DependsOnParameter(node.Left, root) && !Conversions.IsKeptByCoalesce(node.Left.Type, node.Type))
-                throw new NotSupportedException(SchemaKitStrings.WidenedByCoalesce(node, node.Left.Type, node.Type));
+            else if (node.NodeType == ExpressionType.Coalesce)
+                RequireOneKindOfValue(node);
 
             return base.VisitBinary(node);
+        }
+
+        // What a ?? makes of its operands without a node of its own in the tree (#603).
+        private void RequireOneKindOfValue(BinaryExpression coalesce)
+        {
+            foreach (var operand in new[] { coalesce.Left, coalesce.Right })
+                if (DependsOnParameter(operand, root) && Conversions.IsCharBesideANumber(operand, coalesce.Type))
+                    throw new NotSupportedException(SchemaKitStrings.CharacterBesideANumber(coalesce, coalesce.Type));
+
+            if (!DependsOnParameter(coalesce.Left, root))
+                return;
+
+            // A widening between numbers, x.Total ?? 0.5 over a long?: only the types say it.
+            if (!Conversions.IsKeptByCoalesce(coalesce.Left.Type, coalesce.Type))
+                throw new NotSupportedException(SchemaKitStrings.WidenedByCoalesce(coalesce, coalesce.Left.Type, coalesce.Type));
+
+            if (!DependsOnParameter(coalesce.Right, root) && Evaluate(coalesce.Right) is var fallback && Conversions.IsNotFiniteBesideAnInteger(coalesce.Left.Type, fallback))
+                throw new NotSupportedException(SchemaKitStrings.NotFiniteBesideAnInteger(coalesce, coalesce.Left.Type));
         }
 
         // A cast of the parameter to a derived type, as what a member is read on, is a step of

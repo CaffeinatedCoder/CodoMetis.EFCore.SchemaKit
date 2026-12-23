@@ -141,6 +141,11 @@ internal static class RoleRules
         public void Walk(IOperation node, bool negated)
         {
             node = Operations.Unconverted(node);
+
+            // Off || true is the constant the compiler makes of it.
+            if (node.ConstantValue.HasValue)
+                return;
+
             switch (node)
             {
                 case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not:
@@ -199,7 +204,7 @@ internal static class RoleRules
 
             // The package evaluates the value where the lambda is written and passes a null over.
             // Only a value the code says is none is one here.
-            if (!Reads(node))
+            if (!Operations.Reads(node, entity))
                 return ValueRules.Of(node).CanBeNull ? Side.NullValue : Side.Value;
 
             for (var current = node; ;)
@@ -218,12 +223,7 @@ internal static class RoleRules
             }
         }
 
-        private bool Reads(IOperation node)
-            => node is IParameterReferenceOperation reference
-                ? SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
-                : node.ChildOperations.Any(Reads);
-
         private static bool HoldsRaw(IOperation node)
-            => (node is IInvocationOperation call && Operations.IsRaw(call)) || node.ChildOperations.Any(HoldsRaw);
+            => ((node = Operations.AsCompiled(node)) is IInvocationOperation call && Operations.IsRaw(call)) || node.ChildOperations.Any(HoldsRaw);
     }
 }

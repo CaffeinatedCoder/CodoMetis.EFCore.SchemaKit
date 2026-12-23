@@ -62,7 +62,7 @@ internal sealed class Translated(IParameterSymbol entity, Spelling? spelling, Fu
     {
         while (true)
         {
-            node = Operations.WithoutPlus(node);
+            node = Operations.AsCompiled(node);
 
             // Said already, by SK2001 or SK2002.
             if (isRefused(node))
@@ -119,7 +119,14 @@ internal sealed class Translated(IParameterSymbol entity, Spelling? spelling, Fu
                 // A member of a scalar is computed from it; one outside the tables is SK2007.
                 if (Operations.IsScalarMember(node))
                     Value(instance);
-                else if (!IsPath(node))
+                else if (IsPath(node))
+                    break;
+
+                // An indexer is a call, and one a spelling without a table may have, as it may have a
+                // member of what the indexer returns. What either is read of has to be translated.
+                else if (spelling is null)
+                    Value(instance);
+                else
                     refuse(node, condition);
                 break;
 

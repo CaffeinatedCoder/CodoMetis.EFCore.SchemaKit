@@ -863,9 +863,14 @@ what only shows when the code runs, such as a variable that holds null:
   integer, where the compiler converts the property. Compare the property with a value of its own
   type, `x.Amount == 2m`. 5.x left the conversion out and stored `{Amount} = 2`
   ([#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103)).
-- **A `??` whose left side C# would round,** such as `x.Total ?? 0.5` over a `long?`. Write a value
-  of the property's own type, `x.Total ?? 0L`. An `int?` beside a `double` works
+- **A `??` that makes another number of its left side,** where C# or the database would round:
+  `x.Total ?? 0.5` over a `long?`, or a `float?` beside a `double`. Write a value of the property's
+  own type, `x.Total ?? 0L`. An `int?` beside a `double` works
   (`A_widening_of_the_table_is_true_of_the_rows_CSharp_says_in_every_shape`,
+  [#603](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/603)).
+- **A `char` beside a number in a `??`, and a NaN for an integer,** such as `x.Grade ?? 0` and
+  `x.Count ?? double.NaN`. PostgreSQL has no SQL for either
+  (`What_the_server_puts_beside_no_number_is_refused_where_the_lambda_is_written`,
   [#603](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/603)).
 - **An enum compared with a number its type cannot hold**
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).

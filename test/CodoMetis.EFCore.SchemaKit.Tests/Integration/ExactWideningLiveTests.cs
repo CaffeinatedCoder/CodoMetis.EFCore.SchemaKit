@@ -123,9 +123,43 @@ public sealed class ExactWideningLiveTests
             Assert.ThrowsExactly<NotSupportedException>(() => Predicate.Of(lambda, PgSchema.Spelling), sql);
         }
 
-        // A char beside a number that is no char is no SQL at all.
-        Assert.AreEqual("42804", Assert.ThrowsExactly<PostgresException>(() => gauges.TrueOf("coalesce(\"NChar\", \"UInt32\") = 65")).SqlState);
-        Assert.ThrowsExactly<NotSupportedException>(() => Predicate.Of((Gauge x) => (x.NChar ?? x.UInt32) == 65u, PgSchema.Spelling));
+    }
+
+    /// <summary>
+    /// Records: a char beside a number, on either side of the <c>??</c> and under a cast, and a number
+    /// that is none beside an integer were written as SQL the server refuses. The way beside each
+    /// is what is still taken: a char beside a char, and a NaN beside a floating-point column.
+    /// </summary>
+    [TestMethod]
+    public void What_the_server_puts_beside_no_number_is_refused_where_the_lambda_is_written()
+    {
+        (Expression<Func<Gauge, bool>> Lambda, string Sql, string State)[] refused =
+        [
+            (x => (x.NChar ?? 0) == 65, "coalesce(\"NChar\", 0) = 65", "42804"),
+            (x => ((int?)x.NChar ?? 0) == 65, "coalesce(\"NChar\", 0) = 65", "42804"),
+            (x => (x.NInt32 ?? x.NChar) == 65, "coalesce(\"NInt32\", \"NChar\") = 65", "42804"),
+            (x => (x.NChar ?? x.UInt32) == 65u, "coalesce(\"NChar\", \"UInt32\") = 65", "42804"),
+            (x => (x.NInt32 ?? double.NaN) > 1, "coalesce(\"NInt32\", 'NaN') > 1", "22P02"),
+            (x => (x.NInt16 ?? float.PositiveInfinity) > 1, "coalesce(\"NInt16\", 'Infinity') > 1", "22P02"),
+            (x => (x.NInt32 ?? x.NInt16 ?? double.NegativeInfinity) > 1, "coalesce(\"NInt32\", \"NInt16\", '-Infinity') > 1", "22P02"),
+        ];
+
+        using var gauges = new Gauges(Rows());
+        foreach (var (lambda, sql, state) in refused)
+        {
+            Assert.AreEqual(state, Assert.ThrowsExactly<PostgresException>(() => gauges.TrueOf(sql), sql).SqlState, sql);
+            Assert.ThrowsExactly<NotSupportedException>(() => Predicate.Of(lambda, PgSchema.Spelling), sql);
+        }
+
+        List<Expression<Func<Gauge, bool>>> taken =
+        [
+            x => (x.NChar ?? 'a') == 'a',
+            x => (x.NSingle ?? float.NaN) > 1f,
+            x => (x.NInt16 ?? x.NSingle ?? float.PositiveInfinity) > 1f,
+            x => (x.NInt32 ?? 0.5) < double.PositiveInfinity,
+        ];
+        foreach (var sql in gauges.Written(taken))
+            _ = gauges.TrueOf(sql);
     }
 
     private sealed class Gauges : IDisposable

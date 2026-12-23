@@ -56,6 +56,34 @@ internal static class AnalyzerGrid
         new(SqlServerSchema.Spelling, Own, "SqlServerFilter"),
     ];
 
+    /// <summary>A third party's marker with a spelling the analyzer has no table of, which translates calls no shipped spelling does.</summary>
+    public static readonly Marker WithoutATable = new(new SpellingWithoutATable(), Foreign, null);
+
+    /// <summary>PostgreSQL's spelling under another name, and with indexers and members of what is no scalar.</summary>
+    private sealed class SpellingWithoutATable() : SqlSpelling("Elsewhere")
+    {
+        public override IReadOnlyDictionary<MethodInfo, SpelledCall> Methods { get; } = new Dictionary<MethodInfo, SpelledCall>(Shipped.Spelling.Methods)
+        {
+            [typeof(List<int>).GetMethod("get_Item")!] = (target, arguments) => $"{target}[{arguments[0].Sql}]",
+            [typeof(List<Uri>).GetMethod("get_Item")!] = (target, arguments) => $"{target}[{arguments[0].Sql}]",
+            [typeof(Dictionary<string, int>).GetMethod("get_Item")!] = (target, arguments) => $"{target}[{arguments[0].Sql}]",
+            [typeof(string).GetMethod("get_Chars")!] = (target, arguments) => $"substr({target}, {arguments[0].Sql} + 1, 1)",
+        };
+
+        public override IReadOnlyDictionary<MemberInfo, Func<string, string>> Members { get; } = new Dictionary<MemberInfo, Func<string, string>>(Shipped.Spelling.Members)
+        {
+            [typeof(Uri).GetProperty(nameof(Uri.Host))!] = uri => $"host({uri})",
+        };
+
+        public override IReadOnlySet<Type> LiteralTypes => Shipped.Spelling.LiteralTypes;
+        public override string Literal(object value) => Shipped.Spelling.Literal(value);
+        public override string ConcatenationOperand(SpelledOperand operand) => Shipped.Spelling.ConcatenationOperand(operand);
+        public override string Concatenation(string left, string right) => Shipped.Spelling.Concatenation(left, right);
+        public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => Shipped.Spelling.Coalesce(operands);
+        public override string Condition(string value, bool negated) => Shipped.Spelling.Condition(value, negated);
+        public override string UnlessTrue(string comparison) => Shipped.Spelling.UnlessTrue(comparison);
+    }
+
     /// <summary>What a marker and the shipped route say of one row.</summary>
     /// <param name="Row">The row.</param>
     /// <param name="Marker">The marker it stands under.</param>
@@ -63,7 +91,8 @@ internal static class AnalyzerGrid
     /// <param name="Refusal">What the factory says of the last value it refuses, or null where it takes one.</param>
     internal sealed record Verdict(Row Row, Marker Marker, string? Reported, string? Refusal)
     {
-        public bool Agrees => Reported is null == Refusal is null;
+        // Without a table the analyzer passes over what only the spelling knows, and reports nothing that is taken.
+        public bool Agrees => Marker == WithoutATable ? Reported is null || Refusal is not null : Reported is null == Refusal is null;
 
         public override string ToString()
             => Reported is not null ? $"Reported ({Reported}), and taken by the factory: {Row}" : $"Refused by the factory, and not reported: {Row}\n    {Refusal}";
@@ -84,9 +113,10 @@ internal static class AnalyzerGrid
     /// Every row under every marker that takes its kind: a role <c>Path</c> takes a key and a role
     /// <c>SqlServerFilter</c> a condition. A row C# has no answer for with any value is an error of the grid.
     /// </summary>
-    public static async Task<List<Verdict>> Run(IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks)
+    public static async Task<List<Verdict>> Run(IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, params Marker[] besides)
     {
         var tree = Tree(rows, model);
+        List<Marker> markers = [.. Markers, .. besides];
 
         using var stream = new MemoryStream();
         var emitted = Compilation(tree, entity, Markers[0], overflowChecks).Emit(stream);
@@ -94,7 +124,7 @@ internal static class AnalyzerGrid
         var assembly = Assembly.Load(stream.ToArray());
 
         // The factory's word is the spelling's and the role's: whose marker it is changes nothing of it.
-        var refusals = Markers.Select(marker => (marker.Spelling, marker.Role)).Distinct().ToDictionary(
+        var refusals = markers.Select(marker => (marker.Spelling, marker.Role)).Distinct().ToDictionary(
             asked => asked,
             asked => rows.Select((row, i) => (Row: row, Index: i)).AsParallel().AsOrdered()
                 .Select(row => asked.Role is null || row.Row.IsCondition == (asked.Role != "Path")
@@ -106,7 +136,7 @@ internal static class AnalyzerGrid
         Assert.IsEmpty(unanswered, "C# itself throws for these rows, whatever they capture:\n" + string.Join("\n", unanswered.Take(10)));
 
         List<Verdict> verdicts = [];
-        foreach (var marker in Markers)
+        foreach (var marker in markers)
         {
             var reported = (await Compilation(tree, entity, marker, overflowChecks).WithAnalyzers([new DeclarationLambdaAnalyzer()]).GetAnalyzerDiagnosticsAsync())
                 .ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow, d => d.Id);

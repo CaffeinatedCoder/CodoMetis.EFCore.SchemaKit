@@ -1746,6 +1746,14 @@ what is still missing: `[SchemaFunction]`).
   about every pair of the table in every shape, and holds as records what a pair outside it
   would do. A `float?` beside a `double` keeps its value and is outside: PostgreSQL makes a
   `real` of the constant.
+- **A `char` beside a number in a `??` is refused, on either side and under a cast to the number,**
+  and so is a NaN or an infinity for an integer that is null (#603): the server takes neither
+  (42804, 22P02;
+  `What_the_server_puts_beside_no_number_is_refused_where_the_lambda_is_written`). The pair `char` to
+  `int` stays in `SilentConversions` for a comparison with a value, whose number becomes the character.
+  The analyzer says `SK2001` and `SK2010`. Of a value in front of a `??` nothing is asked: C#
+  converts it before the database sees it, unless the conversion is a method's, a `decimal`'s or an
+  operator of the consumer's, which the tree holds.
 - **A null test of an enum is taken, however the enum is stored** (#605, decided by the maintainer
   on 2026-12-23): `x.Kind == null` is `IS NULL`, as `HasValue` is. The refusal of a compared enum is
   asked behind it, and a cast around the enum still has to keep its value. The parity sweep has
@@ -1953,8 +1961,8 @@ refusal stays, for a compiler that runs no analyzer.
   refuses, when it is finalized, is no rule of the analyzer's.
 - **Two generated grids hold the same under every marker and role** (#602, `AnalyzerGridTests`,
   `AnalyzerGrid`): every form of a value, a constant, a variable, one that can hold null, each
-  under every cast and boxed, in every place a value stands (5,203 rows), and a property of
-  every type under a plus, in a text, under every cast and beside every other (3,493 rows). A
+  under every cast and boxed, in every place a value stands (5,706 rows), and a property of
+  every type under a plus, in a text, under every cast and beside every other (3,872 rows). A
   type or a cast is a word in a list there, and what does not compile is no row. The catalogue of
   the sweep at depth two (#548) is run the same way, 17,991 rows, and so are the shapes it does not
   nest (`A_shape_is_reported_exactly_when_the_factory_refuses_it`).
@@ -1964,7 +1972,15 @@ refusal stays, for a compiler that runs no analyzer.
   the two positions those two are, a condition and a value: `x.Paid == (x.Kind > 1)` has a
   condition where a value stands, and `(bool)x.Sent` a value where a condition does. A node
   another rule names keeps that rule's id, `SK2005` for a method and `SK2006` for an operator, and
-  under the role `Path` a lambda that is more than one property is `SK2012` alone.
+  under the role `Path` a lambda that is more than one property is `SK2012` alone. Under a marker
+  whose spelling the analyzer has no table of, an indexer and a member of what it returns are
+  passed over, as a method is: the spelling may have them (`AnalyzerGrid.WithoutATable`, whose
+  verdicts are held one way, that nothing taken is reported).
+- **What reads the entity is one answer, `Operations.Reads`, and a constant reads nothing**
+  (#602, from the review of #607): `nameof(x.Code)` has `x.Code` under it in the operations and is the
+  text in the lambda the compiler makes. Three copies of the walk each reported it.
+  `Operations.AsCompiled` is what the compiler leaves out of a tree: C#'s own plus, and a `?:` whose
+  condition is a constant. It keeps an `&&` and an `||` with a constant, unless the whole is one.
 - **A rule reports only what is decided by the code, and the grid says what that is:** a row with a
   variable is asked with several values of its type, a null among them, and is to be reported
   exactly when the factory refuses it with every one. Code over a type parameter is held the
@@ -1983,7 +1999,7 @@ refusal stays, for a compiler that runs no analyzer.
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
   and what a generic base type declares as `T` can be null unless its constraint says otherwise,
   whatever a derived type closes it with.
-- **A plus in front of a number is nothing** (`Operations.IsPlus`): the compiler writes none into
+- **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
   them until the release that ships them moves them to `Shipped`.

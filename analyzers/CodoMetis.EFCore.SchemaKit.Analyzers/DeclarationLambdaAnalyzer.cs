@@ -135,7 +135,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
         public void Visit(IOperation? node)
         {
-            if (node is null || !Reads(node))
+            if (node is null || !Reads(node = Operations.AsCompiled(node)))
                 return;
 
             if (node is IInvocationOperation raw && Operations.IsRaw(raw))
@@ -188,12 +188,25 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     Report(Descriptors.Conversion, conversion, from, to);
                     break;
 
-                // `x.Score ?? x.Price` converts its left side without a conversion of its own in
-                // the operations: the compiler keeps it on the coalesce.
-                case ICoalesceOperation coalesce when coalesce.Value.Type is { } left && coalesce.Type is { } result
-                                                      && !coalesce.ValueConversion.IsIdentity
-                                                      && !TypeRules.IsKeptByCoalesce(left, result, compilation):
-                    Report(Descriptors.Conversion, coalesce.Value, TypeRules.Underlying(left), result);
+                case ICoalesceOperation { Type: { } result } coalesce:
+                    // The code of a char, which no database makes a number of beside one, on either
+                    // side and under a cast to the number too.
+                    var characters = new[] { coalesce.Value, coalesce.WhenNull }
+                        .Where(operand => Reads(operand) && TypeRules.IsNumber(result) && Operations.Unconverted(operand).Type is { } type && TypeRules.IsCharacter(type)).ToList();
+                    foreach (var operand in characters)
+                        Report(Descriptors.Conversion, operand, TypeRules.Underlying(Operations.Unconverted(operand).Type!), result);
+
+                    // `x.Score ?? x.Price` converts its left side without a conversion of its own in
+                    // the operations: the compiler keeps it on the coalesce. Of a value C# does it,
+                    // unless it is a method's to do, as a decimal's, which the tree then holds.
+                    if (characters.Count == 0 && coalesce.Value.Type is { } left && !coalesce.ValueConversion.IsIdentity
+                        && (Reads(coalesce.Value) || coalesce.ValueConversion.IsUserDefined || TypeRules.Underlying(result).SpecialType == SpecialType.System_Decimal)
+                        && !TypeRules.IsKeptByCoalesce(left, result, compilation))
+                        Report(Descriptors.Conversion, coalesce.Value, TypeRules.Underlying(left), result);
+
+                    if (IsNotFiniteBesideAnInteger(coalesce))
+                        report(Diagnostic.Create(Descriptors.Literal, coalesce.WhenNull.Syntax.GetLocation(), TypeRules.Underlying(result).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                                                 " beside an integer where it is NaN or an infinity"));
                     break;
             }
 
@@ -220,8 +233,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     report(Diagnostic.Create(Descriptors.Operator, binary.Syntax.GetLocation(), binary.OperatorKind.ToString()));
                     break;
 
-                // A plus in front of a number is nothing: the compiler writes none into the lambda.
-                case IUnaryOperation unary when unary.OperatorKind != UnaryOperatorKind.Not && !Operations.IsPlus(unary):
+                case IUnaryOperation unary when unary.OperatorKind != UnaryOperatorKind.Not:
                     report(Diagnostic.Create(Descriptors.Operator, unary.Syntax.GetLocation(), unary.OperatorKind.ToString()));
                     break;
 
@@ -259,7 +271,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             foreach (var child in node.ChildOperations)
             {
                 var value = child is IArgumentOperation argument ? argument.Value : child;
-                if (Reads(value) || IsNull(value))
+                if (Reads(value) || IsNull(value) || node is ICoalesceOperation fallback && IsNotFiniteBesideAnInteger(fallback))
                     continue;
 
                 // A database whose numbers are finite has no literal of another, also where the
@@ -286,6 +298,12 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
         private static bool IsNotFinite(object number)
             => number is double wide && (double.IsNaN(wide) || double.IsInfinity(wide)) || number is float narrow && (float.IsNaN(narrow) || float.IsInfinity(narrow));
+
+        // A column of an integer type has no NaN and no infinity, and a database reads the literal as
+        // that type: said once, whatever the spelling has a literal of.
+        private bool IsNotFiniteBesideAnInteger(ICoalesceOperation coalesce)
+            => coalesce.Value.Type is { } left && TypeRules.IsInteger(left)
+               && !Reads(coalesce.WhenNull) && ValueRules.Constant(coalesce.WhenNull) is { } fallback && IsNotFinite(fallback);
 
         private void NullInput(IInvocationOperation call, IOperation input, string? parameter)
         {
@@ -314,6 +332,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // integer, no Guid and no char.
         public void Texts(IOperation node)
         {
+            node = Operations.AsCompiled(node);
             if (!Reads(node) || node is IInvocationOperation raw && Operations.IsRaw(raw))
                 return;
 
@@ -384,7 +403,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // The translator's CharCode: a char compared with a number, which C# compares as one.
         private void CharCode(IOperation side, IOperation other)
         {
-            if (Operations.WithoutPlus(side) is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
+            if (Operations.AsCompiled(side) is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
                 && !Reads(other) && ValueRules.Constant(other) is int code and (< char.MinValue or > char.MaxValue))
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
         }
@@ -432,8 +451,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             return null;
         }
 
-        private static bool IsNull(IOperation value)
-            => Operations.Unconverted(value).ConstantValue is { HasValue: true, Value: null };
+        private static bool IsNull(IOperation value) => ValueRules.IsDecidedNull(value);
 
         private bool IsPath(IOperation node)
         {
@@ -448,15 +466,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                    && Operations.Peel(node).Core is IMemberReferenceOperation;
         }
 
-        // Whether a node reads the entity: its parameter, or SQL written by hand, which reads the
-        // entity's table like one.
-        private bool Reads(IOperation node)
-            => node switch
-            {
-                IParameterReferenceOperation reference => SymbolEqualityComparer.Default.Equals(reference.Parameter, entity),
-                IInvocationOperation call when Operations.IsRaw(call) => true,
-                _ => node.ChildOperations.Any(Reads),
-            };
+        private bool Reads(IOperation node) => Operations.Reads(node, entity);
     }
 }
 
@@ -469,6 +479,22 @@ internal static class Operations
     /// <summary>Whether a call is the kernel's <c>Sql.Raw</c>, SQL written by hand.</summary>
     public static bool IsRaw(IInvocationOperation call)
         => call.TargetMethod is { Name: "Raw", ContainingType: { Name: "Sql" } sql } && sql.ContainingNamespace.ToDisplayString() == Namespace;
+
+    /// <summary>
+    /// Whether a node reads the entity: its parameter, or SQL written by hand, which reads the
+    /// entity's table like one. The one answer every rule asks. A constant reads nothing, whatever it
+    /// is written with: <c>nameof(x.Code)</c> is the text "Code" in the lambda the compiler makes.
+    /// </summary>
+    public static bool Reads(IOperation node, IParameterSymbol entity)
+    {
+        node = AsCompiled(node);
+        return !node.ConstantValue.HasValue && node switch
+        {
+            IParameterReferenceOperation reference     => SymbolEqualityComparer.Default.Equals(reference.Parameter, entity),
+            IInvocationOperation call when IsRaw(call) => true,
+            _                                          => node.ChildOperations.Any(child => Reads(child, entity)),
+        };
+    }
 
     /// <summary>
     /// A cast of the entity parameter to a class derived from its type, by <c>(Stay)x</c> or
@@ -513,23 +539,30 @@ internal static class Operations
                 or BinaryOperatorKind.LessThanOrEqual or BinaryOperatorKind.GreaterThan or BinaryOperatorKind.GreaterThanOrEqual;
 
     /// <summary>
-    /// The plus of C# itself in front of a number, which it has no operation for: the compiler
-    /// writes the operand into an expression tree and nothing around it. An operator + of a type
-    /// of the consumer's is a call like any other.
+    /// The node the compiler writes into an expression tree for one it writes nothing for: what is
+    /// behind the plus of C# itself in front of a number, and the chosen side of a <c>?:</c> whose
+    /// condition is a constant. An operator + of a type of the consumer's is a call like any other,
+    /// and an AND or an OR with a constant stays one.
     /// </summary>
-    public static bool IsPlus(IOperation node) => node is IUnaryOperation { OperatorKind: UnaryOperatorKind.Plus, OperatorMethod: null };
-
-    public static IOperation WithoutPlus(IOperation node)
+    public static IOperation AsCompiled(IOperation node)
     {
-        while (IsPlus(node))
-            node = ((IUnaryOperation)node).Operand;
-
-        return node;
+        while (true)
+            switch (node)
+            {
+                case IUnaryOperation { OperatorKind: UnaryOperatorKind.Plus, OperatorMethod: null } plus:
+                    node = plus.Operand;
+                    break;
+                case IConditionalOperation { Condition.ConstantValue: { HasValue: true, Value: bool chosen }, WhenFalse: { } otherwise } choice:
+                    node = chosen ? choice.WhenTrue : otherwise;
+                    break;
+                default:
+                    return node;
+            }
     }
 
     public static IOperation Unconverted(IOperation node)
     {
-        while ((node = WithoutPlus(node)) is IConversionOperation conversion)
+        while ((node = AsCompiled(node)) is IConversionOperation conversion)
             node = conversion.Operand;
 
         return node;
@@ -541,7 +574,7 @@ internal static class Operations
         var conversions = new List<IConversionOperation>();
         while (true)
         {
-            node = WithoutPlus(node);
+            node = AsCompiled(node);
             if (node is IConversionOperation conversion)
             {
                 conversions.Add(conversion);

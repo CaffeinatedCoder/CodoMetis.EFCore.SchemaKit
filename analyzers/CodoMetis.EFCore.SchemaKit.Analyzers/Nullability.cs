@@ -64,7 +64,7 @@ internal static class Nullability
 
         // A comparison with a variable is a null test where the variable holds null, x.Nick != none,
         // and what is reported has to be refused whatever it holds (#602).
-        bool MayBeNull(IOperation value) => ValueRules.IsDecidedNull(value) || (!Reads(value, entity) && ValueRules.Of(value).CanBeNull);
+        bool MayBeNull(IOperation value) => ValueRules.IsDecidedNull(value) || (!Operations.Reads(value, entity) && ValueRules.Of(value).CanBeNull);
 
         var (operand, isNull) = node switch
         {
@@ -88,7 +88,7 @@ internal static class Nullability
     private static IEnumerable<string?> Tested(IOperation node, ImmutableHashSet<string> settled, IParameterSymbol entity)
     {
         node = Operations.Unconverted(node);
-        if (!CanBeNull(node, settled, inner => Reads(inner, entity), unknownCan: true))
+        if (!CanBeNull(node, settled, inner => Operations.Reads(inner, entity), unknownCan: true))
             return [];
 
         return node switch
@@ -193,9 +193,4 @@ internal static class Nullability
 
         return current is IParameterReferenceOperation && names.Count > 0 ? string.Join(".", names) : null;
     }
-
-    private static bool Reads(IOperation node, IParameterSymbol entity)
-        => node is IParameterReferenceOperation reference
-               ? SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
-               : node is IInvocationOperation call && Operations.IsRaw(call) || node.ChildOperations.Any(child => Reads(child, entity));
 }

@@ -567,6 +567,14 @@ internal static class SchemaKitStrings
            "Taken are an integer of up to 32 bits beside a double and one of up to 16 bits beside a float. Give the ?? a value of " +
            $"the property's own type (x.Total ?? 0L); where the conversion is what is meant: {WriteItAsSql}";
 
+    public static string CharacterBesideANumber(System.Linq.Expressions.Expression node, Type to)
+        => $"C# makes a {TypeName(to)} of the char in '{node}', its code. The column holds the character, which a database puts beside no number. " +
+           $"Give the ?? a char (x.Grade ?? 'A'); where the code is what is meant: {WriteItAsSql}";
+
+    public static string NotFiniteBesideAnInteger(System.Linq.Expressions.Expression node, Type from)
+        => $"'{node}' gives a NaN or an infinity for a {TypeName(from)}, whose column has no such number: the database reads it as the " +
+           $"column's type and refuses it. Give the ?? a number (x.Count ?? 0.5); where the value is what is meant: {WriteItAsSql}";
+
     private static string TypeName(Type type)
         => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?" : type.Name;
 

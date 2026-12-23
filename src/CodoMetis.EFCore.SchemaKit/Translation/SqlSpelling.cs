@@ -61,7 +61,7 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// A package marks each parameter of its own API through which a consumer's lambda reaches
 /// <see cref="KeyTarget.Of" /> or <see cref="Predicate.Of{TEntity}" /> for the kernel's analyzer,
 /// which then reports what the translator refuses where the lambda is compiled, and not only
-/// where it runs (<c>SK2001</c> to <c>SK2011</c>, <c>SK2017</c>, <c>SK2018</c>). The marker is an attribute of the package's
+/// where it runs (<c>SK2001</c> to <c>SK2011</c>, <c>SK2017</c> to <c>SK2019</c>). The marker is an attribute of the package's
 /// own, internal and in any namespace, named <c>DeclarationLambdaAttribute</c>, whose one
 /// constructor argument is a string: the <see cref="Provider" /> of the spelling the lambda is
 /// translated with, <c>[DeclarationLambda("PostgreSQL")]</c>. An attribute of that name in another

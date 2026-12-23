@@ -40,7 +40,7 @@ public sealed class AnalyzerGridTests
     private static readonly string[] ConditionSlots =
     [
         "x.NCount == V", "V == x.NCount", "x.Count > V", "x.Str.Length == V", "(x.NCount ?? 0) == V", "(x.NAmount ?? 1m) > V",
-        "x.Str + V == \"a\"", "V + x.Str == \"a\"", "x.Grade == V", "x.NGrade == V", "(int)x.Status == V", "(int)x.Size == V", "x.Status == V", "x.NStatus != V", "(x.NStatus ?? x.NOther) == V", "x.NFlag == V", "x.Flag && V",
+        "x.Str + V == \"a\"", "V + x.Str == \"a\"", "x.Grade == V", "x.NGrade == V", "(int)x.Status == V", "(int)x.Size == V", "x.Status == V", "x.NStatus != V", "x.NStatus > V", "(x.NStatus ?? x.NOther) == V", "x.NFlag == V", "x.Flag && V",
         "x.NStr == V", "x.Str.ToLower() == V", "x.Guid == V", "x.Date > V", "x.Str.Substring(V) == \"a\"", "x.Str.Replace(\"a\", V) == \"b\"",
         "x.NStr != V && x.Str.Replace(\"a\", x.NStr) == \"b\"", "x.NStr == V || x.Str.Replace(\"a\", x.NStr) == \"b\"",
     ];
@@ -50,7 +50,8 @@ public sealed class AnalyzerGridTests
 
     private static IEnumerable<Row> ValueRows()
     {
-        foreach (var none in new[] { "null", "default" })
+        // The name of a property is a text the compiler writes, and reads nothing.
+        foreach (var none in new[] { "null", "default", "nameof(x.Str)", "(object)nameof(x.Count)" })
         {
             foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", none));
             foreach (var slot in KeySlots) yield return new Row(false, "x => " + slot.Replace("V", none));
@@ -61,7 +62,7 @@ public sealed class AnalyzerGridTests
             var constant = literal is "5" ? $"({type}){literal}" : literal;
             List<(string Text, string? Captured, string? Constant)> forms =
             [
-                (constant, null, null), ("v", type, null), ("v", type + "?", null), ("v", type, literal),
+                (constant, null, null), ("v", type, null), ("v", type + "?", null), ("v", type, literal), ($"default({type})", null, null), ($"default({type}?)", null, null),
                 .. Casts.Select(to => ($"({to})v", (string?)type, (string?)null)),
                 .. CastsOfANullable.Select(to => ($"({to})v", (string?)(type + "?"), (string?)null)),
 
@@ -119,6 +120,9 @@ public sealed class AnalyzerGridTests
                 yield return new Row(true, $"x => ({to})x.{name} == v", to);
                 yield return new Row(true, $"x => x.{name} == x.{other}");
                 yield return new Row(false, $"x => x.{name} ?? x.{other}");
+
+                // A value in front of a ??, which C# converts before the database sees it.
+                if (type.EndsWith('?') || ReferenceTypes.Contains(type)) yield return new Row(false, $"x => v ?? x.{other}", type);
             }
         }
     }
@@ -143,7 +147,7 @@ public sealed class AnalyzerGridTests
         + "public sealed class DocPlus : Doc { public int Extra { get; set; } public string? Remark { get; set; } } public sealed class DocMinus : Doc { public string? Remark { get; set; } } "
         + "public class Doc : DocBase, IDoc { public int Count { get; set; } public short Small { get; set; } public decimal Amount { get; set; } public double Dbl { get; set; } public double? NDbl { get; set; } public float? NFlt { get; set; } public char Grade { get; set; } public char? NGrade { get; set; } "
         + "public int? NCount { get; set; } public Status Status { get; set; } public Status? NStatus { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } public string Str { get; set; } = \"\"; public string? NStr { get; set; } public int[] Tags { get; set; } = []; "
-        + "public System.Collections.Generic.List<int> List { get; set; } = []; public Inner Inner { get; set; } = new(); public Money Money { get; set; } public Money? NMoney { get; set; } public DateTime Date { get; set; } public Guid Guid { get; set; } public int Field; "
+        + "public System.Collections.Generic.List<int> List { get; set; } = []; public System.Collections.Generic.List<Uri> Links { get; set; } = []; public Uri Link { get; set; } = null!; public System.Collections.Generic.Dictionary<string, int> Map { get; set; } = []; public short? NSmall { get; set; } public Inner Inner { get; set; } = new(); public Money Money { get; set; } public Money? NMoney { get; set; } public DateTime Date { get; set; } public Guid Guid { get; set; } public int Field; "
         + "public OfKey OfKey { get; set; } = new(); public OfName OfName { get; set; } = new(); public OfTag OfTag { get; set; } = new(); public OfAny OfAny { get; set; } = new(); }";
 
     // What stands where the translator has a case for it, and where it has none, by the kind of node.
@@ -177,6 +181,35 @@ public sealed class AnalyzerGridTests
         // A ?? that widens (#603), alone, inside another and in a text.
         .. Conditions("(x.NCount ?? 0.5) > 1", "((long?)x.NCount ?? 0.5) > 1", "(x.NCount ?? x.NFlt ?? 0.5) > 1", "((x.NCount ?? 0.5) == x.Dbl) && x.Flag", "(x.NFlt ?? 0.5) > 1", "(x.NGrade ?? 0.5) > 1"),
         .. Keys("x.NCount ?? 0.5", "x.NCount ?? 0.5f", "x.NCount ?? 5m", "x.Str + (x.NCount ?? 0.5)"),
+        new Row(false, "x => v ?? x.Dbl", "long?"), new Row(false, "x => v ?? x.Amount", "int?"), new Row(false, "x => (long?)5 ?? x.Dbl"), new Row(false, "x => v ?? x.NCount ?? x.Dbl", "long?"),
+
+        // A number that is none beside an integer, which has no such value, and beside one that has.
+        .. Keys("x.NCount ?? double.NaN", "x.NSmall ?? float.NaN", "x.NSmall ?? (double)float.PositiveInfinity", "x.NCount ?? -double.PositiveInfinity", "x.NCount ?? x.NSmall ?? double.NaN", "(int?)x.NSmall ?? double.NaN",
+            "x.NSmall ?? x.NFlt ?? float.NaN", "(x.NCount ?? x.Dbl) + x.Str", "x.NCount ?? double.MaxValue"),
+        .. Conditions("(x.NCount ?? double.NaN) > 1", "(x.NCount ?? 0.5) < double.PositiveInfinity"),
+
+        // The code of a char beside a number, on either side and under a cast, and a char beside a char.
+        .. Keys("x.NGrade ?? 0", "(int?)x.NGrade ?? 0", "x.NCount ?? x.Grade", "x.NCount ?? (int)x.Grade", "x.NCount ?? x.NGrade ?? 0", "(int?)(x.NGrade ?? 'a') ?? 0", "(int?)x.NGrade ?? 0.5", "x.NGrade ?? 'a'", "x.NGrade ?? x.Grade",
+            "x.NCount ?? 'a'", "(object)x.NGrade ?? \"a\""),
+        .. Conditions("(x.NGrade ?? 0) == 65", "(x.NCount ?? x.Grade) == 65", "(x.NGrade ?? 'a') == 'b'", "(x.NGrade ?? 'a') == 65"),
+
+        // What the compiler folds: a name, a ?: with a constant condition, a constant condition; and an
+        // AND and an OR with a constant, which it does not.
+        .. Conditions("x.Str == nameof(x.Str)", "x.Str == string.Intern(nameof(x.Str))", "x.Str + nameof(x.Count) == \"a\"", "x.Str.Replace(nameof(x.Str), \"a\") == \"b\"", "nameof(x.Str) == \"Str\"", "x.Str != null && nameof(x.Str) != x.NStr", "nameof(x.Str) == x.Str",
+            "Sql.Raw<bool>(\"{\" + nameof(x.Count) + \"} > 1\")", "x.Str.Replace(\"a\", x.NStr ?? nameof(x.Str)) == \"b\"", "x.NStr != nameof(x.Str) && x.Str.Replace(\"a\", x.NStr) == \"b\"",
+            "(true ? x.Count : (int)x.Amount) == 1", "(false ? x.Str + x.Amount : x.Str) == \"a\"", "(true ? x.Flag : x is DocPlus)", "(true ? x.Str + x.Amount : x.Str) == \"a\"", "(true ? 1 : x.Count) == x.Count", "x.Count == (false ? x.Count : 1)",
+            "(true ? 1 : Sql.Raw<int>(\"{Count}\")) == x.Count", "x.Str.Replace(\"a\", true ? x.Str : x.NStr) == \"b\"",
+            "false || true", "false || x.Flag", "true && x.Flag", "x.Flag || false", "!(true && false)"),
+        .. Keys("nameof(x.Str)", "x.Str + nameof(x.Str)", "x.NStr ?? nameof(x.Str)", "true ? x.Count : x.Small", "false ? x.Count : x.Str.Length", "true ? x.Count : (int)x.Amount", "Sql.Raw<int>(\"{\" + nameof(x.Count) + \"}\")", "+(true ? x.Count : 1)"),
+
+        // An enum's null test over what the translator refuses by itself, an order against a null, and
+        // the text of a struct's default.
+        .. Conditions("(x.NStatus ?? (Status)x.Amount) == null", "(x.NStatus ?? (Status)x.Amount) != null", "x.NStatus > default(Status?)", "x.NStatus > null", "x.NCount > default(int?)", "x.Str + default(DateTime) == \"a\"", "x.Str + default(int) == \"a\"",
+            "x.Str + default(DateTime?) == \"a\""),
+
+        // An indexer, and a member of what it returns, which a spelling of a third party may have.
+        .. Conditions("x.Links[0].Host == \"a\"", "x.Map[\"a\"] == 1", "((IDoc)x).Count == 1", "x.Link.Host == \"a\"", "x.List[x.List[0]] == 1"),
+        .. Keys("x.Links[0]", "x.Links[0].Host.Length", "x.Str[0]", "((IDoc)x).Count"),
 
         // What a base type declares as T, and a constant cast to the nullable of another number.
         .. Keys("x.Str.Replace(\"a\", x.OfKey.Key)", "x.Str.Replace(\"a\", x.OfName.Name)", "x.Str.Replace(\"a\", x.OfTag.Tag)", "x.Str.Replace(\"a\", x.OfAny.Any)", "x.Str.Replace(\"a\", x.Inner.Note)", "x.Str.Replace(\"a\", x.Inner.Name)"),
@@ -210,7 +243,7 @@ public sealed class AnalyzerGridTests
     [DataRow(false, DisplayName = "Depth two, without overflow checks")]
     [DataRow(true, DisplayName = "Depth two, with overflow checks")]
     public Task A_construct_in_any_slot_of_a_construct_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
-        => Hold(CompiledDepthTwo.Value, nameof(ParityRow), "", overflowChecks, atLeast: 17500);
+        => Hold(CompiledDepthTwo.Value, nameof(ParityRow), "", overflowChecks, atLeast: 17500, besides: AnalyzerGrid.WithoutATable);
 
     /// <summary>
     /// Nodes the translator has no case for beside those it has, the casts and the positions the
@@ -223,7 +256,7 @@ public sealed class AnalyzerGridTests
     {
         // Written by hand, every one of them has to be a row.
         Assert.AreEqual("", string.Join("\n", ShapeRows.Except(CompiledShapes.Value)));
-        return Hold(CompiledShapes.Value, "Doc", ShapesModel, overflowChecks, atLeast: 100, refused: 20, taken: 10);
+        return Hold(CompiledShapes.Value, "Doc", ShapesModel, overflowChecks, atLeast: 200, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
     }
 
     /// <summary>
@@ -236,16 +269,16 @@ public sealed class AnalyzerGridTests
     public Task A_property_of_any_type_under_any_cast_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
         => Hold(CompiledTypes.Value, "Wide", TypesEntity(), overflowChecks, atLeast: 3000);
 
-    private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300)
+    private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300, params AnalyzerGrid.Marker[] besides)
     {
         Console.WriteLine($"{rows.Count} rows");
         Assert.IsGreaterThan(atLeast, rows.Count, "The grid compiled fewer rows than it holds the analyzer by.");
 
-        var verdicts = await AnalyzerGrid.Run(rows, entity, model, overflowChecks);
+        var verdicts = await AnalyzerGrid.Run(rows, entity, model, overflowChecks, besides);
         var disagreements = verdicts.Where(v => !v.Agrees).ToList();
         Assert.IsEmpty(disagreements, $"{disagreements.Count} of {verdicts.Count}, the first of them:\n" + string.Join("\n", disagreements.DistinctBy(v => v.Row).Take(60).Select(v => $"[{v.Marker}] {v}")));
 
-        foreach (var marker in AnalyzerGrid.Markers)
+        foreach (var marker in AnalyzerGrid.Markers.Concat(besides))
         {
             var under = verdicts.Where(v => v.Marker == marker).ToList();
             Assert.IsGreaterThan(refused, under.Count(v => v.Refusal is not null), $"Too few rows are refused under {marker} for the comparison to say anything.");
@@ -269,6 +302,11 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => (x.Id & 1) == 1)", "SK2006")]
     [DataRow("PgSchema.Where<Doc>(x => x.Code.StartsWith(\"a\"))", "SK2005")]
     [DataRow("PgSchema.Where<Doc>(x => ((int)x.Amount == 1) == true)", "SK2001, SK2019")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? double.NaN)", "SK2010")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => (x.ParentId ?? double.NaN) > 1)", "SK2010, SK2014")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0.5)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
     [DataRow("new SqlServerSchema<Doc>().Key(x => new { x.Id, x.Code })", "SK2012")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (double)x.Id != 1)", "SK2001")]
     public async Task What_is_refused_is_said_by_the_rule_that_knows_it(string declaration, string ids)
@@ -296,7 +334,7 @@ public sealed class AnalyzerGridTests
 
     private const string GenericModel =
         "public interface IHasId<TKey> { TKey Id { get; } } public interface IHasParent<TKey> where TKey : struct { TKey? ParentId { get; } } public interface IHasCode { string Code { get; } } "
-        + "public class Doc : IHasId<int>, IHasParent<int>, IHasCode { public int Id { get; set; } public int? ParentId { get; set; } public string Code { get; set; } = \"\"; public decimal Amount { get; set; } public Kind Kind { get; set; } } "
+        + "public class Doc : IHasId<int>, IHasParent<int>, IHasCode { public int Id { get; set; } public int? ParentId { get; set; } public char? Grade { get; set; } public string Code { get; set; } = \"\"; public decimal Amount { get; set; } public Kind Kind { get; set; } } "
         + "public enum Kind { Draft, Final } public class Rush : Doc { public int Hours { get; set; } public Kind Haste { get; set; } } "
         + "public class Priced : IHasId<decimal>, IHasCode { public decimal Id { get; set; } public string Code { get; set; } = \"\"; } ";
 
