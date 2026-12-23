@@ -48,14 +48,18 @@ internal static class SqlServerKeyTypes
         ["geometry"] = SqlServerStrings.WayOutOfASpatialKey,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    // The three types no index carries (Msg 1999), under each name SQL Server has for them. A table
-    // with one also takes no clustered index built with ONLINE = ON (Msg 2725).
+    // The three types no index carries (Msg 1999), under each name SQL Server has for them.
     private static readonly FrozenSet<string> LargeObjects =
         new[] { "text", "ntext", "nationaltext", "image" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     private static string WithoutBlanks(string storeType) => string.Concat(storeType.Where(character => !char.IsWhiteSpace(character)));
 
     private static bool IsLargeObject(IColumn column) => column.ComputedColumnSql is null && LargeObjects.Contains(WithoutBlanks(column.StoreType));
+
+    // The types no key has are the ones that rule out ONLINE = ON for a clustered index of their
+    // table, each asked of the server in a transaction that had written something (Msg 10635, #585,
+    // TakenGridLiveTests). A computed column is not judged by the type the model has for it.
+    private static bool RulesOutAnOnlineBuild(IColumn column) => column.ComputedColumnSql is null && WayOut(column.StoreType) is not null;
 
     /// <summary>
     /// What to change where the server takes no key of a type, or null where the type is not known
@@ -122,7 +126,7 @@ internal static class SqlServerKeyTypes
             yield return ($"DATA_COMPRESSION = {(descriptor.Compression == Compression.Page ? "PAGE" : "ROW")}", sparse.Name, SqlServerStrings.WayOutOfACompressionBesideASparseColumn);
 
         // A nonclustered index is built online beside such a column.
-        if (descriptor is { IsClustered: true, Online.Value: true } && table.Columns.FirstOrDefault(IsLargeObject) is { } large)
+        if (descriptor is { IsClustered: true, Online.Value: true } && table.Columns.FirstOrDefault(RulesOutAnOnlineBuild) is { } large)
             yield return ("ONLINE = ON", large.Name, SqlServerStrings.WayOutOfAnOnlineBuildBesideALargeObject);
     }
 

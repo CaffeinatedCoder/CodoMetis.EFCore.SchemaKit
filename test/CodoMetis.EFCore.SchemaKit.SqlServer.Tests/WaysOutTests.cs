@@ -195,7 +195,7 @@ public sealed class WaysOutTests
         Row("WayOutOfACarriedLargeObject", "or take it out of include:", Both(CarryingLong, LongIs("ntext")), Both(Nonclustered, LongIs("ntext")), PlainIndex, With(LongIs("ntext"))),
         Row("WayOutOfACompressionBesideASparseColumn", "take compression: out of the declaration", Both(Compressed, SparseT), Both(Nonclustered, SparseT), PlainIndex, With(SparseT)),
         Row("WayOutOfACompressionBesideASparseColumn", "or IsSparse() off the property", Both(Compressed, SparseT), Both(Compressed, m => KeyIs(m, false)), "DATA_COMPRESSION = PAGE", With(SparseT)),
-        Row("WayOutOfAnOnlineBuildBesideALargeObject", "take online: out of the declaration", Both(Online, LargeLong), Both(Clustered, LargeLong), ClusteredIndex, With(LargeLong)),
+        Row("WayOutOfAnOnlineBuildBesideALargeObject", "Take online: out of the declaration", Both(Online, LargeLong), Both(Clustered, LargeLong), ClusteredIndex, With(LargeLong)),
     ];
 
     internal static readonly WaysOut Out = new(SqlServer, Rows);

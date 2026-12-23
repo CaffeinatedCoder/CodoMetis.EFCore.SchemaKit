@@ -298,17 +298,19 @@ compressed clustered index, under "Good to know":
   `Compression.Page` there, also for an index that does not read the column (Msg 10622).
   `migrations add` fails with an `OptionNotTaken`, `SK3008`
   (`A_compression_on_a_table_with_a_sparse_column_is_refused_at_the_diff`).
-- **`text`, `ntext` and `image` rule out two things more.** An index cannot carry such a column
-  (Msg 1999), so `migrations add` fails with a `CarriedColumnNotTaken`, `SK3007`
-  (`A_text_an_index_carries_is_refused_at_the_diff`). And a clustered index on a table that has one
-  cannot be built with `online: true` (Msg 2725), which is `SK3008` too
-  (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). An index can
-  carry the column once you map the property to `nvarchar(max)`, `varchar(max)` or
-  `varbinary(max)`. For the online build, take `online:` out. Beside one of those three types, or an
-  `xml` column, SQL Server builds a clustered index online only when the migration has written nothing else before it
-  (Msg 10635,
-  `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`), so
-  `EnsureCreated()` fails too.
+- **An index cannot carry a `text`, `ntext` or `image` column.** SQL Server rejects it (Msg 1999), so
+  `migrations add` fails with a `CarriedColumnNotTaken`, `SK3007`
+  (`A_text_an_index_carries_is_refused_at_the_diff`). An index can carry the column once you map the
+  property to `nvarchar(max)`, `varchar(max)` or `varbinary(max)`.
+- **A clustered index cannot be built with `online: true` beside a large column.** That is a column
+  of a `max` type, an `xml`, `geography`, `geometry`, `text`, `ntext` or `image`, and a `string`
+  property without a length is `nvarchar(max)`. `migrations add` fails with `SK3008`
+  (`An_online_build_of_a_clustered_index_beside_a_large_column_is_refused_at_the_diff`). Take
+  `online:` out, which writes no migration. SQL Server never builds such an index online beside the
+  last three (Msg 2725). Beside the others it does so only when the migration has written nothing
+  before it (Msg 10635,
+  `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`), so no
+  migration that creates the table could be applied. A nonclustered index is not affected.
 - **`SK3008` also stops you when the `text` column comes later.** SQL Server adds such a column
   beside a clustered index it built with `online: true`, and then never builds that index online
   again

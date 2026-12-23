@@ -73,12 +73,12 @@ public sealed class WaysOutLiveTests
     }
 
     /// <summary>
-    /// Why the message about an online build beside a <c>text</c> does not say to map the property to
-    /// another type: beside a type with <c>max</c> or an <c>xml</c> the server takes the build by itself, and refuses it
-    /// once the transaction has written anything (Msg 10635), as every migration that creates the
-    /// table or drops the index it replaces has. A record: when it is taken, the sentence goes.
+    /// Why <see cref="OptionNotTaken" /> refuses an online build beside these types, and does not name
+    /// one of them as the way out of a <c>text</c> (#585): the server takes the build by itself, and
+    /// refuses it once the transaction has written anything (Msg 10635), as every migration that
+    /// creates the table or drops the index it replaces has. When it is taken there, the refusal goes.
     /// </summary>
-    [TestMethod, DataRow("nvarchar(max)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml")]
+    [TestMethod, DataRow("nvarchar(max)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml"), DataRow("geography"), DataRow("geometry")]
     public void Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else(string type)
     {
         var table = $"CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Body {type} NULL);";

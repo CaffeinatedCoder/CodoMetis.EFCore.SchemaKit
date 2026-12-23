@@ -3342,7 +3342,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `Operational<bool>`: a declaration that differs only in them has the same key and diffs to
   nothing, both ways (`How_an_index_is_built_is_no_migration`). A fill factor and a compression
   are in the catalog and are part of the index. SQL Server takes `ONLINE = ON` in a
-  transaction, but for a clustered index beside a column with `max` or an `xml` once the
+  transaction, but for a clustered index beside a column of a type no key has once the
   transaction has written anything (Msg 10635,
   `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`, #585), so no statement of the package is outside the migration's
   (`Every_statement_is_in_the_migrations_transaction`). Measured on the Developer edition alone.
@@ -3542,9 +3542,16 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
   can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
   sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
-  (Msg 2725). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
+  (Msg 2725) or any other type no key has (Msg 10635, below). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
   `SqlServerKeyTypes`' to say, `SqlServerColumnRuleTests` holds them, and a computed column is not
   asked there either.
+- **Beside a `max` type, an `xml`, a `geography` or a `geometry` the server builds a clustered index
+  online only where the transaction has written nothing before** (#585, decided by the maintainer on
+  2026-12-23: refused as `SK3008`). A model whose index was built by a migration of its own is refused
+  with the rest, until `online:` is taken out. So `TakenGridLiveTests` asks for each cell in a
+  transaction that has written something: asked by itself, the statement was taken, and the grid said
+  so. The document's column of a JSON mapping is one of these, though no property has it
+  (`A_string_without_a_length_and_a_document_are_large_columns_too`).
 - **`SK3008` refuses a model that two migrations reach, too** (decided by the maintainer on
   2026-12-22, as #400 for `SK3001`): the server adds a `text` beside a clustered index it built
   online, and builds that index online no more. The check reads the model and not the migration,

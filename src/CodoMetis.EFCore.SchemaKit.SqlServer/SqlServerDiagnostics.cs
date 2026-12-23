@@ -209,12 +209,15 @@ public sealed record CarriedColumnNotTaken(string Table, string Index, string Pr
 /// An option of a declared index that a column of its table rules out, also a column the index does
 /// not read: a compression of rows or pages on a table with a sparse column (Msg 10622), and
 /// <c>online:</c> for a clustered index on a table with a <c>text</c>, an <c>ntext</c> or an
-/// <c>image</c> column (Msg 2725).
+/// <c>image</c> column (Msg 2725), or with one of a <c>max</c> type, an <c>xml</c>, a
+/// <c>geography</c> or a <c>geometry</c> (Msg 10635).
 /// </summary>
 /// <remarks>
 /// The model is refused whichever migrations lead to it. SQL Server adds a <c>text</c> column beside
 /// a clustered index that was built online before, and never builds that index online again, so no
-/// new database could be created from the model. Without <c>online:</c> it is the same index.
+/// new database could be created from the model. Beside the other types it builds the index online
+/// only where the transaction has written nothing before, which holds for no new database either.
+/// Without <c>online:</c> it is the same index.
 /// </remarks>
 /// <param name="Table">The table, as the database names it.</param>
 /// <param name="Index">The declared index.</param>

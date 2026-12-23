@@ -1,6 +1,8 @@
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -111,11 +113,17 @@ public sealed class SqlServerColumnRuleTests
         Taken(tickets => { Sparse(tickets); tickets.ToTable("Tickets", table => table.ExcludeFromMigrations()); }, ss => ss.Nonclustered(x => x.Rank, compression: Compression.Page, name: "IX_rank"));
     }
 
-    /// <summary>A clustered index is built with <c>ONLINE = ON</c> on no table with a <c>text</c>, an <c>ntext</c> or an <c>image</c> (Msg 2725), and a nonclustered one is.</summary>
+    /// <summary>
+    /// A clustered index is built with <c>ONLINE = ON</c> on no table with a <c>text</c>, an
+    /// <c>ntext</c> or an <c>image</c> (Msg 2725), and beside the other types no key has only where the
+    /// transaction has written nothing before (Msg 10635, #585). A nonclustered one is built online
+    /// beside each.
+    /// </summary>
     [TestMethod]
-    public void An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff()
+    [DataRow("text"), DataRow("NVARCHAR (MAX)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml"), DataRow("geography"), DataRow("geometry")]
+    public void An_online_build_of_a_clustered_index_beside_a_large_column_is_refused_at_the_diff(string type)
     {
-        static void Text(EntityTypeBuilder<Ticket> tickets) => Typed(tickets, "text");
+        void Text(EntityTypeBuilder<Ticket> tickets) => Typed(tickets, type);
 
         using var context = Of(Text, ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
         var finding = Assert.IsInstanceOfType<OptionNotTaken>(context.RefusedBothWays().Diagnostics.Single());
@@ -123,7 +131,59 @@ public sealed class SqlServerColumnRuleTests
         StringAssert.Contains(finding.WayOut, "online:");
 
         Taken(Text, ss => ss.Clustered(x => x.Rank, name: "CX_rank"), ss => ss.Nonclustered(x => x.QueueId, online: true, name: "IX_queue"));
-        Taken(tickets => Typed(tickets, "nvarchar(max)"), ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
+        Taken(tickets => { Text(tickets); tickets.ToTable("Tickets", table => table.ExcludeFromMigrations()); }, ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
+        Taken(tickets => { Text(tickets); tickets.Property(x => x.Tag).HasComputedColumnSql("[Title]"); }, ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
+    }
+
+    /// <summary>
+    /// The column nobody states a type for: a string without a length, and the one a JSON document is
+    /// kept in, which is no property's. With a length the index is taken.
+    /// </summary>
+    [TestMethod]
+    public void A_string_without_a_length_and_a_document_are_large_columns_too()
+    {
+        static ShelfDb Shelves(int? length, bool document) => new(length, document);
+
+        using var plain = Shelves(null, false);
+        using var document = Shelves(40, true);
+        using var taken = Shelves(40, false);
+
+        Assert.AreEqual("Body", Assert.IsInstanceOfType<OptionNotTaken>(Refused(plain)).Column);
+        Assert.AreEqual("Notes", Assert.IsInstanceOfType<OptionNotTaken>(Refused(document)).Column);
+        Assert.HasCount(1, taken.GetService<IMigrationsModelDiffer>().GetDifferences(null, taken.GetService<IDesignTimeModel>().Model.GetRelationalModel()).OfType<SqlOperation>().ToList());
+
+        static SchemaDiagnostic Refused(DbContext context) => Assert.ThrowsExactly<SchemaValidationException>(
+            () => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.GetService<IDesignTimeModel>().Model.GetRelationalModel())).Diagnostics.Single();
+    }
+
+    private sealed class Shelf
+    {
+        public int Id { get; set; }
+        public int Rank { get; set; }
+        public string Body { get; set; } = "";
+        public Notes Notes { get; set; } = new();
+    }
+
+    private sealed class Notes
+    {
+        public string Text { get; set; } = "";
+    }
+
+    private sealed class ShelfDb(int? length, bool document) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options
+            .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .EnableServiceProviderCaching(false)
+            .UseSqlServer("Server=nowhere", o => o.UseSchemaKit());
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Shelf>(shelves =>
+        {
+            shelves.HasKey(x => x.Id).IsClustered(false);
+            if (length is { } characters) shelves.Property(x => x.Body).HasMaxLength(characters);
+            if (document) shelves.ComplexProperty(x => x.Notes, notes => notes.ToJson());
+            else shelves.Ignore(x => x.Notes);
+            shelves.DeclareSqlServer(ss => [ss.Clustered(x => x.Rank, online: true, name: "CX_rank")]);
+        });
     }
 
     /// <summary>
