@@ -494,7 +494,7 @@ internal abstract class HostileGrid : IDisposable
     }
 
     // What a consumer has of a migration is its code: EF Core's generator writes it, and it is compiled.
-    private static IReadOnlyList<MigrationOperation> Compiled(DbContext context, IReadOnlyList<MigrationOperation> operations)
+    internal static IReadOnlyList<MigrationOperation> Compiled(DbContext context, IReadOnlyList<MigrationOperation> operations)
     {
         var code = new DesignTimeServicesBuilder(typeof(HostileGrid).Assembly, typeof(HostileGrid).Assembly, new OperationReporter(handler: null), [])
             .Build(context)
