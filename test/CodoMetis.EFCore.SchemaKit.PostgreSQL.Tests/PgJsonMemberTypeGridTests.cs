@@ -256,6 +256,10 @@ public sealed class PgJsonMemberTypeGridTests
                 continue;
             }
 
+            // The list of SK4002 has xml, which the server refuses as a cast. No kind of member is
+            // read as one, so nothing says of xml that it is refused.
+            if (type == "xml" && member.Query(without) is var asXml && asXml.StartsWith("CAST(", StringComparison.Ordinal)) Wrong($"read as {asXml}");
+
             using var own = Leaving.Context(Npgsql, declared);
             var snapshot = Snapshots.Written(own).Model;
             void Left()

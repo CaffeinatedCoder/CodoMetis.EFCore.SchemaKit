@@ -368,6 +368,32 @@ public sealed class PgJsonMemberLiveTests
         }
     }
 
+    /// <summary>
+    /// A record of what <c>SK4002</c> costs: with a cast from text to the enum that its owner made
+    /// immutable, the server takes the index and the planner uses it for the query, and the package
+    /// refuses the model all the same, since no model says that there is such a cast. The way out
+    /// is the message's, the enum stored as its name.
+    /// </summary>
+    [TestMethod]
+    public void With_an_immutable_cast_of_ones_own_the_server_takes_an_enum_the_package_refuses()
+    {
+        using var database = new LiveDatabase();
+        using var context = Takes(database, declare: null);
+        context.Database.EnsureCreated();
+        const string create = "CREATE INDEX ix_mood ON takes ((CAST(\"Notes\" ->> 'Mood' AS mood)))";
+        Assert.AreEqual("42P17", Refusal(database, create, refused => refused.SqlState), "without the cast");
+
+        // PostgreSQL 17 and later build an index with a search path of their own, so the type has its schema.
+        database.Execute("CREATE FUNCTION mood_of(text) RETURNS mood LANGUAGE sql IMMUTABLE AS $$ SELECT CASE $1 WHEN 'Sad' THEN 'Sad'::public.mood WHEN 'Happy' THEN 'Happy'::public.mood END $$");
+        database.Execute("CREATE CAST (text AS mood) WITH FUNCTION mood_of(text)");
+        Assert.IsNull(Refusal(database, create, refused => refused.SqlState), "with it");
+        StringAssert.Contains(Plan(database, context.Set<Take>().Where(x => x.Notes.Mood == Mood.Happy).ToQueryString()), "ix_mood");
+
+        using var own = Takes(database, m => m.Entity<Take>().DeclarePostgres(pg => [pg.BTree(x => x.Notes.Mood, name: "ix_mood")]));
+        Assert.AreEqual("SK4002", Assert.ThrowsExactly<SchemaValidationException>(
+            () => own.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(own))).Diagnostics.Single().Id);
+    }
+
     private static string DroppingTheDocument<TModel>() where TModel : ITestModel
     {
         using var database = new LiveDatabase();

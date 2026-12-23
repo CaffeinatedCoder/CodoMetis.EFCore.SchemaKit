@@ -248,6 +248,9 @@ public sealed class PgJsonMemberTests
         StringAssert.Contains(Found<JsonModels.ATimeInAnExpression>("SK4002"), "'Prefs.At'");
         StringAssert.Contains(Found<JsonModels.AnIntervalInAnElement>("SK4002"), "The exclusion constraint 'ex_span' reads 'Prefs.Span'");
         StringAssert.Contains(Found<JsonModels.AnOffsetInAConstraintsCondition>("SK4002"), "The exclusion constraint 'ex_stamp' reads 'Prefs.Stamp'");
+
+        // The way out of an enum is an enum's alone: a date stored as text is another order.
+        Assert.IsFalse(Found<JsonModels.ADateAsAKey>("SK4002").Contains("HasConversion", StringComparison.Ordinal));
     }
 
     /// <summary>A column of such a type is no cast: only a member of a document is refused.</summary>

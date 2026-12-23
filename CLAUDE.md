@@ -2618,11 +2618,13 @@ what is still missing).
   contributor (`A_name_the_path_literal_reads_as_null_is_refused`).
 - **A member whose cast is not immutable is refused by the index and by the exclusion
   constraint, `SK4002`, not by the dialect** (`PgJsonMembers`, decided with #208). A date, a time, an
-  interval, money, a range, a multirange, `xml` or an enum out of a document is a cast PostgreSQL takes
+  interval, money, a range, a multirange or an enum out of a document is a cast PostgreSQL takes
   neither as a key nor in a condition (42P17), and as text it serves no query EF Core writes. Each
   contributor checks every path it reads, in keys and in conditions. What is judged is the cast the
-  dialect wrote and not the store type alone: a `string` whose stated type is `date` is read as text
-  and is taken, and so is a collection of enums (#588). The list is asked of the server for every
+  dialect wrote and not the store type alone: a member whose stated type is `xml` is read as text
+  and is taken, and so is a collection of enums (#588). The server refuses a cast to `xml`, so the
+  list has it, and no kind of member is written as one. A `string` stated as a date, an interval or
+  money is no model at all (`A_string_stated_as_a_type_an_index_refuses_is_no_model`). The list is asked of the server for every
   type `PgKeyTypes` knows (`The_casts_an_index_refuses_are_the_servers`), and
   `PgJsonMemberTypeGridTests` holds each refusal and each member that is taken to that list. A
   trigger may read such a member, which is why the rule is not the dialect's.
@@ -2630,7 +2632,10 @@ what is still missing).
   its name as the server reads the store type, `ext."Pitch"` too. The two contributors take
   `IDesignTimeModel` for it, a diff-time service as the dialect is. A finding is said of the own model
   alone, so a snapshot's enums are not asked. A domain is in no model and is the server's to judge:
-  one over an enum is refused there, one over an integer taken.
+  one over an enum is refused there, one over an integer taken. So is a range type the model declares
+  itself. Where an enum's owner made an immutable cast from text, the server takes the index and the
+  package refuses it all the same
+  (`With_an_immutable_cast_of_ones_own_the_server_takes_an_enum_the_package_refuses`).
 - **Npgsql 11.0.0 writes an enum's C# name into a document and casts it to the enum in the query**
   (measured for #588, without SchemaKit too): with labels of another spelling, which are Npgsql's
   default, that query fails (22P02), and so does a delete under a row guard that reads the member.

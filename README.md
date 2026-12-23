@@ -490,7 +490,7 @@ ids and the names of the details stay the same in later versions.
 | `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
 | `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
 | `SK4001` | [SQL of your own](#sql-you-write-yourself) on PostgreSQL has a line break inside quotes that SchemaKit cannot write on one line, or U+0085, U+2028 or U+2029, with which your migration would not compile | Write the text as `E'…\n…'`, or with `\u2028` for the character |
-| `SK4002` | A key or a condition on PostgreSQL reads a member of a JSON document that PostgreSQL cannot cast in an index: a date, a time, an interval, money, a range, `xml` or an enum mapped with `MapEnum` | Keep the value in a column of its own. For an enum, call `HasConversion<string>()` on the member |
+| `SK4002` | A key or a condition on PostgreSQL reads a member of a JSON document that PostgreSQL cannot cast in an index: a date, a time, an interval, money, a range or an enum mapped with `MapEnum` | Keep the value in a column of its own. For an enum, call `HasConversion<string>()` on the member |
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
 | `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |

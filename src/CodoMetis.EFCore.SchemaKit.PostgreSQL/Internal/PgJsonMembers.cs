@@ -12,7 +12,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// Npgsql's queries read a date or a time out of a document as
 /// <c>CAST(doc -&gt;&gt; 'At' AS timestamp with time zone)</c>. That cast depends on the session
 /// (<c>DateStyle</c>, <c>TimeZone</c>, <c>lc_monetary</c>), or PostgreSQL says so of it, as of a
-/// cast to a range, to <c>xml</c> and to every enum (#588), and takes it neither as a
+/// cast to a range, to <c>xml</c> and to an enum (#588), and takes it neither as a
 /// key nor in a condition (42P17). The same member written as text is taken, and serves no query
 /// EF Core writes. So it is refused where the model is resolved, with the member named: the
 /// migration would fail when it is applied, and a text fallback would be an index nobody uses.
@@ -20,7 +20,9 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <para>
 /// The list is the server's, asked on 16 and 18 for every type <see cref="PgKeyTypes" /> knows
 /// (<c>The_casts_an_index_refuses_are_the_servers</c>). An enum has a name of the model's, so the
-/// model is asked for its enums. A domain is in no model, and is the server's to judge. It is the
+/// model is asked for its enums. An enum's owner can make an immutable cast of their own, which the
+/// server takes and no model says: refused all the same. A domain and a range type of the model's
+/// own are the server's to judge. It is the
 /// index's and the constraint's rule and not the dialect's: a trigger may read such a member.
 /// </para>
 /// </remarks>
@@ -57,8 +59,8 @@ internal static class PgJsonMembers
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
             // What the server judges is the cast. A column of such a type is none, and neither is a
-            // member the dialect takes out as text or as JSON whatever its type is: a string whose
-            // stated type is a date, and a collection of enums, are keys PostgreSQL takes.
+            // member the dialect takes out as text or as JSON whatever its type is: a member whose
+            // stated type is xml, and a collection of enums, are keys PostgreSQL takes.
             if (resolver.Column(path) is not { IsColumn: false } member || !member.ToString().StartsWith("CAST(", StringComparison.Ordinal)) continue;
 
             var storeType = resolver.StoreType(path);
