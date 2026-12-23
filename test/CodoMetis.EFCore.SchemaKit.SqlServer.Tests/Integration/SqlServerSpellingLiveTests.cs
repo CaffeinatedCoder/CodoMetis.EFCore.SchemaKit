@@ -31,13 +31,16 @@ public sealed class SqlServerSpellingLiveTests
                 NStr = texts[(i + 5) % texts.Length],
                 Str2 = i % 2 == 0 ? "b" : "",
                 NStr2 = i % 4 == 0 ? null : texts[(i + 1) % texts.Length],
+                Short20 = some ? "short" : null,
+                Stated = some ? null : "stated",
+                Precise = i % 2 == 0 ? 5.1234m : null,
                 Bool = i % 2 == 0,
                 NBool = i % 3 == 0 ? null : i % 2 == 0,
                 Chr = (char)('A' + i % 2),
                 NChr = some ? 'B' : null,
                 Int = i,
                 NInt = some ? i : null,
-                Long = i * 2L,
+                Long = i % 3 == 0 ? 5_000_000_000L + i : i * 2L,
                 NLong = some ? 6 : null,
                 Short = (short)(i % 7),
                 NShort = some ? (short)6 : null,
@@ -92,6 +95,28 @@ public sealed class SqlServerSpellingLiveTests
         List<string> Selected(string condition) => database.Column($"SELECT [Id] FROM [Rows] WHERE {condition} ORDER BY [Id]");
 
         List<string> Values(string value) => database.Column($"SELECT CONCAT([Id], N'=', {value}, N'|') FROM [Rows] ORDER BY [Id]");
+    }
+
+    /// <summary>
+    /// Why the form of a <c>??</c> is asked of what its operands are stored as (#535): <c>ISNULL</c>
+    /// has the type of its first operand, cuts a longer text off, rounds a decimal and fails for a
+    /// number that type does not hold. <c>COALESCE</c> has the widest of its operands' types.
+    /// </summary>
+    [TestMethod]
+    public void ISNULL_makes_every_operand_what_the_first_is_and_COALESCE_does_not()
+    {
+        using var server = SqlServerInstance.Open();
+        string One(string value) => server.Column($"SELECT CAST({value} AS nvarchar(100))").Single();
+
+        Assert.AreEqual("ab", One("ISNULL(CAST(NULL AS nvarchar(2)), N'abcdef')"));
+        Assert.AreEqual("abcdef", One("COALESCE(CAST(NULL AS nvarchar(2)), N'abcdef')"));
+        Assert.AreEqual("5.12", One("ISNULL(CAST(NULL AS decimal(18,2)), CAST(5.1234 AS decimal(18,4)))"));
+        Assert.AreEqual("5.1234", One("COALESCE(CAST(NULL AS decimal(18,2)), CAST(5.1234 AS decimal(18,4)))"));
+        Assert.AreEqual(8115, Assert.ThrowsExactly<Microsoft.Data.SqlClient.SqlException>(() => One("ISNULL(CAST(NULL AS int), CAST(5000000000 AS bigint))")).Number);
+        Assert.AreEqual("5000000000", One("COALESCE(CAST(NULL AS int), CAST(5000000000 AS bigint))"));
+
+        // And a condition is no value (#565).
+        Assert.AreEqual(156, Assert.ThrowsExactly<Microsoft.Data.SqlClient.SqlException>(() => One("CASE WHEN CAST(1 AS bit) = (DB_NAME() IS NOT NULL) THEN 1 ELSE 0 END")).Number);
     }
 
     /// <summary>

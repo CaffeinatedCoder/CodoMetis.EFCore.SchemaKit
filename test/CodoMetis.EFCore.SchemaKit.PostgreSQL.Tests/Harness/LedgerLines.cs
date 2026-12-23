@@ -99,6 +99,8 @@ internal static class LedgerLines
         new(x => (x.Part ?? x.Paid) != x.Owed, new Line { Part = 5m, Owed = 5m }, new Line { Paid = 5m, Owed = 5m }, new Line { Part = 5m, Paid = 4m, Owed = 4m }),
         new(x => x.Part == null, new Line { Part = 5m }, new Line()),
         new(x => (x.Fee ?? x.Cost) == x.Cost, new Line { Fee = 5m, Cost = 5m }, new Line { Fee = 5m, Cost = 4m }, new Line { Cost = 4m }),
+        new(x => x.Part.HasValue == x.Plain, new Line { Part = 5m, Plain = true }, new Line { Part = 5m }, new Line { Plain = true }, new Line()),
+        new(x => x.Part.HasValue != x.Count.HasValue, new Line { Part = 5m, Count = 1 }, new Line { Part = 5m }, new Line { Count = 1 }, new Line()),
         new(x => x.Flag && x.Total > 1, new Line { Flag = true, Total = 2 }, new Line { Total = 2 }),
         new(x => !x.Flag, new Line { Flag = true }, new Line()),
 

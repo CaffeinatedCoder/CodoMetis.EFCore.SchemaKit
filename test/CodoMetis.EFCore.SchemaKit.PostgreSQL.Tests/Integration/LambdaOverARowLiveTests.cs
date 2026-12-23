@@ -49,8 +49,6 @@ public sealed class LambdaOverARowLiveTests
         RowCase[] here =
         [
             new(x => x.Code + x.Grade == "ab", new Line { Code = "a", Grade = 'b' }, new Line { Code = "a", Grade = 'c' }),
-            // A null test as a value, which SQL Server has none for (#565).
-            new(x => x.Part.HasValue == x.Plain, new Line { Part = 5m, Plain = true }, new Line { Part = 5m }, new Line { Plain = true }, new Line()),
             new(x => x.Code + (x.Big ?? 5ul) == "a5", new Line { Code = "a" }, new Line { Code = "a", Big = 6 }),
         ];
         foreach (var row in LedgerLines.Alike.Concat(here))
@@ -94,6 +92,15 @@ public sealed class LambdaOverARowLiveTests
         // A text and a char are ordered by the column's collation, and C# compares the codes, where B is below a.
         connection.Execute("CREATE TABLE ordered (g character(1) COLLATE \"en-US-x-icu\"); INSERT INTO ordered VALUES ('B')");
         CollectionAssert.AreEqual(new[] { "false" }, connection.Column("SELECT (g < 'a')::text FROM ordered"));
+
+        // Two texts are equal when they are the same characters, unless the collation is not deterministic.
+        connection.Execute("CREATE COLLATION any_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)");
+        CollectionAssert.AreEqual(new[] { "false|true" }, connection.Column("SELECT ('ACTIVE' = 'Active')::text || '|' || ('ACTIVE' = 'Active' COLLATE any_case)::text"));
+
+        // What the page says to write for NaN: it is left out here as it is in C#.
+        var withoutNaN = new RowCase(x => x.Ratio > 5 && x.Ratio != double.NaN, new Line { Ratio = double.NaN }, new Line { Ratio = 6 }, new Line { Ratio = 4 });
+        Assert.AreEqual("2", withoutNaN.InCSharp);
+        Assert.AreEqual("2", InTheDatabase(database, connection, withoutNaN));
     }
 
     /// <summary>

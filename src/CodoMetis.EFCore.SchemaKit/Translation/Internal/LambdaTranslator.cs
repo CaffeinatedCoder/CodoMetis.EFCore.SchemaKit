@@ -46,9 +46,10 @@ internal static partial class LambdaTranslator
     internal static readonly IReadOnlyDictionary<string, Func<string, string>> NullableMembers = new Dictionary<string, Func<string, string>>
     {
         // Nullable<T>.Value is the column itself, as in EF Core's queries; HasValue is its null
-        // check (a filter writes it bare, and pushes a negation into IS NULL).
+        // check (a filter writes it bare, and pushes a negation into IS NULL; where a value stands
+        // the spelling makes one of it).
         [nameof(Nullable<int>.Value)]    = target => target,
-        [nameof(Nullable<int>.HasValue)] = target => $"({target} IS NOT NULL)",
+        [nameof(Nullable<int>.HasValue)] = target => $"{target} IS NOT NULL",
     };
 
     /// <summary>The operators an operand may use besides calls and members: concatenation of strings and <c>??</c>.</summary>
@@ -1040,9 +1041,15 @@ internal static partial class LambdaTranslator
             case var _ when Conversions.Converted(node) is { } operand && DependsOnParameter(node, root):
                 return Visit(operand, root);
 
+            // A null test where a value stands: x.Open == x.Score.HasValue. How a condition is a value
+            // is the spelling's to say, as how a value is a condition is: SQL Server has no boolean,
+            // and [Open] = ([Score] IS NOT NULL) is no T-SQL (#565).
+            case MemberExpression { Expression: { } tested } hasValue when IsHasValue(hasValue, root) && TryGetValueMember(hasValue, root, out var render):
+                return root.Spelling.Value(render(Visit(tested, root)));
+
             case MemberExpression { Expression: { } target } member
-                when DependsOnParameter(target, root) && TryGetValueMember(member, root, out var render):
-                return render(Visit(target, root));
+                when DependsOnParameter(target, root) && TryGetValueMember(member, root, out var read):
+                return read(Visit(target, root));
 
             case MemberExpression member when TryGetPath(member, root, out var path):
                 return "{" + path + "}";
@@ -1075,8 +1082,15 @@ internal static partial class LambdaTranslator
                 // with some, numeric(20,0), it is cast beside a wider column too.
                 var operands = Alternatives(coalesce, root).Select(operand => (operand.Node, operand.Sql, Widened: Widened(operand.Node, null, root))).ToList();
                 var said     = operands.Any(operand => operand.Widened is null && DependsOnParameter(operand.Node, root));
-                List<string> written = [.. operands.Select(operand => operand.Widened is { } widened && (!said || widened.StoreType.Contains('(')) ? Cast(operand.Sql, widened) : operand.Sql)];
-                return written is [var only] ? only : root.Spelling.Coalesce(written);
+                //
+                // The spelling is told the type the SQL has: a narrower column without the cast is
+                // the narrower type. SQL Server's ISNULL([Count], [Total]) is an int, and a Total
+                // that is none overflows it (#535).
+                List<SpelledOperand> written = [.. operands.Select(operand =>
+                    operand.Widened is { } widened && (!said || widened.StoreType.Contains('('))
+                        ? Operand(Cast(operand.Sql, widened), operand.Node, root)
+                        : Operand(operand.Sql, DependsOnParameter(operand.Node, root) ? Conversions.Unconverted(operand.Node) : operand.Node, root))];
+                return written is [var only] ? only.Sql : root.Spelling.Coalesce(written);
             }
 
             case ConstantExpression constant:
@@ -1107,7 +1121,48 @@ internal static partial class LambdaTranslator
         // C# says it is: written by its mapping, the 5ul of x.Code + (x.Big ?? 5ul) was 5.0 on
         // PostgreSQL, and 'a5.0' is no text C# makes. A key is there for EF Core's query, which has 5.0.
         var sql      = Visit(stripped, root.OfACondition || !DependsOnParameter(node, root) ? root with { AsText = true } : root);
-        return root.Spelling.ConcatenationOperand(sql, stripped.Type, canBeNull);
+
+        // A string the lambda converts to object is the string it is, and no value to make a text of:
+        // x.Str + (object)x.Str2 (#537). EF Core's query casts one in a column with a type of its
+        // own, so that one stays an object.
+        var type = Conversions.Unconverted(node).Type;
+        var isStored = HasDefaultStoreType(node, root);
+        if (type == typeof(string) && !isStored)
+            type = node.Type;
+
+        return root.Spelling.ConcatenationOperand(new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored));
+    }
+
+    private static SpelledOperand Operand(string sql, System.Linq.Expressions.Expression node, Scope root)
+        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root));
+
+    /// <summary>
+    /// Whether an operand is stored as the provider stores its C# type (#535). EF Core's queries carry
+    /// a type mapping through every node, and this is where it comes from: a column has its own, a
+    /// function its target's, a ?? its first operand's, and a concatenation has none of its own
+    /// unless every operand has one: beside a value or a text without a length it has none.
+    /// </summary>
+    private static bool HasDefaultStoreType(System.Linq.Expressions.Expression node, Scope root)
+    {
+        if (!root.Facts.OfTheModel || !DependsOnParameter(node, root))
+            return true;
+
+        // Cast to another type, it is stored as that type is.
+        var core = Conversions.Unconverted(node);
+        if ((Nullable.GetUnderlyingType(core.Type) ?? core.Type) != (Nullable.GetUnderlyingType(node.Type) ?? node.Type) && node.Type != typeof(object))
+            return true;
+
+        return core switch
+        {
+            _ when PathOf(core, root) is { } path => root.Facts.HasDefaultStoreType(path),
+            MethodCallExpression marker when RawSql.Is(marker) => false,
+            MethodCallExpression { Object: { } target } call when call.Type == target.Type => HasDefaultStoreType(target, root),
+            BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+                => Coalesced(coalesce, root).FirstOrDefault(operand => DependsOnParameter(operand, root)) is not { } first || HasDefaultStoreType(first, root),
+            BinaryExpression concat when IsConcatenation(concat)
+                => Concatenated(concat, root).Any(operand => !DependsOnParameter(operand, root) || Conversions.Unconverted(operand).Type != typeof(string) || HasDefaultStoreType(operand, root)),
+            _ => true,
+        };
     }
 
     private static bool IsConcatenation(System.Linq.Expressions.Expression node)

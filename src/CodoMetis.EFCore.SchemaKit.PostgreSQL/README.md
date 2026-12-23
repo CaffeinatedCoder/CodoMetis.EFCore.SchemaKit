@@ -68,6 +68,11 @@ Where no lambda says what you need, write the SQL into the lambda:
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#sql-you-write-yourself)
 says what to know about it.
 
+For a few values PostgreSQL answers otherwise than C#: `Trim()` removes four characters and not every
+white space, and `NaN` is above every number. The
+[page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-postgresql)
+lists them.
+
 A text with a line break is fine in a condition or a key. The migration has it on one line, as
 `E'first line\nsecond line'`, so `migrations script --idempotent`, which indents every line, does
 not change it. SQL of your own is written the same way, except in a few forms such as `N'…'`, for

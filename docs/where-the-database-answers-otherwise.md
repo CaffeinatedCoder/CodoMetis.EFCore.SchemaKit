@@ -1,0 +1,73 @@
+# Where the database answers otherwise than C#
+
+You write a condition as a lambda, and the database evaluates it as SQL. For most rows the two agree.
+SchemaKit takes care of nulls, for example: `x => x.Status != "Draft"` also covers a row without a
+status, as in C#.
+
+For a few values the database has rules of its own, and this page lists them. The SQL is the one EF
+Core writes for the same lambda in a query, so your queries follow the same rules.
+
+It matters most where the condition decides what your database keeps:
+
+```csharp
+modelBuilder.Entity<Invoice>().DeclareSqlServer(ss =>
+[
+    ss.Nonclustered(x => x.Number, unique: true, where: x => x.Reference == "Active", name: "UX_invoices_active"),
+]);
+```
+
+On a SQL Server with its default collation this index also covers a row whose `Reference` is `ACTIVE`.
+A [row guard](row-guards.md) works the same way: it keeps the rows the database finds the condition
+true for.
+
+## On PostgreSQL
+
+- **`Trim()` removes four characters,** a blank, a tab, a line feed and a carriage return. C# removes
+  every character it calls white space, such as a no-break space or a vertical tab. If your data may
+  hold those, trim the value in your application before you save it.
+- **`Length` counts an emoji as one character.** C# counts two for one such as U+1F600.
+- **A `char` is ordered by the column's collation.** In C#, `'B' < 'a'` is true. Under an English
+  collation it is false.
+- **`==` on text can pass over case,** if you give the column a collation that is not deterministic.
+  Under any other collation two texts are equal when they have the same characters, as in C#.
+- **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
+  false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
+  to leave it out.
+- **A blank `char` disappears when you join it to a text.** `x.Code + x.Grade` is `a` and not `a `
+  for a `Grade` that is a blank.
+
+## On SQL Server
+
+The condition of an index can only compare a column with a value, so the first two points are the ones
+you meet there. The others matter if you write a package of your own that uses
+`SqlServerSchema.Spelling`.
+
+- **`==` on text follows the collation.** Under the one a server has by default,
+  `x.Reference == "Active"` is also true for `ACTIVE`. Give the column a collation that tells case
+  apart if you need C#'s answer: `UseCollation("Latin1_General_100_CS_AS")` on the property.
+- **`==` passes over blanks at the end of a text,** under every collation. `Active` followed by a
+  blank is equal to `Active`.
+- **`Trim()` removes blanks alone.** A tab stays, for example.
+- **`Length` does not count blanks at the end.**
+- **`Replace` follows the collation too.** Under one that passes over case, `Replace("A", "b")` also
+  replaces an `a`.
+- **The text of a `Guid` has capital letters.** C# writes small ones. Under a collation that tells case
+  apart, `x.Code + x.Key` is then another text than in C#.
+
+SQL Server has no `NaN`. A lambda that compares with `double.NaN` throws in `OnModelCreating`
+(`NotSupportedException`).
+
+## What is rejected instead
+
+Where the database would answer otherwise and you can write the condition in another way, your model
+is rejected with a message that says how:
+
+- **A `bool`, an enum, a date or a fraction joined to a text,** as in `x.Code + x.Final == "a/True"`.
+  PostgreSQL writes `true` where C# writes `True`. Your build fails (`SK2018`).
+- **A property that can be null, passed to `Replace`.** The result would be null in the database. Your
+  build fails (`SK2017`).
+- **A property with a value converter inside an expression.** The database would compute with what is
+  stored. Your model fails to build (`NotSupportedException`).
+
+Each point on this page is a live test, `LambdaOverARowLiveTests`, on PostgreSQL 16 and 18 and on SQL
+Server 2022.
