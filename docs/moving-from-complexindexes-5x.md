@@ -118,11 +118,47 @@ options.UseInternalServiceProvider(provider)
 
 Declare everything 5.x declared, run `migrations add`, and read what it writes before you apply it.
 
-**An object of 5.x that you forgot is dropped, and nothing warns you.** It is in the snapshot and not
-in your model, so `migrations add` treats it as one you removed. An `ALTER TABLE … DROP CONSTRAINT` or
-a `DROP INDEX` without a create for the same name is the sign. From `rc.1` on, `migrations add` is to
-fail for such a drop until you confirm it
-([#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/479)).
+**`migrations add` fails when you forgot an object of 5.x.** The object is in the snapshot and not in
+your model, so the migration would drop it. From `rc.1` on, the error names every such object with its
+table ([#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/479)). Declare each one you forgot.
+
+**Confirm the ones you no longer want.** The error prints the line for each. Paste it at the end of
+`OnModelCreating`, behind everything that configures the entity type, and run `migrations add`
+again. The call is in the namespace `CodoMetis.EFCore.SchemaKit`:
+
+```csharp
+modelBuilder.Entity<Account>().AcknowledgeLegacyDrop("ux_account_email_active");
+```
+
+The migration then drops the index. You can delete the line once you have the migration: it is not
+written into the snapshot, and later migrations do not need it.
+
+| Your model has | `migrations add` | Held by |
+|---|---|---|
+| The object, declared with SchemaKit | writes nothing for it, or the change you made to it | `With_something_in_its_place_nothing_is_refused` |
+| An index or a key of EF Core's with the same name on the same table | drops 5.x's object and creates EF Core's | `An_index_or_a_key_of_EF_Cores_with_its_name_on_its_table_is_in_its_place` |
+| The same, on a table you exclude with `ExcludeFromMigrations()` | fails until you declare the object or confirm the drop, since EF Core creates nothing there | `On_a_table_excluded_from_migrations_only_a_declaration_is_in_its_place` |
+| A replacement with another name, other than the same object declared with SchemaKit | fails until you give it the old name or confirm the drop | `Something_else_is_not_in_its_place` |
+| Nothing in its place | fails until you confirm the drop | `With_nothing_in_its_place_each_object_is_refused_and_can_be_let_go` |
+| The table, without a column the object reads | fails until you confirm the drop | `A_dropped_column_does_not_answer_for_the_object` |
+| No such table any more | drops the table | `A_dropped_table_takes_what_is_on_it_along` |
+| No such table any more, and it was excluded with `ExcludeFromMigrations()` | fails, since the table stays in the database | `A_table_excluded_from_migrations_stays_when_the_model_leaves_it` |
+
+Good to know:
+
+- **An application that calls `Migrate()` when it starts fails with the same error.** EF Core first
+  asks whether your model has changes, and `HasPendingModelChanges()` throws it too. Your database
+  stays as it is (`An_application_that_migrates_at_its_start_stops_at_a_forgotten_constraint`).
+- **Write the name as the error prints it.** A misspelt name confirms nothing
+  (`Each_call_adds_its_names_and_a_name_that_is_not_there_lets_nothing_go`).
+- **One call takes several names,** and covers every table of the entity type: the tables of the types
+  derived from it with TPC, both tables of a split entity, and the table of a type it owns
+  (`The_owner_speaks_for_the_table_of_an_owned_type`).
+- **Take an excluded table out of your model in two migrations.** EF Core drops no table you exclude
+  with `ExcludeFromMigrations()`. Leave its entity type in the model for the first migration, and
+  declare the object or confirm its drop there. Take the entity type out in the second
+  (`An_index_on_a_table_excluded_from_migrations_is_not_lost_with_its_entity_type`).
+- **After `migrations remove` you need the line again.** The snapshot is then 5.x's once more.
 
 ## Move your exclusion constraints
 
@@ -215,8 +251,9 @@ The database is then the one `EnsureCreated()` builds for this model.
 
 What you change on the way is in the first migration too:
 
-- **You leave a constraint out.** The migration drops it by the name 5.x gave it
-  (`Against_a_model_that_declares_nothing_every_constraint_of_the_snapshot_is_dropped`).
+- **You leave a constraint out.** `migrations add` fails until you
+  [confirm the drop](#read-the-first-migration). The migration then drops the constraint by the name
+  5.x gave it (`Against_a_model_that_declares_nothing_every_constraint_of_the_snapshot_is_dropped`).
 - **You give a constraint another name.** The migration renames it in place
   (`A_constraint_declared_under_another_name_is_renamed_in_place`).
 - **You change its elements or its condition.** The migration drops it and creates it again
@@ -398,8 +435,9 @@ The first migration after the move has no operations for any of these:
 
 ### Good to know about your indexes
 
-- **Declare each index before you run `migrations add`.** An index that is in the snapshot and not
-  in your model is [dropped by the first migration](#read-the-first-migration)
+- **Declare each index before you run `migrations add`.** It fails for an index that is in the
+  snapshot and not in your model, until you [confirm the drop](#read-the-first-migration). The
+  migration then drops the index by the name 5.x gave it
   (`Against_a_model_that_declares_nothing_every_index_of_the_snapshot_is_dropped_by_its_name`).
 - **SQL you gave 5.x stays SQL.** Put it into `Sql.Raw<T>` as it was, a `{Property}` in it included.
   The migration has no operations, whatever the SQL is. The
@@ -468,8 +506,9 @@ Good to know:
   with `HasIndex(x => new { x.Kind, x.Prefs.Active })`. SchemaKit takes both in one index
   (`A_column_beside_a_member_of_a_document_has_no_native_index`).
 - **A member of a JSON document gets another default name.** EF Core names the index
-  `IX_accounts_Prefs_Theme` where 5.x named it `IX_accounts_prefsTheme`. Give it a name to keep the
-  old one (`A_member_of_a_complex_property_or_a_document_has_a_native_index`).
+  `IX_accounts_Prefs_Theme` where 5.x named it `IX_accounts_prefsTheme`. `migrations add` does not
+  take the one for the other. Give the index its old name, or
+  [confirm the drop](#read-the-first-migration) of the old one (`A_member_of_a_complex_property_or_a_document_has_a_native_index`).
 - **The condition is SQL.** `HasFilter` takes no lambda.
 - **This was measured on PostgreSQL only.**
 
@@ -586,7 +625,8 @@ The first migration after the move has no operations for any of these:
 - **A string in a condition stays on one line.** `migrations add` fails (`SK3005`) for a condition
   with a line break inside a string, a line that begins with `GO` or a backslash at the end of a
   line. An application that calls `Migrate()` when it starts fails there with the same error
-  (`A_kept_filter_that_is_refused_fails_when_the_application_migrates`). Change the text, or take the index out: the next migration drops the index 5.x built
+  (`A_kept_filter_that_is_refused_fails_when_the_application_migrates`). Change the text, or take the index out and
+  [confirm the drop](#read-the-first-migration): the next migration drops the index 5.x built
   (`What_5x_built_is_dropped_and_built_again`).
 - **A clustered index needs a primary key that is not clustered.** Keep
   `HasKey(…).IsClustered(false)` in your model. Without it `migrations add` fails (`SK3001`,
@@ -669,17 +709,17 @@ the same overlaps (`Moving_it_to_an_exclusion_constraint_drops_it_and_creates_th
 | 5.x | Now | First migration | Held by |
 |---|---|---|---|
 | `HasTemporalConstraint(keys, period)` | `HasAlternateKey(…).WithoutOverlaps()`, the period last | A drop and a create under the same name | `Moving_a_temporal_constraint_to_WithoutOverlaps_drops_and_creates_it_under_the_same_name` |
-| `HasTemporalConstraint(keys, period, name)` | The same, with `HasName("…")` on the key | A drop and a create under the same name | `A_name_given_to_5x_is_the_keys_name` ¹ |
+| `HasTemporalConstraint(keys, period, name)` | The same, with `HasName("…")` on the key | A drop and a create under the same name. On the root of a TPC hierarchy, see [below](#good-to-know-about-temporal-constraints) | `A_name_given_to_5x_is_the_keys_name` ¹ |
 | `HasTemporalForeignKey(…)` | Nothing yet. Keep the project on 5.x ([#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478)). Npgsql's own form is `HasForeignKey(…).WithPeriod()`, which you can write in a new model | `migrations add` fails | `What_5x_declared_on_an_entity_type_is_refused_when_nothing_reads_it` |
 
 ¹ The test compares with a snapshot written in the test in 5.x's form, not with one 5.x wrote.
 
 ### Good to know about temporal constraints
 
-- **[Read the first migration](#read-the-first-migration).** You delete `HasTemporalConstraint` when
-  5.x leaves the project. If you put nothing in its place, the migration only drops the constraint,
-  and the table accepts overlapping periods from then on
-  (`With_nothing_in_its_place_the_constraint_is_dropped`).
+- **Put something in its place, under its name.** You delete `HasTemporalConstraint` when 5.x leaves
+  the project. With nothing of that name on the table, `migrations add` fails until you
+  [confirm the drop](#read-the-first-migration). From then on the table accepts overlapping periods
+  (`With_nothing_in_its_place_the_constraint_is_dropped_only_when_the_model_lets_it_go`).
 - **Npgsql needs `SetPostgresVersion(18, 0)`.** Without it your model fails to build, and Npgsql says
   that `WITHOUT OVERLAPS` requires PostgreSQL 18
   (`Without_PostgreSQL_18_stated_Npgsql_rejects_the_key`).
@@ -687,10 +727,19 @@ the same overlaps (`Moving_it_to_an_exclusion_constraint_drops_it_and_creates_th
   one of them: "The property 'Tariff.Valid' is part of a key and so cannot be modified"
   (`The_native_keys_period_cannot_be_changed_on_a_tracked_entity`). In 5.x the period was an ordinary
   column.
+- **On the root of a TPC hierarchy, leave the name out.** 5.x gave the constraint in a derived
+  type's table a name of its own, `ak_{table}`. `HasName("ak")` gives the key that one name in every
+  table, and PostgreSQL rejects the second (42P07,
+  `One_name_for_the_key_in_two_tables_is_refused_by_the_server`). Without `HasName` each table's key
+  has the table in its name. That is another name than 5.x's, so `migrations add` fails until you
+  [confirm the drop](#read-the-first-migration) of 5.x's constraints. To keep a name of your own, declare an exclusion constraint: SchemaKit
+  adds the table to its name in the derived types' tables.
 - **A multirange period has no native key.** Your model fails to build
   (`A_multirange_period_has_no_native_key`). An exclusion constraint takes a multirange.
-- **A temporal constraint on a TPC type with derived types fails in `migrations add`.** The message
-  says how to move it with 5.x first (`One_on_a_TPC_type_with_derived_types_is_refused`).
+- **A temporal constraint on a TPC type is in every table of the hierarchy.** The migration drops
+  each (`One_on_a_TPC_root_is_dropped_from_every_table_under_the_name_5x_gave_it`). If the last
+  migration was scaffolded before 5.5.0, `migrations add` fails: move to 5.6.0 first and apply the
+  migration it adds.
 
 ## Conditions
 

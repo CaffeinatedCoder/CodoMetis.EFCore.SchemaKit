@@ -139,7 +139,10 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
         return member.Mapping switch
         {
             null or StringTypeMapping                  => text,
+            // By what the provider hands over, as its queries judge it: bytes under any stated type.
             { StoreTypeNameBase: "bytea" }             => sql.Fragment($"decode({text}, {Literal("base64")})"),
+            { } mapping when (mapping.Converter?.ProviderClrType ?? mapping.ClrType) == typeof(byte[])
+                                                       => sql.Fragment($"decode({text}, {Literal("base64")})"),
             _                                          => sql.Fragment($"CAST({text} AS {TypeName(member.StoreType)})"),
         };
     }

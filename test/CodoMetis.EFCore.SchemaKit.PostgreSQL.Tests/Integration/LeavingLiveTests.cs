@@ -52,7 +52,11 @@ public sealed class LeavingLiveTests
     {
         using var database = BuiltBy5x();
         var built = database.Indexes();
-        using var without = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), LeavingTables.Build);
+        using var without = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), modelBuilder =>
+        {
+            LeavingTables.Build(modelBuilder);
+            modelBuilder.Entity($"Legacy5x.Leaving.{entityType}").AcknowledgeLegacyDrop(LegacyFixture.LeavingNames(entityType));
+        });
         var answers = Leaving.Ask(without, LegacyFixture.LeavingSnapshot(entityType));
         foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
 

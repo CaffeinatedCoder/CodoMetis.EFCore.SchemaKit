@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -220,15 +221,29 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             CollectionAssert.AreEqual(new[] { "CREATE EXTENSION IF NOT EXISTS btree_gist;", Drop, Create }, down);
         }
 
+        /// <summary>The same with the drop confirmed (#479).</summary>
+        public sealed class LetGo : ITestModel
+        {
+            public static void Build(ModelBuilder modelBuilder)
+            {
+                Native.Indexes(modelBuilder);
+                modelBuilder.Entity<Tariff>().AcknowledgeLegacyDrop("AK_Tariff_ProductId_Valid");
+            }
+        }
+
         /// <summary>
-        /// A record: with nothing declared in its place the constraint is dropped and nothing
-        /// refuses it, as for any declaration taken out of a model. Whether the diff should
-        /// refuse it is #479. The guide says to read the first migration for this statement.
+        /// With nothing declared in its place the constraint is not dropped until the model says it
+        /// may go (#479): the call that declared it went with 5.x, so a replacement that was
+        /// forgotten looks the same.
         /// </summary>
         [TestMethod]
-        public void With_nothing_in_its_place_the_constraint_is_dropped()
+        public void With_nothing_in_its_place_the_constraint_is_dropped_only_when_the_model_lets_it_go()
         {
-            var (up, down) = Migration<Nothing>();
+            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Migration<Nothing>());
+            StringAssert.Contains(refused.Message, "'AK_Tariff_ProductId_Valid' on the table 'Tariff'");
+            StringAssert.Contains(refused.Message, """modelBuilder.Entity<Tariff>().AcknowledgeLegacyDrop("AK_Tariff_ProductId_Valid");""");
+
+            var (up, down) = Migration<LetGo>();
 
             CollectionAssert.AreEqual(new[] { Drop }, up);
             CollectionAssert.AreEqual(new[] { "CREATE EXTENSION IF NOT EXISTS btree_gist;", Create }, down);
@@ -290,12 +305,14 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         // whose Tariff holds the annotation as written; anything else is refused by name.
         private static List<string> DiffFrom(string annotation)
         {
-            using var context = Context<Nothing>();
-            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+            using var plain = Context<Nothing>();
+            var builder = new ModelBuilder(plain.GetService<IConventionSetBuilder>().CreateConventionSet());
             Native.Indexes(builder);
             builder.Entity<Tariff>().HasAnnotation("CustomTemporal:Constraints", annotation);
 
-            var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
+            var stored = builder.FinalizeModel();
+            using var context = LegacyFixture.Confirmed<Nothing>(now => LegacyFixture.Prepare(now, stored));
+            var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.Prepare(context, stored), context.Relational());
             return [.. context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.GetService<IDesignTimeModel>().Model).Select(c => c.CommandText.Trim())];
         }
 
@@ -329,21 +346,58 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             StringAssert.Contains(refused.Message, why);
         }
 
-        /// <summary>A temporal constraint on a TPC type with derived types: which tables hold it depends on 5.x's version, and none was measured.</summary>
-        [TestMethod]
-        public void One_on_a_TPC_type_with_derived_types_is_refused()
+        private const string SealedCrates = "crates_that_were_sealed_by_customs_before_departure";
+
+        internal static void Hierarchy(ModelBuilder modelBuilder)
         {
-            using var context = Context<Nothing>();
-            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
-            Native.Indexes(builder);
-            builder.Entity<Rental>().UseTpcMappingStrategy().HasAnnotation("CustomTemporal:Constraints", """[{"keys":["UnitId"],"period":"During"}]""");
-            builder.Entity<CarRental>();
-            builder.Entity<BoatRental>();
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>(e =>
+            {
+                e.UseTpcMappingStrategy().ToTable("crates");
+                e.Property<NpgsqlRange<DateOnly>>("During");
+            });
+            modelBuilder.Entity<Legacy5x.Leaving.SealedCrate>().ToTable(SealedCrates);
+        }
 
-            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>()
-                .GetDifferences(LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational()));
+        /// <summary>The same, which says that the constraints of these names may go (#479): the root speaks for every table of the hierarchy.</summary>
+        internal static Action<ModelBuilder> Left(params string[] names) => modelBuilder =>
+        {
+            Hierarchy(modelBuilder);
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>().AcknowledgeLegacyDrop(names);
+        };
 
-            StringAssert.Contains(refused.Message, "The model snapshot holds temporal constraints from EFCore.ComplexIndexes 5.x on Rental, a type of a TPC hierarchy with derived types.");
+        /// <summary>The same with the annotation 5.6.0 left for a constraint on the root.</summary>
+        /// <param name="name">What it stored of the name: nothing, or <c>,"name":"…"</c>.</param>
+        internal static Action<ModelBuilder> Held(string name) => modelBuilder =>
+        {
+            Hierarchy(modelBuilder);
+            modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>().HasAnnotation("CustomTemporal:Constraints", $$"""[{"keys":["DepotId"],"period":"During"{{name}}}]""");
+        };
+
+        /// <summary>
+        /// A temporal constraint on a TPC type with derived types, in every table of the hierarchy from
+        /// 5.5.0 on (#554). The names are the ones the published 5.6.0 wrote for the same tables, the
+        /// one it shortened included, and what Down creates is its statement.
+        /// </summary>
+        [TestMethod]
+        [DataRow(""","name":"ak" """, "ak", "ak_crates_that_were_sealed_by_customs_before_departure")]
+        [DataRow("", "\"AK_crates_DepotId_During\"", "\"AK_crates_that_were_sealed_by_customs_before_departure_DepotId~\"")]
+        public void One_on_a_TPC_root_is_dropped_from_every_table_under_the_name_5x_gave_it(string name, string root, string copy)
+        {
+            static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+
+            using var without = Leaving.Context(Npgsql, Left(root.Trim('"'), copy.Trim('"')));
+            var answers = Leaving.Ask(without, Leaving.Written(Npgsql, Held(name)));
+            foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+
+            CollectionAssert.AreEquivalent(new[] { $"ALTER TABLE crates DROP CONSTRAINT {root};", $"ALTER TABLE {SealedCrates} DROP CONSTRAINT {copy};" }, answers[0].Shape.ToList());
+            CollectionAssert.IsSubsetOf(
+                new[]
+                {
+                    $"ALTER TABLE crates ADD CONSTRAINT {root} UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+                    $"ALTER TABLE {SealedCrates} ADD CONSTRAINT {copy} UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+                },
+                answers[1].Shape.ToList());
         }
     }
 }

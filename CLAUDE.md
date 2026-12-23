@@ -305,8 +305,10 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   server, for the kernel's dialect and for one written against the public contract.
 - **A store type becomes SQL through `ISchemaDialect.TypeName`, which checks its form** (#208):
   words, one list of numbers or `max` in parentheses, brackets for an array. It is how a cast
-  to a member's type is written, and it is no hole for a string: a type that needs delimiters
-  or a schema is refused, with the expression written by hand as the way out.
+  to a member's type is written, and it is no hole for a string: a name may have its
+  schema in front and may stand in double quotes, each quote in it doubled, since 5.x's snapshots
+  and the provider's queries hold such types (#545), and anything else is refused, with the
+  expression written by hand as the way out.
 - **`SqlFragment.IsColumn` says whether a fragment is one column by itself.** The resolver sets
   it, `As` keeps it, and anything composed is not one. A contributor asks it, and never what
   the declaration held, where the database tells a column from an expression: a key in
@@ -922,6 +924,48 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
   Of the model the context's own model can hold the pair, and a snapshot's is read as the one
   object (#445, with the declarations above).
+- **What an earlier package declared is not dropped with nothing in its place until the model says
+  so** (#479, `LegacyDrops`, decided by the maintainer on 2026-12-22). The consumer has to delete
+  5.x's call with 5.x, so a replacement that was forgotten and an object that is meant to go are
+  one diff. In its place is something of its name on its table: declared here, whatever its owner,
+  or an index or a key of EF Core's, compared by code point. Not over its columns: a forgotten
+  unique index beside a native index that was there all along would pass
+  (`One_forgotten_beside_a_native_index_over_its_columns_is_refused`). The way out is
+  `entityTypeBuilder.AcknowledgeLegacyDrop("name", …)`, the kernel's and unmarked, and the message
+  prints the line for every such object at once. An `InvalidOperationException` without an id: the
+  model is one the database can hold (#44).
+- **It is asked when the target is the context's own model alone,** of the objects a legacy reader
+  read (`DeclaredObject.OfAnEarlierPackage`) that are left over after the three matchings: Down
+  creates them, and between two snapshots nobody can confirm
+  (`Between_two_snapshots_nothing_is_refused`). `HasPendingModelChanges()` and `Migrate()` ask the
+  same diff and throw it. A dropped table takes what is on it along; a dropped column does not
+  answer for an object, whose table stays. The table is followed through EF Core's renames by
+  itself (`BaseChanges.Forward`), since an object that does not follow a rename keeps the old
+  name in its descriptor and its table would look dropped
+  (`A_renamed_table_keeps_what_is_on_it`).
+- **A table is dropped when an operation drops it, and never because the own model lacks it.** EF
+  Core writes nothing for a table that is excluded from migrations in one of the two models, so
+  the drop of the object would be the whole migration and the table would stay
+  (`A_table_excluded_from_migrations_stays_when_the_model_leaves_it`, and on the servers
+  `An_index_on_a_table_excluded_from_migrations_is_not_lost_with_its_entity_type`; the published
+  5.6.0 scaffolds an index on such a table). No entity type of the model has the table then, so
+  the message names it and says to map it again for one migration. For the same reason an index
+  or a key of EF Core's is in an object's place only where neither model excludes the table; what
+  is declared here is created there and counts
+  (`On_a_table_excluded_from_migrations_only_a_declaration_is_in_its_place`).
+- **The acknowledgement is beside the model and never on it,** in a `ConditionalWeakTable` keyed by
+  the model being configured, as the owners of the stamp are: no annotation, so nothing of it is in
+  a snapshot and nothing of it is a stored form. It is read for an earlier package's object alone,
+  so left in the code it lets nothing else go. An entity type speaks for every table a
+  declaration on it can land on (`Landings`), both kinds, and for those of the types it owns,
+  which have no `EntityTypeBuilder`.
+- **The guard is a grid over the fixtures** (`Harness/LegacyDropGrid.cs`, `LegacyDropGridTests` in
+  both packages): the `Scaffolded…` folders are read from the disk, and each annotation that
+  declares objects is a row, asked Up, Down and as `migrations remove` asks, with nothing in its
+  place, confirmed, and with each name left out in turn. Beyond that migration nothing is refused:
+  the next one is empty, and an object declared here and taken out later is an ordinary drop. A folder without a model of its tables
+  fails, and so does a reader no folder has an annotation for. A test that leaves a 5.x object out
+  on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints.
 - **A declaration whose owner has no contributor is refused,** on either side, and there is no
   option that ignores one (#22, decided by the maintainer on 2026-12-22 against 2026-11-11). A
   model used on two databases declares inside `if (Database.IsNpgsql())`, which both messages
@@ -2059,13 +2103,30 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `resolver.Column` hands it on as an expression that reads the container as an `Expression`.
   The kernel's own dialect refuses: a member written otherwise than the provider's queries
   write it is an index no query uses. In a template a member stands in parentheses.
-- **A member's type is its mapping's, and a column type stated for it is refused.** A snapshot
-  keeps a member's type and its facets (`HasPrecision`, `HasMaxLength`) and not
-  `HasColumnType`, so the model and its snapshot would cast to two types in every diff
-  (measured, #208). Only a configured model can hold the annotation, so the refusal needs no
-  word on whose model it is. A model that was never initialized holds no mapping on a member:
-  the resolver then asks the provider's mapping source, as the binder does.
-- **A path through a collection is refused,** and a path into an owned type mapped with
+- **A member's type is its mapping's, a column type stated for it included** (#553, decided by the
+  maintainer on 2026-12-22 against #208, whose measurement does not hold on EF Core 11.0.0: the
+  snapshot keeps `HasColumnType` of a member, on the three providers). The query casts to the
+  stated type, and so does the index. `PgJsonMemberStatedTypeTests` has the pairs of a C# type and
+  a stated one, each held to the query, on the model and on its snapshot, and
+  `PgJsonMemberStatedTypeLiveTests` asks the planner; it is no new epoch, since what is taken now
+  was refused. A model that was never initialized holds no mapping on a member: the resolver then
+  asks the provider's mapping source, as the binder does.
+- **A member whose type the snapshot does not keep is refused of the own model, `SK1011`,
+  `JsonMemberTypeNotKept`** (#553). A snapshot holds a converted member in the type its converter
+  writes, with the type that was stated and without the facets the converter's mapping adds: a
+  `long` under `HasColumnType("numeric")` is `numeric(20,0)` to the query and `numeric` to the
+  snapshot, and each migration dropped the index and created it again. And EF Core writes no scale of
+  0 into a snapshot, for a member with a converter or without: `HasPrecision(12, 0)` is
+  `HasPrecision(12)` there, which SQL Server's dialect casts to `decimal(12,2)`. The resolver asks for the
+  snapshot's mapping beside the model's and compares what the dialect writes for the two, on every
+  provider. The way out is the type the message names, stated. `PgJsonMemberTypeGridTests` is the
+  guard: every kind of member by every stated type, held to the query and to its own snapshot, Up,
+  Down and as `migrations remove` asks, and a refusal has to be of two objects that differ: what is
+  compared is the SQL and not the type, or every number, date and `Guid` stored as text is refused. A primitive collection has no mapping of its own here: its
+  stated type never reaches the SQL, and asking for it threw out of Npgsql's mapping source.
+- **A path through a collection is refused, and read in a snapshot** (#545): the published 5.6.0
+  wrote one in a filter as any member, `"Doc" #>> '{Pages,No}'`, which PostgreSQL takes and which is
+  NULL in every row (`What_5x_built_is_dropped_and_written_again_as_5x_wrote_it`). And a path into an owned type mapped with
   `ToJson()` names no property: that one is a navigation, and stays out until its snapshot's
   paths are measured.
 - **A path that ends on a complex property spread over columns is refused, and where the
@@ -2977,10 +3038,10 @@ what is still missing).
   the server rejects 5.x's own statement). A `PgExclusion` in its place, for a period that has to
   change (the native key makes it a key property EF Core will not change on a tracked entity) or
   a multirange (which Npgsql's key rejects), is the drop and the `EXCLUDE`. A model with nothing
-  in its place gets the drop alone, as a record; whether that is refused is #479, a rule of the
-  planner. Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
+  in its place is refused until it lets the constraint go (#479, with the planner). Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
   the period among the keys, a property it never wrote), and a constraint on a TPC type with
-  derived types, whose tables depend on 5.x's version and were not measured. A temporal foreign
+  derived types in a snapshot from before 5.5.0, as for an exclusion constraint. From 5.5.0 on it
+  is read, in every table and under the names the published 5.6.0 gave it (#554). A temporal foreign
   key is in the published 5.6.0 and is still refused (#478); it references the constraint, so
   the drop could not run beside it.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
@@ -3338,7 +3399,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `Operational<bool>`: a declaration that differs only in them has the same key and diffs to
   nothing, both ways (`How_an_index_is_built_is_no_migration`). A fill factor and a compression
   are in the catalog and are part of the index. SQL Server takes `ONLINE = ON` in a
-  transaction, so no statement of the package is outside the migration's
+  transaction, but for a clustered index beside a column with `max` or an `xml` once the
+  transaction has written anything (Msg 10635,
+  `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`, #585), so no statement of the package is outside the migration's
   (`Every_statement_is_in_the_migrations_transaction`). Measured on the Developer edition alone.
 - **No compression said and `Compression.None` are one descriptor, for both kinds** (the
   maintainer's decision on the review of #407, 2026-12-04). The catalog has a compression for
@@ -4214,11 +4277,28 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   finding, has a row or stands on the list `WithoutARow` under its reason.** A refusal you add fails
   there until you say which model meets it. One that a snapshot or a statement for one can meet
   gets a row, and no row gets a `Kept` for a new refusal: refuse it of the own model alone.
+  `NeverScaffolded` is a claim about the published 5.6.0 too, so ask its generator: three shapes that
+  stood under it were in its snapshots (`LegacyShapesOutOfReachTests`). One is a declaration on a
+  type mapped to a view or to a query, which 5.x kept and built nothing for: its annotation is
+  passed over in a snapshot, whatever it holds.
+- **What a message tells a consumer to do is followed too** (#578, `WaysOutTests` of the three test
+  projects, `Harness/WaysOut.cs`; `WaysOutLiveTests` on the servers). Eight messages led to the same
+  refusal again or to another. A row is one way of one message: the words that name it, the model
+  that is refused, and the model it leads to, which has to be a migration Up, Down and as
+  `migrations remove` asks, and no second one against its own snapshot. Each clause of a
+  message that begins with an imperative (the regex there) needs a row that names its words, a
+  `Corrected` in the table of refusals with those words in `Says`, or the name of the test that
+  follows it (`Every_way_out_a_message_names_is_followed`); a listed test has to exist. It cannot
+  hold that the model does what the words say, nor does it read the analyzer's descriptors or advice
+  handed to a message as an argument: #578 has the list. A `Corrected` is followed
+  from the model without the object as well, since a snapshot that is not read said nothing of the
+  advice (`The_model_it_asks_for_is_a_migration`). Scaffolding is not enough: SQL Server refused one
+  way that scaffolded (Msg 1925, EF Core's own statement).
 - **A 5.x reader's refusal is followed to a migration** (#524, `LegacyReaderAdviceTests` of both
   packages, beside `ComplexIndexes5xOperatorClassTests`): still refused while the snapshot holds the
   shape, and with the 5.x half of the advice done, the migration the message leads to. The places
   are read from the readers' source (`RefusalSites`), so one without a row fails. Advice that cannot
-  be followed is a record with its issue (#554).
+  be followed is a record with its issue.
 
 - **A value carries what is to say against it, and nothing on the way to a statement throws for
   what a declaration says** (#545, decided by the maintainer on 2026-12-22). A dialect returns a

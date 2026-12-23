@@ -17,6 +17,8 @@ public readonly record struct Code(string Value)
     public static string Text(Code code) => code.Value;
 }
 
+public readonly record struct Rate(decimal Value);
+
 public sealed class Site
 {
     public int City { get; set; }
@@ -25,6 +27,7 @@ public sealed class Site
 public sealed class Papers
 {
     public int Rank { get; set; }
+    public long Count { get; set; }
     public string Title { get; set; } = "";
     public List<Page> Pages { get; set; } = [];
 }
@@ -41,7 +44,7 @@ public sealed class Wide
     public int A { get; set; }
     public string? T { get; set; }
     public Code Made { get; set; }
-    public Code Halved { get; set; }
+    public Rate Halved { get; set; }
     public NpgsqlRange<DateOnly> Period { get; set; }
     public Site Site { get; set; } = new();
     public Papers Papers { get; set; } = new();
@@ -76,9 +79,11 @@ public sealed class SealedCrate : Crate
 [TestClass]
 public sealed class RefusalTableTests
 {
-    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options)
+    internal static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => NpgsqlOn(options, "Host=127.0.0.1;Port=1;Database=nowhere");
+
+    internal static void NpgsqlOn(DbContextOptionsBuilder<ModelOf> options, string connection)
     {
-        options.UseNpgsql("Host=127.0.0.1;Port=1;Database=nowhere", o => o.UseSchemaKit());
+        options.UseNpgsql(connection, o => o.UseSchemaKit());
         ServicesExtension.Add(options, "refusals", Samples);
     }
 
@@ -88,37 +93,21 @@ public sealed class RefusalTableTests
 
     private static void Samples(IServiceCollection services) => services
         .AddSchemaContributor<TestGuardContributor>().AddSchemaContributor<LooseGuardContributor>().AddSchemaContributor<TestDomainContributor>()
-        .AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>().AddSchemaContributor<TestReportContributor>()
+        .AddSchemaContributor<TestRoutineContributor>().AddSchemaContributor<TestTypeContributor>().AddSchemaContributor<TestReportContributor>().AddSchemaContributor<TestModelObjectContributor>()
         .AddLegacyDeclarationReader<OldGuardReader>();
 
-    private static void Table(ModelBuilder modelBuilder) => modelBuilder.Entity<Wide>(e =>
+    internal static void Table(ModelBuilder modelBuilder) => modelBuilder.Entity<Wide>(e =>
     {
         e.ToTable("wide");
         e.Property(x => x.Made).HasConversion(code => Code.Text(code), text => new Code(text));
-        e.Property(x => x.Halved).HasConversion(code => code.Value.Length, length => new Code(new string('x', length)));
+        e.Property(x => x.Halved).HasConversion(rate => (int)rate.Value, whole => new Rate(whole));
         e.ComplexProperty(x => x.Site);
         e.ComplexProperty(x => x.Papers, p => { p.ToJson(); p.ComplexCollection(x => x.Pages); });
     });
 
-    private sealed class Diary
-    {
-        public int Id { get; set; }
-        public DiaryContent Content { get; set; } = new();
-    }
+    private static void Counted(ModelBuilder modelBuilder, string type) => modelBuilder.Entity<Wide>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Count).HasColumnType(type));
 
-    private sealed class DiaryContent
-    {
-        public Mood Mood { get; set; }
-    }
-
-    private static void WithAnEnum(DbContextOptionsBuilder<ModelOf> options)
-        => options.UseNpgsql("Host=127.0.0.1;Port=1;Database=nowhere", o => o.MapEnum<Mood>("mood", "types").UseSchemaKit());
-
-    private static Action<ModelBuilder> Mooded(params IPostgresObject[] declared) => modelBuilder =>
-    {
-        modelBuilder.Entity<Diary>().ToTable("diaries").ComplexProperty(x => x.Content, c => c.ToJson());
-        if (declared.Length > 0) modelBuilder.Entity<Diary>().DeclarePostgresUnchecked(declared);
-    };
+    private static void Hyphened(ModelBuilder modelBuilder) => modelBuilder.Entity<Wide>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Rank).HasColumnType("my-rank"));
 
     private static void Sheets(ModelBuilder modelBuilder)
         => modelBuilder.Entity<Sheet>().ToTable("sheets").ComplexProperty(x => x.Papers, p => { p.ToJson(); p.ComplexCollection(x => x.Pages); });
@@ -129,6 +118,13 @@ public sealed class RefusalTableTests
     {
         Table(modelBuilder);
         modelBuilder.Entity<Wide>().SplitToTable("more", t => t.Property(x => x.T));
+    }
+
+    /// <summary>Split still, with both of the properties the declaration reads in the second table.</summary>
+    private static void SplitTogether(ModelBuilder modelBuilder)
+    {
+        Table(modelBuilder);
+        modelBuilder.Entity<Wide>().SplitToTable("more", t => { t.Property(x => x.T); t.Property(x => x.A); });
     }
 
     private static void SharedCrates(ModelBuilder modelBuilder)
@@ -152,8 +148,9 @@ public sealed class RefusalTableTests
     private static Action<ModelBuilder> Wide(params IPostgresObject[] declared) => Both(Table, m => m.Entity<Wide>().DeclarePostgresUnchecked(declared));
 
     /// <summary>An index over a path no lambda says, as a record carries it, and the one the message asks for.</summary>
-    private static Refusal Path(string message, string shape, string path, string corrected, bool readInASnapshot = false) => new($"SchemaKitStrings.{message}", shape)
+    private static Refusal Path(string message, string shape, string path, string corrected, bool readInASnapshot = false, string? says = null) => new($"SchemaKitStrings.{message}", shape)
     {
+        Says = says,
         Refused = Wide(On(path)),
         Without = Table,
         Corrected = Wide(On(corrected)),
@@ -174,16 +171,18 @@ public sealed class RefusalTableTests
     // The snapshot is read and its object dropped, and the statement that creates it again is refused.
     private const string WayBack = "without: Down; corrected: Down";
 
-    // No version scaffolds the shape: the context's own model was always refused for it. What a
-    // snapshot that holds one all the same is read as is part of the rule to come.
-    private const string NeverScaffolded = "#545: a path or a mapping no version ever scaffolded a migration for";
+    // No version of SchemaKit scaffolds the shape, whose own model was always refused for it, and
+    // the published 5.6.0 refused it too or wrote a statement no server takes. What 5.6.0 did build,
+    // or passed over, is read: the rows of the PostgreSQL package's table have it from 5.x's format.
+    private const string NeverScaffolded = "#545: a path or a mapping no version ever built an object for";
 
-    private static readonly Refusal[] Rows =
+    internal static readonly Refusal[] Rows =
     [
         // ── What a dialect says of a name, an operator and a type ──
         new("SchemaKitStrings.IdentifierTooLong", "a name over the server's limit")
         {
-            Refused = Wide(On("A") with { Name = new string('n', 70) }), Without = Table, Corrected = Wide(On("A")),
+            Says = "Give the object a shorter name.",
+            Refused = Wide(On("A") with { Name = new string('n', 70) }), Without = Table, Corrected = Wide(On("A") with { Name = new string('n', 63) }),
             Also = ["SK1010"],
         },
         new("SchemaKitStrings.NotAnOperator", "an operator with its schema")
@@ -200,37 +199,40 @@ public sealed class RefusalTableTests
             Kept = (Unread, "#545: a provider without a package, whose snapshot another provider's model left"),
         },
 
-        new("SchemaKitStrings.NotAStoreType", "a member of a document whose type is in a schema")
+        new("SchemaKitStrings.JsonMemberTypeNotKept", "a member of a document that is stored as another type, of which the snapshot keeps a part")
         {
-            Refused = Mooded(On("Content.Mood")), Without = Mooded(), Corrected = Mooded(On("Id")), Provider = WithAnEnum,
-            Kept = (Unread, "#545: the form of a type, which guards what reaches a statement undelimited"),
+            Says = "State the type on the member, HasColumnType(\"numeric(20,0)\").",
+            Refused = Both(Table, m => { Counted(m, "numeric"); m.Entity<Wide>().DeclarePostgresUnchecked([On("Papers.Count")]); }), Without = Both(Table, m => Counted(m, "numeric")), Also = ["SK1011"],
+            Corrected = Both(Table, m => { Counted(m, "numeric(20,0)"); m.Entity<Wide>().DeclarePostgresUnchecked([On("Papers.Count")]); }),
+        },
+        new("SchemaKitStrings.NotAStoreType", "a member of a document whose type is a name that has to be delimited and is not")
+        {
+            Says = "Write the expression that needs it as SQL by hand.",
+            Refused = Both(Table, m => { Hyphened(m); m.Entity<Wide>().DeclarePostgresUnchecked([On("Papers.Rank")]); }), Without = Both(Table, Hyphened),
+            Corrected = Both(Table, m => { Hyphened(m); m.Entity<Wide>().DeclarePostgres(pg => [pg.BTree(x => CodoMetis.EFCore.SchemaKit.Sql.Raw<string>("{Papers} ->> 'Rank'"), name: "ix")]); }),
+            Kept = (Unread, "#545: the form of a type, which guards what reaches a statement undelimited; no server reads this one"),
         },
 
         // ── What a statement is held to ──
         // One at the end of a condition is left out of the statement (#546), so what is left of it is refused alone.
         new("SchemaKitStrings.StatementHasTerminator", "a condition by hand that is a terminator and nothing else")
         {
-            Refused = Wide(ByHand(";")), Without = Table, Corrected = Wide(ByHand("\"A\" > 1")),
+            Says = "remove it from the text",
+            Refused = Wide(ByHand(";")), Without = Table, Corrected = Wide(On("A")),
             Kept = (WayBack, "#546: it is no condition, and a server refuses the statement with it, so no database holds one"),
         },
 
         // ── A path ──
         Path("NotAPropertyPath", "a path that is none", "A-B", "A"),
         Path("PathNotFound", "a path to a property that is gone", "Gone", "A"),
-        Path("PathEndsOnComplexProperty", "a path to several columns", "Site", "Site.City"),
+        Path("PathEndsOnComplexProperty", "a path to several columns", "Site", "Site.City", says: "Name one of its properties."),
         Path("PathPastScalar", "a member of a property without a converter", "T.Length", "T", readInASnapshot: true),
-        Path("PathPastConverterWithoutMember", "a member of a property whose converter names none", "Made.Value", "Made", readInASnapshot: true),
-        Path("PathPastConvertedMember", "a member its converter changes", "Halved.Value", "Halved", readInASnapshot: true),
-        Path("PathThroughCollection", "a member of a collection's element", "Papers.Pages.No", "Papers.Pages"),
-        new("SchemaKitStrings.JsonMemberStatesItsColumnType", "a member of a document with a column type")
-        {
-            Refused = Both(Wide(On("Papers.Rank")), m => m.Entity<Wide>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Rank).HasColumnType("bigint"))),
-            Without = Table,
-            Corrected = Wide(On("Papers.Rank")),
-            Kept = (Unread, "#553"),
-        },
+        Path("PathPastConverterWithoutMember", "a member of a property whose converter names none", "Made.Value", "Made", readInASnapshot: true, says: "name the property and not its member"),
+        Path("PathPastConvertedMember", "a member its converter changes", "Halved.Value", "Halved", readInASnapshot: true, says: "Name the property and not its member"),
+        Path("PathThroughCollection", "a member of a collection's element", "Papers.Pages.No", "Papers.Pages", readInASnapshot: true),
         new("SchemaKitStrings.PathNamesTheDeclaringType", "a path that names the type it is on")
         {
+            Says = "Write the path without it",
             Refused = Both(SharedCrates, m => m.Entity<Crate>().DeclarePostgresUnchecked([On($"({typeof(Crate).FullName}).DepotId")])),
             Without = SharedCrates,
             Corrected = Both(SharedCrates, m => m.Entity<Crate>().DeclarePostgresUnchecked([On("DepotId")])),
@@ -245,6 +247,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.PathNamesATypeOfAnotherTable", "a path that names a derived type with a table of its own")
         {
+            Says = "Declare the object on SealedCrate",
             Refused = Both(CratesInTwoTables, m => m.Entity<Crate>().DeclarePostgresUnchecked([On($"({typeof(SealedCrate).FullName}).SealNo")])),
             Without = CratesInTwoTables,
             Corrected = Both(CratesInTwoTables, m => m.Entity<SealedCrate>().DeclarePostgresUnchecked([On("SealNo")])),
@@ -261,6 +264,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable", "a declaration on a type that shares its table")
         {
+            Says = "Declare it on Crate",
             Refused = Both(SharedCrates, m => m.Entity<SealedCrate>().DeclarePostgresUnchecked([On("SealNo")])),
             Without = SharedCrates,
             Corrected = Both(SharedCrates, m => m.Entity<Crate>().DeclarePostgresUnchecked([On($"({typeof(SealedCrate).FullName}).SealNo")])),
@@ -268,6 +272,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.ReadsAnInheritedColumn", "an inherited column, on a type with a table of its own")
         {
+            Says = "declare it on Crate",
             Refused = Both(CratesInTwoTables, m => m.Entity<SealedCrate>().DeclarePostgresUnchecked([On("DepotId")])),
             Without = CratesInTwoTables,
             Corrected = Both(CratesInTwoTables, m => m.Entity<Crate>().DeclarePostgresUnchecked([On("DepotId")])),
@@ -275,13 +280,15 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.ReadsColumnsOfSeveralFragments", "columns of two tables of a split entity")
         {
+            Says = "Map the properties it reads to the same table.",
             Refused = Both(Split, m => m.Entity<Wide>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("A")), new BTreeKey(new KeyTarget.Column("T"))]) { Name = "ix" }])),
             Without = Split,
-            Corrected = Wide(new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("A")), new BTreeKey(new KeyTarget.Column("T"))]) { Name = "ix" }),
+            Corrected = Both(SplitTogether, m => m.Entity<Wide>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("A")), new BTreeKey(new KeyTarget.Column("T"))]) { Name = "ix" }])),
             Kept = (Unread, NeverScaffolded),
         },
         new("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "SQL by hand beside the key of a split entity")
         {
+            Says = "Name a column of the table by its property",
             Refused = Both(Split, m => m.Entity<Wide>().DeclarePostgresUnchecked([On("Id") with { Where = new Predicate(SqlTemplate.Raw("\"Id\" > 1")) }])),
             Without = Split,
             Corrected = Both(Split, m => m.Entity<Wide>().DeclarePostgresUnchecked([On("Id") with { Where = new Predicate(SqlTemplate.Raw("\"Id\" > 1 AND {A} IS NOT NULL")) }])),
@@ -319,6 +326,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.DependsOnAnUndeclaredObject", "a need of an object that is not declared")
         {
+            Says = "Declare what is needed in the model",
             Refused = OfTheModel(new TestRoutine(["Test.Routine:vise"]) { Name = "saw" }), Without = Table,
             Corrected = OfTheModel(new TestRoutine(["Test.Routine:vise"]) { Name = "saw" }, new TestRoutine([]) { Name = "vise" }),
             Also = ["SK1005", "SchemaKitStrings.StaysWhileWhatItNeedsDoesNot"],
@@ -326,6 +334,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.NeedsWhatNothingBrings", "a need of a sequence the model does not have")
         {
+            Says = "Add the sequence to the model.",
             Refused = OfTheModel(new TestReport(["sequence:numbers"]) { Name = "report" }), Without = Table,
             Corrected = Both(m => m.HasSequence("numbers"), OfTheModel(new TestReport(["sequence:numbers"]) { Name = "report" })),
         },
@@ -347,10 +356,18 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.LegacyAnnotationInTheModel", "an earlier package's annotation")
         {
+            Says = "Remove the annotation and declare the object.",
             Refused = Both(Table, m => m.Entity<Wide>().HasAnnotation(OldGuardReader.Name, "A")),
-            Without = Table,
+            Without = Both(Table, m => m.Entity<Wide>().AcknowledgeLegacyDrop("ux_animal")),
             Corrected = Both(Table, m => m.Entity<Wide>().Metadata.Declare([(TestGuard)new TestGuard.Unique([new GuardKey("A")]) { Name = "ux_wide" }])),
             Also = ["SK1009"],
+        },
+        new("SchemaKitStrings.LegacyObjectsGoWithNothingInTheirPlace", "an earlier package's object that nothing replaces")
+        {
+            Refused = Table,
+            Snapshot = () => Leaving.Written(Npgsql, Both(Table, m => m.Entity<Wide>().HasAnnotation(OldGuardReader.Name, "A"))),
+            Without = Both(Table, m => m.Entity<Wide>().AcknowledgeLegacyDrop("ux_animal")),
+            Corrected = Both(Table, m => m.Entity<Wide>().Metadata.Declare([(TestGuard)new TestGuard.Unique([new GuardKey("A")]) { Name = "ux_animal" }])),
         },
         new("SchemaKitStrings.UnreadLegacyAnnotation", "an annotation of 5.x's that nothing reads")
         {
@@ -372,6 +389,9 @@ public sealed class RefusalTableTests
     public void Its_snapshot_can_be_left_or_the_row_says_why_not(string shape) => Refusals.Its_snapshot_can_be_left(shape);
 
     [TestMethod, DynamicData(nameof(Shapes))]
+    public void The_model_it_asks_for_is_a_migration(string shape) => Refusals.The_model_it_asks_for_is_a_migration(shape);
+
+    [TestMethod, DynamicData(nameof(Shapes))]
     public void Migrations_add_says_the_same(string shape) => Refusals.Migrations_add_says_the_same(shape);
 
     [TestMethod]
@@ -386,7 +406,7 @@ public sealed class RefusalTableTests
         ("The wiring of a context: no model is read before it is right, and registering a package leaves no trace in a snapshot.",
         [
             "NotWired", "NotWiredForOwner", "MixedVersions", "DisplacedByReplaceService", "NotOutermost", "InternalServiceProviderWithoutServices",
-            "NoInnerRegistration", "LegacyPackageReferenced", "NoContributorForOwner",
+            "NoInnerRegistration", "LegacyPackageReferenced", "NoContributorForOwner", "AcknowledgedWithoutSchemaKit",
         ]),
         ("Refused where a declaration is written or amended, so no snapshot holds the shape.",
         [
@@ -448,7 +468,7 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "TheObject", "ReplayedOperation", "StaysWhileItNeeds",
+            "TheObject", "ReplayedOperation", "StaysWhileItNeeds", "AnObjectThatGoes", "TablesThatStay", "WhereEFCoreCreatesNothing", "AcknowledgingLine", "Quoted",
         ]),
         ("The resolver says it to the kernel, which says SK1007 or SK1008 with it: the rows of those have it.", ["PathHasNoColumn"]),
         ("No contributor of this repository asks the resolver for the collation of a member of a document. One of another package meets it in a " +

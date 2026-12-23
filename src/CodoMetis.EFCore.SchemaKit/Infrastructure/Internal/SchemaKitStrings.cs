@@ -68,8 +68,11 @@ internal static class SchemaKitStrings
 
     public static string NeedsWhatNothingBrings(IReadOnlyList<string> neededBy, BaseObject needed)
         => $"{Needing(neededBy)} {needed}, and nothing brings it: the model does not have it, and the dialect in use does not " +
-           $"create it. The object would be created without it, or left behind when it changes. Add the {needed.Kind} to the " +
-           "model. If this is a kind of object only a provider's SchemaKit package knows, register that package.";
+           $"create it. The object would be created without it, or left behind when it changes. " +
+           (ReferenceEquals(needed.Kind, BaseObjectKinds.Schema)
+               ? "A schema is in the model with a table, a view or a sequence of EF Core's in it: map one into it. "
+               : $"Add the {needed.Kind} to the model. ") +
+           "If this is a kind of object only a provider's SchemaKit package knows, register that package.";
 
     public const string NoStringMapping = "The provider maps no string type, so SchemaKit cannot write a string literal.";
 
@@ -197,7 +200,10 @@ internal static class SchemaKitStrings
             var higher when higher > known => "The snapshot was written by a newer SchemaKit: reading it as the older format would resolve it wrongly. Update the package.",
             var preview when preview == 2 =>
                 "That is the format of 11.0.0-preview.1, which this version does not read: it kept SQL as one string, and what a " +
-                "string leaves out cannot be read back. Remove the migrations scaffolded with the preview and scaffold them again.",
+                "string leaves out cannot be read back. Take each database that has the migrations that hold it back to the migration before them, " +
+                "'dotnet ef database update <migration>', while the project still references that version. Then delete the files of those migrations, " +
+                "put the model snapshot back as it was before them, or delete it where they were the first, and scaffold them again with this version: " +
+                "'dotnet ef migrations remove' reads the snapshot too, and is refused as this is.",
             _ => "That is an older format, which this version does not read: reading it as the newer one would resolve it wrongly.",
         };
 
@@ -376,11 +382,10 @@ internal static class SchemaKitStrings
         => $"The path '{path}' on {entity} goes through '{segment}', which is a collection. A member of one of its elements " +
            "has no single value in a row: the collection as a whole can be named, and nothing inside it.";
 
-    public static string JsonMemberStatesItsColumnType(string entity, string path, string storeType)
-        => $"The path '{path}' on {entity} names a member of a JSON document whose type is stated with HasColumnType('{storeType}'). " +
-           "A model snapshot does not keep the column type of such a member, so the next migration would find another " +
-           "type there and rebuild the object each time. State the type through the member's own type, a value converter, " +
-           "HasPrecision or HasMaxLength, which a snapshot keeps.";
+    public static string JsonMemberTypeNotKept(string entity, string path, string storeType, string snapshotType)
+        => $"The path '{path}' on {entity} names a member of a JSON document whose type the model snapshot does not keep. EF Core's queries read it as " +
+           $"{storeType}, and the snapshot holds it as {snapshotType}, so every migration would drop the object that " +
+           $"reads the member and create it again. State the type on the member, HasColumnType(\"{storeType}\").";
 
     public static string JsonMemberStatesACollation(string entity, string path, string collation)
         => $"The path '{path}' on {entity} names a member of a JSON document whose collation is stated with UseCollation('{collation}'). " +
@@ -392,7 +397,7 @@ internal static class SchemaKitStrings
 
     public static string NotAStoreType(string storeType)
         => $"'{storeType}' cannot be written into a statement as a store type: only a type name of plain words, with numbers " +
-           "in parentheses where it has them. Write the expression that needs it as SQL by hand.";
+           "in parentheses where it has them, or a name in double quotes, each with its schema in front where it has one. Write the expression that needs it as SQL by hand.";
 
     public static string PathHasNoColumn(string entity, string path, TableRef table)
         => $"The path '{path}' on {entity} has no column in the table '{table}'.";
@@ -696,6 +701,41 @@ internal static class SchemaKitStrings
            "package, which this version reads from a model snapshot only: nothing renders it from the model, and beside a " +
            "declaration of the same object it would be a second one. Remove the annotation and declare the object.";
 
+    public static string LegacyObjectsGoWithNothingInTheirPlace(IReadOnlyList<string> objects, IReadOnlyList<string> lines, IReadOnlyList<string> stay)
+        => "This migration would drop what an earlier package declared, and the model has nothing in its place:\n" +
+           $"  {string.Join("\n  ", objects)}\n" +
+           "A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF " +
+           "Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the " +
+           "drop at the end of OnModelCreating, with 'using CodoMetis.EFCore.SchemaKit;' in the file:\n" +
+           $"  {string.Join("\n  ", lines)}\n" +
+           "The call can be deleted once the migration is there." +
+           (stay.Count == 0 ? "" : $"\n{TablesThatStay(string.Join(", ", stay.Select(table => $"'{table}'")))}");
+
+    /// <summary>The end of that message, for the tables the model no longer has and the migration does not drop.</summary>
+    public static string TablesThatStay(string tables)
+        => $"The model no longer has {tables}, and the migration does not drop what the database has under that name: EF Core writes " +
+           "nothing for a table that is or was excluded from migrations. Map it again as the last migration has it, declare the " +
+           "object or confirm its drop, and take the table out of the model in the migration after that one.";
+
+    /// <summary>One of those objects whose name an index or a key of EF Core's has in the model, and not in the database.</summary>
+    public static string WhereEFCoreCreatesNothing(string gone, bool isExcluded)
+        => $"{gone}: the model has an index or a key of EF Core's with that name, which no migration creates, since the table {(isExcluded ? "is" : "was")} excluded from migrations";
+
+    /// <summary>One of those objects: its name, its table and what it is.</summary>
+    public static string AnObjectThatGoes(string name, TableRef table, string owner, string kind) => $"'{name}' on the table '{table}' ({owner} {kind})";
+
+    /// <summary>The line that confirms the drops of one entity type, to be pasted.</summary>
+    public static string AcknowledgingLine(string entity, IReadOnlyList<string> names)
+        => $"modelBuilder.{entity}.AcknowledgeLegacyDrop({string.Join(", ", names.Select(Quoted))});";
+
+    /// <summary>A text as a C# literal.</summary>
+    public static string Quoted(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)}\"";
+
+    public const string AcknowledgedWithoutSchemaKit =
+        "AcknowledgeLegacyDrop() was called on a context whose options have no UseSchemaKit(). Nothing there reads what " +
+        "EFCore.ComplexIndexes 5.x declared, so the drop is neither made nor refused. Add UseSchemaKit() where the context's " +
+        "options are built, including in an IDesignTimeDbContextFactory.";
+
     public static string UnreadLegacyAnnotation(string entity, string what, string annotation, string advice)
         => $"The model snapshot holds {what} of {entity} as EFCore.ComplexIndexes 5.x stored them ('{annotation}'), and nothing " +
            "registered with this context reads that. They are in the database: passed over, the next migration would create " +
@@ -746,7 +786,8 @@ internal static class SchemaKitStrings
     public static string UnknownOperation(Type operation)
         => $"The migration holds an operation of type '{operation.FullName}', which SchemaKit does not know. What it does " +
            "to the schema objects this model declares cannot be told, and one of them could be dropped or left broken " +
-           "without an error. Report the operation type to SchemaKit, or move it to a migration of its own.";
+           "without an error. Report the operation type to SchemaKit. Until it is known, make it three migrations: " +
+           "take the declarations out of the model and add a migration, add the one that holds the operation, and declare the objects again in a third.";
 
     public static string RebuildAroundBeforeTables(Type contributor, QualifiedName name)
         => $"'{contributor.FullName}'.ImpactOf answered RebuildAround for '{name}', and its placement is BeforeTables: " +

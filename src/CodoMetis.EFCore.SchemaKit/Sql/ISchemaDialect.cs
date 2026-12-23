@@ -568,9 +568,10 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     /// <inheritdoc />
     /// <remarks>
     /// The form a store type has on the providers known here: words, with one list of numbers,
-    /// or <c>max</c>, in parentheses, and one pair of brackets behind it for an array. A type
-    /// that needs delimiters, or a schema, is not written: there is no hole for a string, and a
-    /// type's name is no exception to why.
+    /// or <c>max</c>, in parentheses, and one pair of brackets behind it for an array. A name may have its
+    /// schema in front, and either may stand in double quotes, with each quote inside doubled.
+    /// Anything else is not written: there is no hole for a string, and a type's name is no
+    /// exception to why.
     /// </remarks>
     public virtual SqlFragment TypeName(string storeType)
     {
@@ -779,7 +780,12 @@ public partial class SchemaDialect(SchemaDialectDependencies dependencies, int m
     private static partial Regex BareNameForm();
 
     // To the end of the text too (issue 401): with a dollar sign, `integer\n` was a store type.
-    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\((?:\d+(?:, ?\d+)?|max)\))?(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\[\])?\z", RegexOptions.CultureInvariant)]
+    // A type of a schema, and a name in double quotes with each quote in it doubled: 5.x and the
+    // provider's queries write them as the model states them (issue 545). What a pair of quotes
+    // holds ends with them, and no control character or line's end is among it.
+    [GeneratedRegex(
+        @"\A(?:(?:[A-Za-z_][A-Za-z0-9_]*|""(?:[^""\p{Cc}\u2028\u2029]|"""")+"")\.)?(?:""(?:[^""\p{Cc}\u2028\u2029]|"""")+""|[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*)"
+        + @"(?:\((?:\d+(?:, ?\d+)?|max)\))?(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\[\])?\z", RegexOptions.CultureInvariant)]
     private static partial Regex StoreTypeForm();
 
     // And here (issue 401): with a dollar sign, `&&\n` was an operator, and another one than `&&`.

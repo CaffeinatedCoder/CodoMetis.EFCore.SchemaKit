@@ -114,7 +114,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor FilterOr = new(
         "SK2013",
         "An OR in the filter of a SQL Server index",
-        "'{0}' is an OR, and SQL Server takes none in the filter of an index (Msg 156). Rows of two kinds are two indexes, each with its own condition." + WhatAFilterTakes,
+        "'{0}' is an OR, and SQL Server takes none in the filter of an index (Msg 156). Rows of two kinds are two indexes: declare each with its own condition and a name of its own." + WhatAFilterTakes,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor FilterComputed = new(
