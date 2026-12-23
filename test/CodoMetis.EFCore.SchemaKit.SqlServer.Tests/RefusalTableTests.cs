@@ -124,6 +124,12 @@ public sealed class RefusalTableTests
             Corrected = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }), Both(Typed("ntext"), NonclusteredKey)),
             // How an index is built is no part of it: the correction is no migration.
         },
+        new("SK3008", "a clustered index built online beside an nvarchar(max)")
+        {
+            Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx", Online = true }), Both(Typed("nvarchar(max)"), NonclusteredKey)),
+            Without = Both(Folders, Both(Typed("nvarchar(max)"), NonclusteredKey)),
+            Corrected = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }), Both(Typed("nvarchar(max)"), NonclusteredKey)),
+        },
 
         // A statement as one constant, which is what creates an index with a filter.
         new("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter by hand with a line break in a string")

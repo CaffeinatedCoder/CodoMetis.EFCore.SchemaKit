@@ -11,7 +11,9 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Integration;
 /// <summary>
 /// SQL Server 2022's word for every cell of <see cref="TakenGrid" /> (#559): the table as EF Core
 /// creates it, and on it each index by the very statement the package writes, also for a model the
-/// package refuses.
+/// package refuses. Each is asked in a transaction that has written something already, as the
+/// migration that creates the table has: the server takes some indexes only ahead of everything
+/// else (Msg 10635, #585), which a statement by itself does not show.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -132,8 +134,9 @@ public sealed class TakenGridLiveTests
             var statement = TakenGrid.Statements(asked, table, context);
             StringAssert.Contains(statement, "INDEX");
 
+            connection.Execute("BEGIN TRANSACTION; CREATE TABLE dbo.others (Id int)");
             var message = Refused(statement);
-            if (message is null) connection.Execute("DROP INDEX o ON dbo.rows");
+            connection.Execute("IF @@TRANCOUNT > 0 ROLLBACK");
             lock (answers) answers.Add(type, option, kind, with, message);
         }
 

@@ -149,12 +149,14 @@ internal static class SqlServerStrings
         "The column is sparse, and SQL Server compresses no index of a table that has one (Msg 10622): take compression: out of the declaration, " +
         "or IsSparse() off the property.";
 
-    // Another type of the column is no way out: beside nvarchar(max) the server builds the index
-    // online only where the transaction has written nothing before, which no migration that creates
-    // the table or changes the index can say of itself (issue 578).
+    // Beside every type but the first three the server builds the index online where the transaction
+    // has written nothing before, which no migration that creates the table or changes the index can
+    // say of itself (issues 578 and 585). So another of these types is no way out.
     public const string WayOutOfAnOnlineBuildBesideALargeObject =
-        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration. " +
-        "Beside an nvarchar(max), a varchar(max), a varbinary(max) or an xml it builds one only ahead of everything else in the transaction (Msg 10635), so another type for the column does not help.";
+        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725), and beside a column of a max type, " +
+        "an xml, a geography or a geometry only where the migration has written nothing before it (Msg 10635), so never in one that creates the table or " +
+        "rebuilds the index. A string property without a length is an nvarchar(max). Take online: out of the declaration, which writes no migration. " +
+        "A migration that was never applied and has ONLINE = ON still fails: scaffold it again, or take ONLINE = ON out of it.";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 
