@@ -122,8 +122,9 @@ Declare everything 5.x declared, run `migrations add`, and read what it writes b
 your model, so the migration would drop it. From `rc.1` on, the error names every such object with its
 table ([#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/479)). Declare each one you forgot.
 
-**Confirm the ones you no longer want.** The error prints the line for each. Paste it into
-`OnModelCreating` and run `migrations add` again:
+**Confirm the ones you no longer want.** The error prints the line for each. Paste it at the end of
+`OnModelCreating`, behind everything that configures the entity type, and run `migrations add`
+again. The call is in the namespace `CodoMetis.EFCore.SchemaKit`:
 
 ```csharp
 modelBuilder.Entity<Account>().AcknowledgeLegacyDrop("ux_account_email_active");
@@ -136,10 +137,12 @@ written into the snapshot, and later migrations do not need it.
 |---|---|---|
 | The object, declared with SchemaKit | writes nothing for it, or the change you made to it | `With_something_in_its_place_nothing_is_refused` |
 | An index or a key of EF Core's with the same name on the same table | drops 5.x's object and creates EF Core's | `An_index_or_a_key_of_EF_Cores_with_its_name_on_its_table_is_in_its_place` |
+| The same, on a table you exclude with `ExcludeFromMigrations()` | fails until you declare the object or confirm the drop, since EF Core creates nothing there | `On_a_table_excluded_from_migrations_only_a_declaration_is_in_its_place` |
 | A replacement with another name, other than the same object declared with SchemaKit | fails until you give it the old name or confirm the drop | `Something_else_is_not_in_its_place` |
 | Nothing in its place | fails until you confirm the drop | `With_nothing_in_its_place_each_object_is_refused_and_can_be_let_go` |
 | The table, without a column the object reads | fails until you confirm the drop | `A_dropped_column_does_not_answer_for_the_object` |
 | No such table any more | drops the table | `A_dropped_table_takes_what_is_on_it_along` |
+| No such table any more, and it was excluded with `ExcludeFromMigrations()` | fails, since the table stays in the database | `A_table_excluded_from_migrations_stays_when_the_model_leaves_it` |
 
 Good to know:
 
@@ -151,6 +154,10 @@ Good to know:
 - **One call takes several names,** and covers every table of the entity type: the tables of the types
   derived from it with TPC, both tables of a split entity, and the table of a type it owns
   (`The_owner_speaks_for_the_table_of_an_owned_type`).
+- **Take an excluded table out of your model in two migrations.** EF Core drops no table you exclude
+  with `ExcludeFromMigrations()`. Leave its entity type in the model for the first migration, and
+  declare the object or confirm its drop there. Take the entity type out in the second
+  (`An_index_on_a_table_excluded_from_migrations_is_not_lost_with_its_entity_type`).
 - **After `migrations remove` you need the line again.** The snapshot is then 5.x's once more.
 
 ## Move your exclusion constraints

@@ -148,6 +148,63 @@ public sealed class LegacyHandoverLiveTests
         CollectionAssert.AreEqual(built, database.Exclusions());
     }
 
+    /// <summary>
+    /// A table another context's migrations create, excluded from this context's, with an index 5.x
+    /// built on it (#479): the published 5.6.0 writes such an index into the migration and this
+    /// annotation into the snapshot. EF Core drops no such table when its entity type is taken out,
+    /// so the drop of the index would leave the table there without it.
+    /// </summary>
+    [TestMethod]
+    public void An_index_on_a_table_excluded_from_migrations_is_not_lost_with_its_entity_type()
+    {
+        using var database = new LiveDatabase();
+        void Provider(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit());
+        static void Pets(ModelBuilder modelBuilder) => modelBuilder.Entity<Pet>(pet =>
+        {
+            pet.ToTable("pets", table => table.ExcludeFromMigrations());
+            pet.Property(x => x.Name).HasMaxLength(50);
+        });
+        static void Built(ModelBuilder modelBuilder)
+        {
+            Pets(modelBuilder);
+            modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
+            modelBuilder.Entity<Pet>().HasAnnotation("CustomIndex:CompositeIndexes", """[{"paths":["Name"],"unique":true,"name":"ux_pet_name"}]""");
+        }
+        void Step(IModel from, Action<ModelBuilder> to)
+        {
+            using var context = Leaving.Context(Provider, to);
+            var up = Leaving.Ask(context, from)[0];
+            Assert.IsNull(up.Refusal, up.Refusal?.ToString());
+            Apply(context, up.Operations);
+        }
+
+        // The other context's table, and 5.6.0's own statement.
+        database.Execute("""CREATE TABLE pets ("Id" integer PRIMARY KEY, "Name" character varying(50) NOT NULL)""");
+        database.Execute("""CREATE UNIQUE INDEX ux_pet_name ON pets ("Name");""");
+        var built = database.Indexes();
+        Assert.IsTrue(built.Any(index => index.Contains("ux_pet_name", StringComparison.Ordinal)), string.Join("\n", built));
+
+        // The entity type is gone, or has an index of EF Core's under the name: the application stops and the index is there.
+        foreach (var now in new Action<ModelBuilder>[] { _ => { }, modelBuilder => { Pets(modelBuilder); modelBuilder.Entity<Pet>().HasIndex(x => x.Name).IsUnique().HasDatabaseName("ux_pet_name"); } })
+        {
+            using var starting = Leaving.Context(Provider, now, Leaving.Written(Provider, Built));
+            Assert.AreEqual(("ux_pet_name", "pets"), ConfirmedDrops.Objects(Assert.ThrowsExactly<InvalidOperationException>(starting.Database.Migrate).Message).Single());
+            CollectionAssert.AreEqual(built, database.Indexes());
+        }
+
+        // Confirmed while the table is still mapped, the index goes, and the table outlives the entity type.
+        Step(Leaving.Written(Provider, Built), modelBuilder => { Pets(modelBuilder); modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name"); });
+        Step(Leaving.Written(Provider, Pets), _ => { });
+        Assert.IsFalse(database.Indexes().Any(index => index.Contains("ux_pet_name", StringComparison.Ordinal)));
+        database.Execute("""INSERT INTO pets VALUES (1, 'Rex'), (2, 'Rex')""");
+    }
+
+    private sealed class Pet
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+
     private static NpgsqlRange<DateOnly> Days(int from, int to)
         => new(new DateOnly(2026, 1, from), lowerBoundIsInclusive: true, new DateOnly(2026, 1, to), upperBoundIsInclusive: false);
 }

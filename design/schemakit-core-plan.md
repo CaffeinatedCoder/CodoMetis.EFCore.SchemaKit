@@ -574,7 +574,8 @@ var report = await context.Database.VerifySchemaKitAsync(ct);
 - **A mismatch never discards** (#479, decided by the maintainer on 2026-12-22). The migration
   drops 5.x's constraint and creates what the model declares; with nothing of its name on its
   table the planner refuses the drop, of every object of 5.x's alike, until the model says
-  `AcknowledgeLegacyDrop("…")`. "A mutable period" is
+  `AcknowledgeLegacyDrop("…")`. A table that is excluded from migrations and leaves the model is
+  not dropped, so its objects are refused like any other's. "A mutable period" is
   not in 5.x's format (`keys`, `period`, `name`): it is what the native key costs the
   application, since EF Core refuses to change a key property of a tracked entity. The way for
   such a period, and for a multirange, which Npgsql's key refuses, is a `PgExclusion`. A temporal

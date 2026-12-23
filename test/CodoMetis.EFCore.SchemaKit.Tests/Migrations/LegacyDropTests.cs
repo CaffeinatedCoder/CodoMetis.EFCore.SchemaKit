@@ -55,6 +55,13 @@ public sealed class LegacyDropTests
         public string Name { get; set; } = "";
     }
 
+    public sealed class Note<T>
+    {
+        public int Id { get; set; }
+        public string Text { get; set; } = "";
+        public T? Of { get; set; }
+    }
+
     /// <summary>The class a consumer has for the pets' table after a rewrite.</summary>
     public sealed class Companion
     {
@@ -124,7 +131,7 @@ public sealed class LegacyDropTests
               'ux_pet_name' on the table 'pets' (Test.Guard unique)
               'ux_pet_tag' on the table 'pets' (Test.Guard unique)
               'ux_plant' on the table 'garden.plants' (Test.Guard unique)
-            A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the drop in OnModelCreating:
+            A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the drop at the end of OnModelCreating, with 'using CodoMetis.EFCore.SchemaKit;' in the file:
               modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name", "ux_pet_tag");
               modelBuilder.Entity<Plant>().AcknowledgeLegacyDrop("ux_plant");
             The call can be deleted once the migration is there.
@@ -134,15 +141,16 @@ public sealed class LegacyDropTests
                 And(Held("Name=ux_pet_name; Tag=ux_pet_tag"), m => m.Entity<Plant>().ToTable("plants", "garden").HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_plant")),
                 And(Pets, m => m.Entity<Plant>().ToTable("plants", "garden"))));
 
-    /// <summary>A name is printed as a C# literal, so the line compiles whatever the name holds.</summary>
+    /// <summary>A name is printed as a C# literal: a quote, a backslash and a line break do not end it.</summary>
     [TestMethod]
-    public void A_name_with_a_quote_and_a_backslash_is_printed_as_a_literal()
+    [DataRow("ux_\"a\\b", """AcknowledgeLegacyDrop("ux_\"a\\b");""")]
+    [DataRow("ux_a\r\nb", """AcknowledgeLegacyDrop("ux_a\r\nb");""")]
+    public void A_name_is_printed_as_a_literal(string name, string line)
     {
-        const string guards = """Name=ux_"a\b""";
-        var message = Refused(Provider.Npgsql, Held(guards), Pets);
+        var message = Refused(Provider.Npgsql, Held($"Name={name}"), Pets);
 
-        StringAssert.Contains(message, """AcknowledgeLegacyDrop("ux_\"a\\b");""");
-        Followed(Provider.Npgsql, Held(guards), Pets, message);
+        StringAssert.Contains(message, line);
+        Followed(Provider.Npgsql, Held($"Name={name}"), Pets, message);
     }
 
     /// <summary><c>HasPendingModelChanges()</c> asks the same diff: it throws the refusal and does not answer.</summary>
@@ -269,7 +277,141 @@ public sealed class LegacyDropTests
         Up(provider, Held("Tag=ux_pet_tag"), And(without, m => m.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_tag")));
     }
 
+    /// <summary>
+    /// EF Core writes nothing for a table that is excluded from migrations, before or from now on:
+    /// it stays in the database when the model leaves it, and the drop of the object would be the
+    /// whole migration. The way out is the message's: the table mapped as it was for one migration
+    /// more, with the drop confirmed or the object declared, and then the change.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_table_excluded_from_migrations_stays_when_the_model_leaves_it(Provider provider)
+    {
+        static void Plants(ModelBuilder modelBuilder) => modelBuilder.Entity<Plant>().ToTable("plants");
+        static Action<ModelBuilder> At(string table, bool excluded) => And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToTable(table, t => { if (excluded) t.ExcludeFromMigrations(); }));
+        const string gone = "Entity(\"CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests+Pet\")";
+        (string What, bool Excluded, Action<ModelBuilder> Now, string Entity)[] shapes =
+        [
+            ("the entity type is gone", true, Plants, gone),
+            ("the table is renamed", true, At("companions", excluded: true), "Entity<Pet>()"),
+            ("renamed and no longer excluded", true, At("companions", excluded: false), "Entity<Pet>()"),
+            ("renamed and excluded in one step", false, At("companions", excluded: true), "Entity<Pet>()"),
+            ("mapped to a view", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToView("pets")), "Entity<Pet>()"),
+            ("mapped to a query", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToSqlQuery("SELECT 1")), "Entity<Pet>()"),
+        ];
+
+        foreach (var (what, excluded, now, entity) in shapes)
+        {
+            var before = At("pets", excluded);
+            var held = And(before, m => m.Entity<Pet>().HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_pet_name"));
+
+            var message = Refused(provider, held, now);
+            Assert.AreEqual(("ux_pet_name", "pets"), ConfirmedDrops.Objects(message).Single(), what);
+            Assert.AreEqual(entity, ConfirmedDrops.Lines(message).Single().Entity, what);
+            StringAssert.Contains(message, "The model no longer has 'pets', and the migration does not drop what the database has under that name", what);
+
+            // Mapped as it was, with the line; then the change, which asks nothing any more.
+            Followed(provider, held, before, message);
+            Assert.IsEmpty(Statements(Up(provider, before, now)), what);
+
+            // Or with the object declared: from there it is an object of SchemaKit's.
+            var declared = And(before, m => m.Entity<Pet>().Metadata.Declare([new TestGuard.Unique([new GuardKey("Name")]) { Name = "ux_pet_name" }]));
+            Assert.IsEmpty(Up(provider, held, declared), what);
+            Up(provider, declared, now);
+        }
+    }
+
+    /// <summary>The control: a table EF Core drops is no table that stays, whatever takes its place in the model.</summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_table_that_becomes_a_view_is_dropped_with_what_is_on_it(Provider provider)
+        => Assert.AreEqual("pets", Up(provider, Held(), m => m.Entity<Pet>().Ignore(x => x.Balls).ToView("pets")).OfType<DropTableOperation>().Single().Name);
+
+    /// <summary>One message for both: a line for each entity type, and the table that stays named once.</summary>
+    [TestMethod]
+    public void A_table_that_stays_is_named_beside_the_ones_the_model_has()
+    {
+        static void Elsewhere(ModelBuilder modelBuilder) => modelBuilder.Entity<Plant>().ToTable("plants", t => t.ExcludeFromMigrations());
+
+        var message = Refused(
+            Provider.Npgsql,
+            And(And(Held(), Elsewhere), m => m.Entity<Plant>().HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_plant; Id=ux_plant_id")),
+            Pets);
+
+        CollectionAssert.AreEquivalent(new[] { ("ux_pet_name", "pets"), ("ux_plant", "plants"), ("ux_plant_id", "plants") }, ConfirmedDrops.Objects(message).ToList());
+        StringAssert.EndsWith(
+            message,
+            """
+              modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name");
+              modelBuilder.Entity("CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests+Plant").AcknowledgeLegacyDrop("ux_plant", "ux_plant_id");
+            The call can be deleted once the migration is there.
+            The model no longer has 'plants', and the migration does not drop what the database has under that name: EF Core writes nothing for a table that is or was excluded from migrations. Map it again as the last migration has it, declare the object or confirm its drop, and take the table out of the model in the migration after that one.
+            """.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
+    /// An index or a key of EF Core's on a table that is excluded from migrations in one of the two
+    /// models is created by nobody, so it is in nobody's place. What is declared here is created
+    /// there, and is.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql, true, true), DataRow(Provider.SqlServer, true, true), DataRow(Provider.Sqlite, true, true)]
+    [DataRow(Provider.Npgsql, false, true), DataRow(Provider.SqlServer, false, true), DataRow(Provider.Sqlite, false, true)]
+    [DataRow(Provider.Npgsql, true, false), DataRow(Provider.SqlServer, true, false), DataRow(Provider.Sqlite, true, false)]
+    public void On_a_table_excluded_from_migrations_only_a_declaration_is_in_its_place(Provider provider, bool before, bool now)
+    {
+        static Action<ModelBuilder> Table(bool excluded) => m => m.Entity<Pet>().Ignore(x => x.Balls).ToTable("pets", t => { if (excluded) t.ExcludeFromMigrations(); });
+        var held = And(Table(before), m => m.Entity<Pet>().HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_pet_name"));
+
+        foreach (var native in new Action<ModelBuilder>[]
+                 {
+                     m => m.Entity<Pet>().HasIndex(x => x.Name).HasDatabaseName("ux_pet_name"),
+                     m => m.Entity<Pet>().HasAlternateKey(x => x.Name).HasName("ux_pet_name"),
+                 })
+        {
+            var message = Refused(provider, held, And(Table(now), native));
+            StringAssert.Contains(message, $"which no migration creates, since the table {(now ? "is" : "was")} excluded from migrations");
+            Followed(provider, held, And(Table(now), native), message);
+
+            // The premise: once it is let go, the drop is all there is.
+            Assert.HasCount(1, Up(provider, held, And(And(Table(now), native), m => m.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name"))));
+        }
+
+        // A drop and a create.
+        Assert.HasCount(2, Statements(Up(provider, held, And(Table(now), m => m.Entity<Pet>().Metadata.Declare([new LooseGuard("Tag") { Name = "ux_pet_name" }])))));
+    }
+
     // ── Whose table it is ──
+
+    /// <summary>
+    /// Two tables of one name in two schemas are two: neither what is in the place of the one's
+    /// object nor what is said of it answers for the other's, and one that is dropped takes nothing
+    /// of the other's along. SQLite has no schemas.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
+    public void Two_tables_of_one_name_in_two_schemas_are_two(Provider provider)
+    {
+        static void Inside(ModelBuilder modelBuilder) => modelBuilder.Entity<Plant>().ToTable("pets", "garden");
+        static void Outside(ModelBuilder modelBuilder) => modelBuilder.Entity<Pet>().Ignore(x => x.Balls).ToTable("pets", "house");
+        var both = And(Inside, Outside);
+        var ofTheGarden = And(both, m => m.Entity<Plant>().HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_name"));
+        var ofBoth = And(ofTheGarden, m => m.Entity<Pet>().HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_name"));
+
+        Action<ModelBuilder>[] ofTheHouse =
+        [
+            m => m.Entity<Pet>().AcknowledgeLegacyDrop("ux_name"),
+            m => m.Entity<Pet>().HasIndex(x => x.Name).HasDatabaseName("ux_name"),
+            m => m.Entity<Pet>().Metadata.Declare([new LooseGuard("Tag") { Name = "ux_name" }]),
+        ];
+        foreach (var answer in ofTheHouse)
+            Assert.AreEqual(("ux_name", "garden.pets"), ConfirmedDrops.Objects(Refused(provider, ofBoth, And(both, answer))).Single());
+
+        // The house's table goes and the garden's stays, and the other way round.
+        Assert.AreEqual(("ux_name", "garden.pets"), ConfirmedDrops.Objects(Refused(provider, ofBoth, Inside)).Single());
+        Assert.AreEqual(("ux_name", "house.pets"), ConfirmedDrops.Objects(Refused(provider, ofBoth, Outside)).Single());
+        Assert.AreEqual("garden", Up(provider, ofTheGarden, Outside).OfType<DropTableOperation>().Single().Schema);
+    }
 
     /// <summary>A table of an owned type has no <c>EntityTypeBuilder</c>: its owner says it, and the message says so.</summary>
     [TestMethod]
@@ -315,6 +457,22 @@ public sealed class LegacyDropTests
         var message = Refused(provider, held, Shared);
         Assert.AreEqual("Entity(\"PetPlant\")", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Shared, message);
+    }
+
+    /// <summary>A generic class is named as C# writes it: the model's name for it is no type to <c>Entity(…)</c> until the class is in the model.</summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_generic_type_is_named_as_CSharp_writes_it(Provider provider)
+    {
+        static void Notes(ModelBuilder modelBuilder) => modelBuilder.Entity<Note<List<int>>>().ToTable("notes").Ignore(x => x.Of);
+        var held = And(Notes, m => m.Entity<Note<List<int>>>().HasAnnotation(OldNamedGuardsReader.Name, "Text=ux_note"));
+
+        var message = Refused(provider, held, Notes);
+        Assert.AreEqual("Entity<Note<List<int>>>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Followed(provider, held, Notes, message);
+
+        // As the line is compiled, ahead of everything else the model says of the class.
+        Up(provider, held, And(m => m.Entity<Note<List<int>>>().AcknowledgeLegacyDrop("ux_note"), Notes));
     }
 
     /// <summary>The class that declared it is gone and another has the table: the line is for the one the model has.</summary>

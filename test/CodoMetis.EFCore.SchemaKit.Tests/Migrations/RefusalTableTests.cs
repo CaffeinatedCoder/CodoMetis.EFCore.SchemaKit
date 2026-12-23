@@ -455,7 +455,7 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "TheObject", "ReplayedOperation", "StaysWhileItNeeds", "AnObjectThatGoes", "AcknowledgingLine", "Quoted",
+            "TheObject", "ReplayedOperation", "StaysWhileItNeeds", "AnObjectThatGoes", "WhereEFCoreCreatesNothing", "AcknowledgingLine", "Quoted",
         ]),
         ("The resolver says it to the kernel, which says SK1007 or SK1008 with it: the rows of those have it.", ["PathHasNoColumn"]),
         ("No contributor of this repository asks the resolver for the collation of a member of a document. One of another package meets it in a " +

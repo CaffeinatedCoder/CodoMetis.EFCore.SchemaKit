@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -33,7 +34,7 @@ internal static partial class ConfirmedDrops
         build(modelBuilder);
         foreach (var (entity, names) in lines)
         {
-            var type = modelBuilder.Model.GetEntityTypes().Single(type => entity == $"Entity<{type.ShortName()}>()" || entity == $"Entity(\"{type.Name}\")");
+            var type = modelBuilder.Model.GetEntityTypes().Single(type => entity == $"Entity<{type.ClrType.ShortDisplayName()}>()" || entity == $"Entity(\"{type.Name}\")");
             modelBuilder.Entity(type.Name).AcknowledgeLegacyDrop(names);
         }
     };
@@ -64,7 +65,7 @@ internal static partial class ConfirmedDrops
     [GeneratedRegex("'(?<name>[^']+)' on the table '(?<table>[^']+)' \\(")]
     private static partial Regex ObjectInTheMessage();
 
-    [GeneratedRegex("""modelBuilder\.(?<entity>Entity(?:<[^>]+>\(\)|\("[^"]+"\)))\.AcknowledgeLegacyDrop\((?<names>(?:"(?:[^"\\]|\\.)*"(?:, )?)+)\);""")]
+    [GeneratedRegex("""modelBuilder\.(?<entity>Entity(?:<[^()]+>\(\)|\("[^"]+"\)))\.AcknowledgeLegacyDrop\((?<names>(?:"(?:[^"\\]|\\.)*"(?:, )?)+)\);""")]
     private static partial Regex LineInTheMessage();
 
     [GeneratedRegex("""

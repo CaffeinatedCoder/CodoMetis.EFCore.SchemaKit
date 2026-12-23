@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
+using CodoMetis.EFCore.SchemaKit.Contributors;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
@@ -18,6 +20,11 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 /// EF Core had there all along would pass. A table that is dropped takes what is on it along, and
 /// nothing is asked about that; a dropped column does not answer for an object, since a
 /// constraint whose condition read it is gone from a table that stays.
+/// </para>
+/// <para>
+/// EF Core writes nothing for a table that is excluded from migrations in one of the two models. So
+/// one the model no longer has is dropped only where an operation says so, and an index or a key of
+/// EF Core's on such a table is in nobody's place.
 /// </para>
 /// <para>
 /// Not a finding: the model is one the database can hold, and it is the way there that is refused
@@ -41,32 +48,46 @@ internal static class LegacyDrops
     /// <summary>Refuses the drop of every object of an earlier package that nothing replaces and nothing acknowledges, all at once.</summary>
     /// <param name="unpaired">The source's objects the target has no counterpart of.</param>
     /// <param name="declared">Every object the target declares.</param>
+    /// <param name="last">The source: the last migration's model.</param>
     /// <param name="own">The target: the context's own model.</param>
     /// <param name="changes">What EF Core's operations do to the tables.</param>
-    public static void Require(IEnumerable<DeclaredObject> unpaired, IReadOnlyList<DeclaredObject> declared, IRelationalModel own, BaseChanges changes)
+    public static void Require(
+        IEnumerable<DeclaredObject> unpaired, IReadOnlyList<DeclaredObject> declared, IRelationalModel last, IRelationalModel own, BaseChanges changes)
     {
+        var dropped = changes.Changes.OfType<BaseChange.TableDropped>().Select(change => change.Table).ToHashSet();
         List<(string Object, string Name, IReadOnlyEntityType On)> refused = [];
+        List<string> stay = [];
         foreach (var item in unpaired.Where(item => item.OfAnEarlierPackage))
         {
             // Followed through EF Core's renames by the table itself: the descriptor keeps the old
-            // name where the object does not follow a rename. A table that is dropped is not in the
-            // model: EF Core tells tables by their names first, so one whose name another entity
-            // type takes stays, and what is on it with it.
-            var now = changes.Forward(Ref(item.Table!.Value));
-            if (own.FindTable(now.Name.Name, now.Schema?.Name) is not { } table) continue;
+            // name where the object does not follow a rename. EF Core tells tables by their names
+            // first, so one whose name another entity type takes stays, and what is on it with it.
+            var was = Ref(item.Table!.Value);
+            if (dropped.Contains(was)) continue;
 
             // As the database has it, which is the name the drop is written with.
             var name = item.Before.Name.Name.Name;
-            if (table.Indexes.Any(index => index.Name == name) || table.UniqueConstraints.Any(key => key.Name == name)) continue;
+            var now = changes.Forward(was);
+            var before = last.FindTable(was.Name.Name, was.Schema?.Name);
+            if (own.FindTable(now.Name.Name, now.Schema?.Name) is not { } table)
+            {
+                // Not dropped and not in the model: whoever had it in the last migration's says it, once it is mapped again.
+                var had = SpeakerOf(SpeakersFor(last.Model, was), item);
+                refused.Add((SchemaKitStrings.AnObjectThatGoes(name, now, item.Declaration.Owner, item.Declaration.Kind), name, own.Model.FindEntityType(had.Name) ?? had));
+                stay.Add(now.ToString());
+                continue;
+            }
+
+            var native = table.Indexes.Any(index => index.Name == name) || table.UniqueConstraints.Any(key => key.Name == name);
+            var left = table.IsExcludedFromMigrations || before is { IsExcludedFromMigrations: true };
+            if (native && !left) continue;
             if (declared.Any(other => other.Table is { } on && Ref(on).Equals(now) && other.Descriptor.Name.Name.Name == name)) continue;
 
-            var on = own.Model.GetEntityTypes().Where(type => !type.IsOwned() && Covers(type, now)).ToList();
-            if (on.Any(type => IsAcknowledged(type, name))) continue;
+            var speakers = SpeakersFor(own.Model, now);
+            if (speakers.Any(type => IsAcknowledged(type, name))) continue;
 
-            refused.Add((
-                SchemaKitStrings.AnObjectThatGoes(name, now, item.Declaration.Owner, item.Declaration.Kind),
-                name,
-                on.FirstOrDefault(type => type.Name == item.EntityType!.Name) ?? on[0]));
+            var gone = SchemaKitStrings.AnObjectThatGoes(name, now, item.Declaration.Owner, item.Declaration.Kind);
+            refused.Add((native ? SchemaKitStrings.WhereEFCoreCreatesNothing(gone, table.IsExcludedFromMigrations) : gone, name, SpeakerOf(speakers, item)));
         }
 
         if (refused.Count == 0) return;
@@ -74,8 +95,16 @@ internal static class LegacyDrops
         var lines = refused
             .GroupBy(item => item.On)
             .Select(on => SchemaKitStrings.AcknowledgingLine(EntityOf(on.Key), [.. on.Select(item => item.Name).Distinct(StringComparer.Ordinal)]));
-        throw new InvalidOperationException(SchemaKitStrings.LegacyObjectsGoWithNothingInTheirPlace([.. refused.Select(item => item.Object)], [.. lines]));
+        throw new InvalidOperationException(SchemaKitStrings.LegacyObjectsGoWithNothingInTheirPlace(
+            [.. refused.Select(item => item.Object)], [.. lines], [.. stay.Distinct(StringComparer.Ordinal)]));
     }
+
+    /// <summary>The entity types a line can be written on for the table.</summary>
+    private static List<IReadOnlyEntityType> SpeakersFor(IReadOnlyModel model, TableRef table)
+        => [.. model.GetEntityTypes().Where(type => !type.IsOwned() && Covers(type, table))];
+
+    private static IReadOnlyEntityType SpeakerOf(List<IReadOnlyEntityType> speakers, DeclaredObject item)
+        => speakers.FirstOrDefault(type => type.Name == item.EntityType!.Name) ?? speakers[0];
 
     private static bool IsAcknowledged(IReadOnlyEntityType type, string name)
         => Acknowledged.TryGetValue(type.Model, out var all) && all.TryGetValue(type.Name, out var names) && names.Contains(name);
@@ -90,10 +119,10 @@ internal static class LegacyDrops
 
     private static TableRef Ref(StoreObjectIdentifier table) => new(table.Schema is null ? null : new Identifier(table.Schema), new Identifier(table.Name));
 
-    // The type's own name where Entity<…>() takes it, and the model's name for it otherwise: a
-    // shared type, such as a join table, has no class of its own.
+    // The type as C# writes it where Entity<…>() takes it, and the model's name for it otherwise: a
+    // shared type, such as a join table, has no class of its own, and a snapshot's has none at all.
     private static string EntityOf(IReadOnlyEntityType type)
-        => type.HasSharedClrType || type.ClrType.IsGenericType || type.IsPropertyBag
+        => type.HasSharedClrType || type.IsPropertyBag
             ? $"Entity({SchemaKitStrings.Quoted(type.Name)})"
-            : $"Entity<{type.ShortName()}>()";
+            : $"Entity<{type.ClrType.ShortDisplayName()}>()";
 }

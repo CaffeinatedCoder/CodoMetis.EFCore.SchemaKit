@@ -695,14 +695,24 @@ internal static class SchemaKitStrings
            "package, which this version reads from a model snapshot only: nothing renders it from the model, and beside a " +
            "declaration of the same object it would be a second one. Remove the annotation and declare the object.";
 
-    public static string LegacyObjectsGoWithNothingInTheirPlace(IReadOnlyList<string> objects, IReadOnlyList<string> lines)
+    public static string LegacyObjectsGoWithNothingInTheirPlace(IReadOnlyList<string> objects, IReadOnlyList<string> lines, IReadOnlyList<string> stay)
         => "This migration would drop what an earlier package declared, and the model has nothing in its place:\n" +
            $"  {string.Join("\n  ", objects)}\n" +
            "A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF " +
            "Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the " +
-           "drop in OnModelCreating:\n" +
+           "drop at the end of OnModelCreating, with 'using CodoMetis.EFCore.SchemaKit;' in the file:\n" +
            $"  {string.Join("\n  ", lines)}\n" +
-           "The call can be deleted once the migration is there.";
+           "The call can be deleted once the migration is there." +
+           (stay.Count == 0 ? "" : $"\n{TablesThatStay(string.Join(", ", stay.Select(table => $"'{table}'")))}");
+
+    private static string TablesThatStay(string tables)
+        => $"The model no longer has {tables}, and the migration does not drop what the database has under that name: EF Core writes " +
+           "nothing for a table that is or was excluded from migrations. Map it again as the last migration has it, declare the " +
+           "object or confirm its drop, and take the table out of the model in the migration after that one.";
+
+    /// <summary>One of those objects whose name an index or a key of EF Core's has in the model, and not in the database.</summary>
+    public static string WhereEFCoreCreatesNothing(string gone, bool isExcluded)
+        => $"{gone}: the model has an index or a key of EF Core's with that name, which no migration creates, since the table {(isExcluded ? "is" : "was")} excluded from migrations";
 
     /// <summary>One of those objects: its name, its table and what it is.</summary>
     public static string AnObjectThatGoes(string name, TableRef table, string owner, string kind) => $"'{name}' on the table '{table}' ({owner} {kind})";
@@ -712,7 +722,7 @@ internal static class SchemaKitStrings
         => $"modelBuilder.{entity}.AcknowledgeLegacyDrop({string.Join(", ", names.Select(Quoted))});";
 
     /// <summary>A text as a C# literal.</summary>
-    public static string Quoted(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"";
+    public static string Quoted(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)}\"";
 
     public const string AcknowledgedWithoutSchemaKit =
         "AcknowledgeLegacyDrop() was called on a context whose options have no UseSchemaKit(). Nothing there reads what " +

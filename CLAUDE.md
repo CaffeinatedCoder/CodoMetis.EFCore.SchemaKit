@@ -935,6 +935,16 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   itself (`BaseChanges.Forward`), since an object that does not follow a rename keeps the old
   name in its descriptor and its table would look dropped
   (`A_renamed_table_keeps_what_is_on_it`).
+- **A table is dropped when an operation drops it, and never because the own model lacks it.** EF
+  Core writes nothing for a table that is excluded from migrations in one of the two models, so
+  the drop of the object would be the whole migration and the table would stay
+  (`A_table_excluded_from_migrations_stays_when_the_model_leaves_it`, and on the servers
+  `An_index_on_a_table_excluded_from_migrations_is_not_lost_with_its_entity_type`; the published
+  5.6.0 scaffolds an index on such a table). No entity type of the model has the table then, so
+  the message names it and says to map it again for one migration. For the same reason an index
+  or a key of EF Core's is in an object's place only where neither model excludes the table; what
+  is declared here is created there and counts
+  (`On_a_table_excluded_from_migrations_only_a_declaration_is_in_its_place`).
 - **The acknowledgement is beside the model and never on it,** in a `ConditionalWeakTable` keyed by
   the model being configured, as the owners of the stamp are: no annotation, so nothing of it is in
   a snapshot and nothing of it is a stored form. It is read for an earlier package's object alone,

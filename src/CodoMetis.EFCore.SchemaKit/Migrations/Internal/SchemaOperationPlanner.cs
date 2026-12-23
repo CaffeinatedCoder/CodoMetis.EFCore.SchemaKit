@@ -114,8 +114,8 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
         // What an earlier package declared and the consumer's model has nothing in place of is not
         // dropped until the model says so (#479). Down leads to the snapshot and creates it.
-        if (from.Any(source => source.OfAnEarlierPackage) && target is not null && Declared.IsOwn(target))
-            LegacyDrops.Require(from, targetOrder, target, changes);
+        if (from.Any(gone => gone.OfAnEarlierPackage) && source is not null && target is not null && Declared.IsOwn(target))
+            LegacyDrops.Require(from, targetOrder, source, target, changes);
 
         var inPlace = new SchemaSql(Dialect);
         var inPlaceBeforeTables = new SchemaSql(Dialect);
