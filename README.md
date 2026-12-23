@@ -707,6 +707,13 @@ Reference the package for your database, `CodoMetis.EFCore.SchemaKit.PostgreSQL`
 `CodoMetis.EFCore.SchemaKit.SqlServer`. Each brings the kernel, `CodoMetis.EFCore.SchemaKit`, at
 exactly its own version.
 
+Do you keep your versions in `Directory.Packages.props`, with `CentralPackageTransitivePinningEnabled`?
+Then raise the entries of all SchemaKit packages in one change. If you raise the kernel's entry alone,
+NuGet leaves the kernel out of your project and shows no warning. Your build fails with CS0012, which
+names a type such as `ValueList<>` and the assembly `CodoMetis.EFCore.SchemaKit`. A project that
+declares nothing builds, and `UseSchemaKit()` throws `FileNotFoundException`
+([#598](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/598)).
+
 SchemaKit is a new package with a new API, not a rename. EF Core 11 and Npgsql 11 now do some of what
 5.x was built for. SchemaKit leaves temporal keys to Npgsql's `WithoutOverlaps()`. For a plain index,
 also over a member of a complex type, you can use EF Core's own `HasIndex` or SchemaKit.

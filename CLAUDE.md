@@ -55,7 +55,7 @@ the compile probes). The repository holds:
 | `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
 | `design/row-guard.md` | The design of the row guard on PostgreSQL (#47): what is permanent, what a migration does, what a guard does not hold |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
-| `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
+| `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `MixedCentral/` is a record of the same pair under central package management with transitive pinning, where NuGet drops the kernel without a warning and the README says so (#598): it fails when NuGet warns there. `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers every public entry point of 5.6.0 (#73) |
 | `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011`, `SK2017` and `SK2018` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with the SDK's own compiler and its diagnostic asserted, beside an allowed twin |
@@ -4111,6 +4111,13 @@ here yet are listed in #152, each with what has to exist first.
   pin, a README of its own in each package, license, repository and commit, `net11.0` only, a
   `.snupkg` whose PDB has Source Link. With `SCHEMAKIT_PACKAGES` set they read that folder
   instead, which is how the release workflow checks the packages it is about to push.
+- **What a package holds is written out in the pack checks** (#597): every file of the `.nupkg` and
+  of the `.snupkg`, and every dependency with its range, in `PackagingConventionTests.Contents`,
+  compared whole (`Each_package_has_its_dependencies_and_no_other`,
+  `Each_package_holds_its_files_and_no_other`). Until then a check named what it looked for, so an
+  upstream package as a bare lower bound, a further dependency and a file packed as content passed
+  them all. A change that is meant goes into the list with it, and it is never read from a project
+  file.
 - **`InternalsVisibleTo` for the test assemblies stays in the Release build.** What CI tests is
   what is packed; nothing internal is a promise.
 - **`RepositoryUrl` is stated, `PublishRepositoryUrl` is not set:** it would put the clone's
