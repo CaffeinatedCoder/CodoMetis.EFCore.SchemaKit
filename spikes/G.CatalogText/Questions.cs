@@ -294,6 +294,14 @@ public sealed class Questions
     /// question failed in CI whenever another test wrote beside it (#324). A second session
     /// takes ids in a loop during the runs, so the two counts are told apart in every run: the
     /// server's is more than the shadow's, and the shadow's is still two.
+    /// <para>
+    /// The dead rows are counted as they are written, and not as they lie there: the server's
+    /// estimate of them (<c>pg_stat_get_dead_tuples</c>) goes back when a vacuum takes them, and
+    /// an autovacuum between the two counts failed the question (#581). What was inserted and
+    /// updated is a total no vacuum changes, and it has what was rolled back. With as many rows to
+    /// be read as before, each row written is dead or has left a dead one. The question vacuums the
+    /// tables itself before it counts, so that every run has what failed it.
+    /// </para>
     /// </remarks>
     [TestMethod]
     [DynamicData(nameof(Versions))]
@@ -305,10 +313,15 @@ public sealed class Questions
         const string declared = """CREATE UNIQUE INDEX o ON {0} (lower("Tag"), n DESC) WHERE d IS NULL AND "Tag" <> 'blocked'""";
         ShadowKit.Shadow(connection, "app", "things", declared, "o");
 
-        const string dead =
+        const string written =
             """
-            SELECT coalesce(sum(pg_stat_get_dead_tuples(oid)), 0)::bigint FROM pg_class
+            SELECT coalesce(sum(pg_stat_get_tuples_inserted(oid) + pg_stat_get_tuples_updated(oid)), 0)::bigint FROM pg_class
             WHERE relnamespace = 'pg_catalog'::regnamespace AND relname IN ('pg_class', 'pg_attribute', 'pg_index', 'pg_type', 'pg_depend')
+            """;
+        const string live =
+            """
+            SELECT (SELECT count(*) FROM pg_class) + (SELECT count(*) FROM pg_attribute) + (SELECT count(*) FROM pg_index)
+                 + (SELECT count(*) FROM pg_type) + (SELECT count(*) FROM pg_depend)
             """;
         const string ids =
             """
@@ -319,7 +332,8 @@ public sealed class Questions
         var xid = (long)ShadowKit.Scalar(connection, "SELECT txid_current()")!;
         ShadowKit.Execute(connection, "SELECT pg_stat_force_next_flush()");
         Thread.Sleep(700);
-        var before = (long)ShadowKit.Scalar(connection, dead)!;
+        var before = (long)ShadowKit.Scalar(connection, written)!;
+        var rows = (long)ShadowKit.Scalar(connection, live)!;
 
         using var stop = new CancellationTokenSource();
         var others = 0;
@@ -349,13 +363,15 @@ public sealed class Questions
         writer.Wait();
         ShadowKit.Execute(connection, "SELECT pg_stat_force_next_flush()");
         Thread.Sleep(700);
-        var after = (long)ShadowKit.Scalar(connection, dead)!;
+        ShadowKit.Execute(connection, "VACUUM pg_class, pg_attribute, pg_index, pg_type, pg_depend");
+        var after = (long)ShadowKit.Scalar(connection, written)!;
         var used = (long)ShadowKit.Scalar(connection, "SELECT txid_current()")! - xid - 1;
 
         Assert.AreEqual(0L, ShadowKit.Scalar(connection, "SELECT count(*) FROM pg_class WHERE relnamespace = pg_my_temp_schema()"), "relations left");
         CollectionAssert.AreEqual(Enumerable.Repeat(2L, runs).ToList(), taken, "two transaction ids for each shadow: the transaction's and the savepoint's");
         Assert.IsTrue(used > 2 * runs, $"The server's counter has the other session's ids too: {used} for {runs} shadows.");
-        Assert.IsTrue(after > before, "A rolled-back shadow leaves dead rows in the catalog.");
+        Assert.AreEqual(rows, ShadowKit.Scalar(connection, live), "rows left to be read in the catalog");
+        Assert.IsTrue(after - before >= runs, $"A rolled-back shadow leaves dead rows in the catalog: {after - before} were written for {runs} shadows.");
         Console.WriteLine(FormattableString.Invariant($"PostgreSQL {version}: {watch.Elapsed.TotalMilliseconds / runs:F1} ms and {(after - before) / (double)runs:F0} dead catalog rows for one table of 14 columns with one index."));
     }
 

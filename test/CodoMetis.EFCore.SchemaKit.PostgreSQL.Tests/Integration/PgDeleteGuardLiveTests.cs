@@ -585,6 +585,30 @@ public sealed class PgDeleteGuardLiveTests
         Assert.AreEqual(0, Count(database, "dossiers"));
     }
 
+    /// <summary>
+    /// A table that inherits from a guarded one is a table of its own to PostgreSQL, and a trigger is
+    /// not inherited: its rows go with a delete on the guarded table. The guard is what was declared,
+    /// and the report says so.
+    /// </summary>
+    [TestMethod]
+    public void The_rows_of_a_table_that_inherits_pass_a_guard()
+    {
+        using var database = new LiveDatabase();
+        database.Create<DeleteGuardModels.OneNameOnTwoTables>();
+        database.Execute("CREATE TABLE dossiers_before () INHERITS (dossiers)");
+        Dossier(database, 1, closedOn: "2026-12-21");
+        AssertGuards(Refused(database, "DELETE FROM dossiers"), Closed);
+
+        database.Execute("""INSERT INTO dossiers_before SELECT * FROM dossiers; ALTER TABLE dossiers DISABLE TRIGGER ALL; DELETE FROM ONLY dossiers; ALTER TABLE dossiers ENABLE TRIGGER ALL""");
+        Assert.AreEqual(1, Count(database, "dossiers"));
+        database.Execute("DELETE FROM dossiers");
+        Assert.AreEqual(0, Count(database, "dossiers"));
+
+        using var context = Contexts.Of<DeleteGuardModels.OneNameOnTwoTables>(database.ConnectionString);
+        var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+        Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
+    }
+
     // ---- a row of HasData ----------------------------------------------------------------------
 
     /// <summary>

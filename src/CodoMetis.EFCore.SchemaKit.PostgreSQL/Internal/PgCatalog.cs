@@ -18,6 +18,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <param name="OpClassIsVisible">Whether the session's search path finds the class under its name alone (<c>pg_opclass_is_visible</c>).</param>
 /// <param name="CollationSchema">The schema the collation is in, or null where there is none.</param>
 /// <param name="CollationIsVisible">Whether the session's search path finds the collation under its name alone (<c>pg_collation_is_visible</c>).</param>
+/// <param name="OperatorSchema">For an element of an exclusion constraint, the schema its operator is in.</param>
+/// <param name="OperatorIsVisible">Whether the session's search path finds the operator under its name alone (<c>pg_operator_is_visible</c>).</param>
 internal sealed record PgCatalogKey(
     string? Column,
     string Text,
@@ -32,8 +34,13 @@ internal sealed record PgCatalogKey(
     string OpClassSchema = PgOperatorClasses.Catalog,
     bool OpClassIsVisible = true,
     string? CollationSchema = null,
-    bool CollationIsVisible = true)
+    bool CollationIsVisible = true,
+    string? OperatorSchema = null,
+    bool OperatorIsVisible = true)
 {
+    /// <summary>The operator as a person reads it, and as a statement names it where the search path does not find it; null where there is none.</summary>
+    public string? OperatorText => Operator is null || OperatorIsVisible ? Operator : $"OPERATOR({OperatorSchema}.{Operator})";
+
     /// <summary>The class as a person reads it: by its name where the search path finds it under that name, which is how a declaration without a schema names it, and with its schema otherwise.</summary>
     public string OpClassText => OpClassIsVisible ? OpClass : $"{OpClassSchema}.{OpClass}";
 
@@ -62,6 +69,25 @@ internal sealed record PgCatalogKey(
            && (schema is null ? CollationIsVisible : string.Equals(schema, CollationSchema, StringComparison.Ordinal));
 }
 
+/// <summary>
+/// A column of the catalog that is not what it is in an object as the server creates it, and that
+/// decides whether the object does what it is there for: <c>indisready</c> false, for one, and no
+/// new row reaches the index (#593).
+/// </summary>
+/// <param name="Column">The catalog's column.</param>
+/// <param name="Created">What it is in an object as created.</param>
+/// <param name="Held">What the catalog holds.</param>
+/// <param name="Partition">The partition whose copy of the object it is said of, or null for the object itself.</param>
+internal sealed record PgCatalogFlag(string Column, string Created, string Held, string? Partition)
+{
+    /// <summary>The flags a query answers with: a row of four texts for each, the last of them empty for the object itself. No text is taken apart, since a name can hold any character.</summary>
+    public static IReadOnlyList<PgCatalogFlag> Of(string[,] rows)
+        => [.. Enumerable.Range(0, rows.GetLength(0)).Select(row => new PgCatalogFlag(rows[row, 0], rows[row, 1], rows[row, 2], rows[row, 3].Length == 0 ? null : rows[row, 3]))];
+
+    /// <summary>The words for a value of this flag's, with the partition it is held in.</summary>
+    public string On(string held) => Partition is null ? held : $"{held} on {Partition}";
+}
+
 /// <summary>An index as the catalog states it, with the constraint it backs where it backs one.</summary>
 /// <param name="Table">The table it is on, with its schema.</param>
 /// <param name="IsOnTheTable">Whether that is the table it was asked for on.</param>
@@ -76,7 +102,7 @@ internal sealed record PgCatalogKey(
 /// <param name="ConstraintType">The type of the constraint it backs (<c>p</c>, <c>u</c>, <c>x</c>), or null.</param>
 /// <param name="IsDeferrable">Of the constraint: whether it can be deferred.</param>
 /// <param name="IsDeferred">Of the constraint: whether it is checked at commit.</param>
-/// <param name="Triggers">Of the constraint: the states of the triggers it is checked through, as <c>pg_trigger.tgenabled</c> has them (<c>O</c>, <c>D</c>, <c>R</c>, <c>A</c>); a deferrable constraint has them, another none.</param>
+/// <param name="Flags">What is not as the server created it, of the index, the constraint and the triggers a deferrable constraint is checked through, and of their copies in each partition.</param>
 internal sealed record PgCatalogIndex(
     string Table,
     bool IsOnTheTable,
@@ -91,7 +117,7 @@ internal sealed record PgCatalogIndex(
     string? ConstraintType,
     bool IsDeferrable,
     bool IsDeferred,
-    IReadOnlyList<string>? Triggers = null);
+    IReadOnlyList<PgCatalogFlag> Flags);
 
 /// <summary>What the catalog answered for one name that was asked for.</summary>
 /// <param name="Index">The index of that name, or the index of the constraint of that name; null when there is none.</param>
@@ -136,11 +162,16 @@ internal static class PgCatalog
     /// <summary>The SQLSTATE of a refusal for want of a privilege.</summary>
     public const string InsufficientPrivilege = "42501";
 
+    /// <summary>The session's settings a statement of the reader's is not run under, and what it is run under.</summary>
+    private static readonly (string Name, string Value)[] Settings = [("jit", "off"), ("extra_float_digits", "1"), ("datestyle", "ISO")];
+
     /// <summary>
-    /// A statement of the reader's with the server's JIT compilation off for it alone: the
-    /// setting is put aside before it, in the statement's own transaction, and put back after.
+    /// A statement of the reader's under settings of its own, for it alone: the session's are put
+    /// aside before it, in the statement's own transaction, and put back after.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The server's JIT compilation is off.
     /// The reader's query is one row for each object and a handful of sub-queries for each key,
     /// which the planner prices far above <c>jit_above_cost</c>. On a server as it is installed
     /// PostgreSQL then compiles some 260 functions for a query that runs in three milliseconds,
@@ -149,11 +180,21 @@ internal static class PgCatalog
     /// around it: <c>set_config</c> with <c>is_local</c>, which ends with the transaction the
     /// three statements share, and is put back by the third where that transaction is the
     /// caller's and goes on.
+    /// </para>
+    /// <para>
+    /// The other two are how the server writes a constant of an expression or a condition, which
+    /// is all there is to compare one by (#596). Two of the session's ways leave out what tells two
+    /// constants apart: under <c>extra_float_digits = 0</c> a <c>real</c> has six digits, so
+    /// <c>0.1234567</c> and <c>0.1234568</c> are one text, and under a <c>DateStyle</c> other than
+    /// ISO a <c>timestamptz</c> has its zone's abbreviation in place of the offset, which is one for
+    /// both sides of a change where the zone kept its name. At the server's own defaults each
+    /// constant has a text of its own.
+    /// </para>
     /// </remarks>
-    internal static string WithoutJit(string statement)
-        => "SELECT pg_catalog.set_config('schemakit.jit', pg_catalog.current_setting('jit'), true), pg_catalog.set_config('jit', 'off', true); "
+    internal static string UnderItsOwnSettings(string statement)
+        => $"SELECT {string.Join(", ", Settings.Select(s => $"pg_catalog.set_config('schemakit.{s.Name}', pg_catalog.current_setting('{s.Name}'), true), pg_catalog.set_config('{s.Name}', '{s.Value}', true)"))}; "
            + statement
-           + "; SELECT pg_catalog.set_config('jit', pg_catalog.current_setting('schemakit.jit'), true)";
+           + $"; SELECT {string.Join(", ", Settings.Select(s => $"pg_catalog.set_config('{s.Name}', pg_catalog.current_setting('schemakit.{s.Name}'), true)"))}";
 
     internal const string Query =
         """
@@ -216,7 +257,44 @@ internal static class PgCatalog
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
                      LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indexrelid AND a.attnum = k
                      ORDER BY k),
-               ARRAY(SELECT DISTINCT g.tgenabled::pg_catalog.text FROM pg_catalog.pg_trigger g WHERE g.tgconstraint = own.oid ORDER BY 1),
+               ARRAY(WITH RECURSIVE tree(oid) AS (
+                         SELECT c.oid
+                         UNION ALL
+                         SELECT h.inhrelid FROM tree JOIN pg_catalog.pg_inherits h ON h.inhparent = tree.oid)
+                     SELECT ARRAY[f.flag, f.created, f.held, CASE WHEN x.indexrelid = c.oid THEN '' ELSE x.indrelid::pg_catalog.regclass::pg_catalog.text END]
+                     FROM tree
+                     JOIN pg_catalog.pg_index x ON x.indexrelid = tree.oid
+                     JOIN pg_catalog.pg_class o ON o.oid = tree.oid
+                     JOIN pg_catalog.pg_class r ON r.oid = x.indrelid
+                     LEFT JOIN pg_catalog.pg_constraint k ON k.conrelid = x.indrelid AND k.conindid = x.indexrelid AND k.contype = 'x'
+                     LEFT JOIN pg_catalog.pg_trigger g ON k.condeferrable AND g.tgconstraint = k.oid
+                     CROSS JOIN LATERAL (VALUES
+                         (1, true, 'indisready', 'true', x.indisready::pg_catalog.text),
+                         (2, true, 'indislive', 'true', x.indislive::pg_catalog.text),
+                         (3, true, 'indimmediate', (NOT coalesce(k.condeferrable, false))::pg_catalog.text, x.indimmediate::pg_catalog.text),
+                         (4, true, 'indisexclusion', (k.oid IS NOT NULL)::pg_catalog.text, x.indisexclusion::pg_catalog.text),
+                         (5, x.indexrelid = c.oid, 'indisprimary', 'false', x.indisprimary::pg_catalog.text),
+                         (6, true, 'relhasindex', 'true', r.relhasindex::pg_catalog.text),
+                         (7, x.indexrelid <> c.oid, 'indisvalid', 'true', x.indisvalid::pg_catalog.text),
+                         (8, x.indexrelid <> c.oid, 'indisunique', i.indisunique::pg_catalog.text, x.indisunique::pg_catalog.text),
+                         (9, x.indexrelid <> c.oid, 'indnullsnotdistinct', i.indnullsnotdistinct::pg_catalog.text, x.indnullsnotdistinct::pg_catalog.text),
+                         (10, own.contype = 'x', 'condeferrable', own.condeferrable::pg_catalog.text, coalesce(k.condeferrable::pg_catalog.text, 'none')),
+                         (11, own.contype = 'x', 'condeferred', own.condeferred::pg_catalog.text, coalesce(k.condeferred::pg_catalog.text, 'none')),
+                         (12, own.contype = 'x', 'conexclop', own.conexclop::pg_catalog.text, coalesce(k.conexclop::pg_catalog.text, 'none')),
+                         (13, k.condeferrable, 'relhastriggers', 'true', r.relhastriggers::pg_catalog.text),
+                         (14, k.condeferrable, 'tgenabled', 'O', coalesce(pg_catalog.replace(g.tgenabled::pg_catalog.text, 'A', 'O'), 'none')),
+                         (15, k.condeferrable, 'tgtype', '21', coalesce(g.tgtype, 21)::pg_catalog.text),
+                         (16, k.condeferrable, 'tgfoid', 'pg_catalog.unique_key_recheck'::pg_catalog.regproc::pg_catalog.text, coalesce(g.tgfoid, 'pg_catalog.unique_key_recheck'::pg_catalog.regproc)::pg_catalog.regproc::pg_catalog.text),
+                         (17, k.condeferrable, 'tgdeferrable', 'true', coalesce(g.tgdeferrable, true)::pg_catalog.text),
+                         (18, k.condeferrable, 'tginitdeferred', k.condeferred::pg_catalog.text, coalesce(g.tginitdeferred, k.condeferred)::pg_catalog.text),
+                         (19, k.condeferrable, 'tgconstrindid', x.indexrelid::pg_catalog.regclass::pg_catalog.text, coalesce(g.tgconstrindid, x.indexrelid)::pg_catalog.regclass::pg_catalog.text),
+                         (20, k.condeferrable, 'tgattr', '', coalesce(g.tgattr::pg_catalog.text, '')),
+                         (21, k.condeferrable, 'tgqual', 'none', CASE WHEN g.tgqual IS NULL THEN 'none' ELSE 'a condition' END),
+                         (22, x.indexrelid <> c.oid, 'indoption', i.indoption::pg_catalog.text, x.indoption::pg_catalog.text),
+                         (23, x.indexrelid <> c.oid, 'attoptions', 'none', (SELECT coalesce(pg_catalog.string_agg(pg_catalog.array_to_string(a.attoptions, ', '), ', ' ORDER BY a.attnum), 'none') FROM pg_catalog.pg_attribute a WHERE a.attrelid = x.indexrelid AND a.attoptions IS NOT NULL)),
+                         (24, x.indexrelid <> c.oid, 'reloptions', coalesce(pg_catalog.array_to_string(c.reloptions, ','), ''), coalesce(pg_catalog.array_to_string(o.reloptions, ','), ''))) f(at, asked, flag, created, held)
+                     WHERE f.asked AND f.held <> f.created
+                     ORDER BY x.indexrelid <> c.oid, x.indrelid::pg_catalog.regclass::pg_catalog.text, f.at),
                ARRAY(SELECT m.nspname::pg_catalog.text
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
                      JOIN pg_catalog.pg_opclass o ON o.oid = i.indclass[k - 1]
@@ -234,7 +312,13 @@ internal static class PgCatalog
                ARRAY(SELECT coalesce(pg_catalog.pg_collation_is_visible(l.oid), true)
                      FROM pg_catalog.generate_series(1, i.indnkeyatts) k
                      LEFT JOIN pg_catalog.pg_collation l ON l.oid = i.indcollation[k - 1]
-                     ORDER BY k)
+                     ORDER BY k),
+               ARRAY(SELECT m.nspname::pg_catalog.text
+                     FROM pg_catalog.unnest(own.conexclop) WITH ORDINALITY e(op, ord)
+                     JOIN pg_catalog.pg_operator o ON o.oid = e.op
+                     JOIN pg_catalog.pg_namespace m ON m.oid = o.oprnamespace
+                     ORDER BY e.ord),
+               ARRAY(SELECT pg_catalog.pg_operator_is_visible(e.op) FROM pg_catalog.unnest(own.conexclop) WITH ORDINALITY e(op, ord) ORDER BY e.ord)
         FROM ROWS FROM (pg_catalog.unnest(@schemas), pg_catalog.unnest(@tables), pg_catalog.unnest(@names)) WITH ORDINALITY AS q(schema, tbl, name, ord)
         LEFT JOIN pg_catalog.pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
              AND CASE WHEN q.schema IS NULL THEN pg_catalog.pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_catalog.pg_namespace n WHERE n.nspname = q.schema) END
@@ -277,7 +361,7 @@ internal static class PgCatalog
     public static async Task<IReadOnlyList<string?>> ShadowTablesAsync(
         DbConnection connection, DbTransaction? transaction, IReadOnlyList<(string? Schema, string Table)> tables, CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(WithoutJit(ShadowQuery), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
+        await using var command = new NpgsqlCommand(UnderItsOwnSettings(ShadowQuery), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
         command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. tables.Select(t => t.Schema)]));
         command.Parameters.Add(new NpgsqlParameter<string[]>("tables", [.. tables.Select(t => t.Table)]));
 
@@ -306,7 +390,7 @@ internal static class PgCatalog
         bool constraints,
         CancellationToken cancellationToken)
     {
-        await using var command = new NpgsqlCommand(WithoutJit(Query), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
+        await using var command = new NpgsqlCommand(UnderItsOwnSettings(Query), (NpgsqlConnection)connection, (NpgsqlTransaction?)transaction);
         command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. asked.Select(a => a.Schema)]));
         command.Parameters.Add(new NpgsqlParameter<string[]>("tables", [.. asked.Select(a => a.Table)]));
         command.Parameters.Add(new NpgsqlParameter<string[]>("names", [.. asked.Select(a => a.Name)]));
@@ -315,7 +399,7 @@ internal static class PgCatalog
         List<PgCatalogAnswer> answers = [];
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
-        // The first of the three statements answers with the setting it put aside.
+        // The first of the three statements answers with the settings it put aside.
         await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -339,6 +423,8 @@ internal static class PgCatalog
             var classIsVisible = reader.GetFieldValue<bool[]>(24);
             var collationSchemas = reader.GetFieldValue<string[]>(25);
             var collationIsVisible = reader.GetFieldValue<bool[]>(26);
+            var operatorSchemas = reader.GetFieldValue<string[]>(27);
+            var operatorIsVisible = reader.GetFieldValue<bool[]>(28);
 
             answers.Add(new PgCatalogAnswer(
                 new PgCatalogIndex(
@@ -363,14 +449,16 @@ internal static class PgCatalog
                         classSchemas[k],
                         classIsVisible[k],
                         collations[k].Length == 0 ? null : collationSchemas[k],
-                        collationIsVisible[k]))],
+                        collationIsVisible[k],
+                        k < operators.Length ? operatorSchemas[k] : null,
+                        k >= operators.Length || operatorIsVisible[k]))],
                     [.. columns.Skip(keyCount)],
                     reader.IsDBNull(15) ? null : reader.GetString(15),
                     reader.GetFieldValue<string[]>(16),
                     reader.IsDBNull(17) ? null : reader.GetString(17),
                     reader.GetBoolean(18),
                     reader.GetBoolean(19),
-                    reader.GetFieldValue<string[]>(22)),
+                    PgCatalogFlag.Of(reader.GetFieldValue<string[,]>(22))),
                 null));
         }
 

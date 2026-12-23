@@ -67,6 +67,9 @@ Good to know:
 - **`TRUNCATE` is not stopped.** PostgreSQL runs no such trigger for it. The same holds for a
   session with `session_replication_role = replica`, which logical replication uses, and for a
   table whose owner disabled the trigger.
+- **A table that inherits from yours with `INHERITS` is not guarded.** PostgreSQL gives such a table
+  no trigger of its parent's, so `DELETE FROM dossiers` also deletes the guarded rows it holds. The
+  partitions of a partitioned table are guarded.
 - **A new name is a rename,** and the error has the new name from then on. Any other change drops
   the guard and creates it again.
 - **Renamed columns and tables are followed.** When a migration changes or drops a column the
