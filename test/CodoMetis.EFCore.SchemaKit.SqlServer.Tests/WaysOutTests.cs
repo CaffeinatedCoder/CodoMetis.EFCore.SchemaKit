@@ -154,6 +154,13 @@ public sealed class WaysOutTests
         Row("FilterByAnotherColumn", "or declare the index without a condition", Both(Where(x => x.Long != null), LongIs("geography")), Both(Nonclustered, LongIs("geography")), PlainIndex, With(LongIs("geography"))),
         Row("FilterCastsAColumn", "compare it with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
 
+        // ── A character no migration carries ──
+        Row("WayOutOfACharacterInTheCondition", "Compare with another value", Where(x => x.T == "a\u2028b"), Where(x => x.T == "a b"), "WHERE [T] = N''a b''"),
+        Row("WayOutOfACharacterInTheCondition", "or take the character out of the SQL of your own", Where(x => Sql.Raw<bool>("{T} = N'a' -- b\u2028c")), Where(x => Sql.Raw<bool>("{T} = N'a' -- b c")), "WHERE [T] = N''a'' -- b c"),
+        Row("WayOutOfACharacterInAName", "Take the character out of the name of the index", Declared(ss => ss.Nonclustered(x => x.A, name: "i\u2028x")), Nonclustered, PlainIndex),
+        Row("WayOutOfACharacterInAName", "of its table", Both(Nonclustered, m => m.Entity<Cabin>().ToTable("cab\u2028ins")), Nonclustered, PlainIndex),
+        Row("WayOutOfACharacterInAName", "or of the column that has it", Both(Nonclustered, m => m.Entity<Cabin>().Property(x => x.A).HasColumnName("A\u2028")), Nonclustered, PlainIndex),
+
         // ── A second clustered index ──
         Row("WayOutOfAKeyThatSaysNothing", "say HasKey(…).IsClustered(false) on the entity type", Clustered, Both(Clustered, m => KeyIs(m, false)), ClusteredIndex, With(m => KeyIs(m, false))),
         Row("WayOutOfAKeyThatSaysNothing", "or declare the index with ss.Nonclustered(…)", Clustered, Nonclustered, PlainIndex),
