@@ -87,6 +87,15 @@ public static class Bookings
             name: Constraint),
     ]);
 
+    /// <summary>The table with nothing in place of what 5.x declared on it, and the drops confirmed (#479).</summary>
+    public sealed class LettingGo : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Table(modelBuilder).AcknowledgeLegacyDrop(Constraint, "ex_booking_during", "ex_booking_during_room");
+
+        public static void Wire(NpgsqlDbContextOptionsBuilder npgsql) => Wiring.Both(npgsql);
+    }
+
     public sealed class Bare : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Table(modelBuilder);
