@@ -111,7 +111,7 @@ public sealed class LineBreakLiveTests
     private static readonly string[] Texts =
     [
         "'x'", "'x\ny'", "'x\r\ny'", "'c:\\'", "'c:\\\nd\\'", "'it''s\nb'", "'\n'''", "'a\u2028b'", "'$EF$'", "E'x\\'y\nz'", "E'\\\\'", "E'\\\\\\\\\nq'", "E'a\\\nb'",
-        "E'\\x4\nb'", "E'x\ny\\x4'", "E'x\ny\\1'", "E'x\ny\\12'", "E'x\ny\\\\1'", "'1'", "'12'", "E'\\u0041\n'", "e'\\n\n'", "$$a\nb$$", "$t$'\n\\'$t$", "$ä$x\n'$ä$", "$EF$x$EF$",
+        "E'\\x4\nb'", "E'x\ny\\x4'", "E'x\ny\\x'", "'41'", "u&'\\0061\nb'", "E'x\ny\\1'", "E'x\ny\\12'", "E'x\ny\\\\1'", "'1'", "'12'", "E'\\u0041\n'", "e'\\n\n'", "$$a\nb$$", "$t$'\n\\'$t$", "$ä$x\n'$ä$", "$EF$x$EF$",
         "U&'\\0061\nb'", "U&'a''\nb\\\\'", "1 AS \"n\nm\"", "1 AS \"n\\\n$EF$\"", "1 AS U&\"\\0061\nb\"", "1 AS\"n\nm\"",
     ];
 
@@ -181,8 +181,9 @@ public sealed class LineBreakLiveTests
         Assert.HasCount(LineBreakModels.Refused.Length, byAdvice);
 
         // A national literal is a character, whose comparison is another expression with the same text.
-        foreach (var (name, definition) in byAdvice.Where(index => index.Key != "ix_national")) Assert.AreEqual(written[name], definition, name);
+        foreach (var (name, definition) in byAdvice.Where(index => !index.Key.StartsWith("ix_national", StringComparison.Ordinal))) Assert.AreEqual(written[name], definition, name);
         StringAssert.Contains(byAdvice["ix_national"], "'a\nb'");
+        StringAssert.Contains(byAdvice["ix_national_in_lower_case"], "'a\nb'");
     }
 
     /// <summary>And of each form that is let through, every path builds the one index.</summary>

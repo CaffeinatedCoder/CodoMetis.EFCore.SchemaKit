@@ -103,7 +103,7 @@ public sealed class LineBreakTests
     [TestMethod]
     public void The_finding_is_held_verbatim()
     {
-        var finding = Findings<LineBreakModels.RefusedForms>().Single(finding => finding.Object.Contains("ix_national", StringComparison.Ordinal));
+        var finding = Findings<LineBreakModels.RefusedForms>().Single(finding => finding.Object.Contains("'ix_national'", StringComparison.Ordinal));
 
         Assert.AreEqual("SK4001", finding.Id);
         const string wayOut = @"Write that SQL on one line, with the text as an escape string, E'…', where \n is a line break and \\ a backslash.";
@@ -203,6 +203,24 @@ public sealed class LineBreakTests
         Assert.AreEqual(written, PgCarried.Statement(sql));
         Assert.IsEmpty(PgCarried.NotCarried(sql));
     }
+
+    /// <summary>
+    /// A row of hyphens behind a literal is one comment, whatever its length. Read as comments in
+    /// every way it can be, forty of them took a diff thirteen seconds.
+    /// </summary>
+    [TestMethod, Timeout(10_000, CooperativeCancellation = false)]
+    public void A_long_row_of_hyphens_is_one_comment()
+    {
+        var hyphens = new string('-', 4_001);
+        Assert.AreEqual($"a = E'x\\ny' {hyphens}\nAND b = 1", PgCarried.Statement($"a = 'x\ny' {hyphens}\nAND b = 1"));
+        Assert.AreEqual($"a = 'x' {hyphens}\nAND b = 1", PgCarried.Statement($"a = 'x' {hyphens}\nAND b = 1"));
+        Assert.AreEqual("a = E'xy\\nz' AND b = 1", PgCarried.Statement($"a = 'x' {hyphens}\n{hyphens}\n'y\nz' AND b = 1"));
+    }
+
+    /// <summary>One text twice in a condition is one finding, and a column beside it is no part of it.</summary>
+    [TestMethod]
+    public void A_text_that_stands_twice_is_one_finding()
+        => Assert.AreEqual(@"N'a\nb'", Findings<LineBreakModels.TheSameTextTwice>().Single().Quoted);
 
     /// <summary>A dollar sign inside a word, a name with a quote in it, two backslashes ahead of a quote: read as the server reads each, so the literal behind it is found.</summary>
     [TestMethod]

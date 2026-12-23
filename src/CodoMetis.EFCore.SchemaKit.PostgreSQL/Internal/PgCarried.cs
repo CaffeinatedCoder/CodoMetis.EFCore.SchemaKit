@@ -159,7 +159,7 @@ internal static partial class PgCarried
 
                     i = literal.End;
                     if (!literal.Holds) text.Append(sql, start, i - start);
-                    else if (Uescape().IsMatch(sql, i)) Leave(start, i);
+                    else if (StatesItsEscape(sql, i)) Leave(start, i);
                     else text.Append(sql, start, 2).Append(OfCodePoints(sql[quote] + literal.Content + sql[quote]));
                 }
                 else if (behind == '\'' && word is "N" or "n" or "B" or "b" or "X" or "x")
@@ -226,9 +226,10 @@ internal static partial class PgCarried
         }
     }
 
-    // An escape ends with its part: E'\x4' ⏎ '1' is \x04 and a 1, where \x41 is an A (#580).
+    // An escape ends with its part: E'\x4' ⏎ '1' is \x04 and a 1, where \x41 is an A (#580), and
+    // one without a digit is the letter.
     private static string WithItsLastEscapeInFull(string part)
-        => ShortEscapeAtTheEnd().Replace(part, escape => escape.Groups["hex"] is { Success: true } hex ? $@"\x0{hex.Value}" : $@"\{escape.Groups["octal"].Value.PadLeft(3, '0')}");
+        => ShortEscapeAtTheEnd().Replace(part, escape => escape.Groups["hex"] is { Success: true } hex ? hex.Length == 0 ? "x" : $@"\x0{hex.Value}" : $@"\{escape.Groups["octal"].Value.PadLeft(3, '0')}");
 
     private static string AsEscapeString(string text)
         => "E'" + WithoutTheTag(string.Concat(text.Select(c => c switch { '\'' => "''", '\\' => @"\\", _ => Escaped(c) ?? c.ToString() })), @"\x24") + "'";
@@ -266,6 +267,21 @@ internal static partial class PgCarried
     // A comment is blank space whatever it says. Its line breaks stay: one ends it, or it holds others.
     private static string AsBlankSpace(string comment)
         => WithoutTheTag(comment.Replace('\u0085', ' ').Replace('\u2028', ' ').Replace('\u2029', ' '), " ");
+
+    // Whether UESCAPE stands behind a text of code points, past what the server takes for blank
+    // space, a comment too.
+    private static bool StatesItsEscape(string sql, int i)
+    {
+        while (i < sql.Length)
+        {
+            if (char.IsWhiteSpace(sql[i])) i++;
+            else if (string.CompareOrdinal(sql, i, "--", 0, 2) == 0) i = sql.IndexOfAny(['\r', '\n'], i) is var end and >= 0 ? end : sql.Length;
+            else if (string.CompareOrdinal(sql, i, "/*", 0, 2) == 0) i = EndOfBlockComment(sql, i);
+            else return Uescape().IsMatch(sql, i);
+        }
+
+        return false;
+    }
 
     // The place behind the quote that closes the one at `start`, or -1. A doubled one closes nothing.
     private static int EndOfQuote(string sql, int start, bool escapes)
@@ -305,7 +321,7 @@ internal static partial class PgCarried
 
     private static bool IsWord(char c) => IsWordStart(c) || char.IsAsciiDigit(c) || c == '$';
 
-    [GeneratedRegex(@"\G\s*UESCAPE\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\GUESCAPE\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Uescape();
 
     [GeneratedRegex(@"\G\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$", RegexOptions.CultureInvariant)]
@@ -314,11 +330,12 @@ internal static partial class PgCarried
     [GeneratedRegex(@"\$(?=EF\$)", RegexOptions.CultureInvariant)]
     private static partial Regex TagsDollar();
 
-    [GeneratedRegex(@"(?<=(?<!\\)(?:\\\\)*)\\(?:x(?<hex>[0-9A-Fa-f])|(?<octal>[0-7]{1,2}))\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<=(?<!\\)(?:\\\\)*)\\(?:x(?<hex>[0-9A-Fa-f]?)|(?<octal>[0-7]{1,2}))\z", RegexOptions.CultureInvariant)]
     private static partial Regex ShortEscapeAtTheEnd();
 
     // Blank space with a line break in it, comments to the end of their line included, and the
-    // quote the literal goes on with.
-    [GeneratedRegex(@"\G(?:[ \t\f\v]|--[^\r\n]*)*[\r\n](?:[ \t\f\v\r\n]|--[^\r\n]*[\r\n])*'", RegexOptions.CultureInvariant)]
+    // quote the literal goes on with. Atomic: a row of hyphens can be read as comments in a number
+    // of ways that doubles with every few of them.
+    [GeneratedRegex(@"\G(?>(?:[ \t\f\v]|--[^\r\n]*)*)[\r\n](?:[ \t\f\v\r\n]|--[^\r\n]*[\r\n])*'", RegexOptions.CultureInvariant)]
     private static partial Regex Continuation();
 }

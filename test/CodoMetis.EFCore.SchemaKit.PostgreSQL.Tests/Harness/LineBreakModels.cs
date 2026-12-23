@@ -45,10 +45,13 @@ public static class LineBreakModels
         new("dollar", "\"Note\" = $$it's\nb$$", @"""Note"" = E'it''s\nb'"),
         new("dollar_tag", "\"Note\" = $t$a$$\nb$t$", @"""Note"" = E'a$$\nb'"),
         new("escaped_dollar", "\"Note\" = E'\\$t$\nb'", @"""Note"" = E'$t$\nb'"),
+        new("dollar_tag_of_letters", "\"Note\" = $ä$it's\nb$ä$", @"""Note"" = E'it''s\nb'"),
+        new("unicode_in_lower_case", "\"Note\" = u&'\\0061\nb'", @"""Note"" = u&'\0061\000Ab'"),
         new("unicode", "\"Note\" = U&'\\0061\nb'", @"""Note"" = U&'\0061\000Ab'"),
         new("continued", "\"Note\" = 'a'\n'b\nc'", @"""Note"" = E'ab\nc'"),
         new("continued_behind_a_short_escape", "\"Note\" = E'x\ny\\x4'\n'1'", @"""Note"" = E'x\ny\x041'"),
         new("continued_behind_a_short_octal", "\"Note\" = E'x\ny\\1' -- c\n'1'", @"""Note"" = E'x\ny\0011'"),
+        new("continued_behind_an_escape_without_a_digit", "\"Note\" = E'x\ny\\x'\n'41'", @"""Note"" = E'x\nyx41'"),
         new("continued_behind_an_escaped_backslash", "\"Note\" = E'x\ny\\\\1'\n'1'", @"""Note"" = E'x\ny\\11'"),
         new("continued_behind_a_separator", "\"Note\" = 'a' -- \u2028\n'b'", @"""Note"" = E'ab'"),
         new("behind_a_comment", "/* it's */ \"Note\" = 'a\nb'", @"/* it's */ ""Note"" = E'a\nb'"),
@@ -59,6 +62,7 @@ public static class LineBreakModels
         new("line_separator", "\"Note\" = 'a\u2028b'", @"""Note"" = E'a\u2028b'"),
         new("paragraph_separator", "\"Note\" = $$a\u2029b$$", @"""Note"" = E'a\u2029b'"),
         new("separator_of_code_points", "\"Note\" = U&'\\0061\u2028'", @"""Note"" = U&'\0061\2028'"),
+        new("next_line_in_a_comment", "\"Note\" = 'a' /* \u0085 */", "\"Note\" = 'a' /*   */"),
         new("separators_in_comments", "\"Note\" = 'a' /* \u2028 it's\n $EF$ */ OR \"RoleId\" > 1 -- \u0085\n", "\"Note\" = 'a' /*   it's\n  EF$ */ OR \"RoleId\" > 1 --  \n"),
         new("scripts_tag", "\"Note\" = '$EF$'", @"""Note"" = E'\x24EF$'"),
         new("scripts_tag_twice", "\"Note\" = '$EF$EF$ \\'", @"""Note"" = E'\x24EF\x24EF$ \\'"),
@@ -71,7 +75,9 @@ public static class LineBreakModels
     public static readonly LineBreakForm[] Refused =
     [
         new("national", "\"Note\" = N'a\nb'", Quoted: @"N'a\nb'"),
+        new("national_in_lower_case", "\"Note\" = n'a\nb'", Quoted: @"n'a\nb'"),
         new("escape_character", "\"Note\" = U&'!0061\nb' UESCAPE '!'", Quoted: @"U&'!0061\nb'"),
+        new("escape_character_behind_comments", "\"Note\" = U&'!0061\nb' /* a /* b */ c */ -- d\n uescape '!'", Quoted: @"U&'!0061\nb'"),
     ];
 
     /// <summary>Each form with a line break outside every quote, or none that a script's lines end at.</summary>
@@ -140,7 +146,8 @@ public static class LineBreakModels
     {
         public static readonly LineBreakForm[] Forms =
         [
-            new("national", @"""Note"" = E'a\nb'"), new("escape_character", @"""Note"" = E'a\nb'"),
+            new("national", @"""Note"" = E'a\nb'"), new("national_in_lower_case", @"""Note"" = E'a\nb'"),
+            new("escape_character", @"""Note"" = E'a\nb'"), new("escape_character_behind_comments", @"""Note"" = E'a\nb'"),
         ];
 
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Forms);
@@ -171,6 +178,13 @@ public static class LineBreakModels
             pg.Exclusion(pg.Equal(x => Sql.Raw<string>("replace({Note}, N'a\nb', 'x')")).Overlaps(x => x.Period), where: x => Sql.Raw<bool>("{Note} = N'a\nb'"), name: "ex"),
             pg.DeleteGuard("rc", when: x => Sql.Raw<bool>("{Note} = N'a\nb'")),
         ]);
+    }
+
+    /// <summary>A quote nothing writes otherwise twice in one condition, with a column's placeholder between.</summary>
+    public sealed class TheSameTextTwice : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree(x => x.RoleId, where: x => Sql.Raw<bool>("{Note} = N'a\nb' OR lower({Note}) = N'a\nb'"), name: "ix")]);
     }
 
     /// <summary>The unique index with the line break made by <c>chr(10)</c>.</summary>
