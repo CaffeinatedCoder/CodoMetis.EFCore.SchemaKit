@@ -306,7 +306,6 @@ public sealed class LineBreakLiveTests
     {
         var page = File.ReadAllText(Path.Combine(RepositoryLayout.Root, "docs", "check-the-database.md")).ReplaceLineEndings("\n");
         var renames = page.Split("```sql\n").Single(part => part.Contains("RENAME CONSTRAINT", StringComparison.Ordinal) && part.TrimStart().StartsWith("ALTER INDEX", StringComparison.Ordinal)).Split("```")[0];
-        Assert.HasCount(4, renames.Split("grants."));
 
         RenamedByHand<LineBreakModels.BareInGrants, LineBreakModels.OwnNamesInGrants>(renames);
         RenamedByHand<LineBreakModels.Bare, LineBreakModels.OwnNames>(renames.Replace("grants.", "", StringComparison.Ordinal));

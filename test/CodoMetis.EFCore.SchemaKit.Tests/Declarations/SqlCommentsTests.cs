@@ -126,6 +126,7 @@ public sealed class SqlCommentsTests
     [DataRow("= [", "")]
     [DataRow("= [", " ]")]
     [DataRow("= [x ", " ]")]
+    [DataRow("=[x", "]")]
     [DataRow("= []]", "")]
     [DataRow("= ``", "")]
     [DataRow("`", "")]
