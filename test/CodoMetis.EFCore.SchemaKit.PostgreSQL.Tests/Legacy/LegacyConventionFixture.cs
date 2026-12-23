@@ -52,12 +52,19 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         /// <summary>What the last run of <see cref="Convention" /> changed: indexes, then constraints.</summary>
         public static (int Indexes, int Constraints) Changed { get; private set; }
 
-        private static void Declarations(ModelBuilder modelBuilder)
+        /// <summary>The tables alone.</summary>
+        public static void Tables(ModelBuilder modelBuilder)
         {
             var ticket = modelBuilder.Entity<Ticket>().ToTable("tickets");
             ticket.Property<DateOnly?>("DeletedOn");
             ticket.ComplexProperty(x => x.Label);
-            ticket.DeclarePostgres(pg =>
+            modelBuilder.Entity<Memo>().ToTable("memos");
+        }
+
+        private static void Declarations(ModelBuilder modelBuilder)
+        {
+            Tables(modelBuilder);
+            modelBuilder.Entity<Ticket>().DeclarePostgres(pg =>
             [
                 // On a property in 5.x: without a condition of its own, and with one.
                 pg.Unique(x => x.Label.Name, name: "ux_ticket_label_name"),
@@ -81,7 +88,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
                     name: "ex_ticket_owner_queue_open"),
             ]);
 
-            modelBuilder.Entity<Memo>().ToTable("memos").DeclarePostgres(pg =>
+            modelBuilder.Entity<Memo>().DeclarePostgres(pg =>
             [
                 pg.Unique(x => x.Text, name: "ux_memo_text"),
                 pg.Exclusion(pg.Equal(x => x.AuthorId).Overlaps(x => x.Period), name: "ex_memo_author"),

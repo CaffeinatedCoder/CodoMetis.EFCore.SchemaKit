@@ -348,9 +348,16 @@ public sealed class RefusalTableTests
         new("SchemaKitStrings.LegacyAnnotationInTheModel", "an earlier package's annotation")
         {
             Refused = Both(Table, m => m.Entity<Wide>().HasAnnotation(OldGuardReader.Name, "A")),
-            Without = Table,
+            Without = Both(Table, m => m.Entity<Wide>().AcknowledgeLegacyDrop("ux_animal")),
             Corrected = Both(Table, m => m.Entity<Wide>().Metadata.Declare([(TestGuard)new TestGuard.Unique([new GuardKey("A")]) { Name = "ux_wide" }])),
             Also = ["SK1009"],
+        },
+        new("SchemaKitStrings.LegacyObjectsGoWithNothingInTheirPlace", "an earlier package's object that nothing replaces")
+        {
+            Refused = Table,
+            Snapshot = () => Leaving.Written(Npgsql, Both(Table, m => m.Entity<Wide>().HasAnnotation(OldGuardReader.Name, "A"))),
+            Without = Both(Table, m => m.Entity<Wide>().AcknowledgeLegacyDrop("ux_animal")),
+            Corrected = Both(Table, m => m.Entity<Wide>().Metadata.Declare([(TestGuard)new TestGuard.Unique([new GuardKey("A")]) { Name = "ux_animal" }])),
         },
         new("SchemaKitStrings.UnreadLegacyAnnotation", "an annotation of 5.x's that nothing reads")
         {
@@ -386,7 +393,7 @@ public sealed class RefusalTableTests
         ("The wiring of a context: no model is read before it is right, and registering a package leaves no trace in a snapshot.",
         [
             "NotWired", "NotWiredForOwner", "MixedVersions", "DisplacedByReplaceService", "NotOutermost", "InternalServiceProviderWithoutServices",
-            "NoInnerRegistration", "LegacyPackageReferenced", "NoContributorForOwner",
+            "NoInnerRegistration", "LegacyPackageReferenced", "NoContributorForOwner", "AcknowledgedWithoutSchemaKit",
         ]),
         ("Refused where a declaration is written or amended, so no snapshot holds the shape.",
         [
@@ -448,7 +455,7 @@ public sealed class RefusalTableTests
         ]),
         ("A part of another message.",
         [
-            "TheObject", "ReplayedOperation", "StaysWhileItNeeds",
+            "TheObject", "ReplayedOperation", "StaysWhileItNeeds", "AnObjectThatGoes", "WhereEFCoreCreatesNothing", "AcknowledgingLine", "Quoted",
         ]),
         ("The resolver says it to the kernel, which says SK1007 or SK1008 with it: the rows of those have it.", ["PathHasNoColumn"]),
         ("No contributor of this repository asks the resolver for the collation of a member of a document. One of another package meets it in a " +

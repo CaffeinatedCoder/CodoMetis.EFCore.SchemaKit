@@ -916,6 +916,48 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   paired one copy and dropped the other (`A_snapshot_that_holds_one_object_twice_is_refused_both_ways`).
   Of the model the context's own model can hold the pair, and a snapshot's is read as the one
   object (#445, with the declarations above).
+- **What an earlier package declared is not dropped with nothing in its place until the model says
+  so** (#479, `LegacyDrops`, decided by the maintainer on 2026-12-22). The consumer has to delete
+  5.x's call with 5.x, so a replacement that was forgotten and an object that is meant to go are
+  one diff. In its place is something of its name on its table: declared here, whatever its owner,
+  or an index or a key of EF Core's, compared by code point. Not over its columns: a forgotten
+  unique index beside a native index that was there all along would pass
+  (`One_forgotten_beside_a_native_index_over_its_columns_is_refused`). The way out is
+  `entityTypeBuilder.AcknowledgeLegacyDrop("name", …)`, the kernel's and unmarked, and the message
+  prints the line for every such object at once. An `InvalidOperationException` without an id: the
+  model is one the database can hold (#44).
+- **It is asked when the target is the context's own model alone,** of the objects a legacy reader
+  read (`DeclaredObject.OfAnEarlierPackage`) that are left over after the three matchings: Down
+  creates them, and between two snapshots nobody can confirm
+  (`Between_two_snapshots_nothing_is_refused`). `HasPendingModelChanges()` and `Migrate()` ask the
+  same diff and throw it. A dropped table takes what is on it along; a dropped column does not
+  answer for an object, whose table stays. The table is followed through EF Core's renames by
+  itself (`BaseChanges.Forward`), since an object that does not follow a rename keeps the old
+  name in its descriptor and its table would look dropped
+  (`A_renamed_table_keeps_what_is_on_it`).
+- **A table is dropped when an operation drops it, and never because the own model lacks it.** EF
+  Core writes nothing for a table that is excluded from migrations in one of the two models, so
+  the drop of the object would be the whole migration and the table would stay
+  (`A_table_excluded_from_migrations_stays_when_the_model_leaves_it`, and on the servers
+  `An_index_on_a_table_excluded_from_migrations_is_not_lost_with_its_entity_type`; the published
+  5.6.0 scaffolds an index on such a table). No entity type of the model has the table then, so
+  the message names it and says to map it again for one migration. For the same reason an index
+  or a key of EF Core's is in an object's place only where neither model excludes the table; what
+  is declared here is created there and counts
+  (`On_a_table_excluded_from_migrations_only_a_declaration_is_in_its_place`).
+- **The acknowledgement is beside the model and never on it,** in a `ConditionalWeakTable` keyed by
+  the model being configured, as the owners of the stamp are: no annotation, so nothing of it is in
+  a snapshot and nothing of it is a stored form. It is read for an earlier package's object alone,
+  so left in the code it lets nothing else go. An entity type speaks for every table a
+  declaration on it can land on (`Landings`), both kinds, and for those of the types it owns,
+  which have no `EntityTypeBuilder`.
+- **The guard is a grid over the fixtures** (`Harness/LegacyDropGrid.cs`, `LegacyDropGridTests` in
+  both packages): the `Scaffolded…` folders are read from the disk, and each annotation that
+  declares objects is a row, asked Up, Down and as `migrations remove` asks, with nothing in its
+  place, confirmed, and with each name left out in turn. Beyond that migration nothing is refused:
+  the next one is empty, and an object declared here and taken out later is an ordinary drop. A folder without a model of its tables
+  fails, and so does a reader no folder has an annotation for. A test that leaves a 5.x object out
+  on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints.
 - **A declaration whose owner has no contributor is refused,** on either side, and there is no
   option that ignores one (#22, decided by the maintainer on 2026-12-22 against 2026-11-11). A
   model used on two databases declares inside `if (Database.IsNpgsql())`, which both messages
@@ -2964,8 +3006,7 @@ what is still missing).
   the server rejects 5.x's own statement). A `PgExclusion` in its place, for a period that has to
   change (the native key makes it a key property EF Core will not change on a tracked entity) or
   a multirange (which Npgsql's key rejects), is the drop and the `EXCLUDE`. A model with nothing
-  in its place gets the drop alone, as a record; whether that is refused is #479, a rule of the
-  planner. Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
+  in its place is refused until it lets the constraint go (#479, with the planner). Refused by name: what 5.x's `HasTemporalConstraint` did not write (no keys, no period,
   the period among the keys, a property it never wrote), and a constraint on a TPC type with
   derived types, whose tables depend on 5.x's version and were not measured. A temporal foreign
   key is in the published 5.6.0 and is still refused (#478); it references the constraint, so

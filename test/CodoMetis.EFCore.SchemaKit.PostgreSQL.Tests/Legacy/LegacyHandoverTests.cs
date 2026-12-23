@@ -96,11 +96,11 @@ public sealed class LegacyHandoverTests
         Assert.IsFalse(differ.HasDifferences(snapshot, model));
     }
 
-    /// <summary>The control: every copy is seen, under the name 5.x gave it, and dropped by it.</summary>
+    /// <summary>The control: every copy is seen, under the name 5.x gave it, and dropped by it once the drops are confirmed.</summary>
     [TestMethod]
     public void Against_a_model_that_declares_nothing_every_copy_of_the_snapshot_is_dropped()
     {
-        using var context = LegacyFixture.Context<MovedModels.TpcNothingDeclared>();
+        using var context = LegacyFixture.Confirmed<MovedModels.TpcNothingDeclared>(LegacyFixture.TpcSnapshot);
 
         CollectionAssert.AreEquivalent(
             new[]
@@ -118,8 +118,8 @@ public sealed class LegacyHandoverTests
     }
 
     /// <summary>
-    /// The control of the test above, and what a consumer gets who has not declared anything yet:
-    /// every constraint of the snapshot is seen, under the name 5.x gave it, and is dropped by it.
+    /// The control of the test above: every constraint of the snapshot is seen, under the name 5.x
+    /// gave it, and is dropped by it once the drops are confirmed (#479).
     /// </summary>
     [TestMethod]
     public void Against_a_model_that_declares_nothing_every_constraint_of_the_snapshot_is_dropped()
@@ -133,7 +133,7 @@ public sealed class LegacyHandoverTests
                 """ALTER TABLE "Lease" DROP CONSTRAINT "EX_Lease_lowerCode_Term_Span";""",
                 """ALTER TABLE "Booking" DROP CONSTRAINT "EX_Booking_RoomId_During";""",
             },
-            LegacyFixture.DiffTo<MovedModels.NothingDeclared>().Shape());
+            LegacyFixture.ConfirmedDiffTo<MovedModels.NothingDeclared>().Shape());
     }
 
     [TestMethod]

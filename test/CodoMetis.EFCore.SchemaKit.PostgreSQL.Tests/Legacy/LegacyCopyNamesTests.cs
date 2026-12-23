@@ -34,8 +34,9 @@ public sealed class LegacyCopyNamesTests
     /// <summary>What Up drops of the derived type's table, and that Down creates it by the same names.</summary>
     private static void Dropped(string indexes, string[] expected, string table = Sealed, Action<ModelBuilder>? more = null)
     {
-        using var without = Leaving.Context(Npgsql, Crates(null, table, more));
-        var answers = Leaving.Ask(without, Leaving.Written(Npgsql, Crates(indexes, table, more)));
+        var stored = Leaving.Written(Npgsql, Crates(indexes, table, more));
+        using var without = ConfirmedDrops.Context(Npgsql, Crates(null, table, more), now => Leaving.Prepared(now, stored));
+        var answers = Leaving.Ask(without, stored);
         foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
 
         var dropped = answers[0].Shape.Select(sql => sql["DROP INDEX ".Length..].TrimEnd(';').Trim('"')).Where(name => name.Contains('~', StringComparison.Ordinal)).ToList();
@@ -83,8 +84,9 @@ public sealed class LegacyCopyNamesTests
     [TestMethod]
     public void A_shorter_limit_of_the_own_model_cuts_no_name()
     {
-        using var without = Leaving.Context(Npgsql, Crates(null, "sealed", m => m.Model.SetMaxIdentifierLength(20)));
-        var up = Leaving.Ask(without, Leaving.Written(Npgsql, Crates("""[{"paths":["DepotId"],"unique":false,"name":"ix_crates_by_depot"}]""", "sealed")))[0];
+        var stored = Leaving.Written(Npgsql, Crates("""[{"paths":["DepotId"],"unique":false,"name":"ix_crates_by_depot"}]""", "sealed"));
+        using var without = ConfirmedDrops.Context(Npgsql, Crates(null, "sealed", m => m.Model.SetMaxIdentifierLength(20)), now => Leaving.Prepared(now, stored));
+        var up = Leaving.Ask(without, stored)[0];
 
         CollectionAssert.AreEquivalent(new[] { "DROP INDEX ix_crates_by_depot;", "DROP INDEX ix_crates_by_depot_sealed;" }, up.Shape.ToList());
     }
@@ -117,7 +119,11 @@ public sealed class LegacyCopyNamesTests
     {
         CollectionAssert.AreEqual(new[] { name }, LegacyFixture.LeavingNames(root), "what 5.6.0's own script creates");
 
-        using var without = Leaving.Context(Npgsql, LeavingTables.Build);
+        using var without = Leaving.Context(Npgsql, modelBuilder =>
+        {
+            LeavingTables.Build(modelBuilder);
+            modelBuilder.Entity($"Legacy5x.Leaving.{root}").AcknowledgeLegacyDrop(name);
+        });
         var answers = Leaving.Ask(without, LegacyFixture.LeavingSnapshot(root));
         foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
 
@@ -145,14 +151,15 @@ public sealed class LegacyCopyNamesTests
             var number = written.GetProperty("number").GetInt32();
             var expected = written.GetProperty("created").EnumerateArray().Select(name => name.GetString()!).ToList();
             Hierarchies model = new(number);
-            using var without = Leaving.Context(Npgsql, model.Tables);
-            var answers = Leaving.Ask(without, Leaving.Written(Npgsql, modelBuilder =>
+            var snapshot = Leaving.Written(Npgsql, modelBuilder =>
             {
                 model.Tables(modelBuilder);
                 modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
                 foreach (var stored in written.GetProperty("stored").EnumerateArray())
                     modelBuilder.Entity($"Legacy5x.CopyNames.{stored[0].GetString()}").HasAnnotation(stored[1].GetString()!, stored[2].GetString());
-            }));
+            });
+            using var without = ConfirmedDrops.Context(Npgsql, model.Tables, now => Leaving.Prepared(now, snapshot));
+            var answers = Leaving.Ask(without, snapshot);
 
             if (answers.FirstOrDefault(answer => answer.Refusal is not null) is { } refused)
             {

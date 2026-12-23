@@ -220,15 +220,29 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             CollectionAssert.AreEqual(new[] { "CREATE EXTENSION IF NOT EXISTS btree_gist;", Drop, Create }, down);
         }
 
+        /// <summary>The same with the drop confirmed (#479).</summary>
+        public sealed class LetGo : ITestModel
+        {
+            public static void Build(ModelBuilder modelBuilder)
+            {
+                Native.Indexes(modelBuilder);
+                modelBuilder.Entity<Tariff>().AcknowledgeLegacyDrop("AK_Tariff_ProductId_Valid");
+            }
+        }
+
         /// <summary>
-        /// A record: with nothing declared in its place the constraint is dropped and nothing
-        /// refuses it, as for any declaration taken out of a model. Whether the diff should
-        /// refuse it is #479. The guide says to read the first migration for this statement.
+        /// With nothing declared in its place the constraint is not dropped until the model says it
+        /// may go (#479): the call that declared it went with 5.x, so a replacement that was
+        /// forgotten looks the same.
         /// </summary>
         [TestMethod]
-        public void With_nothing_in_its_place_the_constraint_is_dropped()
+        public void With_nothing_in_its_place_the_constraint_is_dropped_only_when_the_model_lets_it_go()
         {
-            var (up, down) = Migration<Nothing>();
+            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Migration<Nothing>());
+            StringAssert.Contains(refused.Message, "'AK_Tariff_ProductId_Valid' on the table 'Tariff'");
+            StringAssert.Contains(refused.Message, """modelBuilder.Entity<Tariff>().AcknowledgeLegacyDrop("AK_Tariff_ProductId_Valid");""");
+
+            var (up, down) = Migration<LetGo>();
 
             CollectionAssert.AreEqual(new[] { Drop }, up);
             CollectionAssert.AreEqual(new[] { "CREATE EXTENSION IF NOT EXISTS btree_gist;", Create }, down);
@@ -290,12 +304,14 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         // whose Tariff holds the annotation as written; anything else is refused by name.
         private static List<string> DiffFrom(string annotation)
         {
-            using var context = Context<Nothing>();
-            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+            using var plain = Context<Nothing>();
+            var builder = new ModelBuilder(plain.GetService<IConventionSetBuilder>().CreateConventionSet());
             Native.Indexes(builder);
             builder.Entity<Tariff>().HasAnnotation("CustomTemporal:Constraints", annotation);
 
-            var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
+            var stored = builder.FinalizeModel();
+            using var context = LegacyFixture.Confirmed<Nothing>(now => LegacyFixture.Prepare(now, stored));
+            var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.Prepare(context, stored), context.Relational());
             return [.. context.GetService<IMigrationsSqlGenerator>().Generate(operations, context.GetService<IDesignTimeModel>().Model).Select(c => c.CommandText.Trim())];
         }
 

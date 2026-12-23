@@ -72,12 +72,16 @@ public sealed class RefusalTableTests
     /// <summary>The snapshot 5.6.0 wrote (<c>ScaffoldedLeaving</c>), with what it holds for one entity type alone.</summary>
     private static Func<Microsoft.EntityFrameworkCore.Metadata.IModel> Of5x<TEntity>() => () => LegacyFixture.LeavingSnapshot(typeof(TEntity).Name);
 
-    private static Refusal From5x<TEntity>(string message, string shape, Action<ModelBuilder> corrected) => new(message, $"5.x, {shape}")
+    // What goes with nothing of its name in its place is confirmed (#479), by the names 5.x's own script created it under.
+    private static void Confirmed<TEntity>(ModelBuilder modelBuilder) where TEntity : class
+        => modelBuilder.Entity<TEntity>().AcknowledgeLegacyDrop(LegacyFixture.LeavingNames(typeof(TEntity).Name));
+
+    private static Refusal From5x<TEntity>(string message, string shape, Action<ModelBuilder> corrected) where TEntity : class => new(message, $"5.x, {shape}")
     {
         Snapshot = Of5x<TEntity>(),
         Refused = LeavingTables.Build,
-        Without = LeavingTables.Build,
-        Corrected = Both(LeavingTables.Build, corrected),
+        Without = Both(LeavingTables.Build, Confirmed<TEntity>),
+        Corrected = Both(Both(LeavingTables.Build, corrected), Confirmed<TEntity>),
         Drops = LegacyFixture.LeavingNames(typeof(TEntity).Name),
     };
 

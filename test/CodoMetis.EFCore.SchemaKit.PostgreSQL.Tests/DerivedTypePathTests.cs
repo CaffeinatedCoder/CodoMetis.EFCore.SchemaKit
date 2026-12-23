@@ -163,7 +163,7 @@ public sealed class DerivedTypePathTests
         Assert.AreEqual(0, differ.GetDifferences(context.Relational(), legacy).Count, "down");
 
         // The control: what the 5.x snapshot holds, against a model that declares nothing.
-        using var bare = LegacyFixture.Context<DerivedTypeModels.Bare>();
+        using var bare = LegacyFixture.Confirmed<DerivedTypeModels.Bare>(now => LegacyFixture.Prepare(now, finalized));
         CollectionAssert.AreEquivalent(
             new[] { "DROP INDEX ix_stay_guest;", """DROP INDEX "IX_lodgings_LodgingStay2_GuestId";""", "ALTER TABLE lodgings DROP CONSTRAINT ex_stay;" },
             bare.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.Prepare(bare, finalized), bare.Relational()).Sql());

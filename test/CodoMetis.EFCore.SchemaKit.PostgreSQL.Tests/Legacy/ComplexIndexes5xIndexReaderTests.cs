@@ -304,10 +304,12 @@ public sealed class ComplexIndexes5xIndexReaderTests
     /// <summary>The first migration after the move, up and down, from a 5.x snapshot with this annotation.</summary>
     private static (List<string> Up, List<string> Down) BothWays<TModel>(string json) where TModel : ITestModel
     {
-        using var context = LegacyFixture.Context<TModel>();
-        var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+        using var plain = LegacyFixture.Context<TModel>();
+        var builder = new ModelBuilder(plain.GetService<IConventionSetBuilder>().CreateConventionSet());
         Source(builder, json, 3, null);
-        var snapshot = LegacyFixture.Prepare(context, builder.FinalizeModel());
+        var stored = builder.FinalizeModel();
+        using var context = LegacyFixture.Confirmed<TModel>(now => LegacyFixture.Prepare(now, stored));
+        var snapshot = LegacyFixture.Prepare(context, stored);
         var differ = context.GetService<IMigrationsModelDiffer>();
         return (differ.GetDifferences(snapshot, context.Relational()).Shape(), differ.GetDifferences(context.Relational(), snapshot).Shape());
     }
