@@ -209,13 +209,21 @@ internal static class SqlComments
 
     // "{Note}": the path is the column it was before a delimited name was read (#558). Of a column
     // the database writes bare it is that column's name, note, delimited by hand.
-    private static bool IsAPathAlone(string sql, int start, int end) => end - start > 4 && sql[start + 1] == '{' && sql.IndexOf('}', start) == end - 2;
+    private static bool IsAPathAlone(string sql, int start, int end) => end - start > 4 && sql[start + 1] == '{' && sql.IndexOf('}', start, end - start) == end - 2;
 
     // [a{Q}b]: a path stands beside no letter, so this is no subscript with a path in it, which
     // ARRAY[{P}, 1] is. NOT{P} is one that does, so where a subscript or an array can stand the path
     // is a column, as it was, and with a blank, a bracket or a quote in it.
+    // Its end is looked for up to the first character such a name does not hold, where the next one
+    // can begin, so that a text is walked once however many of its brackets never close (#612).
     private static bool IsANameWithABrace(string sql, int start, char closing)
-        => EndOfQuote(sql, start, closing) is > 0 and var end && BraceBesideALetter.IsMatch(sql.Substring(start + 1, end - start - 2));
+    {
+        var end = start + 1;
+        while (end < sql.Length && sql[end] is not ('\'' or '[' or ']' or '`') && !char.IsWhiteSpace(sql[end])) end++;
+
+        return end < sql.Length && sql[end] == closing && (end + 1 == sql.Length || sql[end + 1] != closing)
+               && BraceBesideALetter.IsMatch(sql.Substring(start + 1, end - start - 1));
+    }
 
     // By what stands ahead of it, blanks and comments passed over: a word, a name, a path or another
     // bracket, a[b[1]] = {P}OR c[2] and ARRAY [NOT{P}], and a comma in an array of arrays. Behind
@@ -235,7 +243,7 @@ internal static class SqlComments
     // Words PostgreSQL reserves, so that none is a column but behind a dot, and behind which an expression begins.
     private static readonly HashSet<string> s_operators = new(System.StringComparer.OrdinalIgnoreCase) { "AND", "OR", "NOT", "LIKE", "CASE", "WHEN", "THEN", "ELSE" };
 
-    private static readonly Regex BraceBesideALetter = new(@"\A[^'\s\[\]`]*(?:\w\{|\}\w)[^'\s\[\]`]*\z", RegexOptions.CultureInvariant);
+    private static readonly Regex BraceBesideALetter = new(@"\w\{|\}\w", RegexOptions.CultureInvariant);
 
     private static bool IsWithinAWord(string sql, int at)
         => at > 0 && (char.IsLetterOrDigit(sql[at - 1]) || sql[at - 1] is '_' or '$' or >= '\u0080');

@@ -117,6 +117,28 @@ public sealed class SqlCommentsTests
     public void Without_a_terminator_there_is_none_to_take_off()
         => Assert.IsEmpty(Kernel.Terminators("a > 1; -- c", ""));
 
+    /// <summary>
+    /// The end of a name is looked for no further than a name with a brace can go on: some hundred
+    /// thousand brackets or backticks that never close, or that close far away, are read in
+    /// milliseconds, where each looked through the rest of the text and all of them took a minute (#612).
+    /// </summary>
+    [TestMethod, Timeout(10_000, CooperativeCancellation = false)]
+    [DataRow("= [", "")]
+    [DataRow("= [", " ]")]
+    [DataRow("= [x ", " ]")]
+    [DataRow("=[x", "]")]
+    [DataRow("= []]", "")]
+    [DataRow("= ``", "")]
+    [DataRow("`", "")]
+    public void Brackets_that_never_close_are_walked_once(string piece, string end)
+    {
+        var sql = string.Concat(Enumerable.Repeat(piece, 300_000)) + end;
+
+        Assert.IsNotNull(Kernel.Literals(sql));
+        Assert.IsFalse(Kernel.IsAmbiguous(sql));
+        Assert.IsEmpty(Kernel.Terminators(sql, ";"));
+    }
+
     // The kernel's own, by reflection: the analyzer compiles the same file and grants this
     // assembly its internals as well, so the name alone is two types.
     private static class Kernel
