@@ -450,6 +450,15 @@ public static class WiringGrid
     /// </summary>
     public static bool IsRefusedAtTheRegistration(WiringCell cell) => cell.Way is Way.OwnProviderTheOtherFirst && IsKeyed(cell.Displacement);
 
+    /// <summary>
+    /// Whether a query runs in a cell that ends in a refusal. A keyed registration ahead of the
+    /// provider leaves nothing to wrap, and that is asked where a model is built: a context that is
+    /// handed its model, or finds it in a cache, is refused at its first diff (#617).
+    /// </summary>
+    public static bool QueriesBeforeTheRefusal(WiringCell cell)
+        => !IsOwnProvider(cell.Way) && cell.Way is not Way.ProviderFirstWithout && cell.Model is not ModelFrom.ItsOwn
+           && cell.Displacement is Displacement.KeyedBefore or Displacement.KeyedSingletonBefore;
+
     // ---- what each cell is to end in ---------------------------------------------------------------
 
     /// <summary>The refusal a cell is to end in, as a part of its message, or null for the object.</summary>
