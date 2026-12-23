@@ -237,6 +237,7 @@ public sealed class SqlServerWiringTests
                 nameof(SecondClusteredIndex),
                 nameof(FilterNotTaken),
                 nameof(KeyNotTaken),
+                nameof(CharacterNotCarried),
                 nameof(MemberNotIndexed),
                 nameof(TextNotCarried),
                 nameof(CarriedColumnNotTaken),
@@ -311,7 +312,7 @@ public sealed class SqlServerWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken), nameof(KeyNotTaken), nameof(MemberNotIndexed), nameof(TextNotCarried), nameof(CarriedColumnNotTaken), nameof(OptionNotTaken) }, kinds.Keys.ToList());
+        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken), nameof(KeyNotTaken), nameof(MemberNotIndexed), nameof(TextNotCarried), nameof(CarriedColumnNotTaken), nameof(OptionNotTaken), nameof(CharacterNotCarried) }, kinds.Keys.ToList());
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK3[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK3xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
@@ -322,7 +323,7 @@ public sealed class SqlServerWiringTests
 
         // Permanent once they ship, so they are written out.
         CollectionAssert.AreEqual(
-            new[] { "SK3004 container member", "SK3005 text reason", "SK3007 table index property storeType wayOut", "SK3008 table index option column wayOut" },
-            new SchemaDiagnostic[] { new MemberNotIndexed("c", "m"), new TextNotCarried("t", "r"), new CarriedColumnNotTaken("t", "i", "p", "s", "w"), new OptionNotTaken("t", "i", "o", "c", "w") }.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
+            new[] { "SK3004 container member", "SK3005 text reason", "SK3006 table index character wayOut", "SK3007 table index property storeType wayOut", "SK3008 table index option column wayOut" },
+            new SchemaDiagnostic[] { new MemberNotIndexed("c", "m"), new TextNotCarried("t", "r"), new CharacterNotCarried("t", "i", "c", "w"), new CarriedColumnNotTaken("t", "i", "p", "s", "w"), new OptionNotTaken("t", "i", "o", "c", "w") }.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
     }
 }

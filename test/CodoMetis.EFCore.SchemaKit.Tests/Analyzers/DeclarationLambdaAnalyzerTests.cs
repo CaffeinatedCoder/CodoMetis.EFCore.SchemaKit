@@ -474,6 +474,29 @@ public sealed class DeclarationLambdaAnalyzerTests
         StringAssert.Contains(diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture), "as its argument 'newValue'");
     }
 
+    /// <summary><c>SK2008</c> says which SQL can be read in two ways and what to write, apart from the one with a literal that is not read.</summary>
+    [TestMethod]
+    [DataRow("[it's] <> '{Str}' OR [it's] IS NULL", "can be read in two ways: brackets or backticks with a quote or a comment sign in them, or a comment inside another", "Write the name in double quotes, or take the inner comment out.")]
+    [DataRow("{Str} = $$a$$", "a literal that is not read: a backslash before a quote, or a dollar quote", "Write the literal with plain quotes, a quote in it doubled.")]
+    public async Task SQL_that_is_not_read_is_SK2008_with_what_to_write(string sql, string reason, string way)
+    {
+        var source = string.Join("\n",
+            "#nullable enable",
+            "using System; using System.Linq.Expressions;",
+            "namespace CodoMetis.EFCore.SchemaKit { [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute { } }",
+            $"namespace Consumer {{ using CodoMetis.EFCore.SchemaKit; {NullModel}",
+            "public static class Rows {",
+            "static LambdaExpression F([DeclarationLambda(\"PostgreSQL\")] Expression<Func<Texts, bool>> e) => e;",
+            $"public static LambdaExpression Row() => F(x => Sql.Raw<bool>(\"{sql}\"));",
+            "} }");
+
+        var diagnostic = (await Analyzed(source)).Single();
+        Assert.AreEqual("SK2008", diagnostic.Id);
+        var message = diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        StringAssert.Contains(message, reason);
+        StringAssert.Contains(message, way);
+    }
+
     /// <summary>
     /// A parameter that takes one property and nothing else, a key or a carried column, under
     /// the role <c>Path</c> (#409): a lambda the translator takes and that is more than a path,

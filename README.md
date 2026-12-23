@@ -309,12 +309,13 @@ Good to know:
   (`An_apostrophe_in_a_comment_leaves_what_stands_behind_it`).
 - **A `;` at the end does no harm.** The migration is written without it, also when a comment
   follows it (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`).
-- **Write a line break in a text as `\n` in an escape string.** `migrations script --idempotent`
-  indents every line of a statement, also inside quotes, so your index would look for another
-  text. `migrations add` therefore fails (`SK4001`) for `x => x.Note == "first line\nsecond line"`,
-  and for SQL of yours with a line break inside quotes. Write
-  `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")` instead. PostgreSQL still uses the index
-  for a query with the lambda. A line break between two words of your SQL is fine.
+- **On PostgreSQL a text can have several lines.** Your migration has
+  `x => x.Note == "first line\nsecond line"` on one line, as `E'first line\nsecond line'`.
+  PostgreSQL reads it as the same text, and uses the index for a query with the lambda
+  (`The_index_serves_the_query_EF_Core_writes_with_the_lambda`). SQL of your own is written the
+  same way. In a few forms that is not possible, such as `N'…'`, and `migrations add` fails
+  (`SK4001`). Write the text as `E'…\n…'` yourself there. If an idempotent script of an earlier
+  version created an object with such a text, [create it again](docs/check-the-database.md#create-an-object-with-a-text-of-several-lines-again).
 - **A renamed column or table rebuilds the object.** SchemaKit cannot see which columns your SQL
   reads outside the placeholders, so the migration drops the index or constraint before the
   rename and creates it again after it.
@@ -481,9 +482,10 @@ ids and the names of the details stay the same in later versions.
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
 | `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
+| `SK3006` | An index on SQL Server holds a character that EF Core cannot write into a migration: U+0085, U+2028 or U+2029 | Compare with another value, or rename what has it |
 | `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
 | `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
-| `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
+| `SK4001` | [SQL of your own](#sql-you-write-yourself) on PostgreSQL has a line break inside quotes that SchemaKit cannot write on one line, or U+0085, U+2028 or U+2029, with which your migration would not compile | Write the text as `E'…\n…'`, or with `\u2028` for the character |
 | `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
@@ -558,7 +560,7 @@ Good to know:
   index. The check reads PostgreSQL's catalog in this release.
 - **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
   index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
-  a key such as a string without a length. `SK3007` and `SK3008` are for a column it cannot carry
+  a key such as a string without a length. `SK3006` is for a character no migration can hold, and `SK3007` and `SK3008` are for a column it cannot carry
   and an option it does not take on that table. Each message says what to change, and they come
   together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
@@ -704,6 +706,13 @@ Known limits of this preview, each with what it costs:
 Reference the package for your database, `CodoMetis.EFCore.SchemaKit.PostgreSQL` or
 `CodoMetis.EFCore.SchemaKit.SqlServer`. Each brings the kernel, `CodoMetis.EFCore.SchemaKit`, at
 exactly its own version.
+
+Do you keep your versions in `Directory.Packages.props`, with `CentralPackageTransitivePinningEnabled`?
+Then raise the entries of all SchemaKit packages in one change. If you raise the kernel's entry alone,
+NuGet leaves the kernel out of your project and shows no warning. Your build fails with CS0012, which
+names a type such as `ValueList<>` and the assembly `CodoMetis.EFCore.SchemaKit`. A project that
+declares nothing builds, and `UseSchemaKit()` throws `FileNotFoundException`
+([#598](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/598)).
 
 SchemaKit is a new package with a new API, not a rename. EF Core 11 and Npgsql 11 now do some of what
 5.x was built for. SchemaKit leaves temporal keys to Npgsql's `WithoutOverlaps()`. For a plain index,

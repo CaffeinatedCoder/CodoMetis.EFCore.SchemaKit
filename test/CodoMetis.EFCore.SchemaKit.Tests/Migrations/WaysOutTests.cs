@@ -163,6 +163,8 @@ public sealed class WaysOutTests
             x => Sql.Raw<bool>("[it's] > 1 AND {A} > 1 AND [it's] < 9"), x => Sql.Raw<bool>("{Its} > 1 AND {A} > 1 AND {Its} < 9"), "\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"),
         Condition("RawWithANameNotRead", "or write the columns' names into the SQL yourself, without braces",
             x => Sql.Raw<bool>("[it's] > 1 AND {A} > 1 AND [it's] < 9"), x => Sql.Raw<bool>("\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"), "\"it's\" > 1 AND \"A\" > 1 AND \"it's\" < 9"),
+        Condition("RawWithANameNotRead", "take the inner comment out",
+            x => Sql.Raw<bool>("/* /* */ it's */ {A} > 1 AND {S} <> 'b' -- it's\n AND {A} < 9"), x => Sql.Raw<bool>("/* it's */ {A} > 1 AND {S} <> 'b' -- it's\n AND {A} < 9"), "/* it's */ \"A\" > 1 AND \"S\" <> 'b' -- it's\n AND \"A\" < 9"),
         OfAKey("ExpressionNotTranslated", AsSql, x => x.S.PadLeft(3), x => Sql.Raw<string>("lpad({S}, 3)"), "(lpad(\"S\", 3))"),
         Condition("PredicateNotTranslated", AsSql, x => x.S.StartsWith("a"), x => Sql.Raw<bool>("{S} LIKE 'a%'"), "\"S\" LIKE 'a%'"),
         Condition("EnumNotTranslated", AsSql, x => x.Mood == x.Later, x => Sql.Raw<bool>("{Mood} = {Later}"), "\"Mood\" = \"Later\""),

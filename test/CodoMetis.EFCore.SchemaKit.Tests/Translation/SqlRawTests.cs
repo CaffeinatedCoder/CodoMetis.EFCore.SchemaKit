@@ -197,6 +197,8 @@ public sealed class SqlRawTests
     [DataRow("{Name} <> E'it\\'s -- {Code}'")]
     [DataRow("{Name} <> $$-- {Code}$$")]
     [DataRow("/* c */ {Name} <> $q$ -- {Code}$q$")]
+    [DataRow("[it's] > 1 AND a = $$b$$ OR [it's] < {Rank}", DisplayName = "In the second reading alone, where brackets are names")]
+    [DataRow("/* /* */ it's */ a = $$b$$ AND {Rank} > 1 -- it's", DisplayName = "In the reading in which a comment holds no other")]
     public void A_literal_the_scan_cannot_read_is_refused_beside_a_comment(string sql)
         => StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a literal that is not read");
 
@@ -220,16 +222,46 @@ public sealed class SqlRawTests
     [DataRow("{Name} = ANY (ARRAY['a', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a', '{Code}']) AND »{Rank}« > 1»", DisplayName = "A subscript, as PostgreSQL has it")]
     [DataRow("{Name} = ANY (ARRAY['a]', '{Code}']) AND {Rank} > 1", "{Name}« = ANY (ARRAY['a]', '{Code}']) AND »{Rank}« > 1»", DisplayName = "One with a bracket in a literal")]
     [DataRow("(ARRAY['a'])[1] = {Name}", "«(ARRAY['a'])[1] = »{Name}", DisplayName = "One of a number")]
+    [DataRow("{Name} <> '5$–6$' AND {Rank} > 1", "{Name}« <> '5$–6$' AND »{Rank}« > 1»", DisplayName = "Two dollar signs in a literal, with no ASCII between them")]
+    [DataRow("{Name} <> '5$–6$' AND {Rank} > 1 -- c", "{Name}« <> '5$–6$' AND »{Rank}« > 1 -- c»", DisplayName = "The same ahead of a comment")]
+    [DataRow("{Name} <> '$a$' AND {Rank} > 1", "{Name}« <> '$a$' AND »{Rank}« > 1»", DisplayName = "What a tag looks like, in a literal")]
+    [DataRow("\"a{Rank}\" > 1 AND \"{Rank}b\" > {Rank}", "«\"a{Rank}\" > 1 AND \"{Rank}b\" > »{Rank}", DisplayName = "Braces in a name in double quotes")]
+    [DataRow("\"{Name}\" IS NOT NULL", "«\"»{Name}«\" IS NOT NULL»", DisplayName = "A path alone in double quotes is the column, as before")]
+    [DataRow("[{Name}] IS NOT NULL AND [it's] > 1", "«[»{Name}«] IS NOT NULL AND [it's] > 1»", DisplayName = "And in brackets that are a name")]
+    [DataRow("(a[b[1]] = {Rank}OR c[2] > 1)", "«(a[b[1]] = »{Rank}«OR c[2] > 1)»", DisplayName = "Two brackets that end two subscripts")]
+    [DataRow("d [e [1]] = {Rank}OR c[2] > 1", "«d [e [1]] = »{Rank}«OR c[2] > 1»", DisplayName = "The same behind a blank")]
+    [DataRow("d [e[1]]={Rank}AND(c[2]>1)", "«d [e[1]]=»{Rank}«AND(c[2]>1)»", DisplayName = "And with no other blank")]
+    [DataRow("(ARRAY [[NOT{Name}],[true]])[1][1]", "«(ARRAY [[NOT»{Name}«],[true]])[1][1]»", DisplayName = "A path beside a word behind a bracket")]
+    [DataRow("(d)[abs{Rank}] > 1 AND e[1][abs{Rank}] > 1", "«(d)[abs»{Rank}«] > 1 AND e[1][abs»{Rank}«] > 1»", DisplayName = "In a subscript behind a parenthesis and behind another")]
+    [DataRow("x = ANY (ARRAY [{Name},'b{Rank}c'])", "«x = ANY (ARRAY [»{Name}«,'b{Rank}c'])»", DisplayName = "Beside a letter in a literal of an array alone")]
+    [DataRow("true = ANY (ARRAY[NOT{Name}])", "«true = ANY (ARRAY[NOT»{Name}«])»", DisplayName = "A path beside a word in an array")]
+    [DataRow("true = ANY (ARRAY [{Name}IS NULL])", "«true = ANY (ARRAY [»{Name}«IS NULL])»", DisplayName = "The same behind a blank, ahead of the word")]
+    [DataRow("true = ANY (ARRAY [NOT{Name}])", "«true = ANY (ARRAY [NOT»{Name}«])»", DisplayName = "A path beside a word in an array behind a blank")]
+    [DataRow("true = ANY (ARRAY /* c */ -- OR\n [NOT{Name}])", "«true = ANY (ARRAY /* c */ -- OR\n [NOT»{Name}«])»", DisplayName = "Behind comments")]
+    [DataRow("(ARRAY[[NOT{Name}],[NOT{Rank}],[true]])[1][1]", "«(ARRAY[[NOT»{Name}«],[NOT»{Rank}«],[true]])[1][1]»", DisplayName = "In each part of an array of arrays")]
+    [DataRow("(\"d\")[1] > 1 AND \"d\" [abs{Rank}] > {Tags}[abs{Rank}]", "«(\"d\")[1] > 1 AND \"d\" [abs»{Rank}«] > »{Tags}«[abs»{Rank}«]»", DisplayName = "In a subscript behind a name in quotes and behind a path")]
+    [DataRow("t.or [abs{Rank}] > t /* c */. or[abs{Rank}] + floor [abs{Rank}]", "«t.or [abs»{Rank}«] > t /* c */. or[abs»{Rank}«] + floor [abs»{Rank}«]»", DisplayName = "Behind a column named like an operator, and behind a word that ends like one")]
+    [DataRow("NOT [a{Rank}b] = 1 AND [a{Rank}b] = 2 or\n[a{Rank}b] LIKE [a{Rank}b]", "«NOT [a{Rank}b] = 1 AND [a{Rank}b] = 2 or\n[a{Rank}b] LIKE [a{Rank}b]»", DisplayName = "In names behind the words no subscript stands behind")]
+    [DataRow("CASE [a{Rank}b] WHEN [a{Rank}b] THEN [a{Rank}b] ELSE [a{Rank}b] END", "«CASE [a{Rank}b] WHEN [a{Rank}b] THEN [a{Rank}b] ELSE [a{Rank}b] END»", DisplayName = "And behind those of a CASE")]
+    [DataRow("COALESCE([dbo].[a{Rank}b],[a{Rank}b])>[a{Rank}b]", "«COALESCE([dbo].[a{Rank}b],[a{Rank}b])>[a{Rank}b]»", DisplayName = "In names behind a dot, a parenthesis, a comma and an operator")]
+    [DataRow("[a\"b] <> '{Code}' OR [a\"b] IS NULL", "«[a\"b] <> '{Code}' OR [a\"b] IS NULL»", DisplayName = "A double quote in two names, a literal or a name between them")]
+    [DataRow("[a{Rank}b] > {Rank}", "«[a{Rank}b] > »{Rank}", DisplayName = "Braces beside a letter in brackets")]
+    [DataRow("[{Rank}b] > {Rank}", "«[{Rank}b] > »{Rank}", DisplayName = "Ahead of a letter alone")]
+    [DataRow("`a{Rank}b` > {Rank}", "«`a{Rank}b` > »{Rank}", DisplayName = "In backticks")]
+    [DataRow("d['a{Rank}'] > {Rank}", "«d['a{Rank}'] > »{Rank}", DisplayName = "In a literal in brackets")]
+    [DataRow("x [{Rank}, 'b{Rank}c'] > 1", "«x [»{Rank}«, 'b{Rank}c'] > 1»", DisplayName = "Beside a letter in a literal, in the brackets of a path")]
+    [DataRow("{Rank} = ANY (ARRAY[{Rank}, 1])", "{Rank}« = ANY (ARRAY[»{Rank}«, 1])»", DisplayName = "A path in a subscript's brackets")]
     public void An_apostrophe_in_a_delimited_name_opens_no_literal(string sql, string stored) => Assert.AreEqual(stored, P(x => Sql.Raw<bool>(sql)));
 
     /// <summary>Where brackets can be names or a literal's two ends, and a brace is in a literal by one of the two alone, the text is refused.</summary>
     [TestMethod]
     [DataRow("[it's] <> '{Code}' OR [it's] IS NULL")]
     [DataRow("`it's` <> '{Code}' OR `it's` IS NULL")]
-    [DataRow("[a\"b] <> '{Code}' OR [a\"b] IS NULL")]
+    [DataRow("d['a]'] = '{Code}' OR a > 'it' -- it's", DisplayName = "A subscript with a bracket in its text")]
+    [DataRow("/* /* */ it's */ a > '{Code}' -- it's", DisplayName = "A comment in another")]
     public void Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces(string sql)
     {
-        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "a name in brackets or backticks with a quote or a comment sign");
+        StringAssert.Contains(Refused(() => P(x => Sql.Raw<bool>(sql))), "brackets or backticks with a quote or a comment sign in them");
         Assert.AreEqual("«" + sql.Replace("{Code}", "a") + "»", P(x => Sql.Raw<bool>(sql.Replace("{Code}", "a"))), "Without braces there is nothing to tell apart.");
     }
 
@@ -242,6 +274,10 @@ public sealed class SqlRawTests
     {
         Assert.AreEqual("{Rank}« > 1 -- don't\n AND {Name} IS NULL»", Show(SqlTemplate.Raw("{Rank} > 1 -- don't\n AND {Name} IS NULL")));
         Assert.AreEqual("{Rank}« > 1 -- don't\n AND n <> '»{Name}«'»", Show(SqlTemplate.Raw("{Rank} > 1 -- don't\n AND n <> '{Name}'")));
+
+        // A path in quotes of the filter's own is one to both, so the index of such a filter is no migration.
+        const string delimited = "\"{Name}\" IS NOT NULL";
+        Assert.AreEqual(P(x => Sql.Raw<bool>(delimited)), Show(SqlTemplate.Raw(delimited)));
     }
 
     /// <summary>What stands around it is still checked: a conversion that can change the value has no spelling here either.</summary>

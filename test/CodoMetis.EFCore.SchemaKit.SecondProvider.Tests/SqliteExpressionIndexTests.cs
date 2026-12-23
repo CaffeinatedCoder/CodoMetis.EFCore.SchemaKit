@@ -537,6 +537,18 @@ public sealed class SqliteExpressionIndexTests
     // ── A statement as a string constant ──
 
     /// <summary>
+    /// A dialect that says nothing of how a statement is carried writes it as it is (#541): the
+    /// contract's member has a default, so one written before it goes on writing what it wrote.
+    /// </summary>
+    [TestMethod]
+    public void A_dialect_that_does_not_say_how_a_statement_is_carried_writes_it_as_it_is()
+    {
+        using var context = Contexts.Sqlite<People.Indexed>();
+        const string statement = "CREATE INDEX x ON t (a) WHERE a = 'a\nb\u2028$EF$';";
+        Assert.AreEqual(statement, context.GetService<ISchemaDialect>().Carried(statement));
+    }
+
+    /// <summary>
     /// SQLite runs no statement it is handed as a string: it has no <c>EXEC</c> and no
     /// <c>EXECUTE</c>, so nothing of a migration would read a statement written as a constant
     /// (issue 156). Its dialect answers with the kernel's refusal, and a contributor writes the

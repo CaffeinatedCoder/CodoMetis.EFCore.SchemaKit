@@ -73,9 +73,10 @@ white space, and `NaN` is above every number. The
 [page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-postgresql)
 lists them.
 
-A condition or a key that holds a text with a line break makes `migrations add` fail (`SK4001`):
-`migrations script --idempotent` would change that text. The message has the text on one line, for
-SQL of your own: `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")`.
+A text with a line break is fine in a condition or a key. The migration has it on one line, as
+`E'first line\nsecond line'`, so `migrations script --idempotent`, which indents every line, does
+not change it. SQL of your own is written the same way, except in a few forms such as `N'…'`, for
+which `migrations add` fails (`SK4001`) and says what to write.
 
 `migrations add` also fails for a key whose column has a type PostgreSQL does not take there, such as
 `json` in a B-tree index (`SK4006`), and for an index or a constraint that reads a generated column
