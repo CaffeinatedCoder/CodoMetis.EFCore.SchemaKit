@@ -374,13 +374,25 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         /// <summary>The compiled migrations as a migrations assembly, for a context that applies them itself.</summary>
         public static System.Reflection.Assembly ReplayAssembly => LoadedReplay.Value;
 
-        private static readonly Lazy<IReadOnlyList<Migration>> CompiledReplay = new(() =>
+        private static readonly Lazy<IReadOnlyList<Migration>> CompiledReplay = new(() => MigrationsOf(LoadedReplay.Value));
+
+        private static IReadOnlyList<Migration> MigrationsOf(System.Reflection.Assembly assembly) =>
         [
-            .. LoadedReplay.Value.GetTypes()
+            .. assembly.GetTypes()
                 .Where(t => typeof(Migration).IsAssignableFrom(t))
                 .OrderBy(t => t.GetCustomAttributes(typeof(MigrationAttribute), inherit: false).Cast<MigrationAttribute>().Single().Id, StringComparer.Ordinal)
                 .Select(t => (Migration)Activator.CreateInstance(t)!),
-        ]);
+        ];
+
+        private static readonly Lazy<System.Reflection.Assembly> LoadedForeignKey = new(() => Load(Path.Combine(Fixtures, "ScaffoldedForeignKey")));
+
+        private static readonly Lazy<IReadOnlyList<Migration>> CompiledForeignKey = new(() => MigrationsOf(LoadedForeignKey.Value));
+
+        /// <summary>
+        /// A temporal foreign key and the migration that takes it out (#478), both 5.6.0's:
+        /// <c>Initial</c>, then <c>Removed</c>.
+        /// </summary>
+        public static IReadOnlyList<Migration> ForeignKey => CompiledForeignKey.Value;
 
         /// <summary>
         /// A consumer's context after the move: SchemaKit's wiring, and the migrations 5.x scaffolded
@@ -409,6 +421,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             ("ScaffoldedLeaving/Initial", CompiledLeaving.Value.Migration),
             ("ScaffoldedReplay/Initial", Replay[0]),
             ("ScaffoldedReplay/Changed", Replay[1]),
+            ("ScaffoldedForeignKey/Initial", ForeignKey[0]),
+            ("ScaffoldedForeignKey/Removed", ForeignKey[1]),
         ];
 
         /// <summary>What 5.x's generator wrote from nothing to the second migration, and back to nothing: statement by statement.</summary>

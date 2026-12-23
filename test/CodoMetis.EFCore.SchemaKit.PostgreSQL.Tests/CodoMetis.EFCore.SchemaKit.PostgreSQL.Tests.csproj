@@ -54,6 +54,7 @@
     <ItemGroup>
         <Compile Include="../Fixtures/ComplexIndexes5x/Generator/LeavingTypes.cs" Link="Legacy/LeavingTypes.cs" />
         <Compile Include="../Fixtures/ComplexIndexes5x/Generator/CopyNamesModels.cs" Link="Legacy/CopyNamesModels.cs" />
+        <Compile Include="../Fixtures/ComplexIndexes5x/Generator/ForeignKeyTypes.cs" Link="Legacy/ForeignKeyTypes.cs" />
     </ItemGroup>
 
     <ItemGroup>

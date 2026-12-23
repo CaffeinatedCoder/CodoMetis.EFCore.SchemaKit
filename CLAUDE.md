@@ -44,7 +44,7 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001`, `SK3002` and `SK3003` (#400, #411, #405). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
-| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`), `ScaffoldedLeaving/` of what a declaration here is refused for (#545), an entity type for each shape, with its script; the types are `Generator/LeavingTypes.cs`, which the tests compile too, `ScaffoldedCopyNames/` the names it gave the copies in a hundred seeded TPC hierarchies (`Generator/CopyNamesModels.cs`, compiled by the tests too), from its own script for each. Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
+| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`), `ScaffoldedLeaving/` of what a declaration here is refused for (#545), an entity type for each shape, with its script; the types are `Generator/LeavingTypes.cs`, which the tests compile too, `ScaffoldedCopyNames/` the names it gave the copies in a hundred seeded TPC hierarchies (`Generator/CopyNamesModels.cs`, compiled by the tests too), from its own script for each, `ScaffoldedForeignKey/` two migrations, one with a temporal foreign key and one that takes it out (#478; `Generator/ForeignKeyTypes.cs` is compiled by the tests too). Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. `ScaffoldedLeaving/` is the same for five filters a declaration here is or was refused for (#545, #540). Checked in and never edited |
 | `test/Fixtures/Previews` | What each **published** preview of SchemaKit scaffolded for one model with every kind of declaration and its options (#545), a snapshot per version and package, written by that version's own package from nuget.org: `generate.sh` with a `Generator/` per package, whose `Model.cs` the tests compile too. Checked in and never edited. The version just published gets its file with the pull request that opens the next one |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
@@ -3042,8 +3042,10 @@ what is still missing).
   the period among the keys, a property it never wrote), and a constraint on a TPC type with
   derived types in a snapshot from before 5.5.0, as for an exclusion constraint. From 5.5.0 on it
   is read, in every table and under the names the published 5.6.0 gave it (#554). A temporal foreign
-  key is in the published 5.6.0 and is still refused (#478); it references the constraint, so
-  the drop could not run beside it.
+  key is in the published 5.6.0 and is still refused (#478, 11.x); it references the constraint, so
+  the drop could not run beside it. Its way on begins on 5.6.0, which scaffolds the foreign key's drop, and
+  goes on here with `WithPeriod()`: the message and the guide say it, and `TemporalForeignKeyTests`
+  follows it from the migrations 5.6.0 scaffolded, on PostgreSQL 18 too.
 - **What `PgIndex` cannot say of a 5.x index is refused by name:** a date or a time in a JSON
   document, which 5.x indexed as the member's text; `NULLS NOT DISTINCT` on an index that is
   not unique, which PostgreSQL keeps; an order on a key that is no B-tree's; an option or a
@@ -3399,7 +3401,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   `Operational<bool>`: a declaration that differs only in them has the same key and diffs to
   nothing, both ways (`How_an_index_is_built_is_no_migration`). A fill factor and a compression
   are in the catalog and are part of the index. SQL Server takes `ONLINE = ON` in a
-  transaction, but for a clustered index beside a column with `max` or an `xml` once the
+  transaction, but for a clustered index beside a column of a type no key has once the
   transaction has written anything (Msg 10635,
   `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`, #585), so no statement of the package is outside the migration's
   (`Every_statement_is_in_the_migrations_transaction`). Measured on the Developer edition alone.
@@ -3599,9 +3601,22 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
 - **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
   can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
   sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
-  (Msg 2725). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
+  (Msg 2725) or any other type no key has (Msg 10635, below). The ids, names and `Details` are the maintainer's, 2026-12-22 (#559). They are
   `SqlServerKeyTypes`' to say, `SqlServerColumnRuleTests` holds them, and a computed column is not
   asked there either.
+- **Beside a `max` type, an `xml`, a `geography` or a `geometry` the server builds a clustered index
+  online only where the transaction has written nothing before** (#585, decided by the maintainer on
+  2026-12-23: refused as `SK3008`). EF Core commits each migration by itself, so a database whose index
+  came by a migration of its own has it, and its application throws from `Migrate()` until `online:`
+  is taken out: say that, and never that no database can be created. A large column the same
+  migration drops or gives a length stops no build, and the package takes both
+  (`A_large_column_that_goes_in_the_same_migration_stops_no_online_build`). What the model does not
+  show is the server's to refuse, a record: a computed column, an alias type, `[nvarchar](max)`,
+  `sys.geography` (`A_large_column_the_model_does_not_show_is_the_servers_to_refuse`). `json` and
+  `vector` are measured by nobody. So `TakenGridLiveTests` asks for each cell in a
+  transaction that has written something: asked by itself, the statement was taken, and the grid said
+  so. The document's column of a JSON mapping is one of these, though no property has it
+  (`A_string_without_a_length_and_a_document_are_large_columns_too`).
 - **`SK3008` refuses a model that two migrations reach, too** (decided by the maintainer on
   2026-12-22, as #400 for `SK3001`): the server adds a `text` beside a clustered index it built
   online, and builds that index online no more. The check reads the model and not the migration,

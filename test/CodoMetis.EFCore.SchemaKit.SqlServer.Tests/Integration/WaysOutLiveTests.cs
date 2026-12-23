@@ -73,12 +73,12 @@ public sealed class WaysOutLiveTests
     }
 
     /// <summary>
-    /// Why the message about an online build beside a <c>text</c> does not say to map the property to
-    /// another type: beside a type with <c>max</c> or an <c>xml</c> the server takes the build by itself, and refuses it
-    /// once the transaction has written anything (Msg 10635), as every migration that creates the
-    /// table or drops the index it replaces has. A record: when it is taken, the sentence goes.
+    /// Why <see cref="OptionNotTaken" /> refuses an online build beside these types, and does not name
+    /// one of them as the way out of a <c>text</c> (#585): the server takes the build by itself, and
+    /// refuses it once the transaction has written anything (Msg 10635), as every migration that
+    /// creates the table or drops the index it replaces has. When it is taken there, the refusal goes.
     /// </summary>
-    [TestMethod, DataRow("nvarchar(max)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml")]
+    [TestMethod, DataRow("nvarchar(max)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml"), DataRow("geography"), DataRow("geometry")]
     public void Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else(string type)
     {
         var table = $"CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Body {type} NULL);";
@@ -96,5 +96,41 @@ public sealed class WaysOutLiveTests
         using LiveDatabase changed = new();
         changed.Execute($"{table} {plain}");
         Assert.AreEqual(10635, changed.Refused($"BEGIN TRANSACTION; DROP INDEX cx ON notes; {online} COMMIT;"), "in the place of the index it replaces");
+    }
+
+    private const string Written = "BEGIN TRANSACTION; CREATE TABLE others (Id int);";
+    private const string OnlineBuild = "CREATE CLUSTERED INDEX cx ON notes (Shelf) WITH (ONLINE = ON); COMMIT;";
+
+    /// <summary>
+    /// A large column the package does not see: a computed one, whose type is its expression's, an
+    /// alias type, and a type written in brackets or with its schema. The diff passes each, and the
+    /// server refuses the build. A record: where the package learns one, its row goes.
+    /// </summary>
+    [TestMethod]
+    [DataRow("AS CAST(Title AS nvarchar(max))"), DataRow("AS CAST(Title AS nvarchar(max)) PERSISTED"), DataRow("Long"), DataRow("[nvarchar](max)"), DataRow("sys.geography")]
+    public void A_large_column_the_model_does_not_show_is_the_servers_to_refuse(string column)
+    {
+        using LiveDatabase database = new();
+        database.Execute("CREATE TYPE Long FROM nvarchar(max)");
+        database.Execute($"CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Title nvarchar(50) NULL, Body {column});");
+        Assert.AreEqual(10635, database.Refused($"{Written} {OnlineBuild}"));
+    }
+
+    /// <summary>The package takes a model whose large column the same migration drops or gives a length, and so does the server.</summary>
+    [TestMethod, DataRow("DROP COLUMN Body"), DataRow("ALTER COLUMN Body nvarchar(50)")]
+    public void A_large_column_that_goes_in_the_same_migration_stops_no_online_build(string change)
+    {
+        using LiveDatabase database = new();
+        database.Execute("CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Body nvarchar(max) NULL); INSERT notes VALUES (1, 1, N'x');");
+        database.Execute($"BEGIN TRANSACTION; ALTER TABLE notes {change}; {OnlineBuild}");
+    }
+
+    /// <summary>A nonclustered index is built online with the column in it, on a table with a clustered key and rows, behind something written.</summary>
+    [TestMethod]
+    public void A_nonclustered_index_that_carries_a_large_column_is_built_online()
+    {
+        using LiveDatabase database = new();
+        database.Execute("CREATE TABLE notes (Id int NOT NULL PRIMARY KEY, Shelf int NOT NULL, Body nvarchar(max) NULL); INSERT notes VALUES (1, 1, N'x');");
+        database.Execute($"{Written} CREATE NONCLUSTERED INDEX ix ON notes (Shelf) INCLUDE (Body) WITH (ONLINE = ON); COMMIT;");
     }
 }
