@@ -304,8 +304,8 @@ compressed clustered index, under "Good to know":
   cannot be built with `online: true` (Msg 2725), which is `SK3008` too
   (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). An index can
   carry the column once you map the property to `nvarchar(max)`, `varchar(max)` or
-  `varbinary(max)`. For the online build, take `online:` out. Beside one of those three types SQL
-  Server builds a clustered index online only when the migration has written nothing else before it
+  `varbinary(max)`. For the online build, take `online:` out. Beside one of those three types, or an
+  `xml` column, SQL Server builds a clustered index online only when the migration has written nothing else before it
   (Msg 10635,
   `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`), so
   `EnsureCreated()` fails too.

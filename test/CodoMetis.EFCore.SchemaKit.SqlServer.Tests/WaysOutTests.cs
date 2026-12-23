@@ -26,6 +26,13 @@ public sealed class Cabin : ILabelled
     int ILabelled.Tag => A;
 }
 
+/// <summary>What a consumer has who implements the member as a public property.</summary>
+public sealed class LabelledCabin : ILabelled
+{
+    public int Id { get; set; }
+    public int Tag { get; set; }
+}
+
 /// <summary>
 /// Every way out a message of the package's names, followed (#554, #553, #572), as the kernel's
 /// <c>WaysOutTests</c> follows the kernel's. <c>WaysOutLiveTests</c> runs each on the server.
@@ -55,6 +62,11 @@ public sealed class WaysOutTests
 
     private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes, Action<ModelBuilder>? before = null)
         => new($"SqlServerStrings.{message}", says) { Refused = refused, Before = before ?? Cabins, Followed = followed, Writes = writes };
+
+    private static Action<ModelBuilder> ByHand(string where) => With(m => m.Entity<Cabin>().DeclareSqlServerUnchecked(
+        [new SqlServerIndex.Nonclustered([new SqlServerKey("A")]) { Name = "ix", Where = new Predicate(SqlTemplate.Raw(where)) }]));
+
+    private static void Labelled(ModelBuilder modelBuilder) => modelBuilder.Entity<LabelledCabin>().ToTable("cabins");
 
     private static readonly Action<ModelBuilder> Clustered = Declared(ss => ss.Clustered(x => x.A, name: "ix"));
     private static readonly Action<ModelBuilder> Nonclustered = Declared(ss => ss.Nonclustered(x => x.A, name: "ix"));
@@ -122,6 +134,12 @@ public sealed class WaysOutTests
             "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([A]) INCLUDE ([No])"),
         Row("KeyAlsoIncluded", "take the property out of the included columns", Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.A], name: "ix")), Nonclustered, PlainIndex),
         Row("ReadThroughAnotherMember", "Make the declaration over 'Cabin' itself", Declared(_ => SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")), Nonclustered, PlainIndex),
+        Row("ReadThroughAnotherMember", "or implement the member as a public property", Declared(_ => SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")),
+            m => { Labelled(m); m.Entity<LabelledCabin>().DeclareSqlServer(_ => [SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")]); }, "ON [cabins] ([Tag])", Labelled),
+
+        // ── A condition by hand that one constant does not carry ──
+        Row("ConstantBreaksALineInAQuote", "close it", ByHand("[T] = N'a\n AND [A] > 1"), ByHand("[T] = N'a'\n AND [A] > 1"), "WHERE [T] = N''a''"),
+        Row("ConstantContinuesALine", "or end the line elsewhere", ByHand("[A] > 1 /* \\\n */"), ByHand("[A] > 1 /*\n \\ */"), "WHERE [A] > 1"),
 
         // ── A condition ──
         Row("FilterTakesNoOr", "declare each with its own condition and a name of its own.",
@@ -156,7 +174,7 @@ public sealed class WaysOutTests
         Row("WayOutOfAKeyWithoutALength", "state one that has a length, HasColumnType(\"nvarchar(450)\")",
             Both(OnLong, LongIs("nvarchar(max)")), Both(OnLong, LongIs("nvarchar(450)")), "([Long])", With(LongIs("nvarchar(max)"))),
         Row("WayOutOfAKeyWithoutALength", "Or take the property out of the keys and carry its column in the include: of ss.Nonclustered(…).", OnLong, CarryingLong, "INCLUDE ([Long])"),
-        Row("WayOutOfAKeyNoIndexCarries", "HasColumnType(\"nvarchar(450)\")", Both(OnLong, LongIs("ntext")), Both(OnLong, LongIs("nvarchar(450)")), "([Long])", With(LongIs("ntext"))),
+        Row("WayOutOfAKeyNoIndexCarries", "map the property to a type with a length, HasColumnType(\"nvarchar(450)\")", Both(OnLong, LongIs("ntext")), Both(OnLong, LongIs("nvarchar(450)")), "([Long])", With(LongIs("ntext"))),
         Row("WayOutOfAKeyNoIndexCarries", "or HasColumnType(\"varbinary(900)\")",
             Both(Declared(ss => ss.Nonclustered(x => x.Digest, name: "ix")), m => m.Entity<Cabin>().Property(x => x.Digest).HasColumnType("image")),
             Both(Declared(ss => ss.Nonclustered(x => x.Digest, name: "ix")), m => m.Entity<Cabin>().Property(x => x.Digest).HasColumnType("varbinary(900)")),
@@ -171,7 +189,7 @@ public sealed class WaysOutTests
         Row("AndTheKeyIsSparse", "or declare the index with ss.Nonclustered(…)", Both(ClusteredOnLong, SparseLong), Both(OnLong, Both(LongIs(null, 100), SparseLong)), "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([Long])", With(SparseLong)),
 
         // ── A carried column, and an option beside a column ──
-        Row("WayOutOfACarriedLargeObject", "HasColumnType(\"nvarchar(max)\")", Both(CarryingLong, LongIs("ntext")), Both(CarryingLong, LongIs("nvarchar(max)")), "INCLUDE ([Long])", With(LongIs("ntext"))),
+        Row("WayOutOfACarriedLargeObject", "Map the property to the type that holds the same and that an index carries, HasColumnType(\"nvarchar(max)\")", Both(CarryingLong, LongIs("ntext")), Both(CarryingLong, LongIs("nvarchar(max)")), "INCLUDE ([Long])", With(LongIs("ntext"))),
         Row("WayOutOfACarriedLargeObject", "HasColumnType(\"varchar(max)\")", Both(CarryingLong, LongIs("text")), Both(CarryingLong, LongIs("varchar(max)")), "INCLUDE ([Long])", With(LongIs("text"))),
         Row("WayOutOfACarriedLargeObject", "or HasColumnType(\"varbinary(max)\")", Both(CarryingDigest, DigestIs("image")), Both(CarryingDigest, DigestIs("varbinary(max)")), "INCLUDE ([Digest])", With(DigestIs("image"))),
         Row("WayOutOfACarriedLargeObject", "or take it out of include:", Both(CarryingLong, LongIs("ntext")), Both(Nonclustered, LongIs("ntext")), PlainIndex, With(LongIs("ntext"))),

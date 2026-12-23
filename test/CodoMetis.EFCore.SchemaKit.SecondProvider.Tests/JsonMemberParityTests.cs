@@ -176,6 +176,25 @@ public sealed class JsonMemberParityTests
         }
     }
 
+    /// <summary>
+    /// A long as a decimal is <c>decimal(20,0)</c> to SQL Server's queries and <c>decimal</c> to the
+    /// snapshot, as it is on PostgreSQL (issue 553): refused with the type to state, which is taken.
+    /// </summary>
+    [TestMethod]
+    public void On_SQL_Server_a_member_whose_type_the_snapshot_does_not_keep_is_refused_with_the_type_to_state()
+    {
+        using var part = Contexts.SqlServer<StatedMemberModels.BigAsADecimal>();
+        var differ = part.GetService<IMigrationsModelDiffer>();
+        var finding = (SchemaDiagnostic.JsonMemberTypeNotKept)Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, part.Relational())).Diagnostics.Single();
+
+        StringAssert.Contains(Ordered(part, x => x.Prefs.Big, "[h]."), $"AS {finding.StoreType})", "the query");
+        Assert.AreEqual("decimal(20,0)", finding.StoreType);
+
+        using var whole = Contexts.SqlServer<StatedMemberModels.BigAsTheWholeDecimal>();
+        Assert.IsEmpty(whole.GetService<IMigrationsModelDiffer>().GetDifferences(whole.Snapshot(), whole.Relational()));
+        Assert.IsEmpty(whole.GetService<IMigrationsModelDiffer>().GetDifferences(whole.Relational(), whole.Snapshot()));
+    }
+
     /// <summary>Without a dialect of its own a provider has the kernel's, which has no answer for a member.</summary>
     [TestMethod]
     public void The_kernels_own_dialect_writes_no_member()

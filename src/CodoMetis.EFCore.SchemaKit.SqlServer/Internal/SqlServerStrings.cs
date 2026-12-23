@@ -154,7 +154,7 @@ internal static class SqlServerStrings
     // the table or changes the index can say of itself (issue 578).
     public const string WayOutOfAnOnlineBuildBesideALargeObject =
         "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration. " +
-        "Beside an nvarchar(max), a varchar(max) or a varbinary(max) it builds one only ahead of everything else in the transaction (Msg 10635), so another type for the column does not help.";
+        "Beside an nvarchar(max), a varchar(max), a varbinary(max) or an xml it builds one only ahead of everything else in the transaction (Msg 10635), so another type for the column does not help.";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 

@@ -669,7 +669,7 @@ the same overlaps (`Moving_it_to_an_exclusion_constraint_drops_it_and_creates_th
 | 5.x | Now | First migration | Held by |
 |---|---|---|---|
 | `HasTemporalConstraint(keys, period)` | `HasAlternateKey(…).WithoutOverlaps()`, the period last | A drop and a create under the same name | `Moving_a_temporal_constraint_to_WithoutOverlaps_drops_and_creates_it_under_the_same_name` |
-| `HasTemporalConstraint(keys, period, name)` | The same, with `HasName("…")` on the key | A drop and a create under the same name | `A_name_given_to_5x_is_the_keys_name` ¹ |
+| `HasTemporalConstraint(keys, period, name)` | The same, with `HasName("…")` on the key | A drop and a create under the same name. On the root of a TPC hierarchy, see [below](#good-to-know-about-temporal-constraints) | `A_name_given_to_5x_is_the_keys_name` ¹ |
 | `HasTemporalForeignKey(…)` | Nothing yet. Keep the project on 5.x ([#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478)). Npgsql's own form is `HasForeignKey(…).WithPeriod()`, which you can write in a new model | `migrations add` fails | `What_5x_declared_on_an_entity_type_is_refused_when_nothing_reads_it` |
 
 ¹ The test compares with a snapshot written in the test in 5.x's form, not with one 5.x wrote.
@@ -687,6 +687,12 @@ the same overlaps (`Moving_it_to_an_exclusion_constraint_drops_it_and_creates_th
   one of them: "The property 'Tariff.Valid' is part of a key and so cannot be modified"
   (`The_native_keys_period_cannot_be_changed_on_a_tracked_entity`). In 5.x the period was an ordinary
   column.
+- **On the root of a TPC hierarchy, leave the name out.** 5.x gave the constraint in a derived
+  type's table a name of its own, `ak_{table}`. `HasName("ak")` gives the key that one name in every
+  table, and PostgreSQL rejects the second (42P07,
+  `One_name_for_the_key_in_two_tables_is_refused_by_the_server`). Without `HasName` each table's key
+  has the table in its name. To keep a name of your own, declare an exclusion constraint: SchemaKit
+  adds the table to its name in the derived types' tables.
 - **A multirange period has no native key.** Your model fails to build
   (`A_multirange_period_has_no_native_key`). An exclusion constraint takes a multirange.
 - **A temporal constraint on a TPC type is in every table of the hierarchy.** The migration drops

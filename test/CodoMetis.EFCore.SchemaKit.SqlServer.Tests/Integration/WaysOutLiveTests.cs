@@ -74,14 +74,14 @@ public sealed class WaysOutLiveTests
 
     /// <summary>
     /// Why the message about an online build beside a <c>text</c> does not say to map the property to
-    /// another type: beside <c>nvarchar(max)</c> the server takes the build by itself, and refuses it
+    /// another type: beside a type with <c>max</c> or an <c>xml</c> the server takes the build by itself, and refuses it
     /// once the transaction has written anything (Msg 10635), as every migration that creates the
     /// table or drops the index it replaces has. A record: when it is taken, the sentence goes.
     /// </summary>
-    [TestMethod]
-    public void Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else()
+    [TestMethod, DataRow("nvarchar(max)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml")]
+    public void Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else(string type)
     {
-        const string table = "CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Body nvarchar(max) NULL);";
+        var table = $"CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Body {type} NULL);";
         const string online = "CREATE CLUSTERED INDEX cx ON notes (Shelf) WITH (ONLINE = ON);";
         const string plain = "CREATE CLUSTERED INDEX cx ON notes (Id);";
 

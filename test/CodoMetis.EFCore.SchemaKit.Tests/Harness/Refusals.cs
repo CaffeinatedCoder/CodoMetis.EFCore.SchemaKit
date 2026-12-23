@@ -28,6 +28,12 @@ internal sealed record Refusal(string Message, string Shape)
     public Action<ModelBuilder>? Corrected { get; init; }
 
     /// <summary>
+    /// The words of the message that <see cref="Corrected" /> follows. A row that has none does not
+    /// stand for its message's advice, and <see cref="WaysOut" /> asks for one that does.
+    /// </summary>
+    public string? Says { get; init; }
+
+    /// <summary>
     /// The snapshot, where another package wrote it. The context's own model is not asked then:
     /// what it is refused for is the old format, whatever it holds.
     /// </summary>
@@ -81,6 +87,7 @@ internal sealed class RefusalTable(Action<DbContextOptionsBuilder<ModelOf>> prov
         catch (Exception refused) when (refused is not AssertFailedException)
         {
             Assert.IsTrue(Says(row.Message, refused), $"{row} is refused in other words: {refused.Message}");
+            if (row.Says is { } way) StringAssert.Contains(refused.ToString(), way, $"{row}: the message names another way.");
 
             // A row is one mistake, and no finding is a consequence of another.
             if (refused is SchemaValidationException { Diagnostics: var findings })

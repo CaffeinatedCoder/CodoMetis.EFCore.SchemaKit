@@ -39,12 +39,14 @@ public sealed class SchemaDialectTests
 
     /// <summary>
     /// A store type is written into a statement as the model's mapping states it, when it has the
-    /// form of one: words, with numbers in parentheses, and brackets for an array. There is no
-    /// hole for a string, and a type's name is no way round that.
+    /// form of one: words, with numbers in parentheses, and brackets for an array, or a name with
+    /// its schema, each in double quotes where the model has them. There is no hole for a string,
+    /// and a type's name is no way round that: a quote in one is doubled, or it is none.
     /// </summary>
     [TestMethod]
     [DataRow("integer"), DataRow("double precision"), DataRow("numeric(10,2)"), DataRow("numeric(10, 2)"), DataRow("character varying(20)")]
     [DataRow("timestamp(3) with time zone"), DataRow("nvarchar(max)"), DataRow("int"), DataRow("integer[]"), DataRow("TEXT")]
+    [DataRow("app.mood"), DataRow("\"Mood\""), DataRow("app.\"Mood\""), DataRow("\"my app\".\"the \"\"mood\"\"\"[]"), DataRow("\"); DROP TABLE t; --\"")]
     public void A_store_type_of_the_usual_form_is_written(string storeType)
     {
         using var context = Context(Provider.Npgsql);
@@ -53,7 +55,7 @@ public sealed class SchemaDialectTests
     }
 
     [TestMethod]
-    [DataRow("integer); DROP TABLE t; --"), DataRow("\"Mood\""), DataRow("app.mood"), DataRow("numeric(10,2,3)"), DataRow("integer "), DataRow(" integer")]
+    [DataRow("integer); DROP TABLE t; --"), DataRow("\"Mood"), DataRow("Mood\""), DataRow("\"a\"b\""), DataRow("\"\""), DataRow("\"a\nb\""), DataRow("a.b.c"), DataRow(".mood"), DataRow("app."), DataRow("my-type"), DataRow("numeric(10,2,3)"), DataRow("integer "), DataRow(" integer")]
     [DataRow("numeric(a)"), DataRow("text'"), DataRow("int4range(1)(2)"), DataRow("a--b"), DataRow("varchar()")]
     [DataRow("integer\n"), DataRow("integer\r\n"), DataRow("numeric(10,2)\n")] // Issue 401: a dollar sign matches ahead of a line break that ends the text.
     public void Anything_else_is_no_store_type(string storeType)

@@ -72,6 +72,8 @@ public sealed class WaysOutTests
         e.ComplexProperty(x => x.Papers, p => { p.ToJson(); p.ComplexCollection(x => x.Pages); });
     });
 
+    private static void InTwoTables(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().SplitToTable("ware_details", t => t.Property(x => x.S));
+
     private static Action<ModelBuilder> With(Action<ModelBuilder> more) => modelBuilder => { Wares(modelBuilder); more(modelBuilder); };
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Ware>, IReadOnlyList<IPgDeclaration<Ware>>> declare) => With(m => m.Entity<Ware>().DeclarePostgres(pg => [.. declare(pg)]));
@@ -114,6 +116,9 @@ public sealed class WaysOutTests
         Declaring("BoundToOneKey", "Remove one of them",
             Declared(pg => [pg.BTree(x => x.S, where: x => x.A == 5), pg.BTree(x => x.S, where: x => (int?)x.A == 5)]),
             Declared(pg => [pg.BTree(x => x.S, where: x => x.A == 5)]), "WHERE \"A\" = 5;"),
+        Declaring("HandWrittenSqlOnASplitEntity", "or map the entity to one table",
+            With(m => { InTwoTables(m); m.Entity<Ware>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("\"Id\" > 1"), name: "ix")]); }),
+            Declared(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("\"Id\" > 1"), name: "ix")]), "ON wares (\"Id\") WHERE \"Id\" > 1;") with { Before = With(InTwoTables) },
         Declaring("NeedsWhatNothingBrings", "map one into it",
             With(m => m.Model.Declare([new TestReport(["schema:yard"]) { Name = "report" }])),
             With(m => { m.HasSequence("numbers", "yard"); m.Model.Declare([new TestReport(["schema:yard"]) { Name = "report" }]); }), "CREATE REPORT report"),
@@ -165,8 +170,9 @@ public sealed class WaysOutTests
         Condition("NotACharacter", AsSql, x => x.C == 70000, x => Sql.Raw<bool>("ascii({C}) = 65"), "ascii(\"C\") = 65"),
         Condition("ConversionNotTranslated", "Compare the property with a value of its own type (x.Amount == 2m", x => (int)x.D == 2, x => x.D == 2m, "\"D\" = 2.0"),
         Condition("ConversionNotTranslated", AsSql, x => (int)x.D == 2, x => Sql.Raw<bool>("trunc({D}) = 2"), "trunc(\"D\") = 2"),
-        Condition("MemberOfScalarNotTranslated", AsSql, x => x.At.Year == 2026, x => Sql.Raw<bool>("{At} >= TIMESTAMPTZ '2026-01-01 00:00:00Z'"), "\"At\" >= TIMESTAMPTZ '2026-01-01 00:00:00Z'"),
-        OfAKey("NullHandedToMethod", "an empty string (\"\") where a text is to be taken out", x => x.S.Replace("a", null), x => x.S.Replace("a", ""), "(replace(\"S\", 'a', ''))"),
+        Condition("MemberOfScalarNotTranslated", AsSql, x => x.At.Year == 2026, 
+            x => Sql.Raw<int>("date_part('year', {At} AT TIME ZONE 'UTC')::integer") == 2026, "(date_part('year', \"At\" AT TIME ZONE 'UTC')::integer) = 2026"),
+        OfAKey("NullHandedToMethod", "Write the value that is meant: an empty string (\"\") where a text is to be taken out", x => x.S.Replace("a", null), x => x.S.Replace("a", ""), "(replace(\"S\", 'a', ''))"),
         OfAKey("NullableHandedToMethod", "Say what a null stands for, x.Nick ?? \"\"", x => x.S.Replace("a", x.T), x => x.S.Replace("a", x.T ?? ""), "(replace(\"S\", 'a', coalesce(\"T\", '')))"),
         Condition("NullableHandedToMethod", "or leave those rows out with a null test in front",
             x => x.S.Replace("a", x.T) == "b", x => x.T != null && x.S.Replace("a", x.T) == "b", "(\"T\" IS NOT NULL AND replace(\"S\", 'a', \"T\") = 'b')"),
@@ -202,6 +208,8 @@ public sealed class WaysOutTests
         ("C14_internal_service_provider_with_schemakit_added", ["InternalServiceProviderWithoutServices", "NoInnerRegistration"]),
         ("An_assembly_without_the_reference_passes", ["LegacyPackageReferenced"]),
         ("One_model_with_a_check_of_the_provider_works_on_both", ["NoContributorForOwner"]),
+        ("A_null_test_on_a_complex_property_is_refused_with_the_member_EF_Core_tests_named", ["PathEndsOnComplexProperty: test the member EF Core's own query tests", "PathEndsOnComplexProperty: test its discriminator"]),
+        ("AddSchemaContributor's own tests: which package has the kind, the kernel does not know", ["NeedsWhatNothingBrings: register that package"]),
         ("the newer version of the package, which reads what this one refuses", ["DeclarationPropertyNotRead", "UnknownEpoch"]),
 
         // The declarations, read and amended.
@@ -229,7 +237,7 @@ public sealed class WaysOutTests
         ("the verifier, which refuses no migration", ["VerifyWithoutSchemaKit", "DifferentWithoutAFacet"]),
         (APackagesAuthor,
         [
-            "DropIfExists", "EmptyDeclarationName", "EmptyDeclarationSchema", "ReservedPropertyName", "ReadLostTheHeader", "ReadChangedTheDeclaration",
+            "DropIfExists", "EmptyDeclarationName", "EmptyDeclarationSchema", "ReadLostTheHeader", "ReadChangedTheDeclaration",
             "ContributorNotDerived", "TableOwnerOnTheModel", "ModelOwnerOnAnEntityType", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding", "LegacyReaderReturnedNull",
             "TwoReadersForOneAnnotation", "RebuildBeforeTables", "RenameBeforeTablesCollides", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements",
             "StatementsWithoutInPlace", "ContributorWithoutPlacement", "TwoRewritersForOneOperation", "LegacyRewriterChangedTheOperation", "LegacyRewriterTookOffAnother",
@@ -241,8 +249,10 @@ public sealed class WaysOutTests
 
     /// <summary>
     /// A snapshot of <c>11.0.0-preview.1</c> (#572): <c>migrations remove</c> asks of the snapshot
-    /// what every diff asks and is refused with it, so the files go by hand, and the model without a
-    /// snapshot is scaffolded.
+    /// what every diff asks and is refused with it, so the files go by hand. Where the migrations
+    /// that hold a declaration were the first, the model without a snapshot is scaffolded; where a
+    /// migration stood before them, the snapshot is the one it was written with, or the table would
+    /// be created a second time.
     /// </summary>
     [TestMethod]
     public void The_files_of_a_preview_1_migration_are_deleted_and_the_model_scaffolded_again()
@@ -257,12 +267,23 @@ public sealed class WaysOutTests
         foreach (var answer in Leaving.Ask(now, held))
         {
             Assert.IsNotNull(answer.Refusal, answer.Way);
-            StringAssert.Contains(answer.Refusal.Message, "Delete the files of the migrations that hold it and the model snapshot, and scaffold them again");
+            StringAssert.Contains(answer.Refusal.Message, "delete the files of those migrations, put the model snapshot back as it was before them, or delete it where they were the first");
         }
 
         CollectionAssert.AreEqual(
             new[] { nameof(CreateTableOperation), "CREATE INDEX ix ON wares (\"A\");" },
             now.GetService<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(now)).Select(operation => operation is SqlOperation sql ? sql.Sql : operation.GetType().Name).ToList());
+    }
+
+    [TestMethod]
+    public void Behind_an_earlier_migration_the_snapshot_goes_back_to_the_one_from_before_and_the_table_is_not_created_again()
+    {
+        using var now = Leaving.Context(RefusalTableTests.Npgsql, Declared(pg => [pg.BTree(x => x.A, name: "ix")]));
+        var answers = Leaving.Ask(now, Leaving.Written(RefusalTableTests.Npgsql, Wares));
+
+        foreach (var answer in answers) Assert.IsNull(answer.Refusal, answer.Way);
+        CollectionAssert.AreEqual(new[] { "CREATE INDEX ix ON wares (\"A\");" }, answers[0].Shape.ToList());
+        CollectionAssert.AreEqual(new[] { "DROP INDEX ix;" }, answers[1].Shape.ToList());
     }
 
     /// <summary>What only a hand puts into a snapshot is put right by hand, as each message says: one copy deleted, the annotation moved, or taken off.</summary>

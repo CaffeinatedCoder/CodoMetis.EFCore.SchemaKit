@@ -200,8 +200,10 @@ internal static class SchemaKitStrings
             var higher when higher > known => "The snapshot was written by a newer SchemaKit: reading it as the older format would resolve it wrongly. Update the package.",
             var preview when preview == 2 =>
                 "That is the format of 11.0.0-preview.1, which this version does not read: it kept SQL as one string, and what a " +
-                "string leaves out cannot be read back. Delete the files of the migrations that hold it and the model snapshot, and scaffold " +
-                "them again: 'dotnet ef migrations remove' reads the snapshot too, and is refused as this is.",
+                "string leaves out cannot be read back. Take each database that has the migrations that hold it back to the migration before them, " +
+                "'dotnet ef database update <migration>', while the project still references that version. Then delete the files of those migrations, " +
+                "put the model snapshot back as it was before them, or delete it where they were the first, and scaffold them again with this version: " +
+                "'dotnet ef migrations remove' reads the snapshot too, and is refused as this is.",
             _ => "That is an older format, which this version does not read: reading it as the newer one would resolve it wrongly.",
         };
 
@@ -380,6 +382,11 @@ internal static class SchemaKitStrings
         => $"The path '{path}' on {entity} goes through '{segment}', which is a collection. A member of one of its elements " +
            "has no single value in a row: the collection as a whole can be named, and nothing inside it.";
 
+    public static string JsonMemberTypeNotKept(string entity, string path, string storeType, string snapshotType)
+        => $"The path '{path}' on {entity} names a member of a JSON document that is stored through a value converter. EF Core's queries read it as " +
+           $"{storeType}, and the model snapshot does not keep that: it is read as {snapshotType} there, so every migration would drop the object that " +
+           $"reads the member and create it again. State the type on the member, HasColumnType(\"{storeType}\").";
+
     public static string JsonMemberStatesACollation(string entity, string path, string collation)
         => $"The path '{path}' on {entity} names a member of a JSON document whose collation is stated with UseCollation('{collation}'). " +
            "A member has no column of its own, so the database holds no collation for it, and what the model states would not be " +
@@ -390,7 +397,7 @@ internal static class SchemaKitStrings
 
     public static string NotAStoreType(string storeType)
         => $"'{storeType}' cannot be written into a statement as a store type: only a type name of plain words, with numbers " +
-           "in parentheses where it has them. Write the expression that needs it as SQL by hand.";
+           "in parentheses where it has them, or a name in double quotes, each with its schema in front where it has one. Write the expression that needs it as SQL by hand.";
 
     public static string PathHasNoColumn(string entity, string path, TableRef table)
         => $"The path '{path}' on {entity} has no column in the table '{table}'.";

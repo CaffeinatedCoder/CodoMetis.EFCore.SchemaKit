@@ -1,3 +1,5 @@
+using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+
 namespace CodoMetis.EFCore.SchemaKit;
 
 // What the kernel refuses of the context's own model beside its names (#44, the ids and the names
@@ -304,6 +306,44 @@ public abstract partial record SchemaDiagnostic
             ["length"] = Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["limit"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["usedBy"] = string.Join(Separator, UsedBy),
+        };
+    }
+
+    /// <summary>
+    /// An object reads a member of a JSON document that has another type in the model snapshot than
+    /// in the model, so that the two read it by two expressions: every migration would drop the
+    /// object and create it again.
+    /// </summary>
+    public sealed record JsonMemberTypeNotKept : SchemaDiagnostic
+    {
+        /// <summary>The id of such a member: <c>SK1011</c>.</summary>
+        public const string DiagnosticId = "SK1011";
+
+        internal JsonMemberTypeNotKept(string entityType, string path, string storeType, string snapshotType)
+            : base(DiagnosticId) => (EntityType, Path, StoreType, SnapshotType) = (entityType, path, storeType, snapshotType);
+
+        /// <summary>The entity type.</summary>
+        public string EntityType { get; }
+
+        /// <summary>The member, as the path of its property.</summary>
+        public string Path { get; }
+
+        /// <summary>The type the model and EF Core's queries read it as: what to state.</summary>
+        public string StoreType { get; }
+
+        /// <summary>The type the snapshot is read as.</summary>
+        public string SnapshotType { get; }
+
+        /// <inheritdoc />
+        public override string Message => $"{Id}: {SchemaKitStrings.JsonMemberTypeNotKept(EntityType, Path, StoreType, SnapshotType)}";
+
+        /// <summary><c>entityType</c>, <c>path</c>, <c>storeType</c> and <c>snapshotType</c>, as the properties of the same names.</summary>
+        public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["entityType"] = EntityType,
+            ["path"] = Path,
+            ["storeType"] = StoreType,
+            ["snapshotType"] = SnapshotType,
         };
     }
 }

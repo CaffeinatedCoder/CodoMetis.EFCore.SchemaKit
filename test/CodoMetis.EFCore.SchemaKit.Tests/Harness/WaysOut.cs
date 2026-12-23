@@ -10,7 +10,7 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
 /// <summary>
 /// One way out that a refusal names, and the model it leads to (#554, #553, #572: three messages
 /// whose advice, followed, met the same refusal again or another one). A message with two ways
-/// has two rows.
+/// has two rows, and each way of a message has one (<see cref="WaysOut.Accounts_for" />).
 /// </summary>
 /// <param name="Message">The message: a member of a strings class.</param>
 /// <param name="Says">The words that name this way, as they stand in the message.</param>
@@ -130,12 +130,16 @@ internal sealed partial class WaysOut(Action<DbContextOptionsBuilder<ModelOf>> p
     /// </summary>
     /// <param name="strings">The strings class.</param>
     /// <param name="table">The rows of the package's table of refusals.</param>
-    /// <param name="elsewhere">What follows the others: a test's name, or for a package's author the reason why nothing here does.</param>
+    /// <param name="elsewhere">What follows the others, messages or, as <c>Message: the words</c>, one way of a message: a test's name, or for a package's author the reason why nothing here does.</param>
     public void Accounts_for(Type strings, IReadOnlyList<Refusal> table, IReadOnlyList<(string By, string[] Messages)> elsewhere)
     {
         var naming = Messages.Of(strings).Where(message => !Messages.IsId(message) && Messages.Text(message).Any(piece => Imperative().IsMatch(piece))).ToHashSet(StringComparer.Ordinal);
-        var here = rows.Select(row => row.Message).Concat(table.Where(row => row.Corrected is not null).Select(row => row.Message)).ToHashSet(StringComparer.Ordinal);
-        var listed = elsewhere.SelectMany(entry => entry.Messages.Select(name => $"{strings.Name}.{name}")).ToList();
+        var followed = rows.Select(row => (row.Message, row.Says)).Concat(table.Where(row => row.Says is not null).Select(row => (row.Message, Says: row.Says!)))
+            .Concat(elsewhere.SelectMany(entry => entry.Messages).Select(name => name.Split(": ", 2)).Where(parts => parts.Length == 2).Select(parts => (Message: $"{strings.Name}.{parts[0]}", Says: parts[1])))
+            .ToLookup(row => row.Message, row => row.Says, StringComparer.Ordinal);
+        var here = followed.Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
+        // "Message", or "Message: the words" of one way beside others that have a row.
+        var listed = elsewhere.SelectMany(entry => entry.Messages).Where(name => !name.Contains(": ", StringComparison.Ordinal)).Select(name => $"{strings.Name}.{name}").ToList();
         var known = RepositoryLayout.Files().Where(file => file.EndsWith("Tests.cs", StringComparison.Ordinal))
             .SelectMany(file => TestMethod().Matches(File.ReadAllText(file))).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
@@ -143,6 +147,13 @@ internal sealed partial class WaysOut(Action<DbContextOptionsBuilder<ModelOf>> p
         [
             .. naming.Where(message => !here.Contains(message) && !listed.Contains(message, StringComparer.Ordinal))
                 .Select(message => $"{message} names a way out that nothing follows: {string.Join("…", Messages.Text(message).Where(piece => Imperative().IsMatch(piece)))}"),
+            .. from message in naming.Where(here.Contains)
+               from piece in Messages.Text(message)
+               from Match found in Imperative().Matches(piece)
+               let begins = Beginning(piece, found)
+               where !followed[message].Any(says => says.Contains(begins, StringComparison.OrdinalIgnoreCase) || begins.Contains(says, StringComparison.OrdinalIgnoreCase))
+               select $"{message} names a way out without a row of its own: {piece[found.Index..]}",
+            .. table.Where(row => row is { Says: not null, Corrected: null }).Select(row => $"{row} says what to do and has no model that does it."),
             .. listed.Where(message => !naming.Contains(message)).Select(message => $"{message} is listed as followed elsewhere, and names no way out."),
             .. listed.Where(here.Contains).Select(message => $"{message} is listed as followed elsewhere, and has a row."),
             .. elsewhere.Where(entry => !entry.By.Contains(' ', StringComparison.Ordinal) && !known.Contains(entry.By)).Select(entry => $"{entry.By} is no test."),
@@ -150,10 +161,18 @@ internal sealed partial class WaysOut(Action<DbContextOptionsBuilder<ModelOf>> p
         Assert.IsEmpty(wrong, string.Join("\n", wrong));
     }
 
+    // The verb and what follows it, up to a filled-in value or a few words: enough to tell one way from another.
+    private static string Beginning(string piece, Match found)
+    {
+        var verb = found.Groups["verb"].Index;
+        return piece[verb..Math.Min(piece.Length, verb + 18)].Trim().TrimEnd('.');
+    }
+
     [GeneratedRegex(@"\[TestMethod[^\]]*\][^{=]*?public (?:async )?(?:void|Task) ([A-Za-z0-9_]+)\(")]
     private static partial Regex TestMethod();
 
-    // A sentence, or a part of one, that tells the reader to do something.
-    [GeneratedRegex(@"(?:^|[.:;,] |\) |\bor |\band |\bthen |\binstead, )(?:Then |then |please )?(?:Add|Answer|Apply|Call|Carry|Change|Close|Compare|Declare|Delete|Derive|Drop|Give|Implement|Include|Index|Keep|Leave|Make|Map|Move|Name|Pick|Put|Read|Reference|Register|Remove|Replace|Report|Return|Say|Set|State|Take|Test|Update|Use|Verify|Write)\b", RegexOptions.IgnoreCase)]
+    // A sentence, or a part of one, that tells the reader to do something. A literal of the source
+    // begins anywhere in a sentence, so three of them begin with such a word and tell a fact.
+    [GeneratedRegex(@"(?:^|[.:;,] |\) |\bor |\band |\bthen |\binstead, )(?:Then |then |please )?(?<verb>Add|Answer|Apply|Call|Carry|Change|Close|Compare|Create(?! it| the object again)|Declare|Delete|Derive|Drop|Give|Implement|Include|Index|Keep|Leave|Make|Map|Move|Name(?! and )|Pick|Put|Read|Reference|Register|Remove|Replace|Report|Return|Say|Set|State|Take|Test|Update|Use|Verify|Write)(?= |$)", RegexOptions.IgnoreCase)]
     private static partial Regex Imperative();
 }

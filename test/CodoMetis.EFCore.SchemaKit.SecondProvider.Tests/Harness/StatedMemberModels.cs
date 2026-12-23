@@ -10,6 +10,23 @@ namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 /// </summary>
 public static class StatedMemberModels
 {
+    public sealed class BigAsADecimal : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Stated(modelBuilder, "decimal");
+    }
+
+    public sealed class BigAsTheWholeDecimal : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Stated(modelBuilder, "decimal(20,0)");
+    }
+
+    private static void Stated(ModelBuilder modelBuilder, string type)
+    {
+        var holders = JsonMemberParityTests.Holders(modelBuilder);
+        holders.ComplexProperty(x => x.Prefs, prefs => prefs.Property(x => x.Big).HasColumnType(type));
+        holders.DeclareProbe([new ProbeIndex(["Name"]) { Name = "IX_big", Where = new Predicate(SqlTemplate.FromPlaceholders("{Prefs.Big} > 5")) }]);
+    }
+
     private static void Stated(ModelBuilder modelBuilder)
         => JsonMemberParityTests.Holders(modelBuilder).ComplexProperty(x => x.Prefs, prefs =>
         {

@@ -209,6 +209,11 @@ member.
 - **`HasColumnType` on a member is the type the index casts to,** as it is in the query: with
   `HasColumnType("bigint")` the key above is `CAST(prefs ->> 'Rank' AS bigint)`. Changing it to
   another number type drops the index and creates it again.
+- **State the whole type where EF Core stores the member as another one.** For a `long` with
+  `HasColumnType("numeric")` the query casts to `numeric(20,0)`, and the model snapshot does not keep
+  the `(20,0)`. Every migration would drop the index and create it again, so `migrations add` fails
+  with `SK1011` and names the type to state: `HasColumnType("numeric(20,0)")`. A `ulong` needs it
+  too.
 - **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.
@@ -469,6 +474,7 @@ ids and the names of the details stay the same in later versions.
 | `SK1008` | There is no one table for a declaration: its type has none, or is split over several | Change the mapping, or what the declaration reads |
 | `SK1009` | The model still has an annotation of `EFCore.ComplexIndexes` 5.x | Remove it and declare the object |
 | `SK1010` | A name is longer than the database keeps: 63 bytes on PostgreSQL, 128 characters on SQL Server | Give the object, the column or the table a shorter name |
+| `SK1011` | A member of a JSON document has another type in the model snapshot than in your model | State the type the message names with `HasColumnType(…)` |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |

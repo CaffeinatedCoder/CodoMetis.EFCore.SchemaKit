@@ -355,6 +355,8 @@ internal sealed class ModelSchemaResolver : TableResolver
 
         var member = new JsonMember(container, [.. walked.JsonNames], KindOf(walked), JsonStoreType(walked, path), MappingOf(walked, path));
         var written = Dialect.JsonMember(member, Sql);
+        if (TypeOfTheSnapshot(walked, member, written) is { } snapshotType)
+            written = written.WithFinding(new SchemaDiagnostic.JsonMemberTypeNotKept(_entityType.ShortName(), path, member.StoreType, snapshotType));
 
         // The document's column and the names, never the SQL: a member rendered differently is
         // still the same name. It is read as an expression wherever it stands, since that is what
@@ -380,23 +382,71 @@ internal sealed class ModelSchemaResolver : TableResolver
     };
 
     // A member's own type for a scalar, as its mapping states it. A nested document and a
-    // collection are of the document's type: what is taken out of one is one.
+    // collection are of the document's type: what is taken out of one is one. A type stated for a
+    // collection is the one it would have as a column, and never reaches the SQL.
     private string JsonStoreType(PropertyPaths.Walked walked, string path)
-        => walked.Property is { IsPrimitiveCollection: false }
-            ? MappingOf(walked, path)!.StoreType
-            : walked.Document!.ComplexType.GetContainerColumnType() ?? MappingOf(walked, path)?.StoreType
-              ?? throw new InvalidOperationException(SchemaKitStrings.JsonMemberWithoutAMapping(_entityType.ShortName(), path));
+        => MappingOf(walked, path)?.StoreType
+           ?? walked.Document!.ComplexType.GetContainerColumnType()
+           ?? _mappings.FindMapping(typeof(JsonTypePlaceholder))?.StoreType
+           ?? throw new InvalidOperationException(SchemaKitStrings.JsonMemberWithoutAMapping(_entityType.ShortName(), path));
 
+    // The type a member has to the snapshot of this model, where the dialect writes another member of
+    // it than of the model's own; null where the two are one. A snapshot has no converters: it holds
+    // a converted member in the type the converter writes, with the type that was stated and without
+    // what the converter adds to it, numeric(20,0) for a long stored as a numeric. The model
+    // would then differ from its own snapshot in every migration (issue 553). A snapshot itself has
+    // no converter and nothing to compare.
+    private string? TypeOfTheSnapshot(PropertyPaths.Walked walked, JsonMember member, SqlFragment written)
+    {
+        if (walked.Property is not { } property || member.Mapping?.Converter is not { } converter) return null;
+
+        var type = Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType;
+        var stated = property.FindAnnotation(RelationalAnnotationNames.ColumnType)?.Value as string;
+        var kept = Mapped(() => _mappings.FindMapping(
+            type, stated, keyOrIndex: false, property.IsUnicode(), property.GetMaxLength(), rowVersion: false, property.IsFixedLength(), property.GetPrecision(), property.GetScale()));
+
+        // None at all is a snapshot nothing can be resolved from.
+        if (kept is null) return stated ?? type.Name;
+        if (kept.StoreType == member.StoreType) return null;
+
+        try
+        {
+            return Dialect.JsonMember(member with { StoreType = kept.StoreType, Mapping = kept }, Sql).Equals(written) ? null : kept.StoreType;
+        }
+        catch (InvalidOperationException)
+        {
+            // A type the dialect writes into no statement: the snapshot could not be read.
+            return kept.StoreType;
+        }
+    }
+
+    // Npgsql's mapping source throws out of a constructor it calls by reflection for a type it cannot
+    // make a mapping of, bytes as an integer[]: none, as any other provider answers.
+    private static RelationalTypeMapping? Mapped(Func<RelationalTypeMapping?> find)
+    {
+        try
+        {
+            return find();
+        }
+        catch (System.Reflection.TargetInvocationException)
+        {
+            return null;
+        }
+    }
+
+    // The mapping of a scalar. A collection has none here: its type as a column is asked of the
+    // provider for a list, and a snapshot holds the member as a string, which Npgsql's
+    // mapping source throws for (issue 553).
     private RelationalTypeMapping? MappingOf(PropertyPaths.Walked walked, string path)
     {
-        if (walked.Property is not { } property) return null;
+        if (walked.Property is not { IsPrimitiveCollection: false } property) return null;
 
         // A member's type is its mapping's, which is of the column type where one was stated: a
         // snapshot keeps that annotation as it keeps the facets (issue 553), so both sides of a
         // diff answer alike, and the provider's queries cast to it. A model that was never
         // initialized, a snapshot as it is compiled, holds no mapping yet, and the provider's
         // mapping source is asked for the one it would get.
-        return property.FindRelationalTypeMapping() ?? _mappings.FindMapping((IProperty)property)
+        return property.FindRelationalTypeMapping() ?? Mapped(() => _mappings.FindMapping((IProperty)property))
                ?? throw new InvalidOperationException(SchemaKitStrings.JsonMemberWithoutAMapping(_entityType.ShortName(), path));
     }
 
@@ -575,8 +625,11 @@ internal static class PropertyPaths
 
             if (complex is not null)
             {
-                // An element of a collection has no one value in a row.
-                if (complex.IsCollection)
+                // An element of a collection has no one value in a row. A snapshot, whose complex
+                // types are property bags, is read: 5.x wrote such a path of a filter's as it writes
+                // any member, "Doc" #>> '{Pages,No}', which is null in every row, and the server
+                // took the index (issue 545).
+                if (complex.IsCollection && !complex.ComplexType.IsPropertyBag)
                     throw new InvalidOperationException(SchemaKitStrings.PathThroughCollection(entityType.ShortName(), path, segment));
 
                 if (document is not null) names.Add(complex.GetJsonPropertyName() ?? complex.Name);

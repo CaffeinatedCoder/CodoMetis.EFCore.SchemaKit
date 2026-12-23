@@ -169,4 +169,58 @@ public sealed class TemporalHandoverLiveTests
         Apply(without, answers[1].Operations);
         CollectionAssert.AreEqual(built, Catalog(database));
     }
+    /// <summary>
+    /// Why the guide says to leave the name of a native key out on a TPC root: EF Core gives the key
+    /// the one name in every table, and the constraint's index is a relation of the schema. A record:
+    /// when it is taken, the sentence goes. Without the name, and as an exclusion constraint with one,
+    /// the first migration applies, and its way back.
+    /// </summary>
+    [TestMethod]
+    public void One_name_for_the_key_in_two_tables_is_refused_by_the_server()
+    {
+        using LiveDatabase database = new();
+        void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit().SetPostgresVersion(18, 0));
+        if (Major(database) < 18) return;
+
+        var held = Leaving.Written(Npgsql, TemporalHandoverTests.Held(",\"name\":\"ak\""));
+        using (var bare = Leaving.Context(Npgsql, TemporalHandoverTests.Hierarchy))
+        {
+            bare.Database.EnsureCreated();
+            Apply(bare, Leaving.Ask(bare, held)[1].Operations);
+        }
+
+        var built = Catalog(database);
+
+        using (var named = Leaving.Context(Npgsql, Keyed("ak")))
+        {
+            using var transaction = named.Database.BeginTransaction();
+            var refused = Assert.ThrowsExactly<PostgresException>(() => Apply(named, Leaving.Ask(named, held)[0].Operations));
+            Assert.AreEqual(PostgresErrorCodes.DuplicateTable, refused.SqlState, refused.MessageText);
+        }
+
+        foreach (var followed in new[] { Keyed(null), AsExclusion })
+        {
+            using var now = Leaving.Context(Npgsql, followed);
+            var answers = Leaving.Ask(now, held);
+            foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+            Apply(now, answers[0].Operations);
+            CollectionAssert.AreNotEqual(built, Catalog(database));
+            Apply(now, answers[1].Operations);
+            CollectionAssert.AreEqual(built, Catalog(database));
+        }
+
+        static Action<ModelBuilder> Keyed(string? name) => modelBuilder =>
+        {
+            TemporalHandoverTests.Hierarchy(modelBuilder);
+            var key = modelBuilder.Entity<Legacy5x.Leaving.Crate>().HasAlternateKey("DepotId", "During").WithoutOverlaps();
+            if (name is not null) key.HasName(name);
+        };
+
+        static void AsExclusion(ModelBuilder modelBuilder)
+        {
+            TemporalHandoverTests.Hierarchy(modelBuilder);
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>().DeclarePostgresUnchecked([new PgExclusion.Gist(
+                [new ExclusionElement(new KeyTarget.Column("DepotId"), ExclusionOperator.Equal), new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)]) { Name = "ak" }]);
+        }
+    }
 }

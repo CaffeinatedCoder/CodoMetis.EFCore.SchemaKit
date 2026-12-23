@@ -240,7 +240,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             {
                 if (finding is not SchemaDiagnostic.NameTooLong name)
                 {
-                    var own = ContributorAnswers.OfItsOwn(item.Contributor, finding);
+                    // The resolver's own, of a member of a document; nobody else can make one.
+                    var own = finding is SchemaDiagnostic.JsonMemberTypeNotKept ? finding : ContributorAnswers.OfItsOwn(item.Contributor, finding);
                     if (!others.Contains(own)) others.Add(own);
                     continue;
                 }
@@ -822,6 +823,10 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                     ? [.. ILegacyDeclarationSource.Marked(entityType, reader.Annotation).Select(marked => ((string?)marked.Path, (IReadOnlyProperty?)marked.Property, marked.Value))]
                     : entityType.FindAnnotation(reader.Annotation) is { } annotation ? [(null, null, annotation.Value)] : [];
                 if (found.Count == 0) continue;
+
+                // 5.x let a declaration on a type without a table through and wrote nothing for it:
+                // a type mapped to a view or to a query. The database has no object to be read.
+                if (!IsOwn(model) && LegacyFormats.IsOf5x(reader.Annotation) && Landings.Of(entityType).Count == 0) continue;
 
                 // Nothing renders the old format from a model, and nothing writes it any more.
                 if (IsOwn(model))
