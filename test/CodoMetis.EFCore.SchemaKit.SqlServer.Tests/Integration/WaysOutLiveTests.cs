@@ -71,4 +71,30 @@ public sealed class WaysOutLiveTests
         StringAssert.Contains(command, "WITH (DROP_EXISTING = ON)");
         Assert.AreEqual(1925, database.Refused(command));
     }
+
+    /// <summary>
+    /// Why the message about an online build beside a <c>text</c> does not say to map the property to
+    /// another type: beside <c>nvarchar(max)</c> the server takes the build by itself, and refuses it
+    /// once the transaction has written anything (Msg 10635), as every migration that creates the
+    /// table or drops the index it replaces has. A record: when it is taken, the sentence goes.
+    /// </summary>
+    [TestMethod]
+    public void Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else()
+    {
+        const string table = "CREATE TABLE notes (Id int NOT NULL, Shelf int NOT NULL, Body nvarchar(max) NULL);";
+        const string online = "CREATE CLUSTERED INDEX cx ON notes (Shelf) WITH (ONLINE = ON);";
+        const string plain = "CREATE CLUSTERED INDEX cx ON notes (Id);";
+
+        using (LiveDatabase database = new())
+        {
+            Assert.AreEqual(10635, database.Refused($"BEGIN TRANSACTION; {table} {online} COMMIT;"), "with its table");
+            database.Execute(table);
+            Assert.AreEqual(10635, database.Refused($"BEGIN TRANSACTION; CREATE TABLE others (Id int); {online} COMMIT;"), "behind another table");
+            database.Execute($"BEGIN TRANSACTION; {online} COMMIT;");
+        }
+
+        using LiveDatabase changed = new();
+        changed.Execute($"{table} {plain}");
+        Assert.AreEqual(10635, changed.Refused($"BEGIN TRANSACTION; DROP INDEX cx ON notes; {online} COMMIT;"), "in the place of the index it replaces");
+    }
 }

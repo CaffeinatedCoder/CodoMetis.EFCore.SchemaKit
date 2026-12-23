@@ -178,8 +178,6 @@ public sealed class WaysOutTests
         Row("WayOutOfACompressionBesideASparseColumn", "take compression: out of the declaration", Both(Compressed, SparseT), Both(Nonclustered, SparseT), PlainIndex, With(SparseT)),
         Row("WayOutOfACompressionBesideASparseColumn", "or IsSparse() off the property", Both(Compressed, SparseT), Both(Compressed, m => KeyIs(m, false)), "DATA_COMPRESSION = PAGE", With(SparseT)),
         Row("WayOutOfAnOnlineBuildBesideALargeObject", "take online: out of the declaration", Both(Online, LargeLong), Both(Clustered, LargeLong), ClusteredIndex, With(LargeLong)),
-        Row("WayOutOfAnOnlineBuildBesideALargeObject", "or map the property to nvarchar(max), varchar(max) or varbinary(max)",
-            Both(Online, LargeLong), Both(Online, Both(LongIs("nvarchar(max)"), m => KeyIs(m, false))), "ONLINE = ON", With(LargeLong)),
     ];
 
     internal static readonly WaysOut Out = new(SqlServer, Rows);
