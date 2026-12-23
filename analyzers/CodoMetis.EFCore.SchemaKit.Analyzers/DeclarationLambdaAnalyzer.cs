@@ -345,7 +345,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                               + "A {Property} is told from text in a literal by single quotes alone. Write the literal with plain quotes, a quote in it doubled.";
                 else if (sql.IndexOf('{') >= 0 && SqlComments.IsAmbiguous(sql))
                     message = "The SQL of Sql.Raw holds braces and can be read in two ways: brackets or backticks with a quote or a comment sign in them, or a comment inside another. "
-                              + "By one of the two a {Property} is a column and by the other it is text. Write a name in double quotes, or take the inner comment out.";
+                              + "By one of the two a {Property} is a column and by the other it is text. Write the name in double quotes, or take the inner comment out.";
             }
 
             if (message is not null)

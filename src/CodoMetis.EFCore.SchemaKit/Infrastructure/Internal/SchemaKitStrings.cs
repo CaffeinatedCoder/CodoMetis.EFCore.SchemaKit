@@ -519,7 +519,7 @@ internal static class SchemaKitStrings
     public static string RawWithANameNotRead(System.Linq.Expressions.Expression marker)
         => $"The SQL of '{marker}' holds braces and can be read in two ways: brackets or backticks with a quote or a comment sign in them " +
            "are a name to one database and not to another, and so is a comment inside another one comment or two. By one of the two a {Property} " +
-           "is a column and by the other it is text. Write a name in double quotes, or as the property's own placeholder, take the inner comment " +
+           "is a column and by the other it is text. Write the name in double quotes, or as the property's own placeholder, take the inner comment " +
            "out, or write the columns' names into the SQL yourself, without braces.";
 
     public static string RawHoldsAMark(System.Linq.Expressions.Expression marker)
