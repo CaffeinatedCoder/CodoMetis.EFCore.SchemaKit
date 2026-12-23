@@ -49,7 +49,8 @@ internal sealed class LegacyDropGrid(
     /// <summary>
     /// With nothing declared: Up is refused with every object the way back would create, and Down
     /// and what <c>migrations remove</c> asks are not; with the printed lines in the model Up drops
-    /// each; and with one name left out the refusal has that name alone.
+    /// each, Down creates it, EF Core's scaffolder writes the two, and the migration after it is
+    /// empty with the lines deleted; and with one name left out the refusal has that name alone.
     /// </summary>
     public void With_nothing_in_its_place_each_object_is_refused_and_can_be_let_go(string folder)
     {
@@ -78,6 +79,19 @@ internal sealed class LegacyDropGrid(
             foreach (var way in confirmed) Assert.IsNull(way.Refusal, $"{at}, confirmed, {way.Way}: {way.Refusal}");
             Assert.HasCount(objects.Count, confirmed[0].Shape, $"{at}: confirmed, Up is\n{string.Join("\n", confirmed[0].Shape)}");
             Assert.IsTrue(confirmed[0].Shape.All(sql => sql.Contains("DROP ", StringComparison.Ordinal)), string.Join("\n", confirmed[0].Shape));
+            CollectionAssert.AreEqual(Made(nothing[1]), Made(confirmed[1]), $"{at}: confirmed, the way back creates something else.");
+
+            // EF Core's own scaffolder writes that migration, Down included.
+            var letGo = ConfirmedDrops.With(tables, lines);
+            StringAssert.Contains(Leaving.MigrationsAdd(provider, Only(folder, row), letGo), "DROP ");
+
+            // The one after it starts from the snapshot of the first, with the lines deleted: nothing to do and nothing to refuse.
+            using var later = Leaving.Context(provider, tables);
+            foreach (var way in Leaving.Ask(later, Leaving.Written(provider, letGo)))
+            {
+                Assert.IsNull(way.Refusal, $"{at}, the next migration, {way.Way}: {way.Refusal}");
+                Assert.IsEmpty(way.Shape, $"{at}, the next migration, {way.Way}: {string.Join("\n", way.Shape)}");
+            }
 
             foreach (var name in lines.SelectMany(line => line.Names).Distinct())
             {
@@ -89,7 +103,7 @@ internal sealed class LegacyDropGrid(
         }
     }
 
-    /// <summary>Declared again, declared under another name, and an index of EF Core's under the name of each: nothing to confirm.</summary>
+    /// <summary>Declared again, declared under another name, and an index of EF Core's under the name of each: nothing to confirm, and nothing when a declaration is taken out later.</summary>
     public void With_something_in_its_place_nothing_is_refused(string folder)
     {
         if (folders[folder].Declared is { } declared)
@@ -103,6 +117,15 @@ internal sealed class LegacyDropGrid(
         }
 
         using var bare = Leaving.Context(provider, folders[folder].Tables);
+
+        // Declared here and taken out by a later migration: an ordinary drop, which nobody confirms.
+        if (folders[folder].Declared is { } since)
+        {
+            var later = Leaving.Ask(bare, Leaving.Written(provider, since));
+            foreach (var way in later) Assert.IsNull(way.Refusal, $"{folder}, taken out later, {way.Way}: {way.Refusal}");
+            Assert.IsTrue(later[0].Shape.Any(sql => sql.Contains("DROP ", StringComparison.Ordinal)), $"{folder}: taken out later, Up drops nothing.");
+        }
+
         var objects = ConfirmedDrops.Objects(Leaving.Ask(bare, Model(folder))[0].Refusal!.Message);
         Passes("an index of EF Core's", modelBuilder =>
         {

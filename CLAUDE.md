@@ -944,7 +944,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **The guard is a grid over the fixtures** (`Harness/LegacyDropGrid.cs`, `LegacyDropGridTests` in
   both packages): the `Scaffolded…` folders are read from the disk, and each annotation that
   declares objects is a row, asked Up, Down and as `migrations remove` asks, with nothing in its
-  place, confirmed, and with each name left out in turn. A folder without a model of its tables
+  place, confirmed, and with each name left out in turn. Beyond that migration nothing is refused:
+  the next one is empty, and an object declared here and taken out later is an ordinary drop. A folder without a model of its tables
   fails, and so does a reader no folder has an annotation for. A test that leaves a 5.x object out
   on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints.
 - **A declaration whose owner has no contributor is refused,** on either side, and there is no
