@@ -37,7 +37,7 @@ public enum Way
     Options, OnConfiguring, AddDbContext, ConfiguredElsewhere, Pool, Factory, PooledFactory,
     WithoutProviderCaching, BuilderCopied, DisplacedOnACopy, ProviderAgainWithout, ProviderFirstWithout,
     SchemaKitAgain, KernelsCallFirst, ModelPerTenant,
-    OwnProvider, OwnProviderAddedTwice, OwnProviderOfACopiedCollection,
+    OwnProvider, OwnProviderAddedTwice, OwnProviderOfACopiedCollection, OwnProviderTheOtherFirst,
     Unwired, UnwiredBesideAWiredOne,
 }
 
@@ -401,7 +401,7 @@ public static class WiringGrid
 
     // ---- the cells -----------------------------------------------------------------------------------
 
-    public static bool IsOwnProvider(Way way) => way is Way.OwnProvider or Way.OwnProviderAddedTwice or Way.OwnProviderOfACopiedCollection;
+    public static bool IsOwnProvider(Way way) => way is Way.OwnProvider or Way.OwnProviderAddedTwice or Way.OwnProviderOfACopiedCollection or Way.OwnProviderTheOtherFirst;
 
     /// <summary>
     /// Every way with a model of its own, and every source of a model with the ways that differ in how
@@ -428,9 +428,11 @@ public static class WiringGrid
            && (cell.Way is not (Way.ConfiguredElsewhere or Way.DisplacedOnACopy) || cell.Displacement is Displacement.None || IsAfter(cell.Displacement))
            // A copy is about what is registered in the copy.
            && (cell.Way is not Way.OwnProviderOfACopiedCollection || cell.Displacement is Displacement.None || IsAfter(cell.Displacement))
+           // The other package first is about what it registers ahead of the provider's services; OwnProvider has it between the two.
+           && (cell.Way is not Way.OwnProviderTheOtherFirst || cell.Displacement is not Displacement.None && !IsAfter(cell.Displacement))
            // What a caller-owned provider and a ReplaceService entry are together is EF Core's to refuse (C16).
            && (!IsOwnProvider(cell.Way) || !IsReplacement(cell.Displacement))
-           && (cell.Model is ModelFrom.ItsOwn || cell.Way is Way.Options or Way.Pool or Way.OwnProvider or Way.OwnProviderOfACopiedCollection)
+           && (cell.Model is ModelFrom.ItsOwn || cell.Way is Way.Options or Way.Pool or Way.OwnProvider or Way.OwnProviderOfACopiedCollection or Way.OwnProviderTheOtherFirst)
            // The site is the context's own model's; a model builder of one's own is configured by the caller.
            && (cell.Site is WrittenIn.OnModelCreating || cell.Model is ModelFrom.ItsOwn || cell is { Site: WrittenIn.ConfigurationClass, Model: ModelFrom.DesignTimeModelHandedIn })
            // Beside a wired one there is a wired one only where its model is built.
@@ -441,6 +443,21 @@ public static class WiringGrid
     /// <summary>A finalizing convention that declares with a lambda, adds one, or changes what was declared with one.</summary>
     public static bool IsRefusedBehindTheBinding(WrittenIn site)
         => site is WrittenIn.FinalizingWithALambda or WrittenIn.ConditionAddedInFinalizing or WrittenIn.ChangeOfALambdasInFinalizing;
+
+    /// <summary>
+    /// Whether the refusal comes while the services are registered, before there is a context: the
+    /// collection of a caller-owned provider is read where SchemaKit is added to it (#617).
+    /// </summary>
+    public static bool IsRefusedAtTheRegistration(WiringCell cell) => cell.Way is Way.OwnProviderTheOtherFirst && IsKeyed(cell.Displacement);
+
+    /// <summary>
+    /// Whether a query runs in a cell that ends in a refusal. A keyed registration ahead of the
+    /// provider leaves nothing to wrap, and that is asked where a model is built: a context that is
+    /// handed its model, or finds it in a cache, is refused at its first diff (#617).
+    /// </summary>
+    public static bool QueriesBeforeTheRefusal(WiringCell cell)
+        => !IsOwnProvider(cell.Way) && cell.Way is not Way.ProviderFirstWithout && cell.Model is not ModelFrom.ItsOwn
+           && cell.Displacement is Displacement.KeyedBefore or Displacement.KeyedSingletonBefore;
 
     // ---- what each cell is to end in ---------------------------------------------------------------
 
@@ -466,11 +483,12 @@ public static class WiringGrid
         // EF Core rewrites every registration of a service it has a replacement for, a keyed one too. A second
         // UseSchemaKit() leaves the extensions in the order they were in.
         var registered = cell.Service is Decorated.Differ ? nameof(IMigrationsModelDiffer) : nameof(IMigrationsSqlGenerator);
+        var onlyKeyed  = $"No {registered} is registered for SchemaKit to wrap. Another package registers one under a key";
+        if (IsRefusedAtTheRegistration(cell)) return onlyKeyed;
         if (!IsOwnProvider(cell.Way))
         {
             if (cell.Displacement is Displacement.AsASingletonAfter or Displacement.KeyedSingletonAfter) return $"Another package registers {registered} as a singleton behind SchemaKit";
-            if (cell.Displacement is Displacement.KeyedBefore or Displacement.KeyedSingletonBefore && cell.Way is not Way.ProviderFirstWithout)
-                return $"No {registered} is registered for SchemaKit to wrap. Another package registers one under a key";
+            if (cell.Displacement is Displacement.KeyedBefore or Displacement.KeyedSingletonBefore && cell.Way is not Way.ProviderFirstWithout) return onlyKeyed;
         }
         if (!IsAfter(cell.Displacement) || IsKeyed(cell.Displacement)) return null;
 
@@ -574,9 +592,12 @@ public static class WiringGrid
             }
             default:
             {
-                IServiceCollection services = new ServiceCollection().AddProvider(cell.Provider);
+                IServiceCollection services = new ServiceCollection();
+                var ahead = cell.Way is Way.OwnProviderTheOtherFirst;
+                if (ahead) Register(services, cell.Provider, cell.Service, cell.Displacement);
+                services.AddProvider(cell.Provider);
                 if (cache is not null) services.AddSingleton(cache);
-                if (cell.Displacement is not Displacement.None && !IsAfter(cell.Displacement)) Register(services, cell.Provider, cell.Service, cell.Displacement);
+                if (!ahead && cell.Displacement is not Displacement.None && !IsAfter(cell.Displacement)) Register(services, cell.Provider, cell.Service, cell.Displacement);
                 AddSchemaKit(services, cell.Provider);
                 if (cell.Way is Way.OwnProviderAddedTwice) AddSchemaKit(services, cell.Provider);
                 if (cell.Way is Way.OwnProviderOfACopiedCollection)

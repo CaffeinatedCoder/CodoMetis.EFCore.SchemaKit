@@ -36,7 +36,9 @@ public sealed class WiringGridTests
     {
         Func<WiredContext> contexts;
         try { contexts = WiringGrid.Contexts(cell); }
+        catch (InvalidOperationException e) when (WiringGrid.IsRefusedAtTheRegistration(cell) && e.Message.Contains(WiringGrid.Expected(cell)!)) { return null; }
         catch (Exception e) { return $"no context: {e.GetType().Name}: {e.Message}"; }
+        if (WiringGrid.IsRefusedAtTheRegistration(cell)) return $"the services were registered, and a refusal was expected there: {WiringGrid.Expected(cell)}";
 
         return Once(cell, contexts) is { } first ? first : Once(cell, contexts) is { } second ? $"the second context: {second}" : null;
     }
@@ -46,9 +48,12 @@ public sealed class WiringGridTests
         var expected = WiringGrid.Expected(cell);
         WiredContext? context = null;
         var refused = false;
+        var queried = false;
         try
         {
             context = contexts();
+            _ = context.Set<Ware>().ToQueryString();
+            queried = true;
 
             // As `migrations add` asks: the design-time model, then the context's differ.
             var model      = context.GetService<IDesignTimeModel>().Model.GetRelationalModel();
@@ -65,6 +70,7 @@ public sealed class WiringGridTests
         catch (InvalidOperationException e) when (expected is not null && e.Message.Contains(expected))
         {
             refused = true;
+            if (queried != WiringGrid.QueriesBeforeTheRefusal(cell)) return queried ? "a query ran, and the refusal came later" : "a query was refused, and only a diff was to be";
             return IsTrue(cell, context);
         }
         catch (Exception e)

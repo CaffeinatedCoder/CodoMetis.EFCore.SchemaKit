@@ -65,8 +65,9 @@ public sealed record LineBreakInQuotes(string Table, string Object, string Part,
 
 /// <summary>
 /// A key or a condition of an index or of an exclusion constraint reads a member of a JSON document
-/// that is a date, a time, an interval or money. A query reads it as a cast of the document's text,
-/// which depends on the session's settings, and PostgreSQL takes such a cast in neither (42P17).
+/// that is a date, a time, an interval, money, a range or an enum of PostgreSQL's. A query
+/// reads it as a cast of the document's text, which PostgreSQL does not count as immutable and takes
+/// in neither (42P17).
 /// </summary>
 /// <param name="Object">The index or the constraint.</param>
 /// <param name="Path">The member's path.</param>

@@ -221,6 +221,8 @@ internal static class DepthTwoCatalogue
         [
             "x.Bool", "x.NBool", "x.NBool!.Value", "x.Flag", "x.NFlag", "x.NFlag!.Value", "x.NInt.HasValue", "x.NBool.HasValue", "x.NFlag.HasValue", "(x.NBool ?? true)", "(x.NBool ?? x.Bool)", "(x.NBool ?? x.NInt.HasValue)",
             "true", "false", "f", "null", "(x.Int > 5)", "!x.Bool", "(x.NInt == null)",
+            // A query negates a member of a document otherwise than a column (#586).
+            "x.Doc.Flag", "x.Doc.NFlag", "x.Doc.NFlag!.Value",
         ];
 
         foreach (var left in values)
@@ -262,7 +264,7 @@ internal static class DepthTwoCatalogue
         [
             "x.Int == 5", "x.Int != 6", "x.Int > 5", "x.NInt == 5", "x.NInt != 5", "x.NInt != 6", "!(x.NInt > 5)", "x.NInt == null", "x.NInt != null", "x.NInt.HasValue", "(x.NInt ?? 5) > 1",
             "x.Bool", "x.NBool != true", "!x.NBool!.Value", "x.NBool != null", "x.NStr != \"ab\"", "x.NStr != x.NStr2", "x.NStr != null", "x.NStr!.ToLower() != null", "x.NStr + \"a\" == \"ba\"",
-            "x.NState != ParityState.Closed", "x.NFlag != null", "!x.NFlag!.Value", "x.Str != null", "x.Str == null", "f", "g",
+            "x.NState != ParityState.Closed", "x.NFlag != null", "!x.NFlag!.Value", "x.Str != null", "x.Str == null", "f", "g", "x.Flag", "!x.Doc.Flag",
         ];
 
         foreach (var left in atoms)

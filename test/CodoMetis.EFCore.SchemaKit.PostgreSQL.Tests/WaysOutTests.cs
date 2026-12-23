@@ -101,6 +101,14 @@ public sealed class WaysOutTests
             Declared(pg => pg.BTree(x => Sql.Raw<string>("{Content} ->> 'On'"), name: "ix")), "((\"Content\" ->> 'On'));"),
         Row("JsonMemberCastNotImmutable", "Keep the value in a column of its own",
             Declared(pg => pg.BTree(x => x.Content.On, name: "ix")), Declared(pg => pg.Gist(x => x.Open, name: "ix")), "USING gist (\"Open\");"),
+        Row("JsonMemberCastNotImmutable", "store the enum in the document as its name, with HasConversion<string>() on the member",
+            Declared(pg => pg.BTree(x => x.Content.Mood, name: "ix")),
+            m =>
+            {
+                Declared(pg => pg.BTree(x => x.Content.Mood, name: "ix"))(m);
+                m.Entity<Cabin>().ComplexProperty(x => x.Content, c => c.Property(x => x.Mood).HasConversion<string>());
+            },
+            "((\"Content\" ->> 'Mood'));") with { Provider = options => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapEnum<FolderMood>("mood"); }) },
         Row("JsonPathNameReadAsNull", "Give the member another name with HasJsonPropertyName",
             Declared(pg => pg.BTree(x => x.Content.Counts.Null, name: "ix")),
             m =>

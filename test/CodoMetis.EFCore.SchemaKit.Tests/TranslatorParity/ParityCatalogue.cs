@@ -214,7 +214,7 @@ internal static class ParityCatalogue
 
         if (JsonMembers)
         {
-            foreach (var property in typeof(ParityDoc).GetProperties())
+            foreach (var property in typeof(ParityDoc).GetProperties().Where(p => p.Name is not (nameof(ParityDoc.Flag) or nameof(ParityDoc.NFlag))))
                 yield return new Operand($"x.Doc.{property.Name}", property.PropertyType, IsNullable(property), IsNullable(property) ? "json nullable" : "json");
         }
 
