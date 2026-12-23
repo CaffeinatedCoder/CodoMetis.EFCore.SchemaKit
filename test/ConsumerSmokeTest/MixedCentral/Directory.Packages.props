@@ -1,0 +1,18 @@
+<Project>
+
+    <!-- What a bot's pull request leaves that raises the kernel's entry and not the PostgreSQL package's (#598). -->
+
+    <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+        <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageVersion Include="CodoMetis.EFCore.SchemaKit" Version="$(MixedKernelVersion)" />
+        <PackageVersion Include="CodoMetis.EFCore.SchemaKit.PostgreSQL" Version="$(SchemaKitVersion)" />
+        <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlEfVersion)" />
+        <!-- run.sh references it in every consumer when it raises EF Core (SMOKE_EF_VERSION). -->
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="$(EfVersion)" />
+    </ItemGroup>
+
+</Project>

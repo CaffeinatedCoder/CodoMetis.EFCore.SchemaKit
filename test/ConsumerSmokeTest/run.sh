@@ -352,6 +352,20 @@ else
   fail "a kernel of another version beside the package" "the pair was not refused with both versions (exit $code; NU1608 in the build: $(has "$build_log" NU1608 && echo yes || echo no))"
 fi
 
+# The same pair under central package management with transitive pinning, where the kernel's entry
+# alone was raised (#598). A record of what NuGet does, which the README describes: it drops the
+# kernel from the graph without a word, and the program ends on the missing assembly. The row fails
+# when NuGet warns here, as it does for the pair above; the README's paragraph goes with it then.
+build "$work/MixedCentral"
+build_log=$log
+in_dir "$work/MixedCentral" mixed-central-run dotnet bin/Debug/net11.0/MixedCentral.dll
+if lacks "$build_log" "warning NU" && lacks "$work/MixedCentral/obj/project.assets.json" '"CodoMetis.EFCore.SchemaKit/' \
+    && [[ $code != 0 ]] && has "$log" "System.IO.FileNotFoundException" "'CodoMetis.EFCore.SchemaKit, Version=" && lacks "$log" REGISTERED; then
+  ok "the kernel's central version raised alone" "NuGet drops the kernel without a warning; the program ends on the missing assembly"
+else
+  fail "the kernel's central version raised alone" "NuGet or the program answers otherwise than the README says (exit $code)"
+fi
+
 # A lambda the translator refuses where it is written fails the build, through the analyzer the
 # kernel's package carries, in a consumer that references the PostgreSQL package alone (#31). The
 # line has to be the refused one: an analyzer that did not run fails the row, and so does one
