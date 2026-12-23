@@ -108,7 +108,7 @@ public sealed class ComingFrom5xTests
         Assert.IsFalse(differ.HasDifferences(from5x, context.Relational()));
 
         // The control: the snapshot's constraint is read, and is the one of that name.
-        using var bare = Contexts.Of<Bookings.Bare>();
+        using var bare = Contexts.Of<Bookings.LettingGo>();
         CollectionAssert.AreEqual(
             new[] { droppedAs },
             bare.GetService<IMigrationsModelDiffer>().GetDifferences(Of5x(bare, constraints), bare.Relational()).Shape());
@@ -127,14 +127,14 @@ public sealed class ComingFrom5xTests
     }
 
     /// <summary>
-    /// The control: the snapshot's constraint is read. Against a model that declares nothing it
+    /// The control: the snapshot's constraint is read. Against a model that lets it go it
     /// is dropped by the name 5.x gave it, and from a model that declares nothing it is the one
     /// statement that adds it.
     /// </summary>
     [TestMethod]
     public void The_constraint_in_the_5x_snapshot_is_read()
     {
-        using var context = Contexts.Of<Bookings.Bare>();
+        using var context = Contexts.Of<Bookings.LettingGo>();
         var differ = context.GetService<IMigrationsModelDiffer>();
         var from5x = Of5x(context);
 

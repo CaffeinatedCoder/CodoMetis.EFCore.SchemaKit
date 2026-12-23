@@ -380,7 +380,9 @@ internal abstract class HostileGrid : IDisposable
             var builder = new ModelBuilder(tables.GetService<IConventionSetBuilder>().CreateConventionSet());
             Tables(builder);
             stored(builder, sql);
-            var (_, back) = Leaving(tables, builder.FinalizeModel());
+            var snapshot = builder.FinalizeModel();
+            using var letGo = LettingGo(tables, snapshot);
+            var (_, back) = Leaving(letGo, snapshot);
             var create = tables.GetService<IMigrationsModelDiffer>().GetDifferences(null, Relational(tables));
             return [new Probed([.. create, .. back])];
         }
@@ -397,6 +399,21 @@ internal abstract class HostileGrid : IDisposable
         }
 
         return Applied(Tables, migrations, control);
+    }
+
+    // The tables with the drop confirmed of what the snapshot holds, by the lines the refusal prints (#479).
+    private DbContext LettingGo(DbContext tables, IModel snapshot)
+    {
+        try
+        {
+            Leaving(tables, snapshot);
+        }
+        catch (InvalidOperationException refused) when (ConfirmedDrops.Is(refused))
+        {
+            return Context(ConfirmedDrops.With(Tables, ConfirmedDrops.Lines(refused.Message)));
+        }
+
+        throw new AssertFailedException("The first migration drops what the snapshot holds, and nobody confirmed it.");
     }
 
     private (HostileOutcome, string) Replay(HostileSlot slot, HostileText text, Func<string, MigrationOperation> replayed)

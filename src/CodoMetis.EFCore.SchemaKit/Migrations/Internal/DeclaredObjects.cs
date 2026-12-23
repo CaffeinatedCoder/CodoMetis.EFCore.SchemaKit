@@ -45,6 +45,9 @@ internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDes
     public ISchemaDescriptor UnderItsName(ISchemaDescriptor resolved)
         => Shortened is { } name ? resolved.WithName(resolved.Name with { Name = name }) : resolved;
 
+    /// <summary>Whether an earlier package declared it: read out of that package's annotation, which only a snapshot holds.</summary>
+    public bool OfAnEarlierPackage { get; init; }
+
     /// <summary>The object as the database has it before EF Core's operations, which is what a drop names.</summary>
     public ISchemaDescriptor Before { get; init; } = Descriptor;
 
@@ -686,7 +689,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         => new(text, new SchemaDiagnostic.BelongsToBaseType(entityType.ShortName(), DeclarationCodec.Describe(declaration), baseType.ShortName(), text), inner);
 
     /// <summary>The declaration's objects, or in the context's own model the finding in their place.</summary>
-    private void Read(DeclaredModel read, IRelationalModel model, ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration)
+    private void Read(DeclaredModel read, IRelationalModel model, ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, bool ofAnEarlierPackage = false)
     {
         try
         {
@@ -699,7 +702,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                     entityType, declaration, owner);
 
             // All of them or none: a copy refused in one table leaves no object in another.
-            List<DeclaredObject> landed = [.. Land(contributor, entityType, declaration, IsOwn(model))];
+            List<DeclaredObject> landed = [.. Land(contributor, entityType, declaration, IsOwn(model)).Select(item => item with { OfAnEarlierPackage = ofAnEarlierPackage })];
             read.Objects.AddRange(landed);
         }
         catch (Refusal refused)
@@ -843,7 +846,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                 foreach (var declaration in reader.Read(entityType, path, property, value))
                 {
                     var before = read.Objects.Count;
-                    Read(read, model, contributor, entityType, declaration);
+                    Read(read, model, contributor, entityType, declaration, ofAnEarlierPackage: true);
 
                     // 5.x gave each copy a name of its own, and shortened one that was too long: a
                     // default name where there are several tables, and a stated one in every table

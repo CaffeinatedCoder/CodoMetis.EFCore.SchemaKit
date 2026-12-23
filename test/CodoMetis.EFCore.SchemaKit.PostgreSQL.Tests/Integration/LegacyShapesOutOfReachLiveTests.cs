@@ -26,7 +26,7 @@ public sealed class LegacyShapesOutOfReachLiveTests
         using LiveDatabase database = new();
         void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit());
 
-        using var now = Leaving.Context(Npgsql, LegacyShapesOutOfReachTests.Shelves(shape.Type));
+        using var now = Leaving.Context(Npgsql, shape.Left);
         now.Database.EnsureCreated();
         database.Execute("CREATE SCHEMA ext; CREATE DOMAIN ext.rank AS integer; CREATE DOMAIN ext.\"Dom\" AS integer; CREATE DOMAIN \"My Domain\" AS integer;");
         var bare = Objects(database);
@@ -35,7 +35,7 @@ public sealed class LegacyShapesOutOfReachLiveTests
         var built = Objects(database);
         Assert.HasCount(bare.Count + 1, built);
 
-        var answers = Leaving.Ask(now, Leaving.Written(Npgsql, LegacyShapesOutOfReachTests.Shelves(shape.Type, e => e.HasAnnotation(shape.Annotation, shape.Json))));
+        var answers = Leaving.Ask(now, Leaving.Written(Npgsql, shape.Held));
         foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
         Run(answers[0].Operations);
         CollectionAssert.AreEqual(bare, Objects(database));

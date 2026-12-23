@@ -1,6 +1,7 @@
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
@@ -262,6 +263,30 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Legacy
             return model;
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Type> Snapshots = new();
+
+        /// <summary>The snapshot of a folder, a new one each time: for a test that changes what it holds.</summary>
+        public static ModelSnapshot SnapshotOf(string folder)
+            => (ModelSnapshot)Activator.CreateInstance(Snapshots.GetOrAdd(folder, path => Compile(path).Item1.GetType()))!;
+
+        /// <summary>The name 5.x's own script gave the index of one of those entity types.</summary>
+        public static string LeavingName(string entityType)
+        {
+            var table = LeavingSnapshot(entityType).GetEntityTypes().Single(entity => entity.ShortName() == entityType).GetTableName();
+            var script = File.ReadAllText(Path.Combine(Path.GetDirectoryName(Folder)!, "ScaffoldedLeaving", "Initial.sql"));
+            return Regex.Match(script, $@"CREATE INDEX \[(?<name>[^\]]+)\] ON \[{table}\] ").Groups["name"] is { Success: true } name
+                ? name.Value
+                : throw new AssertFailedException($"The script names nothing of {entityType}.");
+        }
+
+        /// <summary>
+        /// A context of <typeparamref name="TModel" /> that confirms what the first migration from the
+        /// snapshot drops with nothing in its place (#479): each line the refusal prints, in the model.
+        /// </summary>
+        public static ModelOf Confirmed<TModel>(Func<DbContext, IRelationalModel> snapshot)
+            where TModel : ITestModel
+            => ConfirmedDrops.Context(options => options.UseSqlServer(Contexts.Offline, o => o.UseSchemaKit()), TModel.Build, snapshot);
+
         /// <summary>The 5.x snapshot as <c>dotnet ef</c> prepares it for a diff.</summary>
         public static IRelationalModel Snapshot(DbContext context) => Prepare(context, Compiled.Value.Snapshot.Model);
 
@@ -296,15 +321,18 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Legacy
 
         /// <summary>
         /// The diff from a model written here to <typeparamref name="TModel" />: for what a 5.x
-        /// project could have stored and the fixture does not hold.
+        /// project could have stored and the fixture does not hold. The drops are confirmed: what is
+        /// asked here is what the snapshot is read as.
         /// </summary>
         public static IReadOnlyList<MigrationOperation> DiffFrom<TModel>(Action<ModelBuilder> source)
             where TModel : ITestModel
         {
-            using var context = Contexts.Of<TModel>();
-            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+            using var plain = Contexts.Of<TModel>();
+            var builder = new ModelBuilder(plain.GetService<IConventionSetBuilder>().CreateConventionSet());
             source(builder);
-            return context.GetService<IMigrationsModelDiffer>().GetDifferences(Prepare(context, builder.FinalizeModel()), context.Relational());
+            var stored = builder.FinalizeModel();
+            using var context = Confirmed<TModel>(now => Prepare(now, stored));
+            return context.GetService<IMigrationsModelDiffer>().GetDifferences(Prepare(context, stored), context.Relational());
         }
 
         private static (ModelSnapshot, Migration) Compile(string folder)

@@ -48,7 +48,8 @@ public sealed class UnreadLegacyAnnotationTests
 
     private static List<string> DiffFrom(Action<ModelBuilder> source, Provider provider = Provider.Npgsql, Action<IServiceCollection>? more = null)
     {
-        using var context = SchemaOperationPlannerTests.Context<LegacyModels.Undeclared>(provider, more);
+        // Confirmed: what is asked here is whether the annotation is read, and not what may go (#479).
+        using var context = SchemaOperationPlannerTests.Context<LegacyModels.LetGo>(provider, more);
         var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
         source(builder);
         var from = context.GetService<IModelRuntimeInitializer>().Initialize(builder.FinalizeModel(), designTime: true, validationLogger: null);

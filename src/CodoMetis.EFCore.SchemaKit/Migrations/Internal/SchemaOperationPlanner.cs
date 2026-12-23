@@ -112,6 +112,11 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
         var changed = Pair(from, to, (s, t) => s.SameObjectAs(t));
         changed.AddRange(Pair(from, to, (s, t) => s.SameButForTheNameAs(t)));
 
+        // What an earlier package declared and the consumer's model has nothing in place of is not
+        // dropped until the model says so (#479). Down leads to the snapshot and creates it.
+        if (from.Any(gone => gone.OfAnEarlierPackage) && source is not null && target is not null && Declared.IsOwn(target))
+            LegacyDrops.Require(from, targetOrder, source, target, changes);
+
         var inPlace = new SchemaSql(Dialect);
         var inPlaceBeforeTables = new SchemaSql(Dialect);
         List<(DeclaredObject Was, DeclaredObject Becomes, SchemaSql Statements)> inPlaceChanges = [];

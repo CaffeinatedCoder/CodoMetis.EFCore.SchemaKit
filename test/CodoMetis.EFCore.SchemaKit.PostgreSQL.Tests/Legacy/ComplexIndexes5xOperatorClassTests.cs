@@ -40,13 +40,15 @@ public sealed class ComplexIndexes5xOperatorClassTests
     /// </summary>
     private static (List<string> Up, List<string> Down) Moved<TModel>(string? json) where TModel : ITestModel
     {
-        using var context = LegacyFixture.Context<TModel>();
-        var differ = context.GetService<IMigrationsModelDiffer>();
-        var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+        using var plain = LegacyFixture.Context<TModel>();
+        var builder = new ModelBuilder(plain.GetService<IConventionSetBuilder>().CreateConventionSet());
         var accounts = MovedIndexes.Tables(builder);
         if (json is not null) accounts.HasAnnotation(Annotation, json);
         builder.HasAnnotation("CustomIndex:RenderingVersion", 3);
-        var (snapshot, model) = (LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
+        var stored = builder.FinalizeModel();
+        using var context = LegacyFixture.Confirmed<TModel>(now => LegacyFixture.Prepare(now, stored));
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var (snapshot, model) = (LegacyFixture.Prepare(context, stored), context.Relational());
         return (differ.GetDifferences(snapshot, model).Shape(), differ.GetDifferences(model, snapshot).Shape());
     }
 

@@ -79,13 +79,13 @@ public sealed class LegacyIndexHandoverTests
     }
 
     /// <summary>
-    /// The control, and what a consumer gets who has not declared anything yet: every index of the
-    /// snapshot is seen and dropped, under the name the script of 5.x created it by.
+    /// The control: every index of the snapshot is seen and, once the drops are confirmed (#479),
+    /// dropped under the name the script of 5.x created it by.
     /// </summary>
     [TestMethod]
     public void Against_a_model_that_declares_nothing_every_index_of_the_snapshot_is_dropped_by_its_name()
     {
-        using var context = LegacyFixture.Context<MovedIndexes.NothingDeclared>();
+        using var context = LegacyFixture.Confirmed<MovedIndexes.NothingDeclared>(LegacyFixture.IndexesSnapshot);
         var drops = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.IndexesSnapshot(context), context.Relational()).Shape();
 
         // The names as 5.x's own generator wrote them, quoted or not.

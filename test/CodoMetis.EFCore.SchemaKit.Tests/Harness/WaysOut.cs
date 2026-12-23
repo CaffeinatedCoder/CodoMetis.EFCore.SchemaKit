@@ -173,6 +173,6 @@ internal sealed partial class WaysOut(Action<DbContextOptionsBuilder<ModelOf>> p
 
     // A sentence, or a part of one, that tells the reader to do something. A literal of the source
     // begins anywhere in a sentence, so three of them begin with such a word and tell a fact.
-    [GeneratedRegex(@"(?:^|[.:;,] |\) |\bor |\band |\bthen |\binstead, )(?:Then |then |please )?(?<verb>Add|Answer|Apply|Call|Carry|Change|Close|Compare|Create(?! it| the object again)|Declare|Delete|Derive|Drop|Give|Implement|Include|Index|Keep|Leave|Make|Map|Move|Name(?! and )|Pick|Put|Read|Reference|Register|Remove|Replace|Report|Return|Say|Set|State|Take|Test|Update|Use|Verify|Write)(?= |$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:^|[.:;,] |\) |\bor |\band |\bthen |\binstead, )(?:Then |then |please )?(?<verb>Add|Answer|Apply|Call|Carry|Change|Close|Compare|Confirm|Create(?! it| the object again)|Declare|Delete|Derive|Drop|Give|Implement|Include|Index|Keep|Leave|Make|Map|Move|Name(?! and )|Pick|Put|Read|Reference|Register|Remove|Replace|Report|Return|Say|Set|State|Take|Test|Update|Use|Verify|Write)(?= |$)", RegexOptions.IgnoreCase)]
     private static partial Regex Imperative();
 }

@@ -143,7 +143,7 @@ public sealed class TemporalHandoverLiveTests
         using LiveDatabase database = new();
         void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit());
 
-        using var without = Leaving.Context(Npgsql, TemporalHandoverTests.Hierarchy);
+        using var without = Leaving.Context(Npgsql, TemporalHandoverTests.Left(root, copy));
         without.Database.EnsureCreated();
         var bare = Catalog(database);
 
@@ -214,6 +214,9 @@ public sealed class TemporalHandoverLiveTests
             TemporalHandoverTests.Hierarchy(modelBuilder);
             var key = modelBuilder.Entity<Legacy5x.Leaving.Crate>().HasAlternateKey("DepotId", "During").WithoutOverlaps();
             if (name is not null) key.HasName(name);
+
+            // The key has a name of its own then, so nothing is in the place of 5.x's (#479).
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>().AcknowledgeLegacyDrop("ak", "ak_crates_that_were_sealed_by_customs_before_departure");
         };
 
         static void AsExclusion(ModelBuilder modelBuilder)

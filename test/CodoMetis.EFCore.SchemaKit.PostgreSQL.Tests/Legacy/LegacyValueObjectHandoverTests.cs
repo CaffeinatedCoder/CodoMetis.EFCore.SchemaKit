@@ -123,11 +123,13 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             string? indexes = null, string? exclusions = null, Action<ComplexTypePropertyBuilder>? city = null)
             where TModel : ITestModel
         {
-            using var context = LegacyFixture.Context<TModel>();
-            var differ = context.GetService<IMigrationsModelDiffer>();
-            var builder = new ModelBuilder(context.GetService<IConventionSetBuilder>().CreateConventionSet());
+            using var plain = LegacyFixture.Context<TModel>();
+            var builder = new ModelBuilder(plain.GetService<IConventionSetBuilder>().CreateConventionSet());
             Snapshot(builder, indexes, exclusions, city);
-            var (snapshot, model) = (LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
+            var stored = builder.FinalizeModel();
+            using var context = LegacyFixture.Confirmed<TModel>(now => LegacyFixture.Prepare(now, stored));
+            var differ = context.GetService<IMigrationsModelDiffer>();
+            var (snapshot, model) = (LegacyFixture.Prepare(context, stored), context.Relational());
 
             var moved = (differ.GetDifferences(snapshot, model).Shape(), differ.GetDifferences(model, snapshot).Shape());
             Assert.AreEqual(moved.Item1.Count > 0, differ.HasDifferences(snapshot, model));

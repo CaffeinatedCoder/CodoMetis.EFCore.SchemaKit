@@ -403,7 +403,8 @@ compressed clustered index, under "Good to know":
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no
-  operations. The
+  operations. `migrations add` fails and names an index you forgot, until you declare it or confirm
+  its drop with `AcknowledgeLegacyDrop("…")`. The
   [guide](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/moving-from-complexindexes-5x.md#indexes-on-sql-server)
   has each 5.x call and its new form.
 - **A name EF Core's own index has is taken.** An index you declare under the name of a
