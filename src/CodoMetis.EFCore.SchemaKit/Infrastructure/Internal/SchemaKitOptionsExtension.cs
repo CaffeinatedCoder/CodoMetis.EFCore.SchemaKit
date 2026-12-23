@@ -40,7 +40,7 @@ internal sealed class SchemaKitOptionsExtension(Type? innerDiffer, Type? innerGe
 
     /// <summary>
     /// Runs when a context is constructed, before the service provider is built. It sees what the
-    /// options show; what they do not show is the convention's to catch.
+    /// options show; what they do not show is <see cref="WiringCheck" />'s to catch.
     /// </summary>
     public void Validate(IDbContextOptions options)
     {
@@ -48,9 +48,16 @@ internal sealed class SchemaKitOptionsExtension(Type? innerDiffer, Type? innerGe
 
         if (core?.InternalServiceProvider is { } provider)
         {
+            // What AddEntityFrameworkSchemaKit() adds and nothing else does. No service of a scope is
+            // asked for: there is no context yet.
+            if (provider.GetService<InnerServices>() is null)
+                throw new InvalidOperationException(SchemaKitStrings.InternalServiceProviderWithoutServices);
+
+            // What another package did to the convention plugins: without SchemaKit's nothing checks the
+            // differ of a context that is handed its model, and one with its own has no stamp.
             using var scope = provider.CreateScope();
             if (!scope.ServiceProvider.GetServices<IConventionSetPlugin>().OfType<SchemaKitConventionSetPlugin>().Any())
-                throw new InvalidOperationException(SchemaKitStrings.InternalServiceProviderWithoutServices);
+                throw new InvalidOperationException(SchemaKitStrings.InternalServiceProviderWithoutPlugin);
             return;
         }
 

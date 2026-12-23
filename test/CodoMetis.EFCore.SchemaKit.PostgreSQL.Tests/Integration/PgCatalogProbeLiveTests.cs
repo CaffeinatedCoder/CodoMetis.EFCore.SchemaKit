@@ -1054,19 +1054,21 @@ public sealed class PgCatalogProbeLiveTests
         Assert.IsTrue(Verify<VerifiedModels.Plain>(database, readOnly: true).IsClean);
     }
 
-    /// <summary>Whether there is a condition at all is a column of the catalog: one that is gone is a difference, with the declared one named.</summary>
+    /// <summary>One that is gone is a difference, with the declared one as the server writes it: it is the server that says the declared one leaves a condition (#595).</summary>
     [TestMethod]
     public void A_condition_that_is_gone_is_different()
     {
         using var database = Created<IndexModels.WithActive>();
         database.Execute("""DROP INDEX ux_role_grant_active; CREATE UNIQUE INDEX ux_role_grant_active ON role_grants ("GranteeId", "RoleId") INCLUDE ("Note") NULLS NOT DISTINCT""");
         var index = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<IndexModels.WithActive>(database).Objects.Single().Finding);
-        Assert.AreEqual("""condition is none, declared "RevokedOn" IS NULL""", index.Facets.Single().ToString());
+        Assert.AreEqual("""condition is none, declared ("RevokedOn" IS NULL)""", index.Facets.Single().ToString());
+        // With the write forbidden nobody can say whether the declared one leaves a condition.
+        Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<IndexModels.WithActive>(database, readOnly: true).Objects.Single().Finding);
 
         using var scheduled = Created<Models.Scheduling>();
         scheduled.Execute("""ALTER TABLE role_grants DROP CONSTRAINT ex_role_grant_active_period; ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING gist ("GranteeId" WITH =, "RoleId" WITH =, "Period" WITH &&) DEFERRABLE INITIALLY DEFERRED""");
         var constraint = Assert.IsInstanceOfType<CatalogFinding.Different>(Verify<Models.Scheduling>(scheduled).Objects.Single().Finding);
-        Assert.AreEqual("""condition is none, declared "RevokedOn" IS NULL""", constraint.Facets.Single().ToString());
+        Assert.AreEqual("""condition is none, declared ("RevokedOn" IS NULL)""", constraint.Facets.Single().ToString());
     }
 
     /// <summary>What the catalog does state is compared for such an object too, and a difference there is one.</summary>
@@ -1100,7 +1102,7 @@ public sealed class PgCatalogProbeLiveTests
 
     /// <summary>The catalog's tables the reader and the shadow name.</summary>
     private static readonly string[] CatalogTables =
-        ["pg_class", "pg_namespace", "pg_attribute", "pg_index", "pg_constraint", "pg_am", "pg_opclass", "pg_type", "pg_cast", "pg_collation", "pg_operator"];
+        ["pg_class", "pg_namespace", "pg_attribute", "pg_index", "pg_constraint", "pg_am", "pg_opclass", "pg_type", "pg_cast", "pg_collation", "pg_operator", "pg_inherits", "pg_trigger"];
 
     // An empty temporary table with the catalog table's name and columns, but the one column of a pseudo-type no table can have.
     private static string TemporaryTableNamedLike(string catalogTable)
@@ -1365,7 +1367,7 @@ public sealed class PgCatalogProbeLiveTests
         var byItself = Explained("EXPLAIN (ANALYZE) " + PgCatalog.Query);
         if (!byItself.Contains("JIT:", StringComparison.Ordinal)) Assert.Inconclusive("This server compiles nothing: it was built without JIT.");
 
-        var throughTheReader = Explained(PgCatalog.WithoutJit("EXPLAIN (ANALYZE) " + PgCatalog.Query));
+        var throughTheReader = Explained(PgCatalog.UnderItsOwnSettings("EXPLAIN (ANALYZE) " + PgCatalog.Query));
         StringAssert.Contains(throughTheReader, "Execution Time");
         Assert.IsFalse(throughTheReader.Contains("JIT:", StringComparison.Ordinal), throughTheReader);
         CollectionAssert.AreEqual(new[] { "on" }, connection.Column("SHOW jit"));

@@ -5,7 +5,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <summary>One element of an exclusion constraint.</summary>
 /// <param name="Target">The column, or the expression without parentheses of its own.</param>
 /// <param name="Operator">The operator no two rows may answer true to.</param>
-internal sealed record PgExclusionElement(SqlFragment Target, SqlOperator Operator);
+/// <param name="CollationInTheModel">The collation the element's column states in the model, or null. Not compared: it is no part of what is created, and the verifier holds the constraint to it (#594).</param>
+internal sealed record PgExclusionElement(SqlFragment Target, SqlOperator Operator, Operational<SqlName?> CollationInTheModel);
 
 /// <summary>An exclusion constraint as the database holds it.</summary>
 /// <param name="Table">The table.</param>
@@ -85,7 +86,8 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
             resolver.Table,
             new QualifiedName(null, name),
             resolver.Dialect.Name(declaration.Kind),
-            [.. elements.Select((element, index) => new PgExclusionElement(keys[index], resolver.Dialect.Operator(element.Operator.Token)))],
+            [.. elements.Select((element, index) => new PgExclusionElement(keys[index], resolver.Dialect.Operator(element.Operator.Token),
+                new Operational<SqlName?>(PgCollations.OfItsColumn(element.Target, keys[index], resolver))))],
             // The resolver says how an element reads its columns, by itself or in an expression. The
             // condition's columns are read as a condition, which PostgreSQL treats as its own case
             // when one of them goes.

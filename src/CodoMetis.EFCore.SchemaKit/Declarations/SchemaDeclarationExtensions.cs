@@ -117,6 +117,10 @@ public static class SchemaDeclarationExtensions
             if (isUnbound && home.IsModel)
                 throw new InvalidOperationException(SchemaKitStrings.LambdaOnTheModel(DeclarationCodec.Describe(declaration)));
 
+            // Nor once the model's lambdas are bound: a convention that runs behind SchemaKit's (#600).
+            if (isUnbound && SchemaKitBindingConvention.HasBound(home.Model))
+                throw new InvalidOperationException(SchemaKitStrings.DeclaredAfterBinding(home.Within, DeclarationCodec.Describe(declaration)));
+
             // A column segment is a property path, resolved in the table a declaration lands on.
             // A declaration of the model lands on none, so the path would name nothing.
             if (home.IsModel && DeclarationCodec.ColumnOf(declaration) is { } path)
@@ -197,10 +201,18 @@ public static class SchemaDeclarationExtensions
         // What each declaration becomes, and under which key: its own for one that is SQL or has a
         // name, and for one that is neither the place it was written at, so that it keeps its turn.
         List<(string? Key, object Value, TDeclaration Declaration, string? Was)> result = [];
-        foreach (var (was, _, declaration) in current)
+        foreach (var (was, stored, declaration) in current)
         {
             var amended = amend(declaration) ?? throw new InvalidOperationException(SchemaKitStrings.AmendReturnedNull(home.Within));
             var isUnbound = DeclarationCodec.IsUnbound(amended);
+
+            // Behind the binding a lambda added here would stay one, and a declaration that was
+            // bound is held to what its lambda says (#600). One that never had one is SQL and may change.
+            if (SchemaKitBindingConvention.HasBound(home.Model)
+                && (isUnbound || SchemaKitBindingConvention.HasBound(home.Model, home.Annotatable, was)
+                    && !(DeclarationCodec.Key(amended) == was && DeclarationCodec.Value(amended).Equals(stored))))
+                throw new InvalidOperationException(SchemaKitStrings.RedeclaredAfterBinding(home.Within, DeclarationCodec.Describe(declaration)));
+
             if (isUnbound && home.IsModel)
                 throw new InvalidOperationException(SchemaKitStrings.LambdaOnTheModel(DeclarationCodec.Describe(amended)));
             if (home.IsModel && DeclarationCodec.ColumnOf(amended) is { } path)

@@ -15,7 +15,14 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <param name="OpClassSchema">The schema the operator class was named in, where one was stated (#212).</param>
 /// <param name="Descending">Whether the key is ordered downwards. Of a B-tree key only.</param>
 /// <param name="NullsFirst">Whether nulls come first: stated, or what the direction brings.</param>
-internal sealed record PgIndexKey(SqlFragment Target, SqlName? Collation, SqlName? CollationSchema, SqlName? OpClass, SqlName? OpClassSchema, bool Descending, bool NullsFirst);
+/// <param name="CollationInTheModel">
+/// The collation the key has in the model where <paramref name="Collation" /> says none: the stated
+/// one that is its column's own, or its column's. Not compared: it is no part of what is created,
+/// and the verifier holds the index to it (#594).
+/// </param>
+internal sealed record PgIndexKey(
+    SqlFragment Target, SqlName? Collation, SqlName? CollationSchema, SqlName? OpClass, SqlName? OpClassSchema, bool Descending, bool NullsFirst,
+    Operational<SqlName?> CollationInTheModel);
 
 /// <summary>A storage parameter that was given.</summary>
 /// <param name="Name">PostgreSQL's name for it.</param>
@@ -216,7 +223,8 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 // ascending key has its nulls last and a descending one first, and the catalog
                 // says neither. Kept apart, a key that says so would be another index than one
                 // that does not, and the database holds one index for both.
-                    NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First);
+                    NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First,
+                    CollationInTheModel: new(folded ? collation : collation is null ? PgCollations.OfItsColumn(key.Target, targets[index], resolver) : null));
             })],
             [.. IncludeOf(declaration).Select(path => resolver.Column(path).As(ColumnRole.Included) is { IsColumn: false } member
                 ? member.WithFinding(new IncludedMember(PgStrings.TheIndex(name.Name), path))
@@ -530,6 +538,14 @@ internal static class PgCollations
 
     /// <summary>The types a stated <c>default</c> is the column's own for, for the test that asks the server.</summary>
     public static IEnumerable<string> KnownTypes => OfTheDefaultCollation;
+
+    /// <summary>
+    /// The collation a key that names none has in the model: the one its column states, or null
+    /// where the column states none or the key is no column by itself. What the database's column
+    /// has is another matter, which the verifier compares with it (#594).
+    /// </summary>
+    public static SqlName? OfItsColumn(KeyTarget key, SqlFragment target, TableResolver resolver)
+        => key is KeyTarget.Column column && target.IsColumn && resolver.Collation(column.Path) is { } own ? resolver.Dialect.Collation(own) : null;
 
     public static bool IsTheColumns(string stated, string? schema, KeyTarget key, SqlFragment target, TableResolver resolver)
     {

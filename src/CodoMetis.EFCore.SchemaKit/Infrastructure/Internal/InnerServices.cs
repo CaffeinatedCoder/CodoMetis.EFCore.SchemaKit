@@ -20,8 +20,7 @@ internal sealed class InnerServices
 
     /// <summary>A caller-owned collection: the registration that is last now is the inner service.</summary>
     public void Capture<TService>(IServiceCollection services)
-        => _descriptors[typeof(TService)] = services.LastOrDefault(d => d.ServiceType == typeof(TService))
-           ?? throw new InvalidOperationException(SchemaKitStrings.NoInnerRegistration(typeof(TService)));
+        => _descriptors[typeof(TService)] = LastOf<TService>(services);
 
     public TService Create<TService>(IServiceProvider services, IDbContextOptions options, Type? earlierReplacement)
         where TService : class
@@ -44,6 +43,17 @@ internal sealed class InnerServices
         return (TService)descriptor.ImplementationInstance!;
     }
 
+    // A keyed registration is none of the service itself: whoever asks for the service never gets it.
+    // Ahead of the provider's it does keep the provider from adding its own, and then there is none.
+    private static ServiceDescriptor LastOf<TService>(IServiceCollection services)
+    {
+        var registered = services.Where(d => d.ServiceType == typeof(TService)).ToList();
+        return registered.LastOrDefault(d => !d.IsKeyedService)
+               ?? throw new InvalidOperationException(registered.Count > 0
+                   ? SchemaKitStrings.OnlyKeyedRegistrations(typeof(TService))
+                   : SchemaKitStrings.NoInnerRegistration(typeof(TService)));
+    }
+
     private static ServiceDescriptor Replay<TService>(IDbContextOptions options)
     {
         var scratch = new ServiceCollection();
@@ -51,7 +61,6 @@ internal sealed class InnerServices
             if (extension is not SchemaKitOptionsExtension)
                 extension.ApplyServices(scratch);
 
-        return scratch.LastOrDefault(d => d.ServiceType == typeof(TService))
-               ?? throw new InvalidOperationException(SchemaKitStrings.NoInnerRegistration(typeof(TService)));
+        return LastOf<TService>(scratch);
     }
 }
