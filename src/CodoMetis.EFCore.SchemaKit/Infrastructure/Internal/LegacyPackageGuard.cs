@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Design;
 
 namespace CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
@@ -17,10 +18,13 @@ internal static class LegacyPackageGuard
 {
     private const string LegacyAssemblyPrefix = "EFCore.ComplexIndexes";
 
+    // Asked of every context that reads a model, and an assembly's attributes do not change.
+    private static readonly ConditionalWeakTable<Assembly, StrongBox<string?>> References = new();
+
     public static void ThrowIfReferenced(params Assembly?[] assemblies)
     {
         foreach (var assembly in assemblies.OfType<Assembly>().Distinct())
-            if (Find(assembly.GetCustomAttributes<DesignTimeServicesReferenceAttribute>()) is { } reference)
+            if (References.GetValue(assembly, static a => new StrongBox<string?>(Find(a.GetCustomAttributes<DesignTimeServicesReferenceAttribute>()))).Value is { } reference)
                 throw new InvalidOperationException(
                     SchemaKitStrings.LegacyPackageReferenced(assembly.GetName().Name ?? assembly.ToString(), reference));
     }

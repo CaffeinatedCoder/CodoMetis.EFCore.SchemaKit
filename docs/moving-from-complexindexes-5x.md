@@ -951,6 +951,10 @@ Good to know:
   covers other rows
   (`A_bare_predicate_added_to_what_the_factory_hands_out_is_joined_as_the_record_joins_it`).
 - **Run the loop after the declarations it is for.** It changes what is declared when it runs.
+- **Keep the loop in `OnModelCreating`, not in an `IModelFinalizingConvention`.** Such a convention, added
+  in `ConfigureConventions`, runs after SchemaKit has turned your lambdas into SQL. A `Redeclare` there
+  that adds a lambda, or that changes a declaration with a lambda, throws when your model is built
+  (`What_a_late_convention_changes_with_a_lambda_is_refused_and_the_way_out_works`).
 - **`Redeclare` returns how many declarations it changed,** as 5.x's two calls did.
 - **A loop that runs twice changes nothing the second time.** `AndWhereUnchecked` does not add a
   condition that is the declaration's last one already

@@ -7,6 +7,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 
+/// <summary>What <see cref="Metadata.Internal.WiringCheck" /> asks of both decorators.</summary>
+internal interface IDecorator
+{
+    /// <inheritdoc cref="SchemaKitModelDiffer.HasContext" />
+    bool HasContext { get; }
+}
+
 /// <summary>
 /// The differ every path uses: the inner differ's operations, with SchemaKit's among them.
 /// </summary>
@@ -19,7 +26,7 @@ namespace CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 internal sealed class SchemaKitModelDiffer(
     IServiceProvider services,
     IDbContextOptions options,
-    InnerServices inner) : IMigrationsModelDiffer
+    InnerServices inner) : IMigrationsModelDiffer, IDecorator
 {
     // Resolved on first use, not injected. The ownership check resolves this differ while the model
     // is being built, and a planner needs what only exists afterwards: the dialect reads the
@@ -27,8 +34,18 @@ internal sealed class SchemaKitModelDiffer(
     private ISchemaOperationPlanner Planner => field ??= services.GetRequiredService<ISchemaOperationPlanner>();
 
     /// <summary>The differ this one wraps.</summary>
-    public IMigrationsModelDiffer Inner { get; } =
+    /// <remarks>
+    /// Made on first use: <see cref="Metadata.Internal.WiringCheck" /> resolves this differ where the
+    /// context's convention set is being made, and another package's differ may need that set.
+    /// </remarks>
+    public IMigrationsModelDiffer Inner => field ??=
         inner.Create<IMigrationsModelDiffer>(services, options, options.FindExtension<SchemaKitOptionsExtension>()?.InnerDiffer);
+
+    /// <summary>
+    /// Whether this one was made for a context. A singleton of another package behind SchemaKit's
+    /// registration has EF Core make this decorator as a singleton, and it then has none (#611).
+    /// </summary>
+    public bool HasContext => (IDbContextOptions?)options is not null;
 
     /// <summary>
     /// Whether anything differs, SchemaKit's objects included. It runs the plan
