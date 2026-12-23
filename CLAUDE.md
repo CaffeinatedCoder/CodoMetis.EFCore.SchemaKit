@@ -4151,6 +4151,10 @@ in scope:
   with "No test"; one of what has no replacement has `Why it is gone` in its place. A test that a
   README or the guide names exists. `GuideRowTests` holds the rows the 5.x fixtures do not reach,
   from snapshots written there.
+- **`docs/where-the-database-answers-otherwise.md` is a list of records** (#551): each point is a row
+  of `LambdaOverARowLiveTests`, in the package's tests of the database it is about, and goes when the
+  row fails. A new difference between a condition and C# gets its row first and then its point; one a
+  consumer can write another way is refused instead, as #518, #549 and #550 are.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.
 - **The voice of a page a consumer reads is the skill `plain-docs`,** and the README and the
