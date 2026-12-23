@@ -314,7 +314,8 @@ Good to know:
   PostgreSQL reads it as the same text, and uses the index for a query with the lambda
   (`The_index_serves_the_query_EF_Core_writes_with_the_lambda`). SQL of your own is written the
   same way. In a few forms that is not possible, such as `N'…'`, and `migrations add` fails
-  (`SK4001`). Write the text as `E'…\n…'` yourself there.
+  (`SK4001`). Write the text as `E'…\n…'` yourself there. If an idempotent script of an earlier
+  version created an object with such a text, [create it again](docs/check-the-database.md#create-an-object-with-a-text-of-several-lines-again).
 - **A renamed column or table rebuilds the object.** SchemaKit cannot see which columns your SQL
   reads outside the placeholders, so the migration drops the index or constraint before the
   rename and creates it again after it.
@@ -484,7 +485,7 @@ ids and the names of the details stay the same in later versions.
 | `SK3006` | An index on SQL Server holds a character that EF Core cannot write into a migration: U+0085, U+2028 or U+2029 | Compare with another value, or rename what has it |
 | `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
 | `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
-| `SK4001` | [SQL of your own](#sql-you-write-yourself) on PostgreSQL has a line break inside quotes that SchemaKit cannot write on one line | Write the text as `E'…\n…'` |
+| `SK4001` | [SQL of your own](#sql-you-write-yourself) on PostgreSQL has a line break inside quotes that SchemaKit cannot write on one line, or U+0085, U+2028 or U+2029, with which your migration would not compile | Write the text as `E'…\n…'`, or with `\u2028` for the character |
 | `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |

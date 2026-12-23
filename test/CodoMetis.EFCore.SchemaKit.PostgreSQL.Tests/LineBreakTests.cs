@@ -1,9 +1,11 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -121,6 +123,22 @@ public sealed class LineBreakTests
             @"SK4001: Pg.Index btree 'ix_national' on RoleGrant on the table 'role_grants' has a line break inside a quote that cannot be written on one line for you, "
             + @"in its condition: N'a\nb'. An idempotent script indents every line of a statement, inside a quote too, and would build "
             + "another object than your model declares. " + wayOut,
+            finding.Message);
+    }
+
+    /// <summary>One of the three characters C# ends a line at has a reason and a way out of its own: no script changes it, and the migration does not compile.</summary>
+    [TestMethod]
+    public void A_character_that_no_migration_carries_is_refused_for_that_reason()
+    {
+        const string wayOut = @"Write that text as an escape string, E'…', where \u0085, \u2028 and \u2029 are the characters and \\ a backslash.";
+        var finding = Findings<LineBreakModels.CharacterInANationalText>().Single();
+
+        Assert.AreEqual(@"N'a\u2028b'", finding.Quoted);
+        Assert.AreEqual(wayOut, finding.WayOut);
+        Assert.AreEqual(
+            @"SK4001: Pg.Index btree 'ix' on RoleGrant on the table 'role_grants' has a character inside a quote that cannot be written as its code for you, "
+            + @"in its condition: N'a\u2028b'. EF Core writes U+0085, U+2028 and U+2029 into a migration as they are, and C# ends a line at each, so the "
+            + "migration would not compile. " + wayOut,
             finding.Message);
     }
 
@@ -272,6 +290,26 @@ public sealed class LineBreakTests
 
         Assert.IsTrue(statements.Any(statement => statement.Contains(@"->> E'ni\nck'", StringComparison.Ordinal)), string.Join("\n", statements));
         Assert.IsTrue(statements.Any(statement => statement.Contains(@"#>> ARRAY['addr', E'ci\nty']::text[]", StringComparison.Ordinal)), string.Join("\n", statements));
+    }
+
+    /// <summary>
+    /// An index built outside a transaction is written as every other, and what its operation says of
+    /// itself for a person has the character as C# writes it: the migration's code compiles, and
+    /// holds what was scaffolded.
+    /// </summary>
+    [TestMethod]
+    public void An_index_built_concurrently_is_carried_and_so_is_what_its_operation_says()
+    {
+        using var context = Contexts.Of<LineBreakModels.Concurrent>();
+        var scaffolded = Contexts.Diff<LineBreakModels.Bare, LineBreakModels.Concurrent>();
+
+        foreach (var operations in new[] { scaffolded, HostileGrid.Compiled(context, scaffolded) })
+        {
+            var statement = operations.OfType<SqlOperation>().Single();
+            Assert.IsTrue(statement.SuppressTransaction);
+            Assert.AreEqual(@"CREATE INDEX CONCURRENTLY U&""ix\2028over\000Alines"" ON role_grants (""RoleId"") WHERE ""Note"" = E'first line\nsecond\u2028line';", statement.Sql);
+            Assert.AreEqual("Pg.Index 'ix\\u2028over\nlines' on RoleGrant", statement.FindAnnotation("CodoMetis:SchemaKit:Object")?.Value);
+        }
     }
 
     /// <summary>

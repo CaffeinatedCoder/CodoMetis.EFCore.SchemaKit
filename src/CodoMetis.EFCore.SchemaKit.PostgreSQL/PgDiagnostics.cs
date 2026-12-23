@@ -11,7 +11,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 /// A declared object's SQL, written by hand, has a line break inside a quote that SchemaKit cannot
 /// write any other way. EF Core's idempotent script indents every line of a statement, the lines
 /// inside a quote too, and PostgreSQL keeps a quoted text as it was sent, so that script would
-/// build another object than the plain script and <c>Migrate()</c> do.
+/// build another object than the plain script and <c>Migrate()</c> do. The same finding is made for
+/// U+0085, U+2028 and U+2029 in such a quote, at which C# ends a line: the migration would not compile.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -30,7 +31,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 /// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> in the default schema.</param>
 /// <param name="Object">The declared object.</param>
 /// <param name="Part">What of the object it is: its <c>condition</c>, a <c>key</c>, an <c>element</c>.</param>
-/// <param name="Quoted">The quoted text, with its quotes, each line break written as <c>\n</c> or <c>\r</c>.</param>
+/// <param name="Quoted">The quoted text, with its quotes, each line break written as <c>\n</c> or <c>\r</c>, and one of the three characters as <c>\u2028</c>.</param>
 /// <param name="WayOut">What to write in the model instead.</param>
 public sealed record LineBreakInQuotes(string Table, string Object, string Part, string Quoted, string WayOut)
     : SchemaDiagnostic(LineBreakInQuotes.DiagnosticId)
@@ -38,10 +39,18 @@ public sealed record LineBreakInQuotes(string Table, string Object, string Part,
     /// <summary>The id of a line break inside something a statement quotes: <c>SK4001</c>.</summary>
     public const string DiagnosticId = "SK4001";
 
+    /// <summary>Whether it is a line break, or only one of the three characters no migration's code carries.</summary>
+    internal bool IsLineBreak { get; init; } = true;
+
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: {Object} on the table '{Table}' has a line break inside a quote that cannot be written on one line for you, in its {Part}: {Quoted}. "
-           + $"An idempotent script indents every line of a statement, inside a quote too, and would build another object than your model declares. {WayOut}";
+        => $"{Id}: {Object} on the table '{Table}' has "
+           + (IsLineBreak
+               ? $"a line break inside a quote that cannot be written on one line for you, in its {Part}: {Quoted}. "
+                 + "An idempotent script indents every line of a statement, inside a quote too, and would build another object than your model declares. "
+               : $"a character inside a quote that cannot be written as its code for you, in its {Part}: {Quoted}. "
+                 + "EF Core writes U+0085, U+2028 and U+2029 into a migration as they are, and C# ends a line at each, so the migration would not compile. ")
+           + WayOut;
 
     /// <summary><c>table</c>, <c>object</c>, <c>part</c>, <c>quoted</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)

@@ -5,6 +5,7 @@ using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
@@ -230,6 +231,64 @@ public sealed class LineBreakLiveTests
         var found = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().NotPresent.Single();
         StringAssert.Contains(found.ToString(), "ux_two_lines");
         Assert.IsInstanceOfType<CatalogFinding.Different>(found.Finding);
+    }
+
+    /// <summary>
+    /// The way to put such an index right, which nothing else does since the next diff is empty: a
+    /// migration without the declaration and one with it again. Applied by the idempotent script
+    /// themselves, they leave the index the model declares, and the verifier says so.
+    /// </summary>
+    [TestMethod]
+    public void Two_migrations_put_right_what_the_idempotent_script_built_before()
+    {
+        using var database = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Idempotent);
+        database.Execute("DROP INDEX ux_two_lines");
+        database.Execute("CREATE UNIQUE INDEX ux_two_lines ON role_grants (\"GranteeId\") WHERE \"Note\" = 'first line\n    second line'");
+
+        using var context = Contexts.Of<LineBreakModels.Scenario>(database.ConnectionString);
+        using var without = Contexts.Of<LineBreakModels.ScenarioWithoutTheUniqueIndex>(database.ConnectionString);
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        Assert.IsEmpty(differ.GetDifferences(LineBreakModels.WrittenSnapshot<LineBreakModels.Scenario>().GetRelationalModel(), context.Relational()));
+
+        // The index with the other text lets in what it was declared against, and the one that replaces it is refused while the rows are there.
+        database.Execute("ALTER TABLE role_grants DROP CONSTRAINT ex_two_lines");
+        Grant(database, 1);
+        Grant(database, 1);
+
+        Indented(without.GetService<IMigrationsModelDiffer>().GetDifferences(context.Relational(), without.Relational()));
+        var again = differ.GetDifferences(without.Relational(), context.Relational());
+        Assert.AreEqual("23505 ux_two_lines", Refused(database, _ => Indented(again)));
+        database.Execute("TRUNCATE role_grants");
+        Indented(again);
+        Indented([.. differ.GetDifferences(null, context.Relational()).Where(operation => operation is SqlOperation { Sql: var sql } && sql.Contains("ex_two_lines", StringComparison.Ordinal))]);
+
+        void Indented(IReadOnlyList<MigrationOperation> operations)
+        {
+            foreach (var statement in operations.Sql())
+                database.Execute($"DO $EF$\nBEGIN\n    {statement.Replace("\n", "\n    ", StringComparison.Ordinal)}\nEND $EF$;");
+        }
+
+        var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+        Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
+    }
+
+    /// <summary>One built outside a transaction, which the idempotent script does not carry: by commands and by the plain script it is the index a transaction builds.</summary>
+    [TestMethod]
+    public void An_index_built_concurrently_is_the_one_declared_by_commands_and_by_the_plain_script()
+    {
+        using var written = new LiveDatabase();
+        written.Create<LineBreakModels.Bare>();
+        written.Execute("CREATE INDEX \"ix\u2028over\nlines\" ON role_grants (\"RoleId\") WHERE \"Note\" = 'first line\nsecond\u2028line'");
+
+        using var commands = ByCommands<LineBreakModels.Concurrent>();
+        using var plain = ByScript<LineBreakModels.Concurrent>(MigrationsSqlGenerationOptions.Default);
+        foreach (var database in new[] { commands, plain })
+        {
+            CollectionAssert.AreEqual(written.Indexes(), database.Indexes());
+            using var context = Contexts.Of<LineBreakModels.Concurrent>(database.ConnectionString);
+            var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+            Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
+        }
     }
 
     /// <summary>The same for an object's own name and for a JSON name, which the dialect writes as a literal.</summary>

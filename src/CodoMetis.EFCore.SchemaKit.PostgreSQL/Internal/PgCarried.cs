@@ -61,12 +61,16 @@ internal static partial class PgCarried
         => from part in parts
            where part.Sql is not null
            from quote in ByHand(part.Sql!).SelectMany(NotCarried).Distinct(StringComparer.Ordinal)
+           let isLineBreak = quote.AsSpan().ContainsAny('\r', '\n')
            select new LineBreakInQuotes(
                OnOneLine(table.Schema is { } schema ? $"{schema}.{table.Name}" : table.Name),
                OnOneLine(description),
                part.Name,
                OnOneLine(quote),
-               PgStrings.LineBreakInAQuote);
+               isLineBreak ? PgStrings.LineBreakInAQuote : PgStrings.CharacterInAQuote)
+           {
+               IsLineBreak = isLineBreak,
+           };
 
     // SQL written by hand is one text with the columns it names by a path.
     private static IEnumerable<string> ByHand(SqlTemplate template)

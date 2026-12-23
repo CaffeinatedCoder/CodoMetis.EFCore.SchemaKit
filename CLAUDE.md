@@ -232,7 +232,8 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   scaffold. `SchemaSql` puts the annotation `CodoMetis:SchemaKit:Object` on the operation of a
   statement written with `suppressTransaction: true`, with what the planner says the statement
   is for; `migrations add` writes it into the migration, so its name is permanent from 11.0.0.
-  Its value is text for a person, and nothing parses it. The generator asks
+  Its value is text for a person, and nothing parses it; U+0085, U+2028 and U+2029 in it are
+  written as C# escapes them, or the migration does not compile (#541). The generator asks
   `ISchemaDialect.WhyNotOutsideTransaction` for such an operation alone. PostgreSQL's dialect
   says an idempotent script does not carry it. The kernel's own dialect says the same of a
   provider without a package (#214): what nobody measured is not written, as an operation
@@ -1821,8 +1822,11 @@ what is still missing: `[SchemaFunction]`).
   are left and a brace is in a literal by one alone, `[it's] <> '{Code}' OR [it's] IS NULL`, the text
   is refused at the call and by the analyzer as `SK2008`
   (`Brackets_that_can_be_read_in_two_ways_are_refused_beside_braces`). A brace in a delimited name
-  is text: in double quotes always, in brackets where it stands beside a letter, `[a{Q}b]`, since
-  `ARRAY[{P}, 1]` holds a path (#580).
+  is text, `"a{Q}b"`, and in brackets where it stands beside a letter and the brackets can be no
+  subscript, `[a{Q}b]`, since `ARRAY[{P}, 1]` holds a path (#580). **A path alone between the
+  delimiters is the column,** `"{Note}"`: over a column PostgreSQL writes bare that is right SQL, 5.x
+  read it so and every published version stored it so. Read as text, a snapshot's working index was
+  dropped and one over no column created (`A_placeholder_in_double_quotes_is_the_column`).
 - **The reader is held by texts made of pieces whose kind is known** (`SqlCommentsTests`): for each
   database every one, two and three of its pieces in a row, and longer ones at random. Nothing is
   taken out of a value or a name, and a brace is what its piece says or the text is refused. A new
@@ -2866,7 +2870,8 @@ what is still missing).
   U+2028 and U+2029, which EF Core's code for a migration has as they are, where they end a line of
   C#; and `$EF$`, between which Npgsql writes an idempotent script's block. A literal becomes an
   escape string, all parts of one that goes on behind a line break as one (an escape a part ends
-  with is written in full first: `E'\x4'` ⏎ `'1'` is no `\x41`, #580), a name one of code
+  with is written in full first: `E'\x4'` ⏎ `'1'` is no `\x41`, #580, and a `\x` without a digit is
+  the letter), a name one of code
   points, and in a comment a character is a blank. `NpgsqlSchemaDialect.Carried` answers with it,
   which `SchemaSql.Statement` asks last, so every contributor's statement has it, a third party's
   too, and nothing stored and no descriptor moves: a snapshot of `preview.7` with such a text is the
@@ -2883,6 +2888,9 @@ what is still missing).
   writes otherwise, which only SQL written by hand has: a literal behind `N`, `B` or `X` or with
   `UESCAPE`, and a quote that never closes. A backslash ahead of a quote ends no reading: it is read
   as `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes.
+  `UESCAPE` is looked for past comments, as the server does. U+0085, U+2028 and U+2029 in such a quote
+  are the same finding with a reason of their own, that the migration does not compile
+  (`A_character_that_no_migration_carries_is_refused_for_that_reason`).
   `Check` of the index, the exclusion constraint and the row guard asks it, piece by piece of the SQL
   as it was written, so a line break of the composer's (#546) is none
   (`The_line_break_the_kernel_writes_is_no_finding`), of the context's own model alone: nothing in

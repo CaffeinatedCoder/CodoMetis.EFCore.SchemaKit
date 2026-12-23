@@ -141,6 +141,17 @@ public static class LineBreakModels
         ]);
     }
 
+    /// <summary><see cref="Scenario" /> with the unique index taken out for one migration.</summary>
+    public sealed class ScenarioWithoutTheUniqueIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+        [
+            pg.Exclusion(pg.Overlaps(x => x.Period), where: x => x.Note == TwoLines, name: "ex_two_lines"),
+            pg.DeleteGuard("rc_two_lines", when: x => x.Note == TwoLines),
+            pg.BTree(x => x.Note!.Replace(TwoLines, "x"), name: "ix_two_lines"),
+        ]);
+    }
+
     /// <summary><see cref="RefusedForms" /> as the finding says to write them.</summary>
     public sealed class RefusedFormsAsAdvised : ITestModel
     {
@@ -180,6 +191,13 @@ public static class LineBreakModels
         ]);
     }
 
+    /// <summary>U+2028 in a literal nothing writes otherwise.</summary>
+    public sealed class CharacterInANationalText : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree(x => x.RoleId, where: x => Sql.Raw<bool>("{Note} = N'a\u2028b'"), name: "ix")]);
+    }
+
     /// <summary>A quote nothing writes otherwise twice in one condition, with a column's placeholder between.</summary>
     public sealed class TheSameTextTwice : ITestModel
     {
@@ -217,6 +235,15 @@ public static class LineBreakModels
     public sealed class NamedOverTwoLines : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.RoleId, name: "ix\nname")]);
+    }
+
+    /// <summary>An index built outside a transaction, with what not every way carries in its condition and its name.</summary>
+    public sealed class Concurrent : ITestModel
+    {
+        public const string Name = "ix\u2028over\nlines";
+
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree(x => x.RoleId, where: x => x.Note == "first line\nsecond\u2028line", concurrently: true, name: Name)]);
     }
 
     /// <summary>A JSON name with a line break, which the dialect writes as a literal: one step down, and two.</summary>
@@ -295,6 +322,10 @@ public sealed class WithChrMigration : LineBreakStep<LineBreakModels.WithChr>;
 [DbContext(typeof(LineBreakSteps<LineBreakModels.NamedOverTwoLines>))]
 [Migration("20261222100001_LineBreaks")]
 public sealed class NamedOverTwoLinesMigration : LineBreakStep<LineBreakModels.NamedOverTwoLines>;
+
+[DbContext(typeof(LineBreakSteps<LineBreakModels.Concurrent>))]
+[Migration("20261222100001_LineBreaks")]
+public sealed class ConcurrentMigration : LineBreakStep<LineBreakModels.Concurrent>;
 
 [DbContext(typeof(LineBreakSteps<LineBreakModels.JsonNames>))]
 [Migration("20261222100001_LineBreaks")]

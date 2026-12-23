@@ -104,3 +104,29 @@ Good to know:
 `PgCatalogProbeLiveTests` and `PgShadowLiveTests` hold each of these on PostgreSQL 16 and 18.
 The consumer smoke test calls the check from the packed packages after every way of applying a
 migration.
+
+## Create an object with a text of several lines again
+
+On PostgreSQL, `migrations script --idempotent` indents every line of a statement. Versions before
+`11.0.0-rc.1` wrote a text with a line break, `where: x => x.Note == "first line\nsecond line"`, into
+the migration over several lines. If you applied such a migration from an idempotent script, the
+index, constraint or row guard compares with an indented text. The check says `Different` for its
+condition, and `migrations add` writes an empty migration, because your model has not changed.
+
+Create the object again with two migrations:
+
+1. Take the declaration out of your model and run `dotnet ef migrations add`. The migration drops the
+   object.
+2. Put the declaration back and run `dotnet ef migrations add` again. The migration creates it, with
+   the text on one line.
+
+Apply both together, in any way you like. The check then says `Present`
+(`Two_migrations_put_right_what_the_idempotent_script_built_before`).
+
+Good to know:
+
+- **Look for rows the object should have rejected.** A unique index with the wrong text let
+  duplicates in. The second migration fails while they are there (23505, or 23P01 for an
+  exclusion constraint).
+- **Leave the old migration as it is.** On a new database an idempotent script still creates the
+  object with the indented text, and your two migrations put it right.

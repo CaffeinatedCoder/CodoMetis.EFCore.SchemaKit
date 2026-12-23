@@ -154,6 +154,8 @@ public sealed class WaysOutTests
         // ── A line break inside a quote ──
         Row("LineBreakInAQuote", "Write that SQL on one line, with the text as an escape string",
             Where(x => Sql.Raw<bool>("{T} = N'a\nb'")), Where(x => Sql.Raw<bool>("{T} = E'a\\nb'")), "WHERE \"T\" = E'a\\nb';"),
+        Row("CharacterInAQuote", "Write that text as an escape string",
+            Where(x => Sql.Raw<bool>("{T} = N'a\u2028b'")), Where(x => Sql.Raw<bool>("{T} = E'a\\u2028b'")), "WHERE \"T\" = E'a\\u2028b';"),
     ];
 
     internal static readonly WaysOut Out = new(Npgsql, Rows);

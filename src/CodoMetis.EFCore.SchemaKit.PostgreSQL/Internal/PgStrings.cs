@@ -211,6 +211,9 @@ internal static class PgStrings
     public const string LineBreakInAQuote =
         "Write that SQL on one line, with the text as an escape string, E'…', where \\n is a line break and \\\\ a backslash.";
 
+    public const string CharacterInAQuote =
+        "Write that text as an escape string, E'…', where \\u0085, \\u2028 and \\u2029 are the characters and \\\\ a backslash.";
+
     // ── A key PostgreSQL does not take for its column's type, and a virtual column (#560) ──
 
     public const string WayOutOfAKeyWithoutAClass =
