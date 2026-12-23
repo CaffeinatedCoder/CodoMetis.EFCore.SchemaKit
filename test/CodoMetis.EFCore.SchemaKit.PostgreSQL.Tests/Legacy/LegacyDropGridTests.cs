@@ -24,6 +24,8 @@ public sealed class LegacyDropGridTests
             // What a declaration here is refused for, and a snapshot that is there for its migrations.
             ["ScaffoldedLeaving"] = new(Legacy5x.Leaving.LeavingTables.Build),
             ["ScaffoldedReplay"] = new(Legacy5x.Replay.ReplayTables.Build),
+            // The snapshot after 5.6.0 took its foreign key out; what is in place of the rest is EF Core's alone (TemporalForeignKeyTests).
+            ["ScaffoldedForeignKey"] = new(TemporalForeignKeyTests.Tables),
         },
         type =>
         {
