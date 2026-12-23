@@ -18,7 +18,7 @@ public sealed partial class PgCatalogStatementTests
     [
         ("the reader", PgCatalog.Query),
         ("the shadow's columns", PgCatalog.ShadowQuery),
-        ("the setting put aside", PgCatalog.WithoutJit("")),
+        ("the settings put aside", PgCatalog.UnderItsOwnSettings("")),
         ("the temporary schema's name", PgShadow.TemporarySchemaQuery),
         ("the row guard's function", PgFunctionCatalog.Query),
         ("the row guards", PgTriggerCatalog.Query),
@@ -26,10 +26,10 @@ public sealed partial class PgCatalogStatementTests
 
     // What stands in front of a parenthesis and is no function: SQL's own COALESCE, and the
     // aliases that list their columns.
-    private static readonly HashSet<string> NoFunctions = ["coalesce", "q", "e", "base", "asked"];
+    private static readonly HashSet<string> NoFunctions = ["coalesce", "q", "e", "base", "asked", "tree", "f", "parts", "copies", "v"];
 
-    // What stands behind FROM or JOIN and is no table of the catalog's: the query's own recursive list.
-    private static readonly HashSet<string> NoCatalogTables = ["base"];
+    // What stands behind FROM or JOIN and is no table of the catalog's: the queries' own recursive lists.
+    private static readonly HashSet<string> NoCatalogTables = ["base", "tree", "parts", "copies"];
 
     [GeneratedRegex(@"'(?:[^']|'')*'")]
     private static partial Regex Literal();

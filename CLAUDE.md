@@ -2646,14 +2646,41 @@ what is still missing).
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
   table, the access method, uniqueness and `NULLS NOT DISTINCT`, each key that is a column with
-  its order, operator class and collation, the included columns, the storage parameters,
-  whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
-  of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
-  with its row.
-- **Three facets live outside those columns, and are read too** (#293). A class and a collation
-  are read with their schema and whether the search path finds them under their name
-  (`pg_opclass_is_visible`, `pg_collation_is_visible`): one of the declared name in another
-  schema is another object, and one declared with its schema is the one in that schema (#212). A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
+  its order, operator class and collation, the included columns, the storage parameters, a
+  condition nobody declared, a constraint's operators and deferral, `indisvalid`, and the flags
+  below. A row of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet
+  is added with its row.
+- **Which column of the catalog is compared is a table held to the server's own list** (#593,
+  `Harness/CatalogColumns.cs`). Every column of `pg_index`, `pg_constraint`, `pg_trigger`,
+  `pg_proc` and `pg_class` has a row: compared, with a change by hand and the finding it gets, or
+  without effect, with the reason. `CatalogColumnsLiveTests` reads the columns from
+  `pg_attribute`, so one a new major brings fails it, applies each change in a transaction and
+  rolls it back; for a column said to be without effect every statement the objects refuse has to
+  be refused still. The readers' lists were written from what a declaration says, and three
+  facts were read by nobody and said by nobody.
+- **The flags are the columns no statement changes by itself, and one finding, `catalog`**
+  (`PgCatalogFlag`, #593): `indisready`, `indislive`, `indimmediate`, `indisexclusion`, the
+  table's `relhasindex` and `relhastriggers`, and of a deferred constraint's trigger what the
+  recheck goes by. The query answers those alone that are not what the server creates, each under
+  its column's name. Not said beside `validity`, nor of an object of another kind.
+- **A partitioned table's rows are guarded and checked by each partition's own copy, and every
+  copy is read, to any depth** (#593). A guard's copy has its parent in `tgparentid`; the trigger
+  of a deferred constraint has none, and is found through the partition's index (`pg_inherits`)
+  and its constraint. PostgreSQL 18 attaches a partition whose constraint is not deferrable under
+  one that is (`A_partition_attached_with_a_constraint_that_is_not_deferred_is_different`); 16 has
+  no exclusion constraint on a partitioned table. What a copy's index is over is not compared: the
+  server compared it when it attached the partition.
+- **The verifier, the server and the planner are held to one answer for every two declarations of
+  a kind** (`DeclaredPairsLiveTests` over `Harness/DeclaredPairs.cs`, from the sweep of #566): a
+  database built from the one is clean for the other exactly where the server writes one text for
+  both (`pg_get_indexdef` and its siblings), and an empty diff means one text. The rebuilds that
+  were not needed are a list, and the list has no other. A new property is a line there.
+- **Three facets live outside those columns, and are read too** (#293). A class, a collation and
+  a constraint's operator (#593) are read with their schema and whether the search path finds them
+  under their name (`pg_opclass_is_visible`, `pg_collation_is_visible`, `pg_operator_is_visible`):
+  one of the declared name in another
+  schema is another object, and a class or a collation declared with its schema is the one in that
+  schema (#212). A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
   the index, and no declaration states one. A deferrable constraint is checked through its
   triggers, and one that is disabled or fires on a replica alone checks nothing
   (`A_deferred_constraint_whose_trigger_is_not_enabled_is_different`).
@@ -2664,6 +2691,21 @@ what is still missing).
   columns, the server writes that object too, and the two are compared key by key and by their
   condition. Only an object that has an expression or a condition and agrees in every column
   of the catalog gets one: a model without either never writes.
+- **Where a condition is declared and the catalog holds none, the shadow decides too** (#595):
+  PostgreSQL keeps no condition that is the constant true, so an index declared with one was
+  `Different` from the day it was created, and no migration cleared it. With the write forbidden
+  it is `Unverifiable`, one whose condition was taken off by hand included
+  (`An_object_whose_condition_is_always_true_is_present_as_created`,
+  `A_condition_that_is_gone_is_different`). A trigger keeps such a condition.
+- **A key is held to the collation it has in the model** (#594), the one it states or its
+  column's, which sits beside the descriptor as `Operational<>` (`CollationInTheModel` of
+  `PgIndexKey` and `PgExclusionElement`): an index takes its column's collation unasked and
+  follows the column when that is altered by hand, so compared with the database's column the
+  index was always right. Nothing of #285 moved. Where neither the key nor its column states one,
+  the index is still compared with the database's column, and what an expression or a condition
+  reads is the column as the database has it: the verifier checks no columns
+  (`A_key_whose_column_was_given_another_collation_is_different`,
+  `An_index_in_the_models_collation_is_present_over_a_column_that_has_another`).
 - **Where no shadow can be made the object is `Unverifiable` with the server's word, never
   `Present`:** the options forbid the write, the server takes none (25006, a standby), the role
   has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
@@ -2732,7 +2774,8 @@ what is still missing).
   the models declared here, and without the convention's loop nine of them differ in their
   condition (`The_indexes_5x_built_are_the_ones_the_model_declares` and the two beside it).
 - **A descriptor holds its keys as values, not as SQL:** `PgIndexKey` (the column or expression,
-  the collation where stated and not the column's own, the operator class where stated, the order), `PgExclusionElement`,
+  the collation where stated and not the column's own, the operator class where stated, the order;
+  the collation it has in the model beside them, which is not compared), `PgExclusionElement`,
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
   PostgreSQL has anyway is still not kept apart: `NullsFirst` is what was stated or what the
   direction brings.
@@ -2751,8 +2794,13 @@ what is still missing).
   an index for every type the package knows under every class the server takes for it, and
   holds the reader's answer to whether `pg_get_indexdef` writes the class. One clause is held
   by no test: that only an implicit cast counts. No type PostgreSQL brings can show it.
-- **The reader's statement runs with the server's JIT compilation off, for it alone**
-  (`PgCatalog.WithoutJit`). The planner prices the query, a row for each object with a handful
+- **The reader's statement runs under three settings of its own, for it alone**
+  (`PgCatalog.UnderItsOwnSettings`). Two are how the server writes a constant, where the session's
+  way can leave out what tells two apart (#596): `extra_float_digits` at 1, since at 0 `0.1234567`
+  and `0.1234568` are one text, and `DateStyle` at ISO, since the others write a zone's
+  abbreviation in place of the offset, and Moscow kept the name when it changed the offset in 2014
+  (`A_condition_on_another_constant_is_different_whatever_the_session_writes`). A setting is added
+  with two constants the server writes one text for. The third is JIT compilation, off. The planner prices the query, a row for each object with a handful
   of sub-queries for each key, far above `jit_above_cost`, and a server as it is installed then
   compiles some 260 functions for a query of three milliseconds: 0.7 seconds for every call,
   measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
@@ -2764,10 +2812,10 @@ what is still missing).
   runner for a reason that is not the rule. A query added to the reader goes through the same
   method, and gets its line in that test.
 - **Every table, function and type the verifier's statements name carries `pg_catalog`** (#292):
-  the reader's two statements, the setting put aside around them, and the shadow's read of its
+  the reader's two statements, the settings put aside around them, and the shadow's read of its
   temporary schema's name. PostgreSQL finds a relation and a type in the session's temporary
   schema first, and a function wherever the search path has it first. A temporary table
-  named like one of the catalog's eleven tables was read in its place: `missing` for
+  named like one of the catalog's thirteen tables was read in its place: `missing` for
   `pg_class` and `pg_constraint`, `different` for four, an exception out of the reader for
   four (`A_temporary_table_named_like_one_of_the_catalogs_is_not_read_in_its_place`). A
   temporary table named `text` was what a cast to `text` went to
@@ -3161,7 +3209,7 @@ what is still missing).
   pair.
 - **Its probe reads `pg_trigger` (`PgTriggerCatalog`),** and is `Present` for a trigger enabled as a
   new one is alone: `ENABLE ALWAYS` is a difference too, unlike the triggers of a deferrable
-  constraint. `tgtype`, the function with its schema and the number of arguments are compared
+  constraint, and of a partition's copy too (#593). `tgtype`, the function with its schema and the number of arguments are compared
   from the catalog's columns; `pg_get_expr` is asked for a trigger of the guard's own type alone, since it refuses
   a condition that reads `NEW` (22023); two conditions go through the shadow, whose reader is a
   parameter of `PgShadow.ReadAsync` since #47. What the function does is its own probe's to say.

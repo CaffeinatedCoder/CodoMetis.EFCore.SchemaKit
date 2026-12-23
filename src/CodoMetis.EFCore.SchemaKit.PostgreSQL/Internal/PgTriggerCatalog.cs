@@ -11,6 +11,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// <param name="Arguments">How many arguments it hands the function.</param>
 /// <param name="HasCondition">Whether it has a condition.</param>
 /// <param name="Condition">The condition as the server writes it, or null for a trigger of another type, whose condition may read another row.</param>
+/// <param name="Flags">What is not as the server created it: of the table's own <c>relhastriggers</c>, and of the trigger's copy in each partition.</param>
 internal sealed record PgCatalogTrigger(
     int Type,
     string Enabled,
@@ -18,7 +19,8 @@ internal sealed record PgCatalogTrigger(
     string Function,
     int Arguments,
     bool HasCondition,
-    string? Condition);
+    string? Condition,
+    IReadOnlyList<PgCatalogFlag> Flags);
 
 /// <summary>
 /// Reads <c>pg_trigger</c> for the declared row guards, and compares what it holds with what the
@@ -31,6 +33,13 @@ internal sealed record PgCatalogTrigger(
 /// schema, that it hands the function no argument, and the condition. A trigger that is disabled,
 /// or enabled on a replica only, guards nothing, and one that is always enabled was altered: none
 /// of them is <see cref="CatalogFinding.Present" />.
+/// </para>
+/// <para>
+/// The rows of a partitioned table are in its partitions, and each partition guards them with a
+/// trigger of its own, which the server makes a copy of the table's (<c>tgparentid</c>). So every
+/// copy is read, to any depth, and a partition without one is a difference too (#593): with the
+/// table's own trigger alone, <c>ALTER TABLE … DISABLE TRIGGER ALL</c> on a partition was no
+/// difference, and the guarded row went.
 /// </para>
 /// <para>
 /// The condition is the server's own text, so an unequal text says nothing: the declared guard is
@@ -58,7 +67,27 @@ internal static class PgTriggerCatalog
                f.proname::pg_catalog.text,
                g.tgnargs::pg_catalog.int4,
                g.tgqual IS NOT NULL,
-               CASE WHEN g.tgtype = 11 THEN pg_catalog.pg_get_expr(g.tgqual, g.tgrelid) END
+               CASE WHEN g.tgtype = 11 THEN pg_catalog.pg_get_expr(g.tgqual, g.tgrelid) END,
+               ARRAY(WITH RECURSIVE parts(oid) AS (
+                         SELECT t.oid
+                         UNION ALL
+                         SELECT h.inhrelid FROM parts JOIN pg_catalog.pg_class s ON s.oid = parts.oid AND s.relkind = 'p' JOIN pg_catalog.pg_inherits h ON h.inhparent = s.oid),
+                     copies(oid) AS (
+                         SELECT g.oid
+                         UNION ALL
+                         SELECT p.oid FROM copies JOIN pg_catalog.pg_trigger p ON p.tgparentid = copies.oid)
+                     SELECT v.flag || '|' || v.created || '|' || v.held || '|' || CASE WHEN r.oid = t.oid THEN '' ELSE r.oid::pg_catalog.regclass::pg_catalog.text END
+                     FROM parts
+                     JOIN pg_catalog.pg_class r ON r.oid = parts.oid
+                     LEFT JOIN pg_catalog.pg_trigger x ON x.tgrelid = r.oid AND x.oid IN (SELECT copies.oid FROM copies)
+                     CROSS JOIN LATERAL (VALUES
+                         (1, true, 'relhastriggers', 'true', r.relhastriggers::pg_catalog.text),
+                         (2, r.oid <> t.oid, 'tgenabled', 'O', coalesce(x.tgenabled::pg_catalog.text, 'none')),
+                         (3, r.oid <> t.oid, 'tgtype', g.tgtype::pg_catalog.text, coalesce(x.tgtype, g.tgtype)::pg_catalog.text),
+                         (4, r.oid <> t.oid, 'tgfoid', g.tgfoid::pg_catalog.regproc::pg_catalog.text, coalesce(x.tgfoid, g.tgfoid)::pg_catalog.regproc::pg_catalog.text),
+                         (5, r.oid <> t.oid, 'tgnargs', g.tgnargs::pg_catalog.text, coalesce(x.tgnargs, g.tgnargs)::pg_catalog.text)) v(at, asked, flag, created, held)
+                     WHERE v.asked AND v.held <> v.created
+                     ORDER BY r.oid <> t.oid, r.oid::pg_catalog.regclass::pg_catalog.text, v.at)
         FROM ROWS FROM (pg_catalog.unnest(@schemas), pg_catalog.unnest(@tables), pg_catalog.unnest(@names)) WITH ORDINALITY AS q(schema, tbl, name, ord)
         LEFT JOIN pg_catalog.pg_class t ON t.relname = q.tbl AND t.relkind IN ('r', 'p')
              AND CASE WHEN q.schema IS NULL THEN pg_catalog.pg_table_is_visible(t.oid) ELSE t.relnamespace = (SELECT n.oid FROM pg_catalog.pg_namespace n WHERE n.nspname = q.schema) END
@@ -146,8 +175,12 @@ internal static class PgTriggerCatalog
         List<CatalogDifference> differences = [];
         Facet("fires", Fires(BeforeDeleteForEachRow), Fires(found.Type));
         Facet("enabled", Enabled("O"), Enabled(found.Enabled));
+        foreach (var copy in found.Flags.Where(flag => flag.Column == "tgenabled"))
+            differences.Add(new CatalogDifference("enabled", Enabled("O"), copy.On(Enabled(copy.Held))));
         Facet("function", $"{declared.Function.Schema?.Name}.{declared.Function.Name.Name}", $"{found.FunctionSchema}.{found.Function}");
         Facet("arguments", "0", found.Arguments.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        PgCatalogProbe.Flags([.. found.Flags.Where(flag => flag.Column != "tgenabled")], differences);
 
         // One side has a condition and the other has none: the guard holds for other rows,
         // whatever the text says.
@@ -168,6 +201,7 @@ internal static class PgTriggerCatalog
             "D" => "disabled",
             "R" => "enabled on a replica only",
             "A" => "enabled always",
+            "none" => "not there",
             _   => state,
         };
     }
@@ -188,7 +222,7 @@ internal static class PgTriggerCatalog
     internal static async Task<IReadOnlyList<PgCatalogTrigger?>> ReadAsync(
         PgSession session, IReadOnlyList<(string? Schema, string Table, string Name)> asked, CancellationToken cancellationToken)
     {
-        var command = new NpgsqlCommand(PgCatalog.WithoutJit(Query), session.Connection, session.Transaction);
+        var command = new NpgsqlCommand(PgCatalog.UnderItsOwnSettings(Query), session.Connection, session.Transaction);
         await using (command.ConfigureAwait(false))
         {
             command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [.. asked.Select(a => a.Schema)]));
@@ -199,7 +233,7 @@ internal static class PgTriggerCatalog
             var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             await using (reader.ConfigureAwait(false))
             {
-                // The first of the three statements answers with the setting it put aside.
+                // The first of the three statements answers with the settings it put aside.
                 await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
@@ -212,7 +246,8 @@ internal static class PgTriggerCatalog
                             reader.GetString(4),
                             reader.GetInt32(5),
                             reader.GetBoolean(6),
-                            reader.IsDBNull(7) ? null : reader.GetString(7)));
+                            reader.IsDBNull(7) ? null : reader.GetString(7),
+                            [.. reader.GetFieldValue<string[]>(8).Select(PgCatalogFlag.Of)]));
                 }
             }
 

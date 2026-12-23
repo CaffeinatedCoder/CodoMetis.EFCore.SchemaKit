@@ -13,9 +13,15 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// which table, its access method, uniqueness, each key that is a column with its order, its
 /// operator class and its collation (each the one the search path finds under its name), the
 /// parameters of a class, which no declaration states, the included columns, the storage
-/// parameters, whether a condition is there at all, a constraint's operators, when it is
-/// checked and whether the triggers it is checked through are enabled, and whether the index is
-/// valid.
+/// parameters, a condition where none is declared, a constraint's operators (each the one the
+/// search path finds), when it is checked and whether the triggers it is checked through are
+/// enabled, and whether the server maintains the index and checks rows by it. The last is a
+/// handful of columns no statement changes by itself (<see cref="PgCatalogFlag" />), and of a
+/// partitioned table it is read for each partition, whose rows its own copy holds (#593).
+/// </para>
+/// <para>
+/// Which column of the catalog is compared, and why another is not, is a table the tests hold
+/// (<c>CatalogColumns</c>): a column a new major of PostgreSQL brings fails it.
 /// </para>
 /// <para>
 /// An expression and a condition are text in the catalog, written by the server in its own
@@ -188,7 +194,9 @@ internal static class PgCatalogProbe
 
     // What both kinds have in common, so that a key is compared one way.
     private readonly record struct DeclaredKey(
-        SqlFragment Target, string? Collation, string? OpClass, bool Descending, bool NullsFirst, string? Operator, string? CollationSchema = null, string? OpClassSchema = null);
+        SqlFragment Target, string? Collation, string? OpClass, bool Descending, bool NullsFirst, string? Operator, string? CollationSchema = null, string? OpClassSchema = null,
+        // The collation the key has without a statement naming it: its column's own in the model (#594).
+        string? CollationInTheModel = null);
 
     private static Compared Compare(PgIndexDescriptor declared, PgCatalogAnswer answer)
     {
@@ -206,9 +214,10 @@ internal static class PgCatalogProbe
         if (found.ConstraintType is { } type) differences.Add(new CatalogDifference("kind", "an index", $"the index of {ConstraintWord(type)}"));
 
         Shared(
+            constraint: null,
             declared.Method.Name,
             [.. declared.Keys.Select(key => new DeclaredKey(
-                key.Target, key.Collation?.Name, key.OpClass?.Name, key.Descending, key.NullsFirst, null, key.CollationSchema?.Name, key.OpClassSchema?.Name))],
+                key.Target, key.Collation?.Name, key.OpClass?.Name, key.Descending, key.NullsFirst, null, key.CollationSchema?.Name, key.OpClassSchema?.Name, key.CollationInTheModel.Value?.Name))],
             declared.Where,
             found,
             differences,
@@ -255,8 +264,10 @@ internal static class PgCatalogProbe
             differences.Add(new CatalogDifference("kind", "an exclusion constraint", ConstraintWord(found.ConstraintType ?? "")));
 
         Shared(
+            constraint: "x",
             declared.Method.Name,
-            [.. declared.Elements.Select(element => new DeclaredKey(element.Target, null, null, false, false, element.Operator.Token))],
+            [.. declared.Elements.Select(element => new DeclaredKey(
+                element.Target, null, null, false, false, element.Operator.Token, CollationInTheModel: element.CollationInTheModel.Value?.Name))],
             declared.Where,
             found,
             differences,
@@ -278,8 +289,13 @@ internal static class PgCatalogProbe
         // while every column above says what it said (issue 293). A trigger that fires on a
         // replica alone does not fire in a session as it is. Always and on the origin are both
         // what a new database has.
-        if (found.Triggers?.FirstOrDefault(state => state is not ("O" or "A")) is { } off)
-            differences.Add(new CatalogDifference("trigger", "enabled", off == "R" ? "enabled on a replica only" : "disabled"));
+        foreach (var off in found.Flags.Where(flag => flag.Column == "tgenabled").DistinctBy(flag => (flag.Partition, flag.Held)))
+            differences.Add(new CatalogDifference("trigger", "enabled", off.On(off.Held switch
+            {
+                "R"    => "enabled on a replica only",
+                "none" => "not there",
+                _      => "disabled",
+            })));
 
         return Finding(differences, notCompared, found);
 
@@ -292,7 +308,7 @@ internal static class PgCatalogProbe
     }
 
     private static void Shared(
-        string method, List<DeclaredKey> keys, SqlFragment where, PgCatalogIndex found, List<CatalogDifference> differences, List<string> notCompared)
+        string? constraint, string method, List<DeclaredKey> keys, SqlFragment where, PgCatalogIndex found, List<CatalogDifference> differences, List<string> notCompared)
     {
         if (!string.Equals(method, found.Method, StringComparison.Ordinal))
             differences.Add(new CatalogDifference("access method", method, found.Method));
@@ -303,19 +319,26 @@ internal static class PgCatalogProbe
         // is, only the server says: SQL written by hand that is one column in parentheses is a
         // column in the catalog, as 5.x's indexes on such SQL are. So an expression is left to
         // the comparison of text, whatever the catalog has in its place.
+        //
+        // An index takes its column's collation unasked, and follows the column when that is
+        // altered by hand. So a key that names none is held to the collation its column has in the
+        // model, where the model says one, and not to the column the database has (#594).
         var same = keys.Count == found.Keys.Count;
+        var otherCollation = -1;
         for (var at = 0; same && at < keys.Count; at++)
         {
             var (key, held) = (keys[at], found.Keys[at]);
             if (key.Target.IsColumn && !string.Equals(ColumnOf(key.Target), held.Column, StringComparison.Ordinal)) same = false;
             else if (key.Descending != held.Descending || key.NullsFirst != held.NullsFirst) same = false;
-            else if (key.Operator is not null && !string.Equals(key.Operator, held.Operator, StringComparison.Ordinal)) same = false;
+            else if (key.Operator is not null && !(held.OperatorIsVisible && string.Equals(key.Operator, held.Operator, StringComparison.Ordinal))) same = false;
             else if (key.Target.IsColumn)
             {
                 // A class or a collation the declaration names with its schema is the one in that
                 // schema, and one it names without is the one the search path finds (#212).
                 if (key.OpClass is { } opClass ? !held.IsOpClass(opClass, key.OpClassSchema) : held.OpClassIsDefault != true) same = false;
-                else if (key.Collation is { } collation ? !held.IsCollation(collation, key.CollationSchema) : held.CollationIsTheColumns != true) same = false;
+                else if (key.Collation is { } collation) same = held.IsCollation(collation, key.CollationSchema);
+                else if (key.CollationInTheModel is { } own) (same, otherCollation) = held.IsCollation(own, null) ? (true, -1) : (false, at);
+                else same = held.CollationIsTheColumns == true;
             }
             else
             {
@@ -324,7 +347,10 @@ internal static class PgCatalogProbe
         }
 
         if (!same)
-            differences.Add(new CatalogDifference("keys", List(keys.Select(Written)), List(found.Keys.Select(Written))));
+            differences.Add(new CatalogDifference(
+                "keys",
+                List(keys.Select((key, at) => Written(at == otherCollation ? key with { Collation = key.CollationInTheModel } : key))),
+                List(found.Keys.Select((key, at) => Written(at == otherCollation ? key with { CollationIsTheColumns = false } : key)))));
 
         // A declaration states no parameter of an operator class, so one that is there was set by
         // hand: gist_trgm_ops (siglen = 64) is another index than the one a new database gets
@@ -336,15 +362,34 @@ internal static class PgCatalogProbe
                 List(found.Keys.Select((key, at) => (key, at)).Where(item => item.key.OpClassOptions is not null)
                     .Select(item => found.Keys.Count == 1 ? item.key.OpClassOptions! : $"key {item.at + 1}: {item.key.OpClassOptions}"))));
 
-        // Whether there is a condition is a column of the catalog; what it says is text.
-        if (where.IsEmpty != found.Condition is null)
-            differences.Add(new CatalogDifference("condition", where.IsEmpty ? "none" : where.ToString(), found.Condition ?? "none"));
-        else if (found.Condition is not null)
+        // A condition nobody declared is a difference. A declared one is text, and so is the
+        // absence of one: the server keeps no condition that is always true, so whether the
+        // declared one leaves any is its to say (#595).
+        if (!where.IsEmpty)
             notCompared.Add("its condition");
+        else if (found.Condition is not null)
+            differences.Add(new CatalogDifference("condition", "none", found.Condition));
 
-        // An index a concurrent build left unfinished: no query uses it, and a unique one checks nothing.
+        // An index a concurrent build left unfinished: no query uses it, and a unique one checks
+        // nothing. What else such an index is not says no more, nor what the index of another kind
+        // of object is not.
         if (!found.IsValid)
             differences.Add(new CatalogDifference("validity", "valid", "invalid"));
+        else if (found.ConstraintType == constraint)
+            Flags([.. found.Flags.Where(flag => flag.Column != "tgenabled")], differences);
+    }
+
+    /// <summary>
+    /// The columns of the catalog that are not what the server creates, as one difference: each
+    /// under its own name, since nothing but an <c>UPDATE</c> of the catalog changes most of them.
+    /// </summary>
+    internal static void Flags(IReadOnlyList<PgCatalogFlag> flags, List<CatalogDifference> differences)
+    {
+        if (flags.Count > 0)
+            differences.Add(new CatalogDifference(
+                "catalog",
+                List(flags.Select(flag => $"{flag.Column}={flag.Created}").Distinct()),
+                List(flags.Select(flag => flag.On($"{flag.Column}={flag.Held}")).Distinct())));
     }
 
     // A difference in a column of the catalog decides, whatever the text says: no shadow is
@@ -372,7 +417,7 @@ internal static class PgCatalogProbe
            + (key.CollationIsTheColumns == false && key.CollationText is { } collation ? $" COLLATE {collation}" : "")
            + (key.OpClassWritten is { } opClass ? $" {opClass}" : "")
            + Order(key.Descending, key.NullsFirst)
-           + (key.Operator is { } op ? $" WITH {op}" : "");
+           + (key.OperatorText is { } op ? $" WITH {op}" : "");
 
     private static string Qualified(string? schema, string name) => schema is null ? name : $"{schema}.{name}";
 
