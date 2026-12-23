@@ -137,6 +137,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.SqlSegment+Text",
         "CodoMetis.EFCore.SchemaKit.SpelledArgument",
         "CodoMetis.EFCore.SchemaKit.SpelledCall",
+        "CodoMetis.EFCore.SchemaKit.SpelledOperand",
         "CodoMetis.EFCore.SchemaKit.SqlSpelling",
         "CodoMetis.EFCore.SchemaKit.TableRef",
         // What a contributor of a table's objects is handed, beside the resolver without a table (#444).

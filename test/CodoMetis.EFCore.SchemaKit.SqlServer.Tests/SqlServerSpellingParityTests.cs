@@ -21,6 +21,14 @@ public sealed class SqlServerSpellingParityTests
         "The compiler compares a short or a byte as an int, so the value on the right is an int, and the kernel hands the spelling that int: "
         + "6 where EF Core's query, which reads the type off the left side, has CAST(6 AS smallint). One number, and no column is compared.";
 
+    private const string NarrowBesideWide =
+        "The query casts the int and has ISNULL. The kernel leaves the cast out beside a column of the wider type, as it is stored for every provider, "
+        + "so the operands are of two types and the package writes COALESCE, whose type is the wider one.";
+
+    private const string StatedAsItIs =
+        "HasColumnType(\"nvarchar(max)\") on a string says what the column is anyway. EF Core compares the mapping objects, finds another one and writes COALESCE; "
+        + "the package compares the store types and writes ISNULL. Of two texts without a length the two are one value.";
+
     /// <summary>
     /// The rows both sides write, differently, each with its reason. A waiver nothing needs
     /// fails, so the list cannot outlive what it excuses. None is a difference of the spelling:
@@ -32,6 +40,8 @@ public sealed class SqlServerSpellingParityTests
         ["condition: Not((x.Bool == True))"] = TrueIsCompared,
         ["condition: (Convert((x.NShort ?? 5), Int32) == 6)"] = NarrowInteger,
         ["condition: (Convert((x.NByte ?? 5), Int32) == 6)"] = NarrowInteger,
+        ["value: (x.Stated ?? \"none\")"] = StatedAsItIs,
+        ["value: (Convert(x.NInt, Nullable`1) ?? x.Long)"] = NarrowBesideWide,
     };
 
     private const string CharIsConverted =
@@ -73,6 +83,20 @@ public sealed class SqlServerSpellingParityTests
         var missing = SpellingSweep.Constructs().Where(construct => !held.Contains(construct)).ToList();
 
         Assert.IsEmpty(missing, "No row that agrees with EF Core's query holds: " + string.Join(", ", missing));
+    }
+
+    /// <summary>
+    /// Two operands EF Core's query is no oracle for (#535): a narrower column that is written without
+    /// a cast is of the type its SQL has, since <c>ISNULL([NInt], [Long])</c> is an int and fails for
+    /// a number that is none; and of SQL written by hand nobody knows how it is stored.
+    /// </summary>
+    [TestMethod]
+    public void An_operand_that_may_be_another_type_than_the_first_is_not_put_behind_ISNULL()
+    {
+        Assert.AreEqual("COALESCE([NInt], [Long])", Spelled.Value<SweptRow>((Expression<Func<SweptRow, long>>)(x => (long?)x.NInt ?? x.Long), SpellingSweep.Configure));
+        Assert.AreEqual("ISNULL(CAST([NInt] AS bigint), CAST([Int] AS bigint))", Spelled.Value<SweptRow>((Expression<Func<SweptRow, long>>)(x => (long?)x.NInt ?? x.Int), SpellingSweep.Configure));
+        Assert.AreEqual("COALESCE((LEFT([Str], 2)), N'none')", Spelled.Value<SweptRow>((Expression<Func<SweptRow, string>>)(x => Sql.Raw<string?>("LEFT({Str}, 2)") ?? "none"), SpellingSweep.Configure));
+        Assert.AreEqual("[Str] + COALESCE((LEFT([Str], 2)), N'')", Spelled.Value<SweptRow>((Expression<Func<SweptRow, string>>)(x => x.Str + Sql.Raw<string?>("LEFT({Str}, 2)")), SpellingSweep.Configure));
     }
 
     // ── The literals ──
@@ -153,6 +177,8 @@ public sealed class SqlServerSpellingParityTests
 
         var nan = double.NaN;
         Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => (x.NDouble ?? nan) > 1));
+        Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => x.Double == nan));
+        Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where<SweptRow>(x => x.Double != double.NaN));
     }
 
     /// <summary>

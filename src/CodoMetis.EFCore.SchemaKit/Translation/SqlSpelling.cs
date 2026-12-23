@@ -12,6 +12,30 @@ namespace CodoMetis.EFCore.SchemaKit;
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public readonly record struct SpelledArgument(string Sql, bool IsValue, object? Value);
 
+/// <summary>
+/// An operand of a <c>??</c> or of a string concatenation, as a <see cref="SqlSpelling" /> is handed it.
+/// </summary>
+/// <param name="Sql">The operand as SQL, with each column as <c>{Path}</c>.</param>
+/// <param name="Type">
+/// The C# type of what <paramref name="Sql" /> is, without its <c>Nullable&lt;T&gt;</c>. An <c>int</c>
+/// column the lambda widens to a <c>long</c> is a <c>long</c> where the SQL casts it, and an
+/// <c>int</c> beside a <c>long</c> column, where it does not. A string the lambda converts to <c>object</c>
+/// is a string, but for one in a column with a store type of its own, which the providers' queries
+/// cast to text there as they cast a number: its type is <c>object</c>.
+/// </param>
+/// <param name="CanBeNull">Whether the operand can be null.</param>
+/// <param name="HasDefaultStoreType">
+/// Whether the operand is stored as the provider stores its C# type where a model says nothing: false
+/// for a column with a length, a precision or a type of its own or with a converter, for what is
+/// computed from such columns alone, and for SQL written by hand, of which nobody knows it. True for
+/// a value, which takes the type of what it stands beside, and for every operand where the lambda is
+/// written, since only the model says it and nothing is stored there. A database whose function
+/// takes the type of its first operand, as SQL Server's <c>ISNULL</c> does, needs this: it cuts a
+/// longer second operand off.
+/// </param>
+[Experimental(SchemaKitDiagnosticIds.ContributorContract)]
+public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType);
+
 /// <summary>Writes a call from its target and its arguments, each already SQL.</summary>
 /// <param name="target">What the method is called on, as SQL, with each column as <c>{Path}</c>.</param>
 /// <param name="arguments">The arguments, in the method's order.</param>
@@ -130,10 +154,8 @@ public abstract class SqlSpelling
     /// An operand of a string concatenation. C# concatenates null as an empty string, so an operand
     /// that can be null is written as one that cannot, the way the provider's queries write it.
     /// </summary>
-    /// <param name="operand">The operand as SQL.</param>
-    /// <param name="type">The operand's C# type.</param>
-    /// <param name="canBeNull">Whether the operand can be null.</param>
-    public abstract string ConcatenationOperand(string operand, Type type, bool canBeNull);
+    /// <param name="operand">The operand. One whose type is not <see cref="string" /> is cast to text on a database that joins texts alone.</param>
+    public abstract string ConcatenationOperand(SpelledOperand operand);
 
     /// <summary>The concatenation of two strings.</summary>
     /// <remarks>
@@ -154,8 +176,8 @@ public abstract class SqlSpelling
     /// since the providers' queries write one expression for either. What this writes is taken to
     /// be null exactly when every operand is: the null compensation tests each operand's columns.
     /// </remarks>
-    /// <param name="operands">The operands in the order C# asks them, each as SQL. At least two.</param>
-    public abstract string Coalesce(IReadOnlyList<string> operands);
+    /// <param name="operands">The operands in the order C# asks them. At least two.</param>
+    public abstract string Coalesce(IReadOnlyList<SpelledOperand> operands);
 
     /// <summary>
     /// A boolean value where a condition stands, or its negation: a boolean column, or a literal.
@@ -165,6 +187,15 @@ public abstract class SqlSpelling
     /// <param name="value">The boolean column or literal as SQL.</param>
     /// <param name="negated">Whether the condition is that the value is false.</param>
     public abstract string Condition(string value, bool negated);
+
+    /// <summary>
+    /// A condition where a boolean value stands, the other way round of <see cref="Condition" />:
+    /// the null test in <c>x.Open == x.Score.HasValue</c>. On a database whose boolean is a condition
+    /// by itself, the condition in parentheses, which is what this writes unless a spelling says
+    /// otherwise; on one where it is a number, the number for each case.
+    /// </summary>
+    /// <param name="condition">The condition as SQL, never null: <c>{Score} IS NOT NULL</c>.</param>
+    public virtual string Value(string condition) => $"({condition})";
 
     /// <summary>
     /// The condition that holds where <paramref name="comparison" /> does not, a row for which it

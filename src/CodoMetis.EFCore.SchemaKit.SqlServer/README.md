@@ -133,6 +133,12 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 - **A `text`, `ntext`, `image` or `xml` column compared with a value** (Msg 402). A test for null
   works.
 
+SQL Server compares text by the column's collation. Under the one a server has by default,
+`x.State == "Active"` is also true for `ACTIVE`, and under every collation for `Active` with a blank
+behind it. The
+[page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-sql-server)
+lists what else differs from C#.
+
 For what SQL Server accepts and a lambda cannot say, write the condition as SQL:
 `where: x => Sql.Raw<bool>("{CustomerId} IN (1, 2)")`. `{CustomerId}` stands for the property's
 column. SchemaKit does not check this SQL. SQL Server checks it when the migration runs.

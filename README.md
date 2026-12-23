@@ -665,8 +665,11 @@ Known limits of this preview, each with what it costs:
   converter that stores a wider number, such as `HasConversion<long>()`, keeps the order and works.
   The guide lists [the rest](docs/moving-from-complexindexes-5x.md#conditions)
   ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)).
-- **`Trim()` trims four characters,** the ones Npgsql's query trims, and not every character C# calls
-  white space.
+- **For a few values the database answers otherwise than C#.** On SQL Server, `x.State == "Active"` is
+  also true for `ACTIVE` under the default collation. On PostgreSQL, `Trim()` removes four characters
+  and not every one C# calls white space.
+  [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md) lists
+  them.
 - **`DROP INDEX` and `ALTER INDEX` name the index without a schema when its table has none,** as
   Npgsql does for EF Core's own indexes. If the connection's `search_path` has another schema in front,
   with an index of the same name in it, PostgreSQL takes that one

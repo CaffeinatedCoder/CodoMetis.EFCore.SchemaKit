@@ -67,6 +67,13 @@ public sealed class ParityRow
     public bool         Flag   { get; set; }
     public bool?        NFlag  { get; set; }
     public decimal      Cents  { get; set; }
+
+    // Stored otherwise than the provider stores the C# type, with no converter: a text with a
+    // length, one that is no Unicode, and a decimal with a precision of its own (issue 535).
+    public string   Var   { get; set; } = "";
+    public string?  NVar  { get; set; }
+    public string?  NAnsi { get; set; }
+    public decimal? NPrec { get; set; }
 }
 
 public enum ParityState { Open, Closed, Gone }
@@ -115,6 +122,10 @@ internal static partial class ParityModel
         b.Property(x => x.NStage).HasConversion<string>();
         b.Property(x => x.Flag).HasConversion(v => v ? "Y" : "N", v => v == "Y");
         b.Property(x => x.NFlag).HasConversion(new ValueConverter<bool, string>(v => v ? "Y" : "N", v => v == "Y"));
+        b.Property(x => x.Var).HasMaxLength(50);
+        b.Property(x => x.NVar).HasMaxLength(50);
+        b.Property(x => x.NAnsi).IsUnicode(false);
+        b.Property(x => x.NPrec).HasPrecision(18, 4);
         b.Property(x => x.Cents).HasConversion(v => (int)(v * 100), v => v / 100m);
     }
 }
