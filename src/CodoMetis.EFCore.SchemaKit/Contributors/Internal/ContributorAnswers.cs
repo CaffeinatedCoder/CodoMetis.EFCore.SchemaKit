@@ -102,14 +102,17 @@ internal static class ContributorAnswers
         {
             if (finding is null)
                 throw new InvalidOperationException(SchemaKitStrings.CheckReturnedANullFinding(contributor.GetType()));
-            if (IsTheKernels(finding.Id))
-                throw new InvalidOperationException(SchemaKitStrings.CheckAnsweredAKernelId(contributor.GetType(), finding.Id));
-
-            findings.Add(finding);
+            findings.Add(OfItsOwn(contributor, finding));
         }
 
         return findings;
     }
+
+    /// <summary>A finding under an id a package may use, whichever way the package said it.</summary>
+    public static SchemaDiagnostic OfItsOwn(ISchemaContributor contributor, SchemaDiagnostic finding)
+        => IsTheKernels(finding.Id)
+            ? throw new InvalidOperationException(SchemaKitStrings.CheckAnsweredAKernelId(contributor.GetType(), finding.Id))
+            : finding;
 
     // SK1xxx the kernel's findings, SK2xxx the analyzer's, SK9xxx the contract's mark (#44). In
     // any case: a reader that routes by id without minding the case would take sk1001 for a name

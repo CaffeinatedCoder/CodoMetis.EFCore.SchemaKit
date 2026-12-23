@@ -72,10 +72,11 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
 
         var name = resolver.Name(declaration.Name, "EX", keys);
 
-        PgJsonMembers.RequireImmutable(
+        // Said of the first element, which is in the statement that creates the constraint (#545).
+        keys = keys.With(PgJsonMembers.NotImmutable(
             resolver,
             [.. elements.SelectMany(element => PgJsonMembers.PathsOf(element.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheConstraint(name.Name));
+            PgStrings.TheConstraint(name.Name)));
 
         return new PgExclusionDescriptor(
             resolver.Table,
@@ -171,8 +172,16 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
 
     // A line break inside a quote the dialect cannot write otherwise (#514), as for an index. PostgreSQL holds an
     // exclusion constraint within its own table, and a name it takes twice is the kernel's to find.
+    // And what it takes no constraint of for a column's type or for a column that is not stored (#560).
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgExclusion, PgExclusionDescriptor> model)
-        => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration)));
+        => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration))
+            .Concat(PgKeyTypes.OfAConstraint(item.Table!, item.Description, ComparedByEquality(item.Declaration, item.Descriptor)))
+            .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
+
+    private static IEnumerable<PgStatedKey> ComparedByEquality(PgExclusion declaration, PgExclusionDescriptor constraint)
+        => declaration.ElementList.Zip(constraint.Elements)
+            .Where(element => element.Second.Operator.Token == "=")
+            .Select(element => new PgStatedKey(element.First.Target, element.Second.Target, NamesAClass: false, Collation: null));
 
     private static IEnumerable<(string, SqlTemplate?)> PartsOf(PgExclusion constraint)
         => [.. constraint.ElementList.Select(element => ("element", PgCarried.Of(element.Target))), ("condition", constraint.Where?.Template)];

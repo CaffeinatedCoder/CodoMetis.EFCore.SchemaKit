@@ -37,22 +37,22 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
 
     // A statement as one constant of nvarchar, which EXEC runs (issue 156): the contract has a
     // member for it, and this is what a package outside the repository writes for SQL Server
-    // with it. A quote is doubled, a line break stays inside, and what the constant cannot carry
-    // as it is is refused, as the SQL Server package refuses it: a backslash at the end of a
-    // line, which the server and EF Core's generator take out with the line break, and a line
-    // that is GO, at which a script is cut into batches
+    // with it. A quote is doubled and a line break stays inside. It is written whatever it holds,
+    // since a snapshot's index is written the same way back (issue 540): what the constant cannot
+    // carry on every way is said below, of the context's own model alone.
+    public override string StatementConstant(string statement) => "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    // A backslash at the end of a line, which the server and EF Core's generator take out with the
+    // line break, and a line that is GO, at which a script is cut into batches
     // (A_dialect_of_ones_own_writes_a_statement_as_one_constant). The package refuses a line
     // break inside a string or a delimited name as well, which EF Core writes anew by commands;
     // no statement of this probe's has one, and the probe does not read its strings.
-    public override string StatementConstant(string statement)
-    {
-        if (statement.Contains("\\\n", StringComparison.Ordinal) || statement.Contains("\\\r", StringComparison.Ordinal))
-            throw new InvalidOperationException($"A backslash ends a line of '{statement}', and SQL Server would take it and the line break out of the constant.");
-        if (statement.Split('\n').Any(line => line.Trim().Equals("GO", StringComparison.OrdinalIgnoreCase) || line.TrimStart().StartsWith("GO ", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException($"A line of '{statement}' is GO, at which a script is cut into batches.");
-
-        return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
-    }
+    public override SchemaDiagnostic? AgainstAConstant(string statement)
+        => statement.Contains("\\\n", StringComparison.Ordinal) || statement.Contains("\\\r", StringComparison.Ordinal)
+            ? new ProbeTextNotCarried(statement, "a backslash ends a line, and SQL Server would take it and the line break out of the constant")
+            : statement.Split('\n').Any(line => line.Trim().Equals("GO", StringComparison.OrdinalIgnoreCase) || line.TrimStart().StartsWith("GO ", StringComparison.OrdinalIgnoreCase))
+                ? new ProbeTextNotCarried(statement, "a line is GO, at which a script is cut into batches")
+                : null;
 
     // A collation is no identifier on SQL Server: in brackets, which is how the kernel's own
     // dialect writes it, the server refuses it (Msg 102). The contract has a member for it and
@@ -180,4 +180,18 @@ internal static class ProbeSqlServerRegistration
         ((IDbContextOptionsBuilderInfrastructure)core).AddOrUpdateExtension(new ProbeSqlServerOptionsExtension(dialect));
         return optionsBuilder;
     }
+}
+
+/// <summary>A finding of a package outside the repository, under a prefix of its own: a statement no constant carries on every way.</summary>
+internal sealed record ProbeTextNotCarried(string Text, string Reason) : SchemaDiagnostic(ProbeTextNotCarried.DiagnosticId)
+{
+    public const string DiagnosticId = "PROBE1002";
+
+    public override string Message => $"{Id}: {Reason}. The statement: '{Text}'.";
+
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["text"] = Text,
+        ["reason"] = Reason,
+    };
 }

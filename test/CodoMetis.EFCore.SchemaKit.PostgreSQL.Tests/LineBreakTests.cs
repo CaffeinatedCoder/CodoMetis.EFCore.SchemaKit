@@ -81,6 +81,24 @@ public sealed class LineBreakTests
         }
     }
 
+    /// <summary>
+    /// What is found of a part of the statement (#571) is not lost where the statement's text is
+    /// written otherwise, and is the one finding. A snapshot that holds the object is left and
+    /// gone back to with the text as it is carried, its comment ended.
+    /// </summary>
+    [TestMethod]
+    public void A_finding_of_a_part_is_there_beside_a_text_that_is_written_otherwise()
+    {
+        var refused = RefusedEverywhere<LineBreakModels.WithANameTooLong>();
+        Assert.AreEqual("SK1010", refused.Diagnostics.Single().Id);
+
+        var snapshot = LineBreakModels.WrittenSnapshot<LineBreakModels.WithANameTooLong>().GetRelationalModel();
+        using var bare = Contexts.Of<LineBreakModels.Bare>();
+        CollectionAssert.AreEqual(
+            new[] { $"CREATE INDEX {LineBreakModels.WithANameTooLong.Name} ON role_grants (\"GranteeId\") WHERE \"Note\" = E'a\\nb' -- c \n;" },
+            bare.GetService<IMigrationsModelDiffer>().GetDifferences(bare.Relational(), snapshot).Sql());
+    }
+
     /// <summary>The id, the kind's name, the names of its details and its message are permanent once they ship.</summary>
     [TestMethod]
     public void The_finding_is_held_verbatim()

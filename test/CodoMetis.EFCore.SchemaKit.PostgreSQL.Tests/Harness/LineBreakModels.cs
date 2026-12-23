@@ -53,6 +53,7 @@ public static class LineBreakModels
         new("continued_behind_a_separator", "\"Note\" = 'a' -- \u2028\n'b'", @"""Note"" = E'ab'"),
         new("behind_a_comment", "/* it's */ \"Note\" = 'a\nb'", @"/* it's */ ""Note"" = E'a\nb'"),
         new("behind_a_line_comment", "\"Note\" -- it's\n = 'a\nb'", "\"Note\" -- it's\n = E'a\\nb'"),
+        new("ahead_of_a_comment", "\"Note\" = 'a\nb' -- c", "\"Note\" = E'a\\nb' -- c\n"),
         new("behind_a_word", "\"Note\" LIKE'a\nb'", @"""Note"" LIKE E'a\nb'"),
         new("next_line", "\"Note\" = 'a\u0085b'", @"""Note"" = E'a\u0085b'"),
         new("line_separator", "\"Note\" = 'a\u2028b'", @"""Note"" = E'a\u2028b'"),
@@ -150,6 +151,15 @@ public static class LineBreakModels
     {
         public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
             [pg.BTree(x => x.GranteeId, where: x => x.RoleId > 1 && Sql.Raw<bool>("\"Note\" <> 'c:\\old--x\\'"), name: "ix")]);
+    }
+
+    /// <summary>A name PostgreSQL would shorten, on an index whose text is written otherwise and ends with a comment.</summary>
+    public sealed class WithANameTooLong : ITestModel
+    {
+        public static readonly string Name = new('n', 64);
+
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).DeclarePostgres(pg =>
+            [pg.BTree(x => x.GranteeId, where: x => Sql.Raw<bool>("{Note} = 'a\nb' -- c"), name: Name)]);
     }
 
     /// <summary>A quote nothing writes otherwise in each part of each kind of object.</summary>

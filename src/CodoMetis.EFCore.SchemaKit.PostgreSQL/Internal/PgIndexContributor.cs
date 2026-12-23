@@ -157,10 +157,12 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
 
         var name = resolver.Name(declaration.Name, "IX", targets);
 
-        PgJsonMembers.RequireImmutable(
+        // What the server would refuse of the index is said of its first key, which is in the
+        // statement that creates it: of the own model it is a finding, and a snapshot is read (#545).
+        List<SchemaDiagnostic> findings = [.. PgJsonMembers.NotImmutable(
             resolver,
             [.. keys.SelectMany(key => PgJsonMembers.PathsOf(key.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheIndex(name.Name));
+            PgStrings.TheIndex(name.Name))];
 
         foreach (var key in keys)
         {
@@ -171,9 +173,11 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
             if (key is { Target: KeyTarget.Column column, OpClass: { } named }
                 && resolver.StoreType(column.Path) is var storeType
                 && PgOperatorClasses.Refuses(declaration.Kind, named, key.OpClassSchema, storeType))
-                throw new InvalidOperationException(PgStrings.OperatorClassNotForType(
-                    name.Name, key.OpClassSchema is { } schema ? $"{schema}.{named}" : named, declaration.Kind, column.Path, storeType));
+                findings.Add(new OperatorClassNotTaken(
+                    PgStrings.TheIndex(name.Name), key.OpClassSchema is { } schema ? $"{schema}.{named}" : named, declaration.Kind, column.Path, storeType));
         }
+
+        targets = targets.With(findings);
 
         return new PgIndexDescriptor(
             resolver.Table,
@@ -187,13 +191,15 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 // index takes the column's collation unasked, and the catalog holds one index for
                 // both. Only a column's is known here, never an expression's, and never under a
                 // schema the key names (#212). The names are asked of the dialect either way, so
-                // one the server would shorten is refused as before.
+                // one the server would shorten is a finding as before.
                 var collation = key.Collation is { } stated ? resolver.Dialect.Collation(stated) : null;
                 var collationSchema = key.CollationSchema is { } inSchema ? resolver.Dialect.Name(inSchema) : null;
                 var folded = key.Collation is { } own && PgCollations.IsTheColumns(own, key.CollationSchema, key.Target, targets[index], resolver);
 
+                // Folded away, a collation is in no statement, and what was said against its name
+                // would go with it: the key says it instead (#545).
                 return new PgIndexKey(
-                    targets[index],
+                    folded && collation?.Finding is { } said ? targets[index].WithFinding(said) : targets[index],
                     folded ? null : collation,
                     folded ? null : collationSchema,
                     // A class named with its schema and one named without are two descriptors,
@@ -209,9 +215,9 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 // that does not, and the database holds one index for both.
                     NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First);
             })],
-            [.. IncludeOf(declaration).Select(path => resolver.Column(path) is { IsColumn: true } column
-                ? column.As(ColumnRole.Included)
-                : throw new InvalidOperationException(PgStrings.IncludeNeedsAColumn(name.Name, path)))],
+            [.. IncludeOf(declaration).Select(path => resolver.Column(path).As(ColumnRole.Included) is { IsColumn: false } member
+                ? member.WithFinding(new IncludedMember(PgStrings.TheIndex(name.Name), path))
+                : resolver.Column(path).As(ColumnRole.Included))],
             [.. ParametersOf(declaration, sql)],
             declaration.Where is { } where ? resolver.Template(where.Template).As(ColumnRole.Condition) : SqlFragment.Empty,
             new Operational<BaseObject?>(NeedsBtreeGist(declaration, resolver) ? PgExclusionContributor.BtreeGistOf(resolver.Dialect) : null),
@@ -326,8 +332,9 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     // its documentation tells an operator to look for and drop. A name too long to take the
     // suffix is cut, at a character, to the bytes PostgreSQL keeps; two indexes whose names then
     // come out alike fail at the second build (42P07) and replace nothing, and so does a name
-    // something else holds. A model that states a shorter limit of its own is refused by the
-    // dialect here, with the name.
+    // something else holds. A model that states a shorter limit of its own does not shorten it
+    // further: the name is the server's to keep, for the time of the migration alone, and is no
+    // name of the model's.
     private static Identifier Beside(Identifier name, ISchemaDialect dialect)
     {
         var limit = NpgsqlSchemaDialect.DefaultMaxIdentifierLength - BesideSuffix.Length;
@@ -346,8 +353,14 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     // own model alone: Create refuses none, since the way back from a migration creates the
     // snapshot's index again. Only SQL written by hand has one; a name never does.
     // PostgreSQL keeps any number of indexes on a table, and a name taken twice is the kernel's to find.
+    // And what the server takes no index of for a column's type or for a column that is not stored (#560).
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model)
-        => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration)));
+        => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration))
+            .Concat(PgKeyTypes.OfAnIndex(item.Table!, item.Description, item.Declaration.Kind, StatedKeys(item.Declaration, item.Descriptor)))
+            .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
+
+    private static IEnumerable<PgStatedKey> StatedKeys(PgIndex declaration, PgIndexDescriptor index)
+        => KeysOf(declaration).Zip(index.Keys, (stated, key) => new PgStatedKey(stated.Target, key.Target, stated.OpClass is not null, stated.Collation));
 
     // The included columns are properties, and hold no SQL of anyone's.
     private static IEnumerable<(string, SqlTemplate?)> PartsOf(PgIndex index)

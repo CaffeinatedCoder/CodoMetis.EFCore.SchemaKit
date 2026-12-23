@@ -106,7 +106,7 @@ internal static class PgStrings
     public static string TheConstraint(string name) => $"The exclusion constraint '{name}'";
 
     public static string IncludeNeedsAColumn(string index, string path)
-        => $"The index '{index}' includes '{path}', which is a member of a JSON document and no column: PostgreSQL carries " +
+        => $"{index} includes '{path}', which is a member of a JSON document and no column: PostgreSQL carries " +
            "columns in an index and no expression. Include the document, or make the member a key.";
 
     public const string MoveTo56First =
@@ -158,7 +158,7 @@ internal static class PgStrings
         "--idempotent, or apply the migration with a bundle or with 'dotnet ef database update'.";
 
     public static string OperatorClassNotForType(string index, string opClass, string method, string path, string storeType)
-        => $"The index '{index}' gives its key '{path}' the operator class '{opClass}' of {method}, which PostgreSQL has for other types than "
+        => $"{index} gives its key '{path}' the operator class '{opClass}' of {method}, which PostgreSQL has for other types than "
            + $"the column's, '{storeType}': the server would refuse the index when the migration is applied. Leave the class out for the "
            + "default one of the column's type, or name one that takes the type.";
 
@@ -209,6 +209,21 @@ internal static class PgStrings
 
     public const string LineBreakInAQuote =
         "Write that SQL on one line, with the text as an escape string, E'…', where \\n is a line break and \\\\ a backslash.";
+
+    // ── A key PostgreSQL does not take for its column's type, and a virtual column (#560) ──
+
+    public const string WayOutOfAKeyWithoutAClass =
+        "The type has no default operator class for that access method (42704): map the property to a type that has one, or declare the index with another access method " +
+        "or over an expression. Where your database has an operator class for the type, name it with Ops(…).";
+
+    public const string WayOutOfAnElement =
+        "PostgreSQL compares a column of that type by = in no exclusion constraint, with btree_gist either: compare an expression over the column of a type it does compare, " +
+        "as pg.Equal(x => x.Name.ToLower()) does for a citext, or map the property to such a type.";
+
+    public const string WayOutOfACollation = "The type has no collation (42804): take Collate(…) off the key.";
+
+    public const string WayOutOfAVirtualColumn =
+        "Store the column, HasComputedColumnSql(…, stored: true), or declare the expression it is generated from in its place.";
 
     private const string Legacy = "EFCore.ComplexIndexes 5.x";
 

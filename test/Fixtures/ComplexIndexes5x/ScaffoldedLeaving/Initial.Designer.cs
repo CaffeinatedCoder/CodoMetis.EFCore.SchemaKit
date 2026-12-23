@@ -30,6 +30,10 @@ namespace Legacy5x.Migrations.Leaving
 
             modelBuilder.HasSequence("CrateSequence");
 
+            modelBuilder.HasSequence("LoanSequence");
+
+            modelBuilder.HasSequence("PalletSequence");
+
             modelBuilder.HasSequence("RentalSequence");
 
             modelBuilder.Entity("Legacy5x.Leaving.Booking", b =>
@@ -74,6 +78,30 @@ namespace Legacy5x.Migrations.Leaving
                         .HasAnnotation("CustomIndex:CompositeIndexes", "[{\"paths\":[\"DepotId\"],\"unique\":false,\"name\":\"ix_crates_by_depot_for_the_inventory_of_the_whole_warehouse\"},{\"paths\":[\"DepotId\",\"Label\"],\"unique\":false}]");
                 });
 
+            modelBuilder.Entity("Legacy5x.Leaving.Loan", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValueSql("nextval('\"LoanSequence\"')");
+
+                    NpgsqlPropertyBuilderExtensions.UseSequence(b.Property<int>("Id"));
+
+                    b.Property<NpgsqlRange<DateOnly>>("During")
+                        .HasColumnType("daterange");
+
+                    b.Property<int>("UnitId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable((string)null);
+
+                    b
+                        .UseTpcMappingStrategy()
+                        .HasAnnotation("CustomExclusion:Constraints", "[{\"parts\":[{\"path\":\"UnitId\",\"op\":\"=\"},{\"path\":\"During\",\"op\":\"\\u0026\\u0026\"}],\"name\":\"ex_no_two_loans_of_one_unit_at_the_same_time\"}]");
+                });
+
             modelBuilder.Entity("Legacy5x.Leaving.Memo", b =>
                 {
                     b.Property<int>("Id")
@@ -112,6 +140,27 @@ namespace Legacy5x.Migrations.Leaving
                     b.ToTable("orders", (string)null);
 
                     b.HasAnnotation("CustomIndex:CompositeIndexes", "[{\"paths\":[\"DepotId\"],\"unique\":false,\"filter\":\"\\u0022Label\\u0022 IS NULL;\",\"name\":\"ix_order_open\"}]");
+                });
+
+            modelBuilder.Entity("Legacy5x.Leaving.Pallet", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValueSql("nextval('\"PalletSequence\"')");
+
+                    NpgsqlPropertyBuilderExtensions.UseSequence(b.Property<int>("Id"));
+
+                    b.Property<int>("DepotId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable((string)null);
+
+                    b
+                        .UseTpcMappingStrategy()
+                        .HasAnnotation("CustomIndex:CompositeIndexes", "[{\"paths\":[\"DepotId\"],\"unique\":false,\"name\":\"ix_pallets_by_depot_for_the_inventory\"}]");
                 });
 
             modelBuilder.Entity("Legacy5x.Leaving.Parcel", b =>
@@ -239,6 +288,20 @@ namespace Legacy5x.Migrations.Leaving
                     b.HasBaseType("Legacy5x.Leaving.Crate");
 
                     b.ToTable("crates_that_were_sealed_by_customs_before_departure", (string)null);
+                });
+
+            modelBuilder.Entity("Legacy5x.Leaving.ToolLoan", b =>
+                {
+                    b.HasBaseType("Legacy5x.Leaving.Loan");
+
+                    b.ToTable("loans_of_tools_that_were_paid_for_in_advance", (string)null);
+                });
+
+            modelBuilder.Entity("Legacy5x.Leaving.WoodenPallet", b =>
+                {
+                    b.HasBaseType("Legacy5x.Leaving.Pallet");
+
+                    b.ToTable("pallets_that_were_built_of_wood_by_the_depot", (string)null);
                 });
 
             modelBuilder.Entity("Legacy5x.Leaving.CarRental", b =>

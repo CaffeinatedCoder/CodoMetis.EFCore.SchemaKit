@@ -128,6 +128,10 @@ The other forms depend on your model, so `migrations add`, `EnsureCreated()` and
 - **A property compared with a value of a wider type.** `x.CustomerId == 5L` casts the column
   to `bigint` (Msg 10735). Compare with a value of the property's own type.
 - **A computed column, or a member of a JSON document** (Msg 10609, Msg 10735).
+- **A `hierarchyid`, `geography` or `geometry` column**, even in a test for null or in SQL of your
+  own (Msg 10619). Filter by another column, such as a flag your application sets.
+- **A `text`, `ntext`, `image` or `xml` column compared with a value** (Msg 402). A test for null
+  works.
 
 For what SQL Server accepts and a lambda cannot say, write the condition as SQL:
 `where: x => Sql.Raw<bool>("{CustomerId} IN (1, 2)")`. `{CustomerId}` stands for the property's
@@ -250,7 +254,7 @@ compressed clustered index, under "Good to know":
   than a property throws in `OnModelCreating` (`NotSupportedException`). Give the expression a
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that
   column's property as the key. A member of a JSON document is no column either, and
-  `migrations add` fails for one.
+  `migrations add` fails for one (`SK3004`).
 - **A clustered index sets the compression of its table.** A clustered index is the table's
   rows, and SQL Server keeps their compression unless a statement names another. So the
   statement for `ss.Clustered(…)` always names one, and it is `DATA_COMPRESSION = NONE` when
@@ -280,6 +284,27 @@ compressed clustered index, under "Good to know":
   `varchar(max)` and `varbinary(max)`. `xml`, `geography` and `geometry` are no keys either and
   can be carried. `text`, `ntext` and `image` can be neither
   (`What_the_server_takes_for_a_key_is_what_the_package_does_not_refuse`).
+- **A clustered index cannot have a sparse column as its key.** SQL Server rejects it whatever the
+  column's type is (Msg 1919), so `migrations add` fails with `SK3003`
+  (`A_sparse_column_is_no_key_of_a_clustered_index`). Take `IsSparse()` off the property, or
+  declare the index with `ss.Nonclustered(…)`.
+- **A table with a sparse column has no compressed index.** SQL Server rejects `Compression.Row` and
+  `Compression.Page` there, also for an index that does not read the column (Msg 10622).
+  `migrations add` fails with an `OptionNotTaken`, `SK3008`
+  (`A_compression_on_a_table_with_a_sparse_column_is_refused_at_the_diff`).
+- **`text`, `ntext` and `image` rule out two things more.** An index cannot carry such a column
+  (Msg 1999), so `migrations add` fails with a `CarriedColumnNotTaken`, `SK3007`
+  (`A_text_an_index_carries_is_refused_at_the_diff`). And a clustered index on a table that has one
+  cannot be built with `online: true` (Msg 2725), which is `SK3008` too
+  (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). Map the property to
+  `nvarchar(max)`, `varchar(max)` or `varbinary(max)`, and both work.
+- **`SK3008` also stops you when the `text` column comes later.** SQL Server adds such a column
+  beside a clustered index it built with `online: true`, and then never builds that index online
+  again
+  (`The_server_takes_a_text_beside_an_index_built_online_and_builds_the_index_no_more`). A new
+  database could not be created from your model. Take `online:` off the declaration. That changes
+  how the index is built and not the index, so the migration has nothing for it
+  (`A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index`).
 - **SQL Server checks the type of some keys itself.** A computed column has the type of its
   expression, which your model does not say
   (`A_computed_key_is_the_type_of_its_expression_to_the_server`). A table with
@@ -316,11 +341,11 @@ compressed clustered index, under "Good to know":
   applies the script both ways.
 - **SQL in `Sql.Raw` may span lines, but a string in it may not.** The statement goes into
   `EXEC` as one constant, line breaks and all
-  (`A_condition_by_hand_with_a_line_break_creates_the_index`). `migrations add` fails for a line
-  break inside a string or a bracketed name, a backslash at the end of a line, and a line
-  that is `GO`: each would reach SQL Server as another statement
+  (`A_condition_by_hand_with_a_line_break_creates_the_index`). `migrations add` fails (`SK3005`)
+  for a line break inside a string or a bracketed name, a backslash at the end of a line, and a
+  line that is `GO`: on some way to apply the migration, SQL Server would get another text
   (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`,
-  `A_text_the_constant_cannot_carry_as_it_is_is_refused`). A `;` at the end does no harm: the
+  `A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written`). A `;` at the end does no harm: the
   migration is written without it
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`).
 - **SQL in `Sql.Raw` may end with a comment.** The migration then writes `fillFactor:`,
@@ -333,7 +358,8 @@ compressed clustered index, under "Good to know":
   `migrationBuilder.Sql(…)` of your own
   (`The_index_preview_7_built_without_its_options_has_them_after_a_rebuild`).
 - **Your build reports what it can, and `migrations add` the rest.** The analyzer reports what
-  no provider can translate (`SK2001` to `SK2011`, and `SK2017` for a null handed to a method),
+  no provider can translate (`SK2001` to `SK2011`, `SK2017` for a null handed to a method, and `SK2018` for a value
+  concatenated in a condition),
   a key that is more than a property (`SK2012`) and a condition in a form SQL Server never takes
   (`SK2013` to `SK2016`)
   ([#409](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/409)).
@@ -343,16 +369,26 @@ compressed clustered index, under "Good to know":
     table's clustered index already. Say `HasKey(…).IsClustered(false)`, take `IsClustered()`
     off the unique constraint or `HasIndex` index, or declare all but one index with
     `ss.Nonclustered(…)`.
-  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why: an OR that
-    keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast of
-    the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write
-    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`.
+  - **`SK3002`, a condition SQL Server takes no filter of.** The message says why. It can be an OR
+    that keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast
+    of the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write
+    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`. If the column's
+    type is the reason, no other form works: filter by another column.
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
-    `include:`.
+    `include:`. A sparse column is no key of a clustered index: use a nonclustered one.
+  - **`SK3004`, a member of a JSON document in an index.** Index a computed column that is
+    persisted.
+  - **`SK3005`, a text that is not the same on every way a migration is applied.** It is a line
+    break inside a string, a line that begins with `GO` or a backslash at the end of a line, in
+    a condition.
   - **`SK3006`, a character no migration can hold.** U+0085, U+2028 or U+2029, three kinds of line
     end you rarely see, in the condition or in a name. EF Core's code for the migration would not
     compile. Compare with another value, or rename what has it.
+  - **`SK3007`, a carried column SQL Server carries in no index.** Map the property to a type with
+    `max`, or take it out of `include:`.
+  - **`SK3008`, an option a column of the table rules out.** The message names the option and the
+    column. Take the option out of the declaration, or change the column.
 - **A project that comes from `EFCore.ComplexIndexes` 5.x can move.** The package reads the
   indexes in its model snapshot. Declare the same indexes here, with `where: x => x.Nick != null`
   where 5.x gave a unique index the condition `IS NOT NULL`, and the first migration has no

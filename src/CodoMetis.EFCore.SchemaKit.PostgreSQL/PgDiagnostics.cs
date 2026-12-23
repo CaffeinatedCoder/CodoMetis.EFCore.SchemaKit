@@ -1,3 +1,5 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 
 // What a consumer reads when the PostgreSQL package refuses a model at the diff, beside the
@@ -48,6 +50,170 @@ public sealed record LineBreakInQuotes(string Table, string Object, string Part,
         ["object"] = Object,
         ["part"] = Part,
         ["quoted"] = Quoted,
+        ["wayOut"] = WayOut,
+    };
+}
+
+/// <summary>
+/// A key or a condition of an index or of an exclusion constraint reads a member of a JSON document
+/// that is a date, a time, an interval or money. A query reads it as a cast of the document's text,
+/// which depends on the session's settings, and PostgreSQL takes such a cast in neither (42P17).
+/// </summary>
+/// <param name="Object">The index or the constraint.</param>
+/// <param name="Path">The member's path.</param>
+/// <param name="StoreType">The type the member is cast to.</param>
+public sealed record JsonMemberNotImmutable(string Object, string Path, string StoreType)
+    : SchemaDiagnostic(JsonMemberNotImmutable.DiagnosticId)
+{
+    /// <summary>The id of such a member: <c>SK4002</c>.</summary>
+    public const string DiagnosticId = "SK4002";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.JsonMemberCastNotImmutable(Object, Path, StoreType)}";
+
+    /// <summary><c>object</c>, <c>path</c> and <c>storeType</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["object"] = Object,
+        ["path"] = Path,
+        ["storeType"] = StoreType,
+    };
+}
+
+/// <summary>
+/// A member of a JSON document has a name PostgreSQL reads as NULL in the path the queries write,
+/// <c>null</c> in any case, or no name at all: what reads the member reads NULL in every row.
+/// </summary>
+/// <param name="Path">The member's path in the document.</param>
+/// <param name="Name">The name in it that is read so.</param>
+public sealed record JsonMemberReadAsNull(string Path, string Name)
+    : SchemaDiagnostic(JsonMemberReadAsNull.DiagnosticId)
+{
+    /// <summary>The id of such a name: <c>SK4003</c>.</summary>
+    public const string DiagnosticId = "SK4003";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.JsonPathNameReadAsNull(Path, Name)}";
+
+    /// <summary><c>path</c> and <c>name</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["path"] = Path,
+        ["name"] = Name,
+    };
+}
+
+/// <summary>A key of an index names one of PostgreSQL's own operator classes, and its column has a type the class is not for.</summary>
+/// <param name="Object">The index.</param>
+/// <param name="OperatorClass">The class, with its schema where the declaration names it.</param>
+/// <param name="Method">The access method.</param>
+/// <param name="Path">The key's property path.</param>
+/// <param name="StoreType">The column's type.</param>
+public sealed record OperatorClassNotTaken(string Object, string OperatorClass, string Method, string Path, string StoreType)
+    : SchemaDiagnostic(OperatorClassNotTaken.DiagnosticId)
+{
+    /// <summary>The id of such a class: <c>SK4004</c>.</summary>
+    public const string DiagnosticId = "SK4004";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.OperatorClassNotForType(Object, OperatorClass, Method, Path, StoreType)}";
+
+    /// <summary><c>object</c>, <c>operatorClass</c>, <c>method</c>, <c>path</c> and <c>storeType</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["object"] = Object,
+        ["operatorClass"] = OperatorClass,
+        ["method"] = Method,
+        ["path"] = Path,
+        ["storeType"] = StoreType,
+    };
+}
+
+/// <summary>An index includes a member of a JSON document, which is no column: PostgreSQL carries columns and no expression.</summary>
+/// <param name="Object">The index.</param>
+/// <param name="Path">The member's path.</param>
+public sealed record IncludedMember(string Object, string Path)
+    : SchemaDiagnostic(IncludedMember.DiagnosticId)
+{
+    /// <summary>The id of such a member: <c>SK4005</c>.</summary>
+    public const string DiagnosticId = "SK4005";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.IncludeNeedsAColumn(Object, Path)}";
+
+    /// <summary><c>object</c> and <c>path</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["object"] = Object,
+        ["path"] = Path,
+    };
+}
+
+/// <summary>
+/// A key of a declared index, or an element of a declared exclusion constraint, is a column of a
+/// type PostgreSQL does not take there: the access method has no operator class that is the type's
+/// default (42704), the type's <c>=</c> is none an exclusion constraint can use (42809, 42883), or
+/// the key states a collation and the type has none (42804).
+/// </summary>
+/// <remarks>
+/// The type is the column's in the model. A type the package does not know (a domain, an enum, one
+/// of an extension nobody asked about) is the server's to judge, and so is a type an extension
+/// PostgreSQL brings has an operator class for, a key that names its class, an expression, and a
+/// table that is excluded from migrations.
+/// </remarks>
+/// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> in the default schema.</param>
+/// <param name="Object">The declared object.</param>
+/// <param name="Property">The key or the element, as the path of its property.</param>
+/// <param name="StoreType">The type of its column, as the model has it: <c>json</c>.</param>
+/// <param name="Use">What the column is there: <c>a key of a gin index</c>, <c>an element compared by =</c>, <c>a key with the collation 'C'</c>.</param>
+/// <param name="WayOut">What to change in the model so that the server takes the object.</param>
+public sealed record ColumnTypeNotTaken(string Table, string Object, string Property, string StoreType, string Use, string WayOut)
+    : SchemaDiagnostic(ColumnTypeNotTaken.DiagnosticId)
+{
+    /// <summary>The id of a key PostgreSQL does not take: <c>SK4006</c>.</summary>
+    public const string DiagnosticId = "SK4006";
+
+    /// <inheritdoc />
+    public override string Message
+        => $"{Id}: {Object} on the table '{Table}' has '{Property}' as {Use}, and PostgreSQL does not take a column of the type '{StoreType}' there. {WayOut}";
+
+    /// <summary><c>table</c>, <c>object</c>, <c>property</c>, <c>storeType</c>, <c>use</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["table"] = Table,
+        ["object"] = Object,
+        ["property"] = Property,
+        ["storeType"] = StoreType,
+        ["use"] = Use,
+        ["wayOut"] = WayOut,
+    };
+}
+
+/// <summary>
+/// A declared index or exclusion constraint reads a generated column that is not stored: as a key or
+/// an element, as a column it carries, in an expression or in its condition. PostgreSQL has a virtual
+/// column from 18 on, and no index over one (0A000).
+/// </summary>
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Object">The declared object.</param>
+/// <param name="Property">The generated column, as the path of its property.</param>
+/// <param name="WayOut">What to change in the model so that the server takes the object.</param>
+public sealed record VirtualColumnNotTaken(string Table, string Object, string Property, string WayOut)
+    : SchemaDiagnostic(VirtualColumnNotTaken.DiagnosticId)
+{
+    /// <summary>The id of an index or an exclusion constraint over a virtual column: <c>SK4007</c>.</summary>
+    public const string DiagnosticId = "SK4007";
+
+    /// <inheritdoc />
+    public override string Message
+        => $"{Id}: {Object} on the table '{Table}' reads '{Property}', a generated column that is not stored, and PostgreSQL has no index and no exclusion constraint over one (0A000). {WayOut}";
+
+    /// <summary><c>table</c>, <c>object</c>, <c>property</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["table"] = Table,
+        ["object"] = Object,
+        ["property"] = Property,
         ["wayOut"] = WayOut,
     };
 }

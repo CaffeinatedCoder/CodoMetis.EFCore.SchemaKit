@@ -273,6 +273,67 @@ public sealed class SchemaSqlTests
         CollectionAssert.AreEqual(new[] { "EXEC(<<W a > 1 -- c>>);", "EXEC(<<W a > 1 -- c \n WITH (x)>>);" }, sql.Operations.Select(operation => operation.Sql).ToArray());
     }
 
+    /// <summary>
+    /// A fragment that ends in a comment and has a finding against it keeps both wherever it is
+    /// made into another one: a lost position puts what follows into the comment, and a lost
+    /// finding creates an object the own model is to be refused for (issues 545 and 546).
+    /// </summary>
+    [TestMethod]
+    public void A_fragment_keeps_its_comment_and_its_finding_wherever_it_is_built_again()
+    {
+        var (sql, _) = WithConstants(Provider.SqlServer);
+        SchemaDiagnostic first = new SchemaDiagnostic.NameTooLong("n", 2, 1, [], "first"), second = new SchemaDiagnostic.NameTooLong("m", 2, 1, [], "second");
+        var plain = ByHand("a > 1 -- c");
+        var open = plain.WithFinding(first);
+
+        foreach (var (made, how) in new[]
+                 {
+                     (open, "WithFinding"),
+                     (open.As(ColumnRole.Condition), "As"),
+                     (open.As(ColumnRole.Condition).WithFinding(second).As(ColumnRole.Included), "all three"),
+                     (sql.Fragment($"{open}"), "Fragment"),
+                     (sql.List([plain, open]), "List"),
+                 })
+        {
+            CollectionAssert.Contains(made.Findings.ToList(), first, how);
+            Assert.AreEqual(made.ToString().LastIndexOf("--", StringComparison.Ordinal), made.Comment, how);
+
+            SchemaSql into = new(sql.Dialect);
+            into.Statement($"W ({made}) X");
+            Assert.AreEqual($"W ({made} \n) X;", Only(into), how);
+            CollectionAssert.Contains(into.Findings.ToList(), first, how);
+
+            // The constant closes the comment, and what was said against its statement is said of it.
+            var constant = sql.StatementConstant(sql.Fragment($"W ({made}) X"));
+            Assert.AreEqual($"<<W ({made} \n) X>>", constant.ToString(), how);
+            Assert.AreEqual(-1, constant.Comment, how);
+            CollectionAssert.Contains(constant.Findings.ToList(), first, how);
+        }
+    }
+
+    /// <summary>What is said against a name is said of whatever writes it: by itself, with its schema, a table, one of a list.</summary>
+    [TestMethod]
+    public void A_name_keeps_its_finding_in_every_hole()
+    {
+        var (sql, dialect) = WithConstants(Provider.Npgsql);
+        SchemaDiagnostic said = new SchemaDiagnostic.NameTooLong("n", 2, 1, [], "said");
+        Identifier plain = new("p"), named = new("n", said);
+
+        foreach (var (made, how) in new[]
+                 {
+                     (sql.Fragment($"{named}"), "an identifier"),
+                     (sql.Fragment($"{new TableRef(null, named)}"), "a table"),
+                     (sql.Fragment($"{new TableRef(named, plain)}"), "a table's schema"),
+                     (sql.Fragment($"{new QualifiedName(null, named)}"), "a qualified name"),
+                     (sql.Fragment($"{new QualifiedName(named, plain)}"), "a qualified name's schema"),
+                     (sql.Fragment($"{new SqlName("n", isBare: false, said)}"), "a name the database defines"),
+                     (sql.List([plain, named]), "one of a list"),
+                 })
+            CollectionAssert.AreEqual(new[] { said }, made.Findings.ToArray(), how);
+
+        Assert.IsEmpty(sql.Fragment($"{plain} {new TableRef(plain, plain)} {sql.List([plain])}").Findings);
+    }
+
     // ── A statement as one string constant (issue 156) ──
 
     /// <summary>

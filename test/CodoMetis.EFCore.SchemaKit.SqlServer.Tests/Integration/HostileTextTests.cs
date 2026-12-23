@@ -18,7 +18,7 @@ public sealed class HostileTextTests
     [ClassCleanup]
     public static void Drop() => s_grid?.Dispose();
 
-    private const string BreakInALiteral = "#540: refused at the diff, and the way back to a snapshot that holds it is refused too";
+    private const string BreakInALiteral = "#539: the idempotent script indents the line inside the literal, as it did for 5.x";
 
     // What stays the server's to refuse, or is another rule's: with its reason, and off the list when it is no longer so.
     private static (HostileOutcome, string?) Expected(HostileText text, HostileSlot slot)
@@ -44,6 +44,7 @@ public sealed class HostileTextTests
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "105"),
             // SQL Server has no dollar quote.
             _ when text.Name.StartsWith(HostileText.DollarQuote, StringComparison.Ordinal) => (HostileOutcome.RefusedByTheServer, "126 102"),
+            HostileText.BreakInALiteral when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
             _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Refused, null),
             // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the

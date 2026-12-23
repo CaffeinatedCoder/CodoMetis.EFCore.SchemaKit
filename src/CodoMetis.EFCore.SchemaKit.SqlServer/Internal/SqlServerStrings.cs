@@ -77,6 +77,16 @@ internal static class SqlServerStrings
     public static string FilterReadsAComputedColumn(string column)
         => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
+    public static string FilterReadsAClrType(string column, string storeType)
+        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null and SQL written by hand included (Msg 10619). {FilterByAnotherColumn}";
+
+    public static string FilterComparesAType(string column, string storeType)
+        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken. {FilterByAnotherColumn}";
+
+    /// <summary>The end of a reason that is the column's type: no other form of the condition is taken, so the message names none.</summary>
+    public const string FilterByAnotherColumn =
+        "Filter by another column, such as a flag your application sets, or declare the index without a condition.";
+
     public static string SecondClusteredBesideTheKey(string key)
         => $"the primary key '{key}'";
 
@@ -127,6 +137,28 @@ internal static class SqlServerStrings
     public const string WayOutOfASpatialKey =
         "An index carries such a column and has none as a key (Msg 1978): take the property out of the keys, and carry its column in the include: of ss.Nonclustered(…).";
 
+    public const string WayOutOfASparseKey =
+        "The column is sparse, and SQL Server keeps no clustered index on one (Msg 1919): take IsSparse() off the property, or declare the index with ss.Nonclustered(…), which takes it.";
+
+    // Behind the way out of a type that is no key, so that one message says both.
+    public const string AndTheKeyIsSparse =
+        "The column is sparse besides, and SQL Server keeps no clustered index on one whatever its type: take IsSparse() off the property as well, " +
+        "or declare the index with ss.Nonclustered(…).";
+
+    // ── A carried column, and an option beside a column ──
+
+    public const string WayOutOfACarriedLargeObject =
+        "Map the property to the type that holds the same and that an index carries, HasColumnType(\"nvarchar(max)\"), HasColumnType(\"varchar(max)\") or " +
+        "HasColumnType(\"varbinary(max)\"), or take it out of include:.";
+
+    public const string WayOutOfACompressionBesideASparseColumn =
+        "The column is sparse, and SQL Server compresses no index of a table that has one (Msg 10622): take compression: out of the declaration, " +
+        "or IsSparse() off the property.";
+
+    public const string WayOutOfAnOnlineBuildBesideALargeObject =
+        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration, " +
+        "or map the property to nvarchar(max), varchar(max) or varbinary(max).";
+
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 
     public const string FilterHasAnOr =
@@ -161,22 +193,19 @@ internal static class SqlServerStrings
 
     // ── A statement as a string constant ──
 
-    public static string ConstantContinuesALine(string statement)
-        => $"The statement has a backslash at the end of a line, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
-           "SQL Server reads a backslash before a line break in a constant as a line that goes on, and takes both out, so EXEC would run " +
-           "another statement. Put something after the backslash on its line, or end the line elsewhere.";
+    public const string ConstantContinuesALine =
+        "The statement has a backslash at the end of a line. SQL Server reads a backslash before a line break in a constant as a line that goes on, " +
+        "and takes both out, so the database would hold another text than the model. Put something after the backslash on its line, or end the line elsewhere.";
 
-    public static string ConstantSeparatesABatch(string statement)
-        => $"The statement has a line that begins with GO, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
-           "A script is cut into batches at such a line by the tools that run one, sqlcmd among them, which read its lines and not its constants, " +
-           "and a constant cut in two is a batch that does not compile. " +
-           "Put something in front of GO on its line.";
+    public const string ConstantSeparatesABatch =
+        "The statement has a line that begins with GO. A script is cut into batches at such a line by the tools that run one, " +
+        "and a statement cut in two does not run. Put something in front of GO on its line.";
 
-    public static string ConstantBreaksALineInAQuote(string statement)
-        => $"The statement has a line break inside a string or a delimited name, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
-           "EF Core writes the line breaks of a migration anew when it runs it by commands, as the machine's own, and as they are into a script, " +
-           "so the value or the name would be another one on each way. Write the line break as nchar(10), or keep the string on one line. " +
-           "Where you wrote no line break, a string or a name in the statement is not closed, and what follows it on the next line is read as part of it: close it.";
+    public const string ConstantBreaksALineInAQuote =
+        "The statement has a line break inside a string or a delimited name. EF Core writes the line breaks of a migration anew when it runs it by commands, " +
+        "as the machine's own, and an idempotent script indents every line, so the value or the name would be another one on each way. " +
+        "Keep the string or the name on one line. Where you wrote no line break, a string or a name in the statement is not closed, " +
+        "and what follows it on the next line is read as part of it: close it.";
 
     // ── The indexes of EFCore.ComplexIndexes 5.x ──
 

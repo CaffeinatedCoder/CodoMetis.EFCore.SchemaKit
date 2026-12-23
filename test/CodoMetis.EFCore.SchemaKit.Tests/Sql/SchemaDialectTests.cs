@@ -23,16 +23,18 @@ public sealed class SchemaDialectTests
     /// refuses it at apply. Either way the place to hear about it is here.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql, 63), DataRow(Provider.SqlServer, 128)]
-    public void A_name_longer_than_the_database_keeps_is_refused(Provider provider, int limit)
+    public void A_name_longer_than_the_database_keeps_has_a_finding_and_is_not_thrown(Provider provider, int limit)
     {
         using var context = Context(provider);
         var dialect = context.GetService<ISchemaDialect>();
         Assert.AreEqual(limit, context.GetService<IDesignTimeModel>().Model.GetMaxIdentifierLength(), "The premise: the limit the provider states.");
 
         Assert.AreEqual(limit, dialect.Identifier(new string('a', limit)).Name.Length);
-        var error = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(new string('a', limit + 1)));
+        Assert.IsNull(dialect.Identifier(new string('a', limit)).Finding);
+        var finding = dialect.Identifier(new string('a', limit + 1)).Finding;
 
-        StringAssert.Contains(error.Message, $"is {limit + 1} long and this database keeps {limit}");
+        Assert.IsInstanceOfType<SchemaDiagnostic.NameTooLong>(finding);
+        StringAssert.Contains(finding.Message, $"is {limit + 1} long and this database keeps {limit}");
     }
 
     /// <summary>

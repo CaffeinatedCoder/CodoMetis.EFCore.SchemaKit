@@ -89,6 +89,13 @@ public interface ISchemaContributor
     ISchemaDescriptor Resolve(ISchemaObject declaration, SchemaResolver resolver);
 
     /// <summary>Writes the statements that create the object.</summary>
+    /// <remarks>
+    /// Asked for every object of the context's own model, in every diff and by the verifier, whether
+    /// or not a migration creates it: what is said against a part of the statement
+    /// (<see cref="SqlFragment.WithFinding" />) is found by writing it. So it writes the statement and
+    /// does nothing else, and an exception here refuses every diff, the one that takes the object
+    /// out of a snapshot among them. What a declaration says is no reason for one.
+    /// </remarks>
     void Create(ISchemaDescriptor descriptor, SchemaSql sql);
 
     /// <summary>Writes the statements that drop the object. A drop names the object and never says <c>IF EXISTS</c>.</summary>

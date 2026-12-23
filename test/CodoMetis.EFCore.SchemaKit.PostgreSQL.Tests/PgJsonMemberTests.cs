@@ -149,7 +149,7 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void An_operator_class_is_judged_by_the_documents_store_type()
     {
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Created<JsonModels.ADocumentsClassOnAMember>());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Created<JsonModels.ADocumentsClassOnAMember>());
         StringAssert.Contains(refusal.Message, "jsonb_path_ops");
         StringAssert.Contains(refusal.Message, "'integer'");
     }
@@ -228,6 +228,13 @@ public sealed class PgJsonMemberTests
     private static string Refused<TModel>() where TModel : ITestModel
         => Assert.ThrowsExactly<InvalidOperationException>(() => Created<TModel>()).Message;
 
+    private static string Found<TModel>(string id) where TModel : ITestModel
+    {
+        var finding = Assert.ThrowsExactly<SchemaValidationException>(() => Created<TModel>()).Diagnostics.Single();
+        Assert.AreEqual(id, finding.Id);
+        return finding.Message;
+    }
+
     /// <summary>
     /// A date or a time out of a document is a cast PostgreSQL takes neither as a key nor in a
     /// condition (42P17), of an index or of a constraint. Refused where the model is resolved,
@@ -236,11 +243,11 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void A_member_whose_cast_is_not_immutable_is_refused_as_a_key_and_in_a_condition()
     {
-        StringAssert.Contains(Refused<JsonModels.ADateAsAKey>(), "The index 'ix_day' reads 'Prefs.Day', a member of a JSON document that is a 'date'");
-        StringAssert.Contains(Refused<JsonModels.ATimestampInACondition>(), "The index 'ix_seen' reads 'Extra.Seen', a member of a JSON document that is a 'timestamp with time zone'");
-        StringAssert.Contains(Refused<JsonModels.ATimeInAnExpression>(), "'Prefs.At'");
-        StringAssert.Contains(Refused<JsonModels.AnIntervalInAnElement>(), "The exclusion constraint 'ex_span' reads 'Prefs.Span'");
-        StringAssert.Contains(Refused<JsonModels.AnOffsetInAConstraintsCondition>(), "The exclusion constraint 'ex_stamp' reads 'Prefs.Stamp'");
+        StringAssert.Contains(Found<JsonModels.ADateAsAKey>("SK4002"), "The index 'ix_day' reads 'Prefs.Day', a member of a JSON document that is a 'date'");
+        StringAssert.Contains(Found<JsonModels.ATimestampInACondition>("SK4002"), "The index 'ix_seen' reads 'Extra.Seen', a member of a JSON document that is a 'timestamp with time zone'");
+        StringAssert.Contains(Found<JsonModels.ATimeInAnExpression>("SK4002"), "'Prefs.At'");
+        StringAssert.Contains(Found<JsonModels.AnIntervalInAnElement>("SK4002"), "The exclusion constraint 'ex_span' reads 'Prefs.Span'");
+        StringAssert.Contains(Found<JsonModels.AnOffsetInAConstraintsCondition>("SK4002"), "The exclusion constraint 'ex_stamp' reads 'Prefs.Stamp'");
     }
 
     /// <summary>A column of such a type is no cast: only a member of a document is refused.</summary>
@@ -267,7 +274,7 @@ public sealed class PgJsonMemberTests
 
     [TestMethod]
     public void A_member_cannot_be_included()
-        => StringAssert.Contains(Refused<JsonModels.AMemberIncluded>(), "The index 'ix_incl' includes 'Prefs.Rank', which is a member of a JSON document and no column");
+        => StringAssert.Contains(Found<JsonModels.AMemberIncluded>("SK4005"), "The index 'ix_incl' includes 'Prefs.Rank', which is a member of a JSON document and no column");
 
     /// <summary>
     /// Npgsql writes a path of more than one name as an array literal, where PostgreSQL reads an
@@ -277,8 +284,8 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void A_name_the_path_literal_reads_as_null_is_refused()
     {
-        StringAssert.Contains(Refused<JsonModels.AKeyNamedNull>(), "at 'addr.null' has the JSON name 'null'");
-        StringAssert.Contains(Refused<JsonModels.AConditionNamedNull>(), "at 'addr.NULL' has the JSON name 'NULL'");
+        StringAssert.Contains(Found<JsonModels.AKeyNamedNull>("SK4003"), "at 'addr.null' has the JSON name 'null'");
+        StringAssert.Contains(Found<JsonModels.AConditionNamedNull>("SK4003"), "at 'addr.NULL' has the JSON name 'NULL'");
     }
 
     /// <summary>The twin: one step is a string literal, which is the query's too.</summary>

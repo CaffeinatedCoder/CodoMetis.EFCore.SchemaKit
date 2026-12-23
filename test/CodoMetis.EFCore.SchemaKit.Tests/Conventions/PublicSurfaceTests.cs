@@ -168,6 +168,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+DeclaredTwice",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+LegacyAnnotation",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+MissingDependency",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NameTooLong",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NameCollision",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NoCreationOrder",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NoSingleTable",
@@ -429,6 +430,7 @@ public sealed class PublicSurfaceTests
             {
                 "protected SchemaDialect.BareName(String)",
                 "protected SchemaDialect.DelimitedName(String)",
+                "protected SchemaDialect.WithFinding(SqlName, SchemaDiagnostic)",
                 "public ISchemaDialect.Collation(String)",
                 "public ISchemaDialect.Name(String)",
                 "public SchemaDialect.Collation(String)",
@@ -438,7 +440,7 @@ public sealed class PublicSurfaceTests
             string.Join("\n", makers));
 
         CollectionAssert.AreEqual(
-            new[] { "IsBare", "Name" },
+            new[] { "Finding", "IsBare", "Name" },
             typeof(SqlName).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.Name != "EqualityContract").Select(p => p.Name).Order().ToList());
         Assert.AreEqual(
             "",

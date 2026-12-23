@@ -50,6 +50,7 @@
          (#545), which the project keeps after the move. -->
     <ItemGroup>
         <Compile Include="../Fixtures/ComplexIndexes5x/Generator/LeavingTypes.cs" Link="Legacy/LeavingTypes.cs" />
+        <Compile Include="../Fixtures/ComplexIndexes5x/Generator/CopyNamesModels.cs" Link="Legacy/CopyNamesModels.cs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -1086,14 +1086,37 @@ public sealed class SchemaResolverTests
     }
 
     [TestMethod]
-    public void A_name_the_database_would_shorten_is_refused_declared_or_default()
+    public void A_name_the_database_would_shorten_has_a_finding_declared_or_default()
     {
         using var sides = Resolve(Provider.Npgsql);
         var parts = Enumerable.Repeat(sides.Model.Column("Address.Geo.Lat"), 4).ToList();
 
-        StringAssert.Contains(Refused(() => sides.Model.Name(new string('n', 64), "EX", [])), "is 64 long and this database keeps 63");
-        StringAssert.Contains(Refused(() => sides.Model.Name(null, "EX", parts)), "'EX_people_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat' is 73 long");
+        StringAssert.Contains(sides.Model.Name(new string('n', 64), "EX", []).Finding!.Message, "is 64 long and this database keeps 63");
+        StringAssert.Contains(sides.Model.Name(null, "EX", parts).Finding!.Message, "'EX_people_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat_Address_Geo_Lat' is 73 long");
         Assert.AreEqual(63, sides.Model.Name(new string('n', 63), "EX", []).Name.Length);
+    }
+
+    /// <summary>
+    /// A statement is held to what a contributor or a package wrote of it, and not to SQL written by
+    /// hand, whose comment may hold the words of a drop (#545). However the pieces are composed,
+    /// the contributor's own words are still its own.
+    /// </summary>
+    [TestMethod]
+    public void The_words_of_a_drop_in_SQL_written_by_hand_are_no_drop_and_a_contributors_still_are()
+    {
+        using var sides = Resolve(Provider.Npgsql);
+        var sql = sides.Model.Sql;
+        var byHand = sides.Model.Template(SqlTemplate.Raw("{Name} > 'a' /* drop if exists */"));
+
+        sql.Statement($"CREATE INDEX ix ON people (id) WHERE {byHand}");
+        sql.Statement($"CREATE INDEX ix ON people (id) WHERE {sql.List([sql.Fragment($"({byHand})"), byHand])}");
+        Assert.HasCount(2, sql.Operations);
+        StringAssert.Contains(sql.Operations[0].Sql, "/* drop if exists */");
+
+        var verb = sql.Fragment($"DROP INDEX");
+        Assert.ThrowsExactly<InvalidOperationException>(() => sql.Statement($"{verb} IF EXISTS {byHand}"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => sql.Statement($"{sql.Fragment($"{byHand} DROP INDEX IF")} EXISTS x"));
+        Assert.ThrowsExactly<InvalidOperationException>(() => sql.Statement($"{sides.Model.Template(SqlTemplate.Of([new SqlSegment.Text("DROP INDEX IF EXISTS x")]))}"));
     }
 
     // ---- what a fragment reads ---------------------------------------------------------------------------

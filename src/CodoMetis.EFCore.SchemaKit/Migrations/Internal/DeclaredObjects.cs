@@ -35,6 +35,16 @@ internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDes
     /// <summary>Whether a name the declaration states has the table's name behind it: a copy whose name is taken beyond its table.</summary>
     public bool Suffixed { get; init; }
 
+    /// <summary>
+    /// The name the object has in the database where that is no name the declaration resolves to: a
+    /// copy of an object 5.x declared, whose name 5.x shortened (<see cref="LegacyCopyNames" />).
+    /// </summary>
+    public Identifier? Shortened { get; init; }
+
+    /// <summary>The object under <see cref="Shortened" />, where there is one, also when its declaration was resolved again.</summary>
+    public ISchemaDescriptor UnderItsName(ISchemaDescriptor resolved)
+        => Shortened is { } name ? resolved.WithName(resolved.Name with { Name = name }) : resolved;
+
     /// <summary>The object as the database has it before EF Core's operations, which is what a drop names.</summary>
     public ISchemaDescriptor Before { get; init; } = Descriptor;
 
@@ -176,6 +186,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         OneForEachName(objects, findings);
         findings.AddRange(NameClaims.Findings(objects, model, Dialect));
         Checked(objects, model, declared.LeftOut, findings);
+        Written(objects, findings);
         Needed(objects, model, declared, findings);
         Ordered(objects, findings);
 
@@ -203,6 +214,44 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                 [.. owned.Select(item => new CheckedObject<ISchemaObject, ISchemaDescriptor>(item.Declaration, item.Descriptor, TableOf(item, model), item.Description))],
                 model)));
         }
+    }
+
+    /// <summary>
+    /// What a dialect or a contributor said against a part of the statements that create the
+    /// objects (#545): a name the database would shorten (<c>SK1010</c>), and what a package has a
+    /// kind of its own for. Each object's create is written once, for nobody.
+    /// </summary>
+    /// <remarks>
+    /// The statement is where every such value ends up. A descriptor shows the kernel its name, its
+    /// scope and what it depends on, and a collation or an operator class in a field of the package's
+    /// own is none of these. The values themselves are not refused where they are made: there
+    /// nobody knows whose they are, and the way back of every migration creates a snapshot's object.
+    /// </remarks>
+    private void Written(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
+    {
+        OrderedDictionary<string, (SchemaDiagnostic.NameTooLong Finding, List<DeclaredObject> By)> names = new(StringComparer.Ordinal);
+        List<SchemaDiagnostic> others = [];
+        foreach (var item in objects)
+        {
+            SchemaSql sql = new(Dialect);
+            item.Contributor.Create(item.Descriptor, sql);
+
+            foreach (var finding in sql.Findings)
+            {
+                if (finding is not SchemaDiagnostic.NameTooLong name)
+                {
+                    var own = ContributorAnswers.OfItsOwn(item.Contributor, finding);
+                    if (!others.Contains(own)) others.Add(own);
+                    continue;
+                }
+
+                if (!names.TryGetValue(name.Name, out var used)) names.Add(name.Name, used = (name, []));
+                used.By.Add(item);
+            }
+        }
+
+        findings.AddRange(names.Values.Select(used => used.Finding.By(Descriptions(used.By))));
+        findings.AddRange(others);
     }
 
     // The relational table an object landed on; none for a declaration of the model.
@@ -733,6 +782,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         DeclaredModel read = new();
         if (model is null) return read;
 
+        List<DeclaredObject> copies = [];
+
         // A declaration of the model's own: an object of a schema or of the database, on no
         // entity type and in no table, so one object wherever the model's tables are (#445).
         read.Objects.AddRange(OfTheModel(model.Model));
@@ -784,7 +835,17 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
                 foreach (var (path, property, value) in found)
                 foreach (var declaration in reader.Read(entityType, path, property, value))
+                {
+                    var before = read.Objects.Count;
                     Read(read, model, contributor, entityType, declaration);
+
+                    // 5.x gave each copy a name of its own, and shortened one that was too long: a
+                    // default name where there are several tables, and a stated one in every table
+                    // but the declaring type's own, the one table below an abstract root too.
+                    if (LegacyFormats.IsOf5x(reader.Annotation)
+                        && (read.Objects.Count - before > 1 || read.Objects.Skip(before).Any(item => item.Suffixed)))
+                        copies.AddRange(read.Objects.Skip(before));
+                }
             }
 
             if (legacy.Count > 0 && IsOwn(model))
@@ -792,6 +853,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                     entityType.ShortName(), annotation, SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), annotation))));
         }
 
+        // Not asked for nothing: a context that declares nothing never builds the dialect.
+        if (copies.Count > 0) LegacyCopyNames.Shorten(copies, read.Objects, model, Dialect);
         return read;
     }
 }

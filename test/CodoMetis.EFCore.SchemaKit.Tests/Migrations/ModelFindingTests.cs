@@ -150,6 +150,17 @@ public static class FindingModels
         public static void Build(ModelBuilder modelBuilder) => BesideWhatWasRefused.Rest(modelBuilder);
     }
 
+    /// <summary>Two objects that read one column whose name is longer than the model says the database keeps.</summary>
+    public sealed class ALongColumn : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Model.SetMaxIdentifierLength(30);
+            modelBuilder.Entity<Thing>().Property(x => x.Name).HasColumnName("a_column_of_31_letters_with_bits");
+            modelBuilder.Entity<Thing>().Metadata.Declare([Name("ux_a"), Name("ux_b")]);
+        }
+    }
+
     /// <summary>Two annotations of 5.x on one type and one on another.</summary>
     public sealed class ThreeOldAnnotations : IPlanModel
     {
@@ -281,6 +292,12 @@ public sealed class ModelFindingTests
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public Task An_earlier_packages_annotation_is_SK1009(Provider provider)
         => Is<SchemaDiagnostic.LegacyAnnotation>(Context<LegacyModels.InTheOldFormat>(provider), "SK1009", ("entityType", "Animal"), ("annotation", "Old:Guard"));
+
+    /// <summary>One name in two objects' statements is one finding with both, and it is counted against the limit the model states.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public Task A_name_the_database_does_not_keep_is_SK1010(Provider provider)
+        => Is<SchemaDiagnostic.NameTooLong>(Context<FindingModels.ALongColumn>(provider), "SK1010",
+            ("name", "a_column_of_31_letters_with_bits"), ("length", "32"), ("limit", "30"), ("usedBy", "Test.Guard unique 'ux_a' on Thing; Test.Guard unique 'ux_b' on Thing"));
 
     /// <summary>One for each annotation of each entity type, where the first was refused and the rest found one at a time.</summary>
     [TestMethod]

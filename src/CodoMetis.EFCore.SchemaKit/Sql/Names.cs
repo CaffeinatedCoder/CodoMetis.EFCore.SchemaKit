@@ -14,7 +14,21 @@ namespace CodoMetis.EFCore.SchemaKit;
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public sealed record Identifier
 {
-    internal Identifier(string name) => Name = name;
+    // No part of what the name is: two identifiers of one name are equal, whatever was said of either.
+    private readonly Operational<SchemaDiagnostic?> _finding;
+
+    internal Identifier(string name, SchemaDiagnostic? finding = null)
+    {
+        Name = name;
+        _finding = new Operational<SchemaDiagnostic?>(finding);
+    }
+
+    /// <summary>
+    /// What the dialect has to say against the name, or null. A name with a finding is written
+    /// like any other: the finding is of the context's own model, where an object is created by
+    /// the name, and a snapshot that holds the name can be left (#545).
+    /// </summary>
+    public SchemaDiagnostic? Finding => _finding.Value;
 
     /// <summary>The name as declared, not delimited.</summary>
     public string Name { get; }
@@ -71,11 +85,17 @@ public sealed record QualifiedName(Identifier? Schema, Identifier Name)
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public sealed record SqlName
 {
-    internal SqlName(string name, bool isBare)
+    private readonly Operational<SchemaDiagnostic?> _finding;
+
+    internal SqlName(string name, bool isBare, SchemaDiagnostic? finding = null)
     {
         Name = name;
         IsBare = isBare;
+        _finding = new Operational<SchemaDiagnostic?>(finding);
     }
+
+    /// <summary>What the dialect has to say against the name, or null, as for an <see cref="Identifier" />.</summary>
+    public SchemaDiagnostic? Finding => _finding.Value;
 
     /// <summary>The name as given, not delimited.</summary>
     public string Name { get; }
@@ -123,10 +143,12 @@ public sealed record SqlFragment
     {
     }
 
-    internal SqlFragment(string text, ValueList<Dependency> dependencies, string? nameToken, bool isColumn = false, int comment = -1)
+    internal SqlFragment(string text, ValueList<Dependency> dependencies, string? nameToken, bool isColumn = false, int comment = -1, ValueList<SchemaDiagnostic>? findings = null, string? own = null)
     {
         Text = text;
         Comment = comment;
+        Findings = findings ?? [];
+        Own = own ?? text;
         Dependencies = dependencies;
         NameToken = nameToken;
         IsColumn = isColumn;
@@ -147,6 +169,32 @@ public sealed record SqlFragment
     /// descriptor lists these among its <see cref="ISchemaDescriptor.Dependencies" />.
     /// </summary>
     public ValueList<Dependency> Dependencies { get; }
+
+    /// <summary>
+    /// The text without the SQL written by hand in it, a question mark in the place of each piece:
+    /// what a contributor or a package wrote, which is what a statement is held to.
+    /// </summary>
+    internal string Own { get; }
+
+    /// <summary>
+    /// What was said against the SQL, by the dialect or by a contributor. A fragment composed of
+    /// others carries what they carry, and a finding reaches the consumer when it is of the
+    /// context's own model and the fragment is in a statement that creates an object.
+    /// </summary>
+    public ValueList<SchemaDiagnostic> Findings { get; }
+
+    /// <summary>
+    /// The same SQL with a finding against it. For what a declaration says that the database would
+    /// refuse or read otherwise than it is meant, found while the declaration is resolved: thrown
+    /// there, it would keep a project whose snapshot holds the declaration from the migration that
+    /// takes it out, since the way back creates it.
+    /// </summary>
+    /// <param name="finding">The finding, a kind of the package's own.</param>
+    public SqlFragment WithFinding(SchemaDiagnostic finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+        return new SqlFragment(Text, Dependencies, NameToken, IsColumn, Comment, [.. Findings, finding], Own);
+    }
 
     /// <summary>
     /// What a default name takes from this fragment, when it is not the SQL itself: a column's name
@@ -176,7 +224,7 @@ public sealed record SqlFragment
     /// </summary>
     /// <param name="role">How the object reads the fragment's columns.</param>
     public SqlFragment As(ColumnRole role)
-        => new(Text, [.. Dependencies.Select(dependency => dependency is Dependency.Column column ? column with { Role = role } : dependency).Distinct()], NameToken, IsColumn, Comment);
+        => new(Text, [.. Dependencies.Select(dependency => dependency is Dependency.Column column ? column with { Role = role } : dependency).Distinct()], NameToken, IsColumn, Comment, Findings, Own);
 
     /// <summary>A fragment with no text, for an optional clause that is absent.</summary>
     public static SqlFragment Empty { get; } = new("");

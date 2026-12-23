@@ -651,7 +651,7 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
             return source with { Impact = worst };
 
         var resolver = Resolvers.Create(entityType, table, source.Declaration, changes, source.Suffixed);
-        return source with { Descriptor = source.Contributor.Resolve(source.Declaration, resolver), Before = source.Descriptor, Impact = worst };
+        return source with { Descriptor = source.UnderItsName(source.Contributor.Resolve(source.Declaration, resolver)), Before = source.Descriptor, Impact = worst };
 
         static int Weight(Impact impact) => impact switch
         {

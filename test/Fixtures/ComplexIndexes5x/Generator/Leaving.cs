@@ -21,6 +21,10 @@ public sealed class LeavingContext(DbContextOptions<LeavingContext> options) : D
         modelBuilder.Entity<Crate>().HasComplexCompositeIndex(x => new { x.DepotId, x.Label });
         modelBuilder.Entity<Rental>().HasExclusionConstraint(c => c.WithEquality(x => x.UnitId).WithOverlaps(x => x.During).HasName("ex_no_two_rentals_of_one_unit_at_the_same_time"));
 
+        // An abstract root with one table below it: the stated name gets the table's behind it all the same.
+        modelBuilder.Entity<Pallet>().HasComplexIndex(x => x.DepotId, indexName: "ix_pallets_by_depot_for_the_inventory");
+        modelBuilder.Entity<Loan>().HasExclusionConstraint(c => c.WithEquality(x => x.UnitId).WithOverlaps(x => x.During).HasName("ex_no_two_loans_of_one_unit_at_the_same_time"));
+
         // A short name of its own on a column whose name is 66 bytes long.
         modelBuilder.Entity<Reading>().HasComplexIndex(x => x.State, indexName: "ix_reading_state");
 

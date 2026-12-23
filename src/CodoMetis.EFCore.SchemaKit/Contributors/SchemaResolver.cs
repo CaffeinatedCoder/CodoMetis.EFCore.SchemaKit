@@ -127,8 +127,9 @@ public abstract class TableResolver : SchemaResolver
     public abstract string? Collation(string path);
 
     /// <summary>
-    /// The declared name, or the default <c>{prefix}_{table}_{parts}</c>. Either is checked by the
-    /// dialect, so a name the database would shorten is refused here.
+    /// The declared name, or the default <c>{prefix}_{table}_{parts}</c>. Either is measured by the
+    /// dialect: a name the database would shorten is returned with a finding against it
+    /// (<see cref="Identifier.Finding" />), which refuses the context's own model and no snapshot.
     /// </summary>
     /// <remarks>
     /// A column contributes its name and a template its letters and digits, with a column's name in

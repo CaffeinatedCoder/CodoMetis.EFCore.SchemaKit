@@ -76,12 +76,26 @@ internal static class Descriptors
         "A declaration's condition is a comparison, a boolean property, &&, || or !, and this ?? stands where a condition does. Compare its result with a value instead." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    // A null handed to a function of the spelling (#228): the function is NULL when an input is,
-    // so the expression is NULL for every row. The translator's own refusal, which needs no role.
+    // A null handed to a function of the spelling, by a value for every row (#228) or by a column
+    // that can be null for some (#550): the function is NULL when an input is, and C# answers
+    // otherwise. The translator's own refusal, which needs no role.
     public static readonly DiagnosticDescriptor NullInput = new(
         "SK2017",
         "A null handed to a method a declaration translates",
-        "The lambda hands null to {0} as {1}. The function a declaration writes for the method is NULL when any of its inputs is, so the expression is NULL for every row and a condition over it holds for none, where C# answers otherwise: string.Replace takes a null newValue for an empty string, and throws for a null oldValue. Write the value that is meant: an empty string (\"\") where a text is to be taken out.",
+        "The lambda hands {2} to {0} as {1}. The function a declaration writes for the method is NULL when any of its inputs is, and C# answers otherwise. {3} In C#, string.Replace takes a null newValue for an empty string, and throws for a null oldValue.",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    /// <summary>What to write for a null, which is one for every row, and for a property that can be null.</summary>
+    public const string WriteTheValue = "Write the value that is meant: an empty string (\"\") where a text is to be taken out.";
+
+    /// <inheritdoc cref="WriteTheValue" />
+    public const string SayWhatANullIs = "Say what a null stands for, x.Nick ?? \"\", or leave those rows out with a null test in front, x.Nick != null && ….";
+
+    // What a database makes of a value in a concatenation (#518), in a condition alone.
+    public static readonly DiagnosticDescriptor Text = new(
+        "SK2018",
+        "A value whose text is another in the database, in a condition",
+        "A value of type {0} is concatenated in a declaration's condition, and the text a database makes of one is not C#'s: 'true' where C# has \"True\", an enum's number where C# has its name, a date, a decimal and a floating-point number in a format of its own. The condition would hold for other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     // The rules of a role the marker states (#409): what the package refuses where the lambda is

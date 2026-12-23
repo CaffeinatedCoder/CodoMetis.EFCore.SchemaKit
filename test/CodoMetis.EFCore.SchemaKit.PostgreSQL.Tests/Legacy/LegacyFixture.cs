@@ -445,6 +445,9 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
             return model;
         }
 
+        /// <summary>The names 5.6.0 gave the copies in a hundred TPC hierarchies (#545), one hierarchy to a line.</summary>
+        public static string CopyNames { get; } = Path.Combine(Fixtures, "ScaffoldedCopyNames", "names.jsonl");
+
         /// <summary>The script 5.x's own generator wrote for it, statement by statement.</summary>
         public static IReadOnlyList<string> LeavingScript { get; } = Statements(Path.Combine(LeavingFolder, "Initial.sql"));
 

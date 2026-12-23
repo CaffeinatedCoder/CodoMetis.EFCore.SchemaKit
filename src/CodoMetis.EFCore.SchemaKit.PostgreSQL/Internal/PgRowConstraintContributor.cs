@@ -107,7 +107,10 @@ internal sealed class PgRowConstraintContributor(SchemaContributorDependencies d
             SqlSegment.Text or SqlSegment.Raw => segment,
         });
 
-        return resolver.Template(SqlTemplate.Of(written));
+        // Written anew from text, the condition has lost what was said against a column or a member
+        // it reads, a name that is too long: the resolver says it of the template (#545).
+        return resolver.Template(template).Findings.Aggregate(
+            resolver.Template(SqlTemplate.Of(written)), (condition, finding) => condition.WithFinding(finding));
     }
 
     // Nothing but columns between this one and SQL written by hand, on either side.

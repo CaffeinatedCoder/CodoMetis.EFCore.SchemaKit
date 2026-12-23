@@ -55,31 +55,31 @@ public sealed class SqlServerDialectTests
         using (context)
         {
             Assert.AreEqual(128, dialect.Identifier(new string('a', 128)).Name.Length);
-            var refused = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(new string('a', 129)));
-            StringAssert.Contains(refused.Message, "is 129 long and this database keeps 128");
+            Assert.IsNull(dialect.Identifier(new string('a', 128)).Finding);
+            StringAssert.Contains(dialect.Identifier(new string('a', 129)).Finding!.Message, "is 129 long and this database keeps 128");
 
             // A character outside the Basic Multilingual Plane is two of the 128, here and on the server.
             Assert.AreEqual(128, dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64))).Name.Length);
-            Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64)) + "a"));
+            Assert.IsNull(dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64))).Finding);
+            Assert.IsNotNull(dialect.Identifier(string.Concat(Enumerable.Repeat("😀", 64)) + "a").Finding);
         }
 
         var longer = Dialect<Models.ALongerLimitOfItsOwn>(out var stated);
         using (stated)
         {
             Assert.AreEqual(200, stated.DesignTimeModel().GetMaxIdentifierLength());
-            Assert.ThrowsExactly<InvalidOperationException>(() => longer.Identifier(new string('a', 129)));
+            Assert.IsNotNull(longer.Identifier(new string('a', 129)).Finding);
         }
 
         var shorter = Dialect<Models.AShorterLimitOfItsOwn>(out var kept);
         using (kept)
         {
             Assert.AreEqual(30, shorter.Identifier(new string('a', 30)).Name.Length);
-            Assert.ThrowsExactly<InvalidOperationException>(() => shorter.Identifier(new string('a', 31)));
+            Assert.IsNotNull(shorter.Identifier(new string('a', 31)).Finding);
 
             // A name the database defines is held to the server's limit, not to the model's.
             Assert.AreEqual(128, shorter.Name(new string('c', 128)).Name.Length);
-            var named = Assert.ThrowsExactly<InvalidOperationException>(() => shorter.Name(new string('c', 129)));
-            StringAssert.Contains(named.Message, "is 129 long and SQL Server keeps 128");
+            StringAssert.Contains(shorter.Name(new string('c', 129)).Finding!.Message, "is 129 long and SQL Server keeps 128");
         }
     }
 
@@ -126,8 +126,7 @@ public sealed class SqlServerDialectTests
             }
 
             Assert.AreEqual(128, dialect.Collation(new string('c', 128)).Name.Length);
-            var longer = Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Collation(new string('c', 129)));
-            StringAssert.Contains(longer.Message, "is 129 long and SQL Server keeps 128");
+            StringAssert.Contains(dialect.Collation(new string('c', 129)).Finding!.Message, "is 129 long and SQL Server keeps 128");
         }
     }
 
@@ -338,7 +337,7 @@ public sealed class SqlServerDialectTests
     /// extension, and an index of SQL Server takes no expression, so no member of a JSON document.
     /// </summary>
     [TestMethod]
-    public void No_extension_is_installed_and_no_member_of_a_json_document_is_written()
+    public void No_extension_is_installed()
     {
         using var context = Contexts.Of<Models.Bare>();
         var dialect = context.Dialect();
@@ -346,8 +345,6 @@ public sealed class SqlServerDialectTests
         BaseObject extension = new(new BaseObjectKind("extension"), new SchemaScope.Database(), dialect.Identifier("btree_gist"));
         Assert.AreEqual(BaseObjectSource.None, dialect.SourceOf(extension, context.Relational()));
         Assert.ThrowsExactly<InvalidOperationException>(() => dialect.Ensure(extension, context.DesignTimeModel(), null!));
-        Assert.ThrowsExactly<InvalidOperationException>(() => dialect.JsonMember(
-            new JsonMember(dialect.Identifier("Prefs"), ["Rank"], JsonMemberKind.Scalar, "int", null), null!));
     }
 
     // ── A statement as one string constant (issue 156) ──
@@ -404,8 +401,8 @@ public sealed class SqlServerDialectTests
     }
 
     /// <summary>
-    /// What one constant cannot carry as it is, the dialect refuses with the reason, and never
-    /// writes otherwise. A backslash at the end of a line, which the server takes out with the
+    /// What one constant does not carry alike on every way a migration is applied is a finding of the
+    /// own model, and is written as it is (#540). A backslash at the end of a line, which the server takes out with the
     /// line break (<c>A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant</c>), as EF
     /// Core's generator does before it runs a migration's text. And a line that is <c>GO</c>, at
     /// which the tools that run a script cut it into batches by its lines.
@@ -422,13 +419,15 @@ public sealed class SqlServerDialectTests
     [DataRow("SELECT 1 AS [a\nb]", "delimited name", DisplayName = "a line break in a name in brackets")]
     [DataRow("SELECT 1 AS [a]]\nb]", "delimited name", DisplayName = "a line break in a name behind a doubled bracket")]
     [DataRow("SELECT 1 AS \"a\r\nb\"", "delimited name", DisplayName = "a line break in a name in double quotes")]
-    public void A_text_the_constant_cannot_carry_as_it_is_is_refused(string text, string reason)
+    public void A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written(string text, string reason)
     {
         using var context = Contexts.Of<Models.Bare>();
 
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => context.Dialect().StatementConstant(text));
+        var finding = context.Dialect().AgainstAConstant(text);
 
-        StringAssert.Contains(refused.Message, reason);
+        Assert.AreEqual("SK3005", finding?.Id);
+        StringAssert.Contains(finding!.Message, reason);
+        Assert.AreEqual("N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'", context.Dialect().StatementConstant(text), "A snapshot's text is written as it is.");
     }
 
     /// <summary>
@@ -450,6 +449,7 @@ public sealed class SqlServerDialectTests
     {
         using var context = Contexts.Of<Models.Bare>();
         Assert.AreEqual("N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'", context.Dialect().StatementConstant(text));
+        Assert.IsNull(context.Dialect().AgainstAConstant(text));
     }
 
     /// <summary>

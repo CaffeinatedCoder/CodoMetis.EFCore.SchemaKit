@@ -65,7 +65,7 @@ ALTER TABLE role_grants ADD CONSTRAINT ex_role_grant_active_period EXCLUDE USING
 ```
 
 The condition is a lambda over your entity. When SchemaKit cannot write a lambda as SQL, your build
-fails on that line (`SK2001` to `SK2017`), not a migration later. Where the build runs no analyzer,
+fails on that line (`SK2001` to `SK2018`), not a migration later. Where the build runs no analyzer,
 `OnModelCreating` throws instead. A few lambdas fail only when your model is built, because only the
 model shows the problem.
 
@@ -204,12 +204,12 @@ A member is written as Npgsql writes it in a query, so PostgreSQL uses `ix_custo
 member.
 
 - **A date or a time in the document cannot be a key or stand in a condition.** `migrations add`
-  fails and names the member (`InvalidOperationException`). A query reads such a member through
+  fails and names the member (`SK4002`). A query reads such a member through
   a cast that PostgreSQL rejects in an index (42P17). Keep the value in a column of its own.
 - **`HasColumnType` on a member you index fails in `migrations add`.** The model snapshot does
   not keep it for a member, so every later migration would rebuild the index. `HasPrecision`,
   `HasMaxLength` and a value converter are kept.
-- **`include:` takes columns.** The document's column is one; a member of it is not.
+- **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.
 
@@ -236,6 +236,18 @@ Good to know:
 - **A GiST key on a scalar column needs `btree_gist`,** and the migration installs it, as for an
   exclusion constraint. A key that names an operator class, `.Ops(new GistOpClass("gist_int4_ops"))`,
   gets no extension from the migration: declare it with `HasPostgresExtension("btree_gist")`.
+- **`migrations add` fails for a key PostgreSQL would reject.** You get `SK4006` when a column's
+  type has no default operator class for the index's access method, such as `json` in a B-tree
+  index, or `integer` in an SP-GiST index. The same goes for a collation on a key whose type has
+  none, and for a constraint that compares a `citext` by `=`: write
+  `pg.Equal(x => x.Name.ToLower())` there. A type SchemaKit does not know, such as an enum or a
+  domain, is checked by PostgreSQL when the migration runs. So is a type that an extension like
+  `btree_gin` may add support for.
+- **PostgreSQL has no index over a virtual generated column.** With
+  `SetPostgresVersion(18, 0)`, `HasComputedColumnSql(…)` without `stored: true` makes one.
+  `migrations add` fails (`SK4007`) when an index or an
+  exclusion constraint reads such a column, also in `include:` or `where:`. Add `stored: true`, or
+  declare the index on the expression itself.
 - **`nullsDistinct:` is a parameter of `pg.Unique` only.** PostgreSQL has `NULLS NOT DISTINCT` for
   a unique index and for no other.
 - **`include:` takes properties.** An expression there throws in `OnModelCreating`
@@ -456,11 +468,22 @@ ids and the names of the details stay the same in later versions.
 | `SK1007` | A declaration on a derived type belongs on its base type, because the table or the column is the base type's | Declare it on the base type |
 | `SK1008` | There is no one table for a declaration: its type has none, or is split over several | Change the mapping, or what the declaration reads |
 | `SK1009` | The model still has an annotation of `EFCore.ComplexIndexes` 5.x | Remove it and declare the object |
+| `SK1010` | A name is longer than the database keeps: 63 bytes on PostgreSQL, 128 characters on SQL Server | Give the object, the column or the table a shorter name |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
-| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length | Call `HasMaxLength(…)`, or carry the column in `include:` |
+| `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
+| `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
+| `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
 | `SK3006` | An index on SQL Server holds a character that EF Core cannot write into a migration: U+0085, U+2028 or U+2029 | Compare with another value, or rename what has it |
+| `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
+| `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
 | `SK4001` | [SQL of your own](#sql-you-write-yourself) on PostgreSQL has a line break inside quotes that SchemaKit cannot write on one line | Write the text as `E'…\n…'` |
+| `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
+| `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
+| `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
+| `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |
+| `SK4006` | A key of an index, or a column a constraint compares by `=`, has a type PostgreSQL does not take there, such as `json` in a B-tree index | Use another type or access method, or an expression over the column |
+| `SK4007` | An index or a constraint on PostgreSQL reads a generated column that is not stored | Call `HasComputedColumnSql(…, stored: true)` |
 
 Good to know:
 
@@ -469,7 +492,7 @@ Good to know:
   is a missing registration. They are plain exceptions, and you see them before the findings.
 - **A finding is about your model, not about the snapshot.** A snapshot from an earlier version may
   hold what is rejected in a model. The next migration moves off it.
-- **`SK2001` to `SK2017` come from the compiler.** They report a lambda that a declaration
+- **`SK2001` to `SK2018` come from the compiler.** They report a lambda that a declaration
   cannot use, on the line where you wrote it.
 
 ## Keep rows from being deleted
@@ -528,8 +551,9 @@ Good to know:
   `Unverifiable` and opens no connection for it, so `IsClean` is false for a model with such an
   index. The check reads PostgreSQL's catalog in this release.
 - **`migrations add` fails where SQL Server would.** You get `SK3001` for a second clustered
-  index on a table, `SK3002` for a condition SQL Server cannot use as a filter, `SK3003` for
-  a key such as a string without a length, and `SK3006` for a character no migration can hold. Each message says what to change, and they come
+  index on a table, `SK3002` for a condition SQL Server cannot use as a filter, and `SK3003` for
+  a key such as a string without a length. `SK3006` is for a character no migration can hold, and `SK3007` and `SK3008` are for a column it cannot carry
+  and an option it does not take on that table. Each message says what to change, and they come
   together with everything else that is wrong ([the list](#when-your-model-is-rejected)).
 - **Apply a script with `sqlcmd -I`.** Without `-I`, `sqlcmd` runs with `QUOTED_IDENTIFIER`
   off, and SQL Server rejects an index with a condition there (Msg 1934). `dotnet ef database

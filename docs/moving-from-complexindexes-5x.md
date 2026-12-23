@@ -42,8 +42,9 @@ snapshot starts at `11.0.0`.
 ## Before you start
 
 - **Move from 5.6.x.** Before 5.5.0, 5.x accepted a default name over the 63 bytes PostgreSQL keeps,
-  and PostgreSQL cut it short. SchemaKit rejects such a name in the snapshot too, so
-  `migrations add` fails (`A_default_name_PostgreSQL_would_cut_is_refused_in_the_snapshot_too`,
+  and PostgreSQL cut it short. SchemaKit rejects a declaration with such a name, `SK1010`, so you
+  declare the object under a shorter one, and the next migration renames it. In the snapshot the name
+  is read as it is (`A_default_name_PostgreSQL_would_cut_is_dropped_by_the_name_it_was_created_by`,
   with a snapshot written in the test and not one an earlier 5.x wrote).
 - **Apply every migration 5.x wrote,** with 5.x, to every database you keep.
   [Migrations 5.x wrote](#migrations-5x-wrote) says what SchemaKit does with them later.
@@ -581,7 +582,12 @@ The first migration after the move has no operations for any of these:
 - **A condition takes few forms.** SQL Server has no `OR` and no function in a filtered index. A
   condition as a lambda is limited the same way. The
   [package's README](../src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md#index-only-some-of-the-rows)
-  lists the forms. A condition you keep as SQL is not checked.
+  lists the forms. A condition you keep as SQL is not checked for them.
+- **A string in a condition stays on one line.** `migrations add` fails (`SK3005`) for a condition
+  with a line break inside a string, a line that begins with `GO` or a backslash at the end of a
+  line. An application that calls `Migrate()` when it starts fails there with the same error
+  (`A_kept_filter_that_is_refused_fails_when_the_application_migrates`). Change the text, or take the index out: the next migration drops the index 5.x built
+  (`What_5x_built_is_dropped_and_built_again`).
 - **A clustered index needs a primary key that is not clustered.** Keep
   `HasKey(…).IsClustered(false)` in your model. Without it `migrations add` fails (`SK3001`,
   `A_second_clustered_index_is_refused_at_the_diff_both_ways`).
@@ -764,7 +770,7 @@ You can also compare [the member a converter stores](#a-member-of-a-value-object
 ### What is rejected
 
 **Some lambdas fail in your build.** The analyzer in SchemaKit's package reports them in the editor
-and in the build (`SK2001` to `SK2011`, and `SK2017`). Where no analyzer runs, `OnModelCreating`
+and in the build (`SK2001` to `SK2011`, `SK2017` and `SK2018`). Where no analyzer runs, `OnModelCreating`
 throws on the same line, with a message that says why (`LambdaTranslatorTests`). It also throws for
 what only shows when the code runs, such as a variable that holds null:
 
@@ -780,6 +786,16 @@ what only shows when the code runs, such as a variable that holds null:
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).
 - **A null handed to a method,** such as `x.Name.Replace("x", null)`. Write `""`
   ([#228](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/228)).
+- **A property that can be null, handed to `Replace`.** `x.Code.Replace("-", x.Nick)` is `NULL` in
+  the database for a row without a nick, where C# takes an empty string. Write `x.Nick ?? ""`, or
+  put `x.Nick != null &&` in front
+  (`A_property_that_can_be_null_is_refused_where_a_null_is_no_NULL_to_CSharp`,
+  [#550](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/550)).
+- **A `bool`, an enum, a date, a `decimal`, a `double` or a `float` added to a string, in a
+  condition.** PostgreSQL's text for `true` is `true`, and C#'s is `True`. An integer, a `Guid` and a
+  `char` work, and a key takes them all
+  (`A_value_whose_text_is_another_in_the_database_is_refused_in_a_condition`,
+  [#518](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/518)).
 - **A method that is not in the list above.**
 
 **Others fail when your model is built,** because only the model shows the problem
@@ -794,6 +810,13 @@ what only shows when the code runs, such as a variable that holds null:
 - **A value beside a property with a converter,** where it is not compared with the property itself:
   a `??` fallback or a method's argument, as in `(x.Tens ?? 5) == 7`
   ([#338](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/338)).
+- **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
+  `Paid` stored as cents would compare cents with units. Compare the property by itself, or write
+  the SQL over what is stored, `Sql.Raw<bool>("{Paid} = coalesce({Price}, {Amount}) * 100")`
+  (`A_property_stored_through_a_converter_inside_an_expression_is_refused_when_the_model_is_built`).
+  A key works the same way: `x.Part ?? x.Amount` fails when `Part` alone is stored as cents
+  (`A_key_over_a_converted_property_is_refused_when_the_model_is_built_unless_it_is_one_kind_of_value`,
+  [#549](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/549)).
 - **Two properties compared by `==` or `!=` whose columns store them differently**
   ([#335](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/335)).
 - **A value the column's type cannot hold,** such as a `DateTime` that is not UTC for a

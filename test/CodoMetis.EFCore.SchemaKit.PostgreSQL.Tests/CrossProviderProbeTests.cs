@@ -40,6 +40,22 @@ public sealed class CrossProviderProbeTests
     private static List<Microsoft.CodeAnalysis.Diagnostic> Compile(string statement)
         => ConsumerCompileTests.CompileBeside([typeof(SqlServerIndex).Assembly.Location], [], Model, Applies(statement));
 
+    /// <summary>
+    /// A model used on two databases imports both packages, and a public type of one name in both
+    /// would be ambiguous there (CS0104). That is why <c>SK4006</c> is <see cref="ColumnTypeNotTaken" />:
+    /// <c>KeyNotTaken</c> is the SQL Server package's.
+    /// </summary>
+    [TestMethod]
+    public void The_two_packages_share_no_public_type_name()
+    {
+        static List<string> Names(Type of) => [.. of.Assembly.GetExportedTypes().Where(type => !type.IsNested).Select(type => type.Name)];
+        var (postgres, sqlServer) = (Names(typeof(PgIndex)), Names(typeof(SqlServerIndex)));
+
+        Assert.Contains(nameof(ColumnTypeNotTaken), postgres);
+        Assert.Contains("KeyNotTaken", sqlServer);
+        Assert.AreEqual("", string.Join(", ", postgres.Intersect(sqlServer)));
+    }
+
     [TestMethod]
     // What the factory hands out: a declaration of the other provider's, typed for the same entity type.
     [DataRow("P4.postgres-declaration-on-sqlserver",

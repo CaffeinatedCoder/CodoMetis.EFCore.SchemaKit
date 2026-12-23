@@ -659,14 +659,14 @@ public sealed class SqlServerIndexMigrationTests
     [TestMethod]
     public void A_key_that_is_a_member_of_a_document_is_refused_at_the_diff()
     {
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Diff<IndexModels.Bare, IndexModels.ByAMemberOfADocument>());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<IndexModels.Bare, IndexModels.ByAMemberOfADocument>());
 
         StringAssert.Contains(refusal.Message, "'Rank'");
         StringAssert.Contains(refusal.Message, "'Preferences'");
         StringAssert.Contains(refusal.Message, "computed column that is persisted");
 
         using var context = Contexts.Of<IndexModels.ByAMemberOfADocument>();
-        Assert.ThrowsExactly<InvalidOperationException>(() => context.Database.GenerateCreateScript());
+        Assert.ThrowsExactly<SchemaValidationException>(() => context.Database.GenerateCreateScript());
     }
 
     /// <summary>A path that names no property is the resolver's to refuse, as for every declaration: only a record can hold one.</summary>

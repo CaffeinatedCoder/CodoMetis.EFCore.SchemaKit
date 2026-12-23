@@ -88,7 +88,7 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (Measure(name) is var length && length > DefaultMaxIdentifierLength)
-            throw new InvalidOperationException(PgStrings.NameTooLong(name, length, DefaultMaxIdentifierLength));
+            return WithFinding(DelimitedName(name), TooLong(name, length, DefaultMaxIdentifierLength, PgStrings.NameTooLong(name, length, DefaultMaxIdentifierLength)));
 
         return DelimitedName(name);
     }
@@ -156,16 +156,17 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
 
         var asArrayLiteral = member.Path.All(name => name.All(char.IsAsciiLetterOrDigit));
 
-        // In the array literal an unquoted null, in any case, is a NULL element and #>> answers
-        // NULL for it, and an empty name is a syntax error. Npgsql's queries write the same text,
-        // so another form would be an index no query uses: a unique index on the member took two
-        // equal rows, since every key was NULL (#235).
-        if (asArrayLiteral && member.Path.FirstOrDefault(name => name.Length == 0 || name.Equals("null", StringComparison.OrdinalIgnoreCase)) is { } unreadable)
-            throw new InvalidOperationException(PgStrings.JsonPathNameReadAsNull(string.Join(".", member.Path), unreadable));
-
         var path = asArrayLiteral
             ? Literal("{" + string.Join(",", member.Path) + "}")
             : sql.Fragment($"ARRAY[{sql.List(member.Path.Select(Literal))}]::text[]");
+
+        // In the array literal an unquoted null, in any case, is a NULL element and #>> answers
+        // NULL for it, and an empty name is a syntax error. Npgsql's queries write the same text,
+        // so another form would be an index no query uses: a unique index on the member took two
+        // equal rows, since every key was NULL (#235). It is a finding of the own model, and
+        // written as the queries write it: 5.x built such an index, and a snapshot holds it (#545).
+        if (asArrayLiteral && member.Path.FirstOrDefault(name => name.Length == 0 || name.Equals("null", StringComparison.OrdinalIgnoreCase)) is { } unreadable)
+            path = path.WithFinding(new JsonMemberReadAsNull(string.Join(".", member.Path), unreadable));
 
         return asText ? sql.Fragment($"{member.Container} #>> {path}") : sql.Fragment($"{member.Container} #> {path}");
     }
