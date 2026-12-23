@@ -185,7 +185,7 @@ internal static class Nullability
             names.Push(member.Member.Name);
 
             // A property of a derived type is that type's: another one's of the name is another column (#85).
-            if (member.Instance is IConversionOperation { Type: { } derived, Operand: IParameterReferenceOperation })
+            if (Operations.Target(member) is IConversionOperation { Type: { } derived } step && Operations.AsCompiled(step.Operand) is IParameterReferenceOperation)
                 names.Push($"({derived.ToDisplayString()})");
 
             current = member.Instance is null ? null : Operations.Peel(member.Instance).Core;

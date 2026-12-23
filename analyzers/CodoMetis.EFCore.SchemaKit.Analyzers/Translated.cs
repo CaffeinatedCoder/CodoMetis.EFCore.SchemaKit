@@ -140,7 +140,7 @@ internal sealed class Translated(IParameterSymbol entity, Spelling? spelling, Fu
     // the Value of a nullable, and a cast to a derived type in front (#85). An indexer is a call.
     private bool IsPath(IOperation node)
     {
-        while (node is IMemberReferenceOperation { Instance: { } instance } and (IPropertyReferenceOperation { Arguments.Length: 0 } or IFieldReferenceOperation))
+        while (node is IPropertyReferenceOperation { Arguments.Length: 0 } or IFieldReferenceOperation && Operations.Target((IMemberReferenceOperation)node) is { } instance)
         {
             if (instance is IConversionOperation step)
                 return Operations.IsDerivedStep(step, entity);
