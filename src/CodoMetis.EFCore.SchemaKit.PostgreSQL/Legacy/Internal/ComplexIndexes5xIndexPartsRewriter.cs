@@ -117,7 +117,7 @@ internal sealed class ComplexIndexes5xIndexPartsRewriter(ISqlGenerationHelper sq
         // A line break in a literal or a name on one line, since an idempotent script indents it
         // there: by that script the index was another than by every other way (#539). The value and
         // the name are the ones 5.x's statement had, and so is the index.
-        return [new SqlOperation { Sql = PgLineBreaks.Carried(statement.ToString()), SuppressTransaction = concurrently }];
+        return [new SqlOperation { Sql = PgCarried.Statement(statement.ToString()), SuppressTransaction = concurrently }];
     }
 
     // Where the text is not 5.x's: the end of SQL written by hand, which the kernel's rules for one

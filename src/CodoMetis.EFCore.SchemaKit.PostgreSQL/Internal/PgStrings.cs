@@ -210,16 +210,12 @@ internal static class PgStrings
     public static string UnknownDeferral(string token)
         => $"'{token}' is no deferral of an exclusion constraint. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 
-    public const string LineBreakInAName = "Give it a name without a line break in your model.";
-
-    // The one form that holds on every path: an escape string is the same text to the server, and
-    // the line break is no line break of the statement.
-    public static string LineBreakInALiteral(string escapeString)
-        => $"Write this text as {escapeString}, which is the same text without a line break in the statement, as SQL of your own: "
-           + "Sql.Raw<bool>(\"{Property} = E'…'\"), with each backslash doubled in a C# string.";
 
     public const string LineBreakInAQuote =
         "Write that SQL on one line, with the text as an escape string, E'…', where \\n is a line break and \\\\ a backslash.";
+
+    public const string CharacterInAQuote =
+        "Write that text as an escape string, E'…', where \\u0085, \\u2028 and \\u2029 are the characters and \\\\ a backslash.";
 
     // ── A key PostgreSQL does not take for its column's type, and a virtual column (#560) ──
 

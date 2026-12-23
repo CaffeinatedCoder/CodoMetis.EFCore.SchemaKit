@@ -61,6 +61,10 @@ public sealed partial class SchemaSql
     /// script, which is why the terminator is not the contributor's to remember.
     /// </para>
     /// <para>
+    /// The dialect has the last word: a text no way of applying may change is written so that
+    /// every way carries it (<see cref="ISchemaDialect.Carried" />).
+    /// </para>
+    /// <para>
     /// A <c>DROP … IF EXISTS</c> is refused. A drop that cannot fail hides an object that is already
     /// gone, which means the database and the snapshot disagree, and that is the thing to hear about.
     /// </para>
@@ -84,7 +88,7 @@ public sealed partial class SchemaSql
         // and not by the contributor: the terminator would stand in it, and in a script the next
         // statement would belong to this one (#530).
         var statement = SqlText.Closed(text, comment - (written.Length - written.TrimStart().Length)) + Dialect.StatementTerminator;
-        var operation = new SqlOperation { Sql = statement, SuppressTransaction = suppressTransaction };
+        var operation = new SqlOperation { Sql = Dialect.Carried(statement), SuppressTransaction = suppressTransaction };
         if (suppressTransaction && Subject is not null)
             StatementStamp.Stamp(operation, Subject);
 

@@ -103,6 +103,10 @@ public sealed class RefusalTableTests
         {
             Refused = Declared(On("Long")), Without = Folders, Corrected = Both(Declared(On("Long")), m => m.Entity<Folder>().Property(x => x.Long).HasMaxLength(100)),
         },
+        new("SK3006", "a filter by hand with a line separator in a string")
+        {
+            Refused = ByHand("[T] <> N'a\u2028b'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"),
+        },
         new("SK3003", "a clustered index on a sparse column")
         {
             Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("T")]) { Name = "cx" }), Both(Sparse, NonclusteredKey)), Without = Both(Folders, Both(Sparse, NonclusteredKey)),
@@ -208,7 +212,7 @@ public sealed class RefusalTableTests
             "FilterHasTheColumnFirst", "NotFinite",
         ]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).", ["UnknownKind", "UnknownCompression"]),
-        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003, SK3007 and SK3008 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
+        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003, SK3006, SK3007 and SK3008 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
          "SqlServerKeyTypeTests have the snapshots of their other forms.",
         [
             "WhatAFilterTakes", "ByHand", "FilterReadsAComputedColumn", "FilterEndsEarly", "FilterHasAnOr", "FilterHasANot", "FilterHasACase", "FilterCastsAColumn",
@@ -216,7 +220,7 @@ public sealed class RefusalTableTests
             "SecondClusteredBesideTheKey", "SecondClusteredBesideAConstraint", "SecondClusteredBesideAnIndex", "WayOutOfAKeyThatSaysNothing", "WayOutOfAClusteredKey",
             "WayOutOfAClusteredConstraint", "WayOutOfAClusteredIndex", "WayOutOfTwoDeclared", "WayOutOfAKeyWithoutALength", "WayOutOfAKeyNoIndexCarries",
             "WayOutOfAnXmlKey", "WayOutOfASpatialKey", "WayOutOfASparseKey", "FilterReadsAClrType", "FilterComparesAType", "FilterByAnotherColumn", "AndTheKeyIsSparse",
-            "WayOutOfACarriedLargeObject", "WayOutOfACompressionBesideASparseColumn", "WayOutOfAnOnlineBuildBesideALargeObject",
+            "WayOutOfACarriedLargeObject", "WayOutOfACompressionBesideASparseColumn", "WayOutOfAnOnlineBuildBesideALargeObject", "WayOutOfACharacterInTheCondition", "WayOutOfACharacterInAName",
         ]),
         ("A stored form of 5.x's that 5.x never wrote, or that holds what no declaration here says: its way off starts on 5.x, and LegacyReaderAdviceTests " +
          "follows it to a migration (#524).", ["LegacyIndexUnreadable", "LegacyIndexCannotSay"]),

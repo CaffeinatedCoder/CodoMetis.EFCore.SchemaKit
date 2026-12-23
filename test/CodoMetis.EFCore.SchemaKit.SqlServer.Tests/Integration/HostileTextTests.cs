@@ -20,8 +20,6 @@ public sealed class HostileTextTests
 
     private const string BreakInALiteral = "#539: the idempotent script indents the line inside the literal, as it did for 5.x";
 
-    private const string NotCompiled = "#541: EF Core writes the character into the migration's code as it is, and the code does not compile";
-
     // What stays the server's to refuse, or is another rule's: with its reason, and off the list when it is no longer so.
     private static (HostileOutcome, string?) Expected(HostileText text, HostileSlot slot)
     {
@@ -33,7 +31,8 @@ public sealed class HostileTextTests
             var value = text.Sql(slot.Shape);
             // The provider writes a line break as a function, of which SQL Server takes no filter (SK3002).
             return value.AsSpan().ContainsAny('\r', '\n') ? (HostileOutcome.Refused, null)
-                : value.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') ? (HostileOutcome.Broken, NotCompiled)
+                // SK3006 (#541): EF Core's code does not carry it, and a filter has no other way to say it.
+                : value.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') ? (HostileOutcome.Refused, null)
                 : (HostileOutcome.Applied, null);
         }
 
@@ -45,11 +44,9 @@ public sealed class HostileTextTests
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "105"),
             // SQL Server has no dollar quote.
             _ when text.Name.StartsWith(HostileText.DollarQuote, StringComparison.Ordinal) => (HostileOutcome.RefusedByTheServer, "126 102"),
-            // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
-            HostileText.ScriptsTag when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
-            _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Broken, NotCompiled),
+            _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Refused, null),
             // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
             // index is the one of that reading, over another text; behind a comment it left a path in
             // braces, and its statement was refused as this one is.

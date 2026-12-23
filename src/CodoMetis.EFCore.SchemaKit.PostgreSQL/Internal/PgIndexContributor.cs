@@ -352,36 +352,22 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     protected override Impact ImpactOf(PgIndexDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.Index, descriptor.Dependencies, change);
 
-    // A line break inside a quote of the statement (#514), of the context's own model alone: Create
-    // refuses none, since the way back from a migration creates the snapshot's index again.
+    // A line break inside a quote the dialect cannot write otherwise (#514, #541), of the context's
+    // own model alone: Create refuses none, since the way back from a migration creates the
+    // snapshot's index again. Only SQL written by hand has one; a name never does.
     // PostgreSQL keeps any number of indexes on a table, and a name taken twice is the kernel's to find.
     // And what the server takes no index of for a column's type or for a column that is not stored (#560).
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model)
-        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor))
+        => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration))
             .Concat(PgKeyTypes.OfAnIndex(item.Table!, item.Description, item.Declaration.Kind, StatedKeys(item.Declaration, item.Descriptor)))
             .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
 
     private static IEnumerable<PgStatedKey> StatedKeys(PgIndex declaration, PgIndexDescriptor index)
         => KeysOf(declaration).Zip(index.Keys, (stated, key) => new PgStatedKey(stated.Target, key.Target, stated.OpClass is not null, stated.Collation));
 
-    // What Create writes that can hold a line break. A name nobody stated is made of the table's
-    // and the columns', which are parts of their own.
-    private static IEnumerable<PgPart> PartsOf(PgIndex declaration, PgIndexDescriptor index) =>
-    [
-        new("name", declaration.Name ?? "", IsName: true),
-        PgPart.Of("table", index.Table.Name),
-        PgPart.Of("table's schema", index.Table.Schema),
-        .. index.Keys.SelectMany(key => new[]
-        {
-            PgPart.Sql("key", key.Target),
-            PgPart.Of("collation", key.Collation),
-            PgPart.Of("collation's schema", key.CollationSchema),
-            PgPart.Of("operator class", key.OpClass),
-            PgPart.Of("operator class's schema", key.OpClassSchema),
-        }),
-        .. index.Include.Select(column => PgPart.Sql("included column", column)),
-        PgPart.Sql("condition", index.Where),
-    ];
+    // The included columns are properties, and hold no SQL of anyone's.
+    private static IEnumerable<(string, SqlTemplate?)> PartsOf(PgIndex index)
+        => [.. KeysOf(index).Select(key => ("key", PgCarried.Of(key.Target))), ("condition", index.Where?.Template)];
 
     // An index is a relation: its name is unique within its schema, among tables, views,
     // sequences and every other index.
