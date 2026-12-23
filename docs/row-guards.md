@@ -61,6 +61,9 @@ Good to know:
 - **Null works as in C#.** `x => x.Status != "Draft"` also keeps a row without a status.
 - **The delete of a parent fails when a child row is guarded.** A cascade deletes the child, so
   its guard stops the whole delete. The error names the child's table and the child's guard.
+- **PostgreSQL decides whether the condition holds.** For a few values, such as `NaN` or a text with a
+  no-break space, it answers otherwise than C#
+  ([the list](where-the-database-answers-otherwise.md#on-postgresql)).
 - **`TRUNCATE` is not stopped.** PostgreSQL runs no such trigger for it. The same holds for a
   session with `session_replication_role = replica`, which logical replication uses, and for a
   table whose owner disabled the trigger.

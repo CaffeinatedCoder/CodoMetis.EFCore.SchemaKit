@@ -68,6 +68,11 @@ Where no lambda says what you need, write the SQL into the lambda:
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#sql-you-write-yourself)
 says what to know about it.
 
+For a few values PostgreSQL answers otherwise than C#: `Trim()` removes four characters and not every
+white space, and `NaN` is above every number. The
+[page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-postgresql)
+lists them.
+
 A condition or a key that holds a text with a line break makes `migrations add` fail (`SK4001`):
 `migrations script --idempotent` would change that text. The message has the text on one line, for
 SQL of your own: `Sql.Raw<bool>("{Note} = E'first line\\nsecond line'")`.
