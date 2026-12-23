@@ -179,12 +179,12 @@ public sealed class PgKeyTypeTests
         public Seg[] Parts { get; set; } = [];
     }
 
-    private sealed class Legs(bool mapped) : DbContext
+    private sealed class Legs(bool mapped, bool elsewhere = false) : DbContext
     {
         protected override void OnConfiguring(DbContextOptionsBuilder options) => options
             .ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning))
             .ReplaceService<IModelCacheKeyFactory, ByMapping>()
-            .UseNpgsql("Host=nowhere", o => { o.UseSchemaKit(); if (mapped) o.MapEnum<Seg>("seg"); });
+            .UseNpgsql("Host=nowhere", o => { o.UseSchemaKit(); if (mapped) o.MapEnum<Seg>("seg"); if (elsewhere) o.MapEnum<Seg>("seg", "ext"); });
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -199,7 +199,7 @@ public sealed class PgKeyTypeTests
             if (mapped) leg.DeclarePostgres(pg => [pg.Gin(x => x.Parts, name: "ix_parts")]);
         }
 
-        private bool Mapped => mapped;
+        private (bool, bool) Mapped => (mapped, elsewhere);
 
         private sealed class ByMapping : IModelCacheKeyFactory
         {
@@ -224,6 +224,11 @@ public sealed class PgKeyTypeTests
         using var extensions = new Legs(mapped: false);
         var finding = Assert.ThrowsExactly<SchemaValidationException>(() => First(extensions)).Diagnostics.Single();
         Assert.AreEqual("seg", Assert.IsInstanceOfType<ColumnTypeNotTaken>(finding).StoreType);
+
+        // An enum of that name in another schema is another type, ext.seg, and says nothing of the column's (#588).
+        using var beside = new Legs(mapped: false, elsewhere: true);
+        Assert.AreEqual("ext", beside.Relational().Model.GetPostgresEnums().Single().Schema);
+        Assert.IsInstanceOfType<ColumnTypeNotTaken>(Assert.ThrowsExactly<SchemaValidationException>(() => First(beside)).Diagnostics.Single());
     }
 
     // ── A virtual column ──

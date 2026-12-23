@@ -206,6 +206,10 @@ member.
 - **A date or a time in the document cannot be a key or stand in a condition.** `migrations add`
   fails and names the member (`SK4002`). A query reads such a member through
   a cast that PostgreSQL rejects in an index (42P17). Keep the value in a column of its own.
+- **An enum you map with `MapEnum` is rejected in a document for the same reason.** Call
+  `HasConversion<string>()` on the member. The query then reads the enum's name as text, and
+  PostgreSQL uses the index for it. Your documents stay as they are, because Npgsql writes the name
+  into them either way.
 - **`HasColumnType` on a member is the type the index casts to,** as it is in the query: with
   `HasColumnType("bigint")` the key above is `CAST(prefs ->> 'Rank' AS bigint)`. Changing it to
   another number type drops the index and creates it again.
@@ -484,7 +488,7 @@ ids and the names of the details stay the same in later versions.
 | `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
 | `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
 | `SK4001` | What you declare on PostgreSQL has a line break inside a quoted text or a name | Write the text as `E'…\n…'` in [SQL of your own](#sql-you-write-yourself), or rename it |
-| `SK4002` | A key or a condition on PostgreSQL reads a date, a time, an interval or money from a JSON document | Keep the value in a column of its own |
+| `SK4002` | A key or a condition on PostgreSQL reads a member of a JSON document that PostgreSQL cannot cast in an index: a date, a time, an interval, money, a range, `xml` or an enum mapped with `MapEnum` | Keep the value in a column of its own. For an enum, call `HasConversion<string>()` on the member |
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
 | `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |
