@@ -144,6 +144,68 @@ public sealed class JsonMemberParityTests
         Assert.AreEqual(Parenthesized(Filtered(bare, x => x.Prefs.Address.Zip > 5, "[h]."), " > "), Condition("IX_zip"));
     }
 
+    public sealed class Flagged
+    {
+        public int Id { get; set; }
+        public bool Column { get; set; }
+        public Flags Flags { get; set; } = new();
+    }
+
+    public sealed class Flags
+    {
+        public bool Number { get; set; }
+        public bool? NumberOrNone { get; set; }
+    }
+
+    private static void Stored(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Flagged> flagged)
+    {
+        flagged.Property(x => x.Column).HasConversion<int>();
+        flagged.ComplexProperty(x => x.Flags, flags =>
+        {
+            flags.ToJson();
+            flags.Property(x => x.Number).HasConversion<int>();
+            flags.Property(x => x.NumberOrNone).HasConversion<int?>();
+        });
+    }
+
+    private sealed class FlaggedRows(DbContextOptions<FlaggedRows> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => Stored(modelBuilder.Entity<Flagged>());
+    }
+
+    /// <summary>
+    /// A flag of a document that is stored as a number is negated as "not what true is stored as"
+    /// by the queries of both providers, where a column is compared with what false is (issue 586):
+    /// the kernel's rule, and no database's.
+    /// </summary>
+    [TestMethod]
+    public void A_negated_flag_of_a_document_is_negated_as_the_queries_of_both_providers_negate_it()
+    {
+        Expression<Func<Flagged, bool>>[] conditions =
+        [
+            x => !x.Column, x => x.Flags.Number, x => !x.Flags.Number, x => x.Flags.Number == false, x => x.Flags.Number != true, x => !x.Flags.NumberOrNone!.Value,
+            x => !x.Flags.Number && x.Id > 1,
+        ];
+
+        using var server = new FlaggedRows(new DbContextOptionsBuilder<FlaggedRows>().UseSqlServer(Contexts.OfflineSqlServer).Options);
+        using var sqlite = new FlaggedRows(new DbContextOptionsBuilder<FlaggedRows>().UseSqlite(Contexts.OfflineSqlite).Options);
+        foreach (var condition in conditions)
+        {
+            // What a member is in SQL is the dialect's to write, and the test above has it: here it is its path.
+            Assert.AreEqual(
+                Plain(System.Text.RegularExpressions.Regex.Replace(After(server.Set<Flagged>().Where(condition).ToQueryString(), "WHERE "), @"CAST\(JSON_VALUE\(\[f\]\.\[Flags\], '\$\.(\w+)'\) AS int\)", "{Flags.$1}").Replace("[f].", "")),
+                Plain(Columns(Bound.Where(condition, Stored), "[$1]")), condition.ToString());
+            Assert.AreEqual(
+                Plain(System.Text.RegularExpressions.Regex.Replace(After(sqlite.Set<Flagged>().Where(condition).ToQueryString(), "WHERE "), @"""f""\.""Flags"" ->> '(\w+)'", "{Flags.$1}").Replace("\"f\".", "")),
+                Plain(Columns(Bound.Where(condition, Stored, ProbeSqliteSpelling.Instance), "\"$1\"")), condition.ToString());
+        }
+
+        static string Columns(string template, string column) => System.Text.RegularExpressions.Regex.Replace(template, @"\{(\w+)\}", column);
+
+        // The kernel puts parentheses around a group and a comparison with its null test.
+        static string Plain(string sql) => sql.StartsWith('(') && sql.EndsWith(')') ? sql[1..^1] : sql;
+    }
+
     /// <summary>
     /// A column type stated for a member is in the snapshot on these providers too (issue 553):
     /// the member is the query's expression on both sides, and the diff between them is empty.

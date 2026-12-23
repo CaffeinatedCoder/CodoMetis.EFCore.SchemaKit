@@ -73,7 +73,7 @@ internal static partial class DepthTwoSweep
         Parallel.For(0, cases.Count, i =>
         {
             if (lambdas[i] is not { } lambda) return;
-            var efCore = package[i] is null ? null : ParityRows.EfCoreSql(contexts.Value!, cases[i].Kind, lambda) is { } sql ? Alias().Replace(sql, "") : null;
+            var efCore = package[i] is null ? null : ParityRows.EfCoreSql(contexts.Value!, cases[i].Kind, lambda) is { } sql ? DocumentMember().Replace(Alias().Replace(sql, ""), "[Doc_$1]") : null;
             results[i] = new DepthTwoResult(cases[i], lambda, package[i], efCore, refused[i]) { Agree = efCore is not null && OneShape(package[i]!, efCore), Filter = filters[i] };
         });
 
@@ -120,6 +120,11 @@ internal static partial class DepthTwoSweep
 
     private static string Standard(string sql)
         => Name().Replace(sql.Replace("N'", "'", StringComparison.Ordinal).Replace("CAST(1 AS bit)", "TRUE", StringComparison.Ordinal).Replace("CAST(0 AS bit)", "FALSE", StringComparison.Ordinal), "\"$1\"");
+
+    // The spelling hands a member of a document on as its path, and the dialect writes it: a member
+    // is one operand to both texts here.
+    [GeneratedRegex(@"(?:CAST\()?JSON_VALUE\(\[Doc\], '\$\.(\w+)'\)(?: AS \w+(?:\([^)]*\))?\))?")]
+    private static partial Regex DocumentMember();
 
     [GeneratedRegex(@"\[(\w+)\]")]
     private static partial Regex Name();
