@@ -235,7 +235,8 @@ ef_direct=
 if [[ -n ${SMOKE_EF_VERSION:-} && $SMOKE_EF_VERSION != "$ef_version" ]]; then
   echo "    the consumer references EF Core $SMOKE_EF_VERSION directly, over the packages' $ef_version"
   ef_version=$SMOKE_EF_VERSION
-  ef_direct="<ItemGroup Condition=\"'\$(MSBuildProjectName)' != 'Judge'\"><PackageReference Include=\"Microsoft.EntityFrameworkCore.Relational\" Version=\"$ef_version\" /></ItemGroup>"
+  # Not MixedCentral: its versions are in Directory.Packages.props, and NuGet refuses one on a reference (NU1008).
+  ef_direct="<ItemGroup Condition=\"'\$(MSBuildProjectName)' != 'Judge' And '\$(MSBuildProjectName)' != 'MixedCentral'\"><PackageReference Include=\"Microsoft.EntityFrameworkCore.Relational\" Version=\"$ef_version\" /></ItemGroup>"
 fi
 
 # From here on, nothing restores into the machine's package folder.
