@@ -1031,11 +1031,11 @@ public sealed class SqlServerFilterTests
 
         public override string Literal(object value) => Package.Literal(value);
 
-        public override string ConcatenationOperand(string operand, Type type, bool canBeNull) => Package.ConcatenationOperand(operand, type, canBeNull);
+        public override string ConcatenationOperand(SpelledOperand operand) => Package.ConcatenationOperand(operand);
 
         public override string Concatenation(string left, string right) => Package.Concatenation(left, right);
 
-        public override string Coalesce(IReadOnlyList<string> operands) => Package.Coalesce(operands);
+        public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => Package.Coalesce(operands);
 
         public override string Condition(string value, bool negated) => Package.Condition(value, negated);
 

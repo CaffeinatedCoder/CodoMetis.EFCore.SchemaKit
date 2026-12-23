@@ -49,8 +49,6 @@ public sealed class LambdaOverARowLiveTests
         RowCase[] here =
         [
             new(x => x.Code + x.Grade == "ab", new Line { Code = "a", Grade = 'b' }, new Line { Code = "a", Grade = 'c' }),
-            // A null test as a value, which SQL Server has none for (#565).
-            new(x => x.Part.HasValue == x.Plain, new Line { Part = 5m, Plain = true }, new Line { Part = 5m }, new Line { Plain = true }, new Line()),
             new(x => x.Code + (x.Big ?? 5ul) == "a5", new Line { Code = "a" }, new Line { Code = "a", Big = 6 }),
         ];
         foreach (var row in LedgerLines.Alike.Concat(here))

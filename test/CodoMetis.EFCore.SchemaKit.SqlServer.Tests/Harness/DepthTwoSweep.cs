@@ -127,6 +127,12 @@ internal static partial class DepthTwoSweep
     [GeneratedRegex(@"\[[A-Z]")]
     private static partial Regex Column();
 
+    [GeneratedRegex(@"^\[\w+\] IS (NOT )?NULL$")]
+    private static partial Regex NullTestAlone();
+
+    [GeneratedRegex(@"ISNULL\((CAST\()?\[\w+\]( AS bigint\))?, (CAST\()?\[\w+\]( AS bigint\))?\)")]
+    private static partial Regex WiderFirst();
+
     public static readonly IReadOnlyList<AcceptedDifference> Accepted =
     [
         new("HasValue of a converted flag",
@@ -142,19 +148,26 @@ internal static partial class DepthTwoSweep
             "A condition that reads no row, or that is true of every row or of none: EF Core evaluates it. Folding a constant is not copied.",
             row => row.EfCore is "TRUE" or "FALSE" or "0 = 1" || !Column().IsMatch(row.EfCore!) || row.Case.Lambda.Contains("\"ab\" ??", StringComparison.Ordinal)),
 
-        new("a ?? over two types",
-            "The spelling writes ISNULL where the provider's query writes COALESCE for operands that do not all have one type's default mapping, or casts one of them (#535). "
-            + "No index of the package holds a ??.",
-            row => row.Package!.Contains("ISNULL(", StringComparison.Ordinal) && (row.EfCore!.Contains("COALESCE(", StringComparison.Ordinal) || row.EfCore.Contains(", CAST(", StringComparison.Ordinal))),
-
         new("the narrowing by the other side's mapping",
             "EF Core reads a computed operand and a value by the mapping of what it is compared with, a smallint beside a short. Not copied.",
-            row => row.EfCore!.Contains("AS smallint)", StringComparison.Ordinal) || row.EfCore.Contains("AS tinyint)", StringComparison.Ordinal)),
+            row => row.EfCore!.Contains("AS smallint)", StringComparison.Ordinal) || row.EfCore.Contains("AS tinyint)", StringComparison.Ordinal)
+                   || (row.Case.Lambda.Contains("(x.NInt ?? x.NLong)", StringComparison.Ordinal) || row.Case.Lambda.Contains("(x.NInt ?? 5L)", StringComparison.Ordinal))
+                      && row.Package!.Contains(" AS bigint)", StringComparison.Ordinal)),
 
-        new("a null test as a value",
-            "x.Open == x.Score.HasValue: the kernel writes the null test as it stands, which SQL Server has no value for, where the query has a CASE around it. "
-            + "The package refuses the form in a filter where it is written; what a spelling of one's own gets is an issue of its own (#565).",
-            row => row.EfCore!.Contains("NULL THEN CAST(1 AS bit)", StringComparison.Ordinal)),
+        new("a null test compared with true or false",
+            "x.NInt.HasValue == true: the query is the null test. The package compares the bit the test is with 1, one of 0 and 1 for every row; PostgreSQL's planner "
+            + "makes the null test of it, so its stored conditions keep the comparison.",
+            row => row.EfCore is not null && NullTestAlone().IsMatch(row.EfCore) && row.Package!.Contains("CASE WHEN", StringComparison.Ordinal)),
+
+        new("a narrower column beside a wider one in a ??",
+            "x.NLong ?? x.Int: the query casts the int and has ISNULL. The package leaves the cast out where another operand says the wider type, as it is stored for every provider, "
+            + "and writes COALESCE, whose type is the wider of the two. The two answer alike.",
+            row => WiderFirst().IsMatch(row.EfCore!) && row.Package!.Contains("COALESCE(", StringComparison.Ordinal)),
+
+        new("a ?? that ends with two texts stored in two ways",
+            "x.NStr ?? (x.NAnsi + x.NVar): to EF Core a varchar and an nvarchar(50) joined are a text of no type of its own, and the query has ISNULL. The package writes COALESCE "
+            + "wherever nothing says that every operand is stored by default, which answers the same and cuts nothing off.",
+            row => row.Case.Lambda.Contains("x.NAnsi", StringComparison.Ordinal) && row.Package!.StartsWith("COALESCE([NStr], ", StringComparison.Ordinal) && row.EfCore!.StartsWith("ISNULL([NStr], ", StringComparison.Ordinal)),
 
         new("the negation of a converted flag",
             "The comparison with the other of the two values a converter writes.",

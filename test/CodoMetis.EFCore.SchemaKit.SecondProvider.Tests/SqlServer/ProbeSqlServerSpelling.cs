@@ -40,17 +40,24 @@ internal sealed class ProbeSqlServerSpelling : SqlSpelling
         _           => throw new ArgumentException(value.GetType().Name, nameof(value)),
     };
 
-    public override string ConcatenationOperand(string operand, Type type, bool canBeNull)
-        => canBeNull ? $"ISNULL({operand}, N'')" : operand;
+    public override string ConcatenationOperand(SpelledOperand operand)
+        => operand.CanBeNull ? $"{(operand.HasDefaultStoreType ? "ISNULL" : "COALESCE")}({operand.Sql}, N'')" : operand.Sql;
 
     public override string Concatenation(string left, string right) => $"{left} + {right}";
 
     // A chain is ISNULL around the operands before it, as SQL Server's queries write a ?? b ?? c
-    // over operands of one type and its default mapping (issue 519).
-    public override string Coalesce(IReadOnlyList<string> operands) => operands.Aggregate((before, operand) => $"ISNULL({before}, {operand})");
+    // over operands of one type and its default store type (issue 519), and COALESCE over any others:
+    // ISNULL has the type of its first operand and cuts the rest off at it (issue 535).
+    public override string Coalesce(IReadOnlyList<SpelledOperand> operands)
+        => operands.All(operand => operand.HasDefaultStoreType && operand.Type == operands[0].Type)
+            ? operands.Select(operand => operand.Sql).Aggregate((before, operand) => $"ISNULL({before}, {operand})")
+            : $"COALESCE({string.Join(", ", operands.Select(operand => operand.Sql))})";
 
     // SQL Server has no boolean that is a condition: a bit is compared with what true or false is.
     public override string Condition(string value, bool negated) => $"{value} = {Literal(!negated)}";
+
+    // And a condition is no value: the bit for each case (issue 565).
+    public override string Value(string condition) => $"CASE WHEN {condition} THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END";
 
     public override string UnlessTrue(string comparison) => $"CASE WHEN {comparison} THEN CAST(0 AS bit) ELSE CAST(1 AS bit) END = CAST(1 AS bit)";
 
