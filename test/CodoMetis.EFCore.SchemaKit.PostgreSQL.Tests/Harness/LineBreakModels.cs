@@ -240,6 +240,22 @@ public static class LineBreakModels
             [pg.BTree(x => x.RoleId, name: "ix\nname"), pg.Exclusion(pg.Overlaps(x => x.Period), name: "ex\nname"), pg.DeleteGuard("rc\nname")]);
     }
 
+    /// <summary><see cref="OwnNames" /> on a table in a schema the search path does not have.</summary>
+    public sealed class OwnNamesInGrants : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            OwnNames.Build(modelBuilder);
+            modelBuilder.Entity<RoleGrant>().ToTable("role_grants", "grants");
+        }
+    }
+
+    /// <summary>The table of <see cref="OwnNamesInGrants" /> alone.</summary>
+    public sealed class BareInGrants : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Grants(modelBuilder).ToTable("role_grants", "grants");
+    }
+
     /// <summary>An index built outside a transaction, with what not every way carries in its condition and its name.</summary>
     public sealed class Concurrent : ITestModel
     {
