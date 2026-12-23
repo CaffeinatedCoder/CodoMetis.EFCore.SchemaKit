@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -235,11 +236,11 @@ public sealed class LineBreakLiveTests
 
     // The statements that create the model's objects, as a version before rc.1 wrote them: over
     // several lines, which the idempotent script then indented.
-    private static LiveDatabase BuiltBefore<TModel>(string carried, string written) where TModel : ITestModel
+    private static LiveDatabase BuiltBefore<TBare, TModel>(string carried, string written) where TBare : ITestModel where TModel : ITestModel
     {
         LiveDatabase database = new();
-        database.Create<LineBreakModels.Bare>();
-        var statements = Contexts.Diff<LineBreakModels.Bare, TModel>().Sql();
+        database.Create<TBare>();
+        var statements = Contexts.Diff<TBare, TModel>().Sql();
         foreach (var statement in statements)
         {
             StringAssert.Contains(statement, carried);
@@ -266,7 +267,7 @@ public sealed class LineBreakLiveTests
     [TestMethod]
     public void Two_migrations_put_right_what_the_idempotent_script_built_before()
     {
-        using var database = BuiltBefore<LineBreakModels.Scenario>(@"E'first line\nsecond line'", "'first line\nsecond line'");
+        using var database = BuiltBefore<LineBreakModels.Bare, LineBreakModels.Scenario>(@"E'first line\nsecond line'", "'first line\nsecond line'");
 
         using var context = Contexts.Of<LineBreakModels.Scenario>(database.ConnectionString);
         Assert.IsEmpty(context.GetService<IMigrationsModelDiffer>().GetDifferences(LineBreakModels.WrittenSnapshot<LineBreakModels.Scenario>().GetRelationalModel(), context.Relational()));
@@ -297,24 +298,33 @@ public sealed class LineBreakLiveTests
     /// <summary>
     /// A line break in an object's own name is not put right that way: the object is there under
     /// the indented name, so the verifier misses it, and the migration that drops it is refused
-    /// (42704). Renamed by hand it is the one the model declares.
+    /// (42704). Renamed by hand it is the one the model declares. The statements are the page's own,
+    /// for a table in a schema the search path does not have, and without the schema for one it has.
     /// </summary>
     [TestMethod]
     public void An_object_the_idempotent_script_built_under_an_indented_name_is_renamed_by_hand()
     {
-        using var database = BuiltBefore<LineBreakModels.OwnNames>(@"\000Aname""", "\nname\"");
-        var found = NotPresent<LineBreakModels.OwnNames>(database);
+        var page = File.ReadAllText(Path.Combine(RepositoryLayout.Root, "docs", "check-the-database.md")).ReplaceLineEndings("\n");
+        var renames = page.Split("```sql\n").Single(part => part.Contains("RENAME CONSTRAINT", StringComparison.Ordinal) && part.TrimStart().StartsWith("ALTER INDEX", StringComparison.Ordinal)).Split("```")[0];
+        Assert.HasCount(4, renames.Split("grants."));
+
+        RenamedByHand<LineBreakModels.BareInGrants, LineBreakModels.OwnNamesInGrants>(renames);
+        RenamedByHand<LineBreakModels.Bare, LineBreakModels.OwnNames>(renames.Replace("grants.", "", StringComparison.Ordinal));
+    }
+
+    private static void RenamedByHand<TBare, TModel>(string renames) where TBare : ITestModel where TModel : ITestModel
+    {
+        using var database = BuiltBefore<TBare, TModel>(@"\000Aname""", "\nname\"");
+        var found = NotPresent<TModel>(database);
         Assert.HasCount(3, found);
         foreach (var each in found) Assert.IsInstanceOfType<CatalogFinding.Missing>(each.Finding, each.ToString());
 
-        var drops = Contexts.Diff<LineBreakModels.OwnNames, LineBreakModels.Bare>().Sql();
+        var drops = Contexts.Diff<TModel, TBare>().Sql();
         Assert.HasCount(3, drops);
         foreach (var drop in drops) StringAssert.StartsWith(Refused(database, _ => database.Execute(Indented(drop))), "42704", drop);
 
-        database.Execute("""ALTER INDEX U&"ix\000A    name" RENAME TO U&"ix\000Aname";""");
-        database.Execute("""ALTER TABLE role_grants RENAME CONSTRAINT U&"ex\000A    name" TO U&"ex\000Aname";""");
-        database.Execute("""ALTER TRIGGER U&"rc\000A    name" ON role_grants RENAME TO U&"rc\000Aname";""");
-        Assert.IsEmpty(NotPresent<LineBreakModels.OwnNames>(database));
+        database.Execute(renames);
+        Assert.IsEmpty(NotPresent<TModel>(database));
         foreach (var drop in drops) database.Execute(Indented(drop));
     }
 

@@ -239,6 +239,7 @@ public sealed class SqlRawTests
     [DataRow("true = ANY (ARRAY [NOT{Name}])", "«true = ANY (ARRAY [NOT»{Name}«])»", DisplayName = "A path beside a word in an array behind a blank")]
     [DataRow("true = ANY (ARRAY /* c */ -- OR\n [NOT{Name}])", "«true = ANY (ARRAY /* c */ -- OR\n [NOT»{Name}«])»", DisplayName = "Behind comments")]
     [DataRow("(ARRAY[[NOT{Name}],[NOT{Rank}],[true]])[1][1]", "«(ARRAY[[NOT»{Name}«],[NOT»{Rank}«],[true]])[1][1]»", DisplayName = "In each part of an array of arrays")]
+    [DataRow("[n]]m] > 1 AND true = ANY (ARRAY[[NOT{Name}],[NOT{Rank}],[true]])", "«[n]]m] > 1 AND true = ANY (ARRAY[[NOT»{Name}«],[NOT»{Rank}«],[true]])»", DisplayName = "The same behind brackets that do not balance")]
     [DataRow("(\"d\")[1] > 1 AND \"d\" [abs{Rank}] > {Tags}[abs{Rank}]", "«(\"d\")[1] > 1 AND \"d\" [abs»{Rank}«] > »{Tags}«[abs»{Rank}«]»", DisplayName = "In a subscript behind a name in quotes and behind a path")]
     [DataRow("t.or [abs{Rank}] > t /* c */. or[abs{Rank}] + floor [abs{Rank}]", "«t.or [abs»{Rank}«] > t /* c */. or[abs»{Rank}«] + floor [abs»{Rank}«]»", DisplayName = "Behind a column named like an operator, and behind a word that ends like one")]
     [DataRow("NOT [a{Rank}b] = 1 AND [a{Rank}b] = 2 or\n[a{Rank}b] LIKE [a{Rank}b]", "«NOT [a{Rank}b] = 1 AND [a{Rank}b] = 2 or\n[a{Rank}b] LIKE [a{Rank}b]»", DisplayName = "In names behind the words no subscript stands behind")]
