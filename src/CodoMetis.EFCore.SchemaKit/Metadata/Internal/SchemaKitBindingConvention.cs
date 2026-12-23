@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace CodoMetis.EFCore.SchemaKit.Metadata.Internal;
 
@@ -26,18 +25,17 @@ namespace CodoMetis.EFCore.SchemaKit.Metadata.Internal;
 /// </para>
 /// <para>
 /// No property holds its type mapping yet at this moment (spike F, question 1), so a mapping is
-/// asked of the provider's mapping source. That is a singleton that needs no model, which is why
-/// it may be resolved while one is built.
+/// asked of the provider's mapping source, which is handed in: the context whose convention set
+/// this is in may be disposed by now (#601).
 /// </para>
 /// </remarks>
-internal sealed class SchemaKitBindingConvention(IServiceProvider services) : IModelFinalizingConvention
+internal sealed class SchemaKitBindingConvention(IRelationalTypeMappingSource mappings) : IModelFinalizingConvention
 {
     /// <summary>What was bound, by model, so that the finalized model can be asked again.</summary>
     internal static readonly ConditionalWeakTable<object, List<(string EntityType, string Key, ISchemaObject Declaration)>> Bound = new();
 
     public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
     {
-        IRelationalTypeMappingSource? mappings = null;
         var kept = Bound.GetOrCreateValue(modelBuilder.Metadata);
 
         foreach (var conventionEntityType in modelBuilder.Metadata.GetEntityTypes())
@@ -47,7 +45,6 @@ internal sealed class SchemaKitBindingConvention(IServiceProvider services) : IM
 
             foreach (var (held, declaration) in UnboundDeclarations.Of(entityType).ToList())
             {
-                mappings ??= services.GetRequiredService<IRelationalTypeMappingSource>();
                 SqlTemplate Bind(UnboundLambda lambda) => DeclarationBinder.Bind(lambda, entityType, mappings);
 
                 var key = DeclarationCodec.Key(declaration, Bind);
@@ -79,7 +76,7 @@ internal sealed class SchemaKitBindingConvention(IServiceProvider services) : IM
 /// property another conversion leaves a stored condition that no longer says what the lambda
 /// says, and nothing would fail (spike F, question 1).
 /// </remarks>
-internal sealed class SchemaKitBindingCheckConvention(IServiceProvider services) : IModelFinalizedConvention
+internal sealed class SchemaKitBindingCheckConvention(IRelationalTypeMappingSource types) : IModelFinalizedConvention
 {
     public IModel ProcessModelFinalized(IModel model)
     {
@@ -89,7 +86,7 @@ internal sealed class SchemaKitBindingCheckConvention(IServiceProvider services)
         {
             if (model.FindEntityType(entityTypeName) is not { } entityType) continue;
 
-            var again = DeclarationCodec.Value(declaration, lambda => DeclarationBinder.Bind(lambda, entityType, mappings: null, types: services.GetRequiredService<IRelationalTypeMappingSource>()));
+            var again = DeclarationCodec.Value(declaration, lambda => DeclarationBinder.Bind(lambda, entityType, mappings: null, types));
             var stored = entityType.FindAnnotation(key)?.Value as string;
             if (again != stored)
                 throw new InvalidOperationException(SchemaKitStrings.ModelChangedAfterBinding(

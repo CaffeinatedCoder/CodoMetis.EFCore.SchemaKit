@@ -99,7 +99,7 @@ options.UseSqlite(cs).UseSchemaKit(k => k.IgnoreDeclarationsOf(SchemaProvider.Po
 | Guard | Catches | How |
 |---|---|---|
 | **Stamp** | `UseSchemaKit()` forgotten, at run time or in an `IDesignTimeDbContextFactory` | The options extension adds an `IConventionSetPlugin` whose `IModelInitializedConvention` stamps the model. `DeclarePostgres` and `DeclareSqlServer` throw without the stamp, naming the call to add |
-| **Ownership** | Another package in front of SchemaKit's differ or generator | Two checks. `Validate`, when the context is constructed, refuses a service-only `ReplaceService` made after `UseSchemaKit()`. When the model is built, the plugin resolves both services and throws unless the outermost instance is SchemaKit's: that one catches what the options do not show, a registration added to a caller-owned provider after SchemaKit's, and a replacement keyed on SchemaKit's own type |
+| **Ownership** | Another package in front of SchemaKit's differ or generator | Two checks. `Validate`, when the context is constructed, refuses a service-only `ReplaceService` made after `UseSchemaKit()`. When a context reads its model, the plugin resolves both services and throws unless the outermost instance is SchemaKit's: that one catches what the options do not show, a registration added to a caller-owned provider after SchemaKit's, and a replacement keyed on SchemaKit's own type. It is asked also of a context that is handed its model or finds it in a cache (#599) |
 | **5.x still referenced** | The old packages left in the project, whose `.targets` would put the 5.x differ in front at design time | The context's assembly or the entry assembly carries a `DesignTimeServicesReferenceAttribute` into an `EFCore.ComplexIndexes` assembly: throw, naming the packages to remove. The attribute is what does the damage, so it is what the guard looks for; a loaded assembly would be a guess |
 
 **The decorator's registration,** as spike A measured it on Npgsql, SQL Server and SQLite
@@ -123,7 +123,7 @@ What another package's registration becomes:
 | `ReplaceService<TService, X>()` | SchemaKit's inner | Refused when the context is constructed: EF keeps one entry per service, so the two cannot both hold it |
 | `ReplaceService<TService, TCurrent, X>()` keyed on EF's type | Inner | Inner |
 | A registration in its extension's `ApplyServices`, by type or factory | Inner | Inner |
-| A registration added to a caller-owned provider (`UseInternalServiceProvider`) | Inner | Refused when the model is built |
+| A registration added to a caller-owned provider (`UseInternalServiceProvider`) | Inner | Refused when a context reads its model |
 
 With `UseInternalServiceProvider`, the caller adds `AddEntityFrameworkSchemaKit()` to the collection
 after the provider's `AddEntityFramework…()`, and calls `UseSchemaKit()` after
@@ -131,8 +131,11 @@ after the provider's `AddEntityFramework…()`, and calls `UseSchemaKit()` after
 its own message.
 
 Resolving both services while the model is being built does not cycle on any of the three providers.
-The check runs once per model build; a model-cache hit skips it, and the decorators are still there,
-since they are resolved per context.
+The check runs for every context that reads its model, its own or one it is handed: EF Core makes the
+convention plugins before it looks at `UseModel` or at its cache, so the plugin's constructor asks
+(#599). It ran once per model build until then, and a context that built none was not asked: with a
+model handed in or found in a shared cache, a differ registered behind SchemaKit's scaffolded without
+the declared objects and without an error.
 
 **Design time needs nothing more.** Spike B measured it from a packed consumer outside the
 repository (`spikes/B.DesignTime`): a package with no `build/` folder, on SQLite, Npgsql and SQL
@@ -153,6 +156,8 @@ only queries runs no SchemaKit code and needs none.
 - a model cache shared through `UseMemoryCache` between options with and without `UseSchemaKit()`: the
   context without it gets the stamped model from the cache, so nothing throws, and its create script
   lacks every declaration (measured in spike A, condition C18);
+- the same without a cache: options without `UseSchemaKit()` that are handed the design-time model of
+  a context that has it, through `UseModel` (#599, condition C23). No code of SchemaKit's runs there;
 - a user's own `IDesignTimeServices` that registers a differ: EF adds it last, and a simulation of
   EF's design-time composition cannot prove what the real collection holds. Measured in spike B:
   the migration scaffolds the tables without the index, the snapshot records the declaration, and
@@ -160,7 +165,7 @@ only queries runs no SchemaKit code and needs none.
 - a host with no SchemaKit at all applying 5.x migrations with pre-5.0.2 temporal operations, which
   carry no failure marker.
 
-The catalog verifier ([3.11](#311-the-catalog-verifier)) is the answer to all three, since it reads
+The catalog verifier ([3.11](#311-the-catalog-verifier)) is the answer to all four, since it reads
 the database and not the pipeline.
 
 ### 3.3 The seam

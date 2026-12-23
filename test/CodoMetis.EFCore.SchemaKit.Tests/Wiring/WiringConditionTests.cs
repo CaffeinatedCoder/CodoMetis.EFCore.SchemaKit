@@ -3,10 +3,12 @@ using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Wiring;
 
@@ -24,7 +26,8 @@ public sealed class WiringConditionTests
     private sealed class T09; private sealed class T10; private sealed class T11; private sealed class T12;
     private sealed class T13; private sealed class T14; private sealed class T15; private sealed class T16;
     private sealed class T17; private sealed class T18; private sealed class T19; private sealed class T20;
-    private sealed class T21; private sealed class T22;
+    private sealed class T21; private sealed class T22; private sealed class T23; private sealed class T24;
+    private sealed class T25; private sealed class T26; private sealed class T27;
 
     // ---- the plain case, both call orders -------------------------------------------------------
 
@@ -267,7 +270,8 @@ public sealed class WiringConditionTests
 
     /// <summary>
     /// With a caller-owned provider there is no ReplaceService pass to put SchemaKit back on top: a
-    /// registration added after AddEntityFrameworkSchemaKit() wins, and Validate cannot see it.
+    /// registration added after AddEntityFrameworkSchemaKit() wins, and Validate cannot see it. The
+    /// contexts that build no model of their own are in <see cref="WiringGridTests" />.
     /// </summary>
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void C20_internal_service_provider_with_a_later_registration_is_refused_at_model_build(Provider provider)
@@ -302,7 +306,7 @@ public sealed class WiringConditionTests
     // ---- the model cache ------------------------------------------------------------------------------
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
-    public void C17_cache_hit_skips_the_check_but_not_the_decorators(Provider provider)
+    public void C17_cache_hit_builds_no_model_and_keeps_the_decorators(Provider provider)
     {
         var options = Setup.Options<T17>().Use(provider).UseSchemaKit().Options;
 
@@ -311,7 +315,7 @@ public sealed class WiringConditionTests
         var afterFirst = ModelBuildCounter.Builds;
         using (var second = new Ctx<T17>(options)) Setup.AssertOwned(Setup.Observe(second), provider);
 
-        Assert.AreEqual(1, afterFirst - before, "The model, and with it the ownership check, should be built once.");
+        Assert.AreEqual(1, afterFirst - before, "The model should be built once.");
         Assert.AreEqual(afterFirst, ModelBuildCounter.Builds, "A cache hit should not build the model again.");
     }
 
@@ -332,6 +336,134 @@ public sealed class WiringConditionTests
         var seen = Setup.Observe(second);                       // no exception: the cached model carries the stamp
         Assert.AreNotEqual(nameof(SchemaKitModelDiffer), seen.OuterDiffer);
         Assert.IsFalse(seen.HasTestObject, "Expected the silent omission this condition documents.");
+    }
+
+    /// <summary>
+    /// The same residual without a cache: options without SchemaKit that are handed the design-time
+    /// model of a wired context. A record of what no plugin can guard, since none is there.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void C23_unwired_options_handed_a_wired_contexts_model_leave_the_object_out(Provider provider)
+    {
+        IModel model;
+        using (var wired = new Ctx<T23>(Setup.Options<T23>().Use(provider).UseSchemaKit().Options))
+            model = wired.GetService<IDesignTimeModel>().Model;
+
+        using var unwired = new Ctx<T23>(Setup.Options<T23>().Use(provider).UseModel(model).Options);
+        var seen = Setup.Observe(unwired);
+        Assert.AreNotEqual(nameof(SchemaKitModelDiffer), seen.OuterDiffer);
+        Assert.IsFalse(seen.HasTestObject, "Expected the silent omission this condition documents.");
+    }
+
+    // ---- what the check makes ----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Every context that reads its model is checked, and one that builds none does not make the
+    /// other package's services for it: a context is made for each request (#599).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void C24_a_context_that_builds_no_model_does_not_make_the_inner_services(Provider provider)
+    {
+        var made = 0;
+        using var internalProvider = new ServiceCollection().AddProvider(provider).AddTestKit()
+            .AddScoped<IMigrationsModelDiffer>(p => { made++; return ActivatorUtilities.CreateInstance<OtherDiffer>(p); })
+            .AddEntityFrameworkSchemaKit().BuildServiceProvider();
+        var builder = Setup.Options<T24>().Use(provider);
+        builder.UseInternalServiceProvider(internalProvider);
+        builder.UseSchemaKit();
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var context = new Ctx<T24>(builder.Options);
+            _ = context.Model;
+        }
+
+        Assert.AreEqual(1, made);
+    }
+
+    /// <summary>A provider that brings no differ, as one that is not relational does not.</summary>
+    private sealed class NoDiffer : IDbContextOptionsExtension
+    {
+        public DbContextOptionsExtensionInfo Info => field ??= new ExtensionInfo(this);
+        public void ApplyServices(IServiceCollection services) => services.RemoveAll<IMigrationsModelDiffer>();
+        public void Validate(IDbContextOptions options) { }
+
+        private sealed class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)
+        {
+            public override bool IsDatabaseProvider => false;
+            public override string LogFragment => "";
+            public override int GetServiceProviderHashCode() => 0;
+            public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other) => other is ExtensionInfo;
+            public override void PopulateDebugInfo(IDictionary<string, string> debugInfo) { }
+        }
+    }
+
+    /// <summary>Options with nothing to wrap are refused where the model is built, and not at a first diff that never comes.</summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void C25_options_with_nothing_to_wrap_are_refused_at_model_build(Provider provider)
+    {
+        var builder = Setup.Options<T25>().Use(provider);
+        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new NoDiffer());
+        using var context = new Ctx<T25>(builder.UseSchemaKit().Options);
+
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => _ = context.Model);
+        StringAssert.Contains(error.Message, "No IMigrationsModelDiffer is registered for SchemaKit to wrap");
+    }
+
+    /// <summary>A stranger's differ that builds models of its own, and takes what makes a convention set.</summary>
+    private sealed class DifferWithConventions(IServiceProvider services, IConventionSetBuilder conventions) : IMigrationsModelDiffer
+    {
+        private readonly OtherDiffer _inner = ActivatorUtilities.CreateInstance<OtherDiffer>(services);
+        public IConventionSetBuilder Conventions => conventions;
+        public bool HasDifferences(IRelationalModel? source, IRelationalModel? target) => _inner.HasDifferences(source, target);
+        public IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation> GetDifferences(IRelationalModel? source, IRelationalModel? target)
+            => _inner.GetDifferences(source, target);
+    }
+
+    /// <summary>
+    /// The check is asked while the context's convention set is being made, and this differ needs the
+    /// set: made for the check, it would have the container make the set inside itself. Before
+    /// SchemaKit it is the inner; behind it, it is refused as any other.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void C26_a_differ_that_needs_the_convention_set_is_kept_before_and_refused_after(Provider provider)
+    {
+        var builder = Setup.Options<T26>().Use(provider);
+        builder.ReplaceService<IMigrationsModelDiffer, DifferWithConventions>();
+        using var context = new Ctx<T26>(builder.UseSchemaKit().Options);
+
+        Setup.AssertOwned(Setup.Observe(context), provider, innerDiffer: nameof(DifferWithConventions));
+
+        using var internalProvider = new ServiceCollection().AddProvider(provider).AddTestKit().AddEntityFrameworkSchemaKit()
+            .AddScoped<IMigrationsModelDiffer, DifferWithConventions>().BuildServiceProvider();
+        var displaced = Setup.Options<T26>().Use(provider);
+        displaced.UseInternalServiceProvider(internalProvider);
+        using var refused = new Ctx<T26>(displaced.UseSchemaKit().Options);
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => _ = refused.Model).Message, "DifferWithConventions', not SchemaKit's");
+    }
+
+    /// <summary>
+    /// A provider has what its collection held when it was built. What the collection gets
+    /// afterwards, for another provider, is not this one's: the check asks the services and never
+    /// the collection.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void C27_a_registration_added_after_a_provider_was_built_is_not_that_providers(Provider provider)
+    {
+        var services = new ServiceCollection().AddProvider(provider).AddTestKit().AddEntityFrameworkSchemaKit();
+        using var before = services.BuildServiceProvider();
+        using var after  = services.AddScoped<IMigrationsModelDiffer, OtherDiffer>().BuildServiceProvider();
+
+        DbContextOptions<Ctx<T27>> Options(IServiceProvider own)
+        {
+            var builder = Setup.Options<T27>().Use(provider);
+            builder.UseInternalServiceProvider(own);
+            return builder.UseSchemaKit().Options;
+        }
+
+        using (var context = new Ctx<T27>(Options(before))) Setup.AssertOwned(Setup.Observe(context), provider);
+        using var displaced = new Ctx<T27>(Options(after));
+        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => _ = displaced.Model).Message, "OtherDiffer', not SchemaKit's");
     }
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]

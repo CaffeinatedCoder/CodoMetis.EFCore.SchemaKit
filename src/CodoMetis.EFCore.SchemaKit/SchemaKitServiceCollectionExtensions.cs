@@ -27,8 +27,8 @@ public static class SchemaKitServiceCollectionExtensions
     /// <remarks>
     /// Call it after the provider's <c>AddEntityFramework…()</c> and after any other package that
     /// registers <see cref="IMigrationsModelDiffer" /> or <see cref="IMigrationsSqlGenerator" />: it
-    /// wraps the registration that is last at this point. One added after it is refused when the
-    /// model is built. A second call changes nothing.
+    /// wraps the registration that is last at this point. One added after it is refused when a
+    /// context reads its model, also one it is handed. A second call changes nothing.
     /// </remarks>
     /// <param name="services">The collection the internal service provider is built from.</param>
     /// <returns>The same collection.</returns>
@@ -168,6 +168,7 @@ public static class SchemaKitServiceCollectionExtensions
                 provider.GetRequiredService<ISqlGenerationHelper>(),
                 provider.GetRequiredService<IRelationalTypeMappingSource>()),
             provider.GetRequiredService<IDesignTimeModel>().Model.GetMaxIdentifierLength()));
+        services.TryAddScoped<WiringCheck>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IConventionSetPlugin, SchemaKitConventionSetPlugin>());
     }
 }

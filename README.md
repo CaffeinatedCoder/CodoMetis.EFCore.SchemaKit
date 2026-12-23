@@ -687,6 +687,11 @@ Known limits of this preview, each with what it costs:
   declarations and reports no error. Do not register `IMigrationsModelDiffer` there.
   [`VerifySchemaKitAsync`](#check-what-the-database-holds) reports each of those declarations as
   `Missing` on a database migrated that way, which the consumer smoke test shows.
+- **A context without `UseSchemaKit()` leaves your declarations out when it is handed a finished
+  model.** That happens when you pass it the model of a context that has `UseSchemaKit()`, with
+  `UseModel(…)`, or when both contexts share one `IMemoryCache`. Its own `OnModelCreating` does not
+  run, so nothing throws, and `migrations add` and `EnsureCreated()` create the tables alone. Call
+  `UseSchemaKit()` on the options of every context that creates or migrates your database.
 - **A table without a declaration that moves back to the default schema stays where it was.** That
   happens when `ToTable("x", "grants")` becomes `ToTable("x")`, and when you revert a migration that
   moved the table into a schema. Npgsql writes no statement for that move

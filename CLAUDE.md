@@ -178,11 +178,31 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   keyed on EF's type cannot remove it; and the ownership checks refuse what is left.
 - **`InnerServices` finds what to wrap** by replaying every other extension's `ApplyServices` into a
   scratch collection. That is why no EF-internal type is named anywhere under `src/`.
-- **`SchemaKitWiringConvention`** runs when a model is created: it resolves both services, throws
-  unless the outermost is SchemaKit's, refuses an assembly that still carries the 5.x design-time
-  reference, and stamps the model (`CodoMetis:SchemaKit`). A declaration API calls
-  `SchemaKitModelStamp.Require` first. The stamp lands in snapshots, so its name and value are
-  permanent from 11.0.0.
+- **`WiringCheck` is asked of every context that reads a model, its own or one it is handed**
+  (#599): it resolves both services, throws unless the outermost is SchemaKit's, and refuses an
+  assembly that still carries the 5.x design-time reference. It is asked in the constructor of
+  `SchemaKitConventionSetPlugin`, since EF Core makes the convention plugins for every context that
+  reads its model, before it looks at `UseModel` or at its cache. Until #599 it was asked where a
+  model is created, so a context that creates none had nobody ask, and a differ registered behind
+  SchemaKit's, or a replacement keyed on SchemaKit's type, scaffolded without the declared objects.
+  It asks the services and never the collection they come from: a provider may be built from a copy
+  of it, or before the collection got more (`C27_a_registration_added_after_a_provider_was_built_is_not_that_providers`).
+- **Both decorators make their inner service on first use.** The check resolves them while the
+  context's convention set is being made, and another package's differ may need that set: made
+  there, the container fails on it
+  (`C26_a_differ_that_needs_the_convention_set_is_kept_before_and_refused_after`). It is also what
+  keeps the check two small objects for each context
+  (`C24_a_context_that_builds_no_model_does_not_make_the_inner_services`). For each model that is
+  built, `ModifyConventions` makes the inner ones, so that options with nothing to wrap are refused
+  there.
+- **A convention takes what it needs as a value, never the context's service provider** (#601). It
+  outlives the context whose convention set it is in: a model built with
+  `ConventionSet.CreateConventionSet(context)` is finalized, or checked by the next context, after
+  that one is disposed. So the type mapping source, a singleton, and the registered owners are
+  resolved in `ModifyConventions`.
+- **`SchemaKitWiringConvention`** runs when a model is created and stamps it
+  (`CodoMetis:SchemaKit`). A declaration API calls `SchemaKitModelStamp.Require` first. The stamp
+  lands in snapshots, so its name and value are permanent from 11.0.0.
 - **The stamp says the model is wired; which owners can be declared is kept beside the model**
   (#113). The kernel's `UseSchemaKit()` alone stamps a model and renders nothing, so `Declare` and
   `Redeclare` also ask for a contributor of the declaration's owner and name the package to
@@ -201,7 +221,7 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
 - **A second `AddEntityFrameworkSchemaKit()` changes nothing** (#234): it would capture
   SchemaKit's own decorators as the inner services, and the differ built itself until the
   process ended with a stack overflow. The guard is the decorator's registration, so a differ
-  another package adds after the first call is still refused at model build
+  another package adds after the first call is still refused where a context reads its model
   (`C22_internal_service_provider_with_schemakit_added_twice`).
 - **`SchemaKitModelDiffer`** asks an internal `ISchemaOperationPlanner` for operations before and
   after the inner differ's and splices them; `HasDifferences` runs the same plan. The host knows
@@ -241,10 +261,22 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   A statement in a transaction carries none either: what every statement says of itself is
   #115's to decide. `OutsideTransactionTests` holds it on the three providers.
 
+**`WiringGridTests` is the permanent guard of the wiring** (#599, #601): every way of building a
+context, by what another package does to either service and on which side of SchemaKit's call, by
+where the model comes from and by where the declaration is written, on Npgsql and SQL Server with
+their packages and on SQLite with the sample contract. A cell ends in the declared object, in the
+diff and in the create script with the other package's service kept inside, or in a refusal whose
+message is held against what the context has. `WiringGrid.Expected` says which of the two, so a
+guard that refuses what works fails too, and each cell makes two contexts, the second from the
+caches. A new way of building a context, a new source of a model or a new kind of displacement is a
+value of one of its enums. A declaration in a convention that is added in `ConfigureConventions` is
+not in it (#600). What no plugin can guard is `C18` and `C23` of `WiringConditionTests`: options
+without SchemaKit that get a wired context's model.
+
 A test suite that varies the wiring creates many internal service providers; EF Core raises the
 twenty-first as an error, which `Harness/Setup.cs` switches off.
 
-**Nothing the differ or the generator is built from may need the model.** The ownership check
+**Nothing the differ or the generator is built from may need the model.** `WiringCheck`
 resolves both while a model is being built. That is why the planner and the rewriters are resolved
 on first use and not injected, and why `ISchemaDialect`, which reads the design-time model's
 identifier limit, must never be a constructor parameter of either decorator.

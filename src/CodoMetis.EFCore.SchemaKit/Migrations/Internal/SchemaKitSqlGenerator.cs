@@ -49,8 +49,8 @@ internal sealed class SchemaKitSqlGenerator(
     // model, and this generator is resolved while a model is being built.
     private ISchemaDialect Dialect => field ??= services.GetRequiredService<ISchemaDialect>();
 
-    /// <summary>The generator this one wraps.</summary>
-    public IMigrationsSqlGenerator Inner { get; } =
+    /// <summary>The generator this one wraps, made on first use for the reason <see cref="SchemaKitModelDiffer.Inner" /> gives.</summary>
+    public IMigrationsSqlGenerator Inner => field ??=
         inner.Create<IMigrationsSqlGenerator>(services, options, options.FindExtension<SchemaKitOptionsExtension>()?.InnerGenerator);
 
     public IReadOnlyList<MigrationCommand> Generate(

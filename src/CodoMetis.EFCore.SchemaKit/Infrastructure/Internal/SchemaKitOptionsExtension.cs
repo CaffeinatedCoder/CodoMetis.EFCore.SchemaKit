@@ -1,7 +1,6 @@
 using CodoMetis.EFCore.SchemaKit.Metadata.Internal;
 using CodoMetis.EFCore.SchemaKit.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -40,7 +39,7 @@ internal sealed class SchemaKitOptionsExtension(Type? innerDiffer, Type? innerGe
 
     /// <summary>
     /// Runs when a context is constructed, before the service provider is built. It sees what the
-    /// options show; what they do not show is the convention's to catch.
+    /// options show; what they do not show is <see cref="WiringCheck" />'s to catch.
     /// </summary>
     public void Validate(IDbContextOptions options)
     {
@@ -48,8 +47,9 @@ internal sealed class SchemaKitOptionsExtension(Type? innerDiffer, Type? innerGe
 
         if (core?.InternalServiceProvider is { } provider)
         {
-            using var scope = provider.CreateScope();
-            if (!scope.ServiceProvider.GetServices<IConventionSetPlugin>().OfType<SchemaKitConventionSetPlugin>().Any())
+            // What AddEntityFrameworkSchemaKit() adds and nothing else does. No service of a scope is
+            // asked for: there is no context yet.
+            if (provider.GetService<InnerServices>() is null)
                 throw new InvalidOperationException(SchemaKitStrings.InternalServiceProviderWithoutServices);
             return;
         }

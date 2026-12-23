@@ -27,7 +27,11 @@ internal sealed class SchemaKitModelDiffer(
     private ISchemaOperationPlanner Planner => field ??= services.GetRequiredService<ISchemaOperationPlanner>();
 
     /// <summary>The differ this one wraps.</summary>
-    public IMigrationsModelDiffer Inner { get; } =
+    /// <remarks>
+    /// Made on first use: <see cref="Metadata.Internal.WiringCheck" /> resolves this differ where the
+    /// context's convention set is being made, and another package's differ may need that set.
+    /// </remarks>
+    public IMigrationsModelDiffer Inner => field ??=
         inner.Create<IMigrationsModelDiffer>(services, options, options.FindExtension<SchemaKitOptionsExtension>()?.InnerDiffer);
 
     /// <summary>
