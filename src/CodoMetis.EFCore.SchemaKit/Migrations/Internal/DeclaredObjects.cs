@@ -825,8 +825,9 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                 if (found.Count == 0) continue;
 
                 // 5.x let a declaration on a type without a table through and wrote nothing for it:
-                // a type mapped to a view or to a query. The database has no object to be read.
-                if (!IsOwn(model) && LegacyFormats.IsOf5x(reader.Annotation) && Landings.Of(entityType).Count == 0) continue;
+                // a type mapped to a view or to a query. The database has no object to be read. In
+                // the consumer's own model the annotation is a finding all the same, below.
+                if (LegacyFormats.IsOf5x(reader.Annotation) && Landings.Of(entityType).Count == 0) continue;
 
                 // Nothing renders the old format from a model, and nothing writes it any more.
                 if (IsOwn(model))
