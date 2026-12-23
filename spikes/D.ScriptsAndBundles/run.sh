@@ -437,11 +437,13 @@ expected() { # consumer, path
 }
 
 # The idempotent script indents every line of a statement to stand inside its IF, and the lines of
-# a body are lines of the statement: the catalog keeps the body with that indentation.
+# a body are lines of the statement: the catalog keeps the body with that indentation. PostgreSQL's
+# function goes through SchemaKit's dialect, which writes a quoted text of several lines on one
+# since issue 541, so it is one body on every path.
 expected_body() { # consumer
   case $1 in
-    npgsql-trigger|sqlserver-trigger-exec-raw) echo idempotent-differs ;;
-    *)                                         echo same ;;
+    sqlserver-trigger-exec-raw) echo idempotent-differs ;;
+    *)                          echo same ;;
   esac
 }
 

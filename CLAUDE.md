@@ -3006,8 +3006,8 @@ what is still missing).
   compile in `DeclarePostgres` on `ModelBuilder` and the function not on an entity type.
 - **The body is one line, and permanent** (`PgRowConstraintFunctionContributor.Body`). EF
   Core's idempotent script indents every line of a statement, and PostgreSQL keeps a body as
-  sent (spike D), so a body of several lines would be one `prosrc` after the plain script and
-  another after the idempotent one. The statement writes the body as a literal of its own, since
+  sent, so a body of several lines was one `prosrc` after the plain script and another after the
+  idempotent one until the dialect wrote it on one line (#541; spike D holds that it is one now). The statement writes the body as a literal of its own, since
   a statement has no hole for a string, and a test holds the two to one text. It calls
   `pg_catalog.format`, so a function ahead on the search path is never called (#292).
   `Every_path_leaves_the_body_the_package_writes_and_the_verifier_calls_it_present` holds
