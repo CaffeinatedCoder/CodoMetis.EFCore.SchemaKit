@@ -140,6 +140,7 @@ public sealed class ExactWideningLiveTests
             (x => (x.NInt32 ?? x.NChar) == 65, "coalesce(\"NInt32\", \"NChar\") = 65", "42804"),
             (x => (x.NChar ?? x.UInt32) == 65u, "coalesce(\"NChar\", \"UInt32\") = 65", "42804"),
             (x => (x.NInt32 ?? double.NaN) > 1, "coalesce(\"NInt32\", 'NaN') > 1", "22P02"),
+            (x => (x.NInt16 ?? float.NaN) > 1, "coalesce(\"NInt16\", 'NaN') > 1", "22P02"),
             (x => (x.NInt16 ?? float.PositiveInfinity) > 1, "coalesce(\"NInt16\", 'Infinity') > 1", "22P02"),
             (x => (x.NInt32 ?? x.NInt16 ?? double.NegativeInfinity) > 1, "coalesce(\"NInt32\", \"NInt16\", '-Infinity') > 1", "22P02"),
         ];

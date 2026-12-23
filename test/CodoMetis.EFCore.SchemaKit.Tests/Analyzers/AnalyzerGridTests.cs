@@ -154,7 +154,7 @@ public sealed class AnalyzerGridTests
     private static readonly Row[] ShapeRows =
     [
         // A cast on a path: to a derived type it is a step, to any other it is not.
-        .. Conditions("((DocPlus)x).Extra == 5", "((DocPlus)(object)x).Extra == 5", "((DocPlus)(DocPlus)x).Extra == 5", "((IDoc)x).Count == 5", "((DocBase)x).Based == 5", "(x as DocBase)!.Based == 5", "((Doc)x).Count == 5",
+        .. Conditions("((DocPlus)x).Extra == 5", "((DocPlus)x).Status == Status.Final", "((DocPlus)(object)x).Extra == 5", "((DocPlus)(DocPlus)x).Extra == 5", "((IDoc)x).Count == 5", "((DocBase)x).Based == 5", "(x as DocBase)!.Based == 5", "((Doc)x).Count == 5",
             "((DocPlus)x).Remark != null && x.Str.Replace(\"a\", ((DocPlus)x).Remark) == \"b\"", "((DocPlus)x).Remark != null && x.Str.Replace(\"a\", ((DocMinus)x).Remark) == \"b\""),
         .. Keys("((IDoc)x).Str", "((IDoc)x).Str.ToLower()", "((Inner)x.Inner).Name", "((InnerPlus)x.Inner).More", "((Doc)x).Str", "((object)x).ToString()", "x.Str as object", "x.Inner.Name", "x.Money.Amount", "x.NMoney!.Value.Amount", "x.Field"),
 
@@ -202,6 +202,13 @@ public sealed class AnalyzerGridTests
             "false || true", "false || x.Flag", "true && x.Flag", "x.Flag || false", "!(true && false)"),
         .. Keys("nameof(x.Str)", "x.Str + nameof(x.Str)", "x.NStr ?? nameof(x.Str)", "true ? x.Count : x.Small", "false ? x.Count : x.Str.Length", "true ? x.Count : (int)x.Amount", "Sql.Raw<int>(\"{\" + nameof(x.Count) + \"}\")", "+(true ? x.Count : 1)"),
 
+        // The same ?: as what a member is read of, at each step of a path (#620).
+        .. Conditions("(true ? x.Inner : null!).Name == \"a\"", "(true ? x : null!).Inner.Name == \"a\"", "(true ? x.Str : \"\").Length == 1", "(false ? \"\" : x.Str).ToLower() == \"a\"", "(true ? x.NMoney : null)!.Value.Amount == 1", "(true ? x.NStatus : null)!.Value == Status.Final",
+            "(true ? (DocPlus)x : null!).Extra == 5", "(true ? x as DocPlus : null)!.Extra == 5", "((DocPlus)(true ? x : null!)).Extra == 5", "(true ? (DocPlus)(false ? null! : x) : null!).Extra == 5", "(true ? (DocBase)x : null!).Based == 5", "(true ? (object)(DocPlus)x : 1) == null",
+            "(true ? (DocPlus)x : null!).Remark != null && x.Str.Replace(\"a\", ((DocPlus)x).Remark) == \"b\"", "(true ? (DocPlus)x : null!).Remark != null && x.Str.Replace(\"a\", ((DocMinus)x).Remark) == \"b\"",
+            "((DocPlus)(true ? x : null!)).Remark != null && x.Str.Replace(\"a\", ((DocMinus)x).Remark) == \"b\"", "(true ? x.NStatus : x.NStatus) == Status.Final", "(true ? x.List : null!)[0] == 1", "x.Str == (true ? new Inner() : x.Inner).Name"),
+        .. Keys("(true ? x.Inner : null!).Name", "(true ? (DocPlus)x : null!).Extra", "((DocPlus)(true ? x : null!)).Extra", "(true ? (IDoc)x : null!).Str", "(true ? x.Inner : x.Inner).Note"),
+
         // An enum's null test over what the translator refuses by itself, an order against a null, and
         // the text of a struct's default.
         .. Conditions("(x.NStatus ?? (Status)x.Amount) == null", "(x.NStatus ?? (Status)x.Amount) != null", "x.NStatus > default(Status?)", "x.NStatus > null", "x.NCount > default(int?)", "x.Str + default(DateTime) == \"a\"", "x.Str + default(int) == \"a\"",
@@ -220,6 +227,11 @@ public sealed class AnalyzerGridTests
 
     private static IEnumerable<Row> Keys(params string[] lambdas) => lambdas.Select(lambda => new Row(false, "x => " + lambda));
 
+    // Every shape once more with the entity behind a ?: the compiler takes out, wherever it is read.
+    private static IEnumerable<Row> ChoiceRows()
+        => ShapeRows.Select(row => row with { Lambda = "x => " + Regex.Replace(row.Lambda["x => ".Length..], @"(?<![\w.""{])x(?![\w""])", "(true ? x : null!)") });
+
+    private static readonly Lazy<List<Row>> CompiledChoices = new(() => AnalyzerGrid.Compiling(ChoiceRows(), "Doc", ShapesModel));
     private static readonly Lazy<List<Row>> CompiledShapes = new(() => AnalyzerGrid.Compiling(ShapeRows, "Doc", ShapesModel));
     private static readonly Lazy<List<Row>> CompiledDepthTwo = new(() => AnalyzerGrid.Compiling(DepthTwoRows(), nameof(ParityRow), ""));
     private static readonly Lazy<List<Row>> CompiledValues = new(() => AnalyzerGrid.Compiling(ValueRows(), "Doc", ValuesModel));
@@ -258,6 +270,16 @@ public sealed class AnalyzerGridTests
         Assert.AreEqual("", string.Join("\n", ShapeRows.Except(CompiledShapes.Value)));
         return Hold(CompiledShapes.Value, "Doc", ShapesModel, overflowChecks, atLeast: 200, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
     }
+
+    /// <summary>
+    /// The compiler takes a <c>?:</c> with a constant condition out of the tree, so the entity behind
+    /// one changes no verdict, in whatever a member is read of or a cast is around (#620).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "The entity behind a choice, without overflow checks")]
+    [DataRow(true, DisplayName = "The entity behind a choice, with overflow checks")]
+    public Task The_entity_behind_a_constant_choice_is_the_entity(bool overflowChecks)
+        => Hold(CompiledChoices.Value, "Doc", ShapesModel, overflowChecks, atLeast: 220, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
 
     /// <summary>
     /// A property of every type by itself, under a plus, in a text, compared with a value, and under
@@ -303,7 +325,11 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => x.Code.StartsWith(\"a\"))", "SK2005")]
     [DataRow("PgSchema.Where<Doc>(x => ((int)x.Amount == 1) == true)", "SK2001, SK2019")]
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? double.NaN)", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? float.NaN)", "SK2001, SK2010")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (x.ParentId ?? double.NaN) > 1)", "SK2010, SK2014")]
+    [DataRow("new PgSchema<Doc>().Key(x => (true ? x : null!).Code)", "")]
+    [DataRow("new PgSchema<Doc>().Key(x => (true ? (Rush)x : null!).Hours)", "")]
+    [DataRow("new SqlServerSchema<Doc>().Key(x => (true ? x : null!).Code)", "")]
     [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0)", "SK2001")]
     [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0.5)", "SK2001")]
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
