@@ -322,6 +322,15 @@ internal static partial class LambdaTranslator
                     return node;
                 }
 
+                // A null test is IS NULL however the enum is stored, as HasValue is, and as EF Core's
+                // query writes it (#605). What is under the conversions is asked by itself.
+                if (NullTested(node, root, negated: false) is { Operand: var tested } && IsEnum(Conversions.Unconverted(tested).Type))
+                {
+                    RequireEnumKept(tested);
+                    Visit(Conversions.Unconverted(tested));
+                    return node;
+                }
+
                 RefuseEnum(node.Left);
                 RefuseEnum(node.Right);
             }
@@ -330,6 +339,11 @@ internal static partial class LambdaTranslator
             // that is not the entity: it reads the entity all the same.
             if (node.Conversion is { } conversion)
                 new ConversionCheck(root with { Parameter = conversion.Parameters[0] }).Visit(conversion.Body);
+
+            // A widening between numbers, x.Total ?? 0.5 over a long?, has no node at all: the
+            // compiler leaves it to the ?? itself (#603).
+            else if (node.NodeType == ExpressionType.Coalesce && DependsOnParameter(node.Left, root) && !Conversions.IsKeptByCoalesce(node.Left.Type, node.Type))
+                throw new NotSupportedException(SchemaKitStrings.WidenedByCoalesce(node, node.Left.Type, node.Type));
 
             return base.VisitBinary(node);
         }
@@ -865,7 +879,7 @@ internal static partial class LambdaTranslator
     // `operand IS [NOT] NULL` as EF Core writes it: over the operand's nullable columns rather than
     // the operand itself where the two are null together, else over the operand.
     private static string NullTest(System.Linq.Expressions.Expression operand, Scope root, bool isNull)
-        => NullCheck(operand, root with { NotNull = [] }, isNull) ?? $"{VisitOperand(operand, root)} IS {(isNull ? "" : "NOT ")}NULL";
+        => NullCheck(operand, root with { NotNull = [] }, isNull) ?? $"{Visit(operand, root)} IS {(isNull ? "" : "NOT ")}NULL";
 
     // The test for an operand being null (or not), written over the columns it is null through, or
     // null when it cannot be null. A function of a spelling is strict: lower(x) is null

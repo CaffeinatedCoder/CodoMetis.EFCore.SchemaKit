@@ -1,0 +1,11 @@
+# Conversions.ExactWidenings, source to target, as the kernel's AnalyzerTablesTests writes it. Not edited by hand.
+System.Byte System.Double
+System.Byte System.Single
+System.Int16 System.Double
+System.Int16 System.Single
+System.Int32 System.Double
+System.SByte System.Double
+System.SByte System.Single
+System.UInt16 System.Double
+System.UInt16 System.Single
+System.UInt32 System.Double

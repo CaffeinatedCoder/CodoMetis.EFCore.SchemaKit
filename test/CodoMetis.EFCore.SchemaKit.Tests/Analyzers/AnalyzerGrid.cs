@@ -26,12 +26,14 @@ internal static class AnalyzerGrid
     /// <summary>A lambda, a condition or a key, and the type of the value <c>v</c> it captures, if it does.</summary>
     /// <param name="IsCondition">Whether the lambda is a condition.</param>
     /// <param name="Lambda">The lambda.</param>
-    /// <param name="Captured">The type of <c>v</c>, or null where the lambda captures nothing.</param>
+    /// <param name="Captured">The type of <c>v</c>, or several variables with their types and names, or null where the lambda captures nothing.</param>
     /// <param name="Constant">A constant <c>v</c> is, where it is one.</param>
     internal sealed record Row(bool IsCondition, string Lambda, string? Captured = null, string? Constant = null)
     {
         public override string ToString()
-            => Lambda + (Constant is not null ? $"  with const {Captured} v = {Constant}" : Captured is not null ? $"  with {Captured} v" : "");
+            => Lambda + (Constant is not null ? $"  with const {Captured} v = {Constant}" : Captured is not null ? $"  with {Parameters}" : "");
+
+        public string Parameters => Captured is null ? "" : Captured.Contains(' ') ? Captured : Captured + " v";
     }
 
     /// <summary>A marker as a package has it: its spelling, the namespace it is declared in and the role it states.</summary>
@@ -148,7 +150,9 @@ internal static class AnalyzerGrid
     private static (bool Answered, string? Refusal) Refused(MethodInfo method, Row row, SqlSpelling spelling, string? role)
     {
         string? refusal = null;
-        foreach (var arguments in method.GetParameters() is [var captured] ? Values(captured.ParameterType, method.Module.GetType("Status")!).Select(value => new[] { value }) : [[]])
+        var every = method.GetParameters().Aggregate<ParameterInfo, IEnumerable<object?[]>>([[]],
+            (chosen, captured) => chosen.SelectMany(values => Values(captured.ParameterType, method.Module.GetType("Status") ?? typeof(DayOfWeek)).Select(object?[] (value) => [.. values, value])));
+        foreach (var arguments in every)
             switch (Asked((LambdaExpression)method.Invoke(null, arguments)!, row, spelling, role))
             {
                 case { Threw: true }:              continue;
@@ -224,7 +228,7 @@ internal static class AnalyzerGrid
     {
         var source = new StringBuilder();
         source.AppendLine("#nullable enable");
-        source.AppendLine("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit;");
+        source.AppendLine("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;");
         source.AppendLine(model);
         for (var i = 0; i < rows.Count; i++)
         {
@@ -232,7 +236,7 @@ internal static class AnalyzerGrid
             var call = $"{(row.IsCondition ? "Declared.P" : "Declared.E")}({row.Lambda})";
             if (i % RowsPerClass == 0) source.Append($"public static class Rows{i / RowsPerClass} {{ ");
             source.Append(row.Constant is not null ? $"public static LambdaExpression R{i}() {{ const {row.Captured} v = {row.Constant}; return {call}; }}"
-                        : row.Captured is not null ? $"public static LambdaExpression R{i}({row.Captured} v) => {call};"
+                        : row.Captured is not null ? $"public static LambdaExpression R{i}({row.Parameters}) => {call};"
                         :                            $"public static LambdaExpression R{i}() => {call};");
             source.AppendLine(i % RowsPerClass == RowsPerClass - 1 || i == rows.Count - 1 ? " }" : "");
         }
@@ -246,7 +250,7 @@ internal static class AnalyzerGrid
         var attribute = $"[{marker.Namespace}.DeclarationLambda(\"{marker.Spelling.Provider}\"{(marker.Role is null ? "" : $", Role = \"{marker.Role}\"")})]";
         var helpers = CSharpSyntaxTree.ParseText(string.Join("\n",
             "#nullable enable",
-            "using System; using System.Linq.Expressions;",
+            "using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;",
             $"namespace {marker.Namespace} {{ [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute {{ public string? Role {{ get; set; }} }} }}",
             "internal static class Declared {",
             $"public static LambdaExpression E<T>({attribute} Expression<Func<{entity}, T>> e) => e;",
@@ -262,6 +266,8 @@ internal static class AnalyzerGrid
              .Split(Path.PathSeparator)
              .Append(typeof(KeyTarget).Assembly.Location)
              .Append(typeof(PostgreSQL.PgSchema).Assembly.Location)
+             .Append(typeof(SqlServerSchema).Assembly.Location)
+             .Append(typeof(TranslatorParity.ParityRow).Assembly.Location)
              .Distinct()
              .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
              .ToList());

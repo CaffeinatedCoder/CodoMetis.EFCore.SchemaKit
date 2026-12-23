@@ -23,3 +23,4 @@ SK2015 | SchemaKit.Declaration | Error | Two properties compared in a condition 
 SK2016 | SchemaKit.Declaration | Error | A value before the property in a condition under the role SqlServerFilter
 SK2017 | SchemaKit.Declaration | Error | A null, or a property that can be null, handed to a method a declaration translates
 SK2018 | SchemaKit.Declaration | Error | A value whose text is another in the database, concatenated in a condition
+SK2019 | SchemaKit.Declaration | Error | An expression that reads the entity and has no translation in a declaration

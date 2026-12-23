@@ -43,20 +43,24 @@ internal static class RoleRules
         return null;
     }
 
-    /// <summary>Runs the rules of <paramref name="role" /> over a lambda's body.</summary>
-    public static void Check(string? role, IParameterSymbol entity, IOperation body, Action<Diagnostic> report)
+    /// <summary>Runs the rules of <paramref name="role" /> over a lambda's body, and says whether the whole lambda is none the role takes.</summary>
+    public static bool Check(string? role, IParameterSymbol entity, IOperation body, Action<Diagnostic> report)
     {
         switch (role)
         {
             case Path:
-                if (PathOf(body, entity) == Verdict.No)
-                    report(Diagnostic.Create(Descriptors.PathAlone, body.Syntax.GetLocation(), body.Syntax.ToString()));
-                break;
+                if (PathOf(body, entity) != Verdict.No)
+                    break;
+
+                report(Diagnostic.Create(Descriptors.PathAlone, body.Syntax.GetLocation(), body.Syntax.ToString()));
+                return true;
 
             case SqlServerFilter:
                 new Filter(entity, report).Walk(body, negated: false);
                 break;
         }
+
+        return false;
     }
 
     private enum Verdict

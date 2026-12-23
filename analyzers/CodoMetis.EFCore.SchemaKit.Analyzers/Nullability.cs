@@ -166,6 +166,12 @@ internal static class Nullability
         if (type.IsValueType)
             return TypeRules.IsNullable(type);
 
+        // What a base type declares as T is as T can be, whatever a derived type closes it with:
+        // the class Labelled : Keyed<string> has a Key that can be null, unless T cannot.
+        var declared = member.Member.OriginalDefinition switch { IPropertySymbol property => property.Type, IFieldSymbol field => field.Type, _ => null };
+        if (declared is ITypeParameterSymbol open)
+            return !open.HasNotNullConstraint && !(open.HasReferenceTypeConstraint && open.ReferenceTypeConstraintNullableAnnotation != NullableAnnotation.Annotated);
+
         return said.Contains("MaybeNullAttribute") || annotation == NullableAnnotation.Annotated || (unknownCan && annotation == NullableAnnotation.None);
     }
 
@@ -177,6 +183,11 @@ internal static class Nullability
         while (current is IMemberReferenceOperation member)
         {
             names.Push(member.Member.Name);
+
+            // A property of a derived type is that type's: another one's of the name is another column (#85).
+            if (member.Instance is IConversionOperation { Type: { } derived, Operand: IParameterReferenceOperation })
+                names.Push($"({derived.ToDisplayString()})");
+
             current = member.Instance is null ? null : Operations.Peel(member.Instance).Core;
         }
 

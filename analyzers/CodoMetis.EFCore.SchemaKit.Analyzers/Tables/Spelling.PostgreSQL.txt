@@ -1,4 +1,4 @@
-# NpgsqlSpelling's Methods (M:), Members (P:) and LiteralTypes (T:), by documentation-comment id, as the kernel's AnalyzerTablesTests writes them. Not edited by hand.
+# NpgsqlSpelling's Methods (M:), Members (P:) and LiteralTypes (T:), and the types only a finite number of which has a literal (F:), by documentation-comment id, as the kernel's AnalyzerTablesTests writes them. Not edited by hand.
 M:System.String.Replace(System.String,System.String)
 M:System.String.Substring(System.Int32)
 M:System.String.Substring(System.Int32,System.Int32)

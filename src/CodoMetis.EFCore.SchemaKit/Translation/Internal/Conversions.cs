@@ -61,6 +61,26 @@ internal static class Conversions
         (typeof(char), typeof(int)),
     };
 
+    /// <summary>
+    /// The conversions from an integer type to a floating-point one that holds every value of it,
+    /// source to target: a <c>float</c> has 24 bits of mantissa and a <c>double</c> 53, so up to 16 bits
+    /// to the one and up to 32 to the other. Values stay apart and in their order.
+    /// </summary>
+    /// <remarks>
+    /// They are what a <c>??</c> may make of its left side (#603): <c>x.Count ?? 0.5</c> is
+    /// <c>coalesce("Count", 0.5)</c>, true of the rows C# says, which was measured pair by pair on
+    /// PostgreSQL 18. Not here: a <c>long</c> to a <c>double</c> and an <c>int</c> to a <c>float</c>,
+    /// which C# rounds and the database keeps beside a constant; a <c>float</c> to a <c>double</c>,
+    /// which keeps the value, but of whose constant PostgreSQL makes a <c>real</c>, another number
+    /// than C#'s; and a <c>char</c>, which is no number to a database.
+    /// </remarks>
+    internal static readonly IReadOnlySet<(Type From, Type To)> ExactWidenings = new HashSet<(Type, Type)>
+    {
+        (typeof(sbyte), typeof(float)), (typeof(byte), typeof(float)), (typeof(short), typeof(float)), (typeof(ushort), typeof(float)),
+        (typeof(sbyte), typeof(double)), (typeof(byte), typeof(double)), (typeof(short), typeof(double)), (typeof(ushort), typeof(double)),
+        (typeof(int), typeof(double)), (typeof(uint), typeof(double)),
+    };
+
     /// <summary>The integer types of C#, signed and unsigned.</summary>
     internal static readonly IReadOnlySet<Type> Integers = new HashSet<Type>
     {
@@ -80,6 +100,14 @@ internal static class Conversions
 
         return source == target || to.IsAssignableFrom(from) || target.IsAssignableFrom(source) || SilentConversions.Contains((source, target));
     }
+
+    /// <summary>
+    /// Whether C# may convert the left side of a <c>??</c> to the type of the whole: a conversion
+    /// that is left out anywhere, or one of <see cref="ExactWidenings" />. The compiler writes a
+    /// widening there into no node of the tree: only the two types say it.
+    /// </summary>
+    internal static bool IsKeptByCoalesce(Type from, Type to)
+        => IsSilentConversion(from, to) || ExactWidenings.Contains((Nullable.GetUnderlyingType(from) ?? from, Nullable.GetUnderlyingType(to) ?? to));
 
     /// <summary>
     /// Whether a conversion on the enum's side of a comparison with a value keeps the enum's value:
@@ -234,19 +262,12 @@ internal static class Conversions
             var target = Nullable.GetUnderlyingType(to) ?? to;
             if (!(KeepsTheMember(from, to)
                   || (source == typeof(float) && target == typeof(double))
-                  || (exactFloats && HeldExactly(source, target))
+                  || (exactFloats && ExactWidenings.Contains((source, target)))
                   || (source.IsEnum && KeepsEnum(from, to))))
                 return false;
         }
 
         return body is ParameterExpression parameter && conversion.Parameters is [var only] && ReferenceEquals(parameter, only);
-
-        // A float has 24 bits of mantissa and a double 53: every value of an integer type of
-        // that many bits or fewer is one of theirs, so the conversion keeps values apart and in
-        // their order. A long or a ulong to a double, an int or a uint to a float, does not.
-        static bool HeldExactly(Type source, Type target)
-            => (target == typeof(double) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort) || source == typeof(int) || source == typeof(uint)))
-               || (target == typeof(float) && (source == typeof(sbyte) || source == typeof(byte) || source == typeof(short) || source == typeof(ushort)));
     }
 
     // A conversion, and what is under it. In a checked context, a project's

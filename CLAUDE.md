@@ -57,7 +57,7 @@ the compile probes). The repository holds:
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers every public entry point of 5.6.0 (#73) |
-| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011`, `SK2017` and `SK2018` where it is compiled |
+| `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` to `SK2019` where it is compiled |
 | `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with the SDK's own compiler and its diagnostic asserted, beside an allowed twin |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
@@ -1730,6 +1730,19 @@ what is still missing: `[SchemaFunction]`).
   asks, ahead of the dispatch, because the dispatch takes a conversion off in eight places. A
   conversion of a captured value is C#'s to do, and its result is written. A row added to the
   table is a claim about every provider.
+- **A `??` that widens its left side is taken for the pairs of `Conversions.ExactWidenings` alone**
+  (#603, decided by the maintainer on 2026-12-23): an integer of up to 32 bits beside a `double`,
+  one of up to 16 bits beside a `float`. The compiler writes such a widening into no node of the
+  tree, only into the types, so the check of the conversions never met it and `x.Total ?? 0.5`
+  over a `long?` was `coalesce("Total", 0.5)`, a `numeric` that keeps what C# rounds. EF Core's
+  query writes the same, so the oracle is the rows: `ExactWideningLiveTests` asks the server
+  about every pair of the table in every shape, and holds as records what a pair outside it
+  would do. A `float?` beside a `double` keeps its value and is outside: PostgreSQL makes a
+  `real` of the constant.
+- **A null test of an enum is taken, however the enum is stored** (#605, decided by the maintainer
+  on 2026-12-23): `x.Kind == null` is `IS NULL`, as `HasValue` is. The refusal of a compared enum is
+  asked behind it, and a cast around the enum still has to keep its value. The parity sweep has
+  the enum columns among its operands.
 - **A widening of a compared column is written as EF Core's query writes it** (#125): where the
   column's store type and the wider type's differ, `CAST({Count} AS bigint) = 5`, which
   PostgreSQL parses to the tree of `"Count"::bigint = 5`, and the value by the wider type's
@@ -1861,7 +1874,7 @@ what is still missing: `[SchemaFunction]`).
 ## The analyzer
 
 `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` (#31): what the translator refuses where a lambda
-is written, reported where it is compiled, as `SK2001` to `SK2011`, `SK2017` and `SK2018`, errors. The translator's
+is written, reported where it is compiled, as `SK2001` to `SK2011` and `SK2017` to `SK2019`, errors. The translator's
 refusal stays, for a compiler that runs no analyzer.
 
 - **It is packed into the kernel's package as its C# analyzer, and is no package of its
@@ -1903,9 +1916,11 @@ refusal stays, for a compiler that runs no analyzer.
   (`Under_a_marker_in_another_packages_namespace_a_row_is_reported_exactly_when_the_translator_refuses_it`),
   and the satellite's `HnswAnalyzerTests` over a consumer of `pg.Hnsw(…)`.
 - **The tables are text the kernel's tests write from the runtime tables:**
-  `Tables/SilentConversions.txt` (`Conversions.SilentConversions`), `Tables/NullableMembers.txt`
+  `Tables/SilentConversions.txt` (`Conversions.SilentConversions`), `Tables/ExactWidenings.txt`
+  (`Conversions.ExactWidenings`), `Tables/NullableMembers.txt`
   (`LambdaTranslator.NullableMembers`), and `Tables/Spelling.{Provider}.txt`, the spelling's
-  `Methods`, `Members` and `LiteralTypes` by documentation-comment id. `AnalyzerTablesTests`
+  `Methods`, `Members` and `LiteralTypes` by documentation-comment id, and the types of which only
+  a finite number has a literal (`F:`), SQL Server's floating-point types. `AnalyzerTablesTests`
   fails on a difference and prints the file. A spelling the analyzer has no table of passes over
   the rules that read one. A construct added to a spelling's table goes into the text with it.
   A provider's name is for a message and a file's has no blank: `SQL Server` is
@@ -1922,10 +1937,18 @@ refusal stays, for a compiler that runs no analyzer.
   refuses, when it is finalized, is no rule of the analyzer's.
 - **Two generated grids hold the same under every marker and role** (#602, `AnalyzerGridTests`,
   `AnalyzerGrid`): every form of a value, a constant, a variable, one that can hold null, each
-  under every cast and boxed, in every place a value stands (5,136 rows), and a property of
+  under every cast and boxed, in every place a value stands (5,203 rows), and a property of
   every type under a plus, in a text, under every cast and beside every other (3,493 rows). A
-  type or a cast is a word in a list there, and what does not compile is no row. The rows that
-  wait for #603 and #604 are counted, so one more or one less fails.
+  type or a cast is a word in a list there, and what does not compile is no row. The catalogue of
+  the sweep at depth two (#548) is run the same way, 17,991 rows, and so are the shapes it does not
+  nest (`A_shape_is_reported_exactly_when_the_factory_refuses_it`).
+- **What reads the entity and has no translation is `SK2019`** (#604, decided by the maintainer on
+  2026-12-23), by `Translated`, which is the translator's dispatch as a closed list: a case added
+  to `Visit` or `VisitPredicate` is added there, and a node nobody thought of is reported. It has
+  the two positions those two are, a condition and a value: `x.Paid == (x.Kind > 1)` has a
+  condition where a value stands, and `(bool)x.Sent` a value where a condition does. A node
+  another rule names keeps that rule's id, `SK2005` for a method and `SK2006` for an operator, and
+  under the role `Path` a lambda that is more than one property is `SK2012` alone.
 - **A rule reports only what is decided by the code, and the grid says what that is:** a row with a
   variable is asked with several values of its type, a null among them, and is to be reported
   exactly when the factory refuses it with every one. Code over a type parameter is held the
@@ -1941,7 +1964,9 @@ refusal stays, for a compiler that runs no analyzer.
   where the conversion around a column is the question; asked of a value, it was the defect.
 - **A comparison with a variable that can hold null counts as a null test** for `SK2017`:
   `x.Nick != none && x.Code.Replace("a", x.Nick) == "b"` is taken where `none` is null. And
-  `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them.
+  `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
+  and what a generic base type declares as `T` can be null unless its constraint says otherwise,
+  whatever a derived type closes it with.
 - **A plus in front of a number is nothing** (`Operations.IsPlus`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists

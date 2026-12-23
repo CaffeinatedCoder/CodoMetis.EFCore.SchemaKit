@@ -560,6 +560,12 @@ internal static class SchemaKitStrings
            "the property with a value of its own type (x.Amount == 2m, x.Ratio > 0.5f); where the conversion is what is " +
            $"meant: {WriteItAsSql}";
 
+    public static string WidenedByCoalesce(System.Linq.Expressions.Expression node, Type from, Type to)
+        => $"C# makes a {TypeName(to)} of the left side of '{node}', which is a {TypeName(from)}, and the database compares it otherwise: " +
+           "it keeps a number C# rounds, or rounds the other side, so the declaration would be about other rows than the lambda. " +
+           "Taken are an integer of up to 32 bits beside a double and one of up to 16 bits beside a float. Give the ?? a value of " +
+           $"the property's own type (x.Total ?? 0L); where the conversion is what is meant: {WriteItAsSql}";
+
     private static string TypeName(Type type)
         => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?" : type.Name;
 
