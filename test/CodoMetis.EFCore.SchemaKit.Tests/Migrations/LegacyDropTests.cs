@@ -407,6 +407,13 @@ public sealed class LegacyDropTests
         foreach (var answer in ofTheHouse)
             Assert.AreEqual(("ux_name", "garden.pets"), ConfirmedDrops.Objects(Refused(provider, ofBoth, And(both, answer))).Single());
 
+        // The garden's was excluded from migrations, which says nothing of EF Core's index in the house.
+        static void Excluded(ModelBuilder modelBuilder) => modelBuilder.Entity<Plant>().ToTable("pets", "garden", t => t.ExcludeFromMigrations());
+        Up(
+            provider,
+            And(And(Excluded, Outside), m => m.Entity<Pet>().HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_name")),
+            And(And(Excluded, Outside), m => m.Entity<Pet>().HasIndex(x => x.Name).HasDatabaseName("ux_name")));
+
         // The house's table goes and the garden's stays, and the other way round.
         Assert.AreEqual(("ux_name", "garden.pets"), ConfirmedDrops.Objects(Refused(provider, ofBoth, Inside)).Single());
         Assert.AreEqual(("ux_name", "house.pets"), ConfirmedDrops.Objects(Refused(provider, ofBoth, Outside)).Single());
