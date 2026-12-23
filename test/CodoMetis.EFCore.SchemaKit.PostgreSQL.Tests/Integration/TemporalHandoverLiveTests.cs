@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -127,5 +128,102 @@ public sealed class TemporalHandoverLiveTests
 
         CollectionAssert.AreEqual(Catalog(created), Catalog(built));
         OverlapIsRefused(built);
+    }
+
+    /// <summary>
+    /// A temporal constraint of 5.x on a TPC root (#554): the tables get the statements the published
+    /// 5.6.0 wrote for them, with a name given and without one, and the first migration drops both
+    /// constraints and its way back leaves the catalog 5.x's statements left.
+    /// </summary>
+    [TestMethod]
+    [DataRow(",\"name\":\"ak\"", "ak", "ak_crates_that_were_sealed_by_customs_before_departure")]
+    [DataRow("", "AK_crates_DepotId_During", "AK_crates_that_were_sealed_by_customs_before_departure_DepotId~")]
+    public void What_5x_put_into_every_table_of_a_TPC_hierarchy_is_dropped_and_created_again(string name, string root, string copy)
+    {
+        using LiveDatabase database = new();
+        void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit());
+
+        using var without = Leaving.Context(Npgsql, TemporalHandoverTests.Left(root, copy));
+        without.Database.EnsureCreated();
+        var bare = Catalog(database);
+
+        database.Execute("CREATE EXTENSION IF NOT EXISTS btree_gist");
+        string[] by5x =
+        [
+            $"ALTER TABLE \"crates\" ADD CONSTRAINT \"{root}\" UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+            $"ALTER TABLE \"crates_that_were_sealed_by_customs_before_departure\" ADD CONSTRAINT \"{copy}\" UNIQUE (\"DepotId\", \"During\" WITHOUT OVERLAPS);",
+        ];
+        if (Major(database) < 18)
+        {
+            Assert.AreEqual(PostgresErrorCodes.SyntaxError, Assert.ThrowsExactly<PostgresException>(() => database.Execute(by5x[0])).SqlState);
+            return;
+        }
+
+        foreach (var statement in by5x) database.Execute(statement);
+        var built = Catalog(database);
+
+        var answers = Leaving.Ask(without, Leaving.Written(Npgsql, TemporalHandoverTests.Held(name)));
+        foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+        Apply(without, answers[0].Operations);
+        CollectionAssert.AreEqual(bare, Catalog(database));
+        Apply(without, answers[1].Operations);
+        CollectionAssert.AreEqual(built, Catalog(database));
+    }
+    /// <summary>
+    /// Why the guide says to leave the name of a native key out on a TPC root: EF Core gives the key
+    /// the one name in every table, and the constraint's index is a relation of the schema. A record:
+    /// when it is taken, the sentence goes. Without the name, and as an exclusion constraint with one,
+    /// the first migration applies, and its way back.
+    /// </summary>
+    [TestMethod]
+    public void One_name_for_the_key_in_two_tables_is_refused_by_the_server()
+    {
+        using LiveDatabase database = new();
+        void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit().SetPostgresVersion(18, 0));
+        if (Major(database) < 18) return;
+
+        var held = Leaving.Written(Npgsql, TemporalHandoverTests.Held(",\"name\":\"ak\""));
+        using (var bare = Leaving.Context(Npgsql, TemporalHandoverTests.Hierarchy))
+        {
+            bare.Database.EnsureCreated();
+            Apply(bare, Leaving.Ask(bare, held)[1].Operations);
+        }
+
+        var built = Catalog(database);
+
+        using (var named = Leaving.Context(Npgsql, Keyed("ak")))
+        {
+            using var transaction = named.Database.BeginTransaction();
+            var refused = Assert.ThrowsExactly<PostgresException>(() => Apply(named, Leaving.Ask(named, held)[0].Operations));
+            Assert.AreEqual(PostgresErrorCodes.DuplicateTable, refused.SqlState, refused.MessageText);
+        }
+
+        foreach (var followed in new[] { Keyed(null), AsExclusion })
+        {
+            using var now = Leaving.Context(Npgsql, followed);
+            var answers = Leaving.Ask(now, held);
+            foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+            Apply(now, answers[0].Operations);
+            CollectionAssert.AreNotEqual(built, Catalog(database));
+            Apply(now, answers[1].Operations);
+            CollectionAssert.AreEqual(built, Catalog(database));
+        }
+
+        static Action<ModelBuilder> Keyed(string? name) => modelBuilder =>
+        {
+            TemporalHandoverTests.Hierarchy(modelBuilder);
+            var key = modelBuilder.Entity<Legacy5x.Leaving.Crate>().HasAlternateKey("DepotId", "During").WithoutOverlaps();
+            if (name is not null) key.HasName(name);
+
+            // The key has a name of its own then, so nothing is in the place of 5.x's (#479).
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>().AcknowledgeLegacyDrop("ak", "ak_crates_that_were_sealed_by_customs_before_departure");
+        };
+
+        static void AsExclusion(ModelBuilder modelBuilder)
+        {
+            TemporalHandoverTests.Hierarchy(modelBuilder);
+            modelBuilder.Entity<Legacy5x.Leaving.Crate>().DeclarePostgresUnchecked([new PgExclusion.Gist(
+                [new ExclusionElement(new KeyTarget.Column("DepotId"), ExclusionOperator.Equal), new ExclusionElement(new KeyTarget.Column("During"), ExclusionOperator.Overlaps)]) { Name = "ak" }]);
+        }
     }
 }

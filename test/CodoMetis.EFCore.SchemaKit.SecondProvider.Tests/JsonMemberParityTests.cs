@@ -3,6 +3,8 @@ using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Sqlite;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests;
@@ -41,7 +43,7 @@ public sealed class JsonMemberParityTests
         public Prefs Prefs { get; set; } = new();
     }
 
-    private static Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Holder> Holders(ModelBuilder modelBuilder)
+    internal static Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Holder> Holders(ModelBuilder modelBuilder)
     {
         var holders = modelBuilder.Entity<Holder>().ToTable("Holders");
         holders.ComplexProperty(x => x.Prefs, prefs => prefs.ToJson());
@@ -140,6 +142,71 @@ public sealed class JsonMemberParityTests
         Assert.AreEqual(Parenthesized(Filtered(bare, x => x.Prefs.Price > 5.5m, "[h]."), " > "), Condition("IX_price"));
         Assert.AreEqual(Parenthesized(Filtered(bare, x => x.Prefs.Address.City == "a", "[h]."), " = "), Condition("IX_city"));
         Assert.AreEqual(Parenthesized(Filtered(bare, x => x.Prefs.Address.Zip > 5, "[h]."), " > "), Condition("IX_zip"));
+    }
+
+    /// <summary>
+    /// A column type stated for a member is in the snapshot on these providers too (issue 553):
+    /// the member is the query's expression on both sides, and the diff between them is empty.
+    /// </summary>
+    [TestMethod]
+    public void A_member_with_a_stated_column_type_is_the_querys_on_the_model_and_on_its_snapshot()
+    {
+        using var server = Contexts.SqlServer<StatedMemberModels.StatedOnSqlServer>();
+        using var sqlite = Contexts.Sqlite<StatedMemberModels.StatedOnSqlite>();
+
+        var rank = Ordered(server, x => x.Prefs.Rank, "[h].");
+        StringAssert.Contains(rank, "AS bigint)");
+        foreach (var (context, members) in new (DbContext, string[])[]
+                 {
+                     (server, [rank, Ordered(server, x => x.Prefs.Price, "[h].")]),
+                     (sqlite, [Ordered(sqlite, x => x.Prefs.Rank, "\"h\".")]),
+                 })
+        {
+            var differ = context.GetService<IMigrationsModelDiffer>();
+            var snapshot = context.Snapshot();
+            foreach (var model in new[] { context.Relational(), snapshot })
+            {
+                var statements = differ.GetDifferences(null, model).OfType<SqlOperation>().Select(o => o.Sql.Replace("''", "'")).ToList();
+                foreach (var member in members)
+                    Assert.IsTrue(statements.Exists(sql => sql.Contains(member, StringComparison.Ordinal)), $"{member} in {string.Join("\n", statements)}");
+            }
+
+            Assert.IsEmpty(differ.GetDifferences(snapshot, context.Relational()));
+            Assert.IsEmpty(differ.GetDifferences(context.Relational(), snapshot));
+        }
+    }
+
+    /// <summary>
+    /// A long as a decimal is <c>decimal(20,0)</c> to SQL Server's queries and <c>decimal</c> to the
+    /// snapshot, as it is on PostgreSQL (issue 553): refused with the type to state, which is taken.
+    /// </summary>
+    [TestMethod]
+    public void On_SQL_Server_a_member_whose_type_the_snapshot_does_not_keep_is_refused_with_the_type_to_state()
+    {
+        Refused<StatedMemberModels.BigAsADecimal, StatedMemberModels.BigAsTheWholeDecimal>("decimal(20,0)", part => Ordered(part, x => x.Prefs.Big, "[h]."));
+    }
+
+    /// <summary>
+    /// EF Core writes <c>HasPrecision(12, 0)</c> into the snapshot as <c>HasPrecision(12)</c>, and a
+    /// decimal with a precision alone has a scale of 2 on SQL Server: the snapshot would keep two
+    /// decimal places the model has not.
+    /// </summary>
+    [TestMethod]
+    public void On_SQL_Server_a_member_with_a_scale_of_0_is_refused_with_the_type_to_state()
+        => Refused<StatedMemberModels.PriceWithNoScale, StatedMemberModels.PriceWithNoScaleStated>("decimal(12,0)", part => Ordered(part, x => x.Prefs.Price, "[h]."));
+
+    private static void Refused<TPart, TWhole>(string type, Func<DbContext, string> query) where TPart : ITestModel where TWhole : ITestModel
+    {
+        using var part = Contexts.SqlServer<TPart>();
+        var differ = part.GetService<IMigrationsModelDiffer>();
+        var finding = (SchemaDiagnostic.JsonMemberTypeNotKept)Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, part.Relational())).Diagnostics.Single();
+
+        StringAssert.Contains(query(part), $"AS {finding.StoreType})", "the query");
+        Assert.AreEqual(type, finding.StoreType);
+
+        using var whole = Contexts.SqlServer<TWhole>();
+        Assert.IsEmpty(whole.GetService<IMigrationsModelDiffer>().GetDifferences(whole.Snapshot(), whole.Relational()));
+        Assert.IsEmpty(whole.GetService<IMigrationsModelDiffer>().GetDifferences(whole.Relational(), whole.Snapshot()));
     }
 
     /// <summary>Without a dialect of its own a provider has the kernel's, which has no answer for a member.</summary>

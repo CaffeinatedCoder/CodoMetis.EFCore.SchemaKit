@@ -302,8 +302,13 @@ compressed clustered index, under "Good to know":
   (Msg 1999), so `migrations add` fails with a `CarriedColumnNotTaken`, `SK3007`
   (`A_text_an_index_carries_is_refused_at_the_diff`). And a clustered index on a table that has one
   cannot be built with `online: true` (Msg 2725), which is `SK3008` too
-  (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). Map the property to
-  `nvarchar(max)`, `varchar(max)` or `varbinary(max)`, and both work.
+  (`An_online_build_of_a_clustered_index_beside_a_text_is_refused_at_the_diff`). An index can
+  carry the column once you map the property to `nvarchar(max)`, `varchar(max)` or
+  `varbinary(max)`. For the online build, take `online:` out. Beside one of those three types, or an
+  `xml` column, SQL Server builds a clustered index online only when the migration has written nothing else before it
+  (Msg 10635,
+  `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`), so
+  `EnsureCreated()` fails too.
 - **`SK3008` also stops you when the `text` column comes later.** SQL Server adds such a column
   beside a clustered index it built with `online: true`, and then never builds that index online
   again
@@ -374,7 +379,10 @@ compressed clustered index, under "Good to know":
   - **`SK3001`, a second clustered index on a table.** The message names what has the
     table's clustered index already. Say `HasKey(…).IsClustered(false)`, take `IsClustered()`
     off the unique constraint or `HasIndex` index, or declare all but one index with
-    `ss.Nonclustered(…)`.
+    `ss.Nonclustered(…)`. If your database already has the `HasIndex` index, remove it in one
+    migration and add it back without `IsClustered()` in the next. EF Core's single step for that
+    fails on SQL Server (Msg 1925,
+    `EF_Core_writes_an_index_that_stops_being_clustered_as_a_statement_the_server_refuses`).
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why. It can be an OR
     that keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast
     of the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write

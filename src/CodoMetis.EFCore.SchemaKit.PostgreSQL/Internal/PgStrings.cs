@@ -60,8 +60,9 @@ internal static class PgStrings
     public static string JsonMemberCastNotImmutable(string what, string path, string storeType)
         => $"{what} reads '{path}', a member of a JSON document that is a '{storeType}'. A query reads it as a cast of the " +
            "document's text to that type, which depends on the session's settings, and PostgreSQL takes such a cast neither " +
-           "as a key nor in a condition (42P17). Read as text it would be built and serve no query. Keep the value in a column " +
-           "of its own, or write the expression as SQL by hand.";
+           "as a key nor in a condition (42P17). Keep the value in a column of its own, or read the member's " +
+           "text with SQL written by hand, the document by its property's path: Sql.Raw<string>(\"{Document} ->> 'Member'\"). Such an index " +
+           "serves a query that reads the same text, and none that EF Core writes for the member.";
 
     public static string JsonPathNameReadAsNull(string path, string name)
         => $"The member of a JSON document at '{path}' has the JSON name '{name}'. Npgsql's queries write its path as an " +
@@ -278,9 +279,10 @@ internal static class PgStrings
            + "They are in the database, so they are not left out. If the snapshot was not edited by hand, this is a defect of "
            + "CodoMetis.EFCore.SchemaKit.PostgreSQL: please report it with the annotation 'CustomTemporal:Constraints'.";
 
-    public static string LegacyTemporalOnTpcRoot(string entity)
-        => $"The model snapshot holds temporal constraints from {Legacy} on {entity}, a type of a TPC hierarchy with derived types. "
-           + "Which tables of the hierarchy have them depends on the version of 5.x that created them, and SchemaKit does not read "
-           + "such a snapshot. Before moving to SchemaKit, with EFCore.ComplexIndexes 5.x still in the project, declare each constraint "
-           + "on the concrete types instead, or take it out, then add a migration and apply it.";
+    public static string LegacyTemporalOnTpcRootBeforeCopies(string entity)
+        => $"The model snapshot holds temporal constraints from {Legacy} on {entity}, a type of a TPC hierarchy with derived types, "
+           + "and was scaffolded before 5.5.0: the constraints are in the table of that type alone, and from 5.5.0 on they are in every "
+           + "table of the hierarchy. SchemaKit cannot say from this snapshot which tables have them. Before moving to SchemaKit, update "
+           + "the project to EFCore.ComplexIndexes 5.6, add a migration, which creates the constraints in the derived types' tables, and "
+           + "apply it, or take the constraints out with it.";
 }

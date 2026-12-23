@@ -180,18 +180,22 @@ public sealed class LegacyReaderAdviceTests
             m => { Rents(m); m.Entity<Rent>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex_unit")]); }),
 
         // ── A temporal constraint ──
-        new("a temporal constraint on an abstract TPC root, declared on the concrete type",
-            Tpc(Leases, typeof(Lease).FullName!, "CustomTemporal:Constraints", Temporal, version: 3), DeclareOnTheConcreteTypes,
-            Tpc(Leases, typeof(FlatLease).FullName!, "CustomTemporal:Constraints", Temporal, version: 3),
-            m => { Leases(m); m.Entity<FlatLease>().AcknowledgeLegacyDrop("ak_unit"); },
-            "ALTER TABLE flat_leases DROP CONSTRAINT ak_unit;"),
-        new("a temporal constraint on a TPC root, taken out",
-            Tpc(Rents, typeof(Rent).FullName!, "CustomTemporal:Constraints", Temporal, version: 3), "or take it out, then add a migration and apply it.",
+        new("a temporal constraint on a TPC root before 5.5.0",
+            Tpc(Rents, typeof(Rent).FullName!, "CustomTemporal:Constraints", Temporal, version: 2), "add a migration, which creates the constraints in the derived types' tables, and apply it",
+            Tpc(Rents, typeof(Rent).FullName!, "CustomTemporal:Constraints", Temporal, version: 3),
+            m => { Rents(m); m.Entity<Rent>().AcknowledgeLegacyDrop("ak_unit"); m.Entity<CarRent>().AcknowledgeLegacyDrop("ak_unit_car_rents"); },
+            "ALTER TABLE car_rents DROP CONSTRAINT ak_unit_car_rents;", "ALTER TABLE rents DROP CONSTRAINT ak_unit;"),
+        new("a temporal constraint on an abstract TPC root before 5.5.0",
+            Tpc(Leases, typeof(Lease).FullName!, "CustomTemporal:Constraints", Temporal, version: 2), "add a migration, which creates the constraints in the derived types' tables, and apply it",
+            Tpc(Leases, typeof(Lease).FullName!, "CustomTemporal:Constraints", Temporal, version: 3),
+            m => { Leases(m); m.Entity<FlatLease>().AcknowledgeLegacyDrop("ak_unit_flat_leases"); },
+            "ALTER TABLE flat_leases DROP CONSTRAINT ak_unit_flat_leases;"),
+        new("a temporal constraint on a TPC root before 5.5.0, taken out",
+            Tpc(Rents, typeof(Rent).FullName!, "CustomTemporal:Constraints", Temporal, version: 2), "or take the constraints out with it.",
             Rents, Rents),
     ];
 
     private const string Temporal = """[{"keys":["UnitId"],"period":"During","name":"ak_unit"}]""";
-    private const string DeclareOnTheConcreteTypes = "declare each constraint on the concrete types instead";
 
     public static IEnumerable<object[]> Shapes => Rows.Select(row => new object[] { row.Shape });
 
@@ -199,28 +203,6 @@ public sealed class LegacyReaderAdviceTests
 
     [TestMethod, DynamicData(nameof(Shapes))]
     public void The_advice_leads_to_a_migration(string shape) => Row(shape).Follow(Npgsql);
-
-    /// <summary>
-    /// Advice that cannot be followed, as a record: a root that is concrete has a table of its own
-    /// and is one of the concrete types, so its constraint stays where it was refused. Taking it
-    /// out, the other half of the sentence, is a row above.
-    /// </summary>
-    [TestMethod]
-    public void A_temporal_constraint_on_a_concrete_TPC_root_declared_on_the_concrete_types_is_refused_again()
-    {
-        Action<ModelBuilder> onEach = m =>
-        {
-            Tpc(Rents, typeof(Rent).FullName!, "CustomTemporal:Constraints", Temporal, version: 3)(m);
-            m.Entity<CarRent>().HasAnnotation("CustomTemporal:Constraints", Temporal);
-        };
-        using var now = Leaving.Context(Npgsql, Rents);
-
-        var refusal = Leaving.Ask(now, Leaving.Written(Npgsql, onEach))[0].Refusal;
-
-        Assert.IsNotNull(refusal, "The advice can be followed now: move it into the rows, and say so on #554.");
-        StringAssert.Contains(refusal.Message, DeclareOnTheConcreteTypes);
-        StringAssert.Contains(refusal.Message, "on Rent, a type of a TPC hierarchy with derived types");
-    }
 
     /// <summary>
     /// Every place where a reader refuses something it can read has a row that follows its advice.

@@ -28,6 +28,12 @@ internal sealed record Refusal(string Message, string Shape)
     public Action<ModelBuilder>? Corrected { get; init; }
 
     /// <summary>
+    /// The words of the message that <see cref="Corrected" /> follows. A row that has none does not
+    /// stand for its message's advice, and <see cref="WaysOut" /> asks for one that does.
+    /// </summary>
+    public string? Says { get; init; }
+
+    /// <summary>
     /// The snapshot, where another package wrote it. The context's own model is not asked then:
     /// what it is refused for is the old format, whatever it holds.
     /// </summary>
@@ -81,6 +87,7 @@ internal sealed class RefusalTable(Action<DbContextOptionsBuilder<ModelOf>> prov
         catch (Exception refused) when (refused is not AssertFailedException)
         {
             Assert.IsTrue(Says(row.Message, refused), $"{row} is refused in other words: {refused.Message}");
+            if (row.Says is { } way) StringAssert.Contains(refused.ToString(), way, $"{row}: the message names another way.");
 
             // A row is one mistake, and no finding is a consequence of another.
             if (refused is SchemaValidationException { Diagnostics: var findings })
@@ -141,6 +148,21 @@ internal sealed class RefusalTable(Action<DbContextOptionsBuilder<ModelOf>> prov
             found.Length == 0
                 ? $"{row} can be left now: take Kept off the row, and say so on {stays.Tracked}."
                 : $"{row} is refused on other ways than the row says ({stays.Tracked}):\n{string.Join("\n", said)}");
+    }
+
+    /// <summary>
+    /// What the message says to write is a migration for a project that has not got the shape in its
+    /// snapshot: a row whose snapshot is not read says nothing of the advice otherwise.
+    /// </summary>
+    public void The_model_it_asks_for_is_a_migration(string shape)
+    {
+        var row = Row(shape);
+        if (row is not { Corrected: { } corrected, Without: { } without }) return;
+
+        using var now = Leaving.Context(Provider(row), corrected);
+        var answers = Leaving.Ask(now, Leaving.Written(Provider(row), without));
+        foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{row}: the advice cannot be followed, {answer.Way}: {answer.Refusal?.Message}");
+        Assert.IsNotEmpty(answers[0].Operations.OfType<SqlOperation>().ToList(), $"{row}: the advice creates nothing.");
     }
 
     /// <summary>The same through EF Core's own scaffolder, as <c>dotnet ef migrations add</c> runs it: a migration is written, or nothing is.</summary>
@@ -244,6 +266,12 @@ internal static class Messages
     /// <summary>Whether a text was made by the member, told by a piece of the member's own.</summary>
     public static bool Says(string message, string text) => OwnPieces(message).Any(piece => text.Contains(piece, StringComparison.Ordinal));
 
+    private static readonly Lazy<Dictionary<string, List<string>>> Shared = new(() => Files.SelectMany(file => ReadShared(file.Key, file.Value))
+        .GroupBy(piece => piece.Message, StringComparer.Ordinal).ToDictionary(of => of.Key, of => of.SelectMany(piece => piece.Pieces).ToList(), StringComparer.Ordinal));
+
+    /// <summary>The literal text of a member, piece by piece, with that of the private constants it is made of.</summary>
+    public static IReadOnlyList<string> Text(string message) => [.. Texts.Value[message], .. Shared.Value.GetValueOrDefault(message) ?? []];
+
     public static bool IsId(string name) => name.Length == 6 && name.StartsWith("SK", StringComparison.Ordinal) && name[2..].All(char.IsAsciiDigit);
 
     /// <summary>
@@ -270,10 +298,36 @@ internal static class Messages
 
     private static string Named(string strings, string name, string parameters, bool overloaded) => $"{strings}.{name}" + (overloaded ? $"({parameters})" : "");
 
-    private static IEnumerable<(string Name, List<string> Pieces)> Read(string strings, string file)
+    private static IEnumerable<(string Message, List<string> Pieces)> ReadShared(string strings, string file)
     {
-        var root = CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(RepositoryLayout.Root, file)), new CSharpParseOptions(LanguageVersion.Preview)).GetRoot();
-        var members = root.DescendantNodes().OfType<ClassDeclarationSyntax>().Single(type => type.Identifier.Text == strings).Members
+        var members = Members(strings, file);
+        var constants = members.OfType<FieldDeclarationSyntax>().Where(field => !field.Modifiers.Any(SyntaxKind.PublicKeyword))
+            .ToDictionary(field => field.Declaration.Variables.Single().Identifier.Text, field => Pieces(field), StringComparer.Ordinal);
+        return
+            from member in Public(members)
+            from used in member.Node.DescendantNodes().OfType<IdentifierNameSyntax>().Select(name => name.Identifier.Text).Distinct(StringComparer.Ordinal)
+            where constants.ContainsKey(used)
+            select (member.Name, constants[used]);
+    }
+
+    private static List<string> Pieces(SyntaxNode node) =>
+    [
+        .. node.DescendantTokens()
+            .Where(token => token.RawKind is (int)SyntaxKind.StringLiteralToken or (int)SyntaxKind.InterpolatedStringTextToken)
+            .Select(token => token.ValueText),
+    ];
+
+    private static IEnumerable<(string Name, List<string> Pieces)> Read(string strings, string file)
+        => Public(Members(strings, file)).Select(member => (member.Name, Pieces(member.Node)));
+
+    private static List<MemberDeclarationSyntax> Members(string strings, string file)
+        => [.. CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(RepositoryLayout.Root, file)), new CSharpParseOptions(LanguageVersion.Preview)).GetRoot()
+            .DescendantNodes().OfType<ClassDeclarationSyntax>().Single(type => type.Identifier.Text == strings).Members];
+
+    private static List<(string Name, SyntaxNode Node)> Public(List<MemberDeclarationSyntax> all)
+    {
+        var strings = ((ClassDeclarationSyntax)all[0].Parent!).Identifier.Text;
+        var members = all
             .Where(member => member.Modifiers.Any(SyntaxKind.PublicKeyword))
             .Select(member => member switch
             {
@@ -284,12 +338,7 @@ internal static class Messages
             })
             .ToList();
 
-        return members.Select(member => (
-            Named(strings, member.Name, member.Parameters, members.Count(other => other.Name == member.Name) > 1),
-            member.Node.DescendantTokens()
-                .Where(token => token.RawKind is (int)SyntaxKind.StringLiteralToken or (int)SyntaxKind.InterpolatedStringTextToken)
-                .Select(token => token.ValueText)
-                .ToList()));
+        return [.. members.Select(member => (Named(strings, member.Name, member.Parameters, members.Count(other => other.Name == member.Name) > 1), member.Node))];
     }
 }
 

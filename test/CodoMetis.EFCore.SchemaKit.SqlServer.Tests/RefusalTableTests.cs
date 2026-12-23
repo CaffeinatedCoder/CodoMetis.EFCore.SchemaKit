@@ -68,7 +68,7 @@ public sealed class RefusalTableTests
     };
 
 
-    private static readonly Refusal[] Rows =
+    internal static readonly Refusal[] Rows =
     [
         new("SqlServerStrings.NoIndexOnAMember", "a member of a document as a key")
         {
@@ -128,15 +128,18 @@ public sealed class RefusalTableTests
         // A statement as one constant, which is what creates an index with a filter.
         new("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter by hand with a line break in a string")
         {
+            Says = "Keep the string or the name on one line.",
             Refused = ByHand("[T] <> N'a\nb'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"), Also = ["SK3005"],
         },
         new("SqlServerStrings.ConstantSeparatesABatch", "a filter by hand with a line that is GO")
         {
-            Refused = ByHand("[A] > 1 /*\nGO\n*/ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Also = ["SK3005"],
+            Says = "Put something in front of GO on its line.",
+            Refused = ByHand("[A] > 1 /*\nGO\n*/ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 /*\n. GO\n*/ AND [A] < 9"), Also = ["SK3005"],
         },
         new("SqlServerStrings.ConstantContinuesALine", "a filter by hand with a backslash at a line's end")
         {
-            Refused = ByHand("[A] > 1 /* \\\n */ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 AND [A] < 9"), Also = ["SK3005"],
+            Says = "Put something after the backslash on its line",
+            Refused = ByHand("[A] > 1 /* \\\n */ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 /* \\.\n */ AND [A] < 9"), Also = ["SK3005"],
         },
         new("SchemaKitStrings.IdentifierTooLong", "a name over 128")
         {
@@ -162,6 +165,9 @@ public sealed class RefusalTableTests
 
     [TestMethod, DynamicData(nameof(Shapes))]
     public void Its_snapshot_can_be_left_or_the_row_says_why_not(string shape) => Refusals.Its_snapshot_can_be_left(shape);
+
+    [TestMethod, DynamicData(nameof(Shapes))]
+    public void The_model_it_asks_for_is_a_migration(string shape) => Refusals.The_model_it_asks_for_is_a_migration(shape);
 
     [TestMethod, DynamicData(nameof(Shapes))]
     public void Migrations_add_says_the_same(string shape) => Refusals.Migrations_add_says_the_same(shape);

@@ -62,7 +62,7 @@ internal static class SqlServerStrings
 
     public static string FilterTakesNoOr(string lambda, string part)
         => $"'{part}' in '{lambda}' is an OR, and SQL Server takes none in the filter of an index (Msg 156). {WhatAFilterTakes} " +
-           "Rows of two kinds are two indexes, each with its own condition.";
+           "Rows of two kinds are two indexes: declare each with its own condition and a name of its own.";
 
     public static string FilterComparesAColumn(string lambda, string part)
         => $"'{part}' in '{lambda}' compares something computed from a property, and the filter of an index compares the column as it is (Msg 10735). " +
@@ -107,7 +107,9 @@ internal static class SqlServerStrings
         "Take IsClustered() off the alternate key, or declare the index with ss.Nonclustered(…).";
 
     public const string WayOutOfAClusteredIndex =
-        "Take IsClustered() off EF Core's index, or declare the declared one with ss.Nonclustered(…).";
+        "Take IsClustered() off EF Core's index, or declare the declared one with ss.Nonclustered(…). Where a migration has created EF Core's index " +
+        "already, remove the index in one migration and add it again without IsClustered() in the next: EF Core writes the change as one step, " +
+        "which SQL Server refuses (Msg 1925).";
 
     public const string WayOutOfTwoDeclared =
         "Declare all but one of them with ss.Nonclustered(…).";
@@ -147,9 +149,12 @@ internal static class SqlServerStrings
         "The column is sparse, and SQL Server compresses no index of a table that has one (Msg 10622): take compression: out of the declaration, " +
         "or IsSparse() off the property.";
 
+    // Another type of the column is no way out: beside nvarchar(max) the server builds the index
+    // online only where the transaction has written nothing before, which no migration that creates
+    // the table or changes the index can say of itself (issue 578).
     public const string WayOutOfAnOnlineBuildBesideALargeObject =
-        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration, " +
-        "or map the property to nvarchar(max), varchar(max) or varbinary(max).";
+        "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725): take online: out of the declaration. " +
+        "Beside an nvarchar(max), a varchar(max), a varbinary(max) or an xml it builds one only ahead of everything else in the transaction (Msg 10635), so another type for the column does not help.";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 

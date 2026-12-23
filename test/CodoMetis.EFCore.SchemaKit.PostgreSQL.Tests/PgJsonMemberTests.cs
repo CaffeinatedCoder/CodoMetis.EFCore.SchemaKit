@@ -257,21 +257,6 @@ public sealed class PgJsonMemberTests
             new[] { """CREATE INDEX ix_born ON dated ("Born") WHERE "Born" IS NOT NULL;""" },
             Contexts.Diff<JsonModels.DatedBare, JsonModels.ADateColumn>().Sql());
 
-    /// <summary>
-    /// A snapshot does not keep a column type that was stated for a member, so the model would
-    /// cast to one type and its snapshot to another in every diff. Refused, with what a snapshot
-    /// does keep.
-    /// </summary>
-    [TestMethod]
-    public void A_member_that_states_its_column_type_is_refused()
-    {
-        var refusal = Refused<JsonModels.AMemberWithAColumnType>();
-
-        StringAssert.Contains(refusal, "'Prefs.Price'");
-        StringAssert.Contains(refusal, "HasColumnType('numeric(12,4)')");
-        StringAssert.Contains(refusal, "HasPrecision");
-    }
-
     [TestMethod]
     public void A_member_cannot_be_included()
         => StringAssert.Contains(Found<JsonModels.AMemberIncluded>("SK4005"), "The index 'ix_incl' includes 'Prefs.Rank', which is a member of a JSON document and no column");

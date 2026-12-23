@@ -170,6 +170,7 @@ public sealed class PublicSurfaceTests
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+BelongsToBaseType",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+DeclaredTwice",
+        "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+JsonMemberTypeNotKept",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+LegacyAnnotation",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+MissingDependency",
         "CodoMetis.EFCore.SchemaKit.SchemaDiagnostic+NameTooLong",

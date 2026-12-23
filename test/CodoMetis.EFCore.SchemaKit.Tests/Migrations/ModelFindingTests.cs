@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.Contributors.Internal;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -298,6 +299,19 @@ public sealed class ModelFindingTests
     public Task A_name_the_database_does_not_keep_is_SK1010(Provider provider)
         => Is<SchemaDiagnostic.NameTooLong>(Context<FindingModels.ALongColumn>(provider), "SK1010",
             ("name", "a_column_of_31_letters_with_bits"), ("length", "32"), ("limit", "30"), ("usedBy", "Test.Guard unique 'ux_a' on Thing; Test.Guard unique 'ux_b' on Thing"));
+
+    /// <summary>
+    /// A long in a document that is stored as a numeric: the query casts to <c>numeric(20,0)</c> and
+    /// the snapshot keeps <c>numeric</c>, so each migration dropped the index and created it again (#553).
+    /// </summary>
+    [TestMethod]
+    public Task A_member_whose_type_the_snapshot_does_not_keep_is_SK1011()
+        => Is<SchemaDiagnostic.JsonMemberTypeNotKept>(Leaving.Context(RefusalTableTests.Npgsql, m =>
+            {
+                m.Entity<Sheet>().ComplexProperty(x => x.Papers, p => { p.ToJson(); p.Ignore(x => x.Pages); p.Property(x => x.Count).HasColumnType("numeric"); });
+                m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Papers.Count, name: "ix")]);
+            }), "SK1011",
+            ("entityType", "Sheet"), ("path", "Papers.Count"), ("storeType", "numeric(20,0)"), ("snapshotType", "numeric"));
 
     /// <summary>One for each annotation of each entity type, where the first was refused and the rest found one at a time.</summary>
     [TestMethod]
