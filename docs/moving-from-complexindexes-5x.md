@@ -28,7 +28,7 @@ migration after the move is empty and your database stays as it is.
 | | or, where you prefer it, [EF Core's own `HasIndex`](#an-index-on-ef-cores-own-hasindex) | Each moved index is dropped and created again |
 | Indexes on SQL Server | [The same indexes on SchemaKit](#indexes-on-sql-server) | No operations |
 | Temporal constraints | [Npgsql's own key](#a-temporal-constraint-on-npgsqls-withoutoverlaps) | The constraint is dropped and created again under its name |
-| Temporal foreign keys | Nothing yet. Keep the project on 5.x ([#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478)) | `migrations add` fails |
+| Temporal foreign keys | [Npgsql's own foreign key](#a-temporal-foreign-key-on-npgsqls-withperiod), after one more migration on 5.6.0 | `migrations add` fails until 5.6.0 has taken them out |
 | Indexes on SQLite | Nothing yet. Keep the project on 5.x | `migrations add` fails |
 
 This page describes `11.0.0-preview.7`. Earlier previews can do less: SQL Server came with
@@ -704,13 +704,45 @@ The first migration then drops 5.x's constraint and adds
 the same overlaps (`Moving_it_to_an_exclusion_constraint_drops_it_and_creates_the_exclusion_constraint`,
 `Moved_to_an_exclusion_constraint_the_table_refuses_the_same_overlap`).
 
+### A temporal foreign key on Npgsql's `WithPeriod()`
+
+SchemaKit does not read a temporal foreign key of 5.x, so `migrations add` fails while your last
+snapshot has one (`A_snapshot_with_the_foreign_key_is_refused_with_the_way_over_5_6_0`). You take it
+out with 5.6.0 and add Npgsql's own after the move:
+
+1. **On 5.6.0,** delete the `HasTemporalForeignKey` call and scaffold a migration. It has one
+   `DropForeignKey`. Keep `HasTemporalConstraint`.
+2. **Move the project** to SchemaKit, and declare the key and the foreign key:
+
+```csharp
+modelBuilder.Entity<Tariff>().HasAlternateKey(x => new { x.ProductId, x.Valid }).WithoutOverlaps();
+
+modelBuilder.Entity<Price>().HasOne<Tariff>().WithMany()
+    .HasForeignKey(x => new { x.ProductId, x.During })
+    .HasPrincipalKey(x => new { x.ProductId, x.Valid })
+    .WithPeriod();
+```
+
+3. **Scaffold the first migration** and apply both together.
+
+**Between the two migrations the database does not enforce the foreign key.** Stop your application
+while you apply them. If a row breaks the rule in between, the second migration fails.
+
+The new foreign key is the statement 5.6.0 wrote, under the same default name. If you gave 5.x a name,
+give it to `HasConstraintName`. EF Core also adds an index on the foreign key's columns, which 5.x did
+not. `TemporalForeignKeyTests` applies all of it to PostgreSQL 18, from the migrations 5.6.0
+scaffolded: the database is then the one `EnsureCreated()` builds, and it rejects a period outside the
+referenced ones before and after.
+
+A migration that reads 5.x's foreign keys by itself is [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478).
+
 ### Each temporal call
 
 | 5.x | Now | First migration | Held by |
 |---|---|---|---|
 | `HasTemporalConstraint(keys, period)` | `HasAlternateKey(…).WithoutOverlaps()`, the period last | A drop and a create under the same name | `Moving_a_temporal_constraint_to_WithoutOverlaps_drops_and_creates_it_under_the_same_name` |
 | `HasTemporalConstraint(keys, period, name)` | The same, with `HasName("…")` on the key | A drop and a create under the same name. On the root of a TPC hierarchy, see [below](#good-to-know-about-temporal-constraints) | `A_name_given_to_5x_is_the_keys_name` ¹ |
-| `HasTemporalForeignKey(…)` | Nothing yet. Keep the project on 5.x ([#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478)). Npgsql's own form is `HasForeignKey(…).WithPeriod()`, which you can write in a new model | `migrations add` fails | `What_5x_declared_on_an_entity_type_is_refused_when_nothing_reads_it` |
+| `HasTemporalForeignKey(…)` | `HasForeignKey(…).WithPeriod()`, once a migration of 5.6.0 has [taken it out](#a-temporal-foreign-key-on-npgsqls-withperiod) | The foreign key is created under the same name | `Taken_out_with_5_6_0_the_project_moves_and_gets_Npgsqls_foreign_key` |
 
 ¹ The test compares with a snapshot written in the test in 5.x's form, not with one 5.x wrote.
 
@@ -1102,7 +1134,7 @@ annotation (`UnreadLegacyAnnotationTests`):
 
 | The snapshot has | What to do |
 |---|---|
-| Temporal foreign keys, `CustomTemporal:ForeignKeys` | Keep the project on 5.x until [#478](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/478) |
+| Temporal foreign keys, `CustomTemporal:ForeignKeys` | Go back to 5.6.0 and [take them out there first](#a-temporal-foreign-key-on-npgsqls-withperiod) |
 | Indexes, `CustomIndex:CompositeIndexes`, or `CustomIndex:IsIndexed` on a property | On PostgreSQL and SQL Server, [register the provider's package](#register-schemakit). On SQLite, keep the project on 5.x: SchemaKit has no package for SQLite yet |
 | Temporal constraints, `CustomTemporal:Constraints` | [Register the PostgreSQL package](#register-schemakit) |
 | Exclusion constraints, `CustomExclusion:Constraints` | [Register the PostgreSQL package](#register-schemakit) |

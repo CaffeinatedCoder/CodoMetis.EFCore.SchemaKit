@@ -9,7 +9,7 @@
 # being a 5.x consumer. Packages come from nuget.org into a private folder, so nothing built here
 # can stand in for a published one.
 #
-# The result replaces ../Scaffolded, ../ScaffoldedOtherKinds, ../ScaffoldedTpc, ../ScaffoldedIndexes, ../ScaffoldedConvention, ../ScaffoldedReplay, ../ScaffoldedLeaving and ../ScaffoldedCopyNames. It is checked in and never edited by hand: the tests compile
+# The result replaces ../Scaffolded, ../ScaffoldedOtherKinds, ../ScaffoldedTpc, ../ScaffoldedIndexes, ../ScaffoldedConvention, ../ScaffoldedReplay, ../ScaffoldedLeaving, ../ScaffoldedForeignKey and ../ScaffoldedCopyNames. It is checked in and never edited by hand: the tests compile
 # these files as they are. EF Core stamps a migration with the time it was added; the name is fixed
 # here so that a second run changes nothing else.
 set -euo pipefail
@@ -150,6 +150,28 @@ sed -E "s/'[0-9]{14}_Initial'/'20260101000000_Initial'/" "$work/Leaving.sql" > "
   || { echo "The script holds other than twelve indexes and constraints and a copy of three: 5.x did not take part." >&2; exit 1; }
 grep -q "~" "$here/ScaffoldedLeaving/Initial.sql" \
   || { echo "No copy has a shortened name." >&2; exit 1; }
+
+# A temporal foreign key and the migration that takes it out (#478), which is the way over 5.6.0 for
+# a project whose snapshot holds one.
+foreign_key=$here/ScaffoldedForeignKey
+rm -rf "$foreign_key" "$work/Generator/Migrations/ScaffoldedForeignKey"
+mkdir -p "$foreign_key"
+"$work/tools/dotnet-ef" migrations add Initial --no-build \
+  --project "$work/Generator/Legacy5x.csproj" --context ForeignKeyContext \
+  --namespace Legacy5x.Migrations.ForeignKey --output-dir Migrations/ScaffoldedForeignKey
+dotnet build "$work/Generator/Legacy5x.csproj" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }
+LEGACY5X_FOREIGN_KEY_STEP=2 "$work/tools/dotnet-ef" migrations add Removed --no-build \
+  --project "$work/Generator/Legacy5x.csproj" --context ForeignKeyContext \
+  --namespace Legacy5x.Migrations.ForeignKey --output-dir Migrations/ScaffoldedForeignKey
+for name in Initial Removed; do
+  cp "$work/Generator/Migrations/ScaffoldedForeignKey"/*_"$name".cs "$foreign_key/$name.cs"
+  cp "$work/Generator/Migrations/ScaffoldedForeignKey"/*_"$name".Designer.cs "$foreign_key/$name.Designer.cs"
+done
+cp "$(find "$work/Generator" -name "ForeignKeyContextModelSnapshot.cs" -not -path '*/obj/*')" "$foreign_key/ForeignKeyContextModelSnapshot.cs"
+sed -i.bak -E 's/[0-9]{14}_Initial/20260101000000_Initial/g; s/[0-9]{14}_Removed/20260102000000_Removed/g' "$foreign_key"/*.Designer.cs
+rm "$foreign_key"/*.bak
+grep -q "PERIOD" "$foreign_key/Initial.cs" \
+  || { echo "The first migration holds no temporal foreign key: 5.x did not take part." >&2; exit 1; }
 
 # The names 5.6.0 gave the copies in a hundred TPC hierarchies (#545), from its own script for each.
 rm -rf "$here/ScaffoldedCopyNames"

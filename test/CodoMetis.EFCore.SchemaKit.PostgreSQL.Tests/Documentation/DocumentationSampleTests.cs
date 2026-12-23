@@ -170,6 +170,13 @@ public sealed partial class DocumentationSampleTests
             public NpgsqlRange<DateOnly> Valid { get; set; }
         }
 
+        public sealed class Price
+        {
+            public int Id { get; set; }
+            public int ProductId { get; set; }
+            public NpgsqlRange<DateOnly> During { get; set; }
+        }
+
         public sealed class Invoice
         {
             public int Id { get; set; }

@@ -32,8 +32,6 @@ internal static class LegacyFormats
 {
     private const string TakeOver = "https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/";
 
-    private const string NotYet = "This version of SchemaKit cannot take over a project that has them: keep it on EFCore.ComplexIndexes 5.x until one can. ";
-
     private const string IndexAdvice =
         "CodoMetis.EFCore.SchemaKit.PostgreSQL reads them on PostgreSQL: call UseSchemaKit() on the options builder of UseNpgsql. " +
         "CodoMetis.EFCore.SchemaKit.SqlServer reads them on SQL Server: call UseSchemaKit() on the options builder of UseSqlServer. " +
@@ -46,7 +44,11 @@ internal static class LegacyFormats
         ("CustomTemporal:Constraints", "temporal constraints",
             "CodoMetis.EFCore.SchemaKit.PostgreSQL reads them, and the first migration after the move drops them: call UseSchemaKit() on the options builder of UseNpgsql. " +
             "Their way on is Npgsql's WithoutOverlaps() on a key, or an exclusion constraint of that package (" + TakeOver + "18)."),
-        ("CustomTemporal:ForeignKeys", "temporal foreign keys", NotYet + TakeOver + "478"),
+        ("CustomTemporal:ForeignKeys", "temporal foreign keys",
+            // Followed by the PostgreSQL package's TemporalForeignKeyTests, from what 5.6.0 scaffolded.
+            "SchemaKit does not read them, and their way on begins on EFCore.ComplexIndexes 5.6.0: go back to it, remove HasTemporalForeignKey and scaffold a migration with 5.6.0. " +
+            "Then move the project, and declare each one in the first migration after the move as Npgsql's own, HasForeignKey(…).WithPeriod(), which references a key with WithoutOverlaps(). " +
+            "Between the two migrations the database does not enforce it, so apply them together (" + TakeOver + "478)."),
         ("CustomExclusion:Constraints", "exclusion constraints",
             "CodoMetis.EFCore.SchemaKit.PostgreSQL reads them: call UseSchemaKit() on the options builder of UseNpgsql."),
     ];
