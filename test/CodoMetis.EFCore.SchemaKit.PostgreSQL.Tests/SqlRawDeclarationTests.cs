@@ -92,6 +92,22 @@ public sealed class SqlRawDeclarationTests
             Contexts.Diff<SqlRawModels.Mixed, SqlRawModels.MixedWithTheNoteRenamed>().Shape());
 
     /// <summary>
+    /// A placeholder in double quotes is the column, as every published version stored it: over a
+    /// column PostgreSQL writes bare the SQL is right, and read as text the migration dropped a
+    /// working index and created one over a column that is not there.
+    /// </summary>
+    [TestMethod]
+    public void A_placeholder_in_double_quotes_is_the_column()
+    {
+        CollectionAssert.AreEqual(
+            new[] { """CREATE INDEX ix_quoted ON role_grants ("RoleId") WHERE "note" IS NOT NULL;""" },
+            Contexts.Diff<Models.Bare, SqlRawModels.PathInQuotes>().Shape().Where(line => line.StartsWith("CREATE", StringComparison.Ordinal)).ToList());
+        StringAssert.Contains(Stored<SqlRawModels.PathInQuotes>("Pg.Index").Single(), ""","where":[{"raw":"\""},{"col":"Note"},{"raw":"\" IS NOT NULL"}]""");
+        CollectionAssert.AreEqual(Stored<SqlRawModels.PathInQuotesOf5x>("Pg.Index"), Stored<SqlRawModels.PathInQuotes>("Pg.Index"));
+        Assert.AreEqual(0, Contexts.Diff<SqlRawModels.PathInQuotesOf5x, SqlRawModels.PathInQuotes>().Count);
+    }
+
+    /// <summary>
     /// Where a lambda becomes SQL, not at the first <c>migrations add</c>: the application's own
     /// model is refused too, which is the first thing a developer starts.
     /// </summary>

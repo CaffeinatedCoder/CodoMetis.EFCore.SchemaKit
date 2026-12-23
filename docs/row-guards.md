@@ -78,9 +78,9 @@ Good to know:
 - **Compare a `bool`, an enum or a date by itself.** `x.Code + "/" + x.Final == "a/True"` does not
   compile, because PostgreSQL writes `true` where C# writes `True`, and the guard would stop nothing.
   Write `x.Code == "a" && x.Final`.
-- **A condition cannot hold a text with a line break.** `migrations add` fails (`SK4001`), because
-  `migrations script --idempotent` would change the text and the guard would stop nothing. Write
-  `Sql.Raw<bool>("{Reference} = E'first line\\nsecond line'")` instead.
+- **A condition can hold a text with a line break.** The migration has it on one line, as
+  `E'first line\nsecond line'`, so the guard stops the same rows however you apply the migration
+  (`A_text_of_several_lines_guards_after_every_way`).
 - **On a type of a TPC hierarchy** the guard is created in the table of every type below it,
   under the one name. All of them call the one function.
 - **`VerifySchemaKitAsync()` checks each guard.** A trigger that someone disabled, or changed in

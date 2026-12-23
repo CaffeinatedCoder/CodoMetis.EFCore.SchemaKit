@@ -152,6 +152,26 @@ public sealed class OutsideTransactionTests
         Assert.IsFalse(operations.Single().GetAnnotations().Any());
     }
 
+    /// <summary>A dialect that marks what it was handed.</summary>
+    private sealed class Marking(SchemaDialectDependencies dependencies) : SchemaDialect(dependencies)
+    {
+        public override string Carried(string statement) => $"[{statement}]";
+    }
+
+    /// <summary>
+    /// The dialect's word on how a statement is carried is asked for one outside a transaction as
+    /// for one inside (#541), once, and of the statement as it is sent, with its terminator.
+    /// </summary>
+    [TestMethod, DataRow(true), DataRow(false)]
+    public void The_dialect_is_asked_how_a_statement_is_carried_inside_a_transaction_and_outside(bool outside)
+    {
+        var statement = Diff<PlanModels.Bare, PlanModels.Domain>(outside: outside, more: services => services.AddScoped<ISchemaDialect>(provider => new Marking(Dependencies(provider))))
+            .OfType<SqlOperation>().Single();
+
+        Assert.AreEqual(outside, statement.SuppressTransaction);
+        StringAssert.Matches(statement.Sql, new System.Text.RegularExpressions.Regex(@"\A\[CREATE DOMAIN dom [^;\[\]]*;\]\z"));
+    }
+
     private static IReadOnlyList<MigrationCommand> Generate(
         Planned<PlanModels.Bare> context,
         IReadOnlyList<MigrationOperation> operations,

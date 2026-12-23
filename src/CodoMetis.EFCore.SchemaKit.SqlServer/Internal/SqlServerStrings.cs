@@ -114,6 +114,14 @@ internal static class SqlServerStrings
     public const string WayOutOfTwoDeclared =
         "Declare all but one of them with ss.Nonclustered(…).";
 
+    // ── A character EF Core's code does not carry ──
+
+    public const string WayOutOfACharacterInTheCondition =
+        "Compare with another value, or take the character out of the SQL of your own.";
+
+    public const string WayOutOfACharacterInAName =
+        "Take the character out of the name of the index, of its table or of the column that has it.";
+
     // ── A key of a type SQL Server takes for none ──
 
     public const string WayOutOfAKeyWithoutALength =

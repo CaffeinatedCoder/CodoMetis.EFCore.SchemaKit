@@ -19,27 +19,14 @@ public sealed class HostileTextTests
     [ClassCleanup]
     public static void Drop() => s_grid?.Dispose();
 
-    private const string NotCompiled = "#541: EF Core writes the character into the migration's code as it is, and the code does not compile";
-
-    private const string ScriptsTagReason = "Npgsql writes an idempotent script's block between $EF$ and $EF$, and the tag in the text ends it";
-
     // What stays the server's to refuse, or is another rule's: with its reason, and off the list when it is no longer so.
     private static (HostileOutcome, string?) Expected(HostileText text, HostileSlot slot)
     {
-        var declared = slot.Declared is not null;
-
         // A carried column is one property: anything else is refused where it is written.
         if (slot.Shape == HostileSlots.Path) return (text.Sql(slot.Shape) == "{RoleId}" ? HostileOutcome.Applied : HostileOutcome.Refused, null);
 
-        // A value is whatever it is. Two things in one a way of applying changes or does not take.
-        var sql = text.Sql(slot.Shape);
-        if (slot.IsValue)
-        {
-            return sql.AsSpan().ContainsAny('\r', '\n') ? (HostileOutcome.Refused, null)
-                : sql.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') ? (HostileOutcome.Broken, NotCompiled)
-                : sql.Contains("$EF$", StringComparison.Ordinal) ? (HostileOutcome.Broken, ScriptsTagReason)
-                : (HostileOutcome.Applied, null);
-        }
+        // A value is whatever it is: PostgreSQL's dialect writes each so that every way carries it.
+        if (slot.IsValue) return (HostileOutcome.Applied, null);
 
         return text.Name switch
         {
@@ -47,14 +34,6 @@ public sealed class HostileTextTests
             HostileText.OpenBlockComment => (HostileOutcome.RefusedByTheServer, "42601"),
             // A literal without an end.
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "42601"),
-            // SK4001 (#514): the idempotent script would indent the line inside the literal.
-            HostileText.BreakInALiteral when declared => (HostileOutcome.Refused, null),
-            HostileText.BreakInALiteral when slot.Stored is not null
-                => (HostileOutcome.Broken, "the way back to a 5.x snapshot, by an idempotent script, which indents the line inside the literal"),
-            // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
-            HostileText.ScriptsTag when declared => (HostileOutcome.Refused, null),
-            HostileText.ScriptsTag => (HostileOutcome.Broken, ScriptsTagReason),
-            _ when declared && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Broken, NotCompiled),
             // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the
             // index is the one of that reading, over another text; behind a comment it left a path in
             // braces, and its statement was refused as this one is.

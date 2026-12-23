@@ -25,7 +25,15 @@ internal static class StatementStamp
 {
     public const string Annotation = "CodoMetis:SchemaKit:Object";
 
-    public static void Stamp(SqlOperation operation, string subject) => operation.AddAnnotation(Annotation, subject);
+    /// <summary>
+    /// Puts the object's name on the operation. U+0085, U+2028 and U+2029 in it are written as
+    /// C# escapes them: EF Core writes the value into the migration's code as it is, and C# ends a
+    /// line at each (#541), so no migration that compiles holds one.
+    /// </summary>
+    public static void Stamp(SqlOperation operation, string subject)
+        => operation.AddAnnotation(
+            Annotation,
+            subject.Replace("\u0085", @"\u0085", StringComparison.Ordinal).Replace("\u2028", @"\u2028", StringComparison.Ordinal).Replace("\u2029", @"\u2029", StringComparison.Ordinal));
 
     /// <summary>
     /// Refuses a statement of SchemaKit's that runs outside a transaction where the way the

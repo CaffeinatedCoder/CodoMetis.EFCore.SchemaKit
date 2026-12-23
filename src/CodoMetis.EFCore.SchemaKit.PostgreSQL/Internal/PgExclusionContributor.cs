@@ -170,11 +170,11 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
     protected override Impact ImpactOf(PgExclusionDescriptor descriptor, BaseChange change)
         => PgImpact.Of(PgObjectKind.ExclusionConstraint, descriptor.Dependencies, change);
 
-    // A line break inside a quote of the statement (#514), as for an index. PostgreSQL holds an
+    // A line break inside a quote the dialect cannot write otherwise (#514), as for an index. PostgreSQL holds an
     // exclusion constraint within its own table, and a name it takes twice is the kernel's to find.
     // And what it takes no constraint of for a column's type or for a column that is not stored (#560).
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgExclusion, PgExclusionDescriptor> model)
-        => model.Objects.SelectMany(item => PgLineBreaks.Findings(item.Table!, item.Description, PartsOf(item.Declaration, item.Descriptor))
+        => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration))
             .Concat(PgKeyTypes.OfAConstraint(item.Table!, item.Description, ComparedByEquality(item.Declaration, item.Descriptor)))
             .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
 
@@ -183,14 +183,8 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
             .Where(element => element.Second.Operator.Token == "=")
             .Select(element => new PgStatedKey(element.First.Target, element.Second.Target, NamesAClass: false, Collation: null));
 
-    private static IEnumerable<PgPart> PartsOf(PgExclusion declaration, PgExclusionDescriptor constraint) =>
-    [
-        new("name", declaration.Name ?? "", IsName: true),
-        PgPart.Of("table", constraint.Table.Name),
-        PgPart.Of("table's schema", constraint.Table.Schema),
-        .. constraint.Elements.Select(element => PgPart.Sql("element", element.Target)),
-        PgPart.Sql("condition", constraint.Where),
-    ];
+    private static IEnumerable<(string, SqlTemplate?)> PartsOf(PgExclusion constraint)
+        => [.. constraint.ElementList.Select(element => ("element", PgCarried.Of(element.Target))), ("condition", constraint.Where?.Template)];
 
     // A constraint's name is unique within its table, and its backing index is a relation, whose
     // name is unique within the schema.
