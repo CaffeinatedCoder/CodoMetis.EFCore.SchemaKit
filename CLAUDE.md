@@ -2065,11 +2065,14 @@ what is still missing: a member of a collection's element, an owned type mapped 
   `JsonMemberTypeNotKept`** (#553). A snapshot holds a converted member in the type its converter
   writes, with the type that was stated and without the facets the converter's mapping adds: a
   `long` under `HasColumnType("numeric")` is `numeric(20,0)` to the query and `numeric` to the
-  snapshot, and each migration dropped the index and created it again. The resolver asks for the
+  snapshot, and each migration dropped the index and created it again. And EF Core writes no scale of
+  0 into a snapshot, for a member with a converter or without: `HasPrecision(12, 0)` is
+  `HasPrecision(12)` there, which SQL Server's dialect casts to `decimal(12,2)`. The resolver asks for the
   snapshot's mapping beside the model's and compares what the dialect writes for the two, on every
   provider. The way out is the type the message names, stated. `PgJsonMemberTypeGridTests` is the
   guard: every kind of member by every stated type, held to the query and to its own snapshot, Up,
-  Down and as `migrations remove` asks. A primitive collection has no mapping of its own here: its
+  Down and as `migrations remove` asks, and a refusal has to be of two objects that differ: what is
+  compared is the SQL and not the type, or every number, date and `Guid` stored as text is refused. A primitive collection has no mapping of its own here: its
   stated type never reaches the SQL, and asking for it threw out of Npgsql's mapping source.
 - **A path through a collection is refused, and read in a snapshot** (#545): the published 5.6.0
   wrote one in a filter as any member, `"Doc" #>> '{Pages,No}'`, which PostgreSQL takes and which is

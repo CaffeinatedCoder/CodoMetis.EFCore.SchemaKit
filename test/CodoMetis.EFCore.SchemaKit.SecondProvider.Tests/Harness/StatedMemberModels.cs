@@ -20,6 +20,27 @@ public static class StatedMemberModels
         public static void Build(ModelBuilder modelBuilder) => Stated(modelBuilder, "decimal(20,0)");
     }
 
+    public sealed class PriceWithNoScale : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Priced(modelBuilder, null);
+    }
+
+    public sealed class PriceWithNoScaleStated : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Priced(modelBuilder, "decimal(12,0)");
+    }
+
+    private static void Priced(ModelBuilder modelBuilder, string? type)
+    {
+        var holders = JsonMemberParityTests.Holders(modelBuilder);
+        holders.ComplexProperty(x => x.Prefs, prefs =>
+        {
+            var price = prefs.Property(x => x.Price).HasPrecision(12, 0);
+            if (type is not null) price.HasColumnType(type);
+        });
+        holders.DeclareProbe([new ProbeIndex(["Name"]) { Name = "IX_price", Where = new Predicate(SqlTemplate.FromPlaceholders("{Prefs.Price} > 5")) }]);
+    }
+
     private static void Stated(ModelBuilder modelBuilder, string type)
     {
         var holders = JsonMemberParityTests.Holders(modelBuilder);

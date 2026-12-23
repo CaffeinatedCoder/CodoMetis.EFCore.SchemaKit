@@ -2,6 +2,7 @@ using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using NpgsqlTypes;
 
@@ -105,7 +106,8 @@ public sealed class LegacyShapesOutOfReachTests
 
     /// <summary>
     /// 5.6.0 kept a declaration on a view and on a query in the snapshot and built nothing for it,
-    /// so there is nothing to drop, nothing to create on the way back, and nothing to read.
+    /// so there is nothing to drop, nothing to create on the way back, and nothing to read. In the
+    /// context's own model it is refused as on any other type: nothing here would act on it.
     /// </summary>
     [TestMethod]
     [DataRow(Indexes, OnA, false, DisplayName = "an index on a view")]
@@ -137,5 +139,9 @@ public sealed class LegacyShapesOutOfReachTests
             Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
             Assert.IsEmpty(answer.Operations, answer.Way);
         }
+
+        using var own = Leaving.Context(Npgsql, Viewed(declared: true));
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(() => own.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(own)));
+        Assert.AreEqual("SK1009", refused.Diagnostics.Single().Id);
     }
 }

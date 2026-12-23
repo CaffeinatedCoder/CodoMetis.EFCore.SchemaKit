@@ -183,14 +183,28 @@ public sealed class JsonMemberParityTests
     [TestMethod]
     public void On_SQL_Server_a_member_whose_type_the_snapshot_does_not_keep_is_refused_with_the_type_to_state()
     {
-        using var part = Contexts.SqlServer<StatedMemberModels.BigAsADecimal>();
+        Refused<StatedMemberModels.BigAsADecimal, StatedMemberModels.BigAsTheWholeDecimal>("decimal(20,0)", part => Ordered(part, x => x.Prefs.Big, "[h]."));
+    }
+
+    /// <summary>
+    /// EF Core writes <c>HasPrecision(12, 0)</c> into the snapshot as <c>HasPrecision(12)</c>, and a
+    /// decimal with a precision alone has a scale of 2 on SQL Server: the snapshot would keep two
+    /// decimal places the model has not.
+    /// </summary>
+    [TestMethod]
+    public void On_SQL_Server_a_member_with_a_scale_of_0_is_refused_with_the_type_to_state()
+        => Refused<StatedMemberModels.PriceWithNoScale, StatedMemberModels.PriceWithNoScaleStated>("decimal(12,0)", part => Ordered(part, x => x.Prefs.Price, "[h]."));
+
+    private static void Refused<TPart, TWhole>(string type, Func<DbContext, string> query) where TPart : ITestModel where TWhole : ITestModel
+    {
+        using var part = Contexts.SqlServer<TPart>();
         var differ = part.GetService<IMigrationsModelDiffer>();
         var finding = (SchemaDiagnostic.JsonMemberTypeNotKept)Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, part.Relational())).Diagnostics.Single();
 
-        StringAssert.Contains(Ordered(part, x => x.Prefs.Big, "[h]."), $"AS {finding.StoreType})", "the query");
-        Assert.AreEqual("decimal(20,0)", finding.StoreType);
+        StringAssert.Contains(query(part), $"AS {finding.StoreType})", "the query");
+        Assert.AreEqual(type, finding.StoreType);
 
-        using var whole = Contexts.SqlServer<StatedMemberModels.BigAsTheWholeDecimal>();
+        using var whole = Contexts.SqlServer<TWhole>();
         Assert.IsEmpty(whole.GetService<IMigrationsModelDiffer>().GetDifferences(whole.Snapshot(), whole.Relational()));
         Assert.IsEmpty(whole.GetService<IMigrationsModelDiffer>().GetDifferences(whole.Relational(), whole.Snapshot()));
     }

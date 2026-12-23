@@ -213,7 +213,8 @@ member.
   `HasColumnType("numeric")` the query casts to `numeric(20,0)`, and the model snapshot does not keep
   the `(20,0)`. Every migration would drop the index and create it again, so `migrations add` fails
   with `SK1011` and names the type to state: `HasColumnType("numeric(20,0)")`. A `ulong` needs it
-  too.
+  too, and so does a member with a scale of 0: EF Core writes `HasPrecision(12, 0)` into the
+  snapshot as `HasPrecision(12)`, so state `HasColumnType("numeric(12,0)")`.
 - **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.

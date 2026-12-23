@@ -383,8 +383,8 @@ internal static class SchemaKitStrings
            "has no single value in a row: the collection as a whole can be named, and nothing inside it.";
 
     public static string JsonMemberTypeNotKept(string entity, string path, string storeType, string snapshotType)
-        => $"The path '{path}' on {entity} names a member of a JSON document that is stored through a value converter. EF Core's queries read it as " +
-           $"{storeType}, and the model snapshot does not keep that: it is read as {snapshotType} there, so every migration would drop the object that " +
+        => $"The path '{path}' on {entity} names a member of a JSON document whose type the model snapshot does not keep. EF Core's queries read it as " +
+           $"{storeType}, and the snapshot holds it as {snapshotType}, so every migration would drop the object that " +
            $"reads the member and create it again. State the type on the member, HasColumnType(\"{storeType}\").";
 
     public static string JsonMemberStatesACollation(string entity, string path, string collation)
