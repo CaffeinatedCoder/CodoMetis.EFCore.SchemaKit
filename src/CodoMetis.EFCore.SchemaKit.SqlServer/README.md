@@ -305,19 +305,25 @@ compressed clustered index, under "Good to know":
 - **A clustered index cannot be built with `online: true` beside a large column.** That is a column
   of a `max` type, an `xml`, `geography`, `geometry`, `text`, `ntext` or `image`, and a `string`
   property without a length is `nvarchar(max)`. `migrations add` fails with `SK3008`
-  (`An_online_build_of_a_clustered_index_beside_a_large_column_is_refused_at_the_diff`). Take
-  `online:` out, which writes no migration. SQL Server never builds such an index online beside the
-  last three (Msg 2725). Beside the others it does so only when the migration has written nothing
-  before it (Msg 10635,
-  `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`), so no
-  migration that creates the table could be applied. A nonclustered index is not affected.
-- **`SK3008` also stops you when the `text` column comes later.** SQL Server adds such a column
-  beside a clustered index it built with `online: true`, and then never builds that index online
-  again
-  (`The_server_takes_a_text_beside_an_index_built_online_and_builds_the_index_no_more`). A new
-  database could not be created from your model. Take `online:` off the declaration. That changes
-  how the index is built and not the index, so the migration has nothing for it
+  (`An_online_build_of_a_clustered_index_beside_a_large_column_is_refused_at_the_diff`). SQL Server
+  never builds such an index online beside the last three (Msg 2725). Beside the others it does so
+  only when the migration has written nothing before it (Msg 10635,
+  `Beside_a_max_column_a_clustered_index_is_built_online_only_ahead_of_everything_else`). So
+  `EnsureCreated()` fails, and so does a migration that creates the table with the index. A
+  nonclustered index is not affected.
+- **`SK3008` also stops an application that works today.** Your database can have such an index: a
+  migration of its own added it, or the large column came later, a plain `string` without a length
+  too. `Migrate()` then throws `SK3008` when the application starts
+  (`Migrate_throws_for_a_model_whose_database_has_the_index`). Take `online:` out of the
+  declaration. That changes how the index is built and not the index, so there is nothing to
+  migrate
   (`A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index`).
+- **A migration you scaffolded before keeps its `ONLINE = ON`.** If it was never applied, it still
+  fails. Scaffold it again, or take `ONLINE = ON` out of it.
+- **Some large columns are SQL Server's to find.** A computed column whose result is large, a type
+  you created with `CREATE TYPE`, and a type written as `[nvarchar](max)` or `sys.geography` pass
+  `migrations add`, and the online build beside them fails when you apply it
+  (`A_large_column_the_model_does_not_show_is_the_servers_to_refuse`).
 - **SQL Server checks the type of some keys itself.** A computed column has the type of its
   expression, which your model does not say
   (`A_computed_key_is_the_type_of_its_expression_to_the_server`). A table with

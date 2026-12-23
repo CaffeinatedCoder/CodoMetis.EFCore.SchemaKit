@@ -3593,8 +3593,14 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   asked there either.
 - **Beside a `max` type, an `xml`, a `geography` or a `geometry` the server builds a clustered index
   online only where the transaction has written nothing before** (#585, decided by the maintainer on
-  2026-12-23: refused as `SK3008`). A model whose index was built by a migration of its own is refused
-  with the rest, until `online:` is taken out. So `TakenGridLiveTests` asks for each cell in a
+  2026-12-23: refused as `SK3008`). EF Core commits each migration by itself, so a database whose index
+  came by a migration of its own has it, and its application throws from `Migrate()` until `online:`
+  is taken out: say that, and never that no database can be created. A large column the same
+  migration drops or gives a length stops no build, and the package takes both
+  (`A_large_column_that_goes_in_the_same_migration_stops_no_online_build`). What the model does not
+  show is the server's to refuse, a record: a computed column, an alias type, `[nvarchar](max)`,
+  `sys.geography` (`A_large_column_the_model_does_not_show_is_the_servers_to_refuse`). `json` and
+  `vector` are measured by nobody. So `TakenGridLiveTests` asks for each cell in a
   transaction that has written something: asked by itself, the statement was taken, and the grid said
   so. The document's column of a JSON mapping is one of these, though no property has it
   (`A_string_without_a_length_and_a_document_are_large_columns_too`).

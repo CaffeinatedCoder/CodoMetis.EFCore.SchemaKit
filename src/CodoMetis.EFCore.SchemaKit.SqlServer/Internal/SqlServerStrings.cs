@@ -155,7 +155,8 @@ internal static class SqlServerStrings
     public const string WayOutOfAnOnlineBuildBesideALargeObject =
         "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725), and beside a column of a max type, " +
         "an xml, a geography or a geometry only where the migration has written nothing before it (Msg 10635), so never in one that creates the table or " +
-        "rebuilds the index. A string property without a length is an nvarchar(max). Take online: out of the declaration, which writes no migration.";
+        "rebuilds the index. A string property without a length is an nvarchar(max). Take online: out of the declaration, which writes no migration. " +
+        "A migration that was never applied and has ONLINE = ON still fails: scaffold it again, or take ONLINE = ON out of it.";
 
     public const string FilterEndsEarly = "it ends where a comparison is not finished.";
 

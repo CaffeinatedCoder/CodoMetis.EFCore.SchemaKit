@@ -214,10 +214,11 @@ public sealed record CarriedColumnNotTaken(string Table, string Index, string Pr
 /// </summary>
 /// <remarks>
 /// The model is refused whichever migrations lead to it. SQL Server adds a <c>text</c> column beside
-/// a clustered index that was built online before, and never builds that index online again, so no
-/// new database could be created from the model. Beside the other types it builds the index online
-/// only where the transaction has written nothing before, which holds for no new database either.
-/// Without <c>online:</c> it is the same index.
+/// a clustered index that was built online before, and never builds that index online again. Beside
+/// the other types it builds the index online only where the transaction has written nothing before,
+/// as in a migration that adds the index alone. So <c>EnsureCreated()</c>, a create script and a
+/// migration that creates the table with the index fail, and a database whose migrations came one
+/// after the other can have the index. Without <c>online:</c> it is the same index.
 /// </remarks>
 /// <param name="Table">The table, as the database names it.</param>
 /// <param name="Index">The declared index.</param>

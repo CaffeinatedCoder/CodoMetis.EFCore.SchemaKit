@@ -1,6 +1,6 @@
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -120,7 +120,7 @@ public sealed class SqlServerColumnRuleTests
     /// beside each.
     /// </summary>
     [TestMethod]
-    [DataRow("text"), DataRow("NVARCHAR (MAX)"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml"), DataRow("geography"), DataRow("geometry")]
+    [DataRow("text"), DataRow("NVARCHAR(MAX)"), DataRow("nvarchar ( max )"), DataRow("varchar(max)"), DataRow("varbinary(max)"), DataRow("xml"), DataRow("geography"), DataRow("geometry")]
     public void An_online_build_of_a_clustered_index_beside_a_large_column_is_refused_at_the_diff(string type)
     {
         void Text(EntityTypeBuilder<Ticket> tickets) => Typed(tickets, type);
@@ -135,55 +135,155 @@ public sealed class SqlServerColumnRuleTests
         Taken(tickets => { Text(tickets); tickets.Property(x => x.Tag).HasComputedColumnSql("[Title]"); }, ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
     }
 
-    /// <summary>
-    /// The column nobody states a type for: a string without a length, and the one a JSON document is
-    /// kept in, which is no property's. With a length the index is taken.
-    /// </summary>
-    [TestMethod]
-    public void A_string_without_a_length_and_a_document_are_large_columns_too()
+    /// <summary>What the diff passes, and the server refuses: <c>WaysOutLiveTests.A_large_column_the_model_does_not_show_is_the_servers_to_refuse</c>.</summary>
+    [TestMethod, DataRow("[nvarchar](max)"), DataRow("sys.geography"), DataRow("Long")]
+    public void A_type_that_does_not_show_what_it_is_is_left_to_the_server(string type)
+        => Taken(tickets => Typed(tickets, type), ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
+
+    private static ModelOf Model(Action<ModelBuilder> build, IModel? snapshot = null)
+        => Leaving.Context(options => options.UseSqlServer("Server=nowhere", o => o.UseSchemaKit()), build, snapshot);
+
+    private static OptionNotTaken Refused(Action<ModelBuilder> build)
     {
-        static ShelfDb Shelves(int? length, bool document) => new(length, document);
-
-        using var plain = Shelves(null, false);
-        using var document = Shelves(40, true);
-        using var taken = Shelves(40, false);
-
-        Assert.AreEqual("Body", Assert.IsInstanceOfType<OptionNotTaken>(Refused(plain)).Column);
-        Assert.AreEqual("Notes", Assert.IsInstanceOfType<OptionNotTaken>(Refused(document)).Column);
-        Assert.HasCount(1, taken.GetService<IMigrationsModelDiffer>().GetDifferences(null, taken.GetService<IDesignTimeModel>().Model.GetRelationalModel()).OfType<SqlOperation>().ToList());
-
-        static SchemaDiagnostic Refused(DbContext context) => Assert.ThrowsExactly<SchemaValidationException>(
-            () => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.GetService<IDesignTimeModel>().Model.GetRelationalModel())).Diagnostics.Single();
+        using var context = Model(build);
+        return Assert.IsInstanceOfType<OptionNotTaken>(
+            Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context))).Diagnostics.Single());
     }
 
-    private sealed class Shelf
+    /// <summary>A clustered index built online, on an entity type whose key is none.</summary>
+    private static void Online<TEntity>(ModelBuilder modelBuilder) where TEntity : class, IRanked
+    {
+        modelBuilder.Entity<TEntity>().HasKey(x => x.Id).IsClustered(false);
+        modelBuilder.Entity<TEntity>().DeclareSqlServer(ss => [ss.Clustered(x => x.Rank, online: true, name: "CX_rank")]);
+    }
+
+    private interface IRanked
+    {
+        int Id { get; }
+        int Rank { get; }
+    }
+
+    private sealed class Shelf : IRanked
     {
         public int Id { get; set; }
         public int Rank { get; set; }
         public string Body { get; set; } = "";
-        public Notes Notes { get; set; } = new();
+        public string Aside { get; set; } = "";
+        public Label Label { get; set; } = new();
     }
 
-    private sealed class Notes
+    private sealed class Label
     {
         public string Text { get; set; } = "";
     }
 
-    private sealed class ShelfDb(int? length, bool document) : DbContext
+    private class Vessel : IRanked
     {
-        protected override void OnConfiguring(DbContextOptionsBuilder options) => options
-            .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
-            .EnableServiceProviderCaching(false)
-            .UseSqlServer("Server=nowhere", o => o.UseSchemaKit());
+        public int Id { get; set; }
+        public int Rank { get; set; }
+    }
 
-        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Shelf>(shelves =>
+    private sealed class Tug : Vessel
+    {
+        public int Power { get; set; }
+    }
+
+    private sealed class Barge : Vessel
+    {
+        public string Cargo { get; set; } = "";
+    }
+
+    private static void Shelves(ModelBuilder modelBuilder, bool body, bool aside, Action<EntityTypeBuilder<Shelf>>? label = null)
+    {
+        var shelves = modelBuilder.Entity<Shelf>().ToTable("shelves");
+        if (!body) shelves.Property(x => x.Body).HasMaxLength(40);
+        if (!aside) shelves.Property(x => x.Aside).HasMaxLength(40);
+        if (label is null) shelves.Ignore(x => x.Label);
+        else label(shelves);
+        Online<Shelf>(modelBuilder);
+    }
+
+    /// <summary>
+    /// The columns nobody states a type for: a string without a length, and the one a JSON document
+    /// is kept in, which is no property's. With a length the index is taken.
+    /// </summary>
+    [TestMethod]
+    public void A_string_without_a_length_and_a_document_are_large_columns_too()
+    {
+        Assert.AreEqual(("shelves", "Body"), At(Refused(m => Shelves(m, body: true, aside: false))));
+        Assert.AreEqual(("shelves", "Label"), At(Refused(m => Shelves(m, body: false, aside: false, shelves => shelves.ComplexProperty(x => x.Label, label => label.ToJson())))));
+
+        using var taken = Model(m => Shelves(m, body: false, aside: false));
+        Assert.HasCount(1, taken.GetService<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(taken)).OfType<SqlOperation>().ToList());
+    }
+
+    /// <summary>
+    /// Every column of the table counts, whoever has it: a sibling type that shares the table, a
+    /// complex and an owned property, and with TPC the table of the derived type and not the root's.
+    /// </summary>
+    [TestMethod]
+    public void A_large_column_of_another_type_in_the_table_is_read_too()
+    {
+        Assert.AreEqual(("vessels", "Cargo"), At(Refused(m => Vessels(m, tpc: false))), "a sibling type's");
+        Assert.AreEqual(("shelves", "Label_Text"), At(Refused(m => Shelves(m, body: false, aside: false, shelves => shelves.ComplexProperty(x => x.Label)))), "a complex property's");
+        Assert.AreEqual(("shelves", "Label_Text"), At(Refused(m => Shelves(m, body: false, aside: false, shelves => shelves.OwnsOne(x => x.Label)))), "an owned property's");
+        Assert.AreEqual(("barges", "Cargo"), At(Refused(m => Vessels(m, tpc: true))), "a derived type's table");
+
+        static void Vessels(ModelBuilder modelBuilder, bool tpc)
         {
-            shelves.HasKey(x => x.Id).IsClustered(false);
-            if (length is { } characters) shelves.Property(x => x.Body).HasMaxLength(characters);
-            if (document) shelves.ComplexProperty(x => x.Notes, notes => notes.ToJson());
-            else shelves.Ignore(x => x.Notes);
-            shelves.DeclareSqlServer(ss => [ss.Clustered(x => x.Rank, online: true, name: "CX_rank")]);
+            modelBuilder.Entity<Vessel>().ToTable("vessels");
+            modelBuilder.Entity<Tug>();
+            modelBuilder.Entity<Barge>();
+            if (tpc)
+            {
+                modelBuilder.Entity<Vessel>().UseTpcMappingStrategy();
+                modelBuilder.Entity<Tug>().ToTable("tugs");
+                modelBuilder.Entity<Barge>().ToTable("barges");
+            }
+
+            Online<Vessel>(modelBuilder);
+        }
+    }
+
+    private static (string Table, string Column) At(OptionNotTaken finding) => (finding.Details["table"], finding.Details["column"]);
+
+    /// <summary>Of two such columns the finding names the first, as the table has them, and it is one finding. The words of the way out are what a consumer goes by.</summary>
+    [TestMethod]
+    public void Of_two_large_columns_the_first_is_named_and_the_message_says_what_to_do()
+    {
+        var finding = Refused(m => Shelves(m, body: true, aside: true));
+        using var context = Model(m => Shelves(m, body: true, aside: true));
+        var columns = Leaving.Own(context).Tables.Single().Columns.Select(column => column.Name).ToList();
+        Assert.AreEqual(columns.First(name => name is "Body" or "Aside"), finding.Column, string.Join(", ", columns));
+
+        Assert.AreEqual(
+            "SQL Server builds no clustered index online on a table with a text, an ntext or an image column (Msg 2725), and beside a column of a max type, an xml, a geography " +
+            "or a geometry only where the migration has written nothing before it (Msg 10635), so never in one that creates the table or rebuilds the index. A string property " +
+            "without a length is an nvarchar(max). Take online: out of the declaration, which writes no migration. A migration that was never applied and has ONLINE = ON still " +
+            "fails: scaffold it again, or take ONLINE = ON out of it.",
+            finding.WayOut);
+    }
+
+    /// <summary>
+    /// An application whose database has the index, from a migration of its own, meets the finding
+    /// when it starts: <c>Migrate()</c> asks whether the model has changes, before it opens a
+    /// connection. Without <c>online:</c> the same snapshot has none.
+    /// </summary>
+    [TestMethod]
+    public void Migrate_throws_for_a_model_whose_database_has_the_index()
+    {
+        static void Deployed(ModelBuilder modelBuilder) => Shelves(modelBuilder, body: true, aside: false);
+        IModel Snapshot() => Leaving.Written(options => options.UseSqlServer("Server=nowhere", o => o.UseSchemaKit()), Deployed);
+
+        using var starting = Model(Deployed, Snapshot());
+        Assert.AreEqual("SK3008", Assert.ThrowsExactly<SchemaValidationException>(starting.Database.Migrate).Diagnostics.Single().Id);
+
+        using var corrected = Model(m =>
+        {
+            Deployed(m);
+            m.Entity<Shelf>().Metadata.Redeclare<SqlServerIndex>(index => index with { Online = false });
         });
+        foreach (var answer in Leaving.Ask(corrected, Snapshot())) Assert.IsTrue(answer.Refusal is null && answer.Operations.Count == 0, $"{answer.Way}: {answer.Refusal}");
     }
 
     /// <summary>
