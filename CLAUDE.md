@@ -178,11 +178,43 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   keyed on EF's type cannot remove it; and the ownership checks refuse what is left.
 - **`InnerServices` finds what to wrap** by replaying every other extension's `ApplyServices` into a
   scratch collection. That is why no EF-internal type is named anywhere under `src/`.
-- **`SchemaKitWiringConvention`** runs when a model is created: it resolves both services, throws
-  unless the outermost is SchemaKit's, refuses an assembly that still carries the 5.x design-time
-  reference, and stamps the model (`CodoMetis:SchemaKit`). A declaration API calls
-  `SchemaKitModelStamp.Require` first. The stamp lands in snapshots, so its name and value are
-  permanent from 11.0.0.
+- **`WiringCheck` is asked of every context that reads a model, its own or one it is handed**
+  (#599): it resolves both services, throws unless the outermost is SchemaKit's, and refuses an
+  assembly that still carries the 5.x design-time reference. It is asked in the constructor of
+  `SchemaKitConventionSetPlugin`, since EF Core makes the convention plugins for every context that
+  reads its model, before it looks at `UseModel` or at its cache. Until #599 it was asked where a
+  model is created, so a context that creates none had nobody ask, and a differ registered behind
+  SchemaKit's, or a replacement keyed on SchemaKit's type, scaffolded without the declared objects.
+  It asks the services and never the collection they come from: a provider may be built from a copy
+  of it, or before the collection got more (`C27_a_registration_added_after_a_provider_was_built_is_not_that_providers`).
+- **Both decorators make their inner service on first use.** The check resolves them while the
+  context's convention set is being made, and another package's differ may need that set: made
+  there, the container fails on it
+  (`C26_a_differ_that_needs_the_convention_set_is_kept_before_and_refused_after`). It is also what
+  keeps the check two small objects for each context
+  (`C24_a_context_that_builds_no_model_does_not_make_the_inner_services`). For each model that is
+  built, `ModifyConventions` makes the inner ones, so that options with nothing to wrap are refused
+  there. A wrapped differ may make a convention set in its own constructor, which asks
+  `ModifyConventions` again: `WiringCheck` answers nothing while it is running, or that is a stack
+  overflow at the first query
+  (`C26_a_differ_that_makes_a_convention_set_in_its_constructor_is_kept_before_and_refused_after`).
+- **A decorator without a context is refused** (#611, `IDecorator.HasContext`). EF Core rewrites every
+  registration of a service that has a `ReplaceService` entry and keeps its lifetime, so a singleton
+  of another package behind SchemaKit's makes SchemaKit's decorator one. It drops the key too, so a
+  keyed singleton there is the same. Otherwise a keyed registration is none of the service, and
+  `InnerServices` passes over it; ahead of the provider it keeps EF Core's provider from adding its own
+  (`C28_a_keyed_registration_ahead_of_the_provider_leaves_EF_Core_without_a_differ`, a record).
+- **`Validate` looks for SchemaKit's convention plugin in a provider of the caller's own,** since that
+  plugin is what asks everything else: taken away, a context that is handed its model had nobody ask
+  (`C29_a_provider_whose_convention_plugin_was_taken_away_is_refused`).
+- **A convention takes what it needs as a value, never the context's service provider** (#601). It
+  outlives the context whose convention set it is in: a model built with
+  `ConventionSet.CreateConventionSet(context)` is finalized, or checked by the next context, after
+  that one is disposed. So the type mapping source, a singleton, and the registered owners are
+  resolved in `ModifyConventions`.
+- **`SchemaKitWiringConvention`** runs when a model is created and stamps it
+  (`CodoMetis:SchemaKit`). A declaration API calls `SchemaKitModelStamp.Require` first. The stamp
+  lands in snapshots, so its name and value are permanent from 11.0.0.
 - **The stamp says the model is wired; which owners can be declared is kept beside the model**
   (#113). The kernel's `UseSchemaKit()` alone stamps a model and renders nothing, so `Declare` and
   `Redeclare` also ask for a contributor of the declaration's owner and name the package to
@@ -201,7 +233,7 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
 - **A second `AddEntityFrameworkSchemaKit()` changes nothing** (#234): it would capture
   SchemaKit's own decorators as the inner services, and the differ built itself until the
   process ended with a stack overflow. The guard is the decorator's registration, so a differ
-  another package adds after the first call is still refused at model build
+  another package adds after the first call is still refused where a context reads its model
   (`C22_internal_service_provider_with_schemakit_added_twice`).
 - **`SchemaKitModelDiffer`** asks an internal `ISchemaOperationPlanner` for operations before and
   after the inner differ's and splices them; `HasDifferences` runs the same plan. The host knows
@@ -242,10 +274,21 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   A statement in a transaction carries none either: what every statement says of itself is
   #115's to decide. `OutsideTransactionTests` holds it on the three providers.
 
+**`WiringGridTests` is the permanent guard of the wiring** (#599, #600, #601): every way of building a
+context, by what another package does to either service and on which side of SchemaKit's call, by
+where the model comes from and by where the declaration is written, on Npgsql and SQL Server with
+their packages and on SQLite with the sample contract. A cell ends in the declared object, in the
+diff and in the create script with the other package's service kept inside, or in a refusal whose
+message is held against what the context has. `WiringGrid.Expected` says which of the two, so a
+guard that refuses what works fails too, and each cell makes two contexts, the second from the
+caches. A new way of building a context, a new source of a model or a new kind of displacement is a
+value of one of its enums. What no plugin can guard is `C18` and `C23` of `WiringConditionTests`: options
+without SchemaKit that get a wired context's model.
+
 A test suite that varies the wiring creates many internal service providers; EF Core raises the
 twenty-first as an error, which `Harness/Setup.cs` switches off.
 
-**Nothing the differ or the generator is built from may need the model.** The ownership check
+**Nothing the differ or the generator is built from may need the model.** `WiringCheck`
 resolves both while a model is being built. That is why the planner and the rewriters are resolved
 on first use and not injected, and why `ISchemaDialect`, which reads the design-time model's
 identifier limit, must never be a constructor parameter of either decorator.
@@ -605,6 +648,18 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for any other. The contributor's `Write` is all it needs, so the contract has no member for
   binding. A finalized model, its runtime model, a snapshot and a compiled model hold text
   alone, and a snapshot's model is finalized without the convention.
+- **What a convention behind the binding declares or changes with a lambda is refused, at its own
+  call** (#600, decided by the maintainer on 2026-12-23). A finalizing convention added in
+  `ConfigureConventions` runs behind SchemaKit's. `Declare` refuses a declaration with a lambda
+  there (`DeclaredAfterBinding`), and `Redeclare` one that gets a lambda or was bound from one,
+  whatever is changed of it (`RedeclaredAfterBinding`); until then the first failed every diff and
+  the second was blamed on a column nobody changed. What has no lambda may be declared and changed
+  there, and a loop that hands a declaration back as it is changes nothing. Both messages name
+  the loop at the end of `OnModelCreating` and no convention that runs when an entity type is added:
+  that one can declare with a lambda, but only through an `EntityTypeBuilder` it has to make, which is
+  EF1001, not for an entity type a late convention adds, and it finds nothing to change
+  (`LateConventionTests`, `Where_an_entity_type_is_added_there_is_nothing_to_change_yet`). Binding what such a convention
+  leaves is not built and can be added in 11.x.
 - **A lambda is bound only on an entity type that is what its parameter is** (#452,
   `LambdaParameters`, decided by the maintainer on 2026-12-21). Every member a lambda reads
   is resolved on the entity type the declaration is on, by its name, so a condition written
@@ -2726,14 +2781,54 @@ what is still missing).
   constraint with its index, out of `pg_index`, `pg_class` and `pg_constraint` in one query for
   all objects of a kind; `PgCatalogProbe` compares the answer with the descriptor. Compared: the
   table, the access method, uniqueness and `NULLS NOT DISTINCT`, each key that is a column with
-  its order, operator class and collation, the included columns, the storage parameters,
-  whether there is a condition, a constraint's operators and deferral, and `indisvalid`. A row
-  of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet is added
-  with its row.
-- **Three facets live outside those columns, and are read too** (#293). A class and a collation
-  are read with their schema and whether the search path finds them under their name
-  (`pg_opclass_is_visible`, `pg_collation_is_visible`): one of the declared name in another
-  schema is another object, and one declared with its schema is the one in that schema (#212). A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
+  its order, operator class and collation, the included columns, the storage parameters, a
+  condition nobody declared, a constraint's operators and deferral, `indisvalid`, and the flags
+  below. A row of `PgCatalogProbeLiveTests` is an object altered by hand in one of them; a facet
+  is added with its row.
+- **Which column of the catalog is compared is a table held to the server's own list** (#593,
+  `Harness/CatalogColumns.cs`). Every column of `pg_index`, `pg_constraint`, `pg_trigger`,
+  `pg_proc` and `pg_class` has a row: compared, with a change by hand and the finding it gets, or
+  without effect, with the reason. `CatalogColumnsLiveTests` reads the columns from
+  `pg_attribute`, so one a new major brings fails it, applies each change in a transaction and
+  rolls it back; for a column said to be without effect every statement the objects refuse has to
+  be refused still. The readers' lists were written from what a declaration says, and three
+  facts were read by nobody and said by nobody.
+- **The flags are the columns no statement changes by itself, and one finding, `catalog`**
+  (`PgCatalogFlag`, #593): `indisready`, `indislive`, `indimmediate`, `indisexclusion`, the
+  table's `relhasindex` and `relhastriggers`, and of a deferred constraint's trigger what the
+  recheck goes by. The query answers those alone that are not what the server creates, each under
+  its column's name. Not said beside `validity`, nor of an object of another kind.
+- **A partitioned table's rows are guarded and checked by each partition's own copy, and every
+  copy is read, to any depth** (#593). A guard's copy has its parent in `tgparentid`; the trigger
+  of a deferred constraint has none, and is found through the partition's index (`pg_inherits`)
+  and its constraint. PostgreSQL 18 attaches a partition whose constraint is not deferrable under
+  one that is (`A_partition_attached_with_a_constraint_that_is_not_deferred_is_different`); 16 has
+  no exclusion constraint on a partitioned table. A guard's copy is looked for on the partition and
+  never by `tgparentid` alone, which has no index: each guard read every trigger of the database
+  (`No_reading_goes_through_every_trigger_of_the_database`). What the query answers of a flag is an
+  array of four texts, since a name can hold any separator.
+- **An index the partition had is a copy too, and the server compares its keys, not all of it.** It
+  takes a key of the partition's own, so `indisprimary` is asked of the declared index alone, or
+  such an index is `Different` for good
+  (`A_unique_index_whose_copy_is_a_key_of_the_partitions_own_is_present`). It takes another order,
+  other storage parameters and other parameters of a class, so those three are compared
+  (`A_copy_that_is_an_index_of_the_partitions_own_is_compared`), the parameters by what the server
+  reads them as (#295). Not compared is the class, which can only be another of the same family. A
+  flag that is read of a copy has its row in `CatalogColumns.CopiesOfAnIndex` or one of the two
+  beside it, which `Every_flag_read_of_a_copy_is_one_a_test_changes_on_a_partition` holds to the
+  queries. A table that inherits with `INHERITS` has no copy and is not looked at
+  (`The_rows_of_a_table_that_inherits_pass_a_guard`).
+- **The verifier, the server and the planner are held to one answer for every two declarations of
+  a kind** (`DeclaredPairsLiveTests` over `Harness/DeclaredPairs.cs`, from the sweep of #566): a
+  database built from the one is clean for the other exactly where the server writes one text for
+  both (`pg_get_indexdef` and its siblings), and an empty diff means one text. The rebuilds that
+  were not needed are a list, and the list has no other. A new property is a line there.
+- **Three facets live outside those columns, and are read too** (#293). A class, a collation and
+  a constraint's operator (#593) are read with their schema and whether the search path finds them
+  under their name (`pg_opclass_is_visible`, `pg_collation_is_visible`, `pg_operator_is_visible`):
+  one of the declared name in another
+  schema is another object, and a class or a collation declared with its schema is the one in that
+  schema (#212). A class's parameters (`siglen`) are in `pg_attribute.attoptions` of
   the index, and no declaration states one. A deferrable constraint is checked through its
   triggers, and one that is disabled or fires on a replica alone checks nothing
   (`A_deferred_constraint_whose_trigger_is_not_enabled_is_different`).
@@ -2744,6 +2839,29 @@ what is still missing).
   columns, the server writes that object too, and the two are compared key by key and by their
   condition. Only an object that has an expression or a condition and agrees in every column
   of the catalog gets one: a model without either never writes.
+- **Where a condition is declared and the catalog holds none, the shadow decides too** (#595):
+  PostgreSQL keeps no condition that is the constant true, so an index declared with one was
+  `Different` from the day it was created, and no migration cleared it. With the write forbidden
+  it is `Unverifiable`, one whose condition was taken off by hand included
+  (`An_object_whose_condition_is_always_true_is_present_as_created`,
+  `A_condition_that_is_gone_is_different`). A trigger keeps such a condition.
+- **A key is held to the collation it has in the model** (#594), the one it states or its
+  column's, which sits beside the descriptor as `Operational<>` (`CollationInTheModel` of
+  `PgIndexKey` and `PgExclusionElement`): an index takes its column's collation unasked and
+  follows the column when that is altered by hand, so compared with the database's column the
+  index was always right. Nothing of #285 moved. Where neither the key nor its column states one,
+  the index is still compared with the database's column, and what an expression or a condition
+  reads is the column as the database has it: the verifier checks no columns
+  (`A_key_whose_column_was_given_another_collation_is_different`,
+  `An_index_in_the_models_collation_is_present_over_a_column_that_has_another`). A key the columns
+  judged is not asked about again on the shadow, whose column has the database's collation
+  (`An_index_in_the_models_collation_is_present_also_where_its_text_is_compared`). A model that
+  names the database's own collation is `Different` over a column in `default`: two collations to
+  the catalog and to the planner, as in #285, and meant
+  (`A_key_in_the_default_where_the_model_names_the_databases_own_collation_is_different`).
+- **What a probe could not read is said on every way out of it** (#613): the finding becomes
+  `Unverifiable` in `Known()`, also where the write another object needs is forbidden
+  (`A_parameter_that_is_not_read_is_unverifiable_beside_an_object_that_needs_a_write`).
 - **Where no shadow can be made the object is `Unverifiable` with the server's word, never
   `Present`:** the options forbid the write, the server takes none (25006, a standby), the role
   has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
@@ -2812,7 +2930,8 @@ what is still missing).
   the models declared here, and without the convention's loop nine of them differ in their
   condition (`The_indexes_5x_built_are_the_ones_the_model_declares` and the two beside it).
 - **A descriptor holds its keys as values, not as SQL:** `PgIndexKey` (the column or expression,
-  the collation where stated and not the column's own, the operator class where stated, the order), `PgExclusionElement`,
+  the collation where stated and not the column's own, the operator class where stated, the order;
+  the collation it has in the model beside them, which is not compared), `PgExclusionElement`,
   `PgStorageParameter`. `Create` writes the SQL from them, and the probe reads them. An order
   PostgreSQL has anyway is still not kept apart: `NullsFirst` is what was stated or what the
   direction brings.
@@ -2831,8 +2950,13 @@ what is still missing).
   an index for every type the package knows under every class the server takes for it, and
   holds the reader's answer to whether `pg_get_indexdef` writes the class. One clause is held
   by no test: that only an implicit cast counts. No type PostgreSQL brings can show it.
-- **The reader's statement runs with the server's JIT compilation off, for it alone**
-  (`PgCatalog.WithoutJit`). The planner prices the query, a row for each object with a handful
+- **The reader's statement runs under three settings of its own, for it alone**
+  (`PgCatalog.UnderItsOwnSettings`). Two are how the server writes a constant, where the session's
+  way can leave out what tells two apart (#596): `extra_float_digits` at 1, since at 0 `0.1234567`
+  and `0.1234568` are one text, and `DateStyle` at ISO, since the others write a zone's
+  abbreviation in place of the offset, and Moscow kept the name when it changed the offset in 2014
+  (`A_condition_on_another_constant_is_different_whatever_the_session_writes`). A setting is added
+  with two constants the server writes one text for. The third is JIT compilation, off. The planner prices the query, a row for each object with a handful
   of sub-queries for each key, far above `jit_above_cost`, and a server as it is installed then
   compiles some 260 functions for a query of three milliseconds: 0.7 seconds for every call,
   measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
@@ -2844,10 +2968,10 @@ what is still missing).
   runner for a reason that is not the rule. A query added to the reader goes through the same
   method, and gets its line in that test.
 - **Every table, function and type the verifier's statements name carries `pg_catalog`** (#292):
-  the reader's two statements, the setting put aside around them, and the shadow's read of its
+  the reader's two statements, the settings put aside around them, and the shadow's read of its
   temporary schema's name. PostgreSQL finds a relation and a type in the session's temporary
   schema first, and a function wherever the search path has it first. A temporary table
-  named like one of the catalog's eleven tables was read in its place: `missing` for
+  named like one of the catalog's thirteen tables was read in its place: `missing` for
   `pg_class` and `pg_constraint`, `different` for four, an exception out of the reader for
   four (`A_temporary_table_named_like_one_of_the_catalogs_is_not_read_in_its_place`). A
   temporary table named `text` was what a cast to `text` went to
@@ -3250,14 +3374,15 @@ what is still missing).
   pair.
 - **Its probe reads `pg_trigger` (`PgTriggerCatalog`),** and is `Present` for a trigger enabled as a
   new one is alone: `ENABLE ALWAYS` is a difference too, unlike the triggers of a deferrable
-  constraint. `tgtype`, the function with its schema and the number of arguments are compared
+  constraint, and of a partition's copy too (#593). `tgtype`, the function with its schema and the number of arguments are compared
   from the catalog's columns; `pg_get_expr` is asked for a trigger of the guard's own type alone, since it refuses
   a condition that reads `NEW` (22023); two conditions go through the shadow, whose reader is a
   parameter of `PgShadow.ReadAsync` since #47. What the function does is its own probe's to say.
 - **What a guard does not hold is said on the page and held as records:** `TRUNCATE`, one that
   cascades among them, and a session with `session_replication_role = replica`
-  (`TRUNCATE_and_a_session_that_replicates_pass_a_guard`). A cascade does fire it, with the
-  child's table and guard.
+  (`TRUNCATE_and_a_session_that_replicates_pass_a_guard`), and the rows of a table that inherits
+  (`The_rows_of_a_table_that_inherits_pass_a_guard`). A cascade does fire it, with the child's
+  table and guard.
 - **A guard stops EF Core's own delete of a `HasData` row its condition holds for, and the diff
   refuses nothing** (#517, decided by the maintainer on 2026-12-22): whether the condition holds
   for the row, only the server can say, and a refusal would take away a delete the guard lets

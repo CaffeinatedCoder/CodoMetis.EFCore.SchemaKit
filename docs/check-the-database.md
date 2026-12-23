@@ -51,9 +51,14 @@ On PostgreSQL the check compares:
   which PostgreSQL checks a deferrable one. A restore with `--disable-triggers` can leave them off.
 - **For a row guard:** what the trigger fires on, whether it is enabled, the function it calls and
   the condition.
+- **For all of them, whether PostgreSQL still uses the object.** The catalog has flags for that,
+  such as `indisready`, which decides whether a new row reaches the index. If someone changed one by
+  hand, the report says `Different` and names it: `catalog is indisready=false, declared
+  indisready=true`.
 
 An operator class or a collation you wrote without a schema is the one your database finds under
-that name. One of that name in another schema is `Different`. One you wrote with its schema is the
+that name, and so is the operator of a constraint. One of that name in another schema is
+`Different`. A class or a collation you wrote with its schema is the
 one in that schema. An index that a failed `CREATE INDEX CONCURRENTLY` left behind is invalid, and the
 report says `Different` for it.
 
@@ -89,6 +94,26 @@ Good to know:
 - **On a server that accepts no writes those are `Unverifiable` too,** with PostgreSQL's error in
   the reason (25006). A standby is such a server, so run the check on the primary. The same
   holds for a role without `TEMP` (42501).
+- **On a partitioned table each partition is checked too.** PostgreSQL checks a partition's rows
+  with the partition's own copy of the index or the trigger. If one of those is off, the report
+  names the partition: `enabled is disabled on dossiers_2026, declared enabled`. PostgreSQL also
+  takes an index the partition already had as its copy, if it is over the same keys. A primary key
+  of the partition is fine there if your index states no `fillfactor` and no `Desc()`. An index with
+  another order or another `fillfactor` is `Different`, although it rejects the same duplicates. The
+  indexes PostgreSQL makes on the partitions itself have the order and the `fillfactor` you declared.
+- **A table that inherits from yours with `INHERITS` is not checked.** PostgreSQL gives it no copy
+  of an index, a constraint or a trigger, so its rows are not held to any of them. The report is
+  about your table alone.
+- **A key's collation is compared with your model's.** If your model gives a column a collation with
+  `UseCollation` and someone changed it in the database, an index on that column is `Different`.
+  If neither the key nor the column has one in your model, the index only has to match the column
+  in the database. An expression and a condition are compared over the columns as the database has
+  them. The database's own collation by its name, `en_US.utf8`, is not the same as `default`: if your
+  model names it and the column in the database has `default`, the index is `Different`.
+- **A condition that is always true is not in the database.** PostgreSQL creates such an index or
+  constraint without a condition. The check knows that from the temporary table, so the object is
+  `Present`, and `Unverifiable` with `ReadOnly`. The same goes the other way: with `ReadOnly`, an
+  object whose condition someone removed is `Unverifiable` and not `Different`.
 - **The same rows under another wording are `Different`.** PostgreSQL keeps a condition as it was
   written, so `NOT ("RevokedOn" IS NOT NULL)` in the database is not `"RevokedOn" IS NULL`.
 - **SQL of your own that names its table with the schema** cannot be created on the temporary
@@ -101,7 +126,9 @@ Good to know:
 - **It checks what you declare with SchemaKit.** It does not check tables, columns or EF Core's
   own indexes, and it does not report an index your model does not declare.
 
-`PgCatalogProbeLiveTests` and `PgShadowLiveTests` hold each of these on PostgreSQL 16 and 18.
+`PgCatalogProbeLiveTests`, `PgCatalogStateLiveTests` and `PgShadowLiveTests` hold each of these on
+PostgreSQL 16 and 18. `CatalogColumnsLiveTests` goes through every column of the catalog's tables
+that hold your objects.
 The consumer smoke test calls the check from the packed packages after every way of applying a
 migration.
 
@@ -132,12 +159,13 @@ Good to know:
   object with the indented text, and your two migrations put it right.
 - **Rename an object whose own name has a line break.** Its name in the database has four blanks more
   in front of every line after the first. The check says `Missing`, and the migration of step 1 fails
-  (42704). Rename it by hand, with `\000A` for the line break:
+  (42704). Rename it by hand, with `\000A` for the line break. Name the schema of the table, here
+  `grants`, or PostgreSQL finds the object only on the search path:
 
   ```sql
-  ALTER INDEX U&"ix\000A    name" RENAME TO U&"ix\000Aname";
-  ALTER TABLE role_grants RENAME CONSTRAINT U&"ex\000A    name" TO U&"ex\000Aname";
-  ALTER TRIGGER U&"rc\000A    name" ON role_grants RENAME TO U&"rc\000Aname";
+  ALTER INDEX grants.U&"ix\000A    name" RENAME TO U&"ix\000Aname";
+  ALTER TABLE grants.role_grants RENAME CONSTRAINT U&"ex\000A    name" TO U&"ex\000Aname";
+  ALTER TRIGGER U&"rc\000A    name" ON grants.role_grants RENAME TO U&"rc\000Aname";
   ```
 
   Then run the check again. If it now says `Different`, the object has an indented text too, and the

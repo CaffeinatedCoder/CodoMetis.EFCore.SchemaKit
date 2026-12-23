@@ -217,6 +217,8 @@ public sealed class WaysOutTests
         ("A_package_of_another_version_is_refused_with_both_versions_and_both_names", ["MixedVersions"]),
         ("C05_replace_service_before_schemakit_becomes_the_inner", ["DisplacedByReplaceService", "NotOutermost"]),
         ("C14_internal_service_provider_with_schemakit_added", ["InternalServiceProviderWithoutServices", "NoInnerRegistration"]),
+        ("C29_a_provider_whose_convention_plugin_was_taken_away_is_refused", ["InternalServiceProviderWithoutPlugin"]),
+        ("Every_way_of_building_a_context_ends_in_the_object_or_in_a_refusal_that_is_true", ["SingletonBehind", "OnlyKeyedRegistrations"]),
         ("An_assembly_without_the_reference_passes", ["LegacyPackageReferenced"]),
         ("One_model_with_a_check_of_the_provider_works_on_both", ["NoContributorForOwner"]),
         ("Migrations_add_and_Migrate_say_the_same", ["AcknowledgedWithoutSchemaKit"]),
@@ -228,6 +230,9 @@ public sealed class WaysOutTests
         ("Redeclare_refuses_a_function_that_returns_null", ["AmendReturnedNull"]),
         ("On_an_entity_type_two_under_one_name_are_two_kinds_and_the_message_says_so", ["NameIsAmbiguous"]),
         ("What_the_refusal_of_two_under_one_name_says_to_pick_by_picks_one", ["ModelNameIsAmbiguous"]),
+        ("What_a_late_convention_declares_with_a_lambda_is_refused_where_the_model_is_built_and_the_way_out_works", ["DeclaredAfterBinding: Declare it at the end of OnModelCreating"]),
+        ("An_entity_type_that_only_a_late_convention_adds_goes_into_the_model_first", ["DeclaredAfterBinding: add it in OnModelCreating as well"]),
+        ("What_a_late_convention_changes_with_a_lambda_is_refused_and_the_way_out_works", ["RedeclaredAfterBinding"]),
         ("A_lambda_that_is_not_bound_is_found_in_every_property_and_written_once_it_is_bound", ["TemplateNotBound"]),
         ("SQL_without_a_column_path_is_taken_on_the_model_also_with_braces_handed_over_as_a_segment", ["ColumnOnTheModel", "LambdaOnTheModel"]),
 

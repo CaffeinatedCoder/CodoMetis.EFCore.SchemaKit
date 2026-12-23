@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -18,7 +19,7 @@ public sealed partial class PgCatalogStatementTests
     [
         ("the reader", PgCatalog.Query),
         ("the shadow's columns", PgCatalog.ShadowQuery),
-        ("the setting put aside", PgCatalog.WithoutJit("")),
+        ("the settings put aside", PgCatalog.UnderItsOwnSettings("")),
         ("the temporary schema's name", PgShadow.TemporarySchemaQuery),
         ("the row guard's function", PgFunctionCatalog.Query),
         ("the row guards", PgTriggerCatalog.Query),
@@ -26,10 +27,10 @@ public sealed partial class PgCatalogStatementTests
 
     // What stands in front of a parenthesis and is no function: SQL's own COALESCE, and the
     // aliases that list their columns.
-    private static readonly HashSet<string> NoFunctions = ["coalesce", "q", "e", "base", "asked"];
+    private static readonly HashSet<string> NoFunctions = ["coalesce", "q", "e", "base", "asked", "tree", "f", "parts", "v"];
 
-    // What stands behind FROM or JOIN and is no table of the catalog's: the query's own recursive list.
-    private static readonly HashSet<string> NoCatalogTables = ["base"];
+    // What stands behind FROM or JOIN and is no table of the catalog's: the queries' own recursive lists.
+    private static readonly HashSet<string> NoCatalogTables = ["base", "tree", "parts"];
 
     [GeneratedRegex(@"'(?:[^']|'')*'")]
     private static partial Regex Literal();
@@ -93,6 +94,28 @@ public sealed partial class PgCatalogStatementTests
 
         // The patterns found what they are for: a statement rewritten into a form they do not read would pass on nothing.
         Assert.IsTrue(calls >= 44 && relations >= 47 && casts >= 28 && literals >= 15, $"{calls} calls, {relations} tables, {casts} casts and {literals} names in literals were read.");
+    }
+
+    [GeneratedRegex(@"\(\d+, (?<asked>.+?), '(?<flag>[a-z]+)', ")]
+    private static partial Regex Flag();
+
+    /// <summary>
+    /// Every flag the two statements read is in the table of what is changed on a partition, which
+    /// the live test goes through (#593): one that is read of the table alone, or added without its
+    /// row, fails here. Whether an index is a primary key's is asked of the index itself, since the
+    /// partition's copy may be the partition's own key.
+    /// </summary>
+    [TestMethod]
+    public void Every_flag_read_of_a_copy_is_one_a_test_changes_on_a_partition()
+    {
+        var ofAnIndex = Flag().Matches(PgCatalog.Query).ToDictionary(flag => flag.Groups["flag"].Value, flag => flag.Groups["asked"].Value);
+        var ofAGuard = Flag().Matches(PgTriggerCatalog.Query).ToDictionary(flag => flag.Groups["flag"].Value, flag => flag.Groups["asked"].Value);
+
+        CollectionAssert.AreEqual(new[] { "indisprimary" }, ofAnIndex.Where(flag => flag.Value == "x.indexrelid = c.oid").Select(flag => flag.Key).ToList());
+        CollectionAssert.AreEquivalent(
+            ofAnIndex.Keys.Except(["indisprimary"]).ToList(),
+            CatalogColumns.CopiesOfAnIndex.Concat(CatalogColumns.CopiesOfAConstraint).Select(change => change.Flag).ToList());
+        CollectionAssert.AreEquivalent(ofAGuard.Keys.ToList(), CatalogColumns.CopiesOfAGuard.Select(change => change.Flag).ToList());
     }
 
     /// <summary>

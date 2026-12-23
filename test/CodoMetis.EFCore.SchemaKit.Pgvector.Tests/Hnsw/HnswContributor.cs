@@ -190,7 +190,7 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
     /// internal, and this is a reader of its own, for one key. It has none of what that reader
     /// learned: no savepoint inside the caller's transaction (<c>PgSession</c>,
     /// <c>PgSavepoint</c>), so a statement that fails there ends the caller's transaction; the
-    /// server's JIT is left as it is (<c>PgCatalog.WithoutJit</c>); a 42501 is thrown, not
+    /// server's JIT is left as it is (<c>PgCatalog.UnderItsOwnSettings</c>); a 42501 is thrown, not
     /// reported as unverifiable.
     /// </para>
     /// <para>

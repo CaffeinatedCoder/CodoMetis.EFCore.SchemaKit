@@ -405,7 +405,7 @@ public sealed class RefusalTableTests
     [
         ("The wiring of a context: no model is read before it is right, and registering a package leaves no trace in a snapshot.",
         [
-            "NotWired", "NotWiredForOwner", "MixedVersions", "DisplacedByReplaceService", "NotOutermost", "InternalServiceProviderWithoutServices",
+            "NotWired", "NotWiredForOwner", "MixedVersions", "DisplacedByReplaceService", "NotOutermost", "SingletonBehind", "OnlyKeyedRegistrations", "InternalServiceProviderWithoutServices", "InternalServiceProviderWithoutPlugin",
             "NoInnerRegistration", "LegacyPackageReferenced", "NoContributorForOwner", "AcknowledgedWithoutSchemaKit",
         ]),
         ("Refused where a declaration is written or amended, so no snapshot holds the shape.",
@@ -417,7 +417,7 @@ public sealed class RefusalTableTests
         ("A lambda, refused where it is written or when its model is finalized: what is stored is SQL.",
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
-            "EqualityOfDifferentlyStored", "ValueBesideConverted", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "TextOfAnIntegerStoredOtherwise", "ModelChangedAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
+            "EqualityOfDifferentlyStored", "ValueBesideConverted", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "TextOfAnIntegerStoredOtherwise", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
             "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated", "WidenedByCoalesce", "CharacterBesideANumber", "NotFiniteBesideAnInteger",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "LiteralNotTranslated",

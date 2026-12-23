@@ -124,7 +124,8 @@ shows how to catch it and says what else to know.
 
 `VerifySchemaKitAsync()`, which you call on your context's `Database`, asks the database whether
 it has what you declared. It reads the catalog, so it finds an index someone dropped or changed by
-hand, and a database that was migrated without SchemaKit. Each index, constraint and row guard is `Present`, `Missing`,
+hand, a trigger a restore left disabled, also on a single partition, and a database that was
+migrated without SchemaKit. Each index, constraint and row guard is `Present`, `Missing`,
 `Different` or `Unverifiable`. The
 [page on the check](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/check-the-database.md)
 says what it compares and what it needs on the server.
