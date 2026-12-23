@@ -472,11 +472,11 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         private bool IsPath(IOperation node)
         {
             var core = Operations.Peel(node).Core;
-            while (core is IMemberReferenceOperation { Instance: { } instance })
-                core = instance;
+            while (core is IMemberReferenceOperation member && Operations.Target(member) is { } target)
+                core = target;
 
             if (core is IConversionOperation step && Operations.IsDerivedStep(step, entity))
-                core = step.Operand;
+                core = Operations.AsCompiled(step.Operand);
 
             return core is IParameterReferenceOperation reference && SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
                    && Operations.Peel(node).Core is IMemberReferenceOperation;
@@ -519,10 +519,10 @@ internal static class Operations
     /// </summary>
     public static bool IsDerivedStep(IConversionOperation conversion, IParameterSymbol entity)
     {
-        if (conversion.Operand is not IParameterReferenceOperation reference || !SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
+        if (AsCompiled(conversion.Operand) is not IParameterReferenceOperation reference || !SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
             || conversion.Operand.Type is not { } from || conversion.Type is not { } to || !IsClass(from) || !IsClass(to)
             || SymbolEqualityComparer.Default.Equals(from, to)
-            || conversion.Parent is not IMemberReferenceOperation member || !ReferenceEquals(member.Instance, conversion))
+            || ReadOn(conversion) is not IMemberReferenceOperation member || member.Instance is null || !ReferenceEquals(Target(member), conversion))
             return false;
 
         // A type parameter is a class its constraint says, or one derived from it: (x as Rush)!.Hours
@@ -538,6 +538,16 @@ internal static class Operations
 
         return false;
 
+        // What the cast is read by, past a ?: the compiler has taken out around it.
+        static IOperation? ReadOn(IOperation node)
+        {
+            var parent = node.Parent;
+            while (parent is not null && ReferenceEquals(AsCompiled(parent), node))
+                parent = parent.Parent;
+
+            return parent;
+        }
+
         static bool IsClass(ITypeSymbol type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class } or ITypeParameterSymbol { IsValueType: false };
 
         static INamedTypeSymbol? Class(ITypeSymbol type)
@@ -545,6 +555,12 @@ internal static class Operations
                    ? parameter.ConstraintTypes.Where(IsClass).Select(Class).FirstOrDefault(constraint => constraint is not null)
                    : (INamedTypeSymbol)type;
     }
+
+    /// <summary>
+    /// What a member is read of, as the compiler writes it into the tree: <c>(true ? x : other).Code</c>
+    /// is <c>x.Code</c> (#620). Every walk from a member down its path goes through here.
+    /// </summary>
+    public static IOperation? Target(IMemberReferenceOperation member) => member.Instance is { } instance ? AsCompiled(instance) : null;
 
     /// <summary>A member read of a scalar value, which is no property the model maps.</summary>
     public static bool IsScalarMember(IOperation node)

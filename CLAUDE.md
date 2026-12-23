@@ -2053,6 +2053,10 @@ refusal stays, for a compiler that runs no analyzer.
   text in the lambda the compiler makes. Three copies of the walk each reported it.
   `Operations.AsCompiled` is what the compiler leaves out of a tree: C#'s own plus, and a `?:` whose
   condition is a constant. It keeps an `&&` and an `||` with a constant, unless the whole is one.
+  A walk from a member to what it is read of goes through `Operations.Target`, never through the
+  operation's instance: `(true ? x : null!).Code` is `x.Code` (#620), and
+  `The_entity_behind_a_constant_choice_is_the_entity` asks every shape once more with the entity
+  behind such a choice.
 - **A rule reports only what is decided by the code, and the grid says what that is:** a row with a
   variable is asked with several values of its type, a null among them, and is to be reported
   exactly when the factory refuses it with every one. Code over a type parameter is held the
