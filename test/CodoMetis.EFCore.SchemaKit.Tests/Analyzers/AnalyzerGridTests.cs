@@ -114,6 +114,15 @@ public sealed class AnalyzerGridTests
             yield return new Row(true, $"x => x.{name} > v", type);
             yield return new Row(false, $"x => x.{name} ?? v", type.TrimEnd('?'));
 
+            // A char beside every number under two casts, of which each may be left out (#619).
+            if (type is "char" or "char?")
+                foreach (var (to, _) in Properties())
+                foreach (var (_, other) in Properties().Where(one => one.Type.TrimEnd('?') is "char" or "short" or "int" or "uint" or "long" or "decimal"))
+                {
+                    yield return new Row(true, $"x => ({to})x.{name} == x.{other}");
+                    yield return new Row(true, $"x => ({to})(int{(type is "char?" ? "?" : "")})x.{name} == x.{other}");
+                }
+
             foreach (var (to, other) in Properties())
             {
                 yield return new Row(false, $"x => ({to})x.{name}");
@@ -145,7 +154,7 @@ public sealed class AnalyzerGridTests
         + "public class Keyed<T> { public T Key { get; set; } = default!; } public class Named<T> where T : notnull { public T Name { get; set; } = default!; } public class Tagged<T> where T : class { public T Tag { get; set; } = default!; } public class Loose<T> where T : class? { public T Any { get; set; } = default!; } "
         + "public sealed class OfKey : Keyed<string> { } public sealed class OfName : Named<string> { } public sealed class OfTag : Tagged<string> { } public sealed class OfAny : Loose<string> { } "
         + "public sealed class DocPlus : Doc { public int Extra { get; set; } public string? Remark { get; set; } } public sealed class DocMinus : Doc { public string? Remark { get; set; } } "
-        + "public class Doc : DocBase, IDoc { public int Count { get; set; } public short Small { get; set; } public decimal Amount { get; set; } public double Dbl { get; set; } public double? NDbl { get; set; } public float? NFlt { get; set; } public char Grade { get; set; } public char? NGrade { get; set; } "
+        + "public class Doc : DocBase, IDoc { public int Count { get; set; } public long Long { get; set; } public uint? NUint { get; set; } public short Small { get; set; } public decimal Amount { get; set; } public double Dbl { get; set; } public double? NDbl { get; set; } public float? NFlt { get; set; } public char Grade { get; set; } public char? NGrade { get; set; } "
         + "public int? NCount { get; set; } public Status Status { get; set; } public Status? NStatus { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } public string Str { get; set; } = \"\"; public string? NStr { get; set; } public int[] Tags { get; set; } = []; "
         + "public System.Collections.Generic.List<int> List { get; set; } = []; public System.Collections.Generic.List<Uri> Links { get; set; } = []; public Uri Link { get; set; } = null!; public System.Collections.Generic.Dictionary<string, int> Map { get; set; } = []; public short? NSmall { get; set; } public Inner Inner { get; set; } = new(); public Money Money { get; set; } public Money? NMoney { get; set; } public DateTime Date { get; set; } public Guid Guid { get; set; } public int Field; "
         + "public OfKey OfKey { get; set; } = new(); public OfName OfName { get; set; } = new(); public OfTag OfTag { get; set; } = new(); public OfAny OfAny { get; set; } = new(); }";
@@ -197,6 +206,7 @@ public sealed class AnalyzerGridTests
         // a value; two chars, a char and a value, and SQL written by hand on one side.
         .. Conditions("x.Grade == x.Count", "x.Count != x.Grade", "x.Grade > x.Small", "x.NGrade == x.NCount", "x.Grade == x.Str.Length", "(x.NGrade ?? 'a') == x.Count", "x.Grade == (x.NCount ?? 5)", "(int)x.Grade == x.Count", "(int?)x.NGrade < x.NSmall",
             "x.Flag && !(x.Grade == x.Count)", "(x.Grade == x.Count) == x.Flag", "x.Grade == x.Dbl", "x.Grade == (int)x.Status",
+            "(int)x.Grade == x.Long", "(int?)x.NGrade < x.NUint", "(long)(int)x.Grade == x.Count", "(double)(int)x.Grade == x.Dbl", "(object)x.Grade == (object)x.Count", "x.Grade == (int)x.Long", "(int)x.Grade == x.Grade",
             "x.Grade == x.NGrade", "x.Grade == (x.NGrade ?? 'a')", "(int)x.Grade == (int)x.NGrade!.Value", "x.Grade == 5", "5 < x.Grade", "x.Count == 'a'", "x.Grade == Sql.Raw<int>(\"{Count}\")", "Sql.Raw<char>(\"{Grade}\") == x.Count", "x.NGrade == Sql.Raw<int?>(\"{NCount}\")"),
 
         // What the compiler folds: a name, a ?: with a constant condition, a constant condition; and an
@@ -341,6 +351,10 @@ public sealed class AnalyzerGridTests
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == x.Id)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Amount > x.Grade)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Grade == (int)x.Amount)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (long)(int?)x.Grade == x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Grade == Sql.Raw<int>(\"ascii({Code})\"))", "")]
+    [DataRow("PgSchema.Where<Doc>(x => Sql.Raw<int>(\"ascii({Grade})\") == x.Id)", "")]
     [DataRow("SqlServerSchema.Where<Doc>(x => x.Id != x.Grade)", "SK2001, SK2015")]
     [DataRow("new SqlServerSchema<Doc>().Key(x => new { x.Id, x.Code })", "SK2012")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (double)x.Id != 1)", "SK2001")]

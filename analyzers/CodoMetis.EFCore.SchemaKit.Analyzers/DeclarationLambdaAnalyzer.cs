@@ -410,18 +410,32 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
         }
 
-        // The translator's ComparesACharWithANumber (#619), where C# compares the two as ints: for a
-        // wider number the conversion of the char is refused by itself. The conversion is reported.
+        // The translator's ComparesACharWithANumber (#619), said once: where a conversion on either side
+        // is refused by itself, char to long among them, the comparison is reported by that. Under
+        // (int)x.Grade == x.Total every one is left out, and only the two types say it.
         private void CharBesideANumber(IOperation side, IOperation other)
         {
-            if (!Reads(side) || !Reads(other) || side.Type is not { } compared || TypeRules.Underlying(compared).SpecialType != SpecialType.System_Int32)
+            if (!Reads(side) || !Reads(other) || IsConvertedOtherwise(side) || IsConvertedOtherwise(other))
                 return;
 
             var (character, number) = (Operations.Unconverted(side), Operations.Unconverted(other));
             if (character.Type is { } from && TypeRules.IsCharacter(from) && number.Type is { } with && TypeRules.IsNumber(with) && !IsByHand(character) && !IsByHand(number))
-                Report(Descriptors.Conversion, Operations.AsCompiled(side), TypeRules.Underlying(from), TypeRules.Underlying(compared));
+                Report(Descriptors.Conversion, Operations.AsCompiled(side), TypeRules.Underlying(from), TypeRules.Underlying(with));
 
             static bool IsByHand(IOperation node) => node is IInvocationOperation call && Operations.IsRaw(call);
+        }
+
+        private bool IsConvertedOtherwise(IOperation node)
+        {
+            while ((node = Operations.AsCompiled(node)) is IConversionOperation { Operand: { Type: { } from } operand, Type: { } to })
+            {
+                if (!TypeRules.IsSilentConversion(from, to, compilation))
+                    return true;
+
+                node = operand;
+            }
+
+            return false;
         }
 
         // The enum under a cast is the column's where the side reads the entity. A value under one

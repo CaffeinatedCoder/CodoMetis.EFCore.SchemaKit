@@ -1819,7 +1819,8 @@ what is still missing: `[SchemaFunction]`).
   converts it before the database sees it, unless the conversion is a method's, a `decimal`'s or an
   operator of the consumer's, which the tree holds.
 - **A `char` compared with a number is refused where both sides read the entity** (#619,
-  `Conversions.ComparesACharWithANumber`), computed or not, and is `SK2001` in the build. No database
+  `Conversions.ComparesACharWithANumber`), computed or not, and is `SK2001` in the build, also where every cast around it
+  is left out by itself, `(int)x.Grade == x.Total` over a `long`. No database
   answers as C# does: PostgreSQL has no operator for the two (42883), SQLite compares the character
   and is true of other rows (`SQLite_compares_the_character_and_CSharp_the_code`), and on SQL
   Server a `char` is stored through a converter, so the model refused it already. A value beside a
@@ -2034,9 +2035,9 @@ refusal stays, for a compiler that runs no analyzer.
 - **Two generated grids hold the same under every marker and role** (#602, `AnalyzerGridTests`,
   `AnalyzerGrid`): every form of a value, a constant, a variable, one that can hold null, each
   under every cast and boxed, in every place a value stands (5,706 rows), and a property of
-  every type under a plus, in a text, under every cast and beside every other (3,872 rows). A
+  every type under a plus, in a text, under every cast and beside every other, a `char` under two casts too (5,040 rows). A
   type or a cast is a word in a list there, and what does not compile is no row. The catalogue of
-  the sweep at depth two (#548) is run the same way, 17,991 rows, and so are the shapes it does not
+  the sweep at depth two (#548) is run the same way, 18,937 rows, and so are the shapes it does not
   nest (`A_shape_is_reported_exactly_when_the_factory_refuses_it`).
 - **What reads the entity and has no translation is `SK2019`** (#604, decided by the maintainer on
   2026-12-23), by `Translated`, which is the translator's dispatch as a closed list: a case added
