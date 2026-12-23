@@ -63,7 +63,7 @@ public sealed class UnreadLegacyAnnotationTests
         {
             ("CustomIndex:CompositeIndexes", "indexes of Animal", "call UseSchemaKit() on the options builder of UseSqlServer"),
             ("CustomTemporal:Constraints", "temporal constraints of Animal", "call UseSchemaKit() on the options builder of UseNpgsql"),
-            ("CustomTemporal:ForeignKeys", "temporal foreign keys of Animal", "issues/478"),
+            ("CustomTemporal:ForeignKeys", "temporal foreign keys of Animal", "remove HasTemporalForeignKey and scaffold a migration with 5.6.0"),
             ("CustomExclusion:Constraints", "exclusion constraints of Animal", "call UseSchemaKit() on the options builder of UseNpgsql"),
         }
         from provider in Enum.GetValues<Provider>()
