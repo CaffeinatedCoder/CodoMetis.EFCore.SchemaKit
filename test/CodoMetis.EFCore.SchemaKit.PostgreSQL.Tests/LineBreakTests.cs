@@ -164,6 +164,11 @@ public sealed class LineBreakTests
             new[] { "CREATE INDEX ix ON role_grants (\"GranteeId\") WHERE (\"RoleId\" > 1 AND (\"Note\" <> 'c:\\old--x\\' \n));" },
             Contexts.Diff<LineBreakModels.Bare, LineBreakModels.PathWithTwoHyphens>().Sql());
 
+    /// <summary>A column is something where the text is read: with nothing in its place the two hyphens around it were a comment, and the text behind them was let through.</summary>
+    [TestMethod]
+    public void A_column_between_two_hyphens_makes_no_comment()
+        => Assert.AreEqual("N'a\\nb'", Findings<LineBreakModels.AColumnBetweenHyphens>().Single().Quoted);
+
     /// <summary>In a constraint's element and condition and in a guard's too, each under the word for its part.</summary>
     [TestMethod]
     public void The_finding_names_the_part_of_each_kind_of_object()
@@ -307,8 +312,8 @@ public sealed class LineBreakTests
         {
             var statement = operations.OfType<SqlOperation>().Single();
             Assert.IsTrue(statement.SuppressTransaction);
-            Assert.AreEqual(@"CREATE INDEX CONCURRENTLY U&""ix\2028over\000Alines"" ON role_grants (""RoleId"") WHERE ""Note"" = E'first line\nsecond\u2028line';", statement.Sql);
-            Assert.AreEqual("Pg.Index 'ix\\u2028over\nlines' on RoleGrant", statement.FindAnnotation("CodoMetis:SchemaKit:Object")?.Value);
+            Assert.AreEqual(@"CREATE INDEX CONCURRENTLY U&""ix\0085\2028over\000Alines\2029"" ON role_grants (""RoleId"") WHERE ""Note"" = E'first line\nsecond\u2028line';", statement.Sql);
+            Assert.AreEqual("Pg.Index 'ix\\u0085\\u2028over\nlines\\u2029' on RoleGrant", statement.FindAnnotation("CodoMetis:SchemaKit:Object")?.Value);
         }
     }
 

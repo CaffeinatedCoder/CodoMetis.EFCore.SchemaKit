@@ -130,3 +130,15 @@ Good to know:
   exclusion constraint).
 - **Leave the old migration as it is.** On a new database an idempotent script still creates the
   object with the indented text, and your two migrations put it right.
+- **Rename an object whose own name has a line break.** Its name in the database has four blanks more
+  in front of every line after the first. The check says `Missing`, and the migration of step 1 fails
+  (42704). Rename it by hand, with `\000A` for the line break:
+
+  ```sql
+  ALTER INDEX U&"ix\000A    name" RENAME TO U&"ix\000Aname";
+  ALTER TABLE role_grants RENAME CONSTRAINT U&"ex\000A    name" TO U&"ex\000Aname";
+  ALTER TRIGGER U&"rc\000A    name" ON role_grants RENAME TO U&"rc\000Aname";
+  ```
+
+  Then run the check again. If it now says `Different`, the object has an indented text too, and the
+  two migrations are next (`An_object_the_idempotent_script_built_under_an_indented_name_is_renamed_by_hand`).

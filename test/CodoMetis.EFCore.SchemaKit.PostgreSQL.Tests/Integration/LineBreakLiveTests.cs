@@ -233,43 +233,89 @@ public sealed class LineBreakLiveTests
         Assert.IsInstanceOfType<CatalogFinding.Different>(found.Finding);
     }
 
+    // The statements that create the model's objects, as a version before rc.1 wrote them: over
+    // several lines, which the idempotent script then indented.
+    private static LiveDatabase BuiltBefore<TModel>(string carried, string written) where TModel : ITestModel
+    {
+        LiveDatabase database = new();
+        database.Create<LineBreakModels.Bare>();
+        var statements = Contexts.Diff<LineBreakModels.Bare, TModel>().Sql();
+        foreach (var statement in statements)
+        {
+            StringAssert.Contains(statement, carried);
+            database.Execute(Indented(statement.Replace(carried, written, StringComparison.Ordinal)));
+        }
+
+        return database;
+    }
+
+    private static string Indented(string statement) => $"DO $EF$\nBEGIN\n    {statement.Replace("\n", "\n    ", StringComparison.Ordinal)}\nEND $EF$;";
+
+    private static List<VerifiedObject> NotPresent<TModel>(LiveDatabase database) where TModel : ITestModel
+    {
+        using var context = Contexts.Of<TModel>(database.ConnectionString);
+        return [.. context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().NotPresent];
+    }
+
     /// <summary>
-    /// The way to put such an index right, which nothing else does since the next diff is empty: a
-    /// migration without the declaration and one with it again. Applied by the idempotent script
-    /// themselves, they leave the index the model declares, and the verifier says so.
+    /// The way to put such objects right, which nothing else does since the next diff is empty: a
+    /// migration without the declarations and one with them again. Applied by the idempotent script
+    /// themselves, they leave what the model declares, and the verifier says so: a unique index, an
+    /// index on an expression, an exclusion constraint and a guard.
     /// </summary>
     [TestMethod]
     public void Two_migrations_put_right_what_the_idempotent_script_built_before()
     {
-        using var database = ByScript<LineBreakModels.Scenario>(MigrationsSqlGenerationOptions.Idempotent);
-        database.Execute("DROP INDEX ux_two_lines");
-        database.Execute("CREATE UNIQUE INDEX ux_two_lines ON role_grants (\"GranteeId\") WHERE \"Note\" = 'first line\n    second line'");
+        using var database = BuiltBefore<LineBreakModels.Scenario>(@"E'first line\nsecond line'", "'first line\nsecond line'");
 
         using var context = Contexts.Of<LineBreakModels.Scenario>(database.ConnectionString);
-        using var without = Contexts.Of<LineBreakModels.ScenarioWithoutTheUniqueIndex>(database.ConnectionString);
-        var differ = context.GetService<IMigrationsModelDiffer>();
-        Assert.IsEmpty(differ.GetDifferences(LineBreakModels.WrittenSnapshot<LineBreakModels.Scenario>().GetRelationalModel(), context.Relational()));
+        Assert.IsEmpty(context.GetService<IMigrationsModelDiffer>().GetDifferences(LineBreakModels.WrittenSnapshot<LineBreakModels.Scenario>().GetRelationalModel(), context.Relational()));
+        var found = NotPresent<LineBreakModels.Scenario>(database);
+        Assert.HasCount(4, found);
+        foreach (var each in found) Assert.IsInstanceOfType<CatalogFinding.Different>(each.Finding, each.ToString());
 
-        // The index with the other text lets in what it was declared against, and the one that replaces it is refused while the rows are there.
-        database.Execute("ALTER TABLE role_grants DROP CONSTRAINT ex_two_lines");
+        // What they were declared against goes in, and the guard lets it out again.
         Grant(database, 1);
         Grant(database, 1);
+        Grant(database, 2);
+        database.Execute("DELETE FROM role_grants WHERE \"GranteeId\" = 2");
 
-        Indented(without.GetService<IMigrationsModelDiffer>().GetDifferences(context.Relational(), without.Relational()));
-        var again = differ.GetDifferences(without.Relational(), context.Relational());
-        Assert.AreEqual("23505 ux_two_lines", Refused(database, _ => Indented(again)));
+        foreach (var statement in Contexts.Diff<LineBreakModels.Scenario, LineBreakModels.Bare>().Sql()) database.Execute(Indented(statement));
+
+        // The second is refused while the rows are there, by the index and by the constraint alike.
+        var again = Contexts.Diff<LineBreakModels.Bare, LineBreakModels.Scenario>().Sql();
+        Assert.AreEqual("23505 ux_two_lines", Refused(database, _ => database.Execute(Indented(again.Single(statement => statement.Contains("ux_two_lines", StringComparison.Ordinal))))));
+        Assert.AreEqual("23P01 ex_two_lines", Refused(database, _ => database.Execute(Indented(again.Single(statement => statement.Contains("ex_two_lines", StringComparison.Ordinal))))));
         database.Execute("TRUNCATE role_grants");
-        Indented(again);
-        Indented([.. differ.GetDifferences(null, context.Relational()).Where(operation => operation is SqlOperation { Sql: var sql } && sql.Contains("ex_two_lines", StringComparison.Ordinal))]);
+        foreach (var statement in again) database.Execute(Indented(statement));
 
-        void Indented(IReadOnlyList<MigrationOperation> operations)
-        {
-            foreach (var statement in operations.Sql())
-                database.Execute($"DO $EF$\nBEGIN\n    {statement.Replace("\n", "\n    ", StringComparison.Ordinal)}\nEND $EF$;");
-        }
+        Assert.IsEmpty(NotPresent<LineBreakModels.Scenario>(database));
+        Grant(database, 1);
+        Assert.AreEqual("23514 rc_two_lines", Refused(database, _ => database.Execute("DELETE FROM role_grants")));
+    }
 
-        var report = context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
-        Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
+    /// <summary>
+    /// A line break in an object's own name is not put right that way: the object is there under
+    /// the indented name, so the verifier misses it, and the migration that drops it is refused
+    /// (42704). Renamed by hand it is the one the model declares.
+    /// </summary>
+    [TestMethod]
+    public void An_object_the_idempotent_script_built_under_an_indented_name_is_renamed_by_hand()
+    {
+        using var database = BuiltBefore<LineBreakModels.OwnNames>(@"\000Aname""", "\nname\"");
+        var found = NotPresent<LineBreakModels.OwnNames>(database);
+        Assert.HasCount(3, found);
+        foreach (var each in found) Assert.IsInstanceOfType<CatalogFinding.Missing>(each.Finding, each.ToString());
+
+        var drops = Contexts.Diff<LineBreakModels.OwnNames, LineBreakModels.Bare>().Sql();
+        Assert.HasCount(3, drops);
+        foreach (var drop in drops) StringAssert.StartsWith(Refused(database, _ => database.Execute(Indented(drop))), "42704", drop);
+
+        database.Execute("""ALTER INDEX U&"ix\000A    name" RENAME TO U&"ix\000Aname";""");
+        database.Execute("""ALTER TABLE role_grants RENAME CONSTRAINT U&"ex\000A    name" TO U&"ex\000Aname";""");
+        database.Execute("""ALTER TRIGGER U&"rc\000A    name" ON role_grants RENAME TO U&"rc\000Aname";""");
+        Assert.IsEmpty(NotPresent<LineBreakModels.OwnNames>(database));
+        foreach (var drop in drops) database.Execute(Indented(drop));
     }
 
     /// <summary>One built outside a transaction, which the idempotent script does not carry: by commands and by the plain script it is the index a transaction builds.</summary>
@@ -278,7 +324,7 @@ public sealed class LineBreakLiveTests
     {
         using var written = new LiveDatabase();
         written.Create<LineBreakModels.Bare>();
-        written.Execute("CREATE INDEX \"ix\u2028over\nlines\" ON role_grants (\"RoleId\") WHERE \"Note\" = 'first line\nsecond\u2028line'");
+        written.Execute("CREATE INDEX \"ix\u0085\u2028over\nlines\u2029\" ON role_grants (\"RoleId\") WHERE \"Note\" = 'first line\nsecond\u2028line'");
 
         using var commands = ByCommands<LineBreakModels.Concurrent>();
         using var plain = ByScript<LineBreakModels.Concurrent>(MigrationsSqlGenerationOptions.Default);
