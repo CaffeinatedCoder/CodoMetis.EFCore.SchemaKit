@@ -193,6 +193,12 @@ public sealed class AnalyzerGridTests
             "x.NCount ?? 'a'", "(object)x.NGrade ?? \"a\""),
         .. Conditions("(x.NGrade ?? 0) == 65", "(x.NCount ?? x.Grade) == 65", "(x.NGrade ?? 'a') == 'b'", "(x.NGrade ?? 'a') == 65"),
 
+        // A char compared with a number that is read too (#619), computed, under a cast and in front of
+        // a value; two chars, a char and a value, and SQL written by hand on one side.
+        .. Conditions("x.Grade == x.Count", "x.Count != x.Grade", "x.Grade > x.Small", "x.NGrade == x.NCount", "x.Grade == x.Str.Length", "(x.NGrade ?? 'a') == x.Count", "x.Grade == (x.NCount ?? 5)", "(int)x.Grade == x.Count", "(int?)x.NGrade < x.NSmall",
+            "x.Flag && !(x.Grade == x.Count)", "(x.Grade == x.Count) == x.Flag", "x.Grade == x.Dbl", "x.Grade == (int)x.Status",
+            "x.Grade == x.NGrade", "x.Grade == (x.NGrade ?? 'a')", "(int)x.Grade == (int)x.NGrade!.Value", "x.Grade == 5", "5 < x.Grade", "x.Count == 'a'", "x.Grade == Sql.Raw<int>(\"{Count}\")", "Sql.Raw<char>(\"{Grade}\") == x.Count", "x.NGrade == Sql.Raw<int?>(\"{NCount}\")"),
+
         // What the compiler folds: a name, a ?: with a constant condition, a constant condition; and an
         // AND and an OR with a constant, which it does not.
         .. Conditions("x.Str == nameof(x.Str)", "x.Str == string.Intern(nameof(x.Str))", "x.Str + nameof(x.Count) == \"a\"", "x.Str.Replace(nameof(x.Str), \"a\") == \"b\"", "nameof(x.Str) == \"Str\"", "x.Str != null && nameof(x.Str) != x.NStr", "nameof(x.Str) == x.Str",
@@ -307,6 +313,9 @@ public sealed class AnalyzerGridTests
     [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0)", "SK2001")]
     [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0.5)", "SK2001")]
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Grade == x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Amount > x.Grade)", "SK2001")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => x.Id != x.Grade)", "SK2001, SK2015")]
     [DataRow("new SqlServerSchema<Doc>().Key(x => new { x.Id, x.Code })", "SK2012")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (double)x.Id != 1)", "SK2001")]
     public async Task What_is_refused_is_said_by_the_rule_that_knows_it(string declaration, string ids)

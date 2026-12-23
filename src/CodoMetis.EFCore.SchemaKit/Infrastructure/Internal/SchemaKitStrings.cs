@@ -601,6 +601,11 @@ internal static class SchemaKitStrings
         => $"C# makes a {TypeName(to)} of the char in '{node}', its code. The column holds the character, which a database puts beside no number. " +
            $"Give the ?? a char (x.Grade ?? 'A'); where the code is what is meant: {WriteItAsSql}";
 
+    public static string CharacterComparedWithANumber(System.Linq.Expressions.Expression node)
+        => $"'{node}' compares a char with a number, and both are read from the entity. C# compares the char's code. The column holds the " +
+           "character, which a database compares with a number in another way or not at all. Compare the property with a char " +
+           $"(x.Grade == 'A'); where the code is what is meant: {WriteItAsSql}";
+
     public static string NotFiniteBesideAnInteger(System.Linq.Expressions.Expression node, Type from)
         => $"'{node}' gives a NaN or an infinity for a {TypeName(from)}, whose column has no such number: the database reads it as the " +
            $"column's type and refuses it. Give the ?? a number (x.Count ?? 0.5); where the value is what is meant: {WriteItAsSql}";

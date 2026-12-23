@@ -116,8 +116,24 @@ internal static class Conversions
     /// <see cref="SilentConversions" /> for a comparison, whose number becomes the character (#603).
     /// </summary>
     internal static bool IsCharBesideANumber(System.Linq.Expressions.Expression operand, Type result)
-        => (Nullable.GetUnderlyingType(Unconverted(operand).Type) ?? Unconverted(operand).Type) == typeof(char)
-           && Type.GetTypeCode(Nullable.GetUnderlyingType(result) ?? result) is >= TypeCode.SByte and <= TypeCode.Decimal;
+        => IsChar(Unconverted(operand).Type) && IsNumber(result);
+
+    /// <summary>
+    /// Whether one side of a comparison is a char and the other a number, under the conversions C# puts
+    /// around both, <c>x.Grade == x.Count</c>. C# compares the code, and the column holds the
+    /// character: PostgreSQL has no operator for the two (42883), and SQLite compares them as a text
+    /// and a number and is true of other rows (#619). Asked of two sides that both read the entity;
+    /// a value beside a char is written as the character.
+    /// </summary>
+    internal static bool ComparesACharWithANumber(System.Linq.Expressions.Expression left, System.Linq.Expressions.Expression right)
+    {
+        var (one, other) = (Unconverted(left).Type, Unconverted(right).Type);
+        return (IsChar(one) && IsNumber(other)) || (IsNumber(one) && IsChar(other));
+    }
+
+    private static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
+
+    private static bool IsNumber(Type type) => Type.GetTypeCode(Nullable.GetUnderlyingType(type) ?? type) is >= TypeCode.SByte and <= TypeCode.Decimal;
 
     /// <summary>
     /// Whether a <c>??</c> gives a NaN or an infinity for an integer that is null. The column has no such

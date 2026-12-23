@@ -1818,6 +1818,14 @@ what is still missing: `[SchemaFunction]`).
   The analyzer says `SK2001` and `SK2010`. Of a value in front of a `??` nothing is asked: C#
   converts it before the database sees it, unless the conversion is a method's, a `decimal`'s or an
   operator of the consumer's, which the tree holds.
+- **A `char` compared with a number is refused where both sides read the entity** (#619,
+  `Conversions.ComparesACharWithANumber`), computed or not, and is `SK2001` in the build. No database
+  answers as C# does: PostgreSQL has no operator for the two (42883), SQLite compares the character
+  and is true of other rows (`SQLite_compares_the_character_and_CSharp_the_code`), and on SQL
+  Server a `char` is stored through a converter, so the model refused it already. A value beside a
+  `char` is written as the character, and SQL written by hand on one side is not judged. The sweep has
+  the pairs as rows that have to be refused (`No_char_is_compared_with_a_number`), since EF Core's query
+  has the same text.
 - **A null test of an enum is taken, however the enum is stored** (#605, decided by the maintainer
   on 2026-12-23): `x.Kind == null` is `IS NULL`, as `HasValue` is. The refusal of a compared enum is
   asked behind it, and a cast around the enum still has to keep its value. The parity sweep has

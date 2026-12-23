@@ -177,6 +177,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     RefuseEnum(comparison.RightOperand);
                     CharCode(comparison.LeftOperand, comparison.RightOperand);
                     CharCode(comparison.RightOperand, comparison.LeftOperand);
+                    CharBesideANumber(comparison.LeftOperand, comparison.RightOperand);
+                    CharBesideANumber(comparison.RightOperand, comparison.LeftOperand);
                     break;
 
                 // ((Stay)x).GuestId and (x as Stay)!.GuestId: a step of a path to a property of a
@@ -406,6 +408,20 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (Operations.AsCompiled(side) is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
                 && !Reads(other) && ValueRules.Constant(other) is int code and (< char.MinValue or > char.MaxValue))
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
+        }
+
+        // The translator's ComparesACharWithANumber (#619), where C# compares the two as ints: for a
+        // wider number the conversion of the char is refused by itself. The conversion is reported.
+        private void CharBesideANumber(IOperation side, IOperation other)
+        {
+            if (!Reads(side) || !Reads(other) || side.Type is not { } compared || TypeRules.Underlying(compared).SpecialType != SpecialType.System_Int32)
+                return;
+
+            var (character, number) = (Operations.Unconverted(side), Operations.Unconverted(other));
+            if (character.Type is { } from && TypeRules.IsCharacter(from) && number.Type is { } with && TypeRules.IsNumber(with) && !IsByHand(character) && !IsByHand(number))
+                Report(Descriptors.Conversion, Operations.AsCompiled(side), TypeRules.Underlying(from), TypeRules.Underlying(compared));
+
+            static bool IsByHand(IOperation node) => node is IInvocationOperation call && Operations.IsRaw(call);
         }
 
         // The enum under a cast is the column's where the side reads the entity. A value under one
