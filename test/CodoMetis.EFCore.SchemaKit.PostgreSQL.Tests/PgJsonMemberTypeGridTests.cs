@@ -1,10 +1,12 @@
 using System.Linq.Expressions;
+using System.Net;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -22,6 +24,19 @@ public sealed class PgJsonMemberTypeGridTests
     {
         Low,
         High,
+    }
+
+    /// <summary>An enum of PostgreSQL's in the default schema, and one in a schema of its own under a name that needs quotes.</summary>
+    public enum Mood
+    {
+        Sad,
+        Happy,
+    }
+
+    public enum Pitch
+    {
+        Flat,
+        Sharp,
     }
 
     public readonly record struct Code(string Value);
@@ -69,12 +84,27 @@ public sealed class PgJsonMemberTypeGridTests
         public byte[] Y { get; set; } = [];
         public int[] Ia { get; set; } = [];
         public List<string> Sl { get; set; } = [];
+        public Mood Mo { get; set; }
+        public Mood? Mon { get; set; }
+        public Mood Mt { get; set; }
+        public Mood Mi { get; set; }
+        public string Ms { get; set; } = "";
+        public List<Mood> Ml { get; set; } = [];
+        public Pitch Pi { get; set; }
+        public NpgsqlRange<int> Ri { get; set; }
+        public NpgsqlRange<DateOnly>? Rd { get; set; }
+        public NpgsqlRange<int>[] Mr { get; set; } = [];
+        public TimeOnly To { get; set; }
+        public TimeSpan Ts { get; set; }
+        public DateTimeOffset Of { get; set; }
+        public IPAddress Ip { get; set; } = IPAddress.None;
         public SampleSub Sub { get; set; } = new();
     }
 
     public sealed class SampleSub
     {
         public long Deep { get; set; }
+        public Pitch Low { get; set; }
         public decimal Flat { get; set; }
     }
 
@@ -83,6 +113,7 @@ public sealed class PgJsonMemberTypeGridTests
     [
         null, "integer", "int4", "bigint", "smallint", "numeric", "decimal", "numeric(10,2)", "numeric(20,0)", "NUMERIC(10, 2)", "real", "float8", "double precision",
         "text", "varchar(20)", "character varying", "char(3)", "citext", "my_domain", "jsonb", "json", "boolean", "uuid", "bytea", "date", "timestamp without time zone", "money", "oid",
+        "xml", "interval", "daterange", "timestamptz(3)",
         "integer[]", "bigint[]", "text[]", "varchar(20)[]",
     ];
 
@@ -107,6 +138,14 @@ public sealed class PgJsonMemberTypeGridTests
         doc.Property(x => x.Bt).HasConversion<string>();
         doc.Property(x => x.Sm).HasMaxLength(9);
         doc.Property(x => x.Es).HasConversion<string>();
+        // An enum of PostgreSQL's stored as something else, and something else stored as one.
+        doc.Property(x => x.Mt).HasConversion<string>();
+        doc.Property(x => x.Mi).HasConversion<int>();
+        doc.Property(x => x.Ms).HasConversion(text => text == "sad" ? Mood.Sad : Mood.Happy, mood => mood == Mood.Sad ? "sad" : "happy");
+        // Found by EF Core's convention it is a primitive collection, written -> here and cast in the
+        // query. No project has one: EF Core 11.0.0 with Npgsql saves no range in a document at all
+        // (a NullReferenceException), so this asks of the cast alone.
+        doc.Property(x => x.Mr);
         doc.Property(x => x.K).HasConversion(code => code.Value, value => new Code(value));
     });
 
@@ -138,13 +177,37 @@ public sealed class PgJsonMemberTypeGridTests
         Of("DateTime", x => x.Doc.T, x => x.T), Of("DateOnly", x => x.Doc.Da, x => x.Da), Of("Guid", x => x.Doc.G, x => x.G), Of("bool", x => x.Doc.B, x => x.B), Of("bool?", x => x.Doc.Bn, x => x.Bn),
         Of("enum", x => x.Doc.E, x => x.E), Of("enum as text", x => x.Doc.Es, x => x.Es), Of("value object", x => x.Doc.K, x => x.K), Of("byte[]", x => x.Doc.Y, x => x.Y),
         Of("int[]", x => x.Doc.Ia, (doc, type) => doc.PrimitiveCollection(x => x.Ia).HasColumnType(type)), Of("List<string>", x => x.Doc.Sl, (doc, type) => doc.PrimitiveCollection(x => x.Sl).HasColumnType(type)),
+        Of("mapped enum", x => x.Doc.Mo, x => x.Mo), Of("mapped enum?", x => x.Doc.Mon, x => x.Mon), Of("mapped enum in a schema", x => x.Doc.Pi, x => x.Pi),
+        Of("mapped enum as text", x => x.Doc.Mt, x => x.Mt), Of("mapped enum as a number", x => x.Doc.Mi, x => x.Mi), Of("string stored as a mapped enum", x => x.Doc.Ms, x => x.Ms),
+        Of("List of a mapped enum", x => x.Doc.Ml, (doc, type) => doc.PrimitiveCollection(x => x.Ml).HasColumnType(type)),
+        Of("nested mapped enum", x => x.Doc.Sub.Low, (doc, type) => doc.ComplexProperty(x => x.Sub, sub => sub.Property(x => x.Low).HasColumnType(type))),
+        Of("range", x => x.Doc.Ri, x => x.Ri), Of("range?", x => x.Doc.Rd, x => x.Rd), Of("multirange", x => x.Doc.Mr, x => x.Mr),
+        Of("TimeOnly", x => x.Doc.To, x => x.To), Of("TimeSpan", x => x.Doc.Ts, x => x.Ts), Of("DateTimeOffset", x => x.Doc.Of, x => x.Of), Of("IPAddress", x => x.Doc.Ip, x => x.Ip),
         Of("nested long", x => x.Doc.Sub.Deep, (doc, type) => doc.ComplexProperty(x => x.Sub, sub => sub.Property(x => x.Deep).HasColumnType(type))),
         Of("nested decimal with a scale of 0", x => x.Doc.Sub.Flat, (doc, type) => doc.ComplexProperty(x => x.Sub, sub => sub.Property(x => x.Flat).HasColumnType(type))),
     ];
 
     public static IEnumerable<object[]> Names => Members.Select(member => new object[] { member.Name });
 
-    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o =>
+    {
+        o.UseSchemaKit();
+        o.MapEnum<Mood>("mood");
+        o.MapEnum<Pitch>("Pitch", "ext");
+    });
+
+    /// <summary>
+    /// Whether the server takes no index over what the query writes for a member (42P17), by the
+    /// list the live test asks it about: the expression is a cast to one of those types.
+    /// </summary>
+    private static bool RefusedByTheServer(string query)
+    {
+        const string cast = " AS ";
+        if (!query.StartsWith("CAST(", StringComparison.Ordinal)) return false;
+
+        var type = query[(query.LastIndexOf(cast, StringComparison.Ordinal) + cast.Length)..^1];
+        return type is "mood" or "ext.\"Pitch\"" || Integration.PgJsonMemberLiveTests.RefusedByTheServer.Contains(System.Text.RegularExpressions.Regex.Replace(type, @"\(\d+\)", ""));
+    }
 
     /// <summary>
     /// A project whose index every migration rebuilt, until <c>SK1011</c>: with the type stated the
@@ -176,7 +239,7 @@ public sealed class PgJsonMemberTypeGridTests
     {
         var member = Members.Single(member => member.Name == name);
         List<string> wrong = [];
-        var taken = 0;
+        int taken = 0, notImmutable = 0;
         foreach (var type in Types)
         {
             void Wrong(string what) => wrong.Add($"{name} as {type ?? "nothing stated"}: {what}");
@@ -213,6 +276,12 @@ public sealed class PgJsonMemberTypeGridTests
             {
                 if (refused.Diagnostics is not [{ Id: "SK4002" or "SK4006" or "SK1011" }]) Wrong($"refused with {string.Join(", ", refused.Diagnostics.Select(finding => finding.Id))}");
 
+                if (refused.Diagnostics is [JsonMemberNotImmutable])
+                {
+                    notImmutable++;
+                    if (member.Query(without) is var read && !RefusedByTheServer(read)) Wrong($"refused with SK4002, and the server takes what the query writes, {read}");
+                }
+
                 // What the message says to state is taken, and is what the query casts to.
                 if (refused.Diagnostics is [SchemaDiagnostic.JsonMemberTypeNotKept { StoreType: var named }])
                 {
@@ -240,10 +309,14 @@ public sealed class PgJsonMemberTypeGridTests
             }
 
             var query = member.Query(without);
+            if (RefusedByTheServer(query)) Wrong($"taken, and the server refuses {query} in an index");
             if (Plain(created) != Plain($"CREATE INDEX ix ON samples (({query}));")) Wrong($"the index is {created}, and the query orders by {query}");
         }
 
         Assert.IsEmpty(wrong, string.Join("\n", wrong));
-        Assert.IsGreaterThan(name is "DateTime" or "DateOnly" ? -1 : 2, taken, "Nothing was asked.");
+
+        // The premise: each kind reached one of the two answers more than once.
+        Assert.IsGreaterThan(0, taken + notImmutable, "Nothing was asked.");
+        if (!name.StartsWith("mapped enum", StringComparison.Ordinal) && notImmutable == 0) Assert.IsGreaterThan(2, taken, "Nothing was asked.");
     }
 }

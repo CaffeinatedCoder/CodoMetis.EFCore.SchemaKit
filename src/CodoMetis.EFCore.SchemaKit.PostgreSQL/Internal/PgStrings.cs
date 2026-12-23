@@ -59,10 +59,13 @@ internal static class PgStrings
 
     public static string JsonMemberCastNotImmutable(string what, string path, string storeType)
         => $"{what} reads '{path}', a member of a JSON document that is a '{storeType}'. A query reads it as a cast of the " +
-           "document's text to that type, which depends on the session's settings, and PostgreSQL takes such a cast neither " +
+           "document's text to that type. PostgreSQL does not count that cast as immutable, so it takes it neither " +
            "as a key nor in a condition (42P17). Keep the value in a column of its own, or read the member's " +
            "text with SQL written by hand, the document by its property's path: Sql.Raw<string>(\"{Document} ->> 'Member'\"). Such an index " +
-           "serves a query that reads the same text, and none that EF Core writes for the member.";
+           "serves a query that reads the same text, and none that EF Core writes for the member." +
+           (PgJsonMembers.IsRefused(storeType) ? "" :
+               " Or store the enum in the document as its name, with HasConversion<string>() on the member: a query reads the name as text, " +
+               "which an index takes and serves. Npgsql writes the name into the document either way, so no document changes.");
 
     public static string JsonPathNameReadAsNull(string path, string name)
         => $"The member of a JSON document at '{path}' has the JSON name '{name}'. Npgsql's queries write its path as an " +

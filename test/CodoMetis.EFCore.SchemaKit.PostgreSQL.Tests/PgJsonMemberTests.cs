@@ -97,8 +97,8 @@ public sealed class PgJsonMemberTests
     public void The_casts_the_package_refuses_are_the_ones_the_server_was_asked_about()
     {
         CollectionAssert.AreEquivalent(
-            Integration.PgJsonMemberLiveTests.RefusedByTheServer.Select(type => type.ToLowerInvariant()).ToList(),
-            PgJsonMembers.Refused.Select(type => type.ToLowerInvariant()).ToList());
+            Integration.PgJsonMemberLiveTests.RefusedByTheServer.Except(PgKeyTypes.Aliases.Keys).ToList(),
+            PgJsonMembers.Refused.ToList());
         foreach (var type in Integration.PgJsonMemberLiveTests.RefusedByTheServer)
             Assert.IsTrue(PgJsonMembers.IsRefused(type), type);
     }
