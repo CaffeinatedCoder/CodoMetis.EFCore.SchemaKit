@@ -1567,7 +1567,14 @@ what is still missing: `[SchemaFunction]`).
   both, and EF Core's query writes the same text, so the sweep cannot see it
   (`Two_properties_stored_differently_are_not_compared_by_equality`).
 - **A boolean stored as something else is compared with what true is stored as,** and a negation
-  with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both.
+  with what false is stored as, not wrapped in `NOT`: that is how EF Core writes both. **Of a
+  member of a JSON document the negation is `<>` what true is stored as,** `{Doc.Flag} <> 1` where a
+  column is `= 0` (#586, decided by the maintainer on 2026-12-23): the queries of all three
+  providers write it so, and PostgreSQL's planner takes neither for the other. The rows are the
+  same, a missing key NULL under both. A comparison that was written, `x.Doc.Flag == false`, stays
+  one. The text moved after `preview.7`, whose own snapshot is in
+  `The_objects_a_preview_stored_with_the_other_text_are_rebuilt_once`; `PgJsonFlagTests` has each
+  form with the planner's word and the rows, and the sweeps at depth two have such a member.
 - **`SchemaKitBindingCheckConvention` binds a second time, first on the finalized model,** and
   refuses a different result: a convention of another package that runs after the binding can
   change a column's nullability or a property's conversion, and the stored condition would say

@@ -91,7 +91,7 @@ public sealed partial class TranslatorDepthTwoLiveTests
             Int = Number() ?? 5, NInt = Number(), Long = Number() ?? 5, NLong = Number(), Short = (short)(Number() ?? 5), NShort = (short?)Number(), NByte = Number() is { } small and >= 0 ? (byte)small : null, NULong = Number() is { } big and >= 0 ? (ulong)big : null,
             Dec = (Number() ?? 5) + Pick(0m, 0.5m), NDec = Number() is { } price ? price + Pick(0m, 0.5m) : null, Cents = (Number() ?? 5) + Pick(0m, 0.5m), Dbl = Pick(0.1, 5, 5.5), NDbl = Pick<double?>(null, 0.1, 5, 5.5), Flt = Pick(0.1f, 5f, 5.5f), NFlt = Pick<float?>(null, 0.1f, 5f, 5.5f),
             Bool = Pick(true, false), NBool = Pick<bool?>(null, true, false), Flag = Pick(true, false), NFlag = Pick<bool?>(null, true, false), Chr = Pick('a', 'b'), NChr = Pick<char?>(null, 'a', 'b'),
-            Date = Day(), NDate = Pick(true, false) ? Day() : null, NGuid = Pick<Guid?>(null, Guid.Empty), Doc = new ParityDoc { Chr = 'a' },
+            Date = Day(), NDate = Pick(true, false) ? Day() : null, NGuid = Pick<Guid?>(null, Guid.Empty), Doc = new ParityDoc { Chr = 'a', Flag = id % 2 == 0, NFlag = (id % 3) switch { 0 => null, 1 => true, _ => false } },
             State = Pick(ParityState.Open, ParityState.Closed), NState = Pick<ParityState?>(null, ParityState.Open, ParityState.Closed), Stage = Pick(ParityState.Open, ParityState.Closed), NStage = Pick<ParityState?>(null, ParityState.Open, ParityState.Closed),
         }).ToList();
     }
