@@ -25,6 +25,28 @@ public static class StateModels
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, pg => pg.Unique(x => x.GranteeId, fillFactor: 70, name: Name));
     }
 
+    /// <summary>The same in the other order.</summary>
+    public sealed class Descending : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, pg => pg.Unique([pg.Key(x => x.GranteeId).Desc()], name: Name));
+    }
+
+    /// <summary>An index of each access method, each with the storage parameters it has.</summary>
+    public sealed class EachWithParameters : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+            [
+                pg.Unique([pg.Key(x => x.GranteeId).Desc(), pg.Key(x => x.RoleId)], fillFactor: 70, name: "o_unique"),
+                pg.BTree([pg.Key(x => x.Note).NullsFirst()], fillFactor: 55, deduplicateItems: false, name: "o_btree"),
+                pg.Hash(x => x.RoleId, fillFactor: 65, name: "o_hash"),
+                pg.Gist(x => x.Period, fillFactor: 60, name: "o_gist"),
+                pg.SpGist(x => x.Period, fillFactor: 75, name: "o_spgist"),
+                pg.Gin(x => Sql.Raw<string>("to_tsvector('simple', {Note})"), fastUpdate: false, pendingListLimit: 128, name: "o_gin"),
+                pg.Brin(x => x.Id, pagesPerRange: 32, autosummarize: true, name: "o_brin"),
+            ]);
+    }
+
     /// <summary>An index whose fill factor is stated, beside one whose condition only a write compares.</summary>
     public sealed class FilledBesideACondition : ITestModel
     {
@@ -424,6 +446,102 @@ public sealed class PgCatalogStateLiveTests
         else Assert.AreEqual(expected, Differences<StateModels.Filled>(database));
     }
 
+    /// <summary>
+    /// PostgreSQL gives each index it makes on a partition the declared one's storage parameters and
+    /// order, whichever way the partition comes to the table, so nothing is said of a table whose
+    /// copies are the server's own. Of each access method, since the parameters are the method's.
+    /// </summary>
+    [TestMethod]
+    public void The_copies_the_server_makes_have_the_declared_parameters_for_every_access_method()
+    {
+        using var database = Created<StateModels.EachWithParameters>();
+        using var connection = database.Open();
+        var definitions = connection.Column("SELECT pg_get_indexdef(indexrelid) FROM pg_index WHERE indrelid = 'role_grants'::regclass AND NOT indisprimary");
+        CollectionAssert.AreEquivalent(
+            typeof(PgIndex).GetNestedTypes().Where(type => type.IsSubclassOf(typeof(PgIndex))).Select(type => type.Name.ToLowerInvariant()).ToList(),
+            connection.Column("SELECT DISTINCT a.amname::text FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am a ON a.oid = c.relam WHERE i.indrelid = 'role_grants'::regclass AND c.reloptions IS NOT NULL"),
+            "The premise: an index of every access method, each with a parameter.");
+
+        connection.Execute($"""
+            ALTER TABLE role_grants RENAME TO before; DROP INDEX {string.Join(", ", connection.Column("SELECT indexrelid::regclass::text FROM pg_index WHERE indrelid = 'role_grants'::regclass AND NOT indisprimary"))};
+            CREATE TABLE role_grants (LIKE before) PARTITION BY LIST ("GranteeId");
+            CREATE TABLE role_grants_1 PARTITION OF role_grants FOR VALUES IN (1);
+            CREATE TABLE role_grants_some PARTITION OF role_grants FOR VALUES IN (2, 3) PARTITION BY LIST ("GranteeId");
+            CREATE TABLE role_grants_2 PARTITION OF role_grants_some FOR VALUES IN (2);
+            {string.Join(";", definitions)};
+            CREATE TABLE role_grants_3 PARTITION OF role_grants_some FOR VALUES IN (3);
+            CREATE TABLE role_grants_4 PARTITION OF role_grants FOR VALUES IN (4);
+            CREATE TABLE role_grants_5 (LIKE role_grants); ALTER TABLE role_grants ATTACH PARTITION role_grants_5 FOR VALUES IN (5);
+            CREATE TABLE role_grants_6 (LIKE role_grants INCLUDING ALL); ALTER TABLE role_grants ATTACH PARTITION role_grants_6 FOR VALUES IN (6);
+            CREATE TABLE role_grants_rest PARTITION OF role_grants DEFAULT;
+            """);
+        Assert.AreEqual(
+            $"{8 * definitions.Count}",
+            connection.Column("SELECT count(*)::text FROM pg_index i JOIN pg_inherits h ON h.inhrelid = i.indexrelid WHERE i.indrelid::regclass::text LIKE 'role_grants_%'").Single(),
+            "The premise: a copy of each index on each of the eight tables below.");
+
+        AssertClean<StateModels.EachWithParameters>(database, "With the copies the server made");
+
+        var gin = connection.Column("SELECT c.oid::regclass::text FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_am a ON a.oid = c.relam WHERE i.indrelid = 'role_grants_4'::regclass AND a.amname = 'gin'").Single();
+        connection.Execute($"ALTER INDEX {gin} SET (gin_pending_list_limit = 256)");
+        Assert.AreEqual(
+            "storage parameters is fastupdate=off, gin_pending_list_limit=256 on role_grants_4, declared fastupdate=off, gin_pending_list_limit=128",
+            Differences<StateModels.EachWithParameters>(database),
+            "The control: one copy changed by hand.");
+    }
+
+    /// <summary>
+    /// A record: a primary key of the partition's own is the copy of a declared index with a fill
+    /// factor or another order too, and is not that index. It refuses the same rows. The fill factor
+    /// can be given to it; a primary key has no order to give.
+    /// </summary>
+    [TestMethod]
+    public void A_partitions_own_primary_key_is_different_from_an_index_with_a_parameter_or_another_order()
+    {
+        Of<StateModels.Filled>("""("GranteeId")""", " WITH (fillfactor = 70)", "storage parameters is none on role_grants_9, declared fillfactor=70", cleared: "ALTER INDEX role_grants_9_pkey SET (fillfactor = 70)");
+        Of<StateModels.Descending>("""("GranteeId" DESC)""", "", "catalog is indoption=0 on role_grants_9, declared indoption=3", cleared: null);
+
+        static void Of<TModel>(string keys, string options, string expected, string? cleared) where TModel : ITestModel
+        {
+            using var database = Created<TModel>();
+            database.Execute(PartitionedWith("""PRIMARY KEY ("GranteeId")""", options: options, keys: keys));
+            AssertIsACopy(database, "role_grants_9");
+            Assert.AreEqual("23505", Assert.ThrowsExactly<PostgresException>(() => database.Execute(TwoOf(9))).SqlState);
+
+            Assert.AreEqual(expected, Differences<TModel>(database));
+
+            if (cleared is null) return;
+            database.Execute(cleared);
+            AssertClean<TModel>(database, cleared);
+        }
+    }
+
+    /// <summary>The same comparison for a constraint, whose declaration states no parameter: PostgreSQL takes one that has for the copy.</summary>
+    [TestMethod]
+    public void A_partitions_own_constraint_with_a_storage_parameter_is_different()
+    {
+        if (RefusedBefore17()) return;
+
+        using var database = Created<StateModels.Deferred>();
+        database.Execute(PartitionedGrants);
+        Attach(9, "");
+        AssertClean<StateModels.Deferred>(database, "The control, with a constraint of its own that has none");
+
+        Attach(10, "WITH (fillfactor = 20)");
+
+        Assert.AreEqual("storage parameters is fillfactor=20 on role_grants_10, declared none", Differences<StateModels.Deferred>(database));
+
+        void Attach(int grantee, string options)
+        {
+            database.Execute($"""
+                CREATE TABLE role_grants_{grantee} (LIKE role_grants);
+                ALTER TABLE role_grants_{grantee} ADD CONSTRAINT o{grantee} EXCLUDE USING gist ("GranteeId" WITH =, "Period" WITH &&) {options} DEFERRABLE INITIALLY DEFERRED;
+                ALTER TABLE role_grants ATTACH PARTITION role_grants_{grantee} FOR VALUES IN ({grantee});
+                """);
+            AssertIsACopy(database, $"role_grants_{grantee}");
+        }
+    }
+
     [TestMethod]
     public void A_copy_whose_storage_parameter_is_not_read_is_unverifiable()
     {
@@ -469,11 +587,11 @@ public sealed class PgCatalogStateLiveTests
     }
 
     // The grants in partitions, one of which has a constraint or an index before the declared one is created.
-    private static string PartitionedWith(string constraint, string index = "", string options = "")
+    private static string PartitionedWith(string constraint, string index = "", string options = "", string keys = "(\"GranteeId\")")
         => $"""
             DROP INDEX o; ALTER TABLE role_grants RENAME TO before; CREATE TABLE role_grants (LIKE before) PARTITION BY LIST ("GranteeId");
             CREATE TABLE role_grants_9 PARTITION OF role_grants ({constraint}) FOR VALUES IN (9); {index}
-            CREATE UNIQUE INDEX o ON role_grants ("GranteeId"){options};
+            CREATE UNIQUE INDEX o ON role_grants {keys}{options};
 
             """;
 
