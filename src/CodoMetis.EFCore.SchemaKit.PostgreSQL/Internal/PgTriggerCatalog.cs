@@ -56,7 +56,9 @@ internal static class PgTriggerCatalog
     /// <summary>
     /// One row for each guard asked, in the order asked. The condition is read for a guard's own type
     /// alone: <c>pg_get_expr</c> refuses one that reads <c>NEW</c> (22023). Every name of the catalog's
-    /// carries its schema (#292).
+    /// carries its schema (#292). A partition's copy is looked for on the partition, since the
+    /// catalog has no index on <c>tgparentid</c>: asked by that alone, each guard cost a read of
+    /// every trigger of the database.
     /// </summary>
     internal const string Query =
         """
@@ -68,18 +70,18 @@ internal static class PgTriggerCatalog
                g.tgnargs::pg_catalog.int4,
                g.tgqual IS NOT NULL,
                CASE WHEN g.tgtype = 11 THEN pg_catalog.pg_get_expr(g.tgqual, g.tgrelid) END,
-               ARRAY(WITH RECURSIVE parts(oid) AS (
-                         SELECT t.oid
+               ARRAY(WITH RECURSIVE parts(oid, trigger) AS (
+                         SELECT t.oid, g.oid
                          UNION ALL
-                         SELECT h.inhrelid FROM parts JOIN pg_catalog.pg_class s ON s.oid = parts.oid AND s.relkind = 'p' JOIN pg_catalog.pg_inherits h ON h.inhparent = s.oid),
-                     copies(oid) AS (
-                         SELECT g.oid
-                         UNION ALL
-                         SELECT p.oid FROM copies JOIN pg_catalog.pg_trigger p ON p.tgparentid = copies.oid)
-                     SELECT v.flag || '|' || v.created || '|' || v.held || '|' || CASE WHEN r.oid = t.oid THEN '' ELSE r.oid::pg_catalog.regclass::pg_catalog.text END
+                         SELECT h.inhrelid, p.oid
+                         FROM parts
+                         JOIN pg_catalog.pg_class s ON s.oid = parts.oid AND s.relkind = 'p'
+                         JOIN pg_catalog.pg_inherits h ON h.inhparent = s.oid
+                         LEFT JOIN pg_catalog.pg_trigger p ON p.tgrelid = h.inhrelid AND p.tgparentid = parts.trigger)
+                     SELECT ARRAY[v.flag, v.created, v.held, CASE WHEN r.oid = t.oid THEN '' ELSE r.oid::pg_catalog.regclass::pg_catalog.text END]
                      FROM parts
                      JOIN pg_catalog.pg_class r ON r.oid = parts.oid
-                     LEFT JOIN pg_catalog.pg_trigger x ON x.tgrelid = r.oid AND x.oid IN (SELECT copies.oid FROM copies)
+                     LEFT JOIN pg_catalog.pg_trigger x ON x.oid = parts.trigger
                      CROSS JOIN LATERAL (VALUES
                          (1, true, 'relhastriggers', 'true', r.relhastriggers::pg_catalog.text),
                          (2, r.oid <> t.oid, 'tgenabled', 'O', coalesce(x.tgenabled::pg_catalog.text, 'none')),
@@ -247,7 +249,7 @@ internal static class PgTriggerCatalog
                             reader.GetInt32(5),
                             reader.GetBoolean(6),
                             reader.IsDBNull(7) ? null : reader.GetString(7),
-                            [.. reader.GetFieldValue<string[]>(8).Select(PgCatalogFlag.Of)]));
+                            PgCatalogFlag.Of(reader.GetFieldValue<string[,]>(8))));
                 }
             }
 

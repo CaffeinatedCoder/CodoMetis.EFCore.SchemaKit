@@ -217,6 +217,66 @@ internal static class CatalogColumns
         ]),
     ];
 
+    /// <summary>One flag the reader asks of a partition's copy.</summary>
+    /// <param name="Flag">The flag, by its name in the reader's statement.</param>
+    /// <param name="ByHand">The change, on the partition alone.</param>
+    /// <param name="Finding">What the report says then, in full.</param>
+    public sealed record OfACopy(string Flag, string ByHand, string Finding);
+
+    private static OfACopy Flag(string flag, string set, string update, string created, string partition, string? held = null)
+        => new(flag, update.Replace("{set}", set, StringComparison.Ordinal), $"catalog is {held ?? $"{flag}=false"} on {partition}, declared {created}");
+
+    private const string OfTheCopy = "UPDATE pg_catalog.pg_index SET {set} WHERE indrelid = 'role_grants_7'::regclass";
+    private const string TheCopy = "(SELECT indexrelid FROM pg_catalog.pg_index WHERE indrelid = 'role_grants_7'::regclass)";
+
+    private static OfACopy OfIndex(string flag, bool created = true)
+        => Flag(flag, $"{flag} = {(created ? "false" : "true")}", OfTheCopy, $"{flag}={(created ? "true" : "false")}", "role_grants_7", $"{flag}={(created ? "false" : "true")}");
+
+    /// <summary>What is read of the copy of a unique index on <c>role_grants_7</c>.</summary>
+    public static readonly OfACopy[] CopiesOfAnIndex =
+    [
+        OfIndex("indisready"), OfIndex("indislive"), OfIndex("indimmediate"), OfIndex("indisexclusion", created: false),
+        OfIndex("indisvalid"), OfIndex("indisunique"), OfIndex("indnullsnotdistinct", created: false),
+        Flag("indoption", "indoption = '1'", OfTheCopy, "indoption=0", "role_grants_7", "indoption=1"),
+        Flag("relhasindex", "relhasindex = false", "UPDATE pg_catalog.pg_class SET {set} WHERE oid = 'role_grants_7'::regclass", "relhasindex=true", "role_grants_7"),
+        Flag("attoptions", "attoptions = '{siglen=64}'", "UPDATE pg_catalog.pg_attribute SET {set} WHERE attrelid = " + TheCopy, "attoptions=none", "role_grants_7", "attoptions=siglen=64"),
+        new("reloptions", "UPDATE pg_catalog.pg_class SET reloptions = '{fillfactor=20}' WHERE oid = " + TheCopy, "storage parameters is fillfactor=20 on role_grants_7, declared none"),
+    ];
+
+    private const string OfTheConstraint = "UPDATE pg_catalog.pg_constraint SET {set} WHERE conrelid = 'role_grants_7'::regclass AND contype = 'x'";
+    private const string OfTheRecheck = "UPDATE pg_catalog.pg_trigger SET {set} WHERE tgconstraint = (SELECT oid FROM pg_catalog.pg_constraint WHERE conrelid = 'role_grants_7'::regclass AND contype = 'x')";
+
+    /// <summary>What is read of the copy of a deferred exclusion constraint on <c>role_grants_7</c>, and of the trigger that one is checked through.</summary>
+    public static readonly OfACopy[] CopiesOfAConstraint =
+    [
+        // The index's and the recheck's own word for each is another column, and they go by that.
+        Flag("condeferrable", "condeferrable = false", OfTheConstraint, "indimmediate=true, condeferrable=true", "role_grants_7", "indimmediate=false on role_grants_7, condeferrable=false"),
+        Flag("condeferred", "condeferred = false", OfTheConstraint, "condeferred=true, tginitdeferred=false", "role_grants_7", "condeferred=false on role_grants_7, tginitdeferred=true"),
+        Flag("conexclop", "conexclop = '{1,2}'", OfTheConstraint, "conexclop={96,3888}", "role_grants_7", "conexclop={1,2}"),
+        Flag("relhastriggers", "relhastriggers = false", "UPDATE pg_catalog.pg_class SET {set} WHERE oid = 'role_grants_7'::regclass", "relhastriggers=true", "role_grants_7"),
+        new("tgenabled", OfTheRecheck.Replace("{set}", "tgenabled = 'R'", StringComparison.Ordinal), "trigger is enabled on a replica only on role_grants_7, declared enabled"),
+        Flag("tgtype", "tgtype = 5", OfTheRecheck, "tgtype=21", "role_grants_7", "tgtype=5"),
+        Flag("tgfoid", "tgfoid = 'pg_catalog.suppress_redundant_updates_trigger'::regproc", OfTheRecheck, "tgfoid=unique_key_recheck", "role_grants_7", "tgfoid=suppress_redundant_updates_trigger"),
+        Flag("tgdeferrable", "tgdeferrable = false", OfTheRecheck, "tgdeferrable=true", "role_grants_7"),
+        Flag("tginitdeferred", "tginitdeferred = false", OfTheRecheck, "tginitdeferred=true", "role_grants_7"),
+        Flag("tgconstrindid", "tgconstrindid = 0", OfTheRecheck, "tgconstrindid=\"role_grants_7_GranteeId_Period_excl\"", "role_grants_7", "tgconstrindid=-"),
+        Flag("tgattr", "tgattr = '2'", OfTheRecheck, "tgattr=", "role_grants_7", "tgattr=2"),
+        Flag("tgqual", "tgqual = (SELECT adbin FROM pg_catalog.pg_attrdef LIMIT 1)", OfTheRecheck, "tgqual=none", "role_grants_7", "tgqual=a condition"),
+    ];
+
+    private const string OfTheGuard = "UPDATE pg_catalog.pg_trigger SET {set} WHERE tgrelid = 'dossiers_1'::regclass";
+
+    /// <summary>What is read of the copy of a guard on <c>dossiers_1</c>, which is two tables down.</summary>
+    public static readonly OfACopy[] CopiesOfAGuard =
+    [
+        Flag("relhastriggers", "relhastriggers = false", "UPDATE pg_catalog.pg_class SET {set} WHERE oid = 'dossiers_1'::regclass", "relhastriggers=true", "dossiers_1"),
+        // As on the table itself, a trigger that fires always was altered.
+        new("tgenabled", $"ALTER TABLE dossiers_1 ENABLE ALWAYS TRIGGER {Guard}", "enabled is enabled always on dossiers_1, declared enabled"),
+        Flag("tgtype", "tgtype = 7", OfTheGuard, "tgtype=11", "dossiers_1", "tgtype=7"),
+        Flag("tgfoid", "tgfoid = 'pg_catalog.suppress_redundant_updates_trigger'::regproc", OfTheGuard, "tgfoid=codometis_row_constraint", "dossiers_1", "tgfoid=suppress_redundant_updates_trigger"),
+        Flag("tgnargs", "tgnargs = 1", OfTheGuard, "tgnargs=0", "dossiers_1", "tgnargs=1"),
+    ];
+
     private const string OfAForeignKey = "Of a foreign key.";
     private const string Inherited = "How it came to a table that inherits, and whether one does.";
     private const string OfATransition = "The name of a transition table, which neither a trigger before a row nor the recheck of a constraint reads.";

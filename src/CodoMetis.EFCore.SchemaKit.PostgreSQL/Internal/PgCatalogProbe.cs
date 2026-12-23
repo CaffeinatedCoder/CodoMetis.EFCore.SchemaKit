@@ -51,7 +51,8 @@ internal static class PgCatalogProbe
     /// <param name="Found">The object as the catalog states it, where its text is still to compare.</param>
     /// <param name="Text">What is still to compare, in words: <c>its condition</c>.</param>
     /// <param name="NotRead">Why the object is not known to be the declared one although nothing differs, or null.</param>
-    private sealed record Compared(CatalogFinding? Decided, PgCatalogIndex? Found, IReadOnlyList<string> Text, string? NotRead = null);
+    /// <param name="Judged">For each key, whether the columns decided it: a declared column's, which the text is not asked about again.</param>
+    private sealed record Compared(CatalogFinding? Decided, PgCatalogIndex? Found, IReadOnlyList<string> Text, string? NotRead = null, IReadOnlyList<bool>? Judged = null);
 
     private static Task<IReadOnlyList<CatalogFinding>> ProbeAsync<TDescriptor>(
         IReadOnlyList<TDescriptor> declared,
@@ -88,7 +89,7 @@ internal static class PgCatalogProbe
         if (!mayWrite)
         {
             foreach (var at in open) findings[at] = new CatalogFinding.Unverifiable(PgStrings.ShadowForbidden(Parts(compared[at].Text)));
-            return findings!;
+            return Known();
         }
 
         var shadows = await PgShadow.ReadAsync(
@@ -101,7 +102,7 @@ internal static class PgCatalogProbe
         {
             var (at, shadow) = (open[index], shadows[index]);
             findings[at] = shadow.Written is { } written
-                ? Text(written, compared[at].Found!)
+                ? Text(written, compared[at].Found!, compared[at].Judged!)
                 : new CatalogFinding.Unverifiable(PgStrings.ShadowRefused(Parts(compared[at].Text), shadow.Step, shadow.SqlState ?? "", shadow.Refusal ?? ""));
         }
 
@@ -119,14 +120,17 @@ internal static class PgCatalogProbe
     /// The declared object as the server wrote it on the shadow, against the real one: each key,
     /// as a column or as the server's text, with its operator class and its collation, and the
     /// condition. Both are the server's own, read in one session, so equal objects are equal.
+    /// A key the columns decided is passed over: the shadow has the collation the database's column
+    /// has now, and the key is held to the one it has in the model (#594).
     /// </summary>
-    private static CatalogFinding Text(PgCatalogIndex declared, PgCatalogIndex found)
+    private static CatalogFinding Text(PgCatalogIndex declared, PgCatalogIndex found, IReadOnlyList<bool> judged)
     {
         List<CatalogDifference> differences = [];
 
         var same = declared.Keys.Count == found.Keys.Count;
         for (var at = 0; same && at < found.Keys.Count; at++)
         {
+            if (judged[at]) continue;
             var (written, held) = (declared.Keys[at], found.Keys[at]);
 
             same = string.Equals(written.Column, held.Column, StringComparison.Ordinal)
@@ -138,7 +142,7 @@ internal static class PgCatalogProbe
         }
 
         if (!same)
-            differences.Add(new CatalogDifference("keys", List(declared.Keys.Select(InFull)), List(found.Keys.Select(InFull))));
+            differences.Add(new CatalogDifference("keys", List(declared.Keys.Select((key, at) => InFull(judged.ElementAtOrDefault(at) ? found.Keys[at] : key))), List(found.Keys.Select(InFull))));
 
         if (!string.Equals(declared.Condition, found.Condition, StringComparison.Ordinal))
             differences.Add(new CatalogDifference("condition", declared.Condition ?? "none", found.Condition ?? "none"));
@@ -232,20 +236,9 @@ internal static class PgCatalogProbe
         if (!include.SequenceEqual(found.Included, StringComparer.Ordinal))
             differences.Add(new CatalogDifference("included columns", List(include), List(found.Included)));
 
-        // A parameter is compared by what the server reads its text as, which is not always
-        // what the text looks like: fillfactor=070 is 56 (issue 295). A text the server took
-        // and nothing here reads is no difference and no agreement.
-        var parameters = declared.Parameters.ToDictionary(parameter => parameter.Name.Name, parameter => parameter.Value.ToString(), StringComparer.Ordinal);
-        var options = found.Options.Select(Option).ToDictionary(option => option.Name, option => option.Value, StringComparer.Ordinal);
-        var differ = parameters.Count != options.Count
-                     || parameters.Any(parameter => !options.TryGetValue(parameter.Key, out var held)
-                                                    || (PgStorageParameters.Read(parameter.Key, held) is { } read && read != PgStorageParameters.Read(parameter.Key, parameter.Value)));
-        if (differ)
-            differences.Add(new CatalogDifference("storage parameters", Parameters(parameters), Parameters(options)));
+        var notRead = StorageParameters(declared.Parameters.ToDictionary(parameter => parameter.Name.Name, parameter => parameter.Value.ToString(), StringComparer.Ordinal), found, differences);
 
-        List<string> notRead = [.. options.Where(option => PgStorageParameters.Read(option.Key, option.Value) is null).Select(option => $"{option.Key}={option.Value}").Order(StringComparer.Ordinal)];
-
-        return Finding(differences, notCompared, found, notRead.Count > 0 ? PgStrings.StorageParameterNotRead(List(notRead)) : null);
+        return Finding(differences, notCompared, found, declared.Keys.Select(key => key.Target), notRead);
 
         static string Unique(bool unique) => unique ? "unique" : "not unique";
         static string Nulls(bool notDistinct) => notDistinct ? "not distinct" : "distinct";
@@ -277,8 +270,7 @@ internal static class PgCatalogProbe
         // is not the constraint a new database gets.
         if (found.Included.Count > 0)
             differences.Add(new CatalogDifference("included columns", "none", List(found.Included)));
-        if (found.Options.Count > 0)
-            differences.Add(new CatalogDifference("storage parameters", "none", Parameters(found.Options.Select(Option).ToDictionary(option => option.Name, option => option.Value, StringComparer.Ordinal))));
+        StorageParameters([], found, differences);
 
         var (deferrable, deferred) = (declared.Deferral.IsDeferrable, declared.Deferral.IsInitiallyDeferred);
         if (deferrable != found.IsDeferrable || deferred != found.IsDeferred)
@@ -297,7 +289,7 @@ internal static class PgCatalogProbe
                 _      => "disabled",
             })));
 
-        return Finding(differences, notCompared, found);
+        return Finding(differences, notCompared, found, declared.Elements.Select(element => element.Target));
 
         static string Deferral(bool deferrable, bool deferred) => (deferrable, deferred) switch
         {
@@ -305,6 +297,38 @@ internal static class PgCatalogProbe
             (true, false) => "deferrable",
             _             => "not deferrable",
         };
+    }
+
+    /// <summary>
+    /// The storage parameters of the index and of each partition's copy, whose own the server does
+    /// not compare when it takes an index of the partition's for one. The answer is why some of them
+    /// were not compared, or null.
+    /// </summary>
+    /// <remarks>
+    /// A parameter is compared by what the server reads its text as, which is not always what the
+    /// text looks like: fillfactor=070 is 56 (issue 295). A text the server took and nothing here
+    /// reads is no difference and no agreement.
+    /// </remarks>
+    private static string? StorageParameters(Dictionary<string, string> declared, PgCatalogIndex found, List<CatalogDifference> differences)
+    {
+        List<string> notRead = [];
+        Compare(found.Options, on: null);
+        foreach (var copy in found.Flags.Where(flag => flag.Column == "reloptions"))
+            Compare(copy.Held.Split(',', StringSplitOptions.RemoveEmptyEntries), copy);
+
+        return notRead.Count > 0 ? PgStrings.StorageParameterNotRead(List(notRead.Distinct().Order(StringComparer.Ordinal))) : null;
+
+        void Compare(IEnumerable<string> written, PgCatalogFlag? on)
+        {
+            var options = written.Select(Option).ToDictionary(option => option.Name, option => option.Value, StringComparer.Ordinal);
+            var differ = declared.Count != options.Count
+                         || declared.Any(parameter => !options.TryGetValue(parameter.Key, out var held)
+                                                      || (PgStorageParameters.Read(parameter.Key, held) is { } read && read != PgStorageParameters.Read(parameter.Key, parameter.Value)));
+            if (differ)
+                differences.Add(new CatalogDifference("storage parameters", Parameters(declared), on is null ? Parameters(options) : on.On(Parameters(options))));
+
+            notRead.AddRange(options.Where(option => PgStorageParameters.Read(option.Key, option.Value) is null).Select(option => $"{option.Key}={option.Value}"));
+        }
     }
 
     private static void Shared(
@@ -376,7 +400,7 @@ internal static class PgCatalogProbe
         if (!found.IsValid)
             differences.Add(new CatalogDifference("validity", "valid", "invalid"));
         else if (found.ConstraintType == constraint)
-            Flags([.. found.Flags.Where(flag => flag.Column != "tgenabled")], differences);
+            Flags([.. found.Flags.Where(flag => flag.Column is not ("tgenabled" or "reloptions"))], differences);
     }
 
     /// <summary>
@@ -394,9 +418,9 @@ internal static class PgCatalogProbe
 
     // A difference in a column of the catalog decides, whatever the text says: no shadow is
     // made for an object that is known to be another one.
-    private static Compared Finding(List<CatalogDifference> differences, List<string> notCompared, PgCatalogIndex found, string? notRead = null)
+    private static Compared Finding(List<CatalogDifference> differences, List<string> notCompared, PgCatalogIndex found, IEnumerable<SqlFragment> keys, string? notRead = null)
         => differences.Count > 0 ? new Compared(new CatalogFinding.Different([.. differences]), null, [])
-            : notCompared.Count > 0 ? new Compared(null, found, notCompared, notRead)
+            : notCompared.Count > 0 ? new Compared(null, found, notCompared, notRead, [.. keys.Select(key => key.IsColumn)])
             : new Compared(new CatalogFinding.Present(), null, [], notRead);
 
     /// <summary>The name of the column a fragment is, as the catalog has it: without delimiters.</summary>

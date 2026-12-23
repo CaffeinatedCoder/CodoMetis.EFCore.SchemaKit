@@ -19,6 +19,23 @@ public static class StateModels
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, pg => pg.Unique(x => x.GranteeId, name: Name));
     }
 
+    /// <summary>The same with a fill factor.</summary>
+    public sealed class Filled : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, pg => pg.Unique(x => x.GranteeId, fillFactor: 70, name: Name));
+    }
+
+    /// <summary>An index whose fill factor is stated, beside one whose condition only a write compares.</summary>
+    public sealed class FilledBesideACondition : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RoleGrant>().ToTable("role_grants").DeclarePostgres(pg =>
+            [
+                pg.BTree(x => x.GranteeId, fillFactor: 90, name: Name),
+                pg.BTree(x => x.RoleId, where: x => x.RevokedOn == null, name: "p"),
+            ]);
+    }
+
     public sealed class AtOnce : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, pg => pg.Exclusion(pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), name: Name));
@@ -65,6 +82,39 @@ public static class StateModels
     public sealed class ConstraintInItsColumns : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Collated(modelBuilder, pg => pg.Exclusion(pg.Equal(x => x.Note).Overlaps(x => x.Period), name: Name));
+    }
+
+    /// <summary>The same three with something only the server's text says: a condition, and a key that is an expression.</summary>
+    public sealed class InTheStatedWithACondition : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Collated(modelBuilder, pg => pg.Unique([pg.Key(x => x.Note!).Collate("ci")], where: x => x.RevokedOn == null, name: Name));
+    }
+
+    public sealed class InItsColumnsWithACondition : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Collated(modelBuilder, pg => pg.Unique(x => x.Note, where: x => x.RevokedOn == null, name: Name));
+    }
+
+    public sealed class InItsColumnsBesideAnExpression : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Collated(modelBuilder, pg => pg.BTree([pg.Key(x => x.Note), pg.Key(x => Sql.Raw<int>("{GranteeId} + {RoleId}"))], name: Name));
+    }
+
+    public sealed class ConstraintInItsColumnsWithACondition : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Collated(modelBuilder, pg => pg.Exclusion(pg.Equal(x => x.Note).Overlaps(x => x.Period), where: x => x.RevokedOn == null, name: Name));
+    }
+
+    /// <summary>A column that states the collation the database has, under its own name.</summary>
+    public sealed class InTheDatabasesOwn : ITestModel
+    {
+        public static string Collation { get; set; } = "";
+
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<RoleGrant>().Property(x => x.Note).UseCollation(Collation);
+            Declare(modelBuilder, pg => pg.BTree(x => x.Note, name: Name));
+        }
     }
 
     /// <summary>The key states <c>default</c>, which is what a column that states none has.</summary>
@@ -275,56 +325,166 @@ public sealed class PgCatalogStateLiveTests
             "catalog is indisready=false on role_grants_7, declared indisready=true");
 
     /// <summary>
-    /// What else is read of a partition's copy, and of the trigger a deferred constraint is checked
-    /// through, each changed by itself in a transaction that is rolled back.
+    /// Every flag that is read of a partition's copy, changed by itself on the partition in a
+    /// transaction that is rolled back. <c>PgCatalogStatementTests</c> holds the table to the flags
+    /// the two statements ask for.
     /// </summary>
     [TestMethod]
-    public void Each_column_read_of_a_copy_and_of_a_recheck_is_said_when_it_is_changed()
+    public void Each_flag_read_of_a_partitions_copy_is_said_when_it_is_changed_there()
     {
-        const string index = "UPDATE pg_catalog.pg_index SET {0} WHERE indrelid = 'role_grants_7'::regclass";
-        Each<StateModels.Unique>(PartitionedUnique, index,
-            ("indisvalid = false", "catalog is indisvalid=false on role_grants_7, declared indisvalid=true"),
-            ("indisunique = false", "catalog is indisunique=false on role_grants_7, declared indisunique=true"),
-            ("indnullsnotdistinct = true", "catalog is indnullsnotdistinct=true on role_grants_7, declared indnullsnotdistinct=false"));
+        Each<StateModels.Unique>(PartitionedUnique, CatalogColumns.CopiesOfAnIndex);
+        Each<StateModels.Guarded>(PartitionedDossiers, CatalogColumns.CopiesOfAGuard);
+        if (!RefusedBefore17()) Each<StateModels.Deferred>(PartitionedGrants, CatalogColumns.CopiesOfAConstraint);
 
+        // The trigger a deferred constraint of the table's own is checked through.
         const string recheck = "UPDATE pg_catalog.pg_trigger SET {0} WHERE tgconstraint = (SELECT oid FROM pg_catalog.pg_constraint WHERE conname = 'o')";
-        Each<StateModels.Deferred>("", recheck,
-            ("tgtype = 5", "catalog is tgtype=5, declared tgtype=21"),
-            ("tgfoid = 'pg_catalog.suppress_redundant_updates_trigger'::regproc", "catalog is tgfoid=suppress_redundant_updates_trigger, declared tgfoid=unique_key_recheck"),
-            ("tgqual = (SELECT adbin FROM pg_catalog.pg_attrdef LIMIT 1)", "catalog is tgqual=a condition, declared tgqual=none"));
+        Each<StateModels.Deferred>("",
+        [
+            new("tgtype", string.Format(System.Globalization.CultureInfo.InvariantCulture, recheck, "tgtype = 5"), "catalog is tgtype=5, declared tgtype=21"),
+            new("tgfoid", string.Format(System.Globalization.CultureInfo.InvariantCulture, recheck, "tgfoid = 'pg_catalog.suppress_redundant_updates_trigger'::regproc"), "catalog is tgfoid=suppress_redundant_updates_trigger, declared tgfoid=unique_key_recheck"),
+            new("tgqual", string.Format(System.Globalization.CultureInfo.InvariantCulture, recheck, "tgqual = (SELECT adbin FROM pg_catalog.pg_attrdef LIMIT 1)"), "catalog is tgqual=a condition, declared tgqual=none"),
+        ]);
 
-        const string copy = "UPDATE pg_catalog.pg_trigger SET {0} WHERE tgrelid = 'dossiers_1'::regclass";
-        Each<StateModels.Guarded>(PartitionedDossiers, copy,
-            ("tgtype = 7", "catalog is tgtype=7 on dossiers_1, declared tgtype=11"),
-            ("tgfoid = 'pg_catalog.suppress_redundant_updates_trigger'::regproc", "catalog is tgfoid=suppress_redundant_updates_trigger on dossiers_1, declared tgfoid=codometis_row_constraint"),
-            ("tgnargs = 1", "catalog is tgnargs=1 on dossiers_1, declared tgnargs=0"));
-
-        if (RefusedBefore17()) return;
-
-        Each<StateModels.Deferred>(PartitionedGrants, "UPDATE pg_catalog.pg_constraint SET {0} WHERE conrelid = 'role_grants_7'::regclass AND contype = 'x'",
-            // The recheck's own word for it is another column, and it goes by that.
-            ("condeferred = false", "catalog is condeferred=false on role_grants_7, tginitdeferred=true on role_grants_7, declared condeferred=true, tginitdeferred=false"),
-            ("conexclop = conexclop[2:2] || conexclop[1:1]", null));
-
-        static void Each<TModel>(string prepared, string change, params (string Set, string? Expected)[] changes) where TModel : ITestModel
+        static void Each<TModel>(string prepared, CatalogColumns.OfACopy[] changes) where TModel : ITestModel
         {
             using var database = Created<TModel>();
             // A default, for the tree of an expression the catalog takes where a condition stands.
             database.Execute("CREATE TABLE aside (a integer DEFAULT 1); " + prepared);
+            AssertClean<TModel>(database, "The control, as prepared");
             using var context = Contexts.Of<TModel>(database.ConnectionString);
             context.Database.OpenConnection();
-            foreach (var (set, expected) in changes)
+            List<string> wrong = [];
+            foreach (var change in changes)
             {
                 using var transaction = context.Database.BeginTransaction();
-                ((NpgsqlConnection)context.Database.GetDbConnection()).Execute(string.Format(System.Globalization.CultureInfo.InvariantCulture, change, set));
+                ((NpgsqlConnection)context.Database.GetDbConnection()).Execute(change.ByHand);
 
                 var found = string.Join(" | ", context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().NotPresent
                     .SelectMany(o => o.Finding is CatalogFinding.Different different ? different.Facets.Select(facet => facet.ToString()) : [o.ToString()]));
-
-                if (expected is not null) Assert.AreEqual(expected, found, set);
-                else StringAssert.StartsWith(found, "catalog is conexclop=", set);
+                if (found != change.Finding) wrong.Add($"{change.Flag}: expected '{change.Finding}', found '{found}'");
             }
+
+            Assert.AreEqual("", string.Join("\n", wrong));
         }
+    }
+
+    /// <summary>
+    /// PostgreSQL takes an index the partition has for its copy, a key's included, whether the
+    /// partition is made with it or attached with it. A primary key and a unique constraint refuse
+    /// what the declared index refuses, so the index is what was declared.
+    /// </summary>
+    [TestMethod]
+    [DataRow("PRIMARY KEY")]
+    [DataRow("UNIQUE")]
+    public void A_unique_index_whose_copy_is_a_key_of_the_partitions_own_is_present(string key)
+    {
+        using var database = Created<StateModels.Unique>();
+        database.Execute(PartitionedWith($"""{key} ("GranteeId")""") + $"""
+            CREATE TABLE role_grants_10 (LIKE role_grants); ALTER TABLE role_grants_10 ADD {key} ("GranteeId");
+            ALTER TABLE role_grants ATTACH PARTITION role_grants_10 FOR VALUES IN (10);
+            """);
+
+        AssertIsACopy(database, "role_grants_9", "role_grants_10");
+        AssertClean<StateModels.Unique>(database, $"With a {key} of the partitions' own");
+        foreach (var grantee in new[] { 9, 10 })
+            Assert.AreEqual("23505", Assert.ThrowsExactly<PostgresException>(() => database.Execute(TwoOf(grantee))).SqlState);
+    }
+
+    /// <summary>One that can be deferred is another matter: a transaction holds two rows of one key until its end.</summary>
+    [TestMethod]
+    public void A_unique_index_whose_copy_is_a_constraint_that_can_be_deferred_is_different()
+    {
+        using var database = Created<StateModels.Unique>();
+        database.Execute(PartitionedWith("""UNIQUE ("GranteeId") DEFERRABLE INITIALLY DEFERRED"""));
+
+        AssertIsACopy(database, "role_grants_9");
+        database.Execute($"BEGIN; {TwoOf(9)}; ROLLBACK");
+        Assert.AreEqual("catalog is indimmediate=false on role_grants_9, declared indimmediate=true", Differences<StateModels.Unique>(database));
+    }
+
+    /// <summary>
+    /// What the server does not compare when it takes an index of the partition's for the copy: the
+    /// order of its keys, its storage parameters and the parameters of its operator classes. The
+    /// parameters are compared by what the server reads them as, as the index's own are (#295).
+    /// </summary>
+    [TestMethod]
+    [DataRow("""("GranteeId") WITH (fillfactor = 70)""", null)]
+    [DataRow("""("GranteeId") WITH (fillfactor = '0x46')""", null)]
+    [DataRow("""("GranteeId") WITH (fillfactor = 20)""", "storage parameters is fillfactor=20 on role_grants_9, declared fillfactor=70")]
+    [DataRow("""("GranteeId")""", "storage parameters is none on role_grants_9, declared fillfactor=70")]
+    [DataRow("""("GranteeId") WITH (fillfactor = 70, deduplicate_items = off)""", "storage parameters is deduplicate_items=off, fillfactor=70 on role_grants_9, declared fillfactor=70")]
+    [DataRow("""("GranteeId" DESC) WITH (fillfactor = 70)""", "catalog is indoption=3 on role_grants_9, declared indoption=0")]
+    public void A_copy_that_is_an_index_of_the_partitions_own_is_compared(string own, string? expected)
+    {
+        using var database = Created<StateModels.Filled>();
+        database.Execute(PartitionedWith("CHECK (true)", $"CREATE UNIQUE INDEX ON role_grants_9 {own};", " WITH (fillfactor = 70)"));
+        AssertIsACopy(database, "role_grants_9");
+
+        if (expected is null) AssertClean<StateModels.Filled>(database, own);
+        else Assert.AreEqual(expected, Differences<StateModels.Filled>(database));
+    }
+
+    [TestMethod]
+    public void A_copy_whose_storage_parameter_is_not_read_is_unverifiable()
+    {
+        using var database = Created<StateModels.Filled>();
+        database.Execute(PartitionedWith("CHECK (true)", """CREATE UNIQUE INDEX ON role_grants_9 ("GranteeId") WITH (fillfactor = '7e1');""", " WITH (fillfactor = 70)"));
+
+        var finding = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(Verify<StateModels.Filled>(database.ConnectionString).Objects.Single().Finding);
+        StringAssert.Contains(finding.Reason, "fillfactor=7e1");
+    }
+
+    /// <summary>A name can hold any character: here the one that once stood between the parts of what the reader is told.</summary>
+    [TestMethod]
+    public void A_partition_is_named_in_full_whatever_its_name_holds()
+    {
+        using var guarded = Created<StateModels.Guarded>();
+        guarded.Execute(PartitionedDossiers + """ALTER TABLE dossiers_1 RENAME TO "a|b, c|d"; ALTER TABLE "a|b, c|d" DISABLE TRIGGER ALL""");
+        Assert.AreEqual("enabled is disabled on \"a|b, c|d\", declared enabled", Differences<StateModels.Guarded>(guarded));
+
+        guarded.Execute("""
+            ALTER TABLE "a|b, c|d" ENABLE TRIGGER ALL; ALTER TABLE "a|b, c|d" RENAME TO dossiers_1;
+            CREATE FUNCTION "f|g"() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN OLD; END';
+            UPDATE pg_catalog.pg_trigger SET tgfoid = '"f|g"'::regproc WHERE tgrelid = 'dossiers_1'::regclass
+            """);
+        Assert.AreEqual("catalog is tgfoid=\"f|g\" on dossiers_1, declared tgfoid=codometis_row_constraint", Differences<StateModels.Guarded>(guarded));
+
+        using var unique = Created<StateModels.Unique>();
+        unique.Execute(PartitionedUnique + """
+            ALTER TABLE role_grants_7 RENAME TO "a|b";
+            UPDATE pg_catalog.pg_index SET indisready = false WHERE indrelid = '"a|b"'::regclass
+            """);
+        Assert.AreEqual("catalog is indisready=false on \"a|b\", declared indisready=true", Differences<StateModels.Unique>(unique));
+    }
+
+    /// <summary>A table that inherits is no partition: PostgreSQL gives it no copy, and the report is about the table alone.</summary>
+    [TestMethod]
+    public void A_table_that_inherits_has_no_copy_and_is_not_looked_at()
+    {
+        using var database = Created<StateModels.Unique>();
+        database.Execute("CREATE TABLE role_grants_before () INHERITS (role_grants); " + TwoOf(7).Replace("role_grants", "role_grants_before", StringComparison.Ordinal));
+
+        AssertClean<StateModels.Unique>(database, "With two rows of one key in the table that inherits");
+        Assert.AreEqual("23505", Assert.ThrowsExactly<PostgresException>(() => database.Execute(TwoOf(7))).SqlState, "The control: the table itself.");
+    }
+
+    // The grants in partitions, one of which has a constraint or an index before the declared one is created.
+    private static string PartitionedWith(string constraint, string index = "", string options = "")
+        => $"""
+            DROP INDEX o; ALTER TABLE role_grants RENAME TO before; CREATE TABLE role_grants (LIKE before) PARTITION BY LIST ("GranteeId");
+            CREATE TABLE role_grants_9 PARTITION OF role_grants ({constraint}) FOR VALUES IN (9); {index}
+            CREATE UNIQUE INDEX o ON role_grants ("GranteeId"){options};
+
+            """;
+
+    private static string TwoOf(int grantee) => Columns + $"VALUES (1, {grantee}, 1, 'empty', 'A'), (2, {grantee}, 1, 'empty', 'a')";
+
+    // The premise: the server took the index the partition had, and made none.
+    private static void AssertIsACopy(LiveDatabase database, params string[] partitions)
+    {
+        using var connection = database.Open();
+        foreach (var partition in partitions)
+            Assert.AreEqual("1", connection.Column($"SELECT count(*)::text FROM pg_index i JOIN pg_inherits h ON h.inhrelid = i.indexrelid AND h.inhparent = 'o'::regclass WHERE i.indrelid = '{partition}'::regclass AND (SELECT count(*) FROM pg_index a WHERE a.indrelid = i.indrelid) = 1").Single(), partition);
     }
 
     // ── What the server maintains and checks by ──
@@ -413,6 +573,127 @@ public sealed class PgCatalogStateLiveTests
 
         AssertClean<StateModels.InItsColumns>(database, "In the model's collation");
         AssertClean<StateModels.InTheStated>(database, "In the model's collation, stated");
+    }
+
+    /// <summary>
+    /// The same where a condition or an expression is left for the server to write: on the shadow the
+    /// key has the collation the database's column has now, and the columns have judged it already.
+    /// </summary>
+    [TestMethod]
+    public void An_index_in_the_models_collation_is_present_also_where_its_text_is_compared()
+    {
+        const string where = """ WHERE "RevokedOn" IS NULL""", unique = """DROP INDEX o; CREATE UNIQUE INDEX o ON role_grants ("Note" COLLATE "ci")""" + where;
+        Holds<StateModels.InItsColumnsWithACondition>(unique, "keys is Note COLLATE C, declared Note COLLATE ci", unique.Replace("IS NULL", "IS NOT NULL"), """condition is ("RevokedOn" IS NOT NULL), declared ("RevokedOn" IS NULL)""");
+        Holds<StateModels.InTheStatedWithACondition>(unique, "keys is Note COLLATE C, declared Note COLLATE ci", unique.Replace("IS NULL", "IS NOT NULL"), """condition is ("RevokedOn" IS NOT NULL), declared ("RevokedOn" IS NULL)""");
+
+        const string beside = """DROP INDEX o; CREATE INDEX o ON role_grants ("Note" COLLATE "ci", ("GranteeId" + "RoleId"))""";
+        Holds<StateModels.InItsColumnsBesideAnExpression>(beside, """keys is Note COLLATE C, ((("GranteeId" + "RoleId"))), declared Note COLLATE ci, ("GranteeId" + "RoleId")""",
+            beside.Replace("+", "-"), """keys is Note COLLATE ci, ((("GranteeId" - "RoleId"))) int4_ops, declared Note COLLATE ci, ((("GranteeId" + "RoleId"))) int4_ops""");
+
+        const string excluded = """ALTER TABLE role_grants DROP CONSTRAINT o, ADD CONSTRAINT o EXCLUDE USING gist ("Note" COLLATE "ci" WITH =, "Period" WITH &&) WHERE ("RevokedOn" IS NULL)""";
+        Holds<StateModels.ConstraintInItsColumnsWithACondition>(excluded, "keys is Note COLLATE C WITH =, Period WITH &&, declared Note COLLATE ci WITH =, Period WITH &&",
+            excluded.Replace("IS NULL", "IS NOT NULL"), """condition is ("RevokedOn" IS NOT NULL), declared ("RevokedOn" IS NULL)""");
+
+        static void Holds<TModel>(string inTheModels, string followed, string other, string otherwise) where TModel : ITestModel
+        {
+            using var database = Created<TModel>();
+            AssertClean<TModel>(database, "The control, as created");
+            database.Execute(InAnother);
+            Assert.AreEqual(followed, Differences<TModel>(database), "The index followed its column.");
+
+            database.Execute(inTheModels);
+            AssertClean<TModel>(database, "In the model's collation");
+
+            database.Execute(other);
+            Assert.AreEqual(otherwise, Differences<TModel>(database), "The control: what is left for the text is still compared.");
+        }
+    }
+
+    /// <summary>A collation of the model's name in another schema is another collation, as a class and an operator are (#293).</summary>
+    [TestMethod]
+    public void A_key_whose_column_was_given_the_collation_of_the_name_in_another_schema_is_different()
+        => NoLongerHeld<StateModels.InItsColumns>("",
+            """CREATE SCHEMA other; CREATE COLLATION other.ci (provider = icu, locale = 'und'); ALTER TABLE role_grants ALTER COLUMN "Note" TYPE text COLLATE other.ci""",
+            TwoAlike, "23505", "keys is Note COLLATE other.ci, declared Note COLLATE ci");
+
+    /// <summary>
+    /// A record of what is meant: the database's own collation under its name is not
+    /// <c>default</c>. They sort alike in this database, and they are two to the catalog and to the
+    /// planner (#285); restored into a database with another collation, the index sorts by that one
+    /// and the model still names this.
+    /// </summary>
+    [TestMethod]
+    public void A_key_in_the_default_where_the_model_names_the_databases_own_collation_is_different()
+    {
+        using (var any = new LiveDatabase())
+        using (var connection = any.Open())
+            StateModels.InTheDatabasesOwn.Collation = connection.Column("SELECT l.collname::text FROM pg_collation l, pg_database d WHERE d.datname = current_database() AND l.collname = d.datcollate AND l.collencoding IN (-1, d.encoding)").Single();
+
+        using var database = Created<StateModels.InTheDatabasesOwn>();
+        AssertClean<StateModels.InTheDatabasesOwn>(database, "The control, as created");
+
+        database.Execute("""ALTER TABLE role_grants ALTER COLUMN "Note" TYPE text COLLATE "default" """);
+
+        Assert.AreEqual($"keys is Note COLLATE default, declared Note COLLATE {StateModels.InTheDatabasesOwn.Collation}", Differences<StateModels.InTheDatabasesOwn>(database));
+    }
+
+    // ── What the reader does not read ──
+
+    /// <summary>
+    /// An index that agrees but for a storage parameter nothing here reads is not known to be the
+    /// declared one, also where the write another object needs is forbidden.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void A_parameter_that_is_not_read_is_unverifiable_beside_an_object_that_needs_a_write(bool readOnly)
+    {
+        using var database = Created<StateModels.FilledBesideACondition>();
+        database.Execute("""DROP INDEX o; CREATE INDEX o ON role_grants ("GranteeId") WITH (fillfactor = '7e1')""");
+
+        var report = Verify<StateModels.FilledBesideACondition>(database.ConnectionString, readOnly);
+
+        var filled = Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(report.Objects.Single(o => o.Name == StateModels.Name).Finding);
+        StringAssert.Contains(filled.Reason, "fillfactor=7e1");
+        var beside = report.Objects.Single(o => o.Name == "p").Finding;
+        if (readOnly) StringAssert.Contains(Assert.IsInstanceOfType<CatalogFinding.Unverifiable>(beside).Reason, "its condition was not compared");
+        else Assert.IsInstanceOfType<CatalogFinding.Present>(beside);
+    }
+
+    // ── What a reading costs ──
+
+    /// <summary>
+    /// The reader finds the triggers and the partitions by an index of the catalog's: told to use no
+    /// other way where there is one, the server reads neither table whole. <c>pg_trigger</c> has no
+    /// index on <c>tgparentid</c>, and asked by that alone each guard read every trigger there is.
+    /// </summary>
+    [TestMethod]
+    public void No_reading_goes_through_every_trigger_of_the_database()
+    {
+        using var database = Created<StateModels.Guarded>();
+        using var connection = database.Open();
+        connection.Execute("SET enable_seqscan = off");
+
+        foreach (var query in new[] { Internal.PgCatalog.Query, Internal.PgTriggerCatalog.Query })
+        {
+            var plan = Plan(query);
+            StringAssert.Contains(plan, "using pg_trigger_", "The premise: the plan says how it reads the table.");
+            StringAssert.Contains(plan, "using pg_inherits_", "The premise: the plan says how it reads the table.");
+            Assert.IsFalse(plan.Contains("Seq Scan on pg_trigger", StringComparison.Ordinal) || plan.Contains("Seq Scan on pg_inherits", StringComparison.Ordinal), plan);
+        }
+
+        string Plan(string query)
+        {
+            using var command = new NpgsqlCommand("EXPLAIN " + query, connection);
+            command.Parameters.Add(new NpgsqlParameter<string?[]>("schemas", [null]));
+            command.Parameters.Add(new NpgsqlParameter<string[]>("tables", ["dossiers"]));
+            command.Parameters.Add(new NpgsqlParameter<string[]>("names", [CatalogColumns.Guard]));
+            if (query.Contains("@constraints", StringComparison.Ordinal)) command.Parameters.Add(new NpgsqlParameter<bool>("constraints", true));
+            using var reader = command.ExecuteReader();
+            List<string> lines = [];
+            while (reader.Read()) lines.Add(reader.GetString(0));
+            return string.Join("\n", lines);
+        }
     }
 
     // ── A condition that is always true ──

@@ -80,12 +80,9 @@ internal sealed record PgCatalogKey(
 /// <param name="Partition">The partition whose copy of the object it is said of, or null for the object itself.</param>
 internal sealed record PgCatalogFlag(string Column, string Created, string Held, string? Partition)
 {
-    // A name can hold the separator, and the table, which most flags name, is the last of the four.
-    public static PgCatalogFlag Of(string text)
-    {
-        var parts = text.Split('|', 4);
-        return new(parts[0], parts[1], parts[2], parts[3].Length == 0 ? null : parts[3]);
-    }
+    /// <summary>The flags a query answers with: a row of four texts for each, the last of them empty for the object itself. No text is taken apart, since a name can hold any character.</summary>
+    public static IReadOnlyList<PgCatalogFlag> Of(string[,] rows)
+        => [.. Enumerable.Range(0, rows.GetLength(0)).Select(row => new PgCatalogFlag(rows[row, 0], rows[row, 1], rows[row, 2], rows[row, 3].Length == 0 ? null : rows[row, 3]))];
 
     /// <summary>The words for a value of this flag's, with the partition it is held in.</summary>
     public string On(string held) => Partition is null ? held : $"{held} on {Partition}";
@@ -264,9 +261,10 @@ internal static class PgCatalog
                          SELECT c.oid
                          UNION ALL
                          SELECT h.inhrelid FROM tree JOIN pg_catalog.pg_inherits h ON h.inhparent = tree.oid)
-                     SELECT f.flag || '|' || f.created || '|' || f.held || '|' || CASE WHEN x.indexrelid = c.oid THEN '' ELSE x.indrelid::pg_catalog.regclass::pg_catalog.text END
+                     SELECT ARRAY[f.flag, f.created, f.held, CASE WHEN x.indexrelid = c.oid THEN '' ELSE x.indrelid::pg_catalog.regclass::pg_catalog.text END]
                      FROM tree
                      JOIN pg_catalog.pg_index x ON x.indexrelid = tree.oid
+                     JOIN pg_catalog.pg_class o ON o.oid = tree.oid
                      JOIN pg_catalog.pg_class r ON r.oid = x.indrelid
                      LEFT JOIN pg_catalog.pg_constraint k ON k.conrelid = x.indrelid AND k.conindid = x.indexrelid AND k.contype = 'x'
                      LEFT JOIN pg_catalog.pg_trigger g ON k.condeferrable AND g.tgconstraint = k.oid
@@ -275,7 +273,7 @@ internal static class PgCatalog
                          (2, true, 'indislive', 'true', x.indislive::pg_catalog.text),
                          (3, true, 'indimmediate', (NOT coalesce(k.condeferrable, false))::pg_catalog.text, x.indimmediate::pg_catalog.text),
                          (4, true, 'indisexclusion', (k.oid IS NOT NULL)::pg_catalog.text, x.indisexclusion::pg_catalog.text),
-                         (5, true, 'indisprimary', 'false', x.indisprimary::pg_catalog.text),
+                         (5, x.indexrelid = c.oid, 'indisprimary', 'false', x.indisprimary::pg_catalog.text),
                          (6, true, 'relhasindex', 'true', r.relhasindex::pg_catalog.text),
                          (7, x.indexrelid <> c.oid, 'indisvalid', 'true', x.indisvalid::pg_catalog.text),
                          (8, x.indexrelid <> c.oid, 'indisunique', i.indisunique::pg_catalog.text, x.indisunique::pg_catalog.text),
@@ -291,7 +289,10 @@ internal static class PgCatalog
                          (18, k.condeferrable, 'tginitdeferred', k.condeferred::pg_catalog.text, coalesce(g.tginitdeferred, k.condeferred)::pg_catalog.text),
                          (19, k.condeferrable, 'tgconstrindid', x.indexrelid::pg_catalog.regclass::pg_catalog.text, coalesce(g.tgconstrindid, x.indexrelid)::pg_catalog.regclass::pg_catalog.text),
                          (20, k.condeferrable, 'tgattr', '', coalesce(g.tgattr::pg_catalog.text, '')),
-                         (21, k.condeferrable, 'tgqual', 'none', CASE WHEN g.tgqual IS NULL THEN 'none' ELSE 'a condition' END)) f(at, asked, flag, created, held)
+                         (21, k.condeferrable, 'tgqual', 'none', CASE WHEN g.tgqual IS NULL THEN 'none' ELSE 'a condition' END),
+                         (22, x.indexrelid <> c.oid, 'indoption', i.indoption::pg_catalog.text, x.indoption::pg_catalog.text),
+                         (23, x.indexrelid <> c.oid, 'attoptions', 'none', (SELECT coalesce(pg_catalog.string_agg(pg_catalog.array_to_string(a.attoptions, ', '), ', ' ORDER BY a.attnum), 'none') FROM pg_catalog.pg_attribute a WHERE a.attrelid = x.indexrelid AND a.attoptions IS NOT NULL)),
+                         (24, x.indexrelid <> c.oid, 'reloptions', coalesce(pg_catalog.array_to_string(c.reloptions, ','), ''), coalesce(pg_catalog.array_to_string(o.reloptions, ','), ''))) f(at, asked, flag, created, held)
                      WHERE f.asked AND f.held <> f.created
                      ORDER BY x.indexrelid <> c.oid, x.indrelid::pg_catalog.regclass::pg_catalog.text, f.at),
                ARRAY(SELECT m.nspname::pg_catalog.text
@@ -457,7 +458,7 @@ internal static class PgCatalog
                     reader.IsDBNull(17) ? null : reader.GetString(17),
                     reader.GetBoolean(18),
                     reader.GetBoolean(19),
-                    [.. reader.GetFieldValue<string[]>(22).Select(PgCatalogFlag.Of)]),
+                    PgCatalogFlag.Of(reader.GetFieldValue<string[,]>(22))),
                 null));
         }
 

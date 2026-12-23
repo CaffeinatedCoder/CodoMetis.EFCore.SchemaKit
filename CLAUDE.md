@@ -2684,8 +2684,21 @@ what is still missing).
   of a deferred constraint has none, and is found through the partition's index (`pg_inherits`)
   and its constraint. PostgreSQL 18 attaches a partition whose constraint is not deferrable under
   one that is (`A_partition_attached_with_a_constraint_that_is_not_deferred_is_different`); 16 has
-  no exclusion constraint on a partitioned table. What a copy's index is over is not compared: the
-  server compared it when it attached the partition.
+  no exclusion constraint on a partitioned table. A guard's copy is looked for on the partition and
+  never by `tgparentid` alone, which has no index: each guard read every trigger of the database
+  (`No_reading_goes_through_every_trigger_of_the_database`). What the query answers of a flag is an
+  array of four texts, since a name can hold any separator.
+- **An index the partition had is a copy too, and the server compares its keys, not all of it.** It
+  takes a key of the partition's own, so `indisprimary` is asked of the declared index alone, or
+  such an index is `Different` for good
+  (`A_unique_index_whose_copy_is_a_key_of_the_partitions_own_is_present`). It takes another order,
+  other storage parameters and other parameters of a class, so those three are compared
+  (`A_copy_that_is_an_index_of_the_partitions_own_is_compared`), the parameters by what the server
+  reads them as (#295). Not compared is the class, which can only be another of the same family. A
+  flag that is read of a copy has its row in `CatalogColumns.CopiesOfAnIndex` or one of the two
+  beside it, which `Every_flag_read_of_a_copy_is_one_a_test_changes_on_a_partition` holds to the
+  queries. A table that inherits with `INHERITS` has no copy and is not looked at
+  (`The_rows_of_a_table_that_inherits_pass_a_guard`).
 - **The verifier, the server and the planner are held to one answer for every two declarations of
   a kind** (`DeclaredPairsLiveTests` over `Harness/DeclaredPairs.cs`, from the sweep of #566): a
   database built from the one is clean for the other exactly where the server writes one text for
@@ -2721,7 +2734,15 @@ what is still missing).
   the index is still compared with the database's column, and what an expression or a condition
   reads is the column as the database has it: the verifier checks no columns
   (`A_key_whose_column_was_given_another_collation_is_different`,
-  `An_index_in_the_models_collation_is_present_over_a_column_that_has_another`).
+  `An_index_in_the_models_collation_is_present_over_a_column_that_has_another`). A key the columns
+  judged is not asked about again on the shadow, whose column has the database's collation
+  (`An_index_in_the_models_collation_is_present_also_where_its_text_is_compared`). A model that
+  names the database's own collation is `Different` over a column in `default`: two collations to
+  the catalog and to the planner, as in #285, and meant
+  (`A_key_in_the_default_where_the_model_names_the_databases_own_collation_is_different`).
+- **What a probe could not read is said on every way out of it** (#613): the finding becomes
+  `Unverifiable` in `Known()`, also where the write another object needs is forbidden
+  (`A_parameter_that_is_not_read_is_unverifiable_beside_an_object_that_needs_a_write`).
 - **Where no shadow can be made the object is `Unverifiable` with the server's word, never
   `Present`:** the options forbid the write, the server takes none (25006, a standby), the role
   has no `TEMP` (42501), or the server refuses the statement on the shadow, as for SQL written
@@ -3240,8 +3261,9 @@ what is still missing).
   parameter of `PgShadow.ReadAsync` since #47. What the function does is its own probe's to say.
 - **What a guard does not hold is said on the page and held as records:** `TRUNCATE`, one that
   cascades among them, and a session with `session_replication_role = replica`
-  (`TRUNCATE_and_a_session_that_replicates_pass_a_guard`). A cascade does fire it, with the
-  child's table and guard.
+  (`TRUNCATE_and_a_session_that_replicates_pass_a_guard`), and the rows of a table that inherits
+  (`The_rows_of_a_table_that_inherits_pass_a_guard`). A cascade does fire it, with the child's
+  table and guard.
 - **A guard stops EF Core's own delete of a `HasData` row its condition holds for, and the diff
   refuses nothing** (#517, decided by the maintainer on 2026-12-22): whether the condition holds
   for the row, only the server can say, and a refusal would take away a delete the guard lets
