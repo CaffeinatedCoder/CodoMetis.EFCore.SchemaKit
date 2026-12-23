@@ -61,8 +61,10 @@ public sealed class RefusalTableTests
     {
         Snapshot = () => LegacyFixture.LeavingSnapshot(typeof(TNote).Name),
         Refused = LeavingTables.Build,
-        Without = LeavingTables.Build,
-        Corrected = Both(LeavingTables.Build, m => m.Entity<TNote>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.DepotId, where: x => x.DepotId > 1, name: "ix")])),
+        // What goes with nothing of its name in its place is confirmed (#479).
+        Without = Both(LeavingTables.Build, m => m.Entity<TNote>().AcknowledgeLegacyDrop(LegacyFixture.LeavingName(typeof(TNote).Name))),
+        Corrected = Both(LeavingTables.Build, m => m.Entity<TNote>().DeclareSqlServer(ss =>
+            [ss.Nonclustered(x => x.DepotId, where: x => x.DepotId > 1, name: LegacyFixture.LeavingName(typeof(TNote).Name))])),
     };
 
 

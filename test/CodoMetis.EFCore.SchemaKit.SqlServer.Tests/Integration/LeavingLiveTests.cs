@@ -56,7 +56,11 @@ public sealed class LeavingLiveTests
         var built = database.Declared();
         Assert.HasCount(5, built, string.Join("\n", built));
 
-        using var without = Leaving.Context(options => options.UseSqlServer(Contexts.Offline, o => o.UseSchemaKit()), LeavingTables.Build);
+        using var without = Leaving.Context(options => options.UseSqlServer(Contexts.Offline, o => o.UseSchemaKit()), modelBuilder =>
+        {
+            LeavingTables.Build(modelBuilder);
+            modelBuilder.Entity($"Legacy5xSqlServer.Leaving.{entityType}").AcknowledgeLegacyDrop(name);
+        });
         var answers = Leaving.Ask(without, LegacyFixture.LeavingSnapshot(entityType));
         foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
 

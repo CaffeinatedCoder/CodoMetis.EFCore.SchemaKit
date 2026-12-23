@@ -88,6 +88,12 @@ public static class LegacyModels
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Animal>();
     }
 
+    /// <summary>The same with the guard's drop confirmed (#479).</summary>
+    public sealed class LetGo : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Animal>().AcknowledgeLegacyDrop("ux_animal");
+    }
+
     public sealed class WithAValueThatIsNoText : IPlanModel
     {
         public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Animal>().HasAnnotation(OldGuardReader.Name, 3);
@@ -129,9 +135,9 @@ public sealed class LegacyDeclarationReaderTests
         => Assert.HasCount(1, Diff<LegacyModels.InTheOldFormat, LegacyModels.Declared>(more: null));
 
     [TestMethod]
-    public void What_the_old_format_holds_and_the_model_does_not_declare_is_dropped()
+    public void What_the_old_format_holds_and_the_model_lets_go_is_dropped()
     {
-        var statements = Diff<LegacyModels.InTheOldFormat, LegacyModels.Undeclared>(WithTheReader);
+        var statements = Diff<LegacyModels.InTheOldFormat, LegacyModels.LetGo>(WithTheReader);
 
         Assert.HasCount(1, statements);
         StringAssert.Contains(statements[0], "DROP");
@@ -214,7 +220,7 @@ public sealed class LegacyDeclarationReaderTests
         // Asked twice, the object would be in the source twice and dropped twice.
         static void Twice(IServiceCollection services) => services.AddLegacyDeclarationReader<OldGuardReader>().AddLegacyDeclarationReader<OldGuardReader>();
 
-        Assert.HasCount(1, Diff<LegacyModels.InTheOldFormat, LegacyModels.Undeclared>(Twice));
+        Assert.HasCount(1, Diff<LegacyModels.InTheOldFormat, LegacyModels.LetGo>(Twice));
     }
 
     /// <summary>

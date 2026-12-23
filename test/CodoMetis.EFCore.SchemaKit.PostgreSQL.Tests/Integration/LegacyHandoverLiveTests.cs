@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
 using Microsoft.EntityFrameworkCore;
@@ -122,9 +123,29 @@ public sealed class LegacyHandoverLiveTests
         Apply(context, LegacyFixture.Up);
         Assert.HasCount(5, database.Exclusions());
 
-        Apply(context, LegacyFixture.DiffTo<MovedModels.NothingDeclared>());
+        Apply(context, LegacyFixture.ConfirmedDiffTo<MovedModels.NothingDeclared>());
 
         CollectionAssert.AreEqual(Array.Empty<string>(), database.Exclusions());
+    }
+
+    /// <summary>
+    /// An application that calls <c>Migrate()</c> when it starts, with a constraint forgotten: EF Core
+    /// asks whether the model has changes, which is the refusal, and the database stays as it was.
+    /// </summary>
+    [TestMethod]
+    public void An_application_that_migrates_at_its_start_stops_at_a_forgotten_constraint()
+    {
+        using var database = new LiveDatabase();
+        using (var context = LegacyFixture.Context<MovedModels.NothingDeclared>(database.ConnectionString)) Apply(context, LegacyFixture.Up);
+        var built = database.Exclusions();
+        Assert.HasCount(5, built);
+
+        using var starting = Leaving.Context(
+            options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), MovedModels.NothingDeclared.Build, LegacyFixture.SnapshotOf(LegacyFixture.Folder).Model);
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(starting.Database.Migrate);
+
+        Assert.HasCount(5, ConfirmedDrops.Objects(refused.Message));
+        CollectionAssert.AreEqual(built, database.Exclusions());
     }
 
     private static NpgsqlRange<DateOnly> Days(int from, int to)

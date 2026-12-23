@@ -123,7 +123,8 @@ public sealed class NativeIndexHandoverTests
     [TestMethod]
     public void A_member_of_a_complex_property_or_a_document_has_a_native_index()
     {
-        using var context = LegacyFixture.Context<NativeMembers>();
+        // Confirmed: the indexes nothing replaces, and the one whose replacement has EF Core's default name.
+        using var context = LegacyFixture.Confirmed<NativeMembers>(LegacyFixture.IndexesSnapshot);
         var up = context.GetService<IMigrationsModelDiffer>().GetDifferences(LegacyFixture.IndexesSnapshot(context), context.Relational());
 
         foreach (var name in MovedMembers)

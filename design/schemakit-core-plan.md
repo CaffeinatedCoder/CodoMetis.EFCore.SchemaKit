@@ -571,10 +571,10 @@ var report = await context.Database.VerifySchemaKitAsync(ct);
   `TemporalHandoverLiveTests` on PostgreSQL 18). The migration has a third statement, EF Core's
   `CREATE EXTENSION IF NOT EXISTS btree_gist CASCADE`: Npgsql adds the extension to the model for
   the key, and 5.x's snapshot does not hold it.
-- **A mismatch never discards** stays a question without the matcher (#479). Nothing is
-  discarded by SchemaKit: the migration drops 5.x's constraint and creates what the model
-  declares. A model that declares nothing in its place gets the drop alone, and whether the diff
-  should refuse that needs both sides of the diff, a rule of the planner. "A mutable period" is
+- **A mismatch never discards** (#479, decided by the maintainer on 2026-12-22). The migration
+  drops 5.x's constraint and creates what the model declares; with nothing of its name on its
+  table the planner refuses the drop, of every object of 5.x's alike, until the model says
+  `AcknowledgeLegacyDrop("…")`. "A mutable period" is
   not in 5.x's format (`keys`, `period`, `name`): it is what the native key costs the
   application, since EF Core refuses to change a key property of a tracked entity. The way for
   such a period, and for a multirange, which Npgsql's key refuses, is a `PgExclusion`. A temporal

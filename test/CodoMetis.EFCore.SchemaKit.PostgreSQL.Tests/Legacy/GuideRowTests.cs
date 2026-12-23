@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Legacy5x;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -25,12 +26,14 @@ public sealed class GuideRowTests
     private static (List<string> Up, List<string> Down) Moved<TModel>(Action<ModelBuilder> snapshot)
         where TModel : ITestModel
     {
-        using var context = LegacyFixture.Context<TModel>();
-        var differ = context.GetService<IMigrationsModelDiffer>();
-        var builder = new ModelBuilder(context.GetService<Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.IConventionSetBuilder>().CreateConventionSet());
+        using var plain = LegacyFixture.Context<TModel>();
+        var builder = new ModelBuilder(plain.GetService<Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.IConventionSetBuilder>().CreateConventionSet());
         snapshot(builder);
         builder.HasAnnotation("CustomIndex:RenderingVersion", 3);
-        var (source, model) = (LegacyFixture.Prepare(context, builder.FinalizeModel()), context.Relational());
+        var stored = builder.FinalizeModel();
+        using var context = LegacyFixture.Confirmed<TModel>(now => LegacyFixture.Prepare(now, stored));
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var (source, model) = (LegacyFixture.Prepare(context, stored), context.Relational());
         return (differ.GetDifferences(source, model).Shape(), differ.GetDifferences(model, source).Shape());
     }
 
@@ -367,7 +370,9 @@ public sealed class GuideRowTests
     public void Without_UseSchemaKit_a_model_that_declares_nothing_does_not_see_5xs_constraints()
     {
         CollectionAssert.AreEqual(Array.Empty<string>(), Diff(options => options.UseNpgsql(Contexts.Offline)).ToList());
-        Assert.HasCount(5, Diff(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())));
+
+        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Diff(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit())));
+        Assert.HasCount(5, ConfirmedDrops.Objects(refused.Message));
     }
 
     /// <summary>With the kernel's call alone, after <c>UseNpgsql</c>, the same model is refused at the first diff.</summary>

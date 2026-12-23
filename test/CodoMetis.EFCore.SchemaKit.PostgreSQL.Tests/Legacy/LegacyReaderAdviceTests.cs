@@ -183,7 +183,7 @@ public sealed class LegacyReaderAdviceTests
         new("a temporal constraint on an abstract TPC root, declared on the concrete type",
             Tpc(Leases, typeof(Lease).FullName!, "CustomTemporal:Constraints", Temporal, version: 3), DeclareOnTheConcreteTypes,
             Tpc(Leases, typeof(FlatLease).FullName!, "CustomTemporal:Constraints", Temporal, version: 3),
-            Leases,
+            m => { Leases(m); m.Entity<FlatLease>().AcknowledgeLegacyDrop("ak_unit"); },
             "ALTER TABLE flat_leases DROP CONSTRAINT ak_unit;"),
         new("a temporal constraint on a TPC root, taken out",
             Tpc(Rents, typeof(Rent).FullName!, "CustomTemporal:Constraints", Temporal, version: 3), "or take it out, then add a migration and apply it.",
