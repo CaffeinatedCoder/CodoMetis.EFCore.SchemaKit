@@ -203,7 +203,9 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   of another package behind SchemaKit's makes SchemaKit's decorator one. It drops the key too, so a
   keyed singleton there is the same. Otherwise a keyed registration is none of the service, and
   `InnerServices` passes over it; ahead of the provider it keeps EF Core's provider from adding its own
-  (`C28_a_keyed_registration_ahead_of_the_provider_leaves_EF_Core_without_a_differ`, a record).
+  (`C28_a_keyed_registration_ahead_of_the_provider_leaves_EF_Core_without_a_differ`, a record). In a
+  collection of the caller's own that is refused where SchemaKit is added to it, before there is a
+  context (#617).
 - **`Validate` looks for SchemaKit's convention plugin in a provider of the caller's own,** since that
   plugin is what asks everything else: taken away, a context that is handed its model had nobody ask
   (`C29_a_provider_whose_convention_plugin_was_taken_away_is_refused`).

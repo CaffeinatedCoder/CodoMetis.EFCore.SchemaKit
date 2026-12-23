@@ -36,7 +36,9 @@ public sealed class WiringGridTests
     {
         Func<WiredContext> contexts;
         try { contexts = WiringGrid.Contexts(cell); }
+        catch (InvalidOperationException e) when (WiringGrid.IsRefusedAtTheRegistration(cell) && e.Message.Contains(WiringGrid.Expected(cell)!)) { return null; }
         catch (Exception e) { return $"no context: {e.GetType().Name}: {e.Message}"; }
+        if (WiringGrid.IsRefusedAtTheRegistration(cell)) return $"the services were registered, and a refusal was expected there: {WiringGrid.Expected(cell)}";
 
         return Once(cell, contexts) is { } first ? first : Once(cell, contexts) is { } second ? $"the second context: {second}" : null;
     }
