@@ -100,6 +100,75 @@ public sealed class PackagingConventionTests
         Assert.AreEqual(2, found, "Expected two dependencies between SchemaKit's packages: each provider's package on the kernel.");
     }
 
+    // The packages, written out: every file, and every dependency with its range. Stated here and
+    // not read from the project files, which are what a change would take along with it.
+    private const string Upstream = "[11.0.0, 12.0.0)";
+    private const string Own = "[this version]";
+
+    private static readonly IReadOnlyDictionary<string, (string[] Dependencies, string[] Files, string[] Symbols)> Contents =
+        new Dictionary<string, (string[], string[], string[])>
+        {
+            [Kernel] = (
+                [$"Microsoft.EntityFrameworkCore.Relational {Upstream}"],
+                ["README.md", "analyzers/dotnet/cs/CodoMetis.EFCore.SchemaKit.Analyzers.dll", $"lib/net11.0/{Kernel}.dll", $"lib/net11.0/{Kernel}.xml"],
+                [$"lib/net11.0/{Kernel}.pdb"]),
+            [$"{Kernel}.PostgreSQL"] = (
+                [$"{Kernel} {Own}", $"Npgsql.EntityFrameworkCore.PostgreSQL {Upstream}"],
+                ["README.md", $"lib/net11.0/{Kernel}.PostgreSQL.dll", $"lib/net11.0/{Kernel}.PostgreSQL.xml"],
+                [$"lib/net11.0/{Kernel}.PostgreSQL.pdb"]),
+            [$"{Kernel}.SqlServer"] = (
+                [$"{Kernel} {Own}", $"Microsoft.EntityFrameworkCore.SqlServer {Upstream}"],
+                ["README.md", $"lib/net11.0/{Kernel}.SqlServer.dll", $"lib/net11.0/{Kernel}.SqlServer.xml"],
+                [$"lib/net11.0/{Kernel}.SqlServer.pdb"]),
+        };
+
+    [TestMethod(DisplayName = "Each package has the dependencies it is written to have, each in its range, and no other")]
+    public void Each_package_has_its_dependencies_and_no_other()
+    {
+        foreach (var id in PackageIds)
+        {
+            var nuspec = Nuspec(id);
+            Same(id, "dependencies",
+                Contents[id].Dependencies,
+                Dependencies(nuspec).Select(d => $"{d.Id} {(d.Version == $"[{Output.Value.Version}]" ? Own : d.Version)}"),
+                "A version without brackets is a lower bound and admits the next major of the upstream package, which this one was "
+                + "never built against; a further dependency is one every consumer restores.");
+
+            // What a package asks of a consumer's project beside its dependencies.
+            var further = nuspec.Descendants().Select(e => e.Name.LocalName)
+                .Where(name => name is "frameworkReference" or "frameworkAssembly" or "reference" or "files").Distinct().ToList();
+            Assert.AreEqual(0, further.Count, $"{id}'s nuspec has {string.Join(", ", further)}.");
+        }
+    }
+
+    [TestMethod(DisplayName = "Each package holds the files it is written to hold, and no other")]
+    public void Each_package_holds_its_files_and_no_other()
+    {
+        foreach (var id in PackageIds)
+        {
+            Same(id, "files", Contents[id].Files, Files(id, ".nupkg"),
+                "NuGet copies a file under content/ or contentFiles/ into a consumer's project and imports one under build/ into its build.");
+            Same(id, "files of the symbols package", Contents[id].Symbols, Files(id, ".snupkg"), "");
+        }
+    }
+
+    private static void Same(string id, string what, IEnumerable<string> written, IEnumerable<string> packed, string why)
+        => Assert.AreEqual(
+            string.Join("\n", written.Order(StringComparer.Ordinal)),
+            string.Join("\n", packed.Order(StringComparer.Ordinal)),
+            $"{id}: the {what} are not the ones written in this test. {why} A change that is meant goes into the list with it.");
+
+    /// <summary>The files of a package without the four every package of NuGet's format has.</summary>
+    private static List<string> Files(string id, string extension)
+    {
+        using var package = ZipFile.OpenRead(PackagePath(id, extension));
+        var entries = package.Entries.Select(e => e.FullName).ToList();
+        var format  = entries.Where(name => name is "_rels/.rels" or "[Content_Types].xml" || name == $"{id}.nuspec"
+                                            || Regex.IsMatch(name, @"^package/services/metadata/core-properties/[^/]+\.psmdcp$")).ToList();
+        Assert.AreEqual(4, format.Count, $"{id}{extension}: the files of the format are {string.Join(", ", format)}.");
+        return [.. entries.Except(format)];
+    }
+
     [TestMethod(DisplayName = "The kernel's package carries the analyzer, and no other package does")]
     public void The_analyzer_ships_in_the_kernel_alone()
     {
