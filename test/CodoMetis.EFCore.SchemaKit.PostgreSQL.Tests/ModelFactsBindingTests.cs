@@ -28,6 +28,10 @@ public sealed class Ticket
     public TicketState State { get; set; }
     public TicketState Stage { get; set; }
 
+    // The same two, which can be null.
+    public TicketState? Reason { get; set; }
+    public TicketState? Cause { get; set; }
+
     public Mail Mail { get; set; } = new("");
 
     // A boolean stored as text.
@@ -59,12 +63,14 @@ public sealed class Ticket
 public sealed class ModelFactsBindingTests
 {
     private static readonly Guid Key = new("0f8fad5b-d9cb-469f-a165-70867728950e");
+    private static readonly TicketState? Unknown = null;
     private static readonly DateTime Opened = new(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
     // Every fact is set after the declaration that needs it: at the call nothing knows it yet.
     private static EntityTypeBuilder<Ticket> Configured(EntityTypeBuilder<Ticket> ticket)
     {
         ticket.Property(x => x.Stage).HasConversion<string>();
+        ticket.Property(x => x.Cause).HasConversion<string>();
         ticket.Property(x => x.Mail).HasConversion(mail => mail.Value, text => new Mail(text));
         ticket.Property(x => x.Active).HasConversion(new BoolToStringConverter("N", "Y"));
         ticket.Property(x => x.Tag).IsRequired(false);
@@ -79,6 +85,16 @@ public sealed class ModelFactsBindingTests
         ("above_state", x => x.State > TicketState.Open,    "{State} > 0"),
         ("by_stage",    x => x.Stage == TicketState.Closed, "{Stage} = 'Closed'"),
         ("not_stage",   x => x.Stage != TicketState.Closed, "{Stage} <> 'Closed'"),
+
+        // A null test is one however the enum is stored (#605).
+        ("no_reason",     x => x.Reason == null,       "{Reason} IS NULL"),
+        ("reason",        x => x.Reason != null,       "{Reason} IS NOT NULL"),
+        ("no_cause",      x => x.Cause == null,        "{Cause} IS NULL"),
+        ("cause",         x => null != x.Cause,        "{Cause} IS NOT NULL"),
+        ("captured_null", x => x.Cause == Unknown,     "{Cause} IS NULL"),
+        ("has_no_cause",  x => !x.Cause.HasValue,      "{Cause} IS NULL"),
+        ("either",        x => (x.Reason ?? x.Cause) == null, "({Reason} IS NULL AND {Cause} IS NULL)"),
+
         ("by_mail",     x => x.Mail == new Mail("a@b.c"),   "{Mail} = 'a@b.c'"),
         ("active",      x => x.Active,                      "{Active} = 'Y'"),
         ("inactive",    x => !x.Active,                     "{Active} = 'N'"),

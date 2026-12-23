@@ -65,6 +65,7 @@ internal static class ParityCatalogue
         [typeof(float)]    = "5.5f",
         [typeof(Guid)]     = "new Guid(\"00000000-0000-0000-0000-000000000005\")",
         [typeof(DateTime)] = "new DateTime(2026, 1, 1)",
+        [typeof(ParityState)] = "ParityState.Closed",
     };
 
     // Constructs EF Core translates that the translator does not claim. Each must be refused at the
@@ -445,7 +446,7 @@ internal static class ParityCatalogue
 
     private static bool IsScalar(Type type)
         => (Nullable.GetUnderlyingType(type) ?? type) is var t && (t.IsPrimitive || t == typeof(string) || t == typeof(decimal)
-                                                                   || t == typeof(Guid) || t == typeof(DateTime));
+                                                                   || t == typeof(Guid) || t == typeof(DateTime) || t.IsEnum);
 
     private static bool IsNullableValue(Type type) => Nullable.GetUnderlyingType(type) is not null;
 

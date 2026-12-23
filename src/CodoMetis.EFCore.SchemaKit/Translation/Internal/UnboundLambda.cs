@@ -79,6 +79,13 @@ internal sealed class UnboundLambda : IEquatable<UnboundLambda>
             return Expression.Constant(AsItIsNow(Expression.Lambda(node).Compile().DynamicInvoke()), node.Type);
         }
 
+        // The new of an initializer that reads the entity is no value by itself, and no constant can
+        // stand in its place: the lambda is the translator's to refuse, and was an error of the
+        // visitor's (#604).
+        protected override Expression VisitMemberInit(MemberInitExpression node) => node;
+
+        protected override Expression VisitListInit(ListInitExpression node) => node;
+
         // A constant of a class holds a reference, and an object changed in place between the
         // call and the end of OnModelCreating was written as it was then: a mutable value object
         // compared with a property through its converter said what nobody wrote (#231). It is

@@ -43,20 +43,24 @@ internal static class RoleRules
         return null;
     }
 
-    /// <summary>Runs the rules of <paramref name="role" /> over a lambda's body.</summary>
-    public static void Check(string? role, IParameterSymbol entity, IOperation body, Action<Diagnostic> report)
+    /// <summary>Runs the rules of <paramref name="role" /> over a lambda's body, and says whether the whole lambda is none the role takes.</summary>
+    public static bool Check(string? role, IParameterSymbol entity, IOperation body, Action<Diagnostic> report)
     {
         switch (role)
         {
             case Path:
-                if (PathOf(body, entity) == Verdict.No)
-                    report(Diagnostic.Create(Descriptors.PathAlone, body.Syntax.GetLocation(), body.Syntax.ToString()));
-                break;
+                if (PathOf(body, entity) != Verdict.No)
+                    break;
+
+                report(Diagnostic.Create(Descriptors.PathAlone, body.Syntax.GetLocation(), body.Syntax.ToString()));
+                return true;
 
             case SqlServerFilter:
                 new Filter(entity, report).Walk(body, negated: false);
                 break;
         }
+
+        return false;
     }
 
     private enum Verdict
@@ -137,6 +141,11 @@ internal static class RoleRules
         public void Walk(IOperation node, bool negated)
         {
             node = Operations.Unconverted(node);
+
+            // Off || true is the constant the compiler makes of it.
+            if (node.ConstantValue.HasValue)
+                return;
+
             switch (node)
             {
                 case IUnaryOperation { OperatorKind: UnaryOperatorKind.Not } not:
@@ -190,11 +199,13 @@ internal static class RoleRules
         // Length), is computed from a column, and so is a call, a concatenation and a ??.
         private Side SideOf(IOperation node)
         {
-            node = Operations.Unconverted(node);
             if (HoldsRaw(node))
                 return Side.ByHand;
-            if (!Reads(node))
-                return MayBeNull(node) ? Side.NullValue : Side.Value;
+
+            // The package evaluates the value where the lambda is written and passes a null over.
+            // Only a value the code says is none is one here.
+            if (!Operations.Reads(node, entity))
+                return ValueRules.Of(node).CanBeNull ? Side.NullValue : Side.Value;
 
             for (var current = node; ;)
             {
@@ -212,19 +223,7 @@ internal static class RoleRules
             }
         }
 
-        // The package evaluates the value where the lambda is written and passes a null over. Only
-        // a constant, and a value of a type that holds no null, are known here.
-        private static bool MayBeNull(IOperation value)
-            => value.ConstantValue is { HasValue: true } constant
-                ? constant.Value is null
-                : value.Type is not { IsValueType: true } type || TypeRules.IsNullable(type);
-
-        private bool Reads(IOperation node)
-            => node is IParameterReferenceOperation reference
-                ? SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
-                : node.ChildOperations.Any(Reads);
-
         private static bool HoldsRaw(IOperation node)
-            => (node is IInvocationOperation call && Operations.IsRaw(call)) || node.ChildOperations.Any(HoldsRaw);
+            => ((node = Operations.AsCompiled(node)) is IInvocationOperation call && Operations.IsRaw(call)) || node.ChildOperations.Any(HoldsRaw);
     }
 }

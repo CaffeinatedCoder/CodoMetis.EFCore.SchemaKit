@@ -851,7 +851,7 @@ You can also compare [the member a converter stores](#a-member-of-a-value-object
 ### What is rejected
 
 **Some lambdas fail in your build.** The analyzer in SchemaKit's package reports them in the editor
-and in the build (`SK2001` to `SK2011`, `SK2017` and `SK2018`). Where no analyzer runs, `OnModelCreating`
+and in the build (`SK2001` to `SK2011` and `SK2017` to `SK2019`). Where no analyzer runs, `OnModelCreating`
 throws on the same line, with a message that says why (`LambdaTranslatorTests`). It also throws for
 what only shows when the code runs, such as a variable that holds null:
 
@@ -863,6 +863,15 @@ what only shows when the code runs, such as a variable that holds null:
   integer, where the compiler converts the property. Compare the property with a value of its own
   type, `x.Amount == 2m`. 5.x left the conversion out and stored `{Amount} = 2`
   ([#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103)).
+- **A `??` that makes another number of its left side,** where C# or the database would round:
+  `x.Total ?? 0.5` over a `long?`, or a `float?` beside a `double`. Write a value of the property's
+  own type, `x.Total ?? 0L`. An `int?` beside a `double` works
+  (`A_widening_of_the_table_is_true_of_the_rows_CSharp_says_in_every_shape`,
+  [#603](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/603)).
+- **A `char` beside a number in a `??`, and a NaN for an integer,** such as `x.Grade ?? 0` and
+  `x.Count ?? double.NaN`. PostgreSQL has no SQL for either
+  (`What_the_server_puts_beside_no_number_is_refused_where_the_lambda_is_written`,
+  [#603](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/603)).
 - **An enum compared with a number its type cannot hold**
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).
 - **A null handed to a method,** such as `x.Name.Replace("x", null)`. Write `""`
@@ -878,6 +887,9 @@ what only shows when the code runs, such as a variable that holds null:
   (`A_value_whose_text_is_another_in_the_database_is_refused_in_a_condition`,
   [#518](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/518)).
 - **A method that is not in the list above.**
+- **Anything else that is no property, value or condition,** such as `new { x.Id, x.Code }`, `x is Rush`
+  or `x.Tags[0]` (`SK2019`, `A_shape_is_reported_exactly_when_the_factory_refuses_it`). For a key of
+  two properties, declare a list of two keys.
 
 **Others fail when your model is built,** because only the model shows the problem
 (`NotSupportedException`, `ModelFactsBindingTests`):

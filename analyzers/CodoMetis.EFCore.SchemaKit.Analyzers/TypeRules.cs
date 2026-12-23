@@ -19,6 +19,14 @@ internal static class TypeRules
         .Select(pair => (pair[0], pair[1]))
         .ToList();
 
+    /// <summary>The pairs of <c>Conversions.ExactWidenings</c>, by the types' full names.</summary>
+    public static IReadOnlyCollection<(string From, string To)> ExactWidenings { get; } = Read("ExactWidenings.txt")
+        .Select(line => line.Split(' '))
+        .Select(pair => (pair[0], pair[1]))
+        .ToList();
+
+    private static readonly HashSet<(string, string)> Exact = new(ExactWidenings);
+
     private static readonly HashSet<(string, string)> Silent = new(SilentConversions);
 
     private static readonly HashSet<string> Integers =
@@ -43,6 +51,10 @@ internal static class TypeRules
     public static bool IsNullable(ITypeSymbol? type)
         => type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
 
+    /// <summary>A type parameter, or a <c>Nullable&lt;T&gt;</c> of one: what it is, only the lambda's own run says.</summary>
+    public static bool IsTypeParameter(ITypeSymbol type)
+        => Underlying(type).TypeKind == TypeKind.TypeParameter;
+
     public static ITypeSymbol Underlying(ITypeSymbol type)
         => IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
 
@@ -66,6 +78,13 @@ internal static class TypeRules
         return Name(type) is "System.DateTimeOffset" or "System.DateOnly" or "System.TimeOnly" or "System.TimeSpan" or "System.Guid";
     }
 
+    public static bool IsCharacter(ITypeSymbol type) => Underlying(type).SpecialType == SpecialType.System_Char;
+
+    public static bool IsInteger(ITypeSymbol type) => Integers.Contains(Name(Underlying(type)));
+
+    public static bool IsNumber(ITypeSymbol type)
+        => IsInteger(type) || Underlying(type).SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
+
     public static bool IsEnum(ITypeSymbol? type)
         => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
 
@@ -77,6 +96,8 @@ internal static class TypeRules
     }
 
     // As Type.FullName writes it, which the table holds: System.Int16, never the keyword short.
+    public static string FullName(ITypeSymbol type) => Name(type);
+
     private static string Name(ITypeSymbol type)
         => type.ContainingNamespace is { IsGlobalNamespace: false } ns ? $"{ns.ToDisplayString()}.{type.MetadataName}" : type.MetadataName;
 
@@ -90,6 +111,10 @@ internal static class TypeRules
                || IsA(from, to, compilation) || IsA(source, target, compilation)
                || Silent.Contains((Name(source), Name(target)));
     }
+
+    /// <summary><c>Conversions.IsKeptByCoalesce</c>.</summary>
+    public static bool IsKeptByCoalesce(ITypeSymbol from, ITypeSymbol to, Compilation compilation)
+        => IsSilentConversion(from, to, compilation) || Exact.Contains((Name(Underlying(from)), Name(Underlying(to))));
 
     // Type.IsAssignableFrom: the same type, a base class, an interface, object; not a numeric or a
     // user-defined conversion.
@@ -112,14 +137,12 @@ internal static class TypeRules
     }
 
     /// <summary>
-    /// <c>Conversions.EnumHolds</c>: a value of the enum itself, anything that is no integer, or an
-    /// integer within the range of the enum's underlying type. A constant of an enum is its number
-    /// to Roslyn, so the value's own type says whether it is the enum's.
+    /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of
+    /// the enum's underlying type. A constant of the enum itself is its number to Roslyn, and one of
+    /// that type.
     /// </summary>
-    public static bool EnumHolds(ITypeSymbol underlying, object value, ITypeSymbol? valueType, ITypeSymbol enumType)
+    public static bool EnumHolds(ITypeSymbol underlying, object value)
     {
-        if (valueType is not null && SymbolEqualityComparer.Default.Equals(Underlying(valueType), enumType))
-            return true;
         if (!Integers.Contains(value.GetType().FullName!))
             return true;
 

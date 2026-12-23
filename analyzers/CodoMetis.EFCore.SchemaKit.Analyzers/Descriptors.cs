@@ -14,7 +14,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor Conversion = new(
         "SK2001",
         "A declaration has no spelling for this conversion",
-        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one." + Sql,
+        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor EnumConversion = new(
@@ -67,7 +67,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor Literal = new(
         "SK2010",
         "A value a declaration cannot write as a literal",
-        "A value of type {0} cannot be written as a SQL literal in a declaration: only strings, booleans and numbers have a spelling that does not depend on the database's settings. Compared with a property, the property's mapping writes it." + Sql,
+        "A value of type {0} cannot be written as a SQL literal in a declaration{1}: only strings, booleans and numbers have a spelling that does not depend on the database's settings. Compared with a property, the property's mapping writes it." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor Condition = new(
@@ -97,6 +97,19 @@ internal static class Descriptors
         "A value whose text is another in the database, in a condition",
         "A value of type {0} is concatenated in a declaration's condition, and the text a database makes of one is not C#'s: 'true' where C# has \"True\", an enum's number where C# has its name, a date, a decimal and a floating-point number in a format of its own. The condition would hold for other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    // What the translator's dispatch has no case for (#604), wherever it stands.
+    public static readonly DiagnosticDescriptor NotTranslated = new(
+        "SK2019",
+        "An expression a declaration has no translation for",
+        "'{0}' has no translation in a declaration {1}." + Sql,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    /// <summary>What is translated where a condition stands, and where a value does.</summary>
+    public const string WhereAConditionStands = "where a condition stands. Translated there are comparisons, null tests, boolean properties, &&, || and !";
+
+    /// <inheritdoc cref="WhereAConditionStands" />
+    public const string WhereAValueStands = "where a value stands. Translated there are a property, a method or an operator (+, ??) of the lists that SK2005 and SK2006 name, and a value; a key of several properties is a list of keys";
 
     // The rules of a role the marker states (#409): what the package refuses where the lambda is
     // written beyond the translator. A role says what the parameter takes; the rules read the

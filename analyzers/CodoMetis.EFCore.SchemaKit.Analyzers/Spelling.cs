@@ -7,7 +7,7 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 
 /// <summary>
 /// A spelling's tables, by documentation-comment id: the methods and members it translates and the
-/// types it writes a literal of. The text is <c>Tables/Spelling.{Provider}.txt</c>, the provider's
+/// types it writes a literal of, and those of which only a finite number has one. The text is <c>Tables/Spelling.{Provider}.txt</c>, the provider's
 /// name without its blanks, which the kernel's tests write from the spelling itself, so the two
 /// cannot hold different entries.
 /// </summary>
@@ -22,6 +22,7 @@ internal sealed class Spelling
         Methods = new HashSet<string>(ids.Where(id => id.StartsWith("M:", StringComparison.Ordinal)), StringComparer.Ordinal);
         Members = new HashSet<string>(ids.Where(id => id.StartsWith("P:", StringComparison.Ordinal)), StringComparer.Ordinal);
         LiteralTypes = new HashSet<string>(ids.Where(id => id.StartsWith("T:", StringComparison.Ordinal)), StringComparer.Ordinal);
+        FiniteTypes = new HashSet<string>(ids.Where(id => id.StartsWith("F:", StringComparison.Ordinal)), StringComparer.Ordinal);
     }
 
     public string Provider { get; }
@@ -34,6 +35,9 @@ internal sealed class Spelling
     public HashSet<string> Members { get; }
 
     public HashSet<string> LiteralTypes { get; }
+
+    /// <summary>The floating-point types of which only a finite number has a literal.</summary>
+    public HashSet<string> FiniteTypes { get; }
 
     /// <summary>The members of <c>Nullable&lt;T&gt;</c> the kernel takes, by name.</summary>
     public static IReadOnlyCollection<string> NullableMembers { get; } = TypeRules.Read("NullableMembers.txt").ToList();

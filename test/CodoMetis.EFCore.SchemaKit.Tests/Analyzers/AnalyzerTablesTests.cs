@@ -52,6 +52,7 @@ public sealed class AnalyzerTablesTests
         var expected = spelling.Methods.Keys.Select(Id)
             .Concat(spelling.Members.Keys.Select(Id))
             .Concat(spelling.LiteralTypes.Select(type => "T:" + type.FullName))
+            .Concat(new object[] { double.NaN, float.NaN }.Where(number => !HasALiteral(spelling, number)).Select(number => "F:" + number.GetType().FullName))
             .Order(StringComparer.Ordinal).ToList();
         var carried = Spelling.Of(spelling.Provider)?.Ids.ToList();
 
@@ -88,6 +89,28 @@ public sealed class AnalyzerTablesTests
         var expected = LambdaTranslator.NullableMembers.Keys.Order(StringComparer.Ordinal).ToList();
         CollectionAssert.AreEqual(expected, Spelling.NullableMembers.ToList(),
             "analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/Tables/NullableMembers.txt differs from LambdaTranslator.NullableMembers. Its lines should be:\n"
+            + string.Join("\n", expected));
+    }
+
+    private static bool HasALiteral(SqlSpelling spelling, object value)
+    {
+        try
+        {
+            _ = spelling.Literal(value);
+            return true;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    [TestMethod]
+    public void The_analyzers_exact_widenings_are_the_translators()
+    {
+        var expected = Conversions.ExactWidenings.Select(c => $"{c.From.FullName} {c.To.FullName}").Order(StringComparer.Ordinal).ToList();
+        CollectionAssert.AreEqual(expected, TypeRules.ExactWidenings.Select(c => $"{c.From} {c.To}").ToList(),
+            "analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/Tables/ExactWidenings.txt differs from Conversions.ExactWidenings. Its lines should be:\n"
             + string.Join("\n", expected));
     }
 

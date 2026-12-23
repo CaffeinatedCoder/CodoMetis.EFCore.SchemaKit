@@ -31,6 +31,9 @@ public sealed class Ware : ITagged
     public char C { get; set; }
     public Mood Mood { get; set; }
     public Mood Later { get; set; }
+    public long? L { get; set; }
+    public int? N { get; set; }
+    public char? G { get; set; }
     public DateTime At { get; set; }
 
     /// <summary>Stored as text.</summary>
@@ -171,6 +174,12 @@ public sealed class WaysOutTests
         Condition("NotACharacter", "Compare the property with a char ('A')", x => x.C == 70000, x => x.C == 'A', "\"C\" = 'A'"),
         Condition("NotACharacter", AsSql, x => x.C == 70000, x => Sql.Raw<bool>("ascii({C}) = 65"), "ascii(\"C\") = 65"),
         Condition("ConversionNotTranslated", "Compare the property with a value of its own type (x.Amount == 2m", x => (int)x.D == 2, x => x.D == 2m, "\"D\" = 2.0"),
+        Condition("WidenedByCoalesce", "Give the ?? a value of the property's own type (x.Total ?? 0L)", x => (x.L ?? 0.5) == 1.0, x => (x.L ?? 0L) == 1L, "coalesce(\"L\", 0) = 1"),
+        Condition("WidenedByCoalesce", AsSql, x => (x.L ?? 0.5) == 1.0, x => Sql.Raw<bool>("coalesce({L}::double precision, 0.5) = 1"), "coalesce(\"L\"::double precision, 0.5) = 1"),
+        Condition("CharacterBesideANumber", "Give the ?? a char (x.Grade ?? 'A')", x => (x.G ?? 65) == 65, x => (x.G ?? 'A') == 'A', "coalesce(\"G\", 'A') = 'A'"),
+        Condition("CharacterBesideANumber", AsSql, x => (x.G ?? 65) == 65, x => Sql.Raw<bool>("coalesce(ascii({G}), 65) = 65"), "coalesce(ascii(\"G\"), 65) = 65"),
+        Condition("NotFiniteBesideAnInteger", "Give the ?? a number (x.Count ?? 0.5)", x => (x.N ?? double.NaN) > 1, x => (x.N ?? 0.5) > 1, "coalesce(\"N\", 0.5) > 1"),
+        Condition("NotFiniteBesideAnInteger", AsSql, x => (x.N ?? double.NaN) > 1, x => Sql.Raw<bool>("coalesce({N}::double precision, 'NaN') > 1"), "coalesce(\"N\"::double precision, 'NaN') > 1"),
         Condition("ConversionNotTranslated", AsSql, x => (int)x.D == 2, x => Sql.Raw<bool>("trunc({D}) = 2"), "trunc(\"D\") = 2"),
         Condition("MemberOfScalarNotTranslated", AsSql, x => x.At.Year == 2026, 
             x => Sql.Raw<int>("date_part('year', {At} AT TIME ZONE 'UTC')::integer") == 2026, "(date_part('year', \"At\" AT TIME ZONE 'UTC')::integer) = 2026"),

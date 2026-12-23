@@ -322,6 +322,15 @@ internal static partial class LambdaTranslator
                     return node;
                 }
 
+                // A null test is IS NULL however the enum is stored, as HasValue is, and as EF Core's
+                // query writes it (#605). What is under the conversions is asked by itself.
+                if (NullTested(node, root, negated: false) is { Operand: var tested } && IsEnum(Conversions.Unconverted(tested).Type))
+                {
+                    RequireEnumKept(tested);
+                    Visit(Conversions.Unconverted(tested));
+                    return node;
+                }
+
                 RefuseEnum(node.Left);
                 RefuseEnum(node.Right);
             }
@@ -331,7 +340,28 @@ internal static partial class LambdaTranslator
             if (node.Conversion is { } conversion)
                 new ConversionCheck(root with { Parameter = conversion.Parameters[0] }).Visit(conversion.Body);
 
+            else if (node.NodeType == ExpressionType.Coalesce)
+                RequireOneKindOfValue(node);
+
             return base.VisitBinary(node);
+        }
+
+        // What a ?? makes of its operands without a node of its own in the tree (#603).
+        private void RequireOneKindOfValue(BinaryExpression coalesce)
+        {
+            foreach (var operand in new[] { coalesce.Left, coalesce.Right })
+                if (DependsOnParameter(operand, root) && Conversions.IsCharBesideANumber(operand, coalesce.Type))
+                    throw new NotSupportedException(SchemaKitStrings.CharacterBesideANumber(coalesce, coalesce.Type));
+
+            if (!DependsOnParameter(coalesce.Left, root))
+                return;
+
+            // A widening between numbers, x.Total ?? 0.5 over a long?: only the types say it.
+            if (!Conversions.IsKeptByCoalesce(coalesce.Left.Type, coalesce.Type))
+                throw new NotSupportedException(SchemaKitStrings.WidenedByCoalesce(coalesce, coalesce.Left.Type, coalesce.Type));
+
+            if (!DependsOnParameter(coalesce.Right, root) && Evaluate(coalesce.Right) is var fallback && Conversions.IsNotFiniteBesideAnInteger(coalesce.Left.Type, fallback))
+                throw new NotSupportedException(SchemaKitStrings.NotFiniteBesideAnInteger(coalesce, coalesce.Left.Type));
         }
 
         // A cast of the parameter to a derived type, as what a member is read on, is a step of
@@ -868,7 +898,7 @@ internal static partial class LambdaTranslator
     // `operand IS [NOT] NULL` as EF Core writes it: over the operand's nullable columns rather than
     // the operand itself where the two are null together, else over the operand.
     private static string NullTest(System.Linq.Expressions.Expression operand, Scope root, bool isNull)
-        => NullCheck(operand, root with { NotNull = [] }, isNull) ?? $"{VisitOperand(operand, root)} IS {(isNull ? "" : "NOT ")}NULL";
+        => NullCheck(operand, root with { NotNull = [] }, isNull) ?? $"{Visit(operand, root)} IS {(isNull ? "" : "NOT ")}NULL";
 
     // The test for an operand being null (or not), written over the columns it is null through, or
     // null when it cannot be null. A function of a spelling is strict: lower(x) is null

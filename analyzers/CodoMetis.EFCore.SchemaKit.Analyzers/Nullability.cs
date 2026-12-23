@@ -62,11 +62,15 @@ internal static class Nullability
             }
         }
 
+        // A comparison with a variable is a null test where the variable holds null, x.Nick != none,
+        // and what is reported has to be refused whatever it holds (#602).
+        bool MayBeNull(IOperation value) => ValueRules.IsDecidedNull(value) || (!Operations.Reads(value, entity) && ValueRules.Of(value).CanBeNull);
+
         var (operand, isNull) = node switch
         {
-            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } test when IsNull(test.RightOperand)
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } test when MayBeNull(test.RightOperand)
                 => (test.LeftOperand, test.OperatorKind == BinaryOperatorKind.Equals ^ negated),
-            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } test when IsNull(test.LeftOperand)
+            IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals } test when MayBeNull(test.LeftOperand)
                 => (test.RightOperand, test.OperatorKind == BinaryOperatorKind.Equals ^ negated),
             IPropertyReferenceOperation { Property.Name: "HasValue", Instance: { } target } value when TypeRules.IsNullable(value.Property.ContainingType)
                 => (target, negated),
@@ -84,7 +88,7 @@ internal static class Nullability
     private static IEnumerable<string?> Tested(IOperation node, ImmutableHashSet<string> settled, IParameterSymbol entity)
     {
         node = Operations.Unconverted(node);
-        if (!CanBeNull(node, settled, inner => Reads(inner, entity), unknownCan: true))
+        if (!CanBeNull(node, settled, inner => Operations.Reads(inner, entity), unknownCan: true))
             return [];
 
         return node switch
@@ -110,7 +114,7 @@ internal static class Nullability
     {
         node = Operations.Unconverted(node);
         if (!reads(node))
-            return IsNull(node);
+            return ValueRules.IsDecidedNull(node);
 
         switch (node)
         {
@@ -140,8 +144,16 @@ internal static class Nullability
         }
     }
 
+    // As NullabilityInfoContext reads a member, which the translator asks: the attributes on what is
+    // read of it have the word over the annotation (#602).
     private static bool Annotated(IMemberReferenceOperation member, bool unknownCan)
     {
+        var said = (member.Member is IPropertySymbol { GetMethod: { } getter } ? member.Member.GetAttributes().AddRange(getter.GetReturnTypeAttributes()) : member.Member.GetAttributes())
+            .Where(attribute => attribute.AttributeClass is { ContainingNamespace: { } ns } && ns.ToDisplayString() == "System.Diagnostics.CodeAnalysis")
+            .Select(attribute => attribute.AttributeClass!.Name).ToList();
+        if (said.Contains("NotNullAttribute"))
+            return false;
+
         var (type, annotation) = member.Member switch
         {
             IPropertySymbol property => (property.Type, property.NullableAnnotation),
@@ -149,7 +161,18 @@ internal static class Nullability
             _                        => ((ITypeSymbol?)null, NullableAnnotation.None),
         };
 
-        return type is not null && (type.IsValueType ? TypeRules.IsNullable(type) : annotation == NullableAnnotation.Annotated || (unknownCan && annotation == NullableAnnotation.None));
+        if (type is null)
+            return false;
+        if (type.IsValueType)
+            return TypeRules.IsNullable(type);
+
+        // What a base type declares as T is as T can be, whatever a derived type closes it with:
+        // the class Labelled : Keyed<string> has a Key that can be null, unless T cannot.
+        var declared = member.Member.OriginalDefinition switch { IPropertySymbol property => property.Type, IFieldSymbol field => field.Type, _ => null };
+        if (declared is ITypeParameterSymbol open)
+            return !open.HasNotNullConstraint && !(open.HasReferenceTypeConstraint && open.ReferenceTypeConstraintNullableAnnotation != NullableAnnotation.Annotated);
+
+        return said.Contains("MaybeNullAttribute") || annotation == NullableAnnotation.Annotated || (unknownCan && annotation == NullableAnnotation.None);
     }
 
     /// <summary>The names of a property path, without the <c>Value</c> of a <c>Nullable&lt;T&gt;</c>; null for a node that is none.</summary>
@@ -160,20 +183,14 @@ internal static class Nullability
         while (current is IMemberReferenceOperation member)
         {
             names.Push(member.Member.Name);
+
+            // A property of a derived type is that type's: another one's of the name is another column (#85).
+            if (member.Instance is IConversionOperation { Type: { } derived, Operand: IParameterReferenceOperation })
+                names.Push($"({derived.ToDisplayString()})");
+
             current = member.Instance is null ? null : Operations.Peel(member.Instance).Core;
         }
 
         return current is IParameterReferenceOperation && names.Count > 0 ? string.Join(".", names) : null;
     }
-
-    private static bool IsNull(IOperation value)
-    {
-        var core = Operations.Unconverted(value);
-        return core.ConstantValue is { HasValue: true, Value: null } || (core is IDefaultValueOperation { Type: { } type } && (type.IsReferenceType || TypeRules.IsNullable(type)));
-    }
-
-    private static bool Reads(IOperation node, IParameterSymbol entity)
-        => node is IParameterReferenceOperation reference
-               ? SymbolEqualityComparer.Default.Equals(reference.Parameter, entity)
-               : node is IInvocationOperation call && Operations.IsRaw(call) || node.ChildOperations.Any(child => Reads(child, entity));
 }

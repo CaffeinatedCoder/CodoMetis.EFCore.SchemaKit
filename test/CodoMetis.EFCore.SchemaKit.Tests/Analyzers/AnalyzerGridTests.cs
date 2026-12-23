@@ -1,0 +1,374 @@
+using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
+using Row = CodoMetis.EFCore.SchemaKit.Tests.Analyzers.AnalyzerGrid.Row;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Analyzers;
+
+/// <summary>
+/// The analyzer against the factories over two generated grids: every form of a value in every place
+/// one stands, and every property type under every cast (#602). The hand-written rows of
+/// <see cref="DeclarationLambdaAnalyzerTests" /> had no value under a cast, and an error in the build
+/// for <c>x.KindId == (int)Kind.Final</c> was published twice.
+/// </summary>
+[TestClass]
+public sealed class AnalyzerGridTests
+{
+    private const string Shared =
+        "public enum Status { Draft, Final } public enum Size : byte { Small, Big } ";
+
+    private const string ValuesModel = Shared
+        + "public sealed class Doc { public int Count { get; set; } public int? NCount { get; set; } public decimal? NAmount { get; set; } public double? NDbl { get; set; } "
+        + "public char Grade { get; set; } public char? NGrade { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } public Status Status { get; set; } public Status? NStatus { get; set; } public Status? NOther { get; set; } "
+        + "public Size Size { get; set; } public string Str { get; set; } = \"\"; public string? NStr { get; set; } public DateTime Date { get; set; } public Guid Guid { get; set; } public Guid? NGuid { get; set; } }";
+
+    private static readonly (string Type, string Literal)[] ValueTypes =
+    [
+        ("sbyte", "5"), ("short", "5"), ("int", "5"), ("uint", "5"), ("long", "5"),
+        ("char", "'a'"), ("bool", "true"), ("decimal", "5m"), ("double", "5.0"), ("float", "5f"), ("string", "\"a\""),
+        ("Status", "Status.Final"), ("Size", "Size.Big"), ("Guid", "Guid.Empty"), ("DateTime", "DateTime.MinValue"),
+        ("object", "5"), ("IFormattable", "5"),
+    ];
+
+    private static readonly string[] Casts = ["int", "long", "char", "decimal", "double", "Status", "object", "IFormattable", "int?", "decimal?", "Status?", "string"];
+
+    // Of a variable that can hold null, those that keep a null and one that throws on it.
+    private static readonly string[] CastsOfANullable = ["int", "object", "int?", "decimal?", "Status?"];
+
+    // Where a value stands, V: compared with a property and with what is computed, in a text, beside
+    // a ??, handed to a method, as a condition, and as what a null test is of.
+    private static readonly string[] ConditionSlots =
+    [
+        "x.NCount == V", "V == x.NCount", "x.Count > V", "x.Str.Length == V", "(x.NCount ?? 0) == V", "(x.NAmount ?? 1m) > V",
+        "x.Str + V == \"a\"", "V + x.Str == \"a\"", "x.Grade == V", "x.NGrade == V", "(int)x.Status == V", "(int)x.Size == V", "x.Status == V", "x.NStatus != V", "x.NStatus > V", "(x.NStatus ?? x.NOther) == V", "x.NFlag == V", "x.Flag && V",
+        "x.NStr == V", "x.Str.ToLower() == V", "x.Guid == V", "x.Date > V", "x.Str.Substring(V) == \"a\"", "x.Str.Replace(\"a\", V) == \"b\"",
+        "x.NStr != V && x.Str.Replace(\"a\", x.NStr) == \"b\"", "x.NStr == V || x.Str.Replace(\"a\", x.NStr) == \"b\"",
+    ];
+
+    private static readonly string[] KeySlots =
+        ["x.NCount ?? V", "x.NAmount ?? V", "x.NStatus ?? V", "x.NGuid ?? V", "x.NStr ?? V", "x.Str + V", "x.Str.Substring(1, V)", "x.Str.Replace(\"a\", V)"];
+
+    private static IEnumerable<Row> ValueRows()
+    {
+        // The name of a property is a text the compiler writes, and reads nothing.
+        foreach (var none in new[] { "null", "default", "nameof(x.Str)", "(object)nameof(x.Count)" })
+        {
+            foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", none));
+            foreach (var slot in KeySlots) yield return new Row(false, "x => " + slot.Replace("V", none));
+        }
+
+        foreach (var (type, literal) in ValueTypes)
+        {
+            var constant = literal is "5" ? $"({type}){literal}" : literal;
+            List<(string Text, string? Captured, string? Constant)> forms =
+            [
+                (constant, null, null), ("v", type, null), ("v", type + "?", null), ("v", type, literal), ($"default({type})", null, null), ($"default({type}?)", null, null),
+                .. Casts.Select(to => ($"({to})v", (string?)type, (string?)null)),
+                .. CastsOfANullable.Select(to => ($"({to})v", (string?)(type + "?"), (string?)null)),
+
+                // An unboxing of a constant to another type than its own is no value: C# throws.
+                .. type is "object" or "IFormattable" ? [] : Casts.Select(to => ($"({to}){constant}", (string?)null, (string?)null)),
+            ];
+
+            foreach (var (text, captured, held) in forms)
+            {
+                foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", text), captured, held);
+                foreach (var slot in KeySlots) yield return new Row(false, "x => " + slot.Replace("V", text), captured, held);
+            }
+        }
+    }
+
+    private const string TypesModel = Shared
+        + "public interface ITag { string Text { get; } } public class Tag : ITag { public string Text { get; set; } = \"\"; public static implicit operator string(Tag t) => t.Text; } "
+        + "public struct Handle { public int Value { get; set; } public static implicit operator int(Handle h) => h.Value; public static explicit operator Handle(int i) => new() { Value = i }; "
+        + "public static Handle operator +(Handle h) => h; public static string operator +(Handle a, string b) => b; } ";
+
+    private static readonly string[] PropertyTypes =
+    [
+        "sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong", "char", "bool", "decimal", "double", "float", "string", "Status", "Size", "Guid", "DateTime",
+        "Handle", "ITag", "Tag", "IFormattable", "object",
+    ];
+
+    private static readonly HashSet<string> ReferenceTypes = ["string", "ITag", "Tag", "IFormattable", "object"];
+
+    private static IEnumerable<(string Type, string Name)> Properties()
+        => PropertyTypes.Select(type => (type, "P" + Regex.Replace(type, "[^A-Za-z0-9]", "_")))
+            .Concat(PropertyTypes.Where(type => !ReferenceTypes.Contains(type)).Select(type => (type + "?", "N" + Regex.Replace(type, "[^A-Za-z0-9]", "_"))));
+
+    private static string TypesEntity()
+        => TypesModel + "public class Wide { public string Str { get; set; } = \"\"; " + string.Join(" ", Properties().Select(p => $"public {p.Type} {p.Name} {{ get; set; }} = default!;")) + " }";
+
+    private static IEnumerable<Row> TypeRows()
+    {
+        foreach (var (type, name) in Properties())
+        {
+            yield return new Row(false, $"x => x.{name}");
+            yield return new Row(false, $"x => +x.{name}");
+            yield return new Row(true, $"x => +x.{name} == v", type);
+            yield return new Row(true, $"x => x.Str + +x.{name} == \"a\"");
+            yield return new Row(false, $"x => x.Str + x.{name}");
+            yield return new Row(true, $"x => x.Str + x.{name} == \"a\"");
+            yield return new Row(true, $"x => x.{name} + x.Str == \"a\"");
+            yield return new Row(true, $"x => x.{name} == null");
+            yield return new Row(true, $"x => x.{name} == v", type);
+            yield return new Row(true, $"x => x.{name} > v", type);
+            yield return new Row(false, $"x => x.{name} ?? v", type.TrimEnd('?'));
+
+            foreach (var (to, other) in Properties())
+            {
+                yield return new Row(false, $"x => ({to})x.{name}");
+                yield return new Row(true, $"x => ({to})x.{name} == v", to);
+                yield return new Row(true, $"x => x.{name} == x.{other}");
+                yield return new Row(false, $"x => x.{name} ?? x.{other}");
+
+                // A value in front of a ??, which C# converts before the database sees it.
+                if (type.EndsWith('?') || ReferenceTypes.Contains(type)) yield return new Row(false, $"x => v ?? x.{other}", type);
+            }
+        }
+    }
+
+    // The catalogue of the translator's sweep at depth two (#548), with what its lambdas capture as
+    // parameters, so that a null it captured is a variable that can hold one.
+    private static IEnumerable<Row> DepthTwoRows()
+    {
+        (string Type, string Name)[] captured = [("string", "c"), ("string?", "n"), ("bool", "f"), ("bool", "g"), ("int?", "ni")];
+        foreach (var row in DepthTwoCatalogue.Build(DepthTwoTables.Of(Shipped.Spelling)))
+        {
+            var used = captured.Where(one => Regex.IsMatch(row.Lambda, $@"(?<![\w.""]){one.Name}(?![\w""])")).ToList();
+            yield return new Row(row.Kind == ParityKind.Filter, row.Lambda, used.Count == 0 ? null : string.Join(", ", used.Select(one => $"{one.Type} {one.Name}")));
+        }
+    }
+
+    private const string ShapesModel = Shared
+        + "public interface IDoc { int Count { get; } string Str { get; } } public class DocBase { public int Based { get; set; } } "
+        + "public struct Money { public decimal Amount { get; set; } } public class Inner { public string Name { get; set; } = \"\"; public string? Note { get; set; } } public sealed class InnerPlus : Inner { public int More { get; set; } } "
+        + "public class Keyed<T> { public T Key { get; set; } = default!; } public class Named<T> where T : notnull { public T Name { get; set; } = default!; } public class Tagged<T> where T : class { public T Tag { get; set; } = default!; } public class Loose<T> where T : class? { public T Any { get; set; } = default!; } "
+        + "public sealed class OfKey : Keyed<string> { } public sealed class OfName : Named<string> { } public sealed class OfTag : Tagged<string> { } public sealed class OfAny : Loose<string> { } "
+        + "public sealed class DocPlus : Doc { public int Extra { get; set; } public string? Remark { get; set; } } public sealed class DocMinus : Doc { public string? Remark { get; set; } } "
+        + "public class Doc : DocBase, IDoc { public int Count { get; set; } public short Small { get; set; } public decimal Amount { get; set; } public double Dbl { get; set; } public double? NDbl { get; set; } public float? NFlt { get; set; } public char Grade { get; set; } public char? NGrade { get; set; } "
+        + "public int? NCount { get; set; } public Status Status { get; set; } public Status? NStatus { get; set; } public bool Flag { get; set; } public bool? NFlag { get; set; } public string Str { get; set; } = \"\"; public string? NStr { get; set; } public int[] Tags { get; set; } = []; "
+        + "public System.Collections.Generic.List<int> List { get; set; } = []; public System.Collections.Generic.List<Uri> Links { get; set; } = []; public Uri Link { get; set; } = null!; public System.Collections.Generic.Dictionary<string, int> Map { get; set; } = []; public short? NSmall { get; set; } public Inner Inner { get; set; } = new(); public Money Money { get; set; } public Money? NMoney { get; set; } public DateTime Date { get; set; } public Guid Guid { get; set; } public int Field; "
+        + "public OfKey OfKey { get; set; } = new(); public OfName OfName { get; set; } = new(); public OfTag OfTag { get; set; } = new(); public OfAny OfAny { get; set; } = new(); }";
+
+    // What stands where the translator has a case for it, and where it has none, by the kind of node.
+    private static readonly Row[] ShapeRows =
+    [
+        // A cast on a path: to a derived type it is a step, to any other it is not.
+        .. Conditions("((DocPlus)x).Extra == 5", "((DocPlus)(object)x).Extra == 5", "((DocPlus)(DocPlus)x).Extra == 5", "((IDoc)x).Count == 5", "((DocBase)x).Based == 5", "(x as DocBase)!.Based == 5", "((Doc)x).Count == 5",
+            "((DocPlus)x).Remark != null && x.Str.Replace(\"a\", ((DocPlus)x).Remark) == \"b\"", "((DocPlus)x).Remark != null && x.Str.Replace(\"a\", ((DocMinus)x).Remark) == \"b\""),
+        .. Keys("((IDoc)x).Str", "((IDoc)x).Str.ToLower()", "((Inner)x.Inner).Name", "((InnerPlus)x.Inner).More", "((Doc)x).Str", "((object)x).ToString()", "x.Str as object", "x.Inner.Name", "x.Money.Amount", "x.NMoney!.Value.Amount", "x.Field"),
+
+        // A node the translator has no case for.
+        .. Keys("new { x.Count, x.Str }", "new { x.Count }", "x", "new DateTime(x.Count, 1, 1)", "new[] { x.Str, x.NStr }", "new string[x.Count]", "new Inner { Name = x.Str }", "new System.Collections.Generic.List<int> { x.Count }", "(Func<int>)(() => x.Count)", "new Tuple<int, string>(x.Count, x.Str)",
+            "$\"{x.Count}\"", "$\"{x.Str}-{x.Count}\"", "x.Tags[0]", "x.List[0]", "x.Str[0]", "x.Tags", "x.Tags.Length", "x.List.Count", "(x.Inner ?? null)!.Name", "x.Flag ? x.Count : 1", "x.Money", "typeof(Doc) == x.GetType()"),
+        .. Conditions("x is DocPlus", "!(x is DocPlus)", "x.Count > 1 && x is DocPlus", "x.Str is string", "x.Inner is InnerPlus", "x == null", "x.Inner == null", "x.NMoney == null", "x.NMoney.HasValue", "x.Tags[0] == 1", "x.List[0] == 1", "x.Str[0] == 'a'",
+            "x.List.Contains(x.Count)", "$\"{x.Count}\" == \"1\"", "x.Str + $\"{5}\" == \"a5\"", "x.Str.Replace(\"a\", $\"{x.Count}\") == \"b\"", "x.Count.Equals(1)", "object.Equals(x.Count, 1)"),
+
+        // A condition where a value stands, and a value where a condition does.
+        .. Conditions("(x.Count > 1) == true", "!x.Flag == true", "(x.Str == null) == x.Flag", "x.Flag == (x.Count > 1 && x.Flag)", "(x.Count == 1) != x.Flag", "((bool?)(x.Count > 1) ?? true) == true", "((x.Count > 1) == null) == false",
+            "(bool)x.NFlag", "!(bool)x.NFlag", "x.NFlag!.Value", "(bool)x.NFlag == true", "(bool)(object)x.Flag", "(bool)(bool?)x.Flag", "x.Flag && true", "true", "!true || x.Flag", "x.Flag == x.NCount.HasValue", "x.Flag & x.Flag", "x.NFlag == null",
+            "Sql.Raw<bool>(\"{Count} > 1\") == true", "Sql.Raw<bool?>(\"{Count} > 1\").Value", "(bool)Sql.Raw<bool?>(\"{Count} > 1\")", "Sql.Raw<bool?>(\"{Count} > 1\") ?? true"),
+        .. Keys("x.Count > 1", "!x.Flag", "x.Flag && x.Flag", "x.Str == null", "x.NCount.HasValue", "x.Flag", "x.NFlag", "x.Str + (x.Count > 1)", "x.NFlag ?? (x.Count > 1)", "x.NFlag ?? !x.Flag"),
+
+        // A null test of an enum (#605), and what is no null test of one.
+        .. Conditions("x.NStatus == null", "null != x.NStatus", "x.NStatus == default", "x.NStatus != default(Status?)", "x.Status == null", "!(x.NStatus == null)", "(int?)x.NStatus == null", "(long?)x.NStatus != null", "(byte?)x.NStatus == null", "(Size?)x.NStatus == null", "x.NStatus < null",
+            "(x.NStatus ?? x.Status) == null", "x.NStatus == null && x.Count > 1", "(x.NStatus == null) == x.Flag", "x.NStatus.HasValue", "x.Status == default"),
+
+        // A number that is not finite, which SQL Server has none of.
+        .. Conditions("x.Dbl != double.NaN", "x.Dbl > double.NegativeInfinity", "x.NDbl == double.NaN", "(x.NDbl ?? 0) < double.PositiveInfinity", "x.NFlt == float.NaN", "x.Dbl != 0"),
+        .. Keys("x.NDbl ?? double.NaN", "x.NFlt ?? float.PositiveInfinity", "x.NDbl ?? 0"),
+
+        // A ?? that widens (#603), alone, inside another and in a text.
+        .. Conditions("(x.NCount ?? 0.5) > 1", "((long?)x.NCount ?? 0.5) > 1", "(x.NCount ?? x.NFlt ?? 0.5) > 1", "((x.NCount ?? 0.5) == x.Dbl) && x.Flag", "(x.NFlt ?? 0.5) > 1", "(x.NGrade ?? 0.5) > 1"),
+        .. Keys("x.NCount ?? 0.5", "x.NCount ?? 0.5f", "x.NCount ?? 5m", "x.Str + (x.NCount ?? 0.5)"),
+        new Row(false, "x => v ?? x.Dbl", "long?"), new Row(false, "x => v ?? x.Amount", "int?"), new Row(false, "x => (long?)5 ?? x.Dbl"), new Row(false, "x => v ?? x.NCount ?? x.Dbl", "long?"),
+
+        // A number that is none beside an integer, which has no such value, and beside one that has.
+        .. Keys("x.NCount ?? double.NaN", "x.NSmall ?? float.NaN", "x.NSmall ?? (double)float.PositiveInfinity", "x.NCount ?? -double.PositiveInfinity", "x.NCount ?? x.NSmall ?? double.NaN", "(int?)x.NSmall ?? double.NaN",
+            "x.NSmall ?? x.NFlt ?? float.NaN", "(x.NCount ?? x.Dbl) + x.Str", "x.NCount ?? double.MaxValue"),
+        .. Conditions("(x.NCount ?? double.NaN) > 1", "(x.NCount ?? 0.5) < double.PositiveInfinity"),
+
+        // The code of a char beside a number, on either side and under a cast, and a char beside a char.
+        .. Keys("x.NGrade ?? 0", "(int?)x.NGrade ?? 0", "x.NCount ?? x.Grade", "x.NCount ?? (int)x.Grade", "x.NCount ?? x.NGrade ?? 0", "(int?)(x.NGrade ?? 'a') ?? 0", "(int?)x.NGrade ?? 0.5", "x.NGrade ?? 'a'", "x.NGrade ?? x.Grade",
+            "x.NCount ?? 'a'", "(object)x.NGrade ?? \"a\""),
+        .. Conditions("(x.NGrade ?? 0) == 65", "(x.NCount ?? x.Grade) == 65", "(x.NGrade ?? 'a') == 'b'", "(x.NGrade ?? 'a') == 65"),
+
+        // What the compiler folds: a name, a ?: with a constant condition, a constant condition; and an
+        // AND and an OR with a constant, which it does not.
+        .. Conditions("x.Str == nameof(x.Str)", "x.Str == string.Intern(nameof(x.Str))", "x.Str + nameof(x.Count) == \"a\"", "x.Str.Replace(nameof(x.Str), \"a\") == \"b\"", "nameof(x.Str) == \"Str\"", "x.Str != null && nameof(x.Str) != x.NStr", "nameof(x.Str) == x.Str",
+            "Sql.Raw<bool>(\"{\" + nameof(x.Count) + \"} > 1\")", "x.Str.Replace(\"a\", x.NStr ?? nameof(x.Str)) == \"b\"", "x.NStr != nameof(x.Str) && x.Str.Replace(\"a\", x.NStr) == \"b\"",
+            "(true ? x.Count : (int)x.Amount) == 1", "(false ? x.Str + x.Amount : x.Str) == \"a\"", "(true ? x.Flag : x is DocPlus)", "(true ? x.Str + x.Amount : x.Str) == \"a\"", "(true ? 1 : x.Count) == x.Count", "x.Count == (false ? x.Count : 1)",
+            "(true ? 1 : Sql.Raw<int>(\"{Count}\")) == x.Count", "x.Str.Replace(\"a\", true ? x.Str : x.NStr) == \"b\"",
+            "false || true", "false || x.Flag", "true && x.Flag", "x.Flag || false", "!(true && false)"),
+        .. Keys("nameof(x.Str)", "x.Str + nameof(x.Str)", "x.NStr ?? nameof(x.Str)", "true ? x.Count : x.Small", "false ? x.Count : x.Str.Length", "true ? x.Count : (int)x.Amount", "Sql.Raw<int>(\"{\" + nameof(x.Count) + \"}\")", "+(true ? x.Count : 1)"),
+
+        // An enum's null test over what the translator refuses by itself, an order against a null, and
+        // the text of a struct's default.
+        .. Conditions("(x.NStatus ?? (Status)x.Amount) == null", "(x.NStatus ?? (Status)x.Amount) != null", "x.NStatus > default(Status?)", "x.NStatus > null", "x.NCount > default(int?)", "x.Str + default(DateTime) == \"a\"", "x.Str + default(int) == \"a\"",
+            "x.Str + default(DateTime?) == \"a\""),
+
+        // An indexer, and a member of what it returns, which a spelling of a third party may have.
+        .. Conditions("x.Links[0].Host == \"a\"", "x.Map[\"a\"] == 1", "((IDoc)x).Count == 1", "x.Link.Host == \"a\"", "x.List[x.List[0]] == 1"),
+        .. Keys("x.Links[0]", "x.Links[0].Host.Length", "x.Str[0]", "((IDoc)x).Count"),
+
+        // What a base type declares as T, and a constant cast to the nullable of another number.
+        .. Keys("x.Str.Replace(\"a\", x.OfKey.Key)", "x.Str.Replace(\"a\", x.OfName.Name)", "x.Str.Replace(\"a\", x.OfTag.Tag)", "x.Str.Replace(\"a\", x.OfAny.Any)", "x.Str.Replace(\"a\", x.Inner.Note)", "x.Str.Replace(\"a\", x.Inner.Name)"),
+        .. Conditions("x.NGrade == (int?)70000L", "x.NGrade == (int?)65L", "x.NGrade == unchecked((int?)4294967361L)", "(int?)x.NStatus == (int?)1L"),
+    ];
+
+    private static IEnumerable<Row> Conditions(params string[] lambdas) => lambdas.Select(lambda => new Row(true, "x => " + lambda));
+
+    private static IEnumerable<Row> Keys(params string[] lambdas) => lambdas.Select(lambda => new Row(false, "x => " + lambda));
+
+    private static readonly Lazy<List<Row>> CompiledShapes = new(() => AnalyzerGrid.Compiling(ShapeRows, "Doc", ShapesModel));
+    private static readonly Lazy<List<Row>> CompiledDepthTwo = new(() => AnalyzerGrid.Compiling(DepthTwoRows(), nameof(ParityRow), ""));
+    private static readonly Lazy<List<Row>> CompiledValues = new(() => AnalyzerGrid.Compiling(ValueRows(), "Doc", ValuesModel));
+    private static readonly Lazy<List<Row>> CompiledTypes = new(() => AnalyzerGrid.Compiling(TypeRows(), "Wide", TypesEntity()));
+
+    /// <summary>
+    /// Every form of a value, a constant, a variable, one that can hold null, and each of them under
+    /// each cast, a box among them, in every place a value stands, under every marker (#602).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Values, without overflow checks")]
+    [DataRow(true, DisplayName = "Values, with overflow checks")]
+    public Task A_value_in_any_form_is_reported_exactly_when_the_factory_refuses_it_whatever_it_holds(bool overflowChecks)
+        => Hold(CompiledValues.Value, "Doc", ValuesModel, overflowChecks, atLeast: 4500);
+
+    /// <summary>
+    /// Every construct in every operand slot of every construct, a condition where a value stands
+    /// among them, under every marker (#604).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Depth two, without overflow checks")]
+    [DataRow(true, DisplayName = "Depth two, with overflow checks")]
+    public Task A_construct_in_any_slot_of_a_construct_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
+        => Hold(CompiledDepthTwo.Value, nameof(ParityRow), "", overflowChecks, atLeast: 17500, besides: AnalyzerGrid.WithoutATable);
+
+    /// <summary>
+    /// Nodes the translator has no case for beside those it has, the casts and the positions the
+    /// catalogue does not nest, a null test of an enum, and a widening <c>??</c> (#603, #604, #605).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Shapes, without overflow checks")]
+    [DataRow(true, DisplayName = "Shapes, with overflow checks")]
+    public Task A_shape_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
+    {
+        // Written by hand, every one of them has to be a row.
+        Assert.AreEqual("", string.Join("\n", ShapeRows.Except(CompiledShapes.Value)));
+        return Hold(CompiledShapes.Value, "Doc", ShapesModel, overflowChecks, atLeast: 200, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
+    }
+
+    /// <summary>
+    /// A property of every type by itself, under a plus, in a text, compared with a value, and under
+    /// every cast and beside a property of every other type, under every marker (#602).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Types, without overflow checks")]
+    [DataRow(true, DisplayName = "Types, with overflow checks")]
+    public Task A_property_of_any_type_under_any_cast_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
+        => Hold(CompiledTypes.Value, "Wide", TypesEntity(), overflowChecks, atLeast: 3000);
+
+    private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300, params AnalyzerGrid.Marker[] besides)
+    {
+        Console.WriteLine($"{rows.Count} rows");
+        Assert.IsGreaterThan(atLeast, rows.Count, "The grid compiled fewer rows than it holds the analyzer by.");
+
+        var verdicts = await AnalyzerGrid.Run(rows, entity, model, overflowChecks, besides);
+        var disagreements = verdicts.Where(v => !v.Agrees).ToList();
+        Assert.IsEmpty(disagreements, $"{disagreements.Count} of {verdicts.Count}, the first of them:\n" + string.Join("\n", disagreements.DistinctBy(v => v.Row).Take(60).Select(v => $"[{v.Marker}] {v}")));
+
+        foreach (var marker in AnalyzerGrid.Markers.Concat(besides))
+        {
+            var under = verdicts.Where(v => v.Marker == marker).ToList();
+            Assert.IsGreaterThan(refused, under.Count(v => v.Refusal is not null), $"Too few rows are refused under {marker} for the comparison to say anything.");
+            if (marker.Role != "Path")
+                Assert.IsGreaterThan(taken, under.Count(v => v.Refusal is null), $"Too few rows are taken under {marker} for the comparison to say anything.");
+        }
+    }
+
+    /// <summary>
+    /// What is refused is said once and by the rule that knows it (#604): <c>SK2019</c> is for what no
+    /// other id names, and a lambda that is more than one property is <c>SK2012</c> alone.
+    /// </summary>
+    [TestMethod]
+    [DataRow("new PgSchema<Doc>().Key(x => new { x.Id, x.Code })", "SK2019")]
+    [DataRow("new PgSchema<Doc>().Key(x => ((IHasCode)x).Code)", "SK2019")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.Id > 1)", "SK2019")]
+    [DataRow("PgSchema.Where<Doc>(x => x is Rush)", "SK2019")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Id == 1 == (x.Code == \"a\"))", "SK2019, SK2019")]
+    [DataRow("PgSchema.Where<Doc>(x => (Rush)x == null)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (x as Rush) == null)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (x.Id & 1) == 1)", "SK2006")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code.StartsWith(\"a\"))", "SK2005")]
+    [DataRow("PgSchema.Where<Doc>(x => ((int)x.Amount == 1) == true)", "SK2001, SK2019")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? double.NaN)", "SK2010")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => (x.ParentId ?? double.NaN) > 1)", "SK2010, SK2014")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.Grade ?? 0.5)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
+    [DataRow("new SqlServerSchema<Doc>().Key(x => new { x.Id, x.Code })", "SK2012")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => (double)x.Id != 1)", "SK2001")]
+    public async Task What_is_refused_is_said_by_the_rule_that_knows_it(string declaration, string ids)
+    {
+        var (_, diagnostics) = await AnalyzerGrid.Consumer(
+            "#nullable enable\nusing System; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.PostgreSQL; using CodoMetis.EFCore.SchemaKit.SqlServer;\n" + GenericModel
+            + $"public static class Rows {{ public static object R() => {declaration}; }}");
+        Assert.AreEqual(ids, string.Join(", ", diagnostics.Select(d => d.Id).Order()), string.Join("\n", diagnostics));
+    }
+
+    /// <summary>Each lambda of a choice between two is looked at, and each arm of a switch (#604).</summary>
+    [TestMethod]
+    [DataRow("flag ? x => x.Id : x => (int)x.Amount", 1)]
+    [DataRow("flag ? x => (int)x.Amount : x => x.Id", 1)]
+    [DataRow("flag ? x => (int)x.Amount : flag ? x => x.Id : x => x.Id + 1", 2)]
+    [DataRow("flag switch { true => x => (int)x.Amount, _ => x => x.Id }", 1)]
+    [DataRow("flag switch { true => x => x.Id, _ => x => x.Id }", 0)]
+    public async Task A_lambda_in_a_choice_is_looked_at(string choice, int reported)
+    {
+        var (_, diagnostics) = await AnalyzerGrid.Consumer(
+            "#nullable enable\nusing System; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.PostgreSQL;\n" + GenericModel
+            + $"public static class Rows {{ public static object R(bool flag) => new PgSchema<Doc>().Key<int>({choice}); }}");
+        Assert.HasCount(reported, diagnostics, string.Join("\n", diagnostics));
+    }
+
+    private const string GenericModel =
+        "public interface IHasId<TKey> { TKey Id { get; } } public interface IHasParent<TKey> where TKey : struct { TKey? ParentId { get; } } public interface IHasCode { string Code { get; } } "
+        + "public class Doc : IHasId<int>, IHasParent<int>, IHasCode { public int Id { get; set; } public int? ParentId { get; set; } public char? Grade { get; set; } public string Code { get; set; } = \"\"; public decimal Amount { get; set; } public Kind Kind { get; set; } } "
+        + "public enum Kind { Draft, Final } public class Rush : Doc { public int Hours { get; set; } public Kind Haste { get; set; } } "
+        + "public class Priced : IHasId<decimal>, IHasCode { public decimal Id { get; set; } public string Code { get; set; } = \"\"; } ";
+
+    /// <summary>
+    /// Configuration code written once for several types: what a type parameter is, only the call
+    /// says, so a lambda is reported exactly when the shipped factory refuses it for every type it
+    /// is called with (#602). The last rows are refused for each, and the constraint says why.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode => PgSchema.Where<T>(x => x.Code + x.Id == \"a1\")", new[] { "Of<Doc, int>()", "Of<Priced, decimal>()" }, true, DisplayName = "A key of any type in a text")]
+    [DataRow("Of<TKey>(TKey key) => PgSchema.Where<Doc>(x => x.Code + key == \"a1\")", new[] { "Of(1)", "Of(1m)" }, true, DisplayName = "A value of any type in a text")]
+    [DataRow("Of<TKey>(TKey key) where TKey : struct => new PgSchema<Doc>().Key(x => x.Code + key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type as a literal")]
+    [DataRow("Of<TKey>(TKey key) where TKey : struct, IFormattable => new PgSchema<Doc>().Key(x => x.Code + (IFormattable)key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type behind an interface")]
+    [DataRow("Of<TKey>(TKey key) where TKey : struct => new PgSchema<Doc>().Key(x => x.Code + (ValueType)key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type behind ValueType")]
+    [DataRow("Of<T, TKey>(TKey none) where T : class, IHasParent<TKey> where TKey : struct => new PgSchema<T>().Key(x => x.ParentId ?? none)", new[] { "Of<Doc, int>(1)" }, true, DisplayName = "A fallback of any type")]
+    [DataRow("Of<TKey>() => new PgSchema<Doc>().Key(x => (TKey)(object)x.Id)", new[] { "Of<object>()", "Of<string>()" }, true, DisplayName = "A cast to any type")]
+    [DataRow("Of<T>() where T : Doc => new PgSchema<T>().Key(x => (x as Rush)!.Hours)", new[] { "Of<Doc>()", "Of<Rush>()" }, true, DisplayName = "A step to a derived type, from a class")]
+    [DataRow("Of<T>() where T : class, IHasCode => new PgSchema<T>().Key(x => (x as Rush)!.Hours)", new[] { "Of<Doc>()", "Of<Priced>()" }, true, DisplayName = "A step to a derived type, from an interface")]
+    [DataRow("Of<T>() where T : Rush => new PgSchema<Doc>().Key(x => ((T)x).Hours)", new[] { "Of<Rush>()" }, true, DisplayName = "A step to any derived type")]
+    [DataRow("Of<T>() where T : Doc => new PgSchema<Doc>().Key(x => ((T)x).Code)", new[] { "Of<Rush>()", "Of<Doc>()" }, true, DisplayName = "A step to any type of the class")]
+    [DataRow("Of<T>() where T : Doc => PgSchema.Where<T>(x => (x as Rush)!.Haste == Kind.Final)", new[] { "Of<Doc>()", "Of<Rush>()" }, true, DisplayName = "An enum behind a step, from a class")]
+    [DataRow("Of<T>() where T : class, IHasCode => PgSchema.Where<T>(x => (x as Rush)!.Haste == Kind.Final)", new[] { "Of<Doc>()", "Of<Priced>()" }, true, DisplayName = "An enum behind a step, from an interface")]
+    [DataRow("Of<T>() where T : Doc => PgSchema.Where<Doc>(x => ((T)x).Kind == Kind.Final)", new[] { "Of<Rush>()", "Of<Doc>()" }, true, DisplayName = "An enum behind a step to any type of the class")]
+    [DataRow("Of<T>() where T : Doc => PgSchema.Where<T>(x => x.Code + x.Amount == \"a1\")", new[] { "Of<Doc>()", "Of<Rush>()" }, false, DisplayName = "A decimal of the constraint's class in a text")]
+    [DataRow("Of<T>() where T : Doc => PgSchema.Where<T>(x => (int)x.Amount == 1)", new[] { "Of<Doc>()", "Of<Rush>()" }, false, DisplayName = "A conversion of the constraint's class")]
+    public async Task Under_a_type_parameter_a_lambda_is_reported_exactly_when_the_factory_refuses_it_for_every_type(string method, string[] calls, bool taken)
+    {
+        var source = "#nullable enable\nusing System; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.PostgreSQL;\n" + GenericModel
+                     + $"public static class Rows {{ static object {method};\n" + string.Join("\n", calls.Select((call, i) => $"public static object R{i}() => {call};")) + " }";
+
+        var (assembly, reported) = await AnalyzerGrid.Consumer(source);
+        var refusals = calls.Select((_, i) => AnalyzerGrid.RefusalOf(assembly.GetType("Rows")!.GetMethod($"R{i}")!)).ToList();
+
+        Assert.AreEqual(taken, refusals.Contains(null), "The premise: " + string.Join("\n", refusals));
+        Assert.AreEqual(taken, reported.Count == 0, "Reported: " + string.Join("\n", reported));
+    }
+}
