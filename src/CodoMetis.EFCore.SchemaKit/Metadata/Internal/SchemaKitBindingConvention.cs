@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
@@ -34,9 +35,19 @@ internal sealed class SchemaKitBindingConvention(IRelationalTypeMappingSource ma
     /// <summary>What was bound, by model, so that the finalized model can be asked again.</summary>
     internal static readonly ConditionalWeakTable<object, List<(string EntityType, string Key, ISchemaObject Declaration)>> Bound = new();
 
+    /// <summary>
+    /// Whether a model that is still being configured has its lambdas bound: what declares or amends
+    /// now is a convention behind this one, and nothing binds what it leaves (#600).
+    /// </summary>
+    public static bool HasBound(IReadOnlyModel model) => Bound.TryGetValue(model, out _);
+
+    /// <summary>Whether what is stored under <paramref name="key" /> was made of a declaration with a lambda.</summary>
+    public static bool HasBound(IReadOnlyModel model, IReadOnlyAnnotatable declaring, string key)
+        => declaring is IReadOnlyEntityType entityType && Bound.TryGetValue(model, out var kept) && kept.Exists(k => k.EntityType == entityType.Name && k.Key == key);
+
     public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
     {
-        var kept = Bound.GetOrCreateValue(modelBuilder.Metadata);
+        List<(string EntityType, string Key, ISchemaObject Declaration)> kept = [];
 
         foreach (var conventionEntityType in modelBuilder.Metadata.GetEntityTypes())
         {
@@ -62,6 +73,9 @@ internal sealed class SchemaKitBindingConvention(IRelationalTypeMappingSource ma
                 entityType.SetAnnotation(key, value);
             }
         }
+
+        // Last, since it is also what says that this has run.
+        Bound.AddOrUpdate(modelBuilder.Metadata, kept);
     }
 }
 

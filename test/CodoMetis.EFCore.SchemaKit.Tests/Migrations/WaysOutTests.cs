@@ -217,6 +217,8 @@ public sealed class WaysOutTests
         ("Redeclare_refuses_a_function_that_returns_null", ["AmendReturnedNull"]),
         ("On_an_entity_type_two_under_one_name_are_two_kinds_and_the_message_says_so", ["NameIsAmbiguous"]),
         ("What_the_refusal_of_two_under_one_name_says_to_pick_by_picks_one", ["ModelNameIsAmbiguous"]),
+        ("What_a_late_convention_declares_with_a_lambda_is_refused_where_the_model_is_built_and_both_ways_out_work", ["DeclaredAfterBinding"]),
+        ("What_a_late_convention_changes_with_a_lambda_is_refused_and_the_way_out_works", ["RedeclaredAfterBinding"]),
         ("A_lambda_that_is_not_bound_is_found_in_every_property_and_written_once_it_is_bound", ["TemplateNotBound"]),
         ("SQL_without_a_column_path_is_taken_on_the_model_also_with_braces_handed_over_as_a_segment", ["ColumnOnTheModel", "LambdaOnTheModel"]),
 

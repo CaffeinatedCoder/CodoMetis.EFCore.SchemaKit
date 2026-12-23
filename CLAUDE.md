@@ -261,7 +261,7 @@ Read `design/schemakit-core-plan.md` before writing code. What must not be re-de
   A statement in a transaction carries none either: what every statement says of itself is
   #115's to decide. `OutsideTransactionTests` holds it on the three providers.
 
-**`WiringGridTests` is the permanent guard of the wiring** (#599, #601): every way of building a
+**`WiringGridTests` is the permanent guard of the wiring** (#599, #600, #601): every way of building a
 context, by what another package does to either service and on which side of SchemaKit's call, by
 where the model comes from and by where the declaration is written, on Npgsql and SQL Server with
 their packages and on SQLite with the sample contract. A cell ends in the declared object, in the
@@ -269,8 +269,7 @@ diff and in the create script with the other package's service kept inside, or i
 message is held against what the context has. `WiringGrid.Expected` says which of the two, so a
 guard that refuses what works fails too, and each cell makes two contexts, the second from the
 caches. A new way of building a context, a new source of a model or a new kind of displacement is a
-value of one of its enums. A declaration in a convention that is added in `ConfigureConventions` is
-not in it (#600). What no plugin can guard is `C18` and `C23` of `WiringConditionTests`: options
+value of one of its enums. What no plugin can guard is `C18` and `C23` of `WiringConditionTests`: options
 without SchemaKit that get a wired context's model.
 
 A test suite that varies the wiring creates many internal service providers; EF Core raises the
@@ -630,6 +629,17 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for any other. The contributor's `Write` is all it needs, so the contract has no member for
   binding. A finalized model, its runtime model, a snapshot and a compiled model hold text
   alone, and a snapshot's model is finalized without the convention.
+- **What a convention behind the binding declares or changes with a lambda is refused, at its own
+  call** (#600, decided by the maintainer on 2026-12-23). A finalizing convention added in
+  `ConfigureConventions` runs behind SchemaKit's. `Declare` refuses a declaration with a lambda
+  there (`DeclaredAfterBinding`), and `Redeclare` one that gets a lambda or was bound from one,
+  whatever is changed of it (`RedeclaredAfterBinding`); until then the first failed every diff and
+  the second was blamed on a column nobody changed. What has no lambda may be declared and changed
+  there, and a loop that hands a declaration back as it is changes nothing. The two messages name
+  different ways out: a convention that runs when an entity type is added declares with a lambda,
+  and finds nothing to change (`LateConventionTests`,
+  `Where_an_entity_type_is_added_there_is_nothing_to_change_yet`). Binding what such a convention
+  leaves is not built and can be added in 11.x.
 - **A lambda is bound only on an entity type that is what its parameter is** (#452,
   `LambdaParameters`, decided by the maintainer on 2026-12-21). Every member a lambda reads
   is resolved on the entity type the declaration is on, by its name, so a condition written

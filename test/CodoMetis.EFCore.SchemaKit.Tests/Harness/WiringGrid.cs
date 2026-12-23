@@ -45,8 +45,17 @@ public enum ModelFrom
     ModelBuilderOfALivingContext, ModelBuilderOfADisposedContext, UnfinalizedModelOfADisposedContext, ConventionSetOfADisposedContext,
 }
 
-/// <summary>Where the declaration is written.</summary>
-public enum WrittenIn { OnModelCreating, ConfigurationClass }
+/// <summary>
+/// Where the declaration is written. The last six are conventions added in
+/// <c>ConfigureConventions</c>, whose finalizing ones run behind SchemaKit's binding (#600): one that
+/// declares with a lambda or without one, one that adds a condition to what has no lambda, and one
+/// that changes how an index is built, of a declaration with a lambda and of one without.
+/// </summary>
+public enum WrittenIn
+{
+    OnModelCreating, ConfigurationClass,
+    EntityTypeAdded, FinalizingWithALambda, FinalizingWithout, ConditionAddedInFinalizing, ChangeOfALambdasInFinalizing, ChangeOfOneWithoutInFinalizing,
+}
 
 public sealed record WiringCell(Provider Provider, Way Way, ModelFrom Model, WrittenIn Site, Decorated Service, Displacement Displacement)
 {
@@ -68,11 +77,45 @@ public class WiredContext(DbContextOptions options) : DbContext(options)
     /// <summary>The provider and the site a cell is about, read back from the options as a consumer's context reads nothing of the kind.</summary>
     private WiringCell Cell => this.GetService<IDbContextOptions>().FindExtension<CellExtension>()!.Cell;
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        var (provider, site) = (Cell.Provider, Cell.Site);
+        if (site is WrittenIn.EntityTypeAdded) configurationBuilder.Conventions.Add(_ => new WhenAdded(provider));
+        else if (site > WrittenIn.EntityTypeAdded) configurationBuilder.Conventions.Add(_ => new WhenFinalized(provider, site));
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         if (Tenant is not null) modelBuilder.HasDefaultSchema(Tenant);
-        if (Cell.Site is WrittenIn.ConfigurationClass) modelBuilder.ApplyConfiguration(new WareConfiguration(Cell.Provider));
-        else WiringGrid.Declare(modelBuilder.Entity<Ware>(), Cell.Provider);
+        switch (Cell.Site)
+        {
+            case WrittenIn.ConfigurationClass: modelBuilder.ApplyConfiguration(new WareConfiguration(Cell.Provider)); break;
+            case WrittenIn.OnModelCreating or WrittenIn.ChangeOfALambdasInFinalizing: WiringGrid.Declare(modelBuilder.Entity<Ware>(), Cell.Provider); break;
+            case WrittenIn.ConditionAddedInFinalizing or WrittenIn.ChangeOfOneWithoutInFinalizing: WiringGrid.DeclareWithout(modelBuilder.Entity<Ware>(), Cell.Provider); break;
+            default: WiringGrid.Map(modelBuilder.Entity<Ware>()); break;
+        }
+    }
+
+    private sealed class WhenAdded(Provider provider) : IEntityTypeAddedConvention
+    {
+        public void ProcessEntityTypeAdded(IConventionEntityTypeBuilder entityTypeBuilder, IConventionContext<IConventionEntityTypeBuilder> context)
+            => WiringGrid.Declare(new EntityTypeBuilder<Ware>((IMutableEntityType)entityTypeBuilder.Metadata), provider);
+    }
+
+    private sealed class WhenFinalized(Provider provider, WrittenIn site) : IModelFinalizingConvention
+    {
+        public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
+        {
+            foreach (var entityType in modelBuilder.Metadata.GetEntityTypes().Cast<IMutableEntityType>().ToList())
+            {
+                switch (site)
+                {
+                    case WrittenIn.FinalizingWithALambda: WiringGrid.Declare(new EntityTypeBuilder<Ware>(entityType), provider); break;
+                    case WrittenIn.FinalizingWithout:     WiringGrid.DeclareWithout(new EntityTypeBuilder<Ware>(entityType), provider); break;
+                    default:                              WiringGrid.Change(entityType, provider, site is WrittenIn.ConditionAddedInFinalizing); break;
+                }
+            }
+        }
     }
 
     private sealed class WareConfiguration(Provider provider) : IEntityTypeConfiguration<Ware>
@@ -176,7 +219,7 @@ public static class WiringGrid
     /// <summary>An index with a condition that is a lambda where the provider has a package: what is bound asks the mapping source.</summary>
     public static void Declare(EntityTypeBuilder<Ware> ware, Provider provider)
     {
-        ware.ToTable("wares").Property(x => x.Name).HasMaxLength(50);
+        Map(ware);
         switch (provider)
         {
             case Provider.Npgsql:    ware.DeclarePostgres(pg => [pg.BTree(x => x.Name, where: x => x.Tag != null, name: Name)]); break;
@@ -184,6 +227,32 @@ public static class WiringGrid
             default:                 ware.Metadata.Declare([new TestGuard.Unique([new GuardKey(nameof(Ware.Name))]) { Name = Name }]); break;
         }
     }
+
+    public static void Map(EntityTypeBuilder<Ware> ware) => ware.ToTable("wares").Property(x => x.Name).HasMaxLength(50);
+
+    /// <summary>The same index with no lambda left in it: a key that is a property is a path from where it is written.</summary>
+    public static void DeclareWithout(EntityTypeBuilder<Ware> ware, Provider provider)
+    {
+        Map(ware);
+        switch (provider)
+        {
+            case Provider.Npgsql:    ware.DeclarePostgres(pg => [pg.BTree(x => x.Name, name: Name)]); break;
+            case Provider.SqlServer: ware.DeclareSqlServer(ss => [ss.Nonclustered([ss.Key(x => x.Name)], name: Name)]); break;
+            default:                 ware.Metadata.Declare([new TestGuard.Unique([new GuardKey(nameof(Ware.Name))]) { Name = Name }]); break;
+        }
+    }
+
+    /// <summary>What a convention's loop does to what is declared: a condition with a lambda, or how an index is built.</summary>
+    public static void Change(IMutableEntityType entityType, Provider provider, bool condition) => _ = provider switch
+    {
+        Provider.Npgsql    => entityType.Redeclare<PgIndex>(index => condition
+            ? index.AndWhereUnchecked(PgSchema.Where<object>(x => SchemaKit.Sql.Raw<bool>("{Tag} IS NOT NULL")).Predicate)
+            : ((PgIndex.BTree)index) with { Concurrently = true }),
+        Provider.SqlServer => entityType.Redeclare<SqlServerIndex>(index => condition
+            ? ((SqlServerIndex.Nonclustered)index).AndWhereUnchecked(SqlServerSchema.Where<object>(x => SchemaKit.Sql.Raw<bool>("{Tag} IS NOT NULL")).Predicate)
+            : ((SqlServerIndex.Nonclustered)index) with { Online = true }),
+        _                  => entityType.Redeclare<TestGuard>(guard => ((TestGuard.Unique)guard) with { Concurrently = true }),
+    };
 
     // ---- SchemaKit's registration ------------------------------------------------------------------
 
@@ -335,14 +404,36 @@ public static class WiringGrid
            && (!IsOwnProvider(cell.Way) || !IsReplacement(cell.Displacement))
            && (cell.Model is ModelFrom.ItsOwn || cell.Way is Way.Options or Way.Pool or Way.OwnProvider or Way.OwnProviderOfACopiedCollection)
            // The site is the context's own model's; a model builder of one's own is configured by the caller.
-           && (cell.Site is WrittenIn.OnModelCreating || cell.Model is ModelFrom.ItsOwn or ModelFrom.DesignTimeModelHandedIn);
+           && (cell.Site is WrittenIn.OnModelCreating || cell.Model is ModelFrom.ItsOwn || cell is { Site: WrittenIn.ConfigurationClass, Model: ModelFrom.DesignTimeModelHandedIn })
+           // Beside a wired one there is a wired one only where its model is built.
+           && (cell.Way is not Way.UnwiredBesideAWiredOne || !IsRefusedBehindTheBinding(cell.Site))
+           // The sample contract has no lambda to write.
+           && (cell.Provider is not Provider.Sqlite || !IsRefusedBehindTheBinding(cell.Site));
+
+    /// <summary>A finalizing convention that declares with a lambda, adds one, or changes what was declared with one.</summary>
+    public static bool IsRefusedBehindTheBinding(WrittenIn site)
+        => site is WrittenIn.FinalizingWithALambda or WrittenIn.ConditionAddedInFinalizing or WrittenIn.ChangeOfALambdasInFinalizing;
 
     // ---- what each cell is to end in ---------------------------------------------------------------
 
     /// <summary>The refusal a cell is to end in, as a part of its message, or null for the object.</summary>
     public static string? Expected(WiringCell cell)
     {
+        // Without SchemaKit what is refused is the declaration, wherever it is written.
         if (IsUnwired(cell.Way)) return "UseSchemaKit() is not on this context's options";
+
+        // A displaced service is refused before the model is built, and so before a convention runs.
+        if (Displaced(cell) is { } displaced) return displaced;
+        return cell.Site switch
+        {
+            WrittenIn.FinalizingWithALambda => "has a lambda, and the convention that declares it runs when the model is finalized",
+            WrittenIn.ConditionAddedInFinalizing or WrittenIn.ChangeOfALambdasInFinalizing => "and the convention that changes it runs when the model is finalized",
+            _ => null,
+        };
+    }
+
+    private static string? Displaced(WiringCell cell)
+    {
         if (!IsAfter(cell.Displacement)) return null;
 
         // SchemaKit is called again behind the other package, which makes that call the later one.

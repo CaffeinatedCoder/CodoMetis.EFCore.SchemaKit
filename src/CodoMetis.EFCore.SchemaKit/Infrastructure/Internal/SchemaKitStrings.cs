@@ -294,6 +294,15 @@ internal static class SchemaKitStrings
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";
 
+    public static string DeclaredAfterBinding(string within, string declaration)
+        => $"The declaration {declaration} on {within} has a lambda, and the convention that declares it runs when the model is finalized, after " +
+           "SchemaKit made SQL of the model's lambdas: this one would stay a lambda. Declare it at the end of OnModelCreating, in a loop over the " +
+           "entity types, or in a convention that runs when an entity type is added (IEntityTypeAddedConvention).";
+
+    public static string RedeclaredAfterBinding(string within, string declaration)
+        => $"The declaration {declaration} on {within} was declared with a lambda or gets one here, and the convention that changes it runs when " +
+           "the model is finalized, after SchemaKit made SQL of the model's lambdas. Change it at the end of OnModelCreating, in a loop over the entity types.";
+
     public static string TemplateNotBound(string template)
         => $"The SQL of '{template}' is not there yet: a lambda becomes SQL when its model is finalized. Read the declaration from the " +
            "finalized model, or compare and combine it as it is.";

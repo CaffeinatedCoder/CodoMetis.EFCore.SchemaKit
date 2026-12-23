@@ -11,7 +11,7 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Wiring;
 
 /// <summary>
 /// Every way of building a context ends in the declared object, in the diff and in the create
-/// script, or in a refusal whose message is true (#599, #601). A cell that ends in neither is the
+/// script, or in a refusal whose message is true (#599, #600, #601). A cell that ends in neither is the
 /// defect the wiring's guards exist for, and one that ends in the other of the two is a guard that
 /// refuses what works or lets pass what does not.
 /// </summary>
@@ -71,9 +71,10 @@ public sealed class WiringGridTests
         }
         finally
         {
-            // EF Core reads the model where a pooled context is given back, so a refused one is refused again.
+            // EF Core reads the model where a pooled context is given back, so a context whose model
+            // is refused throws there again, which is not to take the place of the cell's answer.
             try { context?.Dispose(); }
-            catch (InvalidOperationException e) when (expected is not null && e.Message.Contains(expected)) { }
+            catch (InvalidOperationException) when (expected is not null) { }
         }
     }
 
@@ -100,6 +101,8 @@ public sealed class WiringGridTests
         if (cell.Displacement is Displacement.ReplacedAfter) return null;
         if (WiringGrid.IsUnwired(cell.Way))
             return context!.GetService<IDbContextOptions>().FindExtension<SchemaKitOptionsExtension>() is null ? null : "the options have UseSchemaKit()";
+        if (WiringGrid.Expected(cell) is { } message && message.Contains("runs when the model is finalized"))
+            return WiringGrid.IsRefusedBehindTheBinding(cell.Site) ? null : "no convention of this model declares or changes a lambda";
         if (context is null) return "the context could not be made, and the message is about what it has";
 
         var other     = WiringGrid.OtherType(cell.Service, cell.Displacement);
