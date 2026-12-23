@@ -59,6 +59,13 @@ public static class Sales
         public static void Build(ModelBuilder modelBuilder) => Orders(modelBuilder).DeclareProbe(Open);
     }
 
+    /// <summary>A filter written by hand with a line that is <c>GO</c>, in a comment: no constant carries it on every way.</summary>
+    public sealed class FilteredByATextNoConstantCarries : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => Orders(modelBuilder).DeclareProbe(new ProbeIndex(["CustomerId"]) { Name = "IX_batch", Where = new Predicate(SqlTemplate.Raw("[ShippedAt] IS NULL /*\nGO\n*/")) });
+    }
+
     public sealed class Renamed : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Orders(modelBuilder).DeclareProbe(Open with { Name = "IX_orders_unshipped" });

@@ -182,12 +182,16 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
             trigger.Calls is { } routine ? SampleNames.Qualified(routine, resolver) : null),
     };
 
+    /// <summary>A finding that is attached to every column of a create, as a package says what is against a part of its statement.</summary>
+    public SchemaDiagnostic? AgainstAColumn { get; set; }
+
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql)
     {
+        var columns = sql.List(descriptor.Columns.Select(column => AgainstAColumn is { } finding ? sql.Fragment($"{column}").WithFinding(finding) : sql.Fragment($"{column}")));
         if (descriptor.IsTrigger)
-            sql.Statement($"CREATE TRIGGER {descriptor.Name.Name} ON {descriptor.Table} ({sql.List(descriptor.Columns)})", suppressTransaction: OutsideTransaction);
+            sql.Statement($"CREATE TRIGGER {descriptor.Name.Name} ON {descriptor.Table} ({columns})", suppressTransaction: OutsideTransaction);
         else
-            sql.Statement($"CREATE UNIQUE INDEX {descriptor.Name.Name} ON {descriptor.Table} ({sql.List(descriptor.Columns)})", suppressTransaction: OutsideTransaction);
+            sql.Statement($"CREATE UNIQUE INDEX {descriptor.Name.Name} ON {descriptor.Table} ({columns})", suppressTransaction: OutsideTransaction);
     }
 
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql)

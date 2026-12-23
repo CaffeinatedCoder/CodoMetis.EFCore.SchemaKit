@@ -254,7 +254,7 @@ compressed clustered index, under "Good to know":
   than a property throws in `OnModelCreating` (`NotSupportedException`). Give the expression a
   computed column that is persisted, `HasComputedColumnSql(…, stored: true)`, and name that
   column's property as the key. A member of a JSON document is no column either, and
-  `migrations add` fails for one.
+  `migrations add` fails for one (`SK3004`).
 - **A clustered index sets the compression of its table.** A clustered index is the table's
   rows, and SQL Server keeps their compression unless a statement names another. So the
   statement for `ss.Clustered(…)` always names one, and it is `DATA_COMPRESSION = NONE` when
@@ -341,11 +341,11 @@ compressed clustered index, under "Good to know":
   applies the script both ways.
 - **SQL in `Sql.Raw` may span lines, but a string in it may not.** The statement goes into
   `EXEC` as one constant, line breaks and all
-  (`A_condition_by_hand_with_a_line_break_creates_the_index`). `migrations add` fails for a line
-  break inside a string or a bracketed name, a backslash at the end of a line, and a line
-  that is `GO`: each would reach SQL Server as another statement
+  (`A_condition_by_hand_with_a_line_break_creates_the_index`). `migrations add` fails (`SK3005`)
+  for a line break inside a string or a bracketed name, a backslash at the end of a line, and a
+  line that is `GO`: on some way to apply the migration, SQL Server would get another text
   (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`,
-  `A_text_the_constant_cannot_carry_as_it_is_is_refused`). A `;` at the end does no harm: the
+  `A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written`). A `;` at the end does no harm: the
   migration is written without it
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`).
 - **SQL in `Sql.Raw` may end with a comment.** The migration then writes `fillFactor:`,
@@ -377,6 +377,11 @@ compressed clustered index, under "Good to know":
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
     `include:`. A sparse column is no key of a clustered index: use a nonclustered one.
+  - **`SK3004`, a member of a JSON document in an index.** Index a computed column that is
+    persisted.
+  - **`SK3005`, a text that is not the same on every way a migration is applied.** It is a line
+    break inside a string, a line that begins with `GO` or a backslash at the end of a line, in
+    a condition.
   - **`SK3007`, a carried column SQL Server carries in no index.** Map the property to a type with
     `max`, or take it out of `include:`.
   - **`SK3008`, an option a column of the table rules out.** The message names the option and the

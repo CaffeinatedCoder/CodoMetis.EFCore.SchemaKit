@@ -44,7 +44,7 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests` | Its tests: the stored form, the wiring, the statements of each diff, and the same diffs applied on a live server (`Integration/PgExclusionLiveTests.cs`) |
 | `src/CodoMetis.EFCore.SchemaKit.SqlServer` | The SQL Server package, four slices of five (#377, #378, #379, #380): `UseSchemaKit()` on SQL Server's builder, `SqlServerSchemaDialect`, `SqlServerIndex` with its factory `SqlServerSchema<T>`, `DeclareSqlServer`, its contributor and the package's impact table, and `where:` on a nonclustered index with `SqlServerSpelling` and `SqlServerFilters`, which says what a filter of SQL Server takes, and the readers for 5.x's indexes (`Legacy/Internal`), and its findings of the model as a whole at the diff, `SK3001`, `SK3002` and `SK3003` (#400, #411, #405). Written against the kernel's public contract alone, as the PostgreSQL package is |
 | `test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests` | Its tests: the wiring, what the dialect says, each rule of `EffectOf` against SQL Server's generator, the index's stored form, its probes and the statements of each diff, the spelling's sweep against EF Core's queries (`SqlServerSpellingParityTests`), the filter's forms and its migrations, and on a live SQL Server 2022 the dialect's answers (`Integration/SqlServerDialectLiveTests.cs`), the same diffs applied (`Integration/SqlServerIndexLiveTests.cs`), the server's word for each row of the impact table (`Integration/SqlServerImpactLiveTests.cs`), the filter (`Integration/SqlServerFilterLiveTests.cs`), the sweep's rows (`Integration/SqlServerSpellingLiveTests.cs`) and the database 5.x's script builds (`Integration/LegacyIndexHandoverLiveTests.cs`); the readers' rows and the handover offline under `Legacy/` |
-| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`), `ScaffoldedLeaving/` of what a declaration here is refused for (#545), an entity type for each shape, with its script; the types are `Generator/LeavingTypes.cs`, which the tests compile too. Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
+| `test/Fixtures/ComplexIndexes5x` | What the **published** 5.6.0 scaffolded on `net10.0`: `Generator/` is the consumer, `generate.sh` builds it outside the repository, `Scaffolded/` is the snapshot and migration of a model with exclusion constraints, `ScaffoldedTpc/` of two TPC hierarchies with a constraint on a root, `ScaffoldedOtherKinds/` of one with an index on a property, one on an entity type and a temporal constraint (#18), `ScaffoldedIndexes/` of one with 32 indexes of every kind 5.x stored, beside the script 5.x's own generator wrote for them (`Initial.sql`), `ScaffoldedConvention/` of one whose unique indexes and exclusion constraints got one more condition from a loop over the entity types, beside a condition of their own, with its script, `ScaffoldedReplay/` of two migrations whose indexes carry `CustomIndex:IndexParts` with every option 5.x's generator wrote beside the parts, and the scripts it wrote for them from nothing to the second and back (`Up.sql`, `Down.sql`), `ScaffoldedLeaving/` of what a declaration here is refused for (#545), an entity type for each shape, with its script; the types are `Generator/LeavingTypes.cs`, which the tests compile too, `ScaffoldedCopyNames/` the names it gave the copies in a hundred seeded TPC hierarchies (`Generator/CopyNamesModels.cs`, compiled by the tests too), from its own script for each. Checked in and never edited: the tests compile those files as they are, and a second run of the script changes nothing |
 | `test/Fixtures/ComplexIndexes5xSqlServer` | What the **published** `EFCore.ComplexIndexes.SqlServer` 5.6.0 scaffolded on `net10.0` (#380), built the same way: `ScaffoldedIndexes/` is the snapshot, migration and script of a model with 29 indexes, with every option of SQL Server's, both annotations, the filter `IS NOT NULL` of the third rendering version, a convention's condition and a TPC hierarchy. `ScaffoldedLeaving/` is the same for five filters a declaration here is or was refused for (#545, #540). Checked in and never edited |
 | `test/Fixtures/Previews` | What each **published** preview of SchemaKit scaffolded for one model with every kind of declaration and its options (#545), a snapshot per version and package, written by that version's own package from nuget.org: `generate.sh` with a `Generator/` per package, whose `Model.cs` the tests compile too. Checked in and never edited. The version just published gets its file with the pull request that opens the next one |
 | `test/CodoMetis.EFCore.SchemaKit.Tests` | The kernel's tests, on Npgsql, SQL Server and SQLite. `Harness/TestKit.cs` is the stand-in planner the host's own tests still use; `Harness/SampleContract.cs` is a contributor written against the public contract alone. `Conventions/` holds the repository itself: the workflows, the changelog, the packages, SECURITY.md |
@@ -314,6 +314,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 - **`SchemaSql` appends the provider's statement terminator** and refuses a statement that brings
   one, an empty one, and a `DROP … IF EXISTS`. The drop is looked for in the statement without
   its string literals and delimited names (#211): a value that holds the words is no drop.
+  Nor in SQL written by hand (#545): it is asked of `SqlFragment.Own`, what a contributor or a
+  package wrote, with a question mark for every value and every piece by hand.
 - **SQL written by hand never shares its last line with what is written behind it when that line
   holds `--`** (#546, decided by the maintainer on 2026-12-22, one rule in place of a fix per
   slot). `SqlText` is the one composer behind the handler, `List`, a statement's terminator and
@@ -1016,7 +1018,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   as it is otherwise. That is 5.x's rule for a copy. The planner
   resolves a copy once to read its claims and a second time for the name. A contributor that
   names an object without `Name` gives every copy one name, which is refused as `SK1001`. A
-  name that is too long is refused by the dialect; 5.x's shortening is not ported.
+  name that is too long is `SK1010`; 5.x's shortening is not ported, and is read out of a snapshot
+  alone (`LegacyCopyNames`).
 - **A declaration on a split entity lands on the one table that has its columns** (#191). The
   planner resolves it in each of `Landings.Fragments` and takes the table where no path lacks a
   column. The resolver's refusal of such a path carries the path (`MissingColumn`), and only
@@ -2440,7 +2443,7 @@ what is still missing).
   constraint's element names neither, so nothing changed there. 5.x stored no schema beside a
   class or a collation: its readers take a collation as one name, and a class as the server
   read it (#471, with the reader below).
-- **`PgOperatorClasses` refuses at the diff one of PostgreSQL's own classes on a column whose
+- **`PgOperatorClasses` refuses at the diff, `SK4004`, one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
   so is a class named in a schema other than `pg_catalog`, whatever its name (#212).
@@ -2509,14 +2512,14 @@ what is still missing).
   `PgJsonMemberTests` holds each kind against `ToQueryString()` on the model and on its
   snapshot, and `The_planner_takes_a_members_index_for_the_query_EF_Core_writes` asks the
   server. A new kind of member gets its row in both.
-- **A name the array literal reads as NULL is refused by the dialect** (#235): `null` in any
+- **A name the array literal reads as NULL is a finding the dialect makes, `SK4003`** (#235, #567): `null` in any
   case, or an empty name, in a path of more than one name written `'{a,b}'`. PostgreSQL reads
   it as a NULL element and the member as NULL, so a unique index on it took two equal rows
   (measured on 18). Npgsql's queries write the same text, so another form would serve no
-  query; the expression is wrong for every reader, which is why the dialect refuses and not a
+  query; the expression is wrong for every reader, which is why the dialect says it and not a
   contributor (`A_name_the_path_literal_reads_as_null_is_refused`).
 - **A member whose cast is not immutable is refused by the index and by the exclusion
-  constraint, not by the dialect** (`PgJsonMembers`, decided with #208). A date, a time, an
+  constraint, `SK4002`, not by the dialect** (`PgJsonMembers`, decided with #208). A date, a time, an
   interval or money out of a document is a cast PostgreSQL takes neither as a key nor in a
   condition (42P17), and as text it serves no query EF Core writes. Each contributor checks
   every path it reads, in keys and in conditions, by `IsColumn` and the store type; a column of
@@ -3186,13 +3189,14 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   applies from the migrations script, the idempotent one twice and the migrator's commands
   twice). For a text without a line break it is the provider's literal, character for
   character (`Where_the_literal_is_one_constant_the_constant_is_the_literal`). Three things of a
-  text are refused, never written otherwise
-  (`A_text_the_constant_cannot_carry_as_it_is_is_refused`): a backslash before a line break,
+  text are a finding of the own model, `SK3005`, and are written as they are for a snapshot (#540,
+  `AgainstAConstant`, `A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written`): a backslash before a line break,
   which the server takes out of a constant with the break
   (`A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant`) and EF Core's generator
   takes out of a migration's text before it runs it, and a line that is `GO`, at which a script
   is cut into batches by its lines. EF Core's generator passes over such a line inside a string
-  when it runs commands, and nobody measured `sqlcmd` with one: the cautious answer. And a line
+  when it runs commands, and `sqlcmd` does not cut at one inside a constant either; other tools are
+  not measured: the cautious answer. And a line
   break inside a string or a delimited name: EF Core's generator writes every line break of a
   migration's text anew by commands, as the runtime's own, and as it is into a script
   (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
@@ -3279,7 +3283,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   path is the kernel's own walk, `KeyTarget.Of`, which takes a spelling also for a declaration
   that keeps no SQL: the package hands it `SqlServerSpelling`, so a lambda that is more than a
   path is spelled like any other and then refused for being more.
-- **A member of a JSON document as a key is refused at the diff, by the dialect**
+- **A member of a JSON document as a key is refused at the diff, by the dialect, as `SK3004`**
   (`A_key_that_is_a_member_of_a_document_is_refused_at_the_diff`): only the model says that a
   path is one. `SqlServerSchemaDialect.JsonMember` says so in the index's words, for whatever
   of an index reads the path. The filter did not change that (#379): SQL Server's queries
@@ -4177,6 +4181,42 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   shape, and with the 5.x half of the advice done, the migration the message leads to. The places
   are read from the readers' source (`RefusalSites`), so one without a row fails. Advice that cannot
   be followed is a record with its issue (#554).
+
+- **A value carries what is to say against it, and nothing on the way to a statement throws for
+  what a declaration says** (#545, decided by the maintainer on 2026-12-22). A dialect returns a
+  name that is too long with a finding (`Identifier.Finding`, `SqlName.Finding`), a contributor
+  attaches one to a fragment (`SqlFragment.WithFinding`), and composition keeps it as it keeps the
+  dependencies. `DeclaredObjects.RequireSound` writes the create of each object of the own model
+  once, for nobody, and reports what its parts carry (`Written`): the kernel sees a descriptor's
+  name, scope and dependencies, and a collation in a field of the package's own is none of them.
+  A finding takes no part in equality. **A value you leave out of the statement takes its finding
+  with it:** a collation folded into its column's own hands it to the key
+  (`A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own`).
+  And SQL you write anew from a fragment's text has lost what the fragment carried: the row guard
+  asks the resolver for its condition's findings beside it.
+- **What a package would throw in `Resolve` it attaches, with an id of its own block:** `SK4002` to
+  `SK4005` in the PostgreSQL package, `SK3004` and `SK3005` in SQL Server's (confirmed by the
+  maintainer on 2026-12-22). `Check` has no resolver and could not ask a member's store type. A
+  dialect attaches what it knows alone: `JsonMember` a name read as NULL, `AgainstAConstant` a text
+  `EXEC`'s constant does not carry on every way. A snapshot's text is written as it is: through
+  `sqlcmd` the constant builds the index 5.x's plain statement built, for all three texts of #540
+  (measured on SQL Server 2022; `LeavingLiveTests` by commands), but for a line break in a string
+  through the idempotent script, which indents the line as it did for 5.x (#539, on the list of
+  `HostileTextTests`). `RefusalTable` demands one finding for one mistake, which is how
+  a member as a key was found to be `SK3003` as well, and one in a filter `SK3002`.
+- **`SK1010`, `NameTooLong`, is the kernel's for every name in a create,** one finding for a name
+  with every object that writes it. `NameTooLongTests` of each package has a cell for each kind and
+  each place a statement writes a name in: a new kind or a new name in a statement gets its row.
+  `BaseChanges` and `EffectOf` ask `Identifier` as before, and
+  EF Core's own names are no longer refused there.
+- **5.x's copies under a shortened name are the kernel's to name** (`LegacyCopyNames`), not a
+  reader's: 5.x cut in one pass over all copies of a kind, in the order of their names in full, with
+  EF Core's own names taken, `~`, `~1`, `~2`. A default name is a copy's where there are several
+  tables; a stated one in every table but the declaring type's own, the one table below an abstract
+  root too, whose shape every other fixture lacks. `LegacyCopyNamesTests` has what the published
+  5.6.0 wrote for the same models, a hundred seeded hierarchies among them
+  (`Every_object_of_a_hierarchy_has_the_name_5x_gave_it`). The limit is the snapshot's and never the
+  own model's.
 
 ## What counts as correct
 

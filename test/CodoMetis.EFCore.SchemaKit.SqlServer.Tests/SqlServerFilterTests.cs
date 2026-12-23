@@ -535,10 +535,10 @@ public sealed class SqlServerFilterTests
     public void A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff()
     {
         using var continued = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Rank} > 1 \\\n AND {Tag} IS NOT NULL"), name: "IX_filtered")]);
-        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => continued.First()).Message, "backslash at the end of a line");
+        StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(() => continued.First()).Message, "backslash at the end of a line");
 
         using var broken = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Tag} <> N'a\r\nb'"), name: "IX_filtered")]);
-        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => broken.First()).Message, "line break inside a string");
+        StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(() => broken.First()).Message, "line break inside a string");
     }
 
     // ── A terminator at the end of SQL written by hand (#511) ──
@@ -763,7 +763,7 @@ public sealed class SqlServerFilterTests
     {
         using var context = ByHand(where, fillFactor: 80);
 
-        StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => context.First()).Message, "a string or a name in the statement is not closed");
+        StringAssert.Contains(Assert.ThrowsExactly<SchemaValidationException>(() => context.First()).Message, "a string or a name in the statement is not closed");
     }
 
     /// <summary>
@@ -839,7 +839,8 @@ public sealed class SqlServerFilterTests
         _ = member.Model;
         foreach (var diff in new Func<IReadOnlyList<Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation>>[] { () => member.First(), () => member.Last() })
         {
-            var refusal = Assert.ThrowsExactly<InvalidOperationException>(diff);
+            var refusal = Assert.ThrowsExactly<SchemaValidationException>(diff);
+            Assert.AreEqual("SK3004", refusal.Diagnostics.Single().Id);
             StringAssert.Contains(refusal.Message, "'Level' is a member of the JSON document in the column 'Settings'");
         }
     }

@@ -123,6 +123,53 @@ public sealed record KeyNotTaken(string Table, string Index, string Property, st
 }
 
 /// <summary>
+/// An index reads a member of a JSON document, as a key, as a column it carries or in its filter: it
+/// is made of columns, and a member is an expression over one.
+/// </summary>
+/// <param name="Container">The column that holds the document.</param>
+/// <param name="Member">The member's path in the document.</param>
+public sealed record MemberNotIndexed(string Container, string Member)
+    : SchemaDiagnostic(MemberNotIndexed.DiagnosticId)
+{
+    /// <summary>The id of such a member: <c>SK3004</c>.</summary>
+    public const string DiagnosticId = "SK3004";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {SqlServerStrings.NoIndexOnAMember(Container, Member)}";
+
+    /// <summary><c>container</c> and <c>member</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["container"] = Container,
+        ["member"] = Member,
+    };
+}
+
+/// <summary>
+/// A statement that is written as one string constant, as the create of an index with a filter is,
+/// holds text that is not the same on every way a migration is applied: a line break inside a string
+/// or a name, a line that begins with <c>GO</c>, or a backslash at the end of a line.
+/// </summary>
+/// <param name="Text">The statement.</param>
+/// <param name="Reason">Which of the three it is, what comes of it, and what to write instead.</param>
+public sealed record TextNotCarried(string Text, string Reason)
+    : SchemaDiagnostic(TextNotCarried.DiagnosticId)
+{
+    /// <summary>The id of such a text: <c>SK3005</c>.</summary>
+    public const string DiagnosticId = "SK3005";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {Reason} The statement: '{Text}'.";
+
+    /// <summary><c>text</c> and <c>reason</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["text"] = Text,
+        ["reason"] = Reason,
+    };
+}
+
+/// <summary>
 /// A column a declared index carries is a <c>text</c>, an <c>ntext</c> or an <c>image</c>, which SQL
 /// Server carries in no index (Msg 1999). It carries every other type, those with <c>max</c> and
 /// the ones that are no key among them.

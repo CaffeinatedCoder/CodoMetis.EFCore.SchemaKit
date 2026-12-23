@@ -1,3 +1,5 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
+
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 
 // What a consumer reads when the PostgreSQL package refuses a model at the diff, beside the
@@ -42,6 +44,101 @@ public sealed record LineBreakInQuotes(string Table, string Object, string Part,
         ["part"] = Part,
         ["quoted"] = Quoted,
         ["wayOut"] = WayOut,
+    };
+}
+
+/// <summary>
+/// A key or a condition of an index or of an exclusion constraint reads a member of a JSON document
+/// that is a date, a time, an interval or money. A query reads it as a cast of the document's text,
+/// which depends on the session's settings, and PostgreSQL takes such a cast in neither (42P17).
+/// </summary>
+/// <param name="Object">The index or the constraint.</param>
+/// <param name="Path">The member's path.</param>
+/// <param name="StoreType">The type the member is cast to.</param>
+public sealed record JsonMemberNotImmutable(string Object, string Path, string StoreType)
+    : SchemaDiagnostic(JsonMemberNotImmutable.DiagnosticId)
+{
+    /// <summary>The id of such a member: <c>SK4002</c>.</summary>
+    public const string DiagnosticId = "SK4002";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.JsonMemberCastNotImmutable(Object, Path, StoreType)}";
+
+    /// <summary><c>object</c>, <c>path</c> and <c>storeType</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["object"] = Object,
+        ["path"] = Path,
+        ["storeType"] = StoreType,
+    };
+}
+
+/// <summary>
+/// A member of a JSON document has a name PostgreSQL reads as NULL in the path the queries write,
+/// <c>null</c> in any case, or no name at all: what reads the member reads NULL in every row.
+/// </summary>
+/// <param name="Path">The member's path in the document.</param>
+/// <param name="Name">The name in it that is read so.</param>
+public sealed record JsonMemberReadAsNull(string Path, string Name)
+    : SchemaDiagnostic(JsonMemberReadAsNull.DiagnosticId)
+{
+    /// <summary>The id of such a name: <c>SK4003</c>.</summary>
+    public const string DiagnosticId = "SK4003";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.JsonPathNameReadAsNull(Path, Name)}";
+
+    /// <summary><c>path</c> and <c>name</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["path"] = Path,
+        ["name"] = Name,
+    };
+}
+
+/// <summary>A key of an index names one of PostgreSQL's own operator classes, and its column has a type the class is not for.</summary>
+/// <param name="Object">The index.</param>
+/// <param name="OperatorClass">The class, with its schema where the declaration names it.</param>
+/// <param name="Method">The access method.</param>
+/// <param name="Path">The key's property path.</param>
+/// <param name="StoreType">The column's type.</param>
+public sealed record OperatorClassNotTaken(string Object, string OperatorClass, string Method, string Path, string StoreType)
+    : SchemaDiagnostic(OperatorClassNotTaken.DiagnosticId)
+{
+    /// <summary>The id of such a class: <c>SK4004</c>.</summary>
+    public const string DiagnosticId = "SK4004";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.OperatorClassNotForType(Object, OperatorClass, Method, Path, StoreType)}";
+
+    /// <summary><c>object</c>, <c>operatorClass</c>, <c>method</c>, <c>path</c> and <c>storeType</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["object"] = Object,
+        ["operatorClass"] = OperatorClass,
+        ["method"] = Method,
+        ["path"] = Path,
+        ["storeType"] = StoreType,
+    };
+}
+
+/// <summary>An index includes a member of a JSON document, which is no column: PostgreSQL carries columns and no expression.</summary>
+/// <param name="Object">The index.</param>
+/// <param name="Path">The member's path.</param>
+public sealed record IncludedMember(string Object, string Path)
+    : SchemaDiagnostic(IncludedMember.DiagnosticId)
+{
+    /// <summary>The id of such a member: <c>SK4005</c>.</summary>
+    public const string DiagnosticId = "SK4005";
+
+    /// <inheritdoc />
+    public override string Message => $"{Id}: {PgStrings.IncludeNeedsAColumn(Object, Path)}";
+
+    /// <summary><c>object</c> and <c>path</c>, as the properties of the same names.</summary>
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["object"] = Object,
+        ["path"] = Path,
     };
 }
 

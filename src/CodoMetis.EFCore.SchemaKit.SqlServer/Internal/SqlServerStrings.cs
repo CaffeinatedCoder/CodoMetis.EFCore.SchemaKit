@@ -185,22 +185,19 @@ internal static class SqlServerStrings
 
     // ── A statement as a string constant ──
 
-    public static string ConstantContinuesALine(string statement)
-        => $"The statement has a backslash at the end of a line, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
-           "SQL Server reads a backslash before a line break in a constant as a line that goes on, and takes both out, so EXEC would run " +
-           "another statement. Put something after the backslash on its line, or end the line elsewhere.";
+    public const string ConstantContinuesALine =
+        "The statement has a backslash at the end of a line. SQL Server reads a backslash before a line break in a constant as a line that goes on, " +
+        "and takes both out, so the database would hold another text than the model. Put something after the backslash on its line, or end the line elsewhere.";
 
-    public static string ConstantSeparatesABatch(string statement)
-        => $"The statement has a line that begins with GO, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
-           "A script is cut into batches at such a line by the tools that run one, sqlcmd among them, which read its lines and not its constants, " +
-           "and a constant cut in two is a batch that does not compile. " +
-           "Put something in front of GO on its line.";
+    public const string ConstantSeparatesABatch =
+        "The statement has a line that begins with GO. A script is cut into batches at such a line by the tools that run one, " +
+        "and a statement cut in two does not run. Put something in front of GO on its line.";
 
-    public static string ConstantBreaksALineInAQuote(string statement)
-        => $"The statement has a line break inside a string or a delimited name, and cannot be written as one string constant of SQL Server's: '{statement}'. " +
-           "EF Core writes the line breaks of a migration anew when it runs it by commands, as the machine's own, and as they are into a script, " +
-           "so the value or the name would be another one on each way. Write the line break as nchar(10), or keep the string on one line. " +
-           "Where you wrote no line break, a string or a name in the statement is not closed, and what follows it on the next line is read as part of it: close it.";
+    public const string ConstantBreaksALineInAQuote =
+        "The statement has a line break inside a string or a delimited name. EF Core writes the line breaks of a migration anew when it runs it by commands, " +
+        "as the machine's own, and an idempotent script indents every line, so the value or the name would be another one on each way. " +
+        "Keep the string or the name on one line. Where you wrote no line break, a string or a name in the statement is not closed, " +
+        "and what follows it on the next line is read as part of it: close it.";
 
     // ── The indexes of EFCore.ComplexIndexes 5.x ──
 

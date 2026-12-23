@@ -788,7 +788,7 @@ public sealed class PgIndexMigrationTests
     {
         using var context = Contexts.Of<IndexModels.ADocumentsClassOnAnArray>();
 
-        var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => context.Database.GenerateCreateScript());
+        var refusal = Assert.ThrowsExactly<SchemaValidationException>(() => context.Database.GenerateCreateScript());
 
         StringAssert.Contains(refusal.Message, "'ix_doc_tags'");
         StringAssert.Contains(refusal.Message, "'jsonb_path_ops'");

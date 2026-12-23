@@ -55,6 +55,14 @@ public sealed class RefusalTableTests
 
     private static Action<ModelBuilder> Declared(params IPostgresObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclarePostgresUnchecked(declared));
 
+    /// <summary>The table with its document in a column of 64 letters, and the guards' function.</summary>
+    private static Action<ModelBuilder> LongDocument(Action<ModelBuilder>? declare) => modelBuilder =>
+    {
+        modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+        modelBuilder.Entity<Folder>().ToTable("folders").ComplexProperty(x => x.Content, c => { c.ToJson(new string('d', 64)); c.ComplexProperty(x => x.Counts); });
+        declare?.Invoke(modelBuilder);
+    };
+
     private static PgIndex.BTree On(BTreeKey key) => new([key]) { Name = "ix" };
 
     private static PgIndex.BTree On(string path) => On(new BTreeKey(new KeyTarget.Column(path)));
@@ -64,14 +72,13 @@ public sealed class RefusalTableTests
     /// <summary>The snapshot 5.6.0 wrote (<c>ScaffoldedLeaving</c>), with what it holds for one entity type alone.</summary>
     private static Func<Microsoft.EntityFrameworkCore.Metadata.IModel> Of5x<TEntity>() => () => LegacyFixture.LeavingSnapshot(typeof(TEntity).Name);
 
-    private static Refusal From5x<TEntity>(string message, string shape, string? tracked, Action<ModelBuilder> corrected, string ways = Unread) => new(message, $"5.x, {shape}")
+    private static Refusal From5x<TEntity>(string message, string shape, Action<ModelBuilder> corrected) => new(message, $"5.x, {shape}")
     {
         Snapshot = Of5x<TEntity>(),
         Refused = LeavingTables.Build,
         Without = LeavingTables.Build,
         Corrected = Both(LeavingTables.Build, corrected),
         Drops = LegacyFixture.LeavingNames(typeof(TEntity).Name),
-        Kept = tracked is null ? null : (ways, tracked),
     };
 
     // ── A name on a table with no declaration ──
@@ -86,14 +93,11 @@ public sealed class RefusalTableTests
     private static void LongColumn(EntityTypeBuilder<Order> orders) => orders.Property(x => x.Label).HasColumnName(LeavingTables.LongInBytes);
 
     // The model that holds the name is not refused: only an operation on what has it is.
-    private static Refusal OnATableWithoutADeclaration(string shape, Action<EntityTypeBuilder<Order>> was, Action<ModelBuilder> now, string ways)
+    private static Refusal OnATableWithoutADeclaration(string shape, Action<EntityTypeBuilder<Order>> was, Action<ModelBuilder> now)
         => new("SchemaKitStrings.IdentifierTooLong", $"a table with no declaration: {shape}")
         {
-            Snapshot = () => Leaving.Written(Npgsql, Beside(was)), Refused = Beside(was), Corrected = now, Kept = (ways, "#545, row 1"),
+            Snapshot = () => Leaving.Written(Npgsql, Beside(was)), Refused = Beside(was), Corrected = now,
         };
-
-    // Every question is refused: the snapshot is not read at all.
-    private const string Unread = "without: Up, Down, Remove; corrected: Up, Down, Remove";
 
     private static readonly string LongName = new('n', 64);
 
@@ -102,43 +106,40 @@ public sealed class RefusalTableTests
         new("PgStrings.IncludeNeedsAColumn", "an included member of a document")
         {
             Refused = Declared(On("A") with { Include = ["Content.No"] }), Without = Folders, Corrected = Declared(On("A") with { Include = ["Content"] }),
-            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+            Also = ["SK4005"],
         },
         new("PgStrings.JsonMemberCastNotImmutable", "a date of a document as a key")
         {
             Refused = Declared(On("Content.On")), Without = Folders,
             Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => Sql.Raw<string>("\"Content\" ->> 'On'"), name: "ix")])),
-            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+            Also = ["SK4002"],
         },
         new("PgStrings.JsonMemberCastNotImmutable", "a date of a document in a constraint's condition")
         {
             Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Open), where: x => x.Content.On > new DateOnly(2026, 1, 1), name: "ex")])),
             Without = Folders,
             Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.Open), where: x => Sql.Raw<bool>("(\"Content\" ->> 'On') > '2026-01-01'"), name: "ex")])),
-            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
         },
         new("PgStrings.JsonPathNameReadAsNull", "a member of a document named like null")
         {
             Refused = Declared(On("Content.Counts.Null")), Without = Folders,
             Corrected = Both(Declared(On("Content.Counts.Null")), m => m.Entity<Folder>().ComplexProperty(x => x.Content, c => c.ComplexProperty(x => x.Counts, n => n.Property(x => x.Null).HasJsonPropertyName("none")))),
-            Kept = (Unread, "#545, row 6"),
+            Also = ["SK4003"],
         },
         new("PgStrings.NameTooLong", "a collation over 63 bytes")
         {
             Refused = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { Collation = LongName })), Without = Folders,
             Corrected = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { Collation = "C" })),
-            Kept = (Unread, "#545, row 3"),
         },
         new("PgStrings.NameTooLong", "an operator class over 63 bytes")
         {
             Refused = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { OpClass = new BTreeOpClass(LongName) })), Without = Folders,
             Corrected = Declared(On(new BTreeKey(new KeyTarget.Column("T")) { OpClass = BTreeOpClass.TextPatternOps })),
-            Kept = (Unread, "#545, row 3"),
         },
         new("PgStrings.OperatorClassNotForType", "an operator class of another type")
         {
             Refused = Declared(On(new BTreeKey(new KeyTarget.Column("A")) { OpClass = BTreeOpClass.TextPatternOps })), Without = Folders, Corrected = Declared(On("A")),
-            Kept = (Unread, "#545: the contributor's Resolve refuses it, where its Check would find it"),
+            Also = ["SK4004"],
         },
         new("SK4001", "a line break inside a string of a condition by hand")
         {
@@ -179,7 +180,12 @@ public sealed class RefusalTableTests
             Refused = Both(Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])), m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard(LongName)])),
             Without = Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])),
             Corrected = Both(Both(Folders, m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()])), m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")])),
-            Kept = (Unread, "#545, row 3"),
+        },
+        new("SchemaKitStrings.IdentifierTooLong", "a guard that reads a member of a document whose column's name is over 63 bytes")
+        {
+            Refused = LongDocument(m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => x.Content.No > 1)])),
+            Without = LongDocument(null),
+            Corrected = LongDocument(m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => x.A > 1)])),
         },
         new("SchemaKitStrings.IdentifierTooLong", "a model that states a shorter limit than the name its snapshot holds")
         {
@@ -187,42 +193,44 @@ public sealed class RefusalTableTests
             Refused = Folders,
             Without = Both(m => m.Model.SetMaxIdentifierLength(30), Folders),
             Corrected = Both(m => m.Model.SetMaxIdentifierLength(30), Declared(On("A"))),
-            Kept = (Unread, "#545, row 3"),
         },
         new("SchemaKitStrings.IdentifierTooLong", "the copy of a stated name in a derived type's table")
         {
             Refused = Both(LeavingTables.Build, m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates_by_depot_for_the_inventory")])),
             Without = LeavingTables.Build,
             Corrected = Both(LeavingTables.Build, m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates")])),
-            Kept = (Unread, "#545, row 3"),
         },
-        OnATableWithoutADeclaration("a column of 66 bytes is renamed", LongColumn, Beside(o => o.Property(x => x.Label).HasColumnName("label")), "corrected: Up, Down"),
-        OnATableWithoutADeclaration("a column of 66 bytes is dropped", LongColumn, Beside(o => o.Ignore(x => x.Label)), "corrected: Up"),
-        OnATableWithoutADeclaration("a column of 66 bytes is altered", LongColumn, Beside(o => { LongColumn(o); o.Property(x => x.Label).HasMaxLength(20); }), "corrected: Up, Down"),
-        OnATableWithoutADeclaration("one with a name of 66 bytes is dropped", o => o.ToTable(LeavingTables.LongInBytes), Beside(null), "corrected: Up"),
+        OnATableWithoutADeclaration("a column of 66 bytes is renamed", LongColumn, Beside(o => o.Property(x => x.Label).HasColumnName("label"))),
+        OnATableWithoutADeclaration("a column of 66 bytes is dropped", LongColumn, Beside(o => o.Ignore(x => x.Label))),
+        OnATableWithoutADeclaration("a column of 66 bytes is altered", LongColumn, Beside(o => { LongColumn(o); o.Property(x => x.Label).HasMaxLength(20); })),
+        OnATableWithoutADeclaration("one with a name of 66 bytes is dropped", o => o.ToTable(LeavingTables.LongInBytes), Beside(null)),
 
         // What the published 5.6.0 scaffolded.
-        From5x<Crate>("SchemaKitStrings.IdentifierTooLong", "indexes on a TPC root whose copies have shortened names", "#545, row 2",
+        From5x<Crate>("SchemaKitStrings.IdentifierTooLong", "indexes on a TPC root whose copies have shortened names",
             m => m.Entity<Crate>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_crates")])),
-        From5x<Rental>("SchemaKitStrings.IdentifierTooLong", "a constraint on a TPC root whose copy has a shortened name", "#545, row 2",
+        From5x<Rental>("SchemaKitStrings.IdentifierTooLong", "a constraint on a TPC root whose copy has a shortened name",
             m => m.Entity<Rental>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
-        From5x<Reading>("SchemaKitStrings.IdentifierTooLong", "a short name on a column of 66 bytes", "#545, row 3",
+        From5x<Pallet>("SchemaKitStrings.IdentifierTooLong", "an index on an abstract TPC root with one table below it",
+            m => m.Entity<Pallet>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, name: "ix_pallets")])),
+        From5x<Loan>("SchemaKitStrings.IdentifierTooLong", "a constraint on an abstract TPC root with one table below it",
+            m => m.Entity<Loan>().DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.UnitId).Overlaps(x => x.During), name: "ex")])),
+        From5x<Reading>("SchemaKitStrings.IdentifierTooLong", "a short name on a column of 66 bytes",
             m =>
             {
                 m.Entity<Reading>().Property(x => x.State).HasColumnName("state");
                 m.Entity<Reading>().DeclarePostgres(pg => [pg.BTree(x => x.State, name: "ix_reading_state")]);
             }),
-        From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator", null,
+        From5x<Order>("SchemaKitStrings.StatementHasTerminator", "a filter that ends with a terminator",
             m => m.Entity<Order>().DeclarePostgres(pg => [pg.BTree(x => x.DepotId, where: x => x.Label == null, name: "ix_order_open")])),
-        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand", null,
+        From5x<Parcel>("SchemaKitStrings.HandWrittenSqlOnASplitEntity", "the key of a split entity with a filter by hand",
             m => m.Entity<Parcel>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Id > 5, name: "ix_parcel")])),
-        From5x<Sheet>("PgStrings.JsonPathNameReadAsNull", "a member of a document named Null", "#545, row 6",
+        From5x<Sheet>("PgStrings.JsonPathNameReadAsNull", "a member of a document named Null",
             m => m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Content.Rank, name: "ix_sheet_rank")])),
-        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema", null,
+        From5x<Booking5x>("SchemaKitStrings.NotAnOperator", "an operator with its schema",
             m => m.Entity<Booking5x>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_booking")])),
-        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it", null,
+        From5x<Slot>("SchemaKitStrings.NotAnOperator", "an operator with a blank in front of it",
             m => m.Entity<Slot>().DeclarePostgres(pg => [pg.Exclusion(pg.Overlaps(x => x.During), name: "ex_slot")])),
-        From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters", "#545, traced there and measured here",
+        From5x<Memo>("PgStrings.NameTooLong", "a collation of 64 letters",
             m => m.Entity<Memo>().DeclarePostgres(pg => [pg.BTree(x => x.Text, name: "ix_memo_text")])),
     ];
 

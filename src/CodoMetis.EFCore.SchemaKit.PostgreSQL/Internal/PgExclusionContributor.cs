@@ -72,10 +72,11 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
 
         var name = resolver.Name(declaration.Name, "EX", keys);
 
-        PgJsonMembers.RequireImmutable(
+        // Said of the first element, which is in the statement that creates the constraint (#545).
+        keys = keys.With(PgJsonMembers.NotImmutable(
             resolver,
             [.. elements.SelectMany(element => PgJsonMembers.PathsOf(element.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheConstraint(name.Name));
+            PgStrings.TheConstraint(name.Name)));
 
         return new PgExclusionDescriptor(
             resolver.Table,

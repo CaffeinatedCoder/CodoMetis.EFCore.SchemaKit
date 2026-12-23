@@ -106,7 +106,7 @@ internal static class PgStrings
     public static string TheConstraint(string name) => $"The exclusion constraint '{name}'";
 
     public static string IncludeNeedsAColumn(string index, string path)
-        => $"The index '{index}' includes '{path}', which is a member of a JSON document and no column: PostgreSQL carries " +
+        => $"{index} includes '{path}', which is a member of a JSON document and no column: PostgreSQL carries " +
            "columns in an index and no expression. Include the document, or make the member a key.";
 
     public const string MoveTo56First =
@@ -158,7 +158,7 @@ internal static class PgStrings
         "--idempotent, or apply the migration with a bundle or with 'dotnet ef database update'.";
 
     public static string OperatorClassNotForType(string index, string opClass, string method, string path, string storeType)
-        => $"The index '{index}' gives its key '{path}' the operator class '{opClass}' of {method}, which PostgreSQL has for other types than "
+        => $"{index} gives its key '{path}' the operator class '{opClass}' of {method}, which PostgreSQL has for other types than "
            + $"the column's, '{storeType}': the server would refuse the index when the migration is applied. Leave the class out for the "
            + "default one of the column's type, or name one that takes the type.";
 

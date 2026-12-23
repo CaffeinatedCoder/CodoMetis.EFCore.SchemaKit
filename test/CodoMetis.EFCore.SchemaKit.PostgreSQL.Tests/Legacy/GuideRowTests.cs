@@ -332,12 +332,15 @@ public sealed class GuideRowTests
     // ── A default name over 63 bytes, which 5.x took before 5.5.0 ──
 
     [TestMethod]
-    public void A_default_name_PostgreSQL_would_cut_is_refused_in_the_snapshot_too()
+    public void A_default_name_PostgreSQL_would_cut_is_dropped_by_the_name_it_was_created_by()
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Moved<MovedModels.SlotAlone>(source => source.Entity<Slot>()
-            .ToTable(new string('s', 55)).HasAnnotation(Constraints, """[{"parts":[{"path":"During","op":"&&"}]}]""")));
+        var table = new string('s', 55);
 
-        StringAssert.Contains(refused.Message, "is 65 long and this database keeps 63");
+        var moved = Moved<MovedModels.SlotAlone>(source => source.Entity<Slot>()
+            .ToTable(table).HasAnnotation(Constraints, """[{"parts":[{"path":"During","op":"&&"}]}]"""));
+
+        // The server cuts the 65 bytes to the 63 it cut them to when 5.x created the constraint.
+        CollectionAssert.Contains(moved.Up, $"ALTER TABLE {table} DROP CONSTRAINT \"EX_{table}_During\";");
     }
 
     // ── What a registration that was missed gives ──

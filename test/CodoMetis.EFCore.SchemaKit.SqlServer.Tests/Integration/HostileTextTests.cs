@@ -18,7 +18,7 @@ public sealed class HostileTextTests
     [ClassCleanup]
     public static void Drop() => s_grid?.Dispose();
 
-    private const string BreakInALiteral = "#540: refused at the diff, and the way back to a snapshot that holds it is refused too";
+    private const string BreakInALiteral = "#539: the idempotent script indents the line inside the literal, as it did for 5.x";
 
     private const string NotCompiled = "#541: EF Core writes the character into the migration's code as it is, and the code does not compile";
 
@@ -47,6 +47,7 @@ public sealed class HostileTextTests
             _ when text.Name.StartsWith(HostileText.DollarQuote, StringComparison.Ordinal) => (HostileOutcome.RefusedByTheServer, "126 102"),
             // Beside a path in braces Sql.Raw takes no two dollar signs (#224).
             HostileText.ScriptsTag when slot.Stored is null => (HostileOutcome.Refused, null),
+            HostileText.BreakInALiteral when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
             _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Broken, NotCompiled),
             // 5.x's scan was turned round, and what it left is read as it was (#547, #558). Behind a name the

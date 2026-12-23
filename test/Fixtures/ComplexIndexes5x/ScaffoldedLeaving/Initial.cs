@@ -19,6 +19,12 @@ namespace Legacy5x.Migrations.Leaving
                 name: "CrateSequence");
 
             migrationBuilder.CreateSequence(
+                name: "LoanSequence");
+
+            migrationBuilder.CreateSequence(
+                name: "PalletSequence");
+
+            migrationBuilder.CreateSequence(
                 name: "RentalSequence");
 
             migrationBuilder.CreateTable(
@@ -61,6 +67,19 @@ namespace Legacy5x.Migrations.Leaving
                 });
 
             migrationBuilder.CreateTable(
+                name: "loans_of_tools_that_were_paid_for_in_advance",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false, defaultValueSql: "nextval('\"LoanSequence\"')"),
+                    UnitId = table.Column<int>(type: "integer", nullable: false),
+                    During = table.Column<NpgsqlRange<DateOnly>>(type: "daterange", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_loans_of_tools_that_were_paid_for_in_advance", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "memos",
                 columns: table => new
                 {
@@ -85,6 +104,18 @@ namespace Legacy5x.Migrations.Leaving
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_orders", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "pallets_that_were_built_of_wood_by_the_depot",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false, defaultValueSql: "nextval('\"PalletSequence\"')"),
+                    DepotId = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_pallets_that_were_built_of_wood_by_the_depot", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -232,11 +263,18 @@ namespace Legacy5x.Migrations.Leaving
                 table: "crates_that_were_sealed_by_customs_before_departure",
                 column: "DepotId");
 
+            migrationBuilder.CreateIndex(
+                name: "ix_pallets_by_depot_for_the_inventory_pallets_that_were_built_~",
+                table: "pallets_that_were_built_of_wood_by_the_depot",
+                column: "DepotId");
+
             migrationBuilder.Sql("ALTER TABLE \"bookings\" DROP CONSTRAINT IF EXISTS \"ex_booking\";\nALTER TABLE \"bookings\" ADD CONSTRAINT \"ex_booking\" EXCLUDE USING gist (\"During\" WITH OPERATOR(pg_catalog.&&));");
 
             migrationBuilder.Sql("ALTER TABLE \"rentals\" DROP CONSTRAINT IF EXISTS \"ex_no_two_rentals_of_one_unit_at_the_same_time\";\nALTER TABLE \"rentals\" ADD CONSTRAINT \"ex_no_two_rentals_of_one_unit_at_the_same_time\" EXCLUDE USING gist (\"UnitId\" WITH =, \"During\" WITH &&);");
 
             migrationBuilder.Sql("ALTER TABLE \"slots\" DROP CONSTRAINT IF EXISTS \"ex_slot\";\nALTER TABLE \"slots\" ADD CONSTRAINT \"ex_slot\" EXCLUDE USING gist (\"During\" WITH  &&);");
+
+            migrationBuilder.Sql("ALTER TABLE \"loans_of_tools_that_were_paid_for_in_advance\" DROP CONSTRAINT IF EXISTS \"ex_no_two_loans_of_one_unit_at_the_same_time_loans_of_tools_th~\";\nALTER TABLE \"loans_of_tools_that_were_paid_for_in_advance\" ADD CONSTRAINT \"ex_no_two_loans_of_one_unit_at_the_same_time_loans_of_tools_th~\" EXCLUDE USING gist (\"UnitId\" WITH =, \"During\" WITH &&);");
 
             migrationBuilder.Sql("ALTER TABLE \"rentals_of_cars_that_were_booked_through_an_agency\" DROP CONSTRAINT IF EXISTS \"ex_no_two_rentals_of_one_unit_at_the_same_time_rentals_of_cars~\";\nALTER TABLE \"rentals_of_cars_that_were_booked_through_an_agency\" ADD CONSTRAINT \"ex_no_two_rentals_of_one_unit_at_the_same_time_rentals_of_cars~\" EXCLUDE USING gist (\"UnitId\" WITH =, \"During\" WITH &&);");
         }
@@ -254,10 +292,16 @@ namespace Legacy5x.Migrations.Leaving
                 name: "crates_that_were_sealed_by_customs_before_departure");
 
             migrationBuilder.DropTable(
+                name: "loans_of_tools_that_were_paid_for_in_advance");
+
+            migrationBuilder.DropTable(
                 name: "memos");
 
             migrationBuilder.DropTable(
                 name: "orders");
+
+            migrationBuilder.DropTable(
+                name: "pallets_that_were_built_of_wood_by_the_depot");
 
             migrationBuilder.DropTable(
                 name: "parcel_labels");
@@ -282,6 +326,12 @@ namespace Legacy5x.Migrations.Leaving
 
             migrationBuilder.DropSequence(
                 name: "CrateSequence");
+
+            migrationBuilder.DropSequence(
+                name: "LoanSequence");
+
+            migrationBuilder.DropSequence(
+                name: "PalletSequence");
 
             migrationBuilder.DropSequence(
                 name: "RentalSequence");

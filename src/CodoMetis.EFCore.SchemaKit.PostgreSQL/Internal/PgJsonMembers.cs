@@ -21,7 +21,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// </remarks>
 internal static class PgJsonMembers
 {
-    private static readonly HashSet<string> NotImmutable = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> RefusedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "date", "time", "time without time zone", "time with time zone", "timetz",
         "timestamp", "timestamp without time zone", "timestamp with time zone", "timestamptz",
@@ -29,7 +29,7 @@ internal static class PgJsonMembers
     };
 
     /// <summary>The types whose cast from text an index refuses, for the test that asks the server.</summary>
-    public static IReadOnlyCollection<string> Refused => NotImmutable;
+    public static IReadOnlyCollection<string> Refused => RefusedTypes;
 
     /// <summary>Whether a cast from text to this store type is one an index refuses.</summary>
     public static bool IsRefused(string storeType)
@@ -38,14 +38,18 @@ internal static class PgJsonMembers
         var open = storeType.IndexOf('(', StringComparison.Ordinal);
         var close = storeType.IndexOf(')', StringComparison.Ordinal);
         var type = open >= 0 && close > open ? string.Concat(storeType.AsSpan(0, open).TrimEnd(), storeType.AsSpan(close + 1)) : storeType;
-        return NotImmutable.Contains(type.Trim());
+        return RefusedTypes.Contains(type.Trim());
     }
 
-    /// <summary>Refuses a member of a JSON document that the object reads through such a cast.</summary>
-    /// <param name="resolver">The resolver of the declaration's table.</param>
-    /// <param name="paths">Every property path the object reads, in its keys and in its condition.</param>
-    /// <param name="what">The object, for the message: <c>The index 'ix'</c>.</param>
-    public static void RequireImmutable(TableResolver resolver, IEnumerable<string> paths, string what)
+    /// <summary>
+    /// A finding for each member among the paths whose cast PostgreSQL takes neither as a key nor in
+    /// a condition. The caller attaches them to a part of its statement: thrown where the
+    /// declaration is resolved, they would keep a project from leaving a snapshot that holds one (#545).
+    /// </summary>
+    /// <param name="resolver">The resolver of the declaration.</param>
+    /// <param name="paths">Every path its keys and its condition read.</param>
+    /// <param name="what">What the finding calls the object.</param>
+    public static IEnumerable<SchemaDiagnostic> NotImmutable(TableResolver resolver, IEnumerable<string> paths, string what)
     {
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
@@ -54,10 +58,13 @@ internal static class PgJsonMembers
             if (resolver.Column(path).IsColumn) continue;
 
             var storeType = resolver.StoreType(path);
-            if (IsRefused(storeType))
-                throw new InvalidOperationException(PgStrings.JsonMemberCastNotImmutable(what, path, storeType));
+            if (IsRefused(storeType)) yield return new JsonMemberNotImmutable(what, path, storeType);
         }
     }
+
+    /// <summary>The fragments with the findings on the first of them, where the statement that creates the object writes them.</summary>
+    public static List<SqlFragment> With(this List<SqlFragment> fragments, IEnumerable<SchemaDiagnostic> findings)
+        => [findings.Aggregate(fragments[0], (first, finding) => first.WithFinding(finding)), .. fragments.Skip(1)];
 
     /// <summary>The paths a key or a condition reads: its own, or those of its template.</summary>
     public static IEnumerable<string> PathsOf(KeyTarget target) => target switch

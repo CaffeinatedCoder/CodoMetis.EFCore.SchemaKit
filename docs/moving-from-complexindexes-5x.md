@@ -42,8 +42,9 @@ snapshot starts at `11.0.0`.
 ## Before you start
 
 - **Move from 5.6.x.** Before 5.5.0, 5.x accepted a default name over the 63 bytes PostgreSQL keeps,
-  and PostgreSQL cut it short. SchemaKit rejects such a name in the snapshot too, so
-  `migrations add` fails (`A_default_name_PostgreSQL_would_cut_is_refused_in_the_snapshot_too`,
+  and PostgreSQL cut it short. SchemaKit rejects a declaration with such a name, `SK1010`, so you
+  declare the object under a shorter one, and the next migration renames it. In the snapshot the name
+  is read as it is (`A_default_name_PostgreSQL_would_cut_is_dropped_by_the_name_it_was_created_by`,
   with a snapshot written in the test and not one an earlier 5.x wrote).
 - **Apply every migration 5.x wrote,** with 5.x, to every database you keep.
   [Migrations 5.x wrote](#migrations-5x-wrote) says what SchemaKit does with them later.
@@ -581,7 +582,12 @@ The first migration after the move has no operations for any of these:
 - **A condition takes few forms.** SQL Server has no `OR` and no function in a filtered index. A
   condition as a lambda is limited the same way. The
   [package's README](../src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md#index-only-some-of-the-rows)
-  lists the forms. A condition you keep as SQL is not checked.
+  lists the forms. A condition you keep as SQL is not checked for them.
+- **A string in a condition stays on one line.** `migrations add` fails (`SK3005`) for a condition
+  with a line break inside a string, a line that begins with `GO` or a backslash at the end of a
+  line. An application that calls `Migrate()` when it starts fails there with the same error
+  (`A_kept_filter_that_is_refused_fails_when_the_application_migrates`). Change the text, or take the index out: the next migration drops the index 5.x built
+  (`What_5x_built_is_dropped_and_built_again`).
 - **A clustered index needs a primary key that is not clustered.** Keep
   `HasKey(…).IsClustered(false)` in your model. Without it `migrations add` fails (`SK3001`,
   `A_second_clustered_index_is_refused_at_the_diff_both_ways`).

@@ -80,6 +80,10 @@ internal static class SqlServerKeyTypes
 
         foreach (var (key, resolved) in index.KeyList.Zip(descriptor.Keys))
         {
+            // A member of a document is no column, and is said to be none (SK3004): the document's
+            // own type is not what is wrong with it.
+            if (!resolved.Column.IsColumn) continue;
+
             foreach (var read in resolved.Column.Dependencies.OfType<Dependency.Column>())
             {
                 // A computed column has no type in its statement: the server gives it the

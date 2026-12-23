@@ -263,4 +263,47 @@ public abstract partial record SchemaDiagnostic
             ["annotation"] = Annotation,
         };
     }
+
+    /// <summary>
+    /// A name in the statement that creates a declared object is longer than the database keeps:
+    /// the object's own, its table's or a column's, or one the database defines, a collation. The
+    /// database refuses such a name or, on PostgreSQL, shortens it without an error, so that the
+    /// object takes another name, or reads another one's.
+    /// </summary>
+    public sealed record NameTooLong : SchemaDiagnostic
+    {
+        /// <summary>The id of a name that is too long: <c>SK1010</c>.</summary>
+        public const string DiagnosticId = "SK1010";
+
+        private readonly string _text;
+
+        internal NameTooLong(string name, int length, int limit, ValueList<string> usedBy, string text)
+            : base(DiagnosticId) => (Name, Length, Limit, UsedBy, _text) = (name, length, limit, usedBy, text);
+
+        internal NameTooLong By(ValueList<string> usedBy) => new(Name, Length, Limit, usedBy, _text);
+
+        /// <summary>The name.</summary>
+        public string Name { get; }
+
+        /// <summary>How long it is, as the database counts: characters on SQL Server, bytes on PostgreSQL.</summary>
+        public int Length { get; }
+
+        /// <summary>The longest name the database keeps, or the model says it keeps.</summary>
+        public int Limit { get; }
+
+        /// <summary>The declared objects whose statements write the name.</summary>
+        public ValueList<string> UsedBy { get; }
+
+        /// <inheritdoc />
+        public override string Message => $"{Id}: {_text}{(UsedBy.Count == 0 ? "" : $" It is written for {string.Join(Separator, UsedBy)}.")}";
+
+        /// <summary><c>name</c>, <c>length</c>, <c>limit</c> and <c>usedBy</c>, as the properties of the same names.</summary>
+        public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["name"] = Name,
+            ["length"] = Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["limit"] = Limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["usedBy"] = string.Join(Separator, UsedBy),
+        };
+    }
 }
