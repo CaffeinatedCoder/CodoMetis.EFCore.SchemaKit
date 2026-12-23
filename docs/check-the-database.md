@@ -98,8 +98,9 @@ Good to know:
   with the partition's own copy of the index or the trigger. If one of those is off, the report
   names the partition: `enabled is disabled on dossiers_2026, declared enabled`. PostgreSQL also
   takes an index the partition already had as its copy, if it is over the same keys. A primary key
-  of the partition is fine there. An index with another order or another `fillfactor` is
-  `Different`.
+  of the partition is fine there if your index states no `fillfactor` and no `Desc()`. An index with
+  another order or another `fillfactor` is `Different`, although it rejects the same duplicates. The
+  indexes PostgreSQL makes on the partitions itself have the order and the `fillfactor` you declared.
 - **A table that inherits from yours with `INHERITS` is not checked.** PostgreSQL gives it no copy
   of an index, a constraint or a trigger, so its rows are not held to any of them. The report is
   about your table alone.
