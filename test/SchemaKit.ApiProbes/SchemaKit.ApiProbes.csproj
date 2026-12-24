@@ -68,6 +68,9 @@
             reads it from the package's own output folder.
         -->
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" ReferenceOutputAssembly="false" Private="false" />
+        <!-- The SQL Server package, in the same way, for the walkthrough's declaration in a list of the
+             other provider's (WalkthroughProbeTests, X3). -->
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" ReferenceOutputAssembly="false" Private="false" />
     </ItemGroup>
 
     <!--

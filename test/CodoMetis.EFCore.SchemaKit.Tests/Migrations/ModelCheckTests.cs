@@ -220,6 +220,24 @@ public sealed class ModelCheckTests
         Assert.HasCount(1, bare.GetService<IMigrationsModelDiffer>().GetDifferences(Model(bare), snapshot));
     }
 
+    /// <summary>
+    /// A finding is found in the statement (<c>DeclaredObjects.Written</c>), so one on a fragment the
+    /// create leaves out is heard by nobody: whoever leaves a value out hands its finding on. A
+    /// record of what the guide warns of (#628); the control is the same finding on a column.
+    /// </summary>
+    [TestMethod]
+    public void A_finding_on_a_part_the_create_leaves_out_is_not_reported()
+    {
+        using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+
+        Guards(context).AgainstWhatIsLeftOut = new TableFinding("t", "o");
+        Assert.HasCount(2, differ.GetDifferences(null, Model(context)));
+
+        Guards(context).AgainstAColumn = new TableFinding("t", "o");
+        Assert.HasCount(1, Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, Model(context))).Diagnostics);
+    }
+
     /// <summary>An id of SchemaKit's own is no package's to use on that way either.</summary>
     [TestMethod, DataRow("SK1010"), DataRow("sk2001"), DataRow("SK9001")]
     public void A_finding_attached_under_an_id_of_SchemaKits_own_is_refused(string id)

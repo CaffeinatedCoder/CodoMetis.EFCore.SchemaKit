@@ -21,12 +21,17 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Documentation;
 /// sample is statements: it is compiled in <see cref="Fragment" />, beside the entity types of
 /// <see cref="ModelOfTheSamples" />. Both are below, so what a fragment is given is visible.
 /// </para>
+/// <para>
+/// The samples of <c>docs/write-your-own-package.md</c> are one package, written against the
+/// contract other packages implement, and are compiled together as its project file says
+/// (<see cref="PackageOfThePage" />). No other page's samples are opted into the contract.
+/// </para>
 /// </remarks>
 [TestClass]
 public sealed partial class DocumentationSampleTests
 {
     /// <summary>What <c>&lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;</c> gives a project: a sample may rely on it.</summary>
-    private const string ImplicitUsings = """
+    internal const string ImplicitUsings = """
         global using System;
         global using System.Collections.Generic;
         global using System.IO;
@@ -49,7 +54,7 @@ public sealed partial class DocumentationSampleTests
         using CodoMetis.EFCore.SchemaKit.PostgreSQL;
         using CodoMetis.EFCore.SchemaKit.SqlServer;
 
-        public static class Sample
+        public static class {1}
         {
             public static void Run(ModelBuilder modelBuilder, DbContextOptionsBuilder options, IServiceCollection services, string connectionString)
             {
@@ -207,6 +212,12 @@ public sealed partial class DocumentationSampleTests
     private static IEnumerable<Markdown.CodeBlock> Samples()
         => Markdown.Pages().SelectMany(Markdown.CodeBlocks).Where(block => block.Info.StartsWith("csharp", StringComparison.Ordinal));
 
+    internal static bool DeclaresAType(string code) => TypeDeclaration().IsMatch(code);
+
+    /// <summary>The source of a sample that is statements: a class of this name with the sample in its method.</summary>
+    internal static string Statements(string type, string code)
+        => Fragment.Replace("{1}", type, StringComparison.Ordinal).Replace("{0}", code, StringComparison.Ordinal);
+
     public static IEnumerable<object[]> CompiledSamples()
         => Samples().Where(block => block.Info == "csharp").Select(block => new object[] { block });
 
@@ -239,7 +250,7 @@ public sealed partial class DocumentationSampleTests
     {
         var compiled = CompiledSamples().Select(row => Markdown.Relative(((Markdown.CodeBlock)row[0]).File)).ToHashSet();
 
-        foreach (var page in new[] { "README.md", "src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md", "src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md", "docs/moving-from-complexindexes-5x.md" })
+        foreach (var page in new[] { "README.md", "src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md", "src/CodoMetis.EFCore.SchemaKit.SqlServer/README.md", "docs/moving-from-complexindexes-5x.md", PackageOfThePage.Page })
             Assert.Contains(page, compiled);
     }
 
@@ -254,13 +265,43 @@ public sealed partial class DocumentationSampleTests
         Assert.AreEqual("CS1061", diagnostics.Single().Id, string.Join("\n", diagnostics));
     }
 
+    /// <summary>
+    /// The contract is open to the samples of the page for a package's author and to no other's: a
+    /// consumer's page that showed it would ask its reader for an opt-in it does not mention.
+    /// </summary>
+    [TestMethod]
+    public void A_sample_of_another_page_is_not_opted_into_the_contract()
+    {
+        const string Code = "SchemaScope scope = new SchemaScope.Database();";
+
+        CollectionAssert.Contains(Compile(new Markdown.CodeBlock(Path.Combine(Markdown.Root, "README.md"), 1, "csharp", Code)).Select(d => d.Id).ToList(), "SK9001");
+        Assert.IsEmpty(PackageOfThePage.Diagnostics(
+            [.. PackageOfThePage.Samples, new Markdown.CodeBlock(Path.Combine(Markdown.Root, PackageOfThePage.Page), 1, "csharp", Code)],
+            PackageOfThePage.NoWarn).Where(d => d.Severity == DiagnosticSeverity.Error));
+    }
+
     private static List<Diagnostic> Compile(Markdown.CodeBlock sample)
     {
-        string[] sources = TypeDeclaration().IsMatch(sample.Code)
-            ? [ImplicitUsings, sample.Code]
-            : [ImplicitUsings, ModelOfTheSamples, Fragment.Replace("{0}", sample.Code, StringComparison.Ordinal)];
+        // The samples of the page for a package's author need each other: what is said of this one.
+        if (PackageOfThePage.Has(sample))
+            return [.. PackageOfThePage.Diagnostics(PackageOfThePage.Samples, PackageOfThePage.NoWarn).Where(d => d.Location.SourceTree?.FilePath == sample.ToString())];
 
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        string[] sources = DeclaresAType(sample.Code)
+            ? [ImplicitUsings, sample.Code]
+            : [ImplicitUsings, ModelOfTheSamples, Statements("Sample", sample.Code)];
+
+        return [.. CSharpCompilation.Create(
+                $"Sample_{Guid.NewGuid():N}",
+                sources.Select((source, i) => CSharpSyntaxTree.ParseText(source, path: i == sources.Length - 1 ? sample.ToString() : $"given{i}.cs")),
+                References(),
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable))
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("SK", StringComparison.Ordinal))];
+    }
+
+    /// <summary>What a sample is compiled against.</summary>
+    internal static IEnumerable<MetadataReference> References()
+        => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat(AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.Location.Length > 0).Select(a => a.Location))
             // The shipped assemblies and what they are built on; nothing of this test project.
             .Append(typeof(PgExclusion).Assembly.Location)
@@ -270,13 +311,4 @@ public sealed partial class DocumentationSampleTests
             .Where(path => !path.EndsWith("CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.dll", StringComparison.Ordinal))
             .Distinct()
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path));
-
-        return [.. CSharpCompilation.Create(
-                $"Sample_{Guid.NewGuid():N}",
-                sources.Select((source, i) => CSharpSyntaxTree.ParseText(source, path: i == sources.Length - 1 ? sample.ToString() : $"given{i}.cs")),
-                references,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable))
-            .GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id.StartsWith("SK", StringComparison.Ordinal))];
-    }
 }

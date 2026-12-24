@@ -52,13 +52,13 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
 | `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
-| `design/schemakit-api.md` | The public surface and the type model, written against rc.2. Its open questions are answered in the plan |
+| `design/schemakit-api.md` | The public surface, the type model and the engines. Sections 9 and 10 were rewritten to what was built (#36); `WalkthroughProbeTests` compiles the ltree walkthrough of 10.1 out of the page |
 | `design/row-guard.md` | The design of the row guard on PostgreSQL (#47): what is permanent, what a migration does, what a guard does not hold |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
 | `test/ConsumerSmokeTest` | The consumer smoke test (#34): `run.sh` packs both packages, restores them into consumers outside the repository and drives every path a consumer has (`dotnet ef`, the runtime, a compiled model, a factory with a migrations assembly of its own, a project that comes from 5.x, and one that comes from 5.x with indexes on expressions, whose migration the packed package has to replay) on a live server, judged by `Judge/` from the catalog and a row that must be refused. `Refused/` declares a lambda the translator refuses, and its build must fail with the analyzer's `SK2001`. `SMOKE_BREAK` takes a registration away to show it failing. `Mixed/` references the kernel at another version than the PostgreSQL package's, which NuGet builds with NU1608, and must be refused (#113). `MixedCentral/` is a record of the same pair under central package management with transitive pinning, where NuGet drops the kernel without a warning and the README says so (#598): it fails when NuGet warns there. `SqlServer/` is the same for the SQL Server package (#381), with a `run.sh` and consumers of its own on SQL Server 2022, judged from `sys.*`, a project that comes from 5.x among them (#419); the PostgreSQL script does not copy it |
 | `docs/moving-from-complexindexes-5x.md` | The guide for a project coming from 5.x, which covers every public entry point of 5.6.0 (#73) |
 | `analyzers/CodoMetis.EFCore.SchemaKit.Analyzers` | The analyzer (#31), packed into the kernel's package: what the translator refuses where a lambda is written, reported as `SK2001` to `SK2011` and `SK2017` to `SK2019` where it is compiled |
-| `test/SchemaKit.ApiProbes` | A prototype of the surface and 30 compile probes: each forbidden declaration is compiled with the SDK's own compiler and its diagnostic asserted, beside an allowed twin |
+| `test/SchemaKit.ApiProbes` | The compile probes, with the SDK's own compiler: each forbidden declaration is compiled and its diagnostic asserted, beside an allowed twin. Against the shipped kernel and packages, and for the P probes against the prototype too |
 
 The prototype is not the implementation. It has defects the plan lists on purpose (sections 3.4,
 3.8 and 3.9): an identity rule that loses a declaration, an unqualified `DROP INDEX`, and a
@@ -4515,7 +4515,8 @@ here yet are listed in #152, each with what has to exist first.
 
 `README.md`, `docs/moving-from-complexindexes-5x.md` (#73), `docs/check-the-database.md`,
 `docs/row-guards.md` and `docs/value-ranges.md`, which the README sums up under a heading that
-published links name (#153), `CHANGELOG.md` and a README per package
+published links name (#153), `docs/write-your-own-package.md`, the contract's guide for the author
+of a package (#628), `CHANGELOG.md` and a README per package
 under `src/*/README.md`, which is what nuget.org shows. Held by
 `test/…PostgreSQL.Tests/Documentation`, for every package: that project references the SQL
 Server package for these tests alone, and a sample is compiled with both providers' namespaces
@@ -4526,6 +4527,13 @@ in scope:
   that has `modelBuilder`, `options`, `services` and `connectionString`, beside the entity types the
   samples name. Both are in the test, so a sample's surroundings are visible. 5.x code is fenced
   ` ```csharp 5.x ` and is not compiled; any other marker fails.
+- **The guide of the contract is one package** (#628, `PackageOfThePage`): its blocks are compiled
+  together, opted into the contract by the `NoWarn` of the project file the page shows and by
+  nothing else, and no other page's are. The contributor they make is run: what the page shows as
+  its statements and its stored form is compared, and each row of its `ImpactOf` has the server's
+  word in `PackageOfThePageLiveTests`. `GuideProbeTests` compiles the samples with the SDK's own
+  compiler, where a missing arm of that switch is CS8509. A change of the contract that breaks an outside package
+  fails there, and the page changes with it.
 - **Every link resolves:** a relative one to a file and a heading that exist, an absolute one to
   this repository's `blob/main` or `tree/main` the same way. A package README has absolute links
   only, since nuget.org resolves no relative one.
