@@ -68,21 +68,21 @@ public sealed class PostgresProbeTests
             .Where(path => Path.GetFileName(path) != "SchemaKit.ApiProbes.dll")
             .GroupBy(Path.GetFileName)
             .Select(group => MetadataReference.CreateFromFile(group.First())),
-        MetadataReference.CreateFromFile(Package()),
+        MetadataReference.CreateFromFile(Package("CodoMetis.EFCore.SchemaKit.PostgreSQL")),
     ];
 
     // The package's own build output, in this build's configuration: it is built first, and not
     // copied here (the project file says why).
-    private static string Package()
+    internal static string Package(string id)
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Parent!.Name;
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
-            var path = Path.Combine(folder.FullName, "src", "CodoMetis.EFCore.SchemaKit.PostgreSQL", "bin", configuration, "net11.0", "CodoMetis.EFCore.SchemaKit.PostgreSQL.dll");
+            var path = Path.Combine(folder.FullName, "src", id, "bin", configuration, "net11.0", $"{id}.dll");
             if (File.Exists(path)) return path;
         }
 
-        throw new FileNotFoundException($"The PostgreSQL package's assembly was not built for {configuration}.");
+        throw new FileNotFoundException($"{id}.dll was not built for {configuration}.");
     }
 
     private static IReadOnlyList<Diagnostic> Compile(string id, string source)

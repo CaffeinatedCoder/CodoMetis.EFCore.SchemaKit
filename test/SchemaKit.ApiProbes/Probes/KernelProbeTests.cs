@@ -42,9 +42,9 @@ public sealed class KernelProbeTests
 
     /// <summary>
     /// A complete contributor as a package outside SchemaKit writes it against the kernel alone: its
-    /// own closed declaration union with its codec, its descriptor, its contributor. It is the ltree
-    /// walkthrough of the design document on the decided contract; the X, M and P probes change one
-    /// line of it each.
+    /// own closed declaration union with its codec, its descriptor, its contributor. The X, M and P
+    /// probes change one line of it each. The ltree walkthrough of the design document is written
+    /// against the PostgreSQL package too, and is <see cref="WalkthroughProbeTests" />' to compile.
     /// </summary>
     private const string LtreeExtension = """
         public closed record LtreeObject : ISchemaDeclaration<LtreeObject>
