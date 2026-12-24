@@ -55,7 +55,8 @@ public sealed class AnalyzerGridTests
         ("new decimal(65.5)", null), ("(object)new decimal(65.5)", null), ("(object)new decimal(65)", null), ("(object)new decimal(65.5f)", null), ("(object)new decimal(v)", "double"), ("(object)new decimal(655, 0, 0, false, 1)", null), ("(object)new string('a', 2)", null), ("(object)new Guid()", null),
         ("v ?? \"a\"", "string?"), ("(object)(v ?? \"a\")", "string?"), ("(object)(v ?? 5)", "int?"), ("(object?)v ?? 5", "int?"), ("(object?)v ?? \"a\"", "int?"), ("(object?)v ?? 5m", "int?"), ("(object)(v ?? w)", "string? v, string? w"),
         ("(object)(v ? \"a\" : \"b\")", "bool"), ("(object?)(v ? \"a\" : null)", "bool"), ("(v ? (object)\"a\" : 5)", "bool"), ("(v ? (object)5 : 65.5m)", "bool"), ("(object)(v ? 5 : 6)", "bool"), ("(object)(v switch { 1 => \"a\", _ => \"b\" })", "int"), ("(object)v!", "string?"),
-        ("(object)(v == 1)", "int"), ("(object)(v * 2)", "int"), ("(object)(v is null)", "string?"), ("(object)double.MaxValue", null), ("(object)decimal.One", null),
+        ("(object)(v == 1)", "int"), ("(object)(v * 2)", "int"), ("(object)(v is null)", "string?"), ("new int?(5)", null), ("(object)new int?(5)", null), ("new int?()", null), ("new decimal?(65.5m)", null), ("(object)new decimal?(65m)", null), ("new decimal?(v)", "decimal"), ("\"a\" ?? v", "string?"), ("(object)(\"a\" ?? v)", "string?"), ("(object)\"a\" as string", null),
+        ("(object)(v ? 65.5 : 66.5)", "bool"), ("(object)(v ? 65.5 : 66)", "bool"), ("(v ? (object)65.5 : 66.5m)", "bool"), ("(object)(v ? double.NaN : double.PositiveInfinity)", "bool"), ("(object)(v ? double.NaN : 5)", "bool"), ("(object)double.MaxValue", null), ("(object)decimal.One", null),
     ];
 
     private static readonly string[] KeySlots =
@@ -444,6 +445,8 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => ((object?)x.ParentId ?? x.Id) == (object)double.NaN)", "SK2010")]
     [DataRow("new PgSchema<Doc>().Key(x => ((object?)x.ParentId ?? x.ParentId) ?? double.NaN)", "SK2010")]
     [DataRow("PgSchema.Where<Doc>(x => ((object?)x.ParentId ?? 5.5) == (object)double.NaN)", "")]
+    [DataRow("PgSchema.Where<Doc>(x => ((object?)x.ParentId ?? x.Kind) == (object)double.NaN)", "SK2010")]
+    [DataRow("PgSchema.Where<Doc>(x => x.ParentId == new int?(5))", "")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)string.Empty)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (65.5m as object))", "SK2010")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)new decimal(65.5))", "SK2010")]

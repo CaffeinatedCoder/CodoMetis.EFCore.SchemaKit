@@ -891,7 +891,7 @@ internal static partial class LambdaTranslator
                 throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, path));
 
             var widened = WidenedTo(side) is { } to ? root.Facts.Widened(path, to) : null;
-            var literal = widened is not null ? widened.Literal(value) : root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
+            var literal = widened is not null ? widened.Literal(value) : root.Facts.FloatOf(path, value) is { } single ? Literal(single, root) : root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
             if (literal is not null)
             {
                 var column = widened is not null ? Cast("{" + path + "}", widened) : "{" + path + "}";
