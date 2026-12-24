@@ -139,6 +139,35 @@ public sealed class LambdaOverARowLiveTests
     }
 
     /// <summary>
+    /// A char compared with a number was written as the two columns, which the server has no operator
+    /// for (#619): the migration never applied. The condition over the code, written by hand as the
+    /// message says, is true of the rows C# says.
+    /// </summary>
+    [TestMethod]
+    public void A_char_is_compared_with_no_number_and_its_code_is_SQL_by_hand()
+    {
+        (string Written, System.Linq.Expressions.Expression<Func<Line, bool>> ByHand)[] sql =
+        [
+            ("\"Grade\" = \"Total\"", x => Sql.Raw<bool>("ascii({Grade}) = {Total}")),
+            ("\"Grade\" <> \"Total\"", x => Sql.Raw<bool>("ascii({Grade}) <> {Total}")),
+            ("\"Grade\" > \"Total\"", x => Sql.Raw<bool>("ascii({Grade}) > {Total}")),
+            ("\"Total\" <= \"Grade\"", x => Sql.Raw<bool>("{Total} <= ascii({Grade})")),
+            ("\"Grade\" = coalesce(\"Count\", 53)", x => Sql.Raw<bool>("ascii({Grade}) = coalesce({Count}, 53)")),
+        ];
+
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+        Assert.HasCount(sql.Length, LedgerLines.CharBesideNumber);
+
+        foreach (var (row, (written, byHand)) in LedgerLines.CharBesideNumber.Zip(sql))
+        {
+            Assert.IsFalse(string.IsNullOrEmpty(row.InCSharp), row.ToString());
+            Assert.AreEqual("42883", Assert.ThrowsExactly<PostgresException>(() => connection.Execute($"CREATE INDEX ix_code ON lines (\"Id\") WHERE {written}"), written).SqlState);
+            Assert.AreEqual(row.InCSharp, InTheDatabase(database, connection, row with { Condition = byHand }), written);
+        }
+    }
+
+    /// <summary>
     /// Why each refusal is there: the SQL the translator wrote, over the rows of the refused lambda,
     /// is true of other rows than the lambda, or no SQL the server takes.
     /// </summary>

@@ -178,6 +178,8 @@ public sealed class WaysOutTests
         Condition("WidenedByCoalesce", AsSql, x => (x.L ?? 0.5) == 1.0, x => Sql.Raw<bool>("coalesce({L}::double precision, 0.5) = 1"), "coalesce(\"L\"::double precision, 0.5) = 1"),
         Condition("CharacterBesideANumber", "Give the ?? a char (x.Grade ?? 'A')", x => (x.G ?? 65) == 65, x => (x.G ?? 'A') == 'A', "coalesce(\"G\", 'A') = 'A'"),
         Condition("CharacterBesideANumber", AsSql, x => (x.G ?? 65) == 65, x => Sql.Raw<bool>("coalesce(ascii({G}), 65) = 65"), "coalesce(ascii(\"G\"), 65) = 65"),
+        Condition("CharacterComparedWithANumber", "Compare the property with a char (x.Grade == 'A')", x => x.C == x.A, x => x.C == 'A', "\"C\" = 'A'"),
+        Condition("CharacterComparedWithANumber", AsSql, x => x.C == x.A, x => Sql.Raw<bool>("ascii({C}) = {A}"), "ascii(\"C\") = \"A\""),
         Condition("NotFiniteBesideAnInteger", "Give the ?? a number (x.Count ?? 0.5)", x => (x.N ?? double.NaN) > 1, x => (x.N ?? 0.5) > 1, "coalesce(\"N\", 0.5) > 1"),
         Condition("NotFiniteBesideAnInteger", AsSql, x => (x.N ?? double.NaN) > 1, x => Sql.Raw<bool>("coalesce({N}::double precision, 'NaN') > 1"), "coalesce(\"N\"::double precision, 'NaN') > 1"),
         Condition("ConversionNotTranslated", AsSql, x => (int)x.D == 2, x => Sql.Raw<bool>("trunc({D}) = 2"), "trunc(\"D\") = 2"),

@@ -872,6 +872,11 @@ what only shows when the code runs, such as a variable that holds null:
   `x.Count ?? double.NaN`. PostgreSQL has no SQL for either
   (`What_the_server_puts_beside_no_number_is_refused_where_the_lambda_is_written`,
   [#603](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/603)).
+- **A `char` property compared with a number property,** such as `x.Grade == x.Count`. C# compares the
+  character's code, and PostgreSQL has no such comparison. Write the code as SQL,
+  `Sql.Raw<bool>("ascii({Grade}) = {Count}")`
+  (`A_char_is_compared_with_no_number_and_its_code_is_SQL_by_hand`,
+  [#619](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/619)).
 - **An enum compared with a number its type cannot hold**
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).
 - **A null handed to a method,** such as `x.Name.Replace("x", null)`. Write `""`

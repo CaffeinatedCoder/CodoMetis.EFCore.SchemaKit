@@ -79,6 +79,20 @@ public class TranslatorParitySweepTests
         }
     }
 
+    /// <summary>
+    /// A char compared with a number, both read from the entity, is refused in every shape (#619). The
+    /// sweep by itself cannot see one that is taken: EF Core's query has the same text, which
+    /// PostgreSQL takes for none and SQLite answers for other rows.
+    /// </summary>
+    [TestMethod(DisplayName = "No char is compared with a number")]
+    public void No_char_is_compared_with_a_number()
+    {
+        var rows = ParitySweep.Results.Where(r => r.Case.Constructs.Contains(ParityCatalogue.CharBesideANumber)).ToList();
+
+        Assert.IsGreaterThan(300, rows.Count);
+        Assert.IsEmpty(rows.Where(r => r.Outcome != ParityOutcome.RefusedAtDeclaration).Select(r => r.ToString()).ToList());
+    }
+
     [TestMethod(DisplayName = "Every operand shape reaches a comparison with EF Core")]
     public void Every_operand_shape_is_swept()
     {

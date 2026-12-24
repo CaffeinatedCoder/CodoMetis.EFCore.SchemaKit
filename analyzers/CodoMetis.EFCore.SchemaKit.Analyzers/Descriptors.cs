@@ -14,7 +14,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor Conversion = new(
         "SK2001",
         "A declaration has no spelling for this conversion",
-        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
+        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. A char is compared with a number by its code in C#, and in the database by what the column stores, the character unless a converter says otherwise. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor EnumConversion = new(

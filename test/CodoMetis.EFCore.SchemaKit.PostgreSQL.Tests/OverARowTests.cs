@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -178,6 +180,60 @@ public sealed class OverARowTests
         using var taken = Contexts.Of<UnsaidIsRequired>();
         Assert.AreEqual("replace({Code}, '-', {Unsaid}) = 'ab'",
             taken.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Said))!.FindDeclaration<PgIndex>("ix")!.Where!.Template.ToString());
+    }
+
+    [TestMethod]
+    public void A_char_compared_with_a_number_is_refused_unless_one_of_the_two_is_a_value()
+    {
+        foreach (var refused in LedgerLines.CharBesideNumber)
+            StringAssert.Contains(RefusedWhereWritten(refused.Condition), "compares a char with a number, and both are read from the entity", refused.ToString());
+
+        // A value beside a char is written as the character, and SQL written by hand is the consumer's own word.
+        Assert.AreEqual("{Grade} = 'A'", Bound(x => x.Grade == 'A'));
+        Assert.AreEqual("{Grade} > 'A'", Bound(x => x.Grade > 65));
+        Assert.AreEqual("{Total} = 65", Bound(x => x.Total == 'A'));
+        Assert.AreEqual("(ascii({Grade})) = {Total}", Bound(x => Sql.Raw<int>("ascii({Grade})") == x.Total));
+        Assert.AreEqual("{Grade} = (chr({Total}))", Bound(x => x.Grade == Sql.Raw<int>("chr({Total})")));
+    }
+
+    /// <summary>
+    /// A snapshot of a preview holds the two columns as text, and is read like any other: the
+    /// migration that takes the index out or writes the code instead scaffolds with its way back, and
+    /// <c>migrations remove</c> finds the snapshot as it is, which is what a project needs whose
+    /// migration the server refused.
+    /// </summary>
+    [TestMethod]
+    public void A_snapshot_that_compares_a_char_with_a_number_is_read_and_left()
+    {
+        static void Lines(ModelBuilder modelBuilder, Predicate? where)
+            => modelBuilder.Entity<Line>(lines =>
+            {
+                lines.ToTable("lines");
+                LedgerLines.Configure(lines);
+                if (where is not null) lines.DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = "ix_code", Where = where }]);
+            });
+
+        static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+
+        const string held = "CREATE INDEX ix_code ON lines (\"Id\") WHERE \"Grade\" = \"Total\";", drop = "DROP INDEX ix_code;";
+        IModel Snapshot() => Leaving.Written(Npgsql, m => Lines(m, new Predicate(SqlTemplate.FromPlaceholders("{Grade} = {Total}"))));
+        StringAssert.Contains((string)Snapshot().FindEntityType(typeof(Line).FullName!)!.GetAnnotations().Single(a => a.Name.StartsWith("CodoMetis:Pg.Index:", StringComparison.Ordinal)).Value!,
+            "\"where\":[{\"col\":\"Grade\"},\" = \",{\"col\":\"Total\"}]", "The text preview.7 stored for x.Grade == x.Total.");
+
+        foreach (var (now, created) in new (Predicate?, string?)[]
+                 {
+                     (null, null),
+                     (PgSchema.Where<Line>(x => Sql.Raw<bool>("ascii({Grade}) = {Total}")).Predicate, "CREATE INDEX ix_code ON lines (\"Id\") WHERE ascii(\"Grade\") = \"Total\";"),
+                 })
+        {
+            using var context = Leaving.Context(Npgsql, m => Lines(m, now));
+            var answers = Leaving.Ask(context, Snapshot());
+            foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+
+            CollectionAssert.AreEqual(created is null ? [drop] : new[] { drop, created }, answers[0].Shape.ToList());
+            CollectionAssert.AreEqual(created is null ? [held] : new[] { drop, held }, answers[1].Shape.ToList());
+            StringAssert.Contains(Leaving.MigrationsAdd(Npgsql, Snapshot(), m => Lines(m, now)), "DROP INDEX ix_code");
+        }
     }
 
     [TestMethod]

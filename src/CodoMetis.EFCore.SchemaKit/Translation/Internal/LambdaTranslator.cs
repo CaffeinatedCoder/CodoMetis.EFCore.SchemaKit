@@ -333,6 +333,11 @@ internal static partial class LambdaTranslator
 
                 RefuseEnum(node.Left);
                 RefuseEnum(node.Right);
+
+                // SQL written by hand on one side is the consumer's own word for what is compared.
+                if (DependsOnParameter(node.Left, root) && DependsOnParameter(node.Right, root) && Conversions.ComparesACharWithANumber(node.Left, node.Right)
+                    && !RawSql.Is(Conversions.Unconverted(node.Left)) && !RawSql.Is(Conversions.Unconverted(node.Right)))
+                    throw new NotSupportedException(SchemaKitStrings.CharacterComparedWithANumber(node));
             }
 
             // `x.Score ?? x.Price` converts its left side in a lambda of its own, over a parameter

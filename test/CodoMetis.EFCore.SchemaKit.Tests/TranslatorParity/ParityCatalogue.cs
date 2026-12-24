@@ -385,10 +385,11 @@ internal static class ParityCatalogue
     // A column of the source type against a column and a sample of the target type, and the cast
     // written out against both: the compiler widens to the wider side, so the first two carry the
     // conversion for a pair it promotes to by itself, and the cast carries it for the others
-    // ((short)x.Byte, which it then promotes to int). A char is left to the rows above: it is in
-    // the table for the comparison with a char, and against a number it is no comparison a
-    // database makes. A number some char has is written as that char, and one no char has is refused (#168);
-    // LambdaTranslatorTests holds both.
+    // ((short)x.Byte, which it then promotes to int). A char is in the table for the comparison with
+    // a char, which the rows above have. Against a column that is a number it is a row that has to
+    // be refused: EF Core writes the comparison as the translator would, so two texts that agree
+    // say nothing (#619). A number some char has is written as that char, and one no char has is
+    // refused (#168); LambdaTranslatorTests holds both.
     private static IEnumerable<ParityCase> Conversions(IReadOnlyList<Operand> operands)
     {
         foreach (var (from, to) in ConversionRules.SilentConversions.Where(c => c.From != typeof(char)))
@@ -406,7 +407,20 @@ internal static class ParityCatalogue
                     yield return new ParityCase(ParityKind.Filter, $"x => {left} {CSharp(op)} {target.Path}", "", constructs);
             }
         }
+
+        // The integers C# compares a char with as an int; a wider number's conversion is refused itself.
+        foreach (var character in operands.Where(o => Underlying(o.Type) == typeof(char)))
+        foreach (var number in operands.Where(o => Underlying(o.Type) is var type && (type == typeof(int) || type == typeof(short) || type == typeof(ushort) || type == typeof(byte) || type == typeof(sbyte))))
+        foreach (var op in LambdaTranslator.ComparisonOperators.Keys)
+        {
+            var constructs = Set($"operator:{op}", CharBesideANumber);
+            yield return new ParityCase(ParityKind.Filter, $"x => {character.Path} {CSharp(op)} {number.Path}", "", constructs);
+            yield return new ParityCase(ParityKind.Filter, $"x => {number.Path} {CSharp(op)} {character.Path}", "", constructs);
+        }
     }
+
+    /// <summary>The key of a row that compares a char with a number, both read from the entity.</summary>
+    public const string CharBesideANumber = "char-beside-a-number";
 
     public static string ConversionKey(Type from, Type to) => $"conversion:{from.Name}->{to.Name}";
 

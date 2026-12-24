@@ -138,6 +138,21 @@ internal static class LedgerLines
         new(x => x.Nick == "b" || x.Code.Replace("-", x.Nick) == x.Name, new Line { Code = "a-b", Name = "ab" }),
     ];
 
+    /// <summary>
+    /// Refused where the lambda is written: a char compared with a number, both read from the row (#619).
+    /// C# compares the code. The rows tell a code from a digit: 'A' is 65, and '5' is 53.
+    /// </summary>
+    public static readonly RowCase[] CharBesideNumber =
+    [
+        new(x => x.Grade == x.Total, Coded()),
+        new(x => x.Grade != x.Total, Coded()),
+        new(x => x.Grade > x.Total, Coded()),
+        new(x => x.Total <= x.Grade, Coded()),
+        new(x => x.Grade == (x.Count ?? 53), Coded()),
+    ];
+
+    private static Line[] Coded() => [new() { Grade = 'A', Total = 65, Count = 65 }, new() { Grade = '5', Total = 5, Count = 5 }, new() { Grade = 'A', Total = 5 }, new() { Grade = '5', Total = 53 }];
+
     /// <summary>Refused where the lambda is written: a value whose text is another in a database (#518).</summary>
     public static readonly (Type Type, RowCase Case)[] OtherText =
     [

@@ -82,6 +82,19 @@ public sealed class SqlRawTests
         Assert.AreEqual("coalesce({Name}, («a»))", E(x => x.Name ?? Sql.Raw<string>("a")));
     }
 
+    /// <summary>
+    /// A char is compared with a number in no declaration (#619), and SQL written by hand says itself what
+    /// is compared: a character's code beside a number, a character beside a char.
+    /// </summary>
+    [TestMethod]
+    public void Beside_a_char_or_a_number_it_is_not_judged()
+    {
+        Assert.AreEqual("(«ascii(»{Grade}«)») = {Rank}", P(x => Sql.Raw<int>("ascii({Grade})") == x.Rank));
+        Assert.AreEqual("{Grade} = («chr(»{Rank}«)»)", P(x => x.Grade == Sql.Raw<int>("chr({Rank})")));
+        Assert.AreEqual("{Rank} <> («ascii(»{Grade}«)»)", P(x => x.Rank != Sql.Raw<char>("ascii({Grade})")));
+        StringAssert.Contains(Refused(() => P(x => x.Grade == x.Rank)), "compares a char with a number");
+    }
+
     /// <summary>A condition written by hand is negated as a whole, also when the negation is pushed through.</summary>
     [TestMethod]
     public void A_negation_is_written_around_it()
