@@ -59,9 +59,6 @@ public sealed partial class WalkthroughProbeTests
     [GeneratedRegex(@"\| (CS[0-9]{4}).*\| `(X[0-9]\.[a-z-]+)` \|")]
     private static partial Regex Row();
 
-    [GeneratedRegex(@"\b([A-Z][A-Za-z]+)(?:\(| \{ get)")]
-    private static partial Regex Member();
-
     /// <summary>Each probe: its id, its diagnostic, the text of the page it changes, and what it puts there.</summary>
     public static IEnumerable<object[]> Probes =>
     [
@@ -101,19 +98,38 @@ public sealed partial class WalkthroughProbeTests
             Probes.Select(probe => $"{probe[0]} {probe[1]}").ToList(),
             Row().Matches(Section).Select(row => $"{row.Groups[2].Value} {row.Groups[1].Value}").ToList());
 
-    /// <summary>The contract at a glance, section 9.10, has every member of the two interfaces it shows.</summary>
+    /// <summary>
+    /// The contract at a glance, section 9.10: each member of the two interfaces as the kernel has
+    /// it, with its type and its parameters' types and names, and no other.
+    /// </summary>
     [TestMethod]
     [DataRow("ISchemaContributor")]
     [DataRow("ISchemaDescriptor")]
-    public void The_contract_the_page_shows_has_the_members_the_kernel_has(string name)
+    public void The_contract_the_page_shows_is_the_kernels(string name)
     {
         var shown = Between(Between(Page, "### 9.10 ", "### 9.11 "), $"public interface {name}", "\n}");
         var type = typeof(kernel::CodoMetis.EFCore.SchemaKit.KeyTarget).Assembly.GetType($"CodoMetis.EFCore.SchemaKit.{name}")!;
 
-        CollectionAssert.AreEquivalent(
-            type.GetMembers().Select(member => member.Name).Where(member => !member.StartsWith("get_", StringComparison.Ordinal)).ToList(),
-            Member().Matches(shown).Select(member => member.Groups[1].Value).ToList());
+        List<string> kernels =
+        [
+            .. type.GetProperties().Select(property => $"{Written(property.PropertyType)} {property.Name} {{ get; }}"),
+            .. type.GetMethods().Where(method => !method.IsSpecialName).Select(method
+                => $"{Written(method.ReturnType)} {method.Name}({string.Join(", ", method.GetParameters().Select(parameter => $"{Written(parameter.ParameterType)} {parameter.Name}"))});"),
+        ];
+
+        // The lines between the braces.
+        List<string> page = [.. shown.Split('\n').SkipWhile(line => line != "{").Skip(1).Select(line => line.Trim()).Where(line => line.Length > 0)];
+
+        CollectionAssert.AreEquivalent(kernels, page, $"The kernel has:\n{string.Join("\n", kernels)}");
     }
+
+    /// <summary>A type as the page writes it.</summary>
+    private static string Written(Type type)
+        => type == typeof(void) ? "void"
+            : type == typeof(string) ? "string"
+            : type == typeof(int) ? "int"
+            : type.IsGenericType ? $"{type.Name.Split('`')[0]}<{string.Join(", ", type.GetGenericArguments().Select(Written))}>"
+            : type.Name;
 
     private static string Between(string text, string from, string to)
     {

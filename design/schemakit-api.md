@@ -799,22 +799,30 @@ both sides of a diff.
 3. The context's own model is held to its rules ([9.8](#98-validation-and-diagnostics)), on whichever
    side of the diff it stands. It is told by reference, since EF Core asks for `Down` with the two
    sides swapped. A snapshot is only read.
-4. Each object is asked about each change that touches one of its dependencies: `ImpactOf` answers
-   `Unaffected`, `Follows`, `Lost` or `RebuildAround`, and the answer that asks most decides. An
-   object that follows a rename is compared under the new names.
-5. Equal descriptors are one object and produce nothing. A pair of the same kind, scope and name, or
-   equal but for the name, is the contributor's to `Plan`: `None`, `InPlace` or `Rebuild`. What is left
-   is drops and creates.
+4. Each object of the source is asked about each change that touches one of its dependencies, whether
+   the declaration changed or not: `ImpactOf` answers `Unaffected`, `Follows`, `Lost` or
+   `RebuildAround`, and the answer that asks most decides. An object that follows a rename is compared
+   under the new names.
+5. The two sides are paired: equal descriptors first, then the same kind, scope and name, then equal
+   but for the name. A pair whose impact is `Lost` is created again, and one whose impact is
+   `RebuildAround` is dropped and created again, equal or not. Otherwise an equal pair produces
+   nothing, and one that differs is the contributor's to `Plan`: `None`, `InPlace` or `Rebuild`. What
+   is left unpaired is drops and creates.
 6. The result is one list, EF's operations in their order and as the objects they were:
 
 ```text
 what a created object needs of the database (an extension), once and first
   → drops of what is attached to a table, dependents first
   → EF Core's operations; ahead of the first table or column that can use them, the schemas of
-    declared objects and what tables are made of (SchemaPlacement.BeforeTables), created and changed
-  → changes in place
+    declared objects and what tables are made of (SchemaPlacement.BeforeTables), created and then
+    changed in place; ahead of the drop of a sequence, the drop of such an object that needs it
+  → changes in place of what is attached to a table
   → creates of what is attached to a table, what is needed first
+  → drops of what tables were made of
 ```
+
+- **What tables are made of cannot be rebuilt.** Tables use it, so `Rebuild` and `RebuildAround` are
+  refused for an object placed `BeforeTables`, and so is a rename in place that meets a name still held.
 
 - **`Plan` and `ImpactOf` are mandatory.** The draft had `Rename → bool` with a default and an optional
   `ISchemaRebuildAround` and `ISchemaDependent`. A contributor that never heard of an optional hook
@@ -823,7 +831,8 @@ what a created object needs of the database (an extension), once and first
 - **Dependencies are data.** A descriptor lists the columns, tables, declared objects and objects of
   EF Core's it needs, and the kernel orders by them. A circle is refused, and so is an object that
   would stay while one it needs is built again (#384).
-- **A rename in place whose name is still held when it runs becomes a rebuild** (#99).
+- **A rename in place whose name is still held when it runs becomes a rebuild** (#99), for what is
+  attached to a table.
 - **`HasDifferences` runs the same plan,** so the pending-changes check cannot disagree with it.
 
 ### 9.6 SQL generation
@@ -930,7 +939,8 @@ model neither declares nor lets go is refused, and not dropped (#479).
   and none is a consequence of another (#44).
 - **Of the own model alone.** Nothing on the way to a statement throws for what a declaration says: a
   name or a fragment carries its finding (`Identifier.Finding`, `SqlFragment.WithFinding`), which is
-  reported of the own model and passed over in a snapshot. Thrown, it would keep a project from the
+  reported of the own model, where the object's create writes that value, and passed over in a
+  snapshot. Thrown, it would keep a project from the
   migration that takes the object out (#545).
 - **A name claim is a kind, a scope and a name** (#396). A kind is a value the provider's package hands
   out, `PgNameKinds.Relation` for one. The dialect claims EF Core's own objects, and says whether two
