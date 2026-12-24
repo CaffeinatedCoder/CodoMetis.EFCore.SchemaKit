@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -100,6 +101,12 @@ internal abstract class TranslationFacts
     /// or the member a converter stores. True where the lambda is written.
     /// </summary>
     public virtual bool StoresAsIs(string path) => true;
+
+    /// <summary>
+    /// Whether the converter of a property stores a member of this type and nothing else, as it is, so
+    /// that the column holds the value itself. False where the lambda is written.
+    /// </summary>
+    public virtual bool StoresAMemberOf(string path, Type type) => false;
 
     /// <summary>
     /// Whether the columns of two property paths hold equal values for equal properties, so that
@@ -205,7 +212,8 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // An enum is made of a number of its own type: Enum.ToObject takes any integer and keeps its
     // low bits, so 4294967297 was the enum that 1 is (#299). The translator refuses such a
     // comparison where it is written; this is what keeps the number from being cut should one
-    // arrive all the same.
+    // arrive all the same. A float is made of a number that is one: 0.1 and 1e300, which C# puts
+    // beside a float under object, came out as 0.1f and as an infinity (#626).
     private static object? Held(object value, Type type)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
@@ -216,6 +224,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         {
             return type.IsEnum ? Enum.ToObject(type, Convert.ChangeType(value, Enum.GetUnderlyingType(type), CultureInfo.InvariantCulture))
                 : type == typeof(char) && Conversions.IsNumber(value.GetType()) ? Conversions.CharOf(value)
+                : type == typeof(float) && !Convert.ToDouble(value, CultureInfo.InvariantCulture).Equals((double)Convert.ToSingle(value, CultureInfo.InvariantCulture)) ? null
                 : Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
         }
         catch (Exception e) when (e is OverflowException or InvalidCastException or FormatException or ArgumentException)
@@ -277,6 +286,12 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         var (property, stored) = Scalar(path);
         return stored is not null || Mapping(property)?.Converter is not { } converter || Conversions.StoresTheValue(converter.ConvertToProviderExpression);
     }
+
+    public override bool StoresAMemberOf(string path, Type type)
+        => Mapping(Scalar(path).Property)?.Converter is { } converter
+           && Conversions.Unlifted(converter.ConvertToProviderExpression) is var conversion
+           && Conversions.Unconverted(conversion.Body) is MemberExpression { Expression: ParameterExpression } member
+           && member.Type == type && Conversions.StoresTheMemberAsItIs(conversion, member);
 
     // Two properties compared by == are equal in C# where their columns hold one value for them.
     // Through two converters that store equal values otherwise, a bool as 'Y' and as '1', an int

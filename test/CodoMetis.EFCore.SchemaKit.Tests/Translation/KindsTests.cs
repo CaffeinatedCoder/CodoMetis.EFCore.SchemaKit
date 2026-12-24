@@ -35,12 +35,14 @@ public sealed partial class KindsTests
         Assert.IsGreaterThan(800, answers.Count(answer => !answer.ComparesReferences && answer.InCSharp is not (null or "")), "Too few of them say something.");
         Assert.IsGreaterThan(100, answers.Count(answer => answer.ComparesReferences && answer.InCSharp is not (null or "")), "Too few of those under object say something.");
 
-        // Records of issue 626, which goes when they are right: a text beside a char that is stored as its number.
-        List<KindsFamily.Answer> known = [.. answers.Where(answer => answer.Lambda is "x => (object)x.ChN == (object)\"65\"" or "x => (object)\"65\" != (object)x.ChN")];
-        Assert.HasCount(2, known);
-        Assert.IsTrue(known.TrueForAll(answer => !answer.IsRight), "Issue 626 is fixed: take the record out.");
+        // A text of two characters is no char, and beside one stored as its number it would be read as the number (#626).
+        foreach (var refused in new[] { "x => (object)x.ChN == (object)\"65\"", "x => (object)\"65\" != (object)x.ChN" })
+        {
+            Assert.IsTrue(KindsFamily.Holds(refused), refused);
+            Assert.IsFalse(answers.Exists(answer => answer.Lambda == refused), refused);
+        }
 
-        var wrong = answers.Where(answer => !answer.IsRight).Except(known).ToList();
+        var wrong = answers.Where(answer => !answer.IsRight).ToList();
         Assert.IsEmpty(wrong, $"{wrong.Count} of {answers.Count}:\n" + string.Join("\n", wrong.Take(15)));
     }
 

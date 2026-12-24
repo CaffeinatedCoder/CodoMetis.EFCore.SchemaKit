@@ -869,6 +869,14 @@ internal static partial class LambdaTranslator
                 var column = widened is not null ? Cast("{" + path + "}", widened) : "{" + path + "}";
                 return ReferenceEquals(side, comparison.Left) ? (column, literal) : (literal, column);
             }
+
+            // Nothing has written the value as the column stores it, and beside a column that holds
+            // something else the spelling's literal is read as what the converter wrote: a text of two
+            // digits as the code of a char, and 5000000000 as the 500000000 an int stored as ten times
+            // itself can be (#626). An operator of the consumer's own says what a value of another type
+            // means to a value object, and the column is the member it is compared with.
+            if (root.Facts.OfTheModel && !root.Facts.StoresAsIs(path) && !(comparison.Method is not null && root.Facts.StoresAMemberOf(path, value.GetType())))
+                throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, Conversions.Peel(side).Core.Type));
         }
 
         // Two properties compared with each other order as what is stored, as a property and a
