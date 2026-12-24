@@ -17,8 +17,8 @@
         holds the absence. Where the contributor needs something the PostgreSQL package keeps
         internal, the place is marked "Audit:" and the list is on #391.
 
-        Nothing here ships. It is evidence for the contract's shape before rc.1 freezes it, as
-        the second provider (#119) is for SQL Server and SQLite.
+        Nothing here ships. It is evidence for the contract's shape while it is experimental, in
+        11.0.0 too (#495), as the second provider (#119) is for SQL Server and SQLite.
     -->
     <ItemGroup>
         <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
@@ -37,9 +37,10 @@
         <PackageReference Include="MSTest" Version="4.5.3" />
     </ItemGroup>
 
-    <!-- One copy of each: what scaffolds and compiles a model snapshot, and what finds the server. -->
+    <!-- One copy of each: what scaffolds and compiles a model snapshot, what leaves one, and what finds the server. -->
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Integration/PostgresServer.cs" Link="Integration/PostgresServer.cs" />
     </ItemGroup>
 

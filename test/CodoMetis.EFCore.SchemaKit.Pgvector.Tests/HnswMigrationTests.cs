@@ -1,5 +1,6 @@
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Hnsw;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -155,11 +156,50 @@ public sealed class HnswMigrationTests
             },
             Contexts.Diff<Plain, HalfAndConditioned>().Sql());
 
+    /// <summary>
+    /// What the server would refuse is a finding of the satellite's own, reported of the context's own
+    /// model. A snapshot that holds the same index is read (#545, #646): EF Core scaffolds the
+    /// migration that takes the index out, whose way back creates it, and <c>migrations remove</c>
+    /// finds nothing changed. Thrown in <c>Resolve</c>, as it was, the refusal met the snapshot too, and
+    /// none of the three could be asked.
+    /// </summary>
     [TestMethod]
-    public void A_class_for_another_type_is_refused_where_the_migration_is_scaffolded()
+    [DataRow(nameof(ClassForAnotherType), "its class vector_l2_ops takes a vector, and 'Half' is a halfvec(3)", """DROP INDEX "IX_documents_Half";""", """CREATE INDEX "IX_documents_Half" ON documents USING hnsw ("Half" vector_l2_ops);""")]
+    [DataRow(nameof(EfConstructionBelowTwiceM), "ef_construction (64) must be at least twice m (40), as the server takes it", """DROP INDEX "IX_documents_Embedding";""", """CREATE INDEX "IX_documents_Embedding" ON documents USING hnsw ("Embedding" vector_l2_ops) WITH (m = 40);""")]
+    [DataRow(nameof(KeyInADocument), "its key 'Notes.Text' is no column of its own", """DROP INDEX ix_notes;""", """CREATE INDEX ix_notes ON noted USING hnsw (("Notes" ->> 'Text') vector_l2_ops);""")]
+    public void What_the_server_would_refuse_is_a_finding_and_a_snapshot_with_it_is_left(string model, string reason, string drop, string create)
     {
-        var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Contexts.Initial<ClassForAnotherType>());
-        StringAssert.Contains(refused.Message, "vector_l2_ops, which takes a vector, and 'Half' is a halfvec(3)");
+        Action<ModelBuilder> refused = model switch
+        {
+            nameof(ClassForAnotherType)       => ClassForAnotherType.Build,
+            nameof(EfConstructionBelowTwiceM) => EfConstructionBelowTwiceM.Build,
+            _                                 => KeyInADocument.Build,
+        };
+        Action<ModelBuilder> without = model == nameof(KeyInADocument) ? KeyInADocument.WithoutTheIndex : Plain.Build;
+
+        using (var own = Leaving.Context(Provider, refused))
+        {
+            var differ = own.GetService<IMigrationsModelDiffer>();
+            foreach (var diff in new Func<object>[] { () => differ.GetDifferences(null, Leaving.Own(own)), () => differ.GetDifferences(Leaving.Own(own), null) })
+            {
+                var findings = Assert.ThrowsExactly<SchemaValidationException>(diff).Diagnostics;
+                CollectionAssert.Contains(findings.Select(finding => finding.Message).ToList(), $"HNSW1001: PostgreSQL would refuse the hnsw index '{Named(drop)}': {reason}.");
+            }
+        }
+
+        using var now = Leaving.Context(Provider, without);
+        var answers = Leaving.Ask(now, Leaving.Written(Provider, refused));
+        Assert.IsTrue(answers.All(answer => answer.Refusal is null), string.Join("\n", answers.Select(answer => $"{answer.Way}: {answer.Refusal?.Message}")));
+        CollectionAssert.AreEqual(new[] { drop }, answers[0].Shape.ToArray());
+        CollectionAssert.AreEqual(new[] { create }, answers[1].Shape.ToArray());
+
+        // And through EF Core's own scaffolder, as dotnet ef migrations add asks.
+        var migration = Leaving.MigrationsAdd(Provider, Leaving.Written(Provider, refused), without);
+        StringAssert.Contains(migration, "DROP INDEX");
+        StringAssert.Contains(migration, "USING hnsw");
+
+        static void Provider(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseVector().UseSchemaKitHnsw());
+        static string Named(string drop) => drop["DROP INDEX ".Length..^1].Trim('"');
     }
 
     /// <summary>

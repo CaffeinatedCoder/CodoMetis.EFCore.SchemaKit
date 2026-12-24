@@ -137,6 +137,38 @@ public sealed class ClassForAnotherType : ITestModel
         => Documents.Table(modelBuilder).DeclarePostgres(pg => [pg.Hnsw(x => x.Half, HnswOps.VectorL2)]);
 }
 
+/// <summary>An m whose double is above the server's default for ef_construction, in a record that went around the factory.</summary>
+public sealed class EfConstructionBelowTwiceM : ITestModel
+{
+    public static void Build(ModelBuilder modelBuilder)
+        => Documents.Table(modelBuilder).DeclarePostgresUnchecked([new HnswIndex("Embedding", HnswOps.VectorL2) { M = 40 }]);
+}
+
+public sealed class Noted
+{
+    public int Id { get; set; }
+
+    public Notes Notes { get; set; } = new();
+}
+
+public sealed class Notes
+{
+    public string Text { get; set; } = "";
+}
+
+/// <summary>A key that is a member of a JSON document.</summary>
+public sealed class KeyInADocument : ITestModel
+{
+    public static void Build(ModelBuilder modelBuilder)
+    {
+        WithoutTheIndex(modelBuilder);
+        modelBuilder.Entity<Noted>().DeclarePostgresUnchecked([new HnswIndex("Notes.Text", HnswOps.VectorL2) { Name = "ix_notes" }]);
+    }
+
+    public static void WithoutTheIndex(ModelBuilder modelBuilder)
+        => modelBuilder.HasPostgresExtension(HnswContributor.VectorExtension).Entity<Noted>().ToTable("noted").ComplexProperty(x => x.Notes, notes => notes.ToJson("Notes"));
+}
+
 /// <summary><see cref="Indexed" /> with a condition, and with the condition's column dropped.</summary>
 public sealed class IndexedWhereTitled : ITestModel
 {

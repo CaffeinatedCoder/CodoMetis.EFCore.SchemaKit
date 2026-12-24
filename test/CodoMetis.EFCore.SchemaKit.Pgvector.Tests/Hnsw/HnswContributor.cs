@@ -36,6 +36,22 @@ public sealed record HnswDescriptor(
     public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
 
+/// <summary>An <c>hnsw</c> index the server would refuse when the migration is applied. The id has a prefix of the satellite's own.</summary>
+/// <param name="Index">The index's name.</param>
+/// <param name="Reason">What is against it.</param>
+public sealed record HnswNotTaken(string Index, string Reason) : SchemaDiagnostic(HnswNotTaken.DiagnosticId)
+{
+    public const string DiagnosticId = "HNSW1001";
+
+    public override string Message => $"{Id}: PostgreSQL would refuse the hnsw index '{Index}': {Reason}.";
+
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["index"] = Index,
+        ["reason"] = Reason,
+    };
+}
+
 /// <summary>
 /// Renders <see cref="HnswIndex" />: a plain <c>CREATE INDEX … USING hnsw</c>, a drop by the
 /// qualified name, a rename in place. And reads the catalog for one, for the verifier.
@@ -49,27 +65,33 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
     // With the PostgreSQL package's indexes: neither reads the other.
     public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 10);
 
+    // Nothing here throws for what a declaration says (#545). Resolve runs for a snapshot too, and
+    // the way back of the migration that takes the index out creates the snapshot's index. So what
+    // is against the index is a finding on its key, which the create writes: the context's own model
+    // is refused for it, and a snapshot is read.
     protected override HnswDescriptor Resolve(HnswIndex declaration, TableResolver resolver)
     {
-        declaration.RequireEfConstruction();
-
         var key = resolver.Column(declaration.Key);
         var name = resolver.Name(declaration.Name, "IX", [key]);
+        var column = key.Dependencies.OfType<Dependency.Column>().First();
+
+        // The server refuses the pair when the migration is applied. The factory refuses it where it
+        // is written; a record or a snapshot went around the factory.
+        if (declaration.AgainstEfConstruction() is { } parameters) key = key.WithFinding(new HnswNotTaken(name.Name, parameters));
 
         // A member of a JSON document is an expression to the resolver; this record keeps a
         // column. Audit: PgIndex has the rules for a member as a key (PgJsonMembers, internal:
         // which casts the server does not take in an index); a satellite that took one would copy
         // them.
-        if (!key.IsColumn || key.Dependencies.OfType<Dependency.Column>().SingleOrDefault() is not { } column)
-            throw new InvalidOperationException($"The key '{declaration.Key}' of the hnsw index '{name.Name}' is no column of its own.");
+        if (!key.IsColumn) key = key.WithFinding(new HnswNotTaken(name.Name, $"its key '{declaration.Key}' is no column of its own"));
 
         // The server refuses the index when the migration is applied ("operator class … does not
         // accept data type …"), so it is refused here, where the migration is scaffolded. The type
         // is the model's, on both sides of a diff: the resolver asks a snapshot too.
         var storeType = resolver.StoreType(declaration.Key);
         if (!HnswOperatorClasses.Takes(declaration.Ops, storeType))
-            throw new InvalidOperationException(
-                $"The hnsw index '{name.Name}' has the class {HnswOperatorClasses.Name(declaration.Ops)}, which takes a {HnswOperatorClasses.TypeOf(declaration.Ops)}, and '{declaration.Key}' is a {storeType}.");
+            key = key.WithFinding(new HnswNotTaken(
+                name.Name, $"its class {HnswOperatorClasses.Name(declaration.Ops)} takes a {HnswOperatorClasses.TypeOf(declaration.Ops)}, and '{declaration.Key}' is a {storeType}"));
 
         // Audit: a condition's paths into a JSON document are not checked for a cast the server
         // does not take in an index (42P17), as PgJsonMembers.RequireImmutable does for PgIndex.
@@ -98,7 +120,10 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
         var with = parameters.Count > 0 ? sql.Fragment($" WITH ({sql.List(parameters)})") : SqlFragment.Empty;
         var where = descriptor.Where.IsEmpty ? SqlFragment.Empty : sql.Fragment($" WHERE {descriptor.Where}");
 
-        sql.Statement($"CREATE INDEX {descriptor.Name.Name} ON {descriptor.Table} USING hnsw ({descriptor.Key} {descriptor.OpClass}){with}{where}");
+        // Only a snapshot's key can be an expression, on the way back to it.
+        var key = descriptor.Key.IsColumn ? descriptor.Key : sql.Fragment($"({descriptor.Key})");
+
+        sql.Statement($"CREATE INDEX {descriptor.Name.Name} ON {descriptor.Table} USING hnsw ({key} {descriptor.OpClass}){with}{where}");
     }
 
     // By its qualified name, as the PostgreSQL package drops its own; no IF EXISTS.
@@ -146,7 +171,7 @@ public sealed class HnswContributor(SchemaContributorDependencies dependencies)
                 => new Impact.RebuildAround(),
 
             // The server builds the index again under the altered key. A type the class does not
-            // take is refused by Resolve on the target model, before this is asked.
+            // take is a finding of the target model, which is refused before this is asked.
             BaseChange.ColumnAltered altered when Reads(descriptor, altered.Column) || byHand => new Impact.Unaffected(),
 
             // The index goes with its key column and with a column of its condition, in silence.

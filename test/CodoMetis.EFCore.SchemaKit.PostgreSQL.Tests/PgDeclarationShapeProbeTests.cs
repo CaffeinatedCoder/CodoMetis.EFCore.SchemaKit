@@ -3,7 +3,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 /// <summary>
 /// The design's probes P6, P8 and P9 (<c>design/schemakit-api.md</c>) for <see cref="PgIndex" />
 /// and <see cref="PgExclusion" />, compiled against the shipped assembly with nothing suppressed
-/// (#348): the shapes <c>rc.1</c> freezes for a consumer. Each forbidden form beside an allowed
+/// (#348): the shapes a consumer builds on, final from <c>11.0.0</c>. Each forbidden form beside an allowed
 /// twin that differs in the one thing. P9's missing arm is in <c>PostgresProbeTests</c> of
 /// <c>SchemaKit.ApiProbes</c>: the Roslyn this project compiles with (5.9) knows a closed type
 /// and not that a switch over its cases is whole, which the SDK's compiler does.
