@@ -179,6 +179,14 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     CharCode(comparison.RightOperand, comparison.LeftOperand);
                     CharBesideANumber(comparison.LeftOperand, comparison.RightOperand);
                     CharBesideANumber(comparison.RightOperand, comparison.LeftOperand);
+                    TwoKinds(comparison.LeftOperand, comparison.RightOperand);
+                    break;
+
+                // The code of a char anywhere but in a comparison, which is asked above, in a ?? that is
+                // a number, below, and around the whole lambda, where it is no part of anything.
+                case IConversionOperation { Operand.Type: { } character, Type: { } number } code when TypeRules.IsCharacter(character) && TypeRules.IsNumber(number)
+                                                                                                      && TypeRules.IsSilentConversion(character, number, compilation) && !IsAskedAbove(code):
+                    Report(Descriptors.Conversion, code, TypeRules.Underlying(character), TypeRules.Underlying(number));
                     break;
 
                 // ((Stay)x).GuestId and (x as Stay)!.GuestId: a step of a path to a property of a
@@ -197,6 +205,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                         .Where(operand => Reads(operand) && TypeRules.IsNumber(result) && Operations.Unconverted(operand).Type is { } type && TypeRules.IsCharacter(type)).ToList();
                     foreach (var operand in characters)
                         Report(Descriptors.Conversion, operand, TypeRules.Underlying(Operations.Unconverted(operand).Type!), result);
+
+                    if (characters.Count == 0)
+                        TwoKinds(coalesce.Value, coalesce.WhenNull);
 
                     // `x.Score ?? x.Price` converts its left side without a conversion of its own in
                     // the operations: the compiler keeps it on the coalesce. Of a value C# does it,
@@ -405,8 +416,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // The translator's CharCode: a char compared with a number, which C# compares as one.
         private void CharCode(IOperation side, IOperation other)
         {
-            if (Operations.AsCompiled(side) is IConversionOperation { Operand.Type: { } from } && TypeRules.Underlying(from).SpecialType == SpecialType.System_Char
-                && !Reads(other) && ValueRules.Constant(other) is int code and (< char.MinValue or > char.MaxValue))
+            if (Operations.AsCompiled(side) is IConversionOperation && Operations.Unconverted(side).Type is { } from && TypeRules.IsCharacter(from)
+                && !Reads(other) && ValueRules.Constant(other) is { } code && TypeRules.IsInteger(code) && !TypeRules.IsACharacter(code))
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
         }
 
@@ -425,8 +436,62 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             static bool IsByHand(IOperation node) => node is IInvocationOperation call && Operations.IsRaw(call);
         }
 
+        private bool IsAskedAbove(IOperation conversion)
+        {
+            var parent = conversion.Parent;
+            while (parent is IConversionOperation || (parent is not null && !ReferenceEquals(Operations.AsCompiled(parent), parent)))
+                parent = parent.Parent;
+
+            return parent switch
+            {
+                IBinaryOperation binary                        => Operations.IsComparison(binary.OperatorKind),
+                ICoalesceOperation { Type: { } result }        => TypeRules.IsNumber(result),
+                null or IReturnOperation or IBlockOperation    => true,
+                _                                              => false,
+            };
+        }
+
+        // The translator's RequireOneKind (#623): a text and a number beside each other, which C# takes
+        // under object alone. Said on the side that is converted to it, and not where a conversion on
+        // either side is reported by itself, or the two are a char and a number.
+        private void TwoKinds(IOperation left, IOperation right)
+        {
+            if (_refused.Contains(Operations.AsCompiled(left)) || _refused.Contains(Operations.AsCompiled(right)))
+                return;
+            if (IsConvertedOtherwise(left) || IsConvertedOtherwise(right) || KindOf(left) is not { } one || KindOf(right) is not { } other || one == other)
+                return;
+
+            var side = Operations.AsCompiled(left) is IConversionOperation && Reads(left) || !Reads(right) ? left : right;
+            if (Operations.Unconverted(side).Type is { } from && (Operations.AsCompiled(side).Type ?? from) is { } to)
+                Report(Descriptors.Conversion, Operations.AsCompiled(side), TypeRules.Underlying(from), TypeRules.Underlying(to));
+        }
+
+        private string? KindOf(IOperation node)
+        {
+            if (Operations.Unconverted(node) is IInvocationOperation raw && Operations.IsRaw(raw))
+                return null;
+            if (!Reads(node))
+                return ValueRules.Of(node) is ({ } type, CanBeNull: false) ? TypeRules.Kind(type) : null;
+
+            while ((node = Operations.AsCompiled(node)).Type is { } outer)
+            {
+                if (TypeRules.Kind(outer) is { } kind)
+                    return kind;
+                if (node is not IConversionOperation conversion)
+                    break;
+
+                node = conversion.Operand;
+            }
+
+            return node is ICoalesceOperation coalesce ? KindOf(coalesce.Value) ?? KindOf(coalesce.WhenNull) : null;
+        }
+
+        // Of a value the conversion is C#'s to do, and none is reported.
         private bool IsConvertedOtherwise(IOperation node)
         {
+            if (!Reads(node))
+                return false;
+
             while ((node = Operations.AsCompiled(node)) is IConversionOperation { Operand: { Type: { } from } operand, Type: { } to })
             {
                 if (!TypeRules.IsSilentConversion(from, to, compilation))

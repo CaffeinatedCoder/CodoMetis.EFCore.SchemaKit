@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 
@@ -88,7 +89,7 @@ internal static partial class LambdaTranslator
         ArgumentNullException.ThrowIfNull(lambda);
         ArgumentNullException.ThrowIfNull(spelling);
         var root = Root(lambda, spelling, facts);
-        new ConversionCheck(root).Visit(lambda.Body);
+        new ConversionCheck(root).Check(lambda.Body);
         new NullInputCheck(root).Visit(lambda.Body);
         RequireKeyReadAsStored(lambda.Body, root);
         return ByHandAlone(lambda.Body, root) ?? Visit(lambda.Body, root);
@@ -150,7 +151,7 @@ internal static partial class LambdaTranslator
         ArgumentNullException.ThrowIfNull(lambda);
         ArgumentNullException.ThrowIfNull(spelling);
         var root = Root(lambda, spelling, facts);
-        new ConversionCheck(root).Visit(lambda.Body);
+        new ConversionCheck(root).Check(lambda.Body);
         new NullInputCheck(root).Visit(lambda.Body);
         RequireReadAsStored(lambda.Body, root);
         new TextCheck(root).Visit(lambda.Body);
@@ -338,6 +339,14 @@ internal static partial class LambdaTranslator
                 if (DependsOnParameter(node.Left, root) && DependsOnParameter(node.Right, root) && Conversions.ComparesACharWithANumber(node.Left, node.Right)
                     && !RawSql.Is(Conversions.Unconverted(node.Left)) && !RawSql.Is(Conversions.Unconverted(node.Right)))
                     throw new NotSupportedException(SchemaKitStrings.CharacterComparedWithANumber(node));
+
+                RequireOneKind(node);
+
+                // Beside a value, which is written as the character, beside another char and beside SQL
+                // written by hand the code is compared as what the column stores.
+                VisitCompared(node.Left);
+                VisitCompared(node.Right);
+                return node;
             }
 
             // `x.Score ?? x.Price` converts its left side in a lambda of its own, over a parameter
@@ -351,12 +360,61 @@ internal static partial class LambdaTranslator
             return base.VisitBinary(node);
         }
 
+        /// <summary>Checks a whole lambda: a conversion around it is of what the key or the condition is, and no part of it.</summary>
+        public void Check(System.Linq.Expressions.Expression body) => Visit(Through(body));
+
+        private void VisitCompared(System.Linq.Expressions.Expression side)
+            => Visit(DependsOnParameter(side, root) && Conversions.IsChar(Conversions.Unconverted(side).Type) ? Through(side) : side);
+
+        // What is under the conversions, each of which has to be one that is left out.
+        private System.Linq.Expressions.Expression Through(System.Linq.Expressions.Expression node)
+        {
+            while (Conversions.Converted(node) is { } operand && DependsOnParameter(node, root))
+            {
+                RequireSilent(node, operand);
+                node = operand;
+            }
+
+            return node;
+        }
+
+        private static void RequireSilent(System.Linq.Expressions.Expression node, System.Linq.Expressions.Expression operand)
+        {
+            if (!Conversions.IsSilentConversion(operand.Type, node.Type))
+                throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, operand.Type, node.Type));
+        }
+
+        // A text and a number, which stand beside each other under object alone (#623): PostgreSQL refuses
+        // the two in a comparison and in a coalesce (42883, 42804, 22P02).
+        private void RequireOneKind(BinaryExpression node)
+        {
+            if (KindOf(node.Left) is { } left && KindOf(node.Right) is { } right && left != right)
+                throw new NotSupportedException(SchemaKitStrings.TwoKindsUnderObject(node, left, right));
+        }
+
+        // The first type on the way in that says what the value is: (object)(int)x.Grade is a number. SQL
+        // written by hand is the consumer's own word, and a null is of every kind.
+        private string? KindOf(System.Linq.Expressions.Expression? node)
+        {
+            if (node is null || RawSql.Is(Conversions.Unconverted(node))) return null;
+            if (!DependsOnParameter(node, root)) return Evaluate(node) is { } value ? Conversions.Kind(value.GetType()) : null;
+
+            while (Conversions.Kind(node.Type) is null && Conversions.Converted(node) is { } operand)
+                node = operand;
+
+            return node is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce && Conversions.Kind(node.Type) is null
+                       ? KindOf(coalesce.Left) ?? KindOf(coalesce.Right)
+                       : Conversions.Kind(node.Type);
+        }
+
         // What a ?? makes of its operands without a node of its own in the tree (#603).
         private void RequireOneKindOfValue(BinaryExpression coalesce)
         {
             foreach (var operand in new[] { coalesce.Left, coalesce.Right })
                 if (DependsOnParameter(operand, root) && Conversions.IsCharBesideANumber(operand, coalesce.Type))
                     throw new NotSupportedException(SchemaKitStrings.CharacterBesideANumber(coalesce, coalesce.Type));
+
+            RequireOneKind(coalesce);
 
             if (!DependsOnParameter(coalesce.Left, root))
                 return;
@@ -375,9 +433,16 @@ internal static partial class LambdaTranslator
             => node.Expression is { } target && Conversions.DerivedStep(target, out _) is not null ? node : base.VisitMember(node);
 
         protected override System.Linq.Expressions.Expression VisitUnary(UnaryExpression node)
-            => Conversions.Converted(node) is not null && !Conversions.IsSilentConversion(node.Operand.Type, node.Type)
-                   ? throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, node.Operand.Type, node.Type))
-                   : base.VisitUnary(node);
+        {
+            if (Conversions.Converted(node) is { } operand)
+            {
+                RequireSilent(node, operand);
+                if (Conversions.MakesTheCodeOfAChar(operand.Type, node.Type))
+                    throw new NotSupportedException(SchemaKitStrings.CodeOfAChar(node));
+            }
+
+            return base.VisitUnary(node);
+        }
 
         // The enum's side was not looked at, and what is under every conversion was taken for the
         // column: unchecked((byte)x.Status) == 1 was stored as {Status} = 1, which is false for a
@@ -834,15 +899,17 @@ internal static partial class LambdaTranslator
     }
 
     private static bool IsConvertedChar(System.Linq.Expressions.Expression node)
-        => Conversions.Converted(node) is { } operand
-        && (Nullable.GetUnderlyingType(operand.Type) ?? operand.Type) == typeof(char);
+        => Conversions.Converted(node) is not null && Conversions.IsChar(Conversions.Unconverted(node).Type);
 
     // A number no char has would wrap round to another char (65601 to 'A'), and the comparison C#
     // answers alike for every row would hold for some rows only (#168).
     private static char? CharCode(System.Linq.Expressions.Expression node, Scope root)
     {
-        if (DependsOnParameter(node, root) || Evaluate(node) is not int code)
+        // A captured int? and a long are codes like an int: the type is what C# compared the two as.
+        if (DependsOnParameter(node, root) || Evaluate(node) is not { } value || !Conversions.Integers.Contains(value.GetType()))
             return null;
+
+        var code = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
 
         if (code < char.MinValue || code > char.MaxValue)
             throw new NotSupportedException(SchemaKitStrings.NotACharacter(node, code));

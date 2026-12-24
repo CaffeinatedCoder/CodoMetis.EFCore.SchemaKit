@@ -877,6 +877,12 @@ what only shows when the code runs, such as a variable that holds null:
   `Sql.Raw<bool>("ascii({Grade}) = {Count}")`
   (`A_char_is_compared_with_no_number_and_its_code_is_SQL_by_hand`,
   [#619](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/619)).
+- **The code of a `char` anywhere else,** such as `x.Code + (int)x.Grade`, or a `char` handed to a
+  method as a number. The database would join the character and not its code. Write `x.Code + x.Grade`, or the code as SQL
+  (`What_is_taken_of_any_two_kinds_is_true_of_the_rows_CSharp_says_on_PostgreSQL`,
+  [#623](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/623)).
+- **Two kinds of value under `object`,** such as `x.Code == (object)x.Count`. Compare the property with
+  a value of its own type ([#623](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/623)).
 - **An enum compared with a number its type cannot hold**
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).
 - **A null handed to a method,** such as `x.Name.Replace("x", null)`. Write `""`

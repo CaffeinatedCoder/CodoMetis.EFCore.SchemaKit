@@ -85,6 +85,24 @@ internal static class TypeRules
     public static bool IsNumber(ITypeSymbol type)
         => IsInteger(type) || Underlying(type).SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
 
+    /// <summary><c>Conversions.Kind</c>: what a value is to a database, for the types every one of them keeps apart.</summary>
+    public static string? Kind(ITypeSymbol type)
+    {
+        type = Underlying(type);
+        if (type.TypeKind is TypeKind.Enum or TypeKind.TypeParameter)
+            return null;
+
+        return IsNumber(type) ? "number" : Name(type) switch
+        {
+            "System.String" or "System.Char"                                  => "text",
+            "System.Boolean"                                                  => "bool",
+            "System.Guid"                                                     => "Guid",
+            "System.DateTime" or "System.DateTimeOffset" or "System.DateOnly" => "date",
+            "System.TimeOnly" or "System.TimeSpan"                            => "time",
+            _                                                                 => null,
+        };
+    }
+
     public static bool IsEnum(ITypeSymbol? type)
         => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
 
@@ -135,6 +153,13 @@ internal static class TypeRules
         var number = source is INamedTypeSymbol { EnumUnderlyingType: { } underlying } ? underlying : source;
         return SymbolEqualityComparer.Default.Equals(number, target) || Silent.Contains((Name(number), Name(target)));
     }
+
+    /// <summary>Whether a constant is one of an integer type.</summary>
+    public static bool IsInteger(object value) => Integers.Contains(value.GetType().FullName!);
+
+    /// <summary>Whether an integer is the code of a char.</summary>
+    public static bool IsACharacter(object integer)
+        => (integer is ulong unsigned ? (decimal)unsigned : Convert.ToInt64(integer, System.Globalization.CultureInfo.InvariantCulture)) is >= char.MinValue and <= char.MaxValue;
 
     /// <summary>
     /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of

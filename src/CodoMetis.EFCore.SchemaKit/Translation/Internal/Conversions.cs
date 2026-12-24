@@ -131,7 +131,33 @@ internal static class Conversions
         return (IsChar(one) && IsNumber(other)) || (IsNumber(one) && IsChar(other));
     }
 
-    private static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
+    /// <summary>
+    /// Whether a conversion makes a number of a char, the code C# reads of it, <c>(int)x.Grade</c>. It is
+    /// left out of the template, and the column stores the character. That is right in one place, a
+    /// comparison with a value, which is then written as the character (or with another char);
+    /// anywhere else the database joins, or hands to a function, another thing than C# does (#623).
+    /// </summary>
+    internal static bool MakesTheCodeOfAChar(Type from, Type to) => IsChar(from) && IsNumber(to);
+
+    /// <summary>
+    /// What a value is to a database, for the types every one of them keeps apart: C# takes any two
+    /// things beside each other under <c>object</c>, and a database a text and a number not. Null for
+    /// a type nothing is said of: an enum, a value object, whose converter says what it is stored as.
+    /// </summary>
+    internal static string? Kind(Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        return type == typeof(string) || type == typeof(char)                                          ? "text"
+             : type.IsEnum                                                                             ? null
+             : IsNumber(type)                                                                          ? "number"
+             : type == typeof(bool)                                                                    ? "bool"
+             : type == typeof(Guid)                                                                    ? "Guid"
+             : type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly)  ? "date"
+             : type == typeof(TimeOnly) || type == typeof(TimeSpan)                                    ? "time"
+             :                                                                                           null;
+    }
+
+    internal static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
 
     private static bool IsNumber(Type type) => Type.GetTypeCode(Nullable.GetUnderlyingType(type) ?? type) is >= TypeCode.SByte and <= TypeCode.Decimal;
 

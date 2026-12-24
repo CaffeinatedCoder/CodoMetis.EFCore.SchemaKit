@@ -209,6 +209,19 @@ public sealed class AnalyzerGridTests
             "(int)x.Grade == x.Long", "(int?)x.NGrade < x.NUint", "(long)(int)x.Grade == x.Count", "(double)(int)x.Grade == x.Dbl", "(object)x.Grade == (object)x.Count", "x.Grade == (int)x.Long", "(int)x.Grade == x.Grade",
             "x.Grade == x.NGrade", "x.Grade == (x.NGrade ?? 'a')", "(int)x.Grade == (int)x.NGrade!.Value", "x.Grade == 5", "5 < x.Grade", "x.Count == 'a'", "x.Grade == Sql.Raw<int>(\"{Count}\")", "Sql.Raw<char>(\"{Grade}\") == x.Count", "x.NGrade == Sql.Raw<int?>(\"{NCount}\")"),
 
+        // The code of a char where it is not compared (#623): joined, handed to a method, in a ??; and where it is.
+        .. Conditions("x.Str + (int)x.Grade == \"a\"", "(int)x.Grade + x.Str == \"a\"", "x.Str + (object)(int)x.Grade == \"a\"", "x.Str + (long)(int)x.Grade == \"a\"", "x.Str + +x.Grade == \"a\"", "x.Str + (int?)x.NGrade == \"a\"", "x.Str + (int)Sql.Raw<char>(\"{Grade}\") == \"a\"",
+            "x.Str + x.Grade == \"a\"", "x.Str + (object)x.Grade == \"a\"", "x.Str.Substring(x.Grade) == \"a\"", "x.Str.Substring((int)x.Grade) == \"a\"", "x.Str.Substring(1, x.Grade).Length > 1", "x.Str.Substring(x.Grade).Length == x.Count",
+            "(int)(x.NGrade ?? 'a') == 65L", "(int)x.Grade == 65L", "(int?)x.NGrade == 70000L", "(int)(x.NGrade ?? 'a') > 70000", "(int)x.Grade == null", "(int)x.Grade == Sql.Raw<int>(\"{Count}\")", "((int)x.Grade == 65) == x.Flag", "x.Str.Substring((int)x.Grade == 65 ? 1 : 2) == \"a\""),
+        .. Keys("(int)x.Grade", "(int?)x.NGrade", "+x.Grade", "(object)(int)x.Grade", "(int)(x.NGrade ?? 'a')", "x.Str + (int)x.Grade", "x.Str.Substring(x.Grade)", "(object)(int)x.Grade ?? \"a\"", "(object)x.NGrade ?? (int)x.Grade", "(int)(x.NGrade ?? 'a') + x.Str"),
+        new Row(true, "x => (x.NGrade ?? 'a') == v", "int?"), new Row(true, "x => (x.NGrade ?? 'a') == v", "char?"), new Row(true, "x => (int)(x.NGrade ?? 'a') == v", "long"),
+
+        // Two kinds of value beside each other under object (#623), and two of one kind.
+        .. Conditions("x.Str == (object)x.Count", "(object)x.Count != x.Str", "(object)x.Flag == (object)x.Count", "(object)x.Str == (object)5", "x.Str == (object)5", "(object)\"a\" != (object)x.Count", "(object)x.Str.Length == (object)x.Str", "((object)x.NStr ?? x.Count) == null",
+            "((object)x.NCount ?? \"a\") == (object)5", "(IComparable)x.Str == (IComparable)x.Count", "x.Str == (object)Sql.Raw<int>(\"{Count}\")", "(object)x.Status == x.Str", "(object)x.Money == (object)x.Str",
+            "(object)x.Str == x.Str", "x.Str == (object)x.Grade", "(object)x.Count == (object)x.Small", "(object)x.Count == (object)5L", "(object)x.NStr == null", "(object)x.NCount != default", "(x.NStr ?? (object)\"a\") == (object)x.Str"),
+        .. Keys("(object)x.NCount ?? \"a\"", "x.NStr ?? (object)5", "(object)x.NCount ?? x.Str", "((object)x.NCount ?? x.Small) ?? x.Str", "(object)x.NStr ?? x.Str", "(object)x.NCount ?? 5L", "(object)x.NFlag ?? x.NCount"),
+
         // What the compiler folds: a name, a ?: with a constant condition, a constant condition; and an
         // AND and an OR with a constant, which it does not.
         .. Conditions("x.Str == nameof(x.Str)", "x.Str == string.Intern(nameof(x.Str))", "x.Str + nameof(x.Count) == \"a\"", "x.Str.Replace(nameof(x.Str), \"a\") == \"b\"", "nameof(x.Str) == \"Str\"", "x.Str != null && nameof(x.Str) != x.NStr", "nameof(x.Str) == x.Str",
@@ -307,6 +320,18 @@ public sealed class AnalyzerGridTests
     public Task A_property_of_any_type_under_any_cast_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
         => Hold(CompiledTypes.Value, "Wide", TypesEntity(), overflowChecks, atLeast: 3000);
 
+    private static readonly Lazy<List<Row>> CompiledKinds = new(() => AnalyzerGrid.Compiling([.. KindsFamily.Conditions().Select(condition => new Row(true, "x => " + condition)), .. KindsFamily.Keys().Select(key => new Row(false, "x => " + key))], nameof(KindRow), ""));
+
+    /// <summary>
+    /// Every kind of value beside every other, compared, joined, handed to a method and in a <c>??</c>
+    /// (#623). <c>KindsTests</c> runs what is taken of it on a database.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Kinds, without overflow checks")]
+    [DataRow(true, DisplayName = "Kinds, with overflow checks")]
+    public Task Two_kinds_beside_each_other_are_reported_exactly_when_the_factory_refuses_them(bool overflowChecks)
+        => Hold(CompiledKinds.Value, nameof(KindRow), "", overflowChecks, atLeast: 8000);
+
     private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300, params AnalyzerGrid.Marker[] besides)
     {
         Console.WriteLine($"{rows.Count} rows");
@@ -351,6 +376,13 @@ public sealed class AnalyzerGridTests
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == x.Id)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Amount > x.Grade)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code + (int?)x.Grade == \"a\")", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code.Substring((int)x.Grade!) == \"a\")", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code == (object)x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Grade == (object)x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)(double)x.Id == x.Code)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => (object)x.ParentId ?? x.Code)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => (int?)x.Grade)", "")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == (int)x.Amount)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => (long)(int?)x.Grade == x.Id)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == Sql.Raw<int>(\"ascii({Code})\"))", "")]

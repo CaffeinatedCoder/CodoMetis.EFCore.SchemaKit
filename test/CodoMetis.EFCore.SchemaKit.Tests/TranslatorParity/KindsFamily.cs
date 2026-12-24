@@ -1,0 +1,216 @@
+using System.Linq.Expressions;
+using System.Reflection;
+using System.Text;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
+
+/// <summary>A row with a value of each kind, and two chars.</summary>
+public sealed class KindRow
+{
+    public int Id { get; set; }
+    public string Str { get; set; } = "";
+    public string? NStr { get; set; }
+    public string Txt { get; set; } = "";
+    public char Chr { get; set; }
+    public char? NChr { get; set; }
+    public int Int { get; set; }
+    public int? NInt { get; set; }
+    public short Short { get; set; }
+    public long Long { get; set; }
+    public uint? NUint { get; set; }
+    public bool Bool { get; set; }
+    public decimal Dec { get; set; }
+    public double Dbl { get; set; }
+    public Guid Guid { get; set; }
+    public DateTime Date { get; set; }
+}
+
+/// <summary>
+/// Every kind of value beside every other, in each place a lambda puts one beside another (#623): what C#
+/// takes without a word, the code of a char and any two things under <c>object</c>. The four shapes the
+/// issue began with were four of some 2,600 that a server answered otherwise and 2,100 it refused.
+/// </summary>
+internal static class KindsFamily
+{
+    private static readonly string[] Atoms =
+        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")"];
+
+    private static readonly string[] Casts = ["", "(int)", "(int?)", "(long)", "(long)(int)", "(object)", "(object)(int)", "(char)"];
+
+    private static readonly string[] Values =
+        ["'A'", "65", "(short)65", "65L", "(long?)65L", "\"A\"", "(char?)'A'", "(int?)65", "(object)65", "(object)'A'", "(object)\"A\"", "65.0", "65m", "(byte)65"];
+
+    /// <summary>The conditions, without <c>x =&gt;</c>. The grid crosses blindly: what does not compile is no row.</summary>
+    public static IEnumerable<string> Conditions()
+    {
+        var sides = (from atom in Atoms from cast in Casts select cast + atom).ToList();
+        foreach (var left in sides)
+        {
+            foreach (var right in sides) yield return $"{left} == {right}";
+            foreach (var right in sides.Where(side => side.Contains("Chr") || left.Contains("Chr"))) yield return $"{left} < {right}";
+            foreach (var value in Values)
+            {
+                yield return $"{left} == {value}";
+                yield return $"{left} >= {value}";
+                yield return $"{value} != {left}";
+            }
+
+            foreach (var text in new[] { "A65", "AA", "A5" })
+            {
+                yield return $"x.Str + {left} == \"{text}\"";
+                yield return $"{left} + x.Str == \"{text}\"";
+            }
+
+            yield return $"x.Txt.Substring({left}) == \"q\"";
+            yield return $"x.Txt.Substring({left}).Length > 40";
+            yield return $"x.Txt.Substring(0, {left}).Length == 65";
+            yield return $"x.Str.Replace(\"A\", {left}) == \"A\"";
+            foreach (var right in sides.Concat(Values)) yield return $"({left} ?? {right}) == {left}";
+        }
+    }
+
+    /// <summary>The same as keys: each by itself, joined to a text, handed to a method and in a <c>??</c>.</summary>
+    public static IEnumerable<string> Keys()
+    {
+        var sides = (from atom in Atoms from cast in Casts select cast + atom).ToList();
+        foreach (var left in sides)
+        {
+            yield return left;
+            yield return $"x.Str + {left}";
+            yield return $"{left} + x.Str";
+            yield return $"x.Txt.Substring({left})";
+            foreach (var right in Atoms.Concat(Values)) yield return $"{left} ?? {right}";
+        }
+    }
+
+    /// <summary>'A' is 65 and '5' is 53, so that a code, a character and a digit are told apart.</summary>
+    private static List<KindRow> Rows()
+    {
+        var text = string.Concat(Enumerable.Range(0, 100).Select(i => (char)('a' + i % 26)));
+        return [Row(1, "A", "A", 'A', 'A', 65, 65), Row(2, "A", "5", '5', '5', 5, 5), Row(3, "5", null, 'A', null, 5, null), Row(4, "A", null, '5', null, 53, null), Row(5, "A65", "65", 'A', 'A', 1, 65), Row(6, "", "A", '5', 'A', 0, 0)];
+
+        KindRow Row(int id, string str, string? nStr, char chr, char? nChr, int number, int? nNumber) => new()
+        {
+            Id = id, Str = str, NStr = nStr, Txt = text, Chr = chr, NChr = nChr, Int = number, NInt = nNumber, Short = (short)number, Long = number, NUint = (uint?)nNumber,
+            Bool = number == 5, Dec = number, Dbl = number, Guid = Guid.Empty, Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        };
+    }
+
+    /// <summary>What C# and the database say of one condition: the rows, by their id, or null for C# where it throws.</summary>
+    internal sealed record Answer(string Lambda, string Sql, string? InCSharp, string? InTheDatabase, string? Refusal, bool ComparesReferences)
+    {
+        /// <summary>
+        /// Under <c>object</c> C# compares two references, which no two boxes share; a database and EF
+        /// Core's query compare the values, and all that is asked is that the database takes it.
+        /// </summary>
+        public bool IsRight => Refusal is null && (ComparesReferences || InCSharp is null || InCSharp == InTheDatabase);
+
+        public override string ToString() => $"{Lambda}\n    {Sql}: {Refusal ?? $"true of [{InTheDatabase}] in the database, and of [{InCSharp}] in C#"}";
+    }
+
+    /// <summary>Every condition of the family the translator takes, run on the database the options name.</summary>
+    /// <param name="options">The provider and the database, which gets the one table.</param>
+    /// <param name="written">Whether the SQL is one the database is asked: PostgreSQL's spelling has a cast SQLite does not read.</param>
+    public static List<Answer> Ask(DbContextOptions options, Func<string, bool> written)
+    {
+        using var context = new Kinds(options);
+        context.Database.OpenConnection();
+        foreach (var statement in context.Database.GenerateCreateScript().Split(";\n", StringSplitOptions.RemoveEmptyEntries).Where(statement => !string.IsNullOrWhiteSpace(statement)))
+            context.Database.ExecuteSqlRaw(statement);
+        var rows = Rows();
+        context.AddRange(rows);
+        context.SaveChanges();
+
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(KindRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        var connection = context.Database.GetDbConnection();
+        List<Answer> answers = [];
+        foreach (var (text, lambda) in Compiled.Value)
+        {
+            string sql;
+            try
+            {
+                sql = System.Text.RegularExpressions.Regex.Replace(LambdaTranslator.Predicate(lambda, Shipped.Spelling, facts), @"\{(\w+)\}", "\"$1\"");
+            }
+            catch (NotSupportedException)
+            {
+                continue;
+            }
+
+            if (!written(sql)) continue;
+
+            var references = new ReferenceFinder();
+            references.Visit(lambda);
+
+            string? says = null;
+            try
+            {
+                var holds = lambda.Compile(preferInterpretation: true);
+                says = string.Join(",", rows.Where(holds).Select(row => row.Id));
+            }
+            catch (Exception e) when (e is InvalidOperationException or NullReferenceException or ArgumentOutOfRangeException)
+            {
+                // (int)x.NChr of a row without one: C# has no answer.
+            }
+
+            try
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = $"SELECT \"Id\" FROM kinds WHERE {sql} ORDER BY \"Id\"";
+                using var reader = command.ExecuteReader();
+                List<int> found = [];
+                while (reader.Read()) found.Add(reader.GetInt32(0));
+                answers.Add(new Answer(text, sql, says, string.Join(",", found), null, references.Found));
+            }
+            catch (System.Data.Common.DbException e)
+            {
+                answers.Add(new Answer(text, sql, says, null, $"refused, {e.SqlState ?? e.Message}", references.Found));
+            }
+        }
+
+        return answers;
+    }
+
+    private sealed class ReferenceFinder : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            Found |= node.NodeType is ExpressionType.Equal or ExpressionType.NotEqual && node.Method is null && !node.Left.Type.IsValueType;
+            return base.VisitBinary(node);
+        }
+    }
+
+    private sealed class Kinds(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<KindRow>().ToTable("kinds").Property(x => x.Id).ValueGeneratedNever();
+    }
+
+    public static DbContextOptionsBuilder Options() => new DbContextOptionsBuilder().ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+
+    private static readonly Lazy<List<(string Text, Expression<Func<KindRow, bool>> Lambda)>> Compiled = new(() =>
+    {
+        var rows = Analyzers.AnalyzerGrid.Compiling(Conditions().Select(condition => new Analyzers.AnalyzerGrid.Row(true, "x => " + condition)), nameof(KindRow), "").Select(row => row.Lambda).ToList();
+        var source = new StringBuilder("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;\n");
+        for (var i = 0; i < rows.Count; i++)
+            source.AppendLine($"public static class M{i} {{ public static Expression<Func<KindRow, bool>> R() => {rows[i]}; }}");
+
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Append(typeof(KindRow).Assembly.Location).Distinct()
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path));
+        using var stream = new MemoryStream();
+        var emitted = CSharpCompilation.Create("Kinds" + Guid.NewGuid().ToString("N"), [CSharpSyntaxTree.ParseText(source.ToString())], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)).Emit(stream);
+        Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(5)));
+
+        var assembly = Assembly.Load(stream.ToArray());
+        return [.. rows.Select((row, i) => (row, (Expression<Func<KindRow, bool>>)assembly.GetType($"M{i}")!.GetMethod("R")!.Invoke(null, null)!))];
+    });
+}
