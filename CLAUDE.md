@@ -1708,8 +1708,9 @@ what is still missing: `[SchemaFunction]`).
   That is the whole rule: behind it every `||` has a text on its left. A sweep of 4,200 concatenations on 16
   and 18 has it exactly, the 1,318 that were rejected being the ones whose text moved. An operand that is
   told as `object` is a text with a store type of its own that the lambda casts (#537); what a value or a `??`
-  of numbers is, `NoTextBehind` says. No other operand is cast:
-  PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
+  of numbers is, `NoTextBehind` says. No other operand is cast (decided by
+  the maintainer on 2026-12-25; a cast of each, as EF Core's query has, was not taken, since it moves nearly every
+  stored concatenation and serves no query more): PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
   `"TenantId"::text || "Number"`, as a key and in a condition. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
