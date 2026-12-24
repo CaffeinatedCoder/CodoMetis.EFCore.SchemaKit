@@ -209,23 +209,26 @@ internal static class ImpactGrid
             .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
             .UseSqlServer(connection ?? new SqlConnection("Server=nowhere"), o => o.UseSchemaKit())
             .ReplaceService<IModelCacheKeyFactory, PerContext>()
-            .Options, modelBuilder =>
-        {
-            var items = modelBuilder.Entity<Item>();
-            if (side.Temporal) items.ToTable(side.Table, side.Schema, table => table.IsTemporal());
-            else items.ToTable(side.Table, side.Schema);
+            .Options, Model(side, declared));
 
-            if (side.WideKey) items.HasKey(x => new { x.Id, x.B }).IsClustered(side.ClusteredKey);
-            else items.HasKey(x => x.Id).IsClustered(side.ClusteredKey);
-            items.Property(x => x.Id).ValueGeneratedNever();
+    /// <summary>A side with an object on it, for a context of a test's own: a compiled snapshot names its context's type, and sees none in here.</summary>
+    public static Action<ModelBuilder> Model(Side side, Declared declared) => modelBuilder =>
+    {
+        var items = modelBuilder.Entity<Item>();
+        if (side.Temporal) items.ToTable(side.Table, side.Schema, table => table.IsTemporal());
+        else items.ToTable(side.Table, side.Schema);
 
-            if (side.A.Dropped) items.Ignore(x => x.A);
-            else Build(items.Property(x => x.A), side.A);
-            Build(items.Property(x => x.B), side.B);
-            Build(items.Property(x => x.N), side.N);
+        if (side.WideKey) items.HasKey(x => new { x.Id, x.B }).IsClustered(side.ClusteredKey);
+        else items.HasKey(x => x.Id).IsClustered(side.ClusteredKey);
+        items.Property(x => x.Id).ValueGeneratedNever();
 
-            if (side.Declared && declared.Declare(side) is { } declaration) items.DeclareSqlServer(_ => [declaration]);
-        });
+        if (side.A.Dropped) items.Ignore(x => x.A);
+        else Build(items.Property(x => x.A), side.A);
+        Build(items.Property(x => x.B), side.B);
+        Build(items.Property(x => x.N), side.N);
+
+        if (side.Declared && declared.Declare(side) is { } declaration) items.DeclareSqlServer(_ => [declaration]);
+    };
 
     private static void Build<T>(PropertyBuilder<T> property, Column column)
     {

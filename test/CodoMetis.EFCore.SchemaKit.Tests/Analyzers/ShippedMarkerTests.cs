@@ -43,7 +43,7 @@ public sealed class ShippedMarkerTests
             $"These parameters take a lambda and carry no [{MarkerName}(\"{PgSchema.Spelling.Provider}\")], so the analyzer does not "
             + "look at what a consumer writes there: " + string.Join(", ", unmarked));
 
-        // The marker adds nothing to the public surface rc.1 freezes. The analyzer takes it by its
+        // The marker adds nothing to the packages' public surface. The analyzer takes it by its
         // name, from any namespace (#426), so where it is declared is the package's own affair.
         var marker = Marker(parameters[0].Parameter)!.AttributeType;
         Assert.IsFalse(marker.IsPublic, $"{marker.FullName} is public.");

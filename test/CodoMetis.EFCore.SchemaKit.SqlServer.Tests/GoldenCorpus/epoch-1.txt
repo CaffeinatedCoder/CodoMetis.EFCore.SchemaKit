@@ -1,0 +1,137 @@
+# CorpusModels.IndexesOf5x
+CREATE NONCLUSTERED INDEX [IX_accounts_Contact_City] ON [accounts] ([Contact_City]);
+CREATE NONCLUSTERED INDEX [IX_accounts_Kind_Rank] ON [accounts] ([Kind], [Rank] DESC);
+CREATE NONCLUSTERED INDEX [IX_accounts_Title_Nick] ON [accounts] ([Title], [Nick]) INCLUDE ([Rank], [Contact_City], [Contact_Phone]) WITH (FILLFACTOR = 70, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE);
+CREATE NONCLUSTERED INDEX [IX_boats_OwnerId] ON [boats] ([OwnerId]);
+CREATE NONCLUSTERED INDEX [IX_cars_OwnerId] ON [cars] ([OwnerId]);
+CREATE NONCLUSTERED INDEX [IX_ledgers_Memo] ON [fin].[ledgers] ([Memo]);
+CREATE NONCLUSTERED INDEX [IX_members_TeamId] ON [members] ([TeamId]);
+CREATE NONCLUSTERED INDEX [IX_vehicles_OwnerId] ON [vehicles] ([OwnerId]);
+CREATE NONCLUSTERED INDEX [ix_account_email_all] ON [accounts] ([Email]);
+CREATE NONCLUSTERED INDEX [ix_account_rank] ON [accounts] ([Rank]);
+CREATE UNIQUE CLUSTERED INDEX [cx_ledger] ON [fin].[ledgers] ([BookedAt], [Number] DESC) WITH (FILLFACTOR = 90, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE);
+CREATE UNIQUE NONCLUSTERED INDEX [IX_accounts_GranteeId_Kind] ON [accounts] ([GranteeId], [Kind]);
+CREATE UNIQUE NONCLUSTERED INDEX [ux_vehicle_plate] ON [boats] ([Plate]);
+CREATE UNIQUE NONCLUSTERED INDEX [ux_vehicle_plate] ON [cars] ([Plate]);
+CREATE UNIQUE NONCLUSTERED INDEX [ux_vehicle_plate] ON [vehicles] ([Plate]);
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_accounts_CreatedAt] ON [accounts] ([CreatedAt] DESC) WHERE [Score] IS NOT NULL');
+EXEC(N'CREATE NONCLUSTERED INDEX [ix_account_federated] ON [accounts] ([GranteeId], [Rank]) WHERE [DeletedOn] IS NOT NULL AND [Kind] = ''federated''');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_accounts_Kind_Nick_Score] ON [accounts] ([Kind], [Nick], [Score]) WHERE ([Nick] IS NOT NULL AND [Score] IS NOT NULL)');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_boats_Vin] ON [boats] ([Vin]) WHERE [Vin] IS NOT NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_cars_Vin] ON [cars] ([Vin]) WHERE [Vin] IS NOT NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_members_Badge] ON [members] ([Badge]) WHERE [LeftOn] IS NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_members_Handle] ON [members] ([Handle]) WHERE [LeftOn] IS NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_members_TeamId_Handle] ON [members] ([TeamId], [Handle]) WHERE ([TeamId] > 0) AND ([LeftOn] IS NULL)');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [IX_vehicles_Vin] ON [vehicles] ([Vin]) WHERE [Vin] IS NOT NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [ux_account_email_active] ON [accounts] ([Email]) WHERE [DeletedOn] IS NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [ux_account_fax] ON [accounts] ([Contact_Fax]) INCLUDE ([Rank]) WHERE [Contact_Fax] IS NOT NULL WITH (FILLFACTOR = 80, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = ROW)');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [ux_account_nick] ON [accounts] ([Nick]) WHERE [Nick] IS NOT NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [ux_account_phone] ON [accounts] ([Contact_Phone]) WHERE [DeletedOn] IS NULL');
+EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [ux_account_score_ranked] ON [accounts] ([Score]) WHERE [Rank] > 0');
+
+# CorpusModels.NonclusteredOptions
+CREATE NONCLUSTERED INDEX [IX_descending] ON [Invoices] ([Number] DESC);
+CREATE NONCLUSTERED INDEX [IX_fill_factor] ON [Invoices] ([Number]) WITH (FILLFACTOR = 70);
+CREATE NONCLUSTERED INDEX [IX_include] ON [Invoices] ([Number]) INCLUDE ([Total], [Billing_City]);
+CREATE NONCLUSTERED INDEX [IX_none] ON [Invoices] ([Number]);
+CREATE NONCLUSTERED INDEX [IX_online] ON [Invoices] ([Number]) WITH (ONLINE = ON);
+CREATE NONCLUSTERED INDEX [IX_page] ON [Invoices] ([Number]) WITH (DATA_COMPRESSION = PAGE);
+CREATE NONCLUSTERED INDEX [IX_plain] ON [Invoices] ([Number]);
+CREATE NONCLUSTERED INDEX [IX_row] ON [Invoices] ([Number]) WITH (DATA_COMPRESSION = ROW);
+CREATE NONCLUSTERED INDEX [IX_sorted] ON [Invoices] ([Number]) WITH (SORT_IN_TEMPDB = ON);
+CREATE UNIQUE NONCLUSTERED INDEX [IX_unique] ON [Invoices] ([Number]);
+
+# CorpusModels.ClusteredOptions
+CREATE CLUSTERED INDEX [CX_sorted] ON [Tickets] ([QueueId]) WITH (SORT_IN_TEMPDB = ON, DATA_COMPRESSION = NONE);
+CREATE CLUSTERED INDEX [IX_Customers_Name] ON [Customers] ([Name]) WITH (DATA_COMPRESSION = ROW);
+CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]) WITH (FILLFACTOR = 90, DATA_COMPRESSION = NONE);
+CREATE UNIQUE CLUSTERED INDEX [IX_Orders_Number] ON [sales].[Orders] ([Number]) WITH (ONLINE = ON, DATA_COMPRESSION = NONE);
+
+# IndexModels.Both
+CREATE CLUSTERED INDEX [CX_invoices_issued] ON [Invoices] ([IssuedOn] DESC, [Id]) WITH (DATA_COMPRESSION = NONE);
+CREATE UNIQUE NONCLUSTERED INDEX [UX_invoices_customer_number] ON [Invoices] ([CustomerId], [Number] DESC) INCLUDE ([Total], [Note]) WITH (FILLFACTOR = 80, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE);
+
+# IndexModels.ClusteredWithNoCompressionSaid
+CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);
+
+# IndexModels.ClusteredWithNoneSaid
+CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);
+
+# IndexModels.ClusteredWithPages
+CREATE CLUSTERED INDEX [CX] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = PAGE);
+
+# IndexModels.Unnamed
+CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);
+CREATE NONCLUSTERED INDEX [IX_Invoices_CustomerId_Number] ON [Invoices] ([CustomerId], [Number]);
+
+# IndexModels.ByCityAndZip
+CREATE NONCLUSTERED INDEX [IX_Invoices_Billing_City_Billing_Zip] ON [Invoices] ([Billing_City], [Billing_Zip] DESC) INCLUDE ([Number]);
+
+# IndexModels.UnnamedKeyColumnRenamed
+CREATE CLUSTERED INDEX [IX_Invoices_IssuedOn] ON [Invoices] ([IssuedOn]) WITH (DATA_COMPRESSION = NONE);
+CREATE NONCLUSTERED INDEX [IX_Invoices_CustomerId_No] ON [Invoices] ([CustomerId], [No]);
+
+# IndexModels.OddlyNamed
+CREATE NONCLUSTERED INDEX [IX_it's [odd]]] ON [Invoices] ([Number]);
+
+# IndexModels.TableMoved
+CREATE NONCLUSTERED INDEX [IX_invoices_number] ON [billing].[Invoices] ([Number]) INCLUDE ([Total]);
+
+# IndexModels.Tpc
+CREATE UNIQUE NONCLUSTERED INDEX [UX_documents_code] ON [Letters] ([Code]);
+CREATE UNIQUE NONCLUSTERED INDEX [UX_documents_code] ON [Memos] ([Code]);
+
+# IndexModels.TpcClusteredOnHeaps
+CREATE CLUSTERED INDEX [CX_documents_code] ON [Letters] ([Code]) WITH (DATA_COMPRESSION = NONE);
+CREATE CLUSTERED INDEX [CX_documents_code] ON [Memos] ([Code]) WITH (DATA_COMPRESSION = NONE);
+
+# CorpusModels.SplitNotes
+CREATE NONCLUSTERED INDEX [IX_InvoiceNotes_Note] ON [InvoiceNotes] ([Note]);
+
+# DerivedTypeModels.Declared
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_stay_guest] ON [Berths] ([BerthStay_GuestId]) INCLUDE ([GuestId]) WHERE [GuestId] > 0');
+
+# FilterModels.Relabelled
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_tickets_tagged] ON [Tickets] ([QueueId]) INCLUDE ([Title]) WHERE [Label] IS NOT NULL');
+
+# CorpusModels.Conditions
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_Tickets_QueueId] ON [Tickets] ([QueueId]) WHERE [Open] = CAST(1 AS bit)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_added] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(1 AS bit)) AND ([DeletedOn] IS NULL)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_and] ON [Tickets] ([QueueId]) WHERE (([Open] = CAST(1 AS bit) AND [Rank] > 1) AND [Tag] IS NOT NULL)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_behind_a_null_test] ON [Tickets] ([QueueId]) WHERE (([Tag] IS NOT NULL AND [Tag] <> N''spam'') AND [Tag] <> N''junk'')');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_bigint] ON [Tickets] ([QueueId]) WHERE [Size] = CAST(5 AS bigint)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_both] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(1 AS bit) AND ([Rank] IN (1, 2)))');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_both_with_a_comment] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(1 AS bit) AND ([Rank] > 1 -- urgent ⏎))');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_hand] ON [Tickets] ([QueueId]) WHERE [Rank] IN (1, 2)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_hand_on_two_lines] ON [Tickets] ([QueueId]) WHERE [Rank] > 1⏎AND [Tag] = N''it''''s''');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_date] ON [Tickets] ([QueueId]) WHERE [ClosedOn] > ''2026-01-01T00:00:00.0000000''');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_decimal] ON [Tickets] ([QueueId]) WHERE [Cost] >= 9.5');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_enum] ON [Tickets] ([QueueId]) WHERE [State] = N''Closed''');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_flag_negated] ON [Tickets] ([QueueId]) WHERE [Open] = CAST(0 AS bit)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_flag_that_can_be_null] ON [Tickets] ([QueueId]) WHERE [Escalated] = CAST(1 AS bit)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_flag_value_negated] ON [Tickets] ([QueueId]) WHERE [Escalated] = CAST(0 AS bit)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_guid] ON [Tickets] ([QueueId]) WHERE [Owner] = ''00000000-0000-0000-0000-000000000005''');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_has_value] ON [Tickets] ([QueueId]) WHERE [Score] IS NOT NULL');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_it''s [open]]] ON [Tickets] ([QueueId]) WHERE [Open] = CAST(1 AS bit)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_negative] ON [Tickets] ([QueueId]) WHERE [Rank] = -1');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_null] ON [Tickets] ([QueueId]) WHERE [Tag] IS NULL');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_or_negated] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(0 AS bit) AND [Rank] <= 1)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_order_negated] ON [Tickets] ([QueueId]) WHERE [Rank] <= 1');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_order_that_can_be_null] ON [Tickets] ([QueueId]) WHERE [Score] > 5');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_text] ON [Tickets] ([QueueId]) WHERE [Title] = N''it''''s''');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_text_not] ON [Tickets] ([QueueId]) WHERE [Title] <> N''spam''');
+
+# TerminatedModels.WithIt
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_ranked] ON [Tickets] ([QueueId]) WHERE [Rank] > 1');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_ranked_filled] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 WITH (FILLFACTOR = 80)');
+
+# CommentedModels.WithThem
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_backslash] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- kept in c:\ ⏎ WITH (FILLFACTOR = 60)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_every] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- urgent ⏎ WITH (FILLFACTOR = 70, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_filled] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- urgent ⏎ WITH (FILLFACTOR = 80)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_inner] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 /* one /* in */ it''s */ WITH (FILLFACTOR = 40)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_paged] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- urgent ⏎ WITH (DATA_COMPRESSION = PAGE)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_quote] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- it''s urgent ⏎ WITH (FILLFACTOR = 50)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_rowed] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- urgent ⏎ WITH (DATA_COMPRESSION = ROW)');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_terminated] ON [Tickets] ([QueueId]) WHERE [Rank] > 1 -- urgent ⏎ WITH (FILLFACTOR = 30)');
+

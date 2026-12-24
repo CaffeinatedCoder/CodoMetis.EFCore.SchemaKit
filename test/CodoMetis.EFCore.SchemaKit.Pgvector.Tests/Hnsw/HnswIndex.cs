@@ -166,13 +166,13 @@ public sealed record HnswIndex : IPostgresObject, ISchemaDeclaration<HnswIndex>
     /// <summary>
     /// The server's own rule between the two, with whatever is stated: a default of the other is
     /// the server's, 16 for m and 64 for ef_construction. Not in <c>init</c>, where an object
-    /// initializer sets one before the other; the factory and the contributor's <c>Resolve</c> ask it.
+    /// initializer sets one before the other; the factory asks it, and the contributor of a record that went around the factory.
     /// </summary>
-    public void RequireEfConstruction()
+    /// <returns>What is wrong, or null.</returns>
+    public string? AgainstEfConstruction()
     {
         var (built, links) = (EfConstruction ?? 64, M ?? 16);
-        if (built < 2 * links)
-            throw new ArgumentOutOfRangeException(nameof(EfConstruction), EfConstruction, $"ef_construction ({built}) must be at least twice m ({links}), as the server takes it.");
+        return built < 2 * links ? $"ef_construction ({built}) must be at least twice m ({links}), as the server takes it" : null;
     }
 
     public void Write(SchemaJsonWriter writer)
@@ -262,7 +262,8 @@ public static class PgSchemaHnswExtensions
             EfConstruction = efConstruction,
             Where = where is null ? null : PgSchema.Where(where).Predicate,
         };
-        index.RequireEfConstruction();
+        if (index.AgainstEfConstruction() is { } against)
+            throw new ArgumentOutOfRangeException(nameof(efConstruction), efConstruction, against + ".");
         return new HnswDeclaration<TEntity>(index);
     }
 }
