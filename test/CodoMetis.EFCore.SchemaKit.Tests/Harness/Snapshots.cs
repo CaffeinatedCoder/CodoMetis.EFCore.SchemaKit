@@ -22,13 +22,17 @@ internal static class Snapshots
 
     public static (IModel Model, string Code) Of(DbContext context)
     {
-        var code = new DesignTimeServicesBuilder(typeof(Snapshots).Assembly, typeof(Snapshots).Assembly, new OperationReporter(handler: null), [])
+        var code = Code(context);
+        return (Compile(code), code);
+    }
+
+    /// <summary>The code <c>migrations add</c> writes for the context's model, not compiled: for a context whose type no assembly on the disk holds.</summary>
+    public static string Code(DbContext context)
+        => new DesignTimeServicesBuilder(typeof(Snapshots).Assembly, typeof(Snapshots).Assembly, new OperationReporter(handler: null), [])
             .Build(context)
             .GetRequiredService<IMigrationsScaffolder>()
             .ScaffoldMigration("Initial", rootNamespace: "Scaffolded")
             .SnapshotCode;
-        return (Compile(code), code);
-    }
 
     /// <summary>
     /// The snapshot <c>migrations add</c> writes for the context's model, without the diff it

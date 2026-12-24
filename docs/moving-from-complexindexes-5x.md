@@ -919,7 +919,8 @@ what only shows when the code runs, such as a variable that holds null:
 - **A property with a converter compared with a value its type cannot hold,** such as an `int` property
   with a `long` of 5000000000, or `(object)x.Grade == (object)"65"` over a `char`. The converter cannot
   write that value, and the database would compare it with what is stored. Compare the property with a
-  value of its own type
+  value of its own type. An `==` you wrote on a value object works, as in `x.Email == "a@b.c"`, when the
+  column holds that value for it
   (`What_is_taken_beside_a_converted_property_is_true_of_the_rows_CSharp_says_on_SQLite`,
   [#626](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/626)).
 - **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
@@ -1201,7 +1202,7 @@ These have no replacement, on purpose:
 | `CompositeIndexSerializer`, `IndexPartsSerializer`, `ResolvedIndexPart` | The stored form is SchemaKit's own |
 | `IndexNameScope` | The provider's package knows where a name has to be unique |
 | `CustomDesignTimeServices`, `NpgsqlComplexIndexDesignTimeServices`, `SqlServerComplexIndexDesignTimeServices` | `UseSchemaKit()` covers `dotnet ef` too |
-| `CustomMigrationsModelDiffer`, its virtual methods and its `RuntimeWiringSentinel`, `NpgsqlComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexSqlGenerator` | SchemaKit's services are internal. A package of your own adds objects through the contributor contract, which is experimental (`SK9001`) and stays so in `11.0.0` |
+| `CustomMigrationsModelDiffer`, its virtual methods and its `RuntimeWiringSentinel`, `NpgsqlComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexSqlGenerator` | SchemaKit's services are internal. A package of your own [adds objects through the contributor contract](write-your-own-package.md), which is experimental (`SK9001`) and stays so in `11.0.0` |
 
 ## Limits of this preview
 

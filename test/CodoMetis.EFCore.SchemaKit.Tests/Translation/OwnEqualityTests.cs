@@ -1,0 +1,184 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.SqlServer;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage;
+
+#pragma warning disable CS0660, CS0661 // Each == is with another type; Equals and GetHashCode are the record's.
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Translation;
+
+public readonly record struct OwnSByte(sbyte Value) { public static bool operator ==(OwnSByte a, sbyte b) => a.Value == b; public static bool operator !=(OwnSByte a, sbyte b) => a.Value != b; }
+public readonly record struct OwnUShort(ushort Value)
+{
+    public static bool operator ==(OwnUShort a, ushort b) => a.Value == b;
+    public static bool operator !=(OwnUShort a, ushort b) => a.Value != b;
+    public static bool operator ==(ushort b, OwnUShort a) => a.Value == b;
+    public static bool operator !=(ushort b, OwnUShort a) => a.Value != b;
+}
+public readonly record struct OwnUInt(uint Value) { public static bool operator ==(OwnUInt a, uint b) => a.Value == b; public static bool operator !=(OwnUInt a, uint b) => a.Value != b; }
+public readonly record struct OwnULong(ulong Value) { public static bool operator ==(OwnULong a, ulong b) => a.Value == b; public static bool operator !=(OwnULong a, ulong b) => a.Value != b; }
+public readonly record struct OwnInt(int Value)
+{
+    public static bool operator ==(OwnInt a, long b) => a.Value == b;
+    public static bool operator !=(OwnInt a, long b) => a.Value != b;
+    public static bool operator ==(OwnInt a, double b) => a.Value == b;
+    public static bool operator !=(OwnInt a, double b) => a.Value != b;
+}
+public readonly record struct OwnAmount(decimal Value) { public static bool operator ==(OwnAmount a, decimal b) => a.Value == b; public static bool operator !=(OwnAmount a, decimal b) => a.Value != b; }
+public readonly record struct OwnRatio(double Value) { public static bool operator ==(OwnRatio a, double b) => a.Value == b; public static bool operator !=(OwnRatio a, double b) => a.Value != b; }
+public readonly record struct OwnLetter(char Value) { public static bool operator ==(OwnLetter a, char b) => a.Value == b; public static bool operator !=(OwnLetter a, char b) => a.Value != b; }
+public readonly record struct OwnFlag(bool Value) { public static bool operator ==(OwnFlag a, bool b) => a.Value == b; public static bool operator !=(OwnFlag a, bool b) => a.Value != b; }
+
+public sealed record OwnText(string Value)
+{
+    public string Get() => Value;
+    public static OwnText Checked(string value) => value.Length < 5 ? new OwnText(value) : throw new FormatException("Too long.");
+    public static bool operator ==(OwnText? a, string? b) => a?.Value == b;
+    public static bool operator !=(OwnText? a, string? b) => a?.Value != b;
+    public static bool operator ==(OwnText? a, int length) => a?.Value.Length == length;
+    public static bool operator !=(OwnText? a, int length) => a?.Value.Length != length;
+}
+
+public sealed class OwnBox { public OwnUShort Inside { get; set; } }
+
+public sealed class OwnRow
+{
+    public int Id { get; set; }
+    public OwnSByte SByte { get; set; }
+    public OwnUShort UShort { get; set; }
+    public OwnUInt? NUInt { get; set; }
+    public OwnUInt UInt { get; set; }
+    public OwnULong ULong { get; set; }
+    public OwnInt Int { get; set; }
+    public OwnInt AsLong { get; set; }
+    public OwnInt AsText { get; set; }
+    public OwnInt Tens { get; set; }
+    public OwnAmount Cents { get; set; }
+    public OwnRatio Ratio { get; set; }
+    public OwnFlag YesNo { get; set; }
+    public char Letter { get; set; }
+    public char Coded { get; set; }
+    public OwnText Text { get; set; } = new("");
+    public OwnText ByMethod { get; set; } = new("");
+    public OwnText ByCheck { get; set; } = new("");
+    public OwnText? NullTested { get; set; }
+    public OwnText Prefixed { get; set; } = new("");
+    public OwnText Lowered { get; set; } = new("");
+    public OwnLetter Initial { get; set; }
+    public OwnBox Box { get; set; } = new();
+}
+
+/// <summary>
+/// A value object compared by an operator of its own with what its converter stores, <c>x.Rank == 5</c>. No
+/// mapping writes such a value, so the translator does, and it is right where the column holds that very
+/// value for the value object it is equal to. That is asked of the converter and of the operator, and not
+/// read from the converter's expression: a provider puts a widening around a member it has no type for
+/// (Npgsql stores a <c>ushort</c> as an <c>int</c>), and a converter may call a method (#626).
+/// </summary>
+[TestClass]
+public sealed class OwnEqualityTests
+{
+    private sealed class Own(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<OwnRow>(row =>
+        {
+            row.Property(x => x.SByte).HasConversion(v => v.Value, v => new OwnSByte(v));
+            row.Property(x => x.UShort).HasConversion(v => v.Value, v => new OwnUShort(v));
+            row.Property(x => x.NUInt).HasConversion(v => v!.Value.Value, v => new OwnUInt(v));
+            row.Property(x => x.UInt).HasConversion(v => v.Value, v => new OwnUInt(v));
+            row.Property(x => x.ULong).HasConversion(v => v.Value, v => new OwnULong(v));
+            row.Property(x => x.Int).HasConversion(v => v.Value, v => new OwnInt(v));
+            row.Property(x => x.AsLong).HasConversion(v => (long)v.Value, v => new OwnInt((int)v));
+            row.Property(x => x.AsText).HasConversion(v => v.Value.ToString(), v => new OwnInt(int.Parse(v)));
+            row.Property(x => x.Tens).HasConversion(v => v.Value * 10, v => new OwnInt(v / 10));
+            row.Property(x => x.Cents).HasConversion(v => (long)(v.Value * 100), v => new OwnAmount(v / 100m));
+            row.Property(x => x.Ratio).HasConversion(v => v.Value, v => new OwnRatio(v));
+            row.Property(x => x.YesNo).HasConversion(v => v.Value ? "Y" : "N", v => new OwnFlag(v == "Y"));
+            row.Property(x => x.Coded).HasConversion<int>();
+            row.Property(x => x.Text).HasConversion(v => v.Value, v => new OwnText(v));
+            row.Property(x => x.ByMethod).HasConversion(v => v.Get(), v => new OwnText(v));
+            row.Property(x => x.ByCheck).HasConversion(v => v.Value, v => OwnText.Checked(v));
+            row.Property(x => x.NullTested).HasConversion(v => v == (OwnText?)null ? null : v.Value, v => v == null ? null : new OwnText(v));
+            row.Property(x => x.Lowered).HasConversion(v => v.Value.ToLower(), v => new OwnText(v));
+            row.Property(x => x.Initial).HasConversion(v => v.Value, v => new OwnLetter(v));
+            row.Property(x => x.Prefixed).HasConversion(v => "p" + v.Value, v => new OwnText(v.Substring(1)));
+            row.ComplexProperty(x => x.Box, box => { box.ToJson(); box.Property(x => x.Inside).HasConversion(v => v.Value, v => new OwnUShort(v)); });
+        });
+    }
+
+    private static string Bound(Provider provider, Expression<Func<OwnRow, bool>> lambda)
+    {
+        using var context = new Own(new DbContextOptionsBuilder().UseProvider(provider).Options);
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OwnRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        try
+        {
+            return UnboundLambda.Of(lambda, provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling, isPredicate: true).Translate(facts);
+        }
+        catch (NotSupportedException refused)
+        {
+            return refused.Message;
+        }
+    }
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.Sqlite)]
+    public void A_value_the_column_holds_for_the_value_object_it_is_equal_to_is_taken(Provider provider)
+    {
+        (Expression<Func<OwnRow, bool>> Lambda, string Bound)[] rows =
+        [
+            (x => x.SByte == (sbyte)-5, "{SByte} = -5"), (x => x.UShort == (ushort)5, "{UShort} = 5"), (x => x.UShort != (ushort)5, "{UShort} <> 5"), (x => (ushort)5 == x.UShort, "5 = {UShort}"),
+            (x => !(x.UShort == (ushort)5), "NOT ({UShort} = 5)"), (x => x.NUInt!.Value == 5u, "{NUInt} = 5"), (x => x.NUInt!.Value != 5u, "({NUInt} <> 5 OR {NUInt} IS NULL)"),
+            (x => x.UInt == 5u, "{UInt} = 5"), (x => x.ULong == ulong.MaxValue, "{ULong} = 18446744073709551615"), (x => x.Box.Inside == (ushort)5, "{Box.Inside} = 5"),
+            (x => x.Int == 5L, "{Int} = 5"), (x => x.Int == 5.0, "{Int} = 5"), (x => x.AsLong == 5L, "{AsLong} = 5"), (x => x.Ratio == 0.1, "{Ratio} = 0.1"), (x => x.Ratio != double.NaN, "{Ratio} <> 'NaN'"),
+            (x => x.Text == "A", "{Text} = 'A'"), (x => x.ByMethod == "A", "{ByMethod} = 'A'"), (x => x.ByMethod != "A", "{ByMethod} <> 'A'"),
+            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"), (x => x.Lowered == "a", "{Lowered} = 'a'"), (x => x.Initial == 'A', "{Initial} = 'A'"),
+        ];
+        foreach (var (lambda, bound) in rows)
+            Assert.AreEqual(bound, Bound(provider, lambda), lambda.ToString());
+    }
+
+    /// <summary>SQL Server's spelling has no literal of the unsigned types and the signed byte; the others are bound there too.</summary>
+    [TestMethod]
+    public void On_SQL_Server_what_has_a_literal_is_taken()
+    {
+        Assert.AreEqual("{Int} = CAST(5 AS bigint)", Bound(Provider.SqlServer, x => x.Int == 5L));
+        Assert.AreEqual("{AsLong} = CAST(5 AS bigint)", Bound(Provider.SqlServer, x => x.AsLong == 5L));
+        Assert.AreEqual("{Text} = N'A'", Bound(Provider.SqlServer, x => x.Text == "A"));
+        Assert.AreEqual("{ByMethod} = N'A'", Bound(Provider.SqlServer, x => x.ByMethod == "A"));
+        Assert.AreEqual("{NullTested} = N'A'", Bound(Provider.SqlServer, x => x.NullTested == "A"));
+        Assert.AreEqual("{Initial} = N'A'", Bound(Provider.SqlServer, x => x.Initial == 'A'));
+        StringAssert.Contains(Bound(Provider.SqlServer, x => x.UShort == (ushort)5), "cannot be written as a SQL literal");
+    }
+
+    /// <summary>
+    /// A converter the model does not state is said to be somebody else's: SQL Server stores a char through
+    /// one of its provider's, and the consumer who reads the message never wrote it.
+    /// </summary>
+    [TestMethod]
+    public void A_converter_of_the_providers_is_not_said_to_be_the_models()
+    {
+        StringAssert.Contains(Bound(Provider.SqlServer, x => (object)x.Letter == (object)"AbC"), "'Letter' is stored through a value converter, which your provider or a library has for a Char: ");
+        StringAssert.Contains(Bound(Provider.SqlServer, x => (object)x.Coded == (object)"AbC"), "'Coded' is stored through a value converter: ");
+        Assert.AreEqual("{Letter} = 'AbC'", Bound(Provider.Npgsql, x => (object)x.Letter == (object)"AbC"));
+    }
+
+    /// <summary>
+    /// Refused where the column holds something else for it, where no value object is it, and where the
+    /// operator compares another thing than what is stored: a text's length.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_value_the_column_holds_otherwise_is_refused(Provider provider)
+    {
+        Expression<Func<OwnRow, bool>>[] rows =
+        [
+            x => x.Prefixed == "A", x => x.Prefixed == "pA", x => x.Lowered == "A", x => x.AsText == 5L, x => x.Tens == 50L, x => x.Tens == 5L, x => x.Cents == 5m, x => x.Cents == 500m, x => x.YesNo == true,
+            x => x.Int == 5000000000L, x => x.Int == 5.5, x => x.Text == 1, x => x.ByCheck == "too long", x => (object)x.Text == (object)"A", x => (object)x.Int == (object)5,
+        ];
+        foreach (var lambda in rows)
+            StringAssert.Contains(Bound(provider, lambda), "is stored through a value converter: nothing writes the value as the column stores it", lambda.ToString());
+    }
+}
