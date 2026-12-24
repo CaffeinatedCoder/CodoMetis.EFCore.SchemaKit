@@ -116,7 +116,14 @@ internal static class Conversions
     /// <see cref="SilentConversions" /> for a comparison, whose number becomes the character (#603).
     /// </summary>
     internal static bool IsCharBesideANumber(System.Linq.Expressions.Expression operand, Type result)
-        => IsChar(Unconverted(operand).Type) && IsNumber(result);
+        => ReadsAChar(operand) && IsNumber(result);
+
+    /// <summary>
+    /// Whether a node is a char under conversions and the <c>Value</c> of a nullable, <c>((int?)x.Grade)!.Value</c>.
+    /// SQL written by hand is none, whatever its type says: what it yields is the consumer's own word.
+    /// </summary>
+    internal static bool ReadsAChar(System.Linq.Expressions.Expression node)
+        => Peel(node).Core is var core && IsChar(core.Type) && !RawSql.Is(core);
 
     /// <summary>
     /// Whether one side of a comparison is a char and the other a number, under the conversions C# puts
@@ -127,8 +134,8 @@ internal static class Conversions
     /// </summary>
     internal static bool ComparesACharWithANumber(System.Linq.Expressions.Expression left, System.Linq.Expressions.Expression right)
     {
-        var (one, other) = (Unconverted(left).Type, Unconverted(right).Type);
-        return (IsChar(one) && IsNumber(other)) || (IsNumber(one) && IsChar(other));
+        var (one, other) = (Peel(left).Core, Peel(right).Core);
+        return (ReadsAChar(one) && IsNumber(other.Type) && !RawSql.Is(other)) || (IsNumber(one.Type) && !RawSql.Is(one) && ReadsAChar(other));
     }
 
     /// <summary>
@@ -153,13 +160,48 @@ internal static class Conversions
              : type == typeof(bool)                                                                    ? "bool"
              : type == typeof(Guid)                                                                    ? "Guid"
              : type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly)  ? "date"
-             : type == typeof(TimeOnly) || type == typeof(TimeSpan)                                    ? "time"
+             : type == typeof(TimeOnly)                                                                ? "time"
+             : type == typeof(TimeSpan)                                                                ? "duration"
              :                                                                                           null;
     }
 
     internal static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
 
-    private static bool IsNumber(Type type) => Type.GetTypeCode(Nullable.GetUnderlyingType(type) ?? type) is >= TypeCode.SByte and <= TypeCode.Decimal;
+    /// <summary>
+    /// Whether a number is the same number as one of another type, 65m as an <c>int</c> and 65.5m not (#625). One
+    /// the type has no room for is not judged here: no column of the type holds it, and it is written as it is.
+    /// </summary>
+    internal static bool Survives(object number, Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (number.GetType() == type) return true;
+
+        try
+        {
+            var made = Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
+            return Convert.ChangeType(made, number.GetType(), CultureInfo.InvariantCulture).Equals(number);
+        }
+        catch (OverflowException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>The char a number is the code of, or null for one no char has: 70000, -1, 65.5.</summary>
+    internal static char? CharOf(object number)
+    {
+        try
+        {
+            var code = Convert.ToDecimal(number, CultureInfo.InvariantCulture);
+            return code is >= char.MinValue and <= char.MaxValue && decimal.Truncate(code) == code ? (char)code : null;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool IsNumber(Type type) => Type.GetTypeCode(Nullable.GetUnderlyingType(type) ?? type) is >= TypeCode.SByte and <= TypeCode.Decimal;
 
     /// <summary>
     /// Whether a <c>??</c> gives a NaN or an infinity for an integer that is null. The column has no such

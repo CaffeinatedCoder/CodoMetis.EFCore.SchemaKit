@@ -32,6 +32,10 @@ public sealed class KindRow
     public double Dbl { get; set; }
     public Guid Guid { get; set; }
     public DateTime Date { get; set; }
+    public DateOnly Day { get; set; }
+    public DateTimeOffset At { get; set; }
+    public TimeOnly Clock { get; set; }
+    public TimeSpan Span { get; set; }
 }
 
 /// <summary>
@@ -42,21 +46,26 @@ public sealed class KindRow
 internal static class KindsFamily
 {
     private static readonly string[] Atoms =
-        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")"];
+        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "x.Day", "x.At", "x.Clock", "x.Span", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")"];
 
     private static readonly string[] Casts = ["", "(int)", "(int?)", "(long)", "(long)(int)", "(object)", "(object)(int)", "(char)"];
 
     private static readonly string[] Values =
-        ["'A'", "65", "(short)65", "65L", "(long?)65L", "\"A\"", "(char?)'A'", "(int?)65", "(object)65", "(object)'A'", "(object)\"A\"", "65.0", "65m", "(byte)65"];
+        ["'A'", "65", "(short)65", "65L", "(long?)65L", "\"A\"", "(char?)'A'", "(int?)65", "(object)65", "(object)'A'", "(object)\"A\"", "65.0", "65m", "(byte)65",
+         "(object)65m", "(object)65.5m", "(object)65.5", "(object)0.1", "(object)70000", "(object)65ul", "(object)70000ul", "(object)-1", "(object)5000000000L", "(object)\"65\"", "(object)true", "(object)Guid.Empty", "(object)new DateOnly(2026, 1, 1)", "(object)new TimeOnly(1, 0)", "(object)new TimeSpan(1, 0, 0)"];
+
+    // Every expression under each cast, and through a nullable of a number: its Value, and whether it has one.
+    private static readonly List<string> Sides =
+        [.. from atom in Atoms from cast in Casts select cast + atom, .. Atoms.Select(atom => $"((int?){atom})!.Value"), .. Atoms.Select(atom => $"((long?)(int?){atom})!.Value"), .. Atoms.Select(atom => $"((int?){atom}).HasValue")];
 
     /// <summary>The conditions, without <c>x =&gt;</c>. The grid crosses blindly: what does not compile is no row.</summary>
     public static IEnumerable<string> Conditions()
     {
-        var sides = (from atom in Atoms from cast in Casts select cast + atom).ToList();
-        foreach (var left in sides)
+        foreach (var left in Sides)
         {
-            foreach (var right in sides) yield return $"{left} == {right}";
-            foreach (var right in sides.Where(side => side.Contains("Chr") || left.Contains("Chr"))) yield return $"{left} < {right}";
+            yield return left;
+            foreach (var right in Sides) yield return $"{left} == {right}";
+            foreach (var right in Sides.Where(side => side.Contains("Chr") || left.Contains("Chr"))) yield return $"{left} < {right}";
             foreach (var value in Values)
             {
                 yield return $"{left} == {value}";
@@ -74,15 +83,14 @@ internal static class KindsFamily
             yield return $"x.Txt.Substring({left}).Length > 40";
             yield return $"x.Txt.Substring(0, {left}).Length == 65";
             yield return $"x.Str.Replace(\"A\", {left}) == \"A\"";
-            foreach (var right in sides.Concat(Values)) yield return $"({left} ?? {right}) == {left}";
+            foreach (var right in Atoms.Concat(Atoms.Select(atom => "(object)" + atom)).Concat(Values)) yield return $"({left} ?? {right}) == {left}";
         }
     }
 
     /// <summary>The same as keys: each by itself, joined to a text, handed to a method and in a <c>??</c>.</summary>
     public static IEnumerable<string> Keys()
     {
-        var sides = (from atom in Atoms from cast in Casts select cast + atom).ToList();
-        foreach (var left in sides)
+        foreach (var left in Sides)
         {
             yield return left;
             yield return $"x.Str + {left}";
@@ -102,6 +110,7 @@ internal static class KindsFamily
         {
             Id = id, Str = str, NStr = nStr, Txt = text, Chr = chr, NChr = nChr, Int = number, NInt = nNumber, Short = (short)number, Long = number, NUint = (uint?)nNumber,
             Bool = number == 5, Dec = number, Dbl = number, Guid = Guid.Empty, Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            Day = new DateOnly(2026, 1, id), At = new DateTimeOffset(2026, 1, id, 0, 0, 0, TimeSpan.Zero), Clock = new TimeOnly(id, 0), Span = new TimeSpan(id, 0, 0),
         };
     }
 
@@ -110,9 +119,10 @@ internal static class KindsFamily
     {
         /// <summary>
         /// Under <c>object</c> C# compares two references, which no two boxes share; a database and EF
-        /// Core's query compare the values, and all that is asked is that the database takes it.
+        /// Core's query compare the values, so that is what a lambda with such a comparison is held to
+        /// (<see cref="ByValue" />): 65.5 beside an int was made 66, and the rows with 66 were found (#625).
         /// </summary>
-        public bool IsRight => Refusal is null && (ComparesReferences || InCSharp is null || InCSharp == InTheDatabase);
+        public bool IsRight => Refusal is null && (InCSharp is null || InCSharp == InTheDatabase);
 
         public override string ToString() => $"{Lambda}\n    {Sql}: {Refusal ?? $"true of [{InTheDatabase}] in the database, and of [{InCSharp}] in C#"}";
     }
@@ -147,13 +157,11 @@ internal static class KindsFamily
 
             if (!written(sql)) continue;
 
-            var references = new ReferenceFinder();
-            references.Visit(lambda);
-
+            var references = new ByValue();
             string? says = null;
             try
             {
-                var holds = lambda.Compile(preferInterpretation: true);
+                var holds = ((Expression<Func<KindRow, bool>>)references.Visit(lambda)).Compile(preferInterpretation: true);
                 says = string.Join(",", rows.Where(holds).Select(row => row.Id));
             }
             catch (Exception e) when (e is InvalidOperationException or NullReferenceException or ArgumentOutOfRangeException)
@@ -179,15 +187,43 @@ internal static class KindsFamily
         return answers;
     }
 
-    private sealed class ReferenceFinder : ExpressionVisitor
+    /// <summary>A lambda with every comparison of two references made one of the values.</summary>
+    private sealed class ByValue : ExpressionVisitor
     {
         public bool Found { get; private set; }
 
         protected override Expression VisitBinary(BinaryExpression node)
         {
-            Found |= node.NodeType is ExpressionType.Equal or ExpressionType.NotEqual && node.Method is null && !node.Left.Type.IsValueType;
-            return base.VisitBinary(node);
+            if (node.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual) || node.Method is not null || node.Left.Type.IsValueType)
+                return base.VisitBinary(node);
+
+            Found = true;
+            Expression equal = Expression.Call(((Func<object?, object?, bool>)AreEqual).Method, Visit(node.Left)!, Visit(node.Right)!);
+            return node.NodeType == ExpressionType.Equal ? equal : Expression.Not(equal);
         }
+
+        // Two of one kind, of whatever type each is: 65 and 65m, "A" and 'A'.
+        private static bool AreEqual(object? left, object? right) => (left, right) switch
+        {
+            (null, null)                        => true,
+            (null, _) or (_, null)              => false,
+            (string or char, string or char)    => left.ToString() == right.ToString(),
+            (double one, _)                     => one.Equals(Convert.ToDouble(right, System.Globalization.CultureInfo.InvariantCulture)),
+            (_, double other)                   => other.Equals(Convert.ToDouble(left, System.Globalization.CultureInfo.InvariantCulture)),
+            _ when IsNumber(left)               => Convert.ToDecimal(left, System.Globalization.CultureInfo.InvariantCulture) == Convert.ToDecimal(right, System.Globalization.CultureInfo.InvariantCulture),
+            _ when left.GetType() != right.GetType() => Moment(left) == Moment(right),
+            _                                   => left.Equals(right),
+        };
+
+        private static bool IsNumber(object value) => value is int or long or short or byte or uint or ulong or decimal;
+
+        private static DateTime Moment(object value) => value switch
+        {
+            DateTime date         => date,
+            DateTimeOffset offset => offset.UtcDateTime,
+            DateOnly day          => day.ToDateTime(TimeOnly.MinValue),
+            _                     => throw new InvalidOperationException($"No moment: {value.GetType()}"),
+        };
     }
 
     private sealed class Kinds(DbContextOptions options) : DbContext(options)

@@ -14,7 +14,21 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor Conversion = new(
         "SK2001",
         "A declaration has no spelling for this conversion",
-        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. A char is compared with a number by its code in C#, and in the database by what the column stores, the character unless a converter says otherwise; anywhere else its code is no conversion that is left out. Two kinds of value, a text and a number, stand beside each other under object alone, and no database compares them. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
+        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    // Two more conversions that have no spelling, each with the way out that is its own: the messages of
+    // the translator's CodeOfAChar and CharacterComparedWithANumber, and of its TwoKindsUnderObject.
+    public static readonly DiagnosticDescriptor CodeOfAChar = new(
+        "SK2001",
+        "A declaration has no spelling for the code of a char",
+        "The lambda reads a char as a number, its code. The conversion would be left out, and the database reads what the column stores, the character unless a converter says otherwise. Use the char itself (x.Code + x.Grade), or compare it with, or give the ??, a char ('A')." + Sql,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor TwoKinds = new(
+        "SK2001",
+        "A declaration has no spelling for two kinds of value under object",
+        "The lambda puts a {0} beside a {1}, which C# takes under object and a database does not. Compare the property with, or give the ??, a value of its own type (x.Code == \"5\")." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor EnumConversion = new(

@@ -1830,15 +1830,23 @@ what is still missing: `[SchemaFunction]`).
 - **The code of a `char` is refused wherever it is not compared,** and two kinds of value under `object`
   (#623). `ConversionCheck` refuses a conversion of a `char` to a number by default, and
   `VisitCompared` lets it through beside a value, which is written as the character, beside another
-  `char` and beside SQL written by hand; a place nobody thought of is refused. `x.Str + (int)x.Chr`
-  joined the character in a migration that applied. A conversion around the whole key is no part of
-  it: `(int)x.Grade` is the column. `Conversions.Kind` says which types a database keeps apart, and
-  what it says nothing of, an enum or a value object, is not judged. Two of one kind under `object`
-  are taken: C# compares two references there, and the database and EF Core's query the values.
-- **`KindsFamily` is the guard of both,** 17 properties and expressions under 8 casts beside each other
-  and beside 14 values, in each place a value stands. What is taken of it runs on SQLite without a
-  server and on PostgreSQL, and has to be true of the rows C# says (`KindsTests`); the analyzer is
-  held to it too, 16,120 rows with the keys. A kind of value or a place added there is asked everywhere.
+  `char`, beside SQL written by hand and in a null test; a place nobody thought of is refused.
+  `x.Str + (int)x.Chr` joined the character in a migration that applied. A conversion around the
+  whole key is no part of it: `(int)x.Grade` is the column, and so is `((int?)x.Grade)!.Value`, which
+  is why `Conversions.ReadsAChar` peels. SQL written by hand is no `char` whatever its type says.
+  `Conversions.Kind` says which types a database keeps apart, and what it says nothing of, an enum or
+  a value object, is not judged.
+- **Two of one kind under `object` are compared as values,** which is what the database and EF Core's
+  query do, where C# compares two references. So a number the property's type would make another is
+  refused, 65.5 beside an `int`, which was written as 66 (#625, `Conversions.Survives`); one the type
+  has no room for is written as it is and is true of no row.
+- **`KindsFamily` is the guard of both,** 21 properties and expressions under 8 casts and through a
+  nullable's `Value` and `HasValue`, beside each other and beside 29 values, in each place a value
+  stands. What is taken of it runs on SQLite without a server and on PostgreSQL, and has to be true of
+  the rows C# says, or under `object` of the rows whose values are equal (`KindsTests`); the
+  analyzer is held to it too, 23,027 rows with the keys. A kind of value or a place added there is
+  asked everywhere, and `Two_types_stand_beside_each_other_under_object_when_they_are_of_one_kind`
+  has the table of kinds.
 - **A null test of an enum is taken, however the enum is stored** (#605, decided by the maintainer
   on 2026-12-23): `x.Kind == null` is `IS NULL`, as `HasValue` is. The refusal of a compared enum is
   asked behind it, and a cast around the enum still has to keep its value. The parity sweep has

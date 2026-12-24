@@ -578,8 +578,8 @@ internal static class SchemaKitStrings
            $"{Enum.GetUnderlyingType(enumType).Name}. C# compares the enum as a wider number, so the comparison has one answer for " +
            "every row, and the column holds no such value to compare with. Compare the property with a value of the enum.";
 
-    public static string NotACharacter(System.Linq.Expressions.Expression node, decimal code)
-        => $"The expression '{node}' compares a char with {code}, which no char has. C# compares the char as a number, so " +
+    public static string NotACharacter(System.Linq.Expressions.Expression node, object code)
+        => $"The expression '{node}' compares a char with {Convert.ToString(code, System.Globalization.CultureInfo.InvariantCulture)}, which no char has. C# compares the char as a number, so " +
            "the comparison has one answer for every row, while the column is compared with a character and the number " +
            $"would be stored as another one. Compare the property with a char ('A'); where a number is meant: {WriteItAsSql}";
 
@@ -614,6 +614,11 @@ internal static class SchemaKitStrings
     public static string TwoKindsUnderObject(System.Linq.Expressions.Expression node, string left, string right)
         => $"'{node}' puts a {left} beside a {right}, which C# takes under object and a database does not. Compare the property with, or give " +
            $"the ??, a value of its own type (x.Code == \"5\"); where the two are what is meant: {WriteItAsSql}";
+
+    public static string NumberMadeAnother(System.Linq.Expressions.Expression node, object number, Type type)
+        => $"'{node}' compares {Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)} with a property of type {TypeName(type)}, " +
+           $"which C# takes under object. No {TypeName(type)} is that number, and written as one it would be another. Compare the property with a value " +
+           $"of its own type (x.Count == 65); where the number is what is meant: {WriteItAsSql}";
 
     public static string NotFiniteBesideAnInteger(System.Linq.Expressions.Expression node, Type from)
         => $"'{node}' gives a NaN or an infinity for a {TypeName(from)}, whose column has no such number: the database reads it as the " +

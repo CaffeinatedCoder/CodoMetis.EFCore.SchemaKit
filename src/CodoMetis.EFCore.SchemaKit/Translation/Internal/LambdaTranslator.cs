@@ -336,8 +336,7 @@ internal static partial class LambdaTranslator
                 RefuseEnum(node.Right);
 
                 // SQL written by hand on one side is the consumer's own word for what is compared.
-                if (DependsOnParameter(node.Left, root) && DependsOnParameter(node.Right, root) && Conversions.ComparesACharWithANumber(node.Left, node.Right)
-                    && !RawSql.Is(Conversions.Unconverted(node.Left)) && !RawSql.Is(Conversions.Unconverted(node.Right)))
+                if (DependsOnParameter(node.Left, root) && DependsOnParameter(node.Right, root) && Conversions.ComparesACharWithANumber(node.Left, node.Right))
                     throw new NotSupportedException(SchemaKitStrings.CharacterComparedWithANumber(node));
 
                 RequireOneKind(node);
@@ -346,6 +345,17 @@ internal static partial class LambdaTranslator
                 // written by hand the code is compared as what the column stores.
                 VisitCompared(node.Left);
                 VisitCompared(node.Right);
+
+                // A number no char has is refused where it is written, whoever writes the value.
+                if (IsConvertedChar(node.Left)) CharCode(node.Right, root);
+                if (IsConvertedChar(node.Right)) CharCode(node.Left, root);
+
+                // Under object alone the two are not one type already, and the value would be made the
+                // property's: 65.5 beside an int was written as 66 (#625).
+                if (ValueComparison(node, root) is { Path: var compared, Value: var number } && Conversions.Peel(compared).Core.Type is var property
+                    && Conversions.IsNumber(property) && Conversions.IsNumber(number.GetType()) && !Conversions.Survives(number, property))
+                    throw new NotSupportedException(SchemaKitStrings.NumberMadeAnother(node, number, property));
+
                 return node;
             }
 
@@ -364,18 +374,18 @@ internal static partial class LambdaTranslator
         public void Check(System.Linq.Expressions.Expression body) => Visit(Through(body));
 
         private void VisitCompared(System.Linq.Expressions.Expression side)
-            => Visit(DependsOnParameter(side, root) && Conversions.IsChar(Conversions.Unconverted(side).Type) ? Through(side) : side);
+            => Visit(DependsOnParameter(side, root) && Conversions.ReadsAChar(side) ? Through(side) : side);
 
-        // What is under the conversions, each of which has to be one that is left out.
+        // What is under the conversions and the Value of a nullable: each conversion has to be one that is left out.
         private System.Linq.Expressions.Expression Through(System.Linq.Expressions.Expression node)
         {
-            while (Conversions.Converted(node) is { } operand && DependsOnParameter(node, root))
-            {
-                RequireSilent(node, operand);
-                node = operand;
-            }
+            if (!DependsOnParameter(node, root)) return node;
 
-            return node;
+            var (core, conversions) = Conversions.Peel(node);
+            foreach (var conversion in conversions)
+                RequireSilent(conversion, conversion.Operand);
+
+            return core;
         }
 
         private static void RequireSilent(System.Linq.Expressions.Expression node, System.Linq.Expressions.Expression operand)
@@ -428,16 +438,27 @@ internal static partial class LambdaTranslator
         }
 
         // A cast of the parameter to a derived type, as what a member is read on, is a step of
-        // the path and no conversion of a value (#85).
+        // the path and no conversion of a value (#85). A HasValue is a null test, and a char's code is
+        // null where the char is.
         protected override System.Linq.Expressions.Expression VisitMember(MemberExpression node)
-            => node.Expression is { } target && Conversions.DerivedStep(target, out _) is not null ? node : base.VisitMember(node);
+        {
+            if (node.Expression is { } target && Conversions.DerivedStep(target, out _) is not null)
+                return node;
+            if (IsHasValue(node, root))
+            {
+                VisitCompared(node.Expression!);
+                return node;
+            }
+
+            return base.VisitMember(node);
+        }
 
         protected override System.Linq.Expressions.Expression VisitUnary(UnaryExpression node)
         {
             if (Conversions.Converted(node) is { } operand)
             {
                 RequireSilent(node, operand);
-                if (Conversions.MakesTheCodeOfAChar(operand.Type, node.Type))
+                if (Conversions.MakesTheCodeOfAChar(operand.Type, node.Type) && !RawSql.Is(operand))
                     throw new NotSupportedException(SchemaKitStrings.CodeOfAChar(node));
             }
 
@@ -735,7 +756,8 @@ internal static partial class LambdaTranslator
     // has the store type of its C# type, and EF Core's query casts it alike (R5): over
     // x.Code.Length > 5L the index on length("Code") > 5 served no query.
     private static TranslationFacts.Widening? Widened(System.Linq.Expressions.Expression node, System.Linq.Expressions.Expression? other, Scope root)
-        => WidenedTo(node) is not { } to || !DependsOnParameter(node, root) ? null
+        // The code of a char is the character to a database, whatever number C# makes of it.
+        => WidenedTo(node) is not { } to || !DependsOnParameter(node, root) || Conversions.ReadsAChar(node) ? null
          : PathOf(node, root) is { } path                                    ? root.Facts.Widened(path, to)
          : other is not null && ReadAs(other, root) is { } read && read != (Nullable.GetUnderlyingType(to) ?? to) ? null
          :                                                                     root.Facts.Widened(Conversions.Unconverted(node).Type, to);
@@ -898,23 +920,21 @@ internal static partial class LambdaTranslator
         return root.Facts.OfTheModel ? root.Facts.StoredLiteral(path, value) : BoundLater;
     }
 
+    // A char C# made something else of, under any conversions and the Value of a nullable. What SQL
+    // written by hand yields is its writer's word, and the value beside it is written as before: as a
+    // character where C# compares the two as ints, and otherwise as the number it is.
     private static bool IsConvertedChar(System.Linq.Expressions.Expression node)
-        => Conversions.Converted(node) is not null && Conversions.IsChar(Conversions.Unconverted(node).Type);
+        => Conversions.ReadsAChar(node) ? !Conversions.IsChar(node.Type) : Conversions.Converted(node) is { } operand && Conversions.IsChar(operand.Type);
 
     // A number no char has would wrap round to another char (65601 to 'A'), and the comparison C#
-    // answers alike for every row would hold for some rows only (#168).
+    // answers alike for every row would hold for some rows only (#168). The number is a code whatever
+    // type C# compared the two as, a long or an int? among them.
     private static char? CharCode(System.Linq.Expressions.Expression node, Scope root)
     {
-        // A captured int? and a long are codes like an int: the type is what C# compared the two as.
-        if (DependsOnParameter(node, root) || Evaluate(node) is not { } value || !Conversions.Integers.Contains(value.GetType()))
+        if (DependsOnParameter(node, root) || Evaluate(node) is not { } value || !Conversions.IsNumber(value.GetType()))
             return null;
 
-        var code = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
-
-        if (code < char.MinValue || code > char.MaxValue)
-            throw new NotSupportedException(SchemaKitStrings.NotACharacter(node, code));
-
-        return (char)code;
+        return Conversions.CharOf(value) ?? throw new NotSupportedException(SchemaKitStrings.NotACharacter(node, value));
     }
 
     private static bool IsHasValue(System.Linq.Expressions.Expression node, Scope root)

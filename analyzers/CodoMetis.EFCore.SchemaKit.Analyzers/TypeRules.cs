@@ -98,7 +98,8 @@ internal static class TypeRules
             "System.Boolean"                                                  => "bool",
             "System.Guid"                                                     => "Guid",
             "System.DateTime" or "System.DateTimeOffset" or "System.DateOnly" => "date",
-            "System.TimeOnly" or "System.TimeSpan"                            => "time",
+            "System.TimeOnly"                                                 => "time",
+            "System.TimeSpan"                                                 => "duration",
             _                                                                 => null,
         };
     }
@@ -154,12 +155,40 @@ internal static class TypeRules
         return SymbolEqualityComparer.Default.Equals(number, target) || Silent.Contains((Name(number), Name(target)));
     }
 
-    /// <summary>Whether a constant is one of an integer type.</summary>
-    public static bool IsInteger(object value) => Integers.Contains(value.GetType().FullName!);
+    /// <summary>Whether a constant is a number.</summary>
+    public static bool IsNumber(object value) => Integers.Contains(value.GetType().FullName!) || value is float or double or decimal;
 
-    /// <summary>Whether an integer is the code of a char.</summary>
-    public static bool IsACharacter(object integer)
-        => (integer is ulong unsigned ? (decimal)unsigned : Convert.ToInt64(integer, System.Globalization.CultureInfo.InvariantCulture)) is >= char.MinValue and <= char.MaxValue;
+    /// <summary><c>Conversions.CharOf</c>: whether a number is the code of a char.</summary>
+    public static bool IsACharacter(object number)
+    {
+        try
+        {
+            var code = Convert.ToDecimal(number, System.Globalization.CultureInfo.InvariantCulture);
+            return code is >= char.MinValue and <= char.MaxValue && decimal.Truncate(code) == code;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary><c>Conversions.Survives</c>: whether a number is the same number as one of the type.</summary>
+    public static bool Survives(object number, ITypeSymbol type)
+    {
+        var made = Type.GetType(Name(Underlying(type)));
+        if (made is null || number.GetType() == made)
+            return true;
+
+        try
+        {
+            var other = Convert.ChangeType(number, made, System.Globalization.CultureInfo.InvariantCulture);
+            return Convert.ChangeType(other, number.GetType(), System.Globalization.CultureInfo.InvariantCulture).Equals(number);
+        }
+        catch (OverflowException)
+        {
+            return true;
+        }
+    }
 
     /// <summary>
     /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of

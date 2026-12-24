@@ -65,7 +65,10 @@ internal static class ValueRules
         => value.ConstantValue is { HasValue: true, Value: var constant } ? constant
          : value is IConversionOperation { Conversion: { IsImplicit: true, IsUserDefined: false }, Type: { } to } conversion && TypeRules.IsNullable(to) && Constant(conversion.Operand) is { } inner
              ? As(inner, TypeRules.Underlying(to))
-             : null;
+
+         // In a box it is the constant it was: (object)65.5m.
+         : value is IConversionOperation { Conversion: { IsUserDefined: false }, IsTryCast: false, Type: { IsReferenceType: true } } box ? Constant(box.Operand)
+         : null;
 
     // An implicit conversion keeps the number, and its type is what a rule reads beside it.
     private static object As(object constant, ITypeSymbol type)
