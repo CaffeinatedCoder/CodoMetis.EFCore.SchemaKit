@@ -1,12 +1,7 @@
-using System.Text;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.GoldenCorpus;
 
@@ -32,9 +27,7 @@ public sealed class GoldenCorpusTests
     /// <summary>The epoch a declaration written by this version carries, which is the one it resolves under.</summary>
     private static int Current => PgSchema.For<RoleGrant>().BTree(x => x.GranteeId).Declaration.Epoch;
 
-    private static string Folder => Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests", "GoldenCorpus");
-
-    private static string FileOf(int epoch) => Path.Combine(Folder, $"epoch-{epoch}.txt");
+    private static readonly EpochCorpus Corpus = new("CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests", Current, lineBreak: " ", Models);
 
     /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, exclusion constraints, the row guard's function, delete guards, and a value operator inside itself.</summary>
     private static IEnumerable<(string Name, DbContext Context)> Models()
@@ -62,57 +55,10 @@ public sealed class GoldenCorpusTests
         yield return (nameof(NormalizedModels) + "." + nameof(NormalizedModels.Unnamed), Contexts.Of<NormalizedModels.Unnamed>());
     }
 
-    private static string Corpus()
-    {
-        var text = new StringBuilder();
-        foreach (var (name, context) in Models())
-        {
-            using (context)
-            {
-                var differ = context.GetService<IMigrationsModelDiffer>();
-                var model = Created(differ.GetDifferences(null, context.Relational()));
-                var snapshot = Created(differ.GetDifferences(null, context.GetService<IModelRuntimeInitializer>()
-                    .Initialize(Snapshots.Of(context).Model, designTime: true, validationLogger: null).GetRelationalModel()));
-
-                CollectionAssert.AreEqual(model, snapshot, $"{name}: the configured model and its snapshot resolve alike");
-                text.Append("# ").AppendLine(name);
-                foreach (var statement in model) text.AppendLine(statement);
-                text.AppendLine();
-            }
-        }
-
-        return text.ToString().ReplaceLineEndings("\n");
-
-        static List<string> Created(IReadOnlyList<MigrationOperation> operations)
-            => [.. operations.OfType<SqlOperation>().Select(o => o.Sql.ReplaceLineEndings(" ").Trim()).Where(sql => !sql.StartsWith("CREATE EXTENSION", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
-    }
-
     [TestMethod]
-    public void The_current_epoch_resolves_the_corpus_as_its_file_says()
-    {
-        var file = FileOf(Current);
-        var corpus = Corpus();
-
-        if (Environment.GetEnvironmentVariable("SCHEMAKIT_GOLDEN_WRITE") == "1" && !File.Exists(file))
-            File.WriteAllText(file, corpus);
-
-        Assert.IsTrue(File.Exists(file), $"No corpus for epoch {Current}: write it with SCHEMAKIT_GOLDEN_WRITE=1 and check it in.");
-        var expected = File.ReadAllText(file).ReplaceLineEndings("\n");
-        if (expected == corpus) return;
-
-        var (was, now) = (expected.Split('\n'), corpus.Split('\n'));
-        Assert.Fail(
-            $"Epoch {Current} resolves the corpus otherwise than its file says. A declaration a snapshot holds would be another object to this version. " +
-            "Take the change back, or make it a new epoch: raise ResolutionEpoch.Current and write its file. " +
-            "Before 11.0.0, a fix that is meant to move it rewrites the file and says so in the changelog (this class's remarks).\n" +
-            $"Gone: {string.Join("\n      ", was.Except(now))}\nNew:  {string.Join("\n      ", now.Except(was))}");
-    }
+    public void The_current_epoch_resolves_the_corpus_as_its_file_says() => Corpus.The_current_epoch_resolves_the_corpus_as_its_file_says();
 
     /// <summary>An epoch's file stays when a later one is written: a snapshot of that epoch still exists somewhere.</summary>
     [TestMethod]
-    public void Every_epoch_up_to_the_current_one_has_its_file()
-    {
-        for (var epoch = 1; epoch <= Current; epoch++)
-            Assert.IsTrue(RepositoryLayout.Files().Contains(FileOf(epoch)), $"epoch-{epoch}.txt is not in the repository.");
-    }
+    public void Every_epoch_up_to_the_current_one_has_its_file() => Corpus.Every_epoch_up_to_the_current_one_has_its_file();
 }
