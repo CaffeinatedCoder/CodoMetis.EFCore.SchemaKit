@@ -215,7 +215,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         try
         {
             return type.IsEnum ? Enum.ToObject(type, Convert.ChangeType(value, Enum.GetUnderlyingType(type), CultureInfo.InvariantCulture))
-                : type == typeof(char) && value is int code ? code is >= char.MinValue and <= char.MaxValue ? (char)code : throw new OverflowException()
+                : type == typeof(char) && Conversions.IsNumber(value.GetType()) ? Conversions.CharOf(value)
                 : Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
         }
         catch (Exception e) when (e is OverflowException or InvalidCastException or FormatException or ArgumentException)

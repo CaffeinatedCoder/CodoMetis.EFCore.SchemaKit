@@ -347,13 +347,15 @@ internal static partial class LambdaTranslator
                 VisitCompared(node.Right);
 
                 // A number no char has is refused where it is written, whoever writes the value.
-                if (IsConvertedChar(node.Left)) CharCode(node.Right, root);
-                if (IsConvertedChar(node.Right)) CharCode(node.Left, root);
+                CharCode(node.Left, node.Right, root);
+                CharCode(node.Right, node.Left, root);
+                RequireFinite(node, node.Left, node.Right);
+                RequireFinite(node, node.Right, node.Left);
 
                 // Under object alone the two are not one type already, and the value would be made the
                 // property's: 65.5 beside an int was written as 66 (#625).
                 if (ValueComparison(node, root) is { Path: var compared, Value: var number } && Conversions.Peel(compared).Core.Type is var property
-                    && Conversions.IsNumber(property) && Conversions.IsNumber(number.GetType()) && !Conversions.Survives(number, property))
+                    && Conversions.Integers.Contains(Nullable.GetUnderlyingType(property) ?? property) && !Conversions.IsWhole(number))
                     throw new NotSupportedException(SchemaKitStrings.NumberMadeAnother(node, number, property));
 
                 return node;
@@ -406,8 +408,9 @@ internal static partial class LambdaTranslator
         // written by hand is the consumer's own word, and a null is of every kind.
         private string? KindOf(System.Linq.Expressions.Expression? node)
         {
-            if (node is null || RawSql.Is(Conversions.Unconverted(node))) return null;
-            if (!DependsOnParameter(node, root)) return Evaluate(node) is { } value ? Conversions.Kind(value.GetType()) : null;
+            if (node is null || RawSql.Is(Conversions.Peel(node).Core)) return null;
+            // A value of an enum is its number; how a property stores one, only its converter says.
+            if (!DependsOnParameter(node, root)) return Evaluate(node) is { } value ? value is Enum ? Conversions.Kind(typeof(int)) : Conversions.Kind(value.GetType()) : null;
 
             while (Conversions.Kind(node.Type) is null && Conversions.Converted(node) is { } operand)
                 node = operand;
@@ -433,8 +436,20 @@ internal static partial class LambdaTranslator
             if (!Conversions.IsKeptByCoalesce(coalesce.Left.Type, coalesce.Type))
                 throw new NotSupportedException(SchemaKitStrings.WidenedByCoalesce(coalesce, coalesce.Left.Type, coalesce.Type));
 
-            if (!DependsOnParameter(coalesce.Right, root) && Evaluate(coalesce.Right) is var fallback && Conversions.IsNotFiniteBesideAnInteger(coalesce.Left.Type, fallback))
-                throw new NotSupportedException(SchemaKitStrings.NotFiniteBesideAnInteger(coalesce, coalesce.Left.Type));
+            if (!DependsOnParameter(coalesce.Right, root) && Evaluate(coalesce.Right) is var fallback && Conversions.IsNotFiniteBesideAnInteger(TypeUnderObject(coalesce.Left), fallback))
+                throw new NotSupportedException(SchemaKitStrings.NotFiniteBesideAnInteger(coalesce, TypeUnderObject(coalesce.Left)));
+        }
+
+        // The type a side has before C# made an object of it; what SQL written by hand is, its type says.
+        private static Type TypeUnderObject(System.Linq.Expressions.Expression side)
+            => Conversions.Unconverted(side) is var core && RawSql.Is(core) ? side.Type : core.Type;
+
+        // A NaN beside an integer that is computed, x.Code.Length, which no mapping writes: the database
+        // reads the literal as an integer and refuses it (22P02), as in a ??.
+        private void RequireFinite(BinaryExpression node, System.Linq.Expressions.Expression side, System.Linq.Expressions.Expression other)
+        {
+            if (DependsOnParameter(side, root) && !DependsOnParameter(other, root) && Evaluate(other) is { } value && Conversions.IsNotFiniteBesideAnInteger(TypeUnderObject(side), value))
+                throw new NotSupportedException(SchemaKitStrings.NumberMadeAnother(node, value, TypeUnderObject(side)));
         }
 
         // A cast of the parameter to a derived type, as what a member is read on, is a step of
@@ -458,7 +473,7 @@ internal static partial class LambdaTranslator
             if (Conversions.Converted(node) is { } operand)
             {
                 RequireSilent(node, operand);
-                if (Conversions.MakesTheCodeOfAChar(operand.Type, node.Type) && !RawSql.Is(operand))
+                if (Conversions.MakesTheCodeOfAChar(operand.Type, node.Type) && !RawSql.Is(Conversions.Peel(operand).Core))
                     throw new NotSupportedException(SchemaKitStrings.CodeOfAChar(node));
             }
 
@@ -873,9 +888,9 @@ internal static partial class LambdaTranslator
         var left  = Side(comparison.Left, comparison.Right);
         var right = Side(comparison.Right, comparison.Left);
 
-        if (IsConvertedChar(comparison.Left) && CharCode(comparison.Right, root) is { } rightChar)
+        if (CharCode(comparison.Left, comparison.Right, root) is { } rightChar)
             right = Literal(rightChar, root);
-        else if (IsConvertedChar(comparison.Right) && CharCode(comparison.Left, root) is { } leftChar)
+        else if (CharCode(comparison.Right, comparison.Left, root) is { } leftChar)
             left = Literal(leftChar, root);
 
         return (left, right);
@@ -920,21 +935,22 @@ internal static partial class LambdaTranslator
         return root.Facts.OfTheModel ? root.Facts.StoredLiteral(path, value) : BoundLater;
     }
 
-    // A char C# made something else of, under any conversions and the Value of a nullable. What SQL
-    // written by hand yields is its writer's word, and the value beside it is written as before: as a
-    // character where C# compares the two as ints, and otherwise as the number it is.
-    private static bool IsConvertedChar(System.Linq.Expressions.Expression node)
-        => Conversions.ReadsAChar(node) ? !Conversions.IsChar(node.Type) : Conversions.Converted(node) is { } operand && Conversions.IsChar(operand.Type);
-
-    // A number no char has would wrap round to another char (65601 to 'A'), and the comparison C#
-    // answers alike for every row would hold for some rows only (#168). The number is a code whatever
-    // type C# compared the two as, a long or an int? among them.
-    private static char? CharCode(System.Linq.Expressions.Expression node, Scope root)
+    // The character a value is compared with a char as, or null where it is written as it is. C# makes
+    // something else of the char, and the value is then its code, whatever type C# compared the two
+    // as, a long or an int? among them. A number no char has would wrap round to another char (65601
+    // to 'A'), and the comparison C# answers alike for every row would hold for some rows only (#168).
+    private static char? CharCode(System.Linq.Expressions.Expression side, System.Linq.Expressions.Expression other, Scope root)
     {
-        if (DependsOnParameter(node, root) || Evaluate(node) is not { } value || !Conversions.IsNumber(value.GetType()))
+        if (!DependsOnParameter(side, root) || DependsOnParameter(other, root) || Evaluate(other) is not { } value || !Conversions.IsNumber(value.GetType()))
             return null;
 
-        return Conversions.CharOf(value) ?? throw new NotSupportedException(SchemaKitStrings.NotACharacter(node, value));
+        // What SQL written by hand yields is its writer's word, and the value beside it is what it was
+        // before: a character where C# compares the two as ints, and otherwise the number it is.
+        var isCode = Conversions.ReadsAChar(side)
+            ? !Conversions.IsChar(side.Type)
+            : value is int && Conversions.Converted(side) is { } operand && Conversions.IsChar(operand.Type);
+
+        return !isCode ? null : Conversions.CharOf(value) ?? throw new NotSupportedException(SchemaKitStrings.NotACharacter(other, value));
     }
 
     private static bool IsHasValue(System.Linq.Expressions.Expression node, Scope root)

@@ -180,7 +180,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     CharBesideANumber(comparison.LeftOperand, comparison.RightOperand);
                     CharBesideANumber(comparison.RightOperand, comparison.LeftOperand);
                     TwoKinds(comparison.LeftOperand, comparison.RightOperand);
-                    MadeAnother(comparison);
+                    MadeAnother(comparison.LeftOperand, comparison.RightOperand);
+                    MadeAnother(comparison.RightOperand, comparison.LeftOperand);
                     break;
 
                 // The code of a char anywhere but in a comparison, which is asked above, in a ?? that is
@@ -290,9 +291,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
                 // A database whose numbers are finite has no literal of another, also where the
                 // number is compared with a property.
-                if (ValueRules.Constant(value) is { } number && IsNotFinite(number) && value.Type is { } floating && spelling.FiniteTypes.Contains("F:" + TypeRules.FullName(TypeRules.Underlying(floating))))
+                if (ValueRules.Constant(value) is { } number && HasNoLiteral(number, value))
                 {
-                    report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), TypeRules.Underlying(floating).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                    report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), number is double ? "double" : "float",
                                              $" for {spelling.Provider} where it is NaN or an infinity"));
                     continue;
                 }
@@ -316,7 +317,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // A column of an integer type has no NaN and no infinity, and a database reads the literal as
         // that type: said once, whatever the spelling has a literal of.
         private bool IsNotFiniteBesideAnInteger(ICoalesceOperation coalesce)
-            => coalesce.Value.Type is { } left && TypeRules.IsInteger(left)
+            => (IsByHand(coalesce.Value) ? coalesce.Value : Operations.Unconverted(coalesce.Value)).Type is { } left && TypeRules.IsInteger(left)
                && !Reads(coalesce.WhenNull) && ValueRules.Constant(coalesce.WhenNull) is { } fallback && IsNotFinite(fallback);
 
         private void NullInput(IInvocationOperation call, IOperation input, string? parameter)
@@ -417,7 +418,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // The translator's CharCode: a char compared with a number, which C# compares as one.
         private void CharCode(IOperation side, IOperation other)
         {
-            if (IsConvertedChar(side) && !Reads(other) && ValueRules.Constant(other) is { } code && TypeRules.IsNumber(code) && !TypeRules.IsACharacter(code))
+            if (!Reads(other) && ValueRules.Constant(other) is { } code && TypeRules.IsNumber(code) && IsConvertedChar(side, code) && !TypeRules.IsACharacter(code))
                 report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
         }
 
@@ -437,23 +438,41 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         private bool ReadsAChar(IOperation node)
             => Reads(node) && Operations.Peel(node).Core is { Type: { } type } core && TypeRules.IsCharacter(type) && !IsByHand(core);
 
-        // The translator's IsConvertedChar: beside SQL written by hand a number is a code where C# compares the two as ints.
-        private bool IsConvertedChar(IOperation side)
-            => ReadsAChar(side) ? !(Operations.AsCompiled(side).Type is { } type && TypeRules.IsCharacter(type))
-                                : Operations.AsCompiled(side) is IConversionOperation { Operand.Type: { } from } && TypeRules.IsCharacter(from) && Reads(side);
-
-        private static bool IsByHand(IOperation node) => Operations.AsCompiled(node) is IInvocationOperation call && Operations.IsRaw(call);
-
-        // A number under object beside a property of another type, whose own type would make another
-        // number of it: the translator's NumberMadeAnother (#625).
-        private void MadeAnother(IBinaryOperation comparison)
+        // The translator's CharCode: whether a value beside the side is the code of a char. Beside SQL
+        // written by hand it is one where C# compares the two as ints, in one conversion of the tree.
+        private bool IsConvertedChar(IOperation side, object code)
         {
-            if (ValueComparison(comparison) is var (side, value) && Operations.Peel(side).Core.Type is { } type && TypeRules.IsNumber(type)
-                && !IsConvertedOtherwise(side)
-                && ValueRules.Constant(value) is { } number && TypeRules.IsNumber(number) && !TypeRules.Survives(number, type))
-                report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), number.GetType().Name,
-                                         $" beside a property of type {TypeRules.Underlying(type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}, which is never {System.Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)}"));
+            var compiled = Operations.AsCompiled(side);
+            if (ReadsAChar(side))
+                return !(compiled.Type is { } type && TypeRules.IsCharacter(type));
+
+            // From one reference to another the tree has no conversion: (IComparable)raw == (object)65 has one.
+            while (compiled is IConversionOperation { Conversion: { IsImplicit: true, IsReference: true } } upcast)
+                compiled = Operations.AsCompiled(upcast.Operand);
+
+            return code is int && Reads(side) && compiled is IConversionOperation { Operand.Type: { } from, Type: { } to } && TypeRules.IsCharacter(from)
+                   && !(TypeRules.IsNullable(to) && !TypeRules.IsNullable(from));
         }
+
+        private static bool IsByHand(IOperation node) => Operations.Peel(node).Core is IInvocationOperation call && Operations.IsRaw(call);
+
+        // A number under object that is none the integer beside it can be, the translator's
+        // NumberMadeAnother (#625): a fraction beside a property, whose mapping would round it, and a NaN
+        // or an infinity beside anything of an integer type. Said once where the spelling has no NaN at all.
+        private void MadeAnother(IOperation side, IOperation other)
+        {
+            if (!Reads(side) || Reads(other) || ValueRules.Constant(other) is not { } number || IsByHand(side) || IsConvertedOtherwise(side)
+                || (IsPath(side) ? Operations.Peel(side) : (Core: Operations.Unconverted(side), null!)).Core.Type is not { } type || !TypeRules.IsInteger(type)
+                || (IsPath(side) ? TypeRules.IsWhole(number) : !IsNotFinite(number)) || HasNoLiteral(number, other))
+                return;
+
+            report(Diagnostic.Create(Descriptors.Literal, other.Syntax.GetLocation(), number.GetType().Name,
+                                     $" beside a value of type {TypeRules.Underlying(type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}, which is never {System.Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)}"));
+        }
+
+        // A number that is not finite, of a type the spelling's database has only finite ones of.
+        private bool HasNoLiteral(object number, IOperation value)
+            => IsNotFinite(number) && !Reads(value) && spelling is not null && spelling.FiniteTypes.Contains("F:" + number.GetType().FullName);
 
         private bool IsAskedAbove(IOperation conversion)
         {
@@ -490,10 +509,12 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
         private string? KindOf(IOperation node)
         {
-            if (Operations.Unconverted(node) is IInvocationOperation raw && Operations.IsRaw(raw))
+            if (IsByHand(node))
                 return null;
+
+            // A value of an enum is its number; how a property stores one, only its converter says.
             if (!Reads(node))
-                return ValueRules.Of(node) is ({ } type, CanBeNull: false) ? TypeRules.Kind(type) : null;
+                return ValueRules.Of(node) is ({ } type, CanBeNull: false) ? TypeRules.IsEnum(type) ? "number" : TypeRules.Kind(type) : null;
 
             while ((node = Operations.AsCompiled(node)).Type is { } outer)
             {

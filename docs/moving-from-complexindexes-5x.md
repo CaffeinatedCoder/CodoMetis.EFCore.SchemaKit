@@ -881,8 +881,8 @@ what only shows when the code runs, such as a variable that holds null:
   method as a number. The database would join the character and not its code. Write `x.Code + x.Grade`, or the code as SQL
   (`What_is_taken_of_any_two_kinds_is_true_of_the_rows_CSharp_says_on_PostgreSQL`,
   [#623](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/623)).
-- **Two kinds of value under `object`,** such as `x.Code == (object)5`, and a number the property's type
-  does not hold, `(object)x.Total == (object)65.5m`. Compare the property with a value of its own type
+- **Two kinds of value under `object`,** such as `x.Code == (object)5`, and a number that is not whole
+  beside an integer property, `(object)x.Total == (object)65.5m`. Compare the property with a value of its own type
   ([#625](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/625),
   [#623](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/623)).
 - **An enum compared with a number its type cannot hold**

@@ -1837,14 +1837,18 @@ what is still missing: `[SchemaFunction]`).
   `Conversions.Kind` says which types a database keeps apart, and what it says nothing of, an enum or
   a value object, is not judged.
 - **Two of one kind under `object` are compared as values,** which is what the database and EF Core's
-  query do, where C# compares two references. So a number the property's type would make another is
-  refused, 65.5 beside an `int`, which was written as 66 (#625, `Conversions.Survives`); one the type
-  has no room for is written as it is and is true of no row.
-- **`KindsFamily` is the guard of both,** 21 properties and expressions under 8 casts and through a
-  nullable's `Value` and `HasValue`, beside each other and beside 29 values, in each place a value
+  query do, where C# compares two references. So a number that is not whole is refused beside an integer
+  property, 65.5, which was written as 66 (#625, `Conversions.IsWhole`). It is asked of the number
+  alone: to convert it to the property's type and back has another answer on .NET 10 than on 11, and
+  the analyzer runs on the build's runtime. One the type has no room for is written as it is and is
+  true of no row; a `double` and a `decimal` property take any number. A value of an enum is its number.
+- **`KindsFamily` is the guard of both,** 22 properties and expressions under 8 casts and through a
+  nullable's `Value` and `HasValue`, beside each other and beside 34 values, in each place a value
   stands. What is taken of it runs on SQLite without a server and on PostgreSQL, and has to be true of
-  the rows C# says, or under `object` of the rows whose values are equal (`KindsTests`); the
-  analyzer is held to it too, 23,027 rows with the keys. A kind of value or a place added there is
+  the rows C# says, or under `object` of the rows whose values are equal (`KindsTests`). It goes the
+  way of a declaration, `UnboundLambda` first: asked with the tree as written, a value of an enum was
+  refused and the exception it threw was not seen. The analyzer is held to it too, 27,634 rows with the
+  keys and with SQL written by hand (`ByHand`), which no database is asked about. A kind of value or a place added there is
   asked everywhere, and `Two_types_stand_beside_each_other_under_object_when_they_are_of_one_kind`
   has the table of kinds.
 - **A null test of an enum is taken, however the enum is stored** (#605, decided by the maintainer

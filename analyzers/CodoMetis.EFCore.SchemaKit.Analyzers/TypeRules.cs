@@ -172,23 +172,14 @@ internal static class TypeRules
         }
     }
 
-    /// <summary><c>Conversions.Survives</c>: whether a number is the same number as one of the type.</summary>
-    public static bool Survives(object number, ITypeSymbol type)
+    /// <summary><c>Conversions.IsWhole</c>: whether a number is one an integer can be.</summary>
+    public static bool IsWhole(object number) => number switch
     {
-        var made = Type.GetType(Name(Underlying(type)));
-        if (made is null || number.GetType() == made)
-            return true;
-
-        try
-        {
-            var other = Convert.ChangeType(number, made, System.Globalization.CultureInfo.InvariantCulture);
-            return Convert.ChangeType(other, number.GetType(), System.Globalization.CultureInfo.InvariantCulture).Equals(number);
-        }
-        catch (OverflowException)
-        {
-            return true;
-        }
-    }
+        decimal exact => decimal.Truncate(exact) == exact,
+        double wide   => !double.IsNaN(wide) && !double.IsInfinity(wide) && Math.Truncate(wide) == wide,
+        float narrow  => !float.IsNaN(narrow) && !float.IsInfinity(narrow) && Math.Truncate((double)narrow) == narrow,
+        _             => true,
+    };
 
     /// <summary>
     /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of

@@ -228,6 +228,8 @@ public sealed class AnalyzerGridTests
 
         // A number under object that the property's type makes another (#625), and one no char has.
         .. Conditions("(object)x.Count == (object)65.5m", "(object)65.5 != (object)x.Count", "(object)x.NCount == (object)0.1f", "(object)x.Small == (object)65.5m", "(object)x.Long == (object)9007199254740993.0", "(object)x.Count == (object)65m", "(object)x.Small == (object)70000", "(object)x.Amount == (object)0.1", "(object)x.NFlt == (object)0.1", "(object)x.Dbl == (object)65.5m", "(object)x.Str.Length == (object)65.5m",
+            "(object)x.Dbl == (object)0.1m", "(object)x.NFlt == (object)0.1m", "(object)x.Count == (object)Status.Final", "x.Str == (object)Status.Final", "(object)x.Flag == (object)Status.Final", "(object)x.Status == (object)Status.Final", "(object)x.Grade == (object)Status.Final", "(object)(int)x.Grade == (object)Status.Final",
+            "(object)x.Count == (object)double.NaN", "(object)x.Str.Length == (object)double.NaN", "(object)x.Str.Length != (object)double.PositiveInfinity", "(object)(x.NCount ?? 5) == (object)float.NaN", "((object)x.NCount ?? (object)double.NaN) == null", "(object)x.Dbl == (object)double.NaN",
             "(object)(int)x.Grade == (object)70000", "(object)(int)x.Grade == (object)5000000000L", "(object)(int)x.Grade == (object)-1", "(object)(int)x.Grade == (object)65ul", "(object)(int)x.Grade == (object)70000ul", "(object)(int)x.Grade == (object)65.5m", "(object)(int)x.Grade == (object)65m", "(object)(int)x.Grade == (object)double.NaN"),
         new Row(true, "x => (object)x.Count == (object)v", "decimal"),
         .. Keys("(object)x.NCount ?? \"a\"", "x.NStr ?? (object)5", "(object)x.NCount ?? x.Str", "((object)x.NCount ?? x.Small) ?? x.Str", "(object)x.NStr ?? x.Str", "(object)x.NCount ?? 5L", "(object)x.NFlag ?? x.NCount"),
@@ -330,7 +332,7 @@ public sealed class AnalyzerGridTests
     public Task A_property_of_any_type_under_any_cast_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
         => Hold(CompiledTypes.Value, "Wide", TypesEntity(), overflowChecks, atLeast: 3000);
 
-    private static readonly Lazy<List<Row>> CompiledKinds = new(() => AnalyzerGrid.Compiling([.. KindsFamily.Conditions().Select(condition => new Row(true, "x => " + condition)), .. KindsFamily.Keys().Select(key => new Row(false, "x => " + key))], nameof(KindRow), ""));
+    private static readonly Lazy<List<Row>> CompiledKinds = new(() => AnalyzerGrid.Compiling([.. KindsFamily.Conditions().Select(condition => new Row(true, "x => " + condition)), .. KindsFamily.ByHand().Select(condition => new Row(true, "x => " + condition)), .. KindsFamily.Keys().Select(key => new Row(false, "x => " + key))], nameof(KindRow), ""));
 
     /// <summary>
     /// Every kind of value beside every other, compared, joined, handed to a method and in a <c>??</c>
@@ -396,6 +398,9 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => ((int?)x.Grade).HasValue)", "")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)65.5m)", "SK2010")]
     [DataRow("PgSchema.Where<Doc>(x => x.Id > 2.5)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)Kind.Final)", "")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code == (object)Kind.Final)", "SK2001")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => (object)x.Id == (object)double.NaN)", "SK2010")]
     [DataRow("PgSchema.Where<Doc>(x => (object)(int?)x.Grade == (object)70000)", "SK2009")]
     [DataRow("PgSchema.Where<Doc>(x => x.Code + (int?)Sql.Raw<char?>(\"{Grade}\") == \"a\")", "")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == (int)x.Amount)", "SK2001")]

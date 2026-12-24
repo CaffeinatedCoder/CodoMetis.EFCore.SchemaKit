@@ -616,7 +616,7 @@ internal static class SchemaKitStrings
            $"the ??, a value of its own type (x.Code == \"5\"); where the two are what is meant: {WriteItAsSql}";
 
     public static string NumberMadeAnother(System.Linq.Expressions.Expression node, object number, Type type)
-        => $"'{node}' compares {Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)} with a property of type {TypeName(type)}, " +
+        => $"'{node}' compares {Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)} with a value of type {TypeName(type)}, " +
            $"which C# takes under object. No {TypeName(type)} is that number, and written as one it would be another. Compare the property with a value " +
            $"of its own type (x.Count == 65); where the number is what is meant: {WriteItAsSql}";
 

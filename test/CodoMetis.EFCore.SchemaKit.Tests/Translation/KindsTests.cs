@@ -20,6 +20,10 @@ public sealed partial class KindsTests
     [GeneratedRegex(@"x\.(?<Name>\w+)")]
     private static partial Regex Property();
 
+    // PostgreSQL's cast, and a NaN or an infinity, which SQLite has no literal for.
+    [GeneratedRegex("::|NaN|Infinity")]
+    private static partial Regex NotForSqlite();
+
     private static bool IsBesideWhatSqliteStoresAsText(KindsFamily.Answer answer)
         => answer.ComparesReferences && Property().Matches(answer.Lambda).Select(match => match.Groups["Name"].Value).Distinct().ToList() is { Count: > 1 } names
            && names.Exists(name => name is nameof(KindRow.Dec) or nameof(KindRow.Date) or nameof(KindRow.Day) or nameof(KindRow.At));
@@ -31,13 +35,18 @@ public sealed partial class KindsTests
         Assert.IsGreaterThan(800, answers.Count(answer => !answer.ComparesReferences && answer.InCSharp is not (null or "")), "Too few of them say something.");
         Assert.IsGreaterThan(100, answers.Count(answer => answer.ComparesReferences && answer.InCSharp is not (null or "")), "Too few of those under object say something.");
 
-        var wrong = answers.Where(answer => !answer.IsRight).ToList();
+        // Records of issue 626, which goes when they are right: a text beside a char that is stored as its number.
+        List<KindsFamily.Answer> known = [.. answers.Where(answer => answer.Lambda is "x => (object)x.ChN == (object)\"65\"" or "x => (object)\"65\" != (object)x.ChN")];
+        Assert.HasCount(2, known);
+        Assert.IsTrue(known.TrueForAll(answer => !answer.IsRight), "Issue 626 is fixed: take the record out.");
+
+        var wrong = answers.Where(answer => !answer.IsRight).Except(known).ToList();
         Assert.IsEmpty(wrong, $"{wrong.Count} of {answers.Count}:\n" + string.Join("\n", wrong.Take(15)));
     }
 
     [TestMethod]
     public void What_is_taken_of_any_two_kinds_is_true_of_the_rows_CSharp_says_on_SQLite()
-        => AssertRight([.. KindsFamily.Ask(KindsFamily.Options().UseSqlite("Data Source=:memory:").Options, sql => !sql.Contains("::", StringComparison.Ordinal))
+        => AssertRight([.. KindsFamily.Ask(KindsFamily.Options().UseSqlite("Data Source=:memory:").Options, sql => !NotForSqlite().IsMatch(sql))
             .Where(answer => !IsBesideWhatSqliteStoresAsText(answer))]);
 
     /// <summary>

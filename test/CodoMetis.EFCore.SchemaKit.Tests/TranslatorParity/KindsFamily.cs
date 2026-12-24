@@ -13,6 +13,9 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
 
+/// <summary>An enum whose value is the code of a char and a number of the rows.</summary>
+public enum KindLevel { None = 0, One = 1, Final = 65 }
+
 /// <summary>A row with a value of each kind, and two chars.</summary>
 public sealed class KindRow
 {
@@ -22,6 +25,9 @@ public sealed class KindRow
     public string Txt { get; set; } = "";
     public char Chr { get; set; }
     public char? NChr { get; set; }
+
+    /// <summary>Stored as its number.</summary>
+    public char ChN { get; set; }
     public int Int { get; set; }
     public int? NInt { get; set; }
     public short Short { get; set; }
@@ -46,13 +52,13 @@ public sealed class KindRow
 internal static class KindsFamily
 {
     private static readonly string[] Atoms =
-        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "x.Day", "x.At", "x.Clock", "x.Span", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")"];
+        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.ChN", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "x.Day", "x.At", "x.Clock", "x.Span", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")"];
 
     private static readonly string[] Casts = ["", "(int)", "(int?)", "(long)", "(long)(int)", "(object)", "(object)(int)", "(char)"];
 
     private static readonly string[] Values =
         ["'A'", "65", "(short)65", "65L", "(long?)65L", "\"A\"", "(char?)'A'", "(int?)65", "(object)65", "(object)'A'", "(object)\"A\"", "65.0", "65m", "(byte)65",
-         "(object)65m", "(object)65.5m", "(object)65.5", "(object)0.1", "(object)70000", "(object)65ul", "(object)70000ul", "(object)-1", "(object)5000000000L", "(object)\"65\"", "(object)true", "(object)Guid.Empty", "(object)new DateOnly(2026, 1, 1)", "(object)new TimeOnly(1, 0)", "(object)new TimeSpan(1, 0, 0)"];
+         "(object)65m", "(object)65.5m", "(object)65.5", "(object)0.1", "(object)70000", "(object)65ul", "(object)70000ul", "(object)-1", "(object)5000000000L", "(object)\"65\"", "(object)true", "(object)Guid.Empty", "(object)new DateOnly(2026, 1, 1)", "(object)new TimeOnly(1, 0)", "(object)new TimeSpan(1, 0, 0)", "(object)KindLevel.Final", "(object)KindLevel.One", "(object)0.1m", "(object)double.NaN", "(object)double.PositiveInfinity"];
 
     // Every expression under each cast, and through a nullable of a number: its Value, and whether it has one.
     private static readonly List<string> Sides =
@@ -87,6 +93,17 @@ internal static class KindsFamily
         }
     }
 
+    /// <summary>
+    /// SQL written by hand whose type says it is a char, under each cast and beside a value, a char and a
+    /// number. C# cannot run it, so no database is asked: it is not judged, and its text is what it was.
+    /// </summary>
+    public static IEnumerable<string> ByHand()
+        => from raw in new[] { "Sql.Raw<char>(\"{Chr}\")", "Sql.Raw<char?>(\"{NChr}\")" }
+           from cast in (string[])[.. Casts, "(char?)", "(IComparable)", "(char)(char?)", "(int?)(char?)"]
+           from other in (string[])[.. Values, "x.Chr", "x.NChr", "x.Int", "(IComparable)70000", "(IComparable)65m", "70000", "70000L", "null"]
+           from op in new[] { "==", "!=" }
+           select $"{cast}{raw} {op} {other}";
+
     /// <summary>The same as keys: each by itself, joined to a text, handed to a method and in a <c>??</c>.</summary>
     public static IEnumerable<string> Keys()
     {
@@ -101,14 +118,14 @@ internal static class KindsFamily
     }
 
     /// <summary>'A' is 65 and '5' is 53, so that a code, a character and a digit are told apart.</summary>
-    private static List<KindRow> Rows()
+    internal static List<KindRow> Rows()
     {
         var text = string.Concat(Enumerable.Range(0, 100).Select(i => (char)('a' + i % 26)));
         return [Row(1, "A", "A", 'A', 'A', 65, 65), Row(2, "A", "5", '5', '5', 5, 5), Row(3, "5", null, 'A', null, 5, null), Row(4, "A", null, '5', null, 53, null), Row(5, "A65", "65", 'A', 'A', 1, 65), Row(6, "", "A", '5', 'A', 0, 0)];
 
         KindRow Row(int id, string str, string? nStr, char chr, char? nChr, int number, int? nNumber) => new()
         {
-            Id = id, Str = str, NStr = nStr, Txt = text, Chr = chr, NChr = nChr, Int = number, NInt = nNumber, Short = (short)number, Long = number, NUint = (uint?)nNumber,
+            Id = id, Str = str, NStr = nStr, Txt = text, Chr = chr, NChr = nChr, ChN = chr, Int = number, NInt = nNumber, Short = (short)number, Long = number, NUint = (uint?)nNumber,
             Bool = number == 5, Dec = number, Dbl = number, Guid = Guid.Empty, Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             Day = new DateOnly(2026, 1, id), At = new DateTimeOffset(2026, 1, id, 0, 0, 0, TimeSpan.Zero), Clock = new TimeOnly(id, 0), Span = new TimeSpan(id, 0, 0),
         };
@@ -148,10 +165,17 @@ internal static class KindsFamily
             string sql;
             try
             {
-                sql = System.Text.RegularExpressions.Regex.Replace(LambdaTranslator.Predicate(lambda, Shipped.Spelling, facts), @"\{(\w+)\}", "\"$1\"");
+                // As a declaration does it: checked at the call with every value read, then from the model.
+                sql = System.Text.RegularExpressions.Regex.Replace(UnboundLambda.Of(lambda, Shipped.Spelling, isPredicate: true).Translate(facts), @"\{(\w+)\}", "\"$1\"");
             }
             catch (NotSupportedException)
             {
+                continue;
+            }
+            catch (Exception e)
+            {
+                // Nothing but a refusal may leave the translator.
+                answers.Add(new Answer(text, "", null, null, $"threw {e.GetType().Name}, {e.Message}", false));
                 continue;
             }
 
@@ -228,15 +252,22 @@ internal static class KindsFamily
 
     private sealed class Kinds(DbContextOptions options) : DbContext(options)
     {
-        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<KindRow>().ToTable("kinds").Property(x => x.Id).ValueGeneratedNever();
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<KindRow>(kinds =>
+        {
+            kinds.ToTable("kinds").Property(x => x.Id).ValueGeneratedNever();
+            kinds.Property(x => x.ChN).HasConversion<int>();
+        });
     }
 
     public static DbContextOptionsBuilder Options() => new DbContextOptionsBuilder().ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
 
-    private static readonly Lazy<List<(string Text, Expression<Func<KindRow, bool>> Lambda)>> Compiled = new(() =>
+    private static readonly Lazy<List<(string Text, Expression<Func<KindRow, bool>> Lambda)>> Compiled = new(() => Compile(Conditions()));
+
+    /// <summary>The conditions C# takes, as lambdas.</summary>
+    internal static List<(string Text, Expression<Func<KindRow, bool>> Lambda)> Compile(IEnumerable<string> conditions)
     {
-        var rows = Analyzers.AnalyzerGrid.Compiling(Conditions().Select(condition => new Analyzers.AnalyzerGrid.Row(true, "x => " + condition)), nameof(KindRow), "").Select(row => row.Lambda).ToList();
-        var source = new StringBuilder("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;\n");
+        var rows = Analyzers.AnalyzerGrid.Compiling(conditions.Select(condition => new Analyzers.AnalyzerGrid.Row(true, "x => " + condition)), nameof(KindRow), "").Select(row => row.Lambda).ToList();
+        var source = new StringBuilder("using System; using System.Linq.Expressions; using CodoMetis.EFCore.SchemaKit; using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;\n");
         for (var i = 0; i < rows.Count; i++)
             source.AppendLine($"public static class M{i} {{ public static Expression<Func<KindRow, bool>> R() => {rows[i]}; }}");
 
@@ -248,5 +279,5 @@ internal static class KindsFamily
 
         var assembly = Assembly.Load(stream.ToArray());
         return [.. rows.Select((row, i) => (row, (Expression<Func<KindRow, bool>>)assembly.GetType($"M{i}")!.GetMethod("R")!.Invoke(null, null)!))];
-    });
+    }
 }

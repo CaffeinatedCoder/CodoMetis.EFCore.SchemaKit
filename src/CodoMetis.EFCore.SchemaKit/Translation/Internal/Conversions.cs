@@ -168,24 +168,18 @@ internal static class Conversions
     internal static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
 
     /// <summary>
-    /// Whether a number is the same number as one of another type, 65m as an <c>int</c> and 65.5m not (#625). One
-    /// the type has no room for is not judged here: no column of the type holds it, and it is written as it is.
+    /// Whether a number is one an integer can be, 65m and 65.0 and no 65.5 (#625): beside an integer property
+    /// under <c>object</c> a fraction was rounded to another number, and a NaN is none a column of integers is
+    /// compared with. One too large for the type is whole, is written as it is and is true of no row.
+    /// Asked of the number alone: to convert it there and back has another answer on another runtime.
     /// </summary>
-    internal static bool Survives(object number, Type type)
+    internal static bool IsWhole(object number) => number switch
     {
-        type = Nullable.GetUnderlyingType(type) ?? type;
-        if (number.GetType() == type) return true;
-
-        try
-        {
-            var made = Convert.ChangeType(number, type, CultureInfo.InvariantCulture);
-            return Convert.ChangeType(made, number.GetType(), CultureInfo.InvariantCulture).Equals(number);
-        }
-        catch (OverflowException)
-        {
-            return true;
-        }
-    }
+        decimal exact => decimal.Truncate(exact) == exact,
+        double wide   => double.IsFinite(wide) && Math.Truncate(wide) == wide,
+        float narrow  => float.IsFinite(narrow) && MathF.Truncate(narrow) == narrow,
+        _             => true,
+    };
 
     /// <summary>The char a number is the code of, or null for one no char has: 70000, -1, 65.5.</summary>
     internal static char? CharOf(object number)
