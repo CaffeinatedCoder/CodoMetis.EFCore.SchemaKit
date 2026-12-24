@@ -141,6 +141,10 @@ public sealed class WaysOutTests
         Condition("ValueBesideConverted", "or write the expression over what is stored as SQL with the property's path",
             x => (x.Extra ?? 5) == 7, x => Sql.Raw<bool>("coalesce({Extra}, '5') = '7'"), "coalesce(\"Extra\", '5') = '7'"),
 
+        Condition("NoValueOfTheConverted", "Compare the property with a value of its own type", x => (object)x.Size == (object)5000000000L, x => x.Size == 5, "\"Size\" = '5'"),
+        Condition("NoValueOfTheConverted", "or write the comparison of what is stored as SQL with the property's path",
+            x => (object)x.Size == (object)5000000000L, x => Sql.Raw<bool>("{Size} = '5000000000'"), "\"Size\" = '5000000000'"),
+
         Condition("ConvertedInsideAnExpression", "Compare the property by itself, with a value", x => (x.Extra ?? x.A) == x.A, x => x.Extra == 7, "\"Extra\" = '7'"),
         Condition("ConvertedInsideAnExpression", "or with a property stored through the same converter", x => (x.Extra ?? x.A) == x.A, x => x.Size == x.Spare, "\"Size\" = \"Spare\""),
         Condition("ConvertedInsideAnExpression", "or write the expression over what is stored as SQL with the property's path",

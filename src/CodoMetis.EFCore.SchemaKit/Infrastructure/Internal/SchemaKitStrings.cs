@@ -299,6 +299,12 @@ internal static class SchemaKitStrings
            "written as the column stores it, and this one would be compared with the stored column as it is in C#. Compare the property with the value " +
            $"directly, or write the expression over what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
+    public static string NoValueOfTheConverted(object node, string path, object value, Type type, bool stated)
+        => $"'{node}' compares '{path}' with {(value is string ? $"\"{value}\"" : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture))}, " +
+           $"which is no value of the type {TypeName(type)}, and '{path}' is stored through a value converter{(stated ? "" : $", which your provider or a library has for a {TypeName(type)}")}: nothing writes the value as the column stores it, and " +
+           "as it is the database would read it as what the converter wrote. Compare the property with a value of its own type, or write the comparison of " +
+           $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
+
     public static string ConvertedInsideAnExpression(object node, string path)
         => $"'{node}' reads '{path}' inside an expression, and '{path}' is stored through a value converter: the column holds what the converter " +
            "writes, and the rest of the expression is in C#'s terms, so the condition would hold for other rows than the lambda. Compare the property " +

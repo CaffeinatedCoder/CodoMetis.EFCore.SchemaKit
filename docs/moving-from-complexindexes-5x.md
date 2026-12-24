@@ -916,6 +916,13 @@ what only shows when the code runs, such as a variable that holds null:
 - **A value beside a property with a converter,** where it is not compared with the property itself:
   a `??` fallback or a method's argument, as in `(x.Tens ?? 5) == 7`
   ([#338](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/338)).
+- **A property with a converter compared with a value its type cannot hold,** such as an `int` property
+  with a `long` of 5000000000, or `(object)x.Grade == (object)"65"` over a `char`. The converter cannot
+  write that value, and the database would compare it with what is stored. Compare the property with a
+  value of its own type. An `==` you wrote on a value object works, as in `x.Email == "a@b.c"`, when the
+  column holds that value for it
+  (`What_is_taken_beside_a_converted_property_is_true_of_the_rows_CSharp_says_on_SQLite`,
+  [#626](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/626)).
 - **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
   `Paid` stored as cents would compare cents with units. Compare the property by itself, or write
   the SQL over what is stored, `Sql.Raw<bool>("{Paid} = coalesce({Price}, {Amount}) * 100")`

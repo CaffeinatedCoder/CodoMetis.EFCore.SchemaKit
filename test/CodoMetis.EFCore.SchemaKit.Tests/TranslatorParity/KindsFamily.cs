@@ -150,17 +150,27 @@ internal static class KindsFamily
     public static List<Answer> Ask(DbContextOptions options, Func<string, bool> written)
     {
         using var context = new Kinds(options);
+        return Ask(context, "kinds", Rows(), row => row.Id, Compiled.Value, written);
+    }
+
+    /// <summary>Whether the family asks for a condition, whatever becomes of it.</summary>
+    public static bool Holds(string lambda) => Compiled.Value.Exists(asked => asked.Text == lambda);
+
+    /// <summary>Each condition over one table that the translator takes, run on the context's database, which gets the table and the rows.</summary>
+    internal static List<Answer> Ask<TRow>(DbContext context, string table, List<TRow> rows, Func<TRow, int> id, IEnumerable<(string Text, Expression<Func<TRow, bool>> Lambda)> conditions,
+                                           Func<string, bool> written, Action<string, Expression<Func<TRow, bool>>, NotSupportedException>? refused = null)
+        where TRow : class
+    {
         context.Database.OpenConnection();
         foreach (var statement in context.Database.GenerateCreateScript().Split(";\n", StringSplitOptions.RemoveEmptyEntries).Where(statement => !string.IsNullOrWhiteSpace(statement)))
             context.Database.ExecuteSqlRaw(statement);
-        var rows = Rows();
         context.AddRange(rows);
         context.SaveChanges();
 
-        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(KindRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(TRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
         var connection = context.Database.GetDbConnection();
         List<Answer> answers = [];
-        foreach (var (text, lambda) in Compiled.Value)
+        foreach (var (text, lambda) in conditions)
         {
             string sql;
             try
@@ -168,8 +178,9 @@ internal static class KindsFamily
                 // As a declaration does it: checked at the call with every value read, then from the model.
                 sql = System.Text.RegularExpressions.Regex.Replace(UnboundLambda.Of(lambda, Shipped.Spelling, isPredicate: true).Translate(facts), @"\{(\w+)\}", "\"$1\"");
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException refusal)
             {
+                refused?.Invoke(text, lambda, refusal);
                 continue;
             }
             catch (Exception e)
@@ -181,34 +192,39 @@ internal static class KindsFamily
 
             if (!written(sql)) continue;
 
-            var references = new ByValue();
-            string? says = null;
-            try
-            {
-                var holds = ((Expression<Func<KindRow, bool>>)references.Visit(lambda)).Compile(preferInterpretation: true);
-                says = string.Join(",", rows.Where(holds).Select(row => row.Id));
-            }
-            catch (Exception e) when (e is InvalidOperationException or NullReferenceException or ArgumentOutOfRangeException)
-            {
-                // (int)x.NChr of a row without one: C# has no answer.
-            }
-
+            var (says, comparesReferences) = InCSharp(lambda, rows, id);
             try
             {
                 using var command = connection.CreateCommand();
-                command.CommandText = $"SELECT \"Id\" FROM kinds WHERE {sql} ORDER BY \"Id\"";
+                command.CommandText = $"SELECT \"Id\" FROM {table} WHERE {sql} ORDER BY \"Id\"";
                 using var reader = command.ExecuteReader();
                 List<int> found = [];
                 while (reader.Read()) found.Add(reader.GetInt32(0));
-                answers.Add(new Answer(text, sql, says, string.Join(",", found), null, references.Found));
+                answers.Add(new Answer(text, sql, says, string.Join(",", found), null, comparesReferences));
             }
             catch (System.Data.Common.DbException e)
             {
-                answers.Add(new Answer(text, sql, says, null, $"refused, {e.SqlState ?? e.Message}", references.Found));
+                answers.Add(new Answer(text, sql, says, null, $"refused, {e.SqlState ?? e.Message}", comparesReferences));
             }
         }
 
         return answers;
+    }
+
+    /// <summary>The rows C# says a condition is true of, by their id, or null where it throws, and whether it compares references.</summary>
+    internal static (string? Rows, bool ComparesReferences) InCSharp<TRow>(Expression<Func<TRow, bool>> lambda, List<TRow> rows, Func<TRow, int> id)
+    {
+        var references = new ByValue();
+        try
+        {
+            var holds = ((Expression<Func<TRow, bool>>)references.Visit(lambda)).Compile(preferInterpretation: true);
+            return (string.Join(",", rows.Where(holds).Select(id)), references.Found);
+        }
+        catch (Exception e) when (e is InvalidOperationException or NullReferenceException or ArgumentOutOfRangeException)
+        {
+            // (int)x.NChr of a row without one: C# has no answer.
+            return (null, references.Found);
+        }
     }
 
     /// <summary>A lambda with every comparison of two references made one of the values.</summary>
@@ -231,15 +247,19 @@ internal static class KindsFamily
         {
             (null, null)                        => true,
             (null, _) or (_, null)              => false,
+            (Enum level, not Enum)              => AreEqual(Convert.ToInt32(level, System.Globalization.CultureInfo.InvariantCulture), right),
+            (not Enum, Enum level)              => AreEqual(left, Convert.ToInt32(level, System.Globalization.CultureInfo.InvariantCulture)),
             (string or char, string or char)    => left.ToString() == right.ToString(),
-            (double one, _)                     => one.Equals(Convert.ToDouble(right, System.Globalization.CultureInfo.InvariantCulture)),
-            (_, double other)                   => other.Equals(Convert.ToDouble(left, System.Globalization.CultureInfo.InvariantCulture)),
-            _ when IsNumber(left)               => Convert.ToDecimal(left, System.Globalization.CultureInfo.InvariantCulture) == Convert.ToDecimal(right, System.Globalization.CultureInfo.InvariantCulture),
-            _ when left.GetType() != right.GetType() => Moment(left) == Moment(right),
+            _ when IsNumber(left) && IsNumber(right) => left is double or float || right is double or float
+                                                       ? Convert.ToDouble(left, System.Globalization.CultureInfo.InvariantCulture).Equals(Convert.ToDouble(right, System.Globalization.CultureInfo.InvariantCulture))
+                                                       : Convert.ToDecimal(left, System.Globalization.CultureInfo.InvariantCulture) == Convert.ToDecimal(right, System.Globalization.CultureInfo.InvariantCulture),
+            _ when IsMoment(left) && IsMoment(right) && left.GetType() != right.GetType() => Moment(left) == Moment(right),
             _                                   => left.Equals(right),
         };
 
-        private static bool IsNumber(object value) => value is int or long or short or byte or uint or ulong or decimal;
+        private static bool IsMoment(object value) => value is DateTime or DateTimeOffset or DateOnly;
+
+        private static bool IsNumber(object value) => value is sbyte or byte or short or ushort or int or uint or long or ulong or decimal or double or float;
 
         private static DateTime Moment(object value) => value switch
         {

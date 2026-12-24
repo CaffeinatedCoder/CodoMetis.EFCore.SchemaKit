@@ -1598,6 +1598,25 @@ what is still missing: `[SchemaFunction]`).
   rows the lambda gives one value, and refused two it gives different ones, in silence
   (`A_key_over_a_converted_property_is_refused_when_the_model_is_built_unless_it_is_one_kind_of_value`,
   `A_refused_key_would_have_compared_what_is_stored`).
+- **A value the mapping has not written stands beside no converted property** (#626, asked in
+  `VisitOperands`, where the spelling would write it). `ModelFacts.Held` makes a value of the property's
+  type for the mapping, and answers null for one it cannot make; the spelling wrote that one as it is, and
+  the database read it as what the converter had written: `'65'` as the code of a `char`, and 5000000000
+  as the 500000000 an `int` stored as ten times itself can be, which needs no `object`. A `float` is made of
+  a number that is one alone: 0.1 and 1e300 came out as `0.1f` and as an infinity, which a plain `float`
+  column was compared with too. A converter that keeps every value and a stored member are as they were
+  (`StoresAsIs`), but for an integer stored as a floating-point number, whose value is refused where it is
+  too large for the property. **An operator of a value object's own, `x.Tag == "a"`, is judged by asking and
+  not by reading** (`StoresWhatItEquals`): the converter makes the object of the value, has to store that very
+  value for it, and the operator has to call the two equal. The converter's expression was read at first, and
+  the review of the pull request found `x.Rank == 5` over a `ushort` refused on Npgsql, which puts a widening
+  around the member; a converter that calls a method has no member to read at all (#248). A NaN is not
+  asked, being equal to nothing. `OwnEqualityTests` has each on the three providers. **The converter may be
+  the provider's** (`StatesAConverter`), SQL Server's of a `char`, and the message says so.
+  `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition
+  that is taken held to C#'s rows on SQLite and on PostgreSQL, and what is refused to be one that tells no
+  row from another. A new kind of property, converter or value is one line there. Nothing of it is the
+  analyzer's: only the model knows a converter, and without one the same comparison is right.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused
