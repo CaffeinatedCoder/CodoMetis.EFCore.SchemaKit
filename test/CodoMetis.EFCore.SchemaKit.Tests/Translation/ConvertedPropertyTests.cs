@@ -156,7 +156,8 @@ public sealed class ConvertedPropertyTests
                 var other = Expression.Constant(Convert.ChangeType(value is char c ? (int)c : value, wide, CultureInfo.InvariantCulture), to);
                 yield return Of(Expression.Equal(Expression.Convert(member, to), other));
                 yield return Of(Expression.NotEqual(other, Expression.Convert(member, to)));
-                yield return Of(Expression.LessThan(Expression.Convert(member, to), other));
+                // Not of a char, which PostgreSQL orders by the column's collation: a record of LambdaOverARowLiveTests.
+                if (type != typeof(char)) yield return Of(Expression.LessThan(Expression.Convert(member, to), other));
             }
 
             if (type != value.GetType() && Operator("op_Equality") is { } equals && Operator("op_Inequality") is { } differs)
