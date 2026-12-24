@@ -91,6 +91,7 @@ public sealed class OwnRow
     public OwnText Lowered { get; set; } = new("");
     public OwnLetter Initial { get; set; }
     public OwnInt Nullable { get; set; }
+    public OwnFlag NullableFlag { get; set; }
     public OwnOrder Order { get; set; }
     public OwnSign Sign { get; set; }
     public OwnNumber Number { get; set; }
@@ -137,6 +138,7 @@ public sealed class OwnEqualityTests
             row.Property(x => x.Initial).HasConversion(v => v.Value, v => new OwnLetter(v));
             row.Property(x => x.Prefixed).HasConversion(v => "p" + v.Value, v => new OwnText(v.Substring(1)));
             row.Property(x => x.Nullable).HasConversion(v => (int?)v.Value, v => new OwnInt(v!.Value));
+            row.Property(x => x.NullableFlag).HasConversion(v => (bool?)v.Value, v => new OwnFlag(v!.Value));
             row.Property(x => x.Order).HasConversion(v => v.Value, v => new OwnOrder(v));
             row.Property(x => x.Sign).HasConversion(v => v.Value, v => new OwnSign(v));
             row.Property(x => x.Number).HasConversion(v => v.Value, v => new OwnNumber(v));
@@ -179,7 +181,7 @@ public sealed class OwnEqualityTests
             (x => x.UInt == 5u, "{UInt} = 5"), (x => x.ULong == ulong.MaxValue, "{ULong} = 18446744073709551615"), (x => x.Box.Inside == (ushort)5, "{Box.Inside} = 5"),
             (x => x.Int == 5L, "{Int} = 5"), (x => x.Int == 5.0, "{Int} = 5"), (x => x.AsLong == 5L, "{AsLong} = 5"), (x => x.Ratio == 0.1, "{Ratio} = 0.1"), (x => x.Ratio != double.NaN, "{Ratio} <> 'NaN'"),
             (x => x.Text == "A", "{Text} = 'A'"), (x => x.ByMethod == "A", "{ByMethod} = 'A'"), (x => x.ByMethod != "A", "{ByMethod} <> 'A'"),
-            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"), (x => x.Lowered == "a", "{Lowered} = 'a'"), (x => x.Nullable == 5L, "{Nullable} = 5"), (x => x.Sign == "a", "{Sign} = 'a'"), (x => x.Number == "5", "{Number} = 5"), (x => x.Initial == 'A', "{Initial} = 'A'"),
+            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"), (x => x.Lowered == "a", "{Lowered} = 'a'"), (x => x.Nullable == 5L, "{Nullable} = 5"), (x => x.NullableFlag == true, "{NullableFlag} = TRUE"), (x => x.Sign == "a", "{Sign} = 'a'"), (x => x.Number == "5", "{Number} = 5"), (x => x.Initial == 'A', "{Initial} = 'A'"),
         ];
         foreach (var (lambda, bound) in rows)
             Assert.AreEqual(bound, Bound(provider, lambda), lambda.ToString());
