@@ -126,6 +126,18 @@ public sealed class PackageOfThePageTests
         Assert.IsTrue(concurrently.SuppressTransaction);
     }
 
+    /// <summary>
+    /// In another schema than the default one the drop and the rename name it, as the page says: without
+    /// it PostgreSQL takes the first index of the name on the search path.
+    /// </summary>
+    [TestMethod]
+    public void In_a_schema_the_drop_and_the_rename_name_the_schema()
+    {
+        CollectionAssert.AreEqual(new[] { """DROP INDEX shop."IX_products_Brand_Color_Size";""" }, Diff("MovedTable", "MovedTableWithoutTheIndex").Shape());
+        CollectionAssert.AreEqual(new[] { """ALTER INDEX shop."IX_products_Brand_Color_Size" RENAME TO ix_catalog;""" }, Diff("MovedTable", "MovedTableAndAnotherName").Shape());
+        CollectionAssert.AreEqual(new[] { Extension, Create.Replace("ON products", "ON shop.products", StringComparison.Ordinal) }, Diff("MovedTableWithoutTheIndex", "MovedTable").Shape());
+    }
+
     [TestMethod]
     public void Each_change_under_the_index_is_answered_as_the_page_says()
     {

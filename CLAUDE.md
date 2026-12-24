@@ -4494,7 +4494,8 @@ in scope:
   together, opted into the contract by the `NoWarn` of the project file the page shows and by
   nothing else, and no other page's are. The contributor they make is run: what the page shows as
   its statements and its stored form is compared, and each row of its `ImpactOf` has the server's
-  word in `PackageOfThePageLiveTests`. A change of the contract that breaks an outside package
+  word in `PackageOfThePageLiveTests`. `GuideProbeTests` compiles the samples with the SDK's own
+  compiler, where a missing arm of that switch is CS8509. A change of the contract that breaks an outside package
   fails there, and the page changes with it.
 - **Every link resolves:** a relative one to a file and a heading that exist, an absolute one to
   this repository's `blob/main` or `tree/main` the same way. A package README has absolute links

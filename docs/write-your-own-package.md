@@ -79,7 +79,8 @@ global using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 
 ## How a declaration becomes a statement
 
-You write two classes and two records. This is what SchemaKit does with them:
+You write a declaration, a descriptor and a contributor, and around them a factory method and a
+registration. This is what SchemaKit does with them:
 
 1. **Declared.** Your user calls your method in `OnModelCreating` and gets a record.
    `DeclarePostgres` stores it in the model, and throws if nobody registered your package
@@ -92,8 +93,11 @@ You write two classes and two records. This is what SchemaKit does with them:
 4. **Resolved.** For a migration, SchemaKit reads two models: the current one, and the model
    snapshot, the file `migrations add` keeps beside your migrations. Your `Resolve` turns each
    declaration of both into a descriptor, which is what the database will hold.
-5. **Planned.** Two equal descriptors are one object, and nothing is written for it. For the rest,
-   SchemaKit asks your `Plan` and your `ImpactOf`, and orders what comes out of it.
+5. **Planned.** First SchemaKit asks your `ImpactOf` about every object that one of EF Core's changes
+   touches. An object you did not change is asked about too, and your answer can have it dropped and
+   created again (`An_unchanged_object_is_rebuilt_around_an_operation_that_cannot_run_while_it_exists`).
+   Where that settles nothing, two equal descriptors are one object and nothing is written for it. For
+   two that differ, SchemaKit asks your `Plan`. Then it puts all statements in order.
 6. **Written.** Your `Create` and `Drop` write SQL. It goes into the migration as text, so your
    package takes no part when the migration runs.
 
@@ -303,8 +307,15 @@ Your contributor is one class. This page splits it into `partial` parts, one for
 - **Attach a finding, never throw.** `Resolve` runs for the snapshot too. If you throw there, your
   user cannot create the migration that removes the object. With `WithFinding`, the current model is
   rejected and a snapshot is still read
-  (`A_finding_attached_to_a_statement_is_of_the_own_model_alone`). For the same reason `Create` does
-  nothing but write its statement: SchemaKit calls it for every object in the model.
+  (`A_finding_attached_to_a_statement_is_of_the_own_model_alone`).
+- **A finding counts only when `Create` writes the fragment that carries it.** SchemaKit writes the
+  statement for every object in the model and collects what its parts carry. If your statement leaves
+  the fragment out, nobody hears of the finding
+  (`A_finding_on_a_part_the_create_leaves_out_is_not_reported`). Then attach it to a fragment you do
+  write. SchemaKit's own index does this for a collation it leaves out because the column has it
+  already (`A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own`).
+- **`Create` writes its statement and does nothing else.** SchemaKit calls it for every object in the
+  model, also when no migration creates the object. If it throws, no migration can be created.
 - **Give your findings a prefix of your own.** The id is permanent and your users search for it.
   `SK` belongs to SchemaKit, and an id in the kernel's ranges throws
   (`A_finding_under_an_id_of_SchemaKits_own_is_refused`).
@@ -374,7 +385,8 @@ public sealed partial class BloomContributor
 }
 ```
 
-SchemaKit calls `Plan` with two descriptors of one object that are not equal. There are three answers:
+SchemaKit calls `Plan` with two descriptors of one object that are not equal. For an object that is
+placed `AfterTables`, as an index is, there are three answers:
 
 - **`SchemaChange.InPlace`:** you wrote the statements that change it, and they run after EF Core's
   own. If EF Core gives the object's old or new name to something else in the same migration,
@@ -387,10 +399,22 @@ An answer that does not fit the statements throws
 (`A_plan_whose_answer_and_statements_disagree_is_refused`). If you do not know whether your database
 can change something in place, answer `Rebuild`.
 
+**An object placed `BeforeTables` cannot be rebuilt,** because tables are made of it:
+
+- **`Rebuild` throws** (`What_tables_are_made_of_changes_in_place_or_not_at_all`). So does
+  `RebuildAround` from `ImpactOf`
+  (`What_tables_are_made_of_cannot_be_rebuilt_around_an_operation`), and an `InPlace` rename whose old
+  or new name something else holds (`What_tables_are_made_of_is_not_rebuilt_around_a_collision`). If your
+  database cannot change the object in place, your user declares the changed one under another name.
+- **`InPlace` runs earlier.** Its statements run before the first table EF Core creates and the first
+  column it adds or alters, so a new table can already use the change
+  (`What_tables_are_made_of_is_changed_ahead_of_the_tables`).
+
 ## Say what EF Core's changes do to it
 
 This is the method to get right. EF Core renames, alters and drops the columns your object reads. It
-does not know your object, so you say what the database does to it:
+does not know your object, so you say what the database does to it. SchemaKit asks before it asks
+`Plan`, and also when your user did not change the object:
 
 ```csharp
 public sealed partial class BloomContributor
@@ -438,10 +462,11 @@ an error, and the database is not what the model says. So:
 - **Ask the server for every row, not the documentation.** Create the object, run the `ALTER` EF Core
   writes, and read the catalog. `PackageOfThePageLiveTests` does it for this page on PostgreSQL 16
   and 18. For the first two answers, also compare with a new database.
-- **Answer `RebuildAround` when you do not know.** For an object of a table it costs time and is
-  never wrong.
+- **Answer `RebuildAround` when you do not know.** For an object placed `AfterTables` it costs time and
+  is never wrong.
 - **Write no default arm.** `BaseChange` is closed, so the compiler reports a case you left out
-  (CS8509), and a new case in a later version too.
+  (CS8509, or CS8846 where another arm for it has a `when`), and a new case in a later version too.
+  `GuideProbeTests` takes each case out of the method above and holds that.
 - **SQL written by hand is built again around a rename.** PostgreSQL carries the new name into the
   index. The text in the model still has the old one.
 - **Look at the condition for a changed type.** PostgreSQL keeps the condition as it was parsed for

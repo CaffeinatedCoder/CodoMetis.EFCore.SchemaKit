@@ -92,6 +92,10 @@ internal static class PackageOfThePage
 
         public sealed class MovedTable : IVariant { public static void Build(ModelBuilder modelBuilder) => Variants.Products(modelBuilder).ToTable("products", "shop"); }
 
+        public sealed class MovedTableAndAnotherName : IVariant { public static void Build(ModelBuilder modelBuilder) => Variants.Products(modelBuilder, name: "ix_catalog").ToTable("products", "shop"); }
+
+        public sealed class MovedTableWithoutTheIndex : IVariant { public static void Build(ModelBuilder modelBuilder) => Variants.Products(modelBuilder, index: false).ToTable("products", "shop"); }
+
         public sealed class AnotherTypeOfAKey : IVariant { public static void Build(ModelBuilder modelBuilder) => Variants.Products(modelBuilder).Property(x => x.Size).HasConversion<string>(); }
 
         public sealed class AnotherDefaultOfAKey : IVariant { public static void Build(ModelBuilder modelBuilder) => Variants.Products(modelBuilder).Property(x => x.Color).HasDefaultValue("blue"); }
@@ -157,7 +161,8 @@ internal static class PackageOfThePage
 
     // Warnings too: a package is built with what its author sees. CS8509 is left out because the
     // compiler of this test project, Roslyn 5.9, does not see that a switch over a closed record of
-    // another assembly is whole; KernelProbeTests hold that with the SDK's own compiler.
+    // another assembly is whole. GuideProbeTests, in SchemaKit.ApiProbes, compile the same samples
+    // with the SDK's own compiler, where it is reported, and take each case out of ImpactOf.
     private static bool IsReported(Diagnostic diagnostic) => diagnostic.Severity >= DiagnosticSeverity.Warning && diagnostic.Id != "CS8509";
 
     private static CSharpCompilation Compile(IEnumerable<Markdown.CodeBlock> samples, IEnumerable<string> noWarn, IEnumerable<string> given)

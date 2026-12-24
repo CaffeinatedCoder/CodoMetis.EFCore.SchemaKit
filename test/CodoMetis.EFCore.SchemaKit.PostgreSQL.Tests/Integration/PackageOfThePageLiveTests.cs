@@ -62,6 +62,20 @@ public sealed class PackageOfThePageLiveTests
         CollectionAssert.AreEqual(new[] { Index }, database.Indexes(), $"{variant} to Page:\n{string.Join("\n", database.Indexes())}");
     }
 
+    /// <summary>In a schema of its own the index is found by the drop and the rename the page writes.</summary>
+    [TestMethod]
+    public void In_a_schema_the_index_is_renamed_and_dropped()
+    {
+        using var database = new LiveDatabase();
+        Migrate(database, from: null, to: "MovedTable");
+
+        Migrate(database, from: "MovedTable", to: "MovedTableAndAnotherName");
+        CollectionAssert.AreEqual(Created("MovedTableAndAnotherName"), database.Indexes());
+
+        Migrate(database, from: "MovedTableAndAnotherName", to: "MovedTableWithoutTheIndex");
+        Assert.IsEmpty(database.Indexes());
+    }
+
     /// <summary>An index over SQL written by hand is built again around a rename, where the server would have carried the new name into it.</summary>
     [TestMethod]
     public void A_condition_by_hand_is_rebuilt_around_the_rename_of_its_column()
