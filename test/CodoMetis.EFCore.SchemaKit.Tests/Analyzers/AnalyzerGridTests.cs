@@ -395,6 +395,7 @@ public sealed class AnalyzerGridTests
     [DataRow("new PgSchema<Doc>().Key(x => (int?)x.Grade)", "")]
     [DataRow("PgSchema.Where<Doc>(x => ((int?)x.Grade).HasValue)", "")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)65.5m)", "SK2010")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Id > 2.5)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => (object)(int?)x.Grade == (object)70000)", "SK2009")]
     [DataRow("PgSchema.Where<Doc>(x => x.Code + (int?)Sql.Raw<char?>(\"{Grade}\") == \"a\")", "")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == (int)x.Amount)", "SK2001")]
