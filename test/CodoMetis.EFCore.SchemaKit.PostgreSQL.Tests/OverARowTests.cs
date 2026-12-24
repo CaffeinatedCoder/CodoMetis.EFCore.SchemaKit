@@ -202,8 +202,15 @@ public sealed class OverARowTests
     /// <c>migrations remove</c> finds the snapshot as it is, which is what a project needs whose
     /// migration the server refused.
     /// </summary>
+    /// <param name="template">What a preview stored, with its columns in braces.</param>
+    /// <param name="json">The same as the snapshot holds it.</param>
+    /// <param name="sql">The condition of the statement it was written as.</param>
+    /// <param name="byHand">The condition over the code, written by hand.</param>
+    /// <param name="created">The condition of the statement that one is written as.</param>
     [TestMethod]
-    public void A_snapshot_that_compares_a_char_with_a_number_is_read_and_left()
+    [DataRow("{Grade} = {Total}", "{\"col\":\"Grade\"},\" = \",{\"col\":\"Total\"}", "\"Grade\" = \"Total\"", "ascii({Grade}) = {Total}", "ascii(\"Grade\") = \"Total\"", DisplayName = "x.Grade == x.Total")]
+    [DataRow("({Code} || {Grade}) = 'a65'", "\"(\",{\"col\":\"Code\"},\" || \",{\"col\":\"Grade\"},\") = 'a65'\"", "(\"Code\" || \"Grade\") = 'a65'", "{Code} || ascii({Grade}) = 'a65'", "\"Code\" || ascii(\"Grade\") = 'a65'", DisplayName = "x.Code + (int)x.Grade == \"a65\"")]
+    public void A_snapshot_that_compares_a_char_with_a_number_is_read_and_left(string template, string json, string sql, string byHand, string created)
     {
         static void Lines(ModelBuilder modelBuilder, Predicate? where)
             => modelBuilder.Entity<Line>(lines =>
@@ -215,23 +222,20 @@ public sealed class OverARowTests
 
         static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
-        const string held = "CREATE INDEX ix_code ON lines (\"Id\") WHERE \"Grade\" = \"Total\";", drop = "DROP INDEX ix_code;";
-        IModel Snapshot() => Leaving.Written(Npgsql, m => Lines(m, new Predicate(SqlTemplate.FromPlaceholders("{Grade} = {Total}"))));
+        const string create = "CREATE INDEX ix_code ON lines (\"Id\") WHERE ", drop = "DROP INDEX ix_code;";
+        var held = create + sql + ";";
+        IModel Snapshot() => Leaving.Written(Npgsql, m => Lines(m, new Predicate(SqlTemplate.FromPlaceholders(template))));
         StringAssert.Contains((string)Snapshot().FindEntityType(typeof(Line).FullName!)!.GetAnnotations().Single(a => a.Name.StartsWith("CodoMetis:Pg.Index:", StringComparison.Ordinal)).Value!,
-            "\"where\":[{\"col\":\"Grade\"},\" = \",{\"col\":\"Total\"}]", "The text preview.7 stored for x.Grade == x.Total.");
+            $"\"where\":[{json}]", "The text preview.7 stored.");
 
-        foreach (var (now, created) in new (Predicate?, string?)[]
-                 {
-                     (null, null),
-                     (PgSchema.Where<Line>(x => Sql.Raw<bool>("ascii({Grade}) = {Total}")).Predicate, "CREATE INDEX ix_code ON lines (\"Id\") WHERE ascii(\"Grade\") = \"Total\";"),
-                 })
+        foreach (var now in new[] { null, PgSchema.Where<Line>(x => Sql.Raw<bool>(byHand)).Predicate })
         {
             using var context = Leaving.Context(Npgsql, m => Lines(m, now));
             var answers = Leaving.Ask(context, Snapshot());
             foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
 
-            CollectionAssert.AreEqual(created is null ? [drop] : new[] { drop, created }, answers[0].Shape.ToList());
-            CollectionAssert.AreEqual(created is null ? [held] : new[] { drop, held }, answers[1].Shape.ToList());
+            CollectionAssert.AreEqual(now is null ? [drop] : new[] { drop, create + created + ";" }, answers[0].Shape.ToList());
+            CollectionAssert.AreEqual(now is null ? [held] : new[] { drop, held }, answers[1].Shape.ToList());
             StringAssert.Contains(Leaving.MigrationsAdd(Npgsql, Snapshot(), m => Lines(m, now)), "DROP INDEX ix_code");
         }
     }

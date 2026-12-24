@@ -1829,6 +1829,30 @@ what is still missing: `[SchemaFunction]`).
   `char` is written as the character, and SQL written by hand on one side is not judged. The sweep has
   the pairs as rows that have to be refused (`No_char_is_compared_with_a_number`), since EF Core's query
   has the same text.
+- **The code of a `char` is refused wherever it is not compared,** and two kinds of value under `object`
+  (#623). `ConversionCheck` refuses a conversion of a `char` to a number by default, and
+  `VisitCompared` lets it through beside a value, which is written as the character, beside another
+  `char`, beside SQL written by hand and in a null test; a place nobody thought of is refused.
+  `x.Str + (int)x.Chr` joined the character in a migration that applied. A conversion around the
+  whole key is no part of it: `(int)x.Grade` is the column, and so is `((int?)x.Grade)!.Value`, which
+  is why `Conversions.ReadsAChar` peels. SQL written by hand is no `char` whatever its type says.
+  `Conversions.Kind` says which types a database keeps apart, and what it says nothing of, an enum or
+  a value object, is not judged.
+- **Two of one kind under `object` are compared as values,** which is what the database and EF Core's
+  query do, where C# compares two references. So a number that is not whole is refused beside an integer
+  property, 65.5, which was written as 66 (#625, `Conversions.IsWhole`). It is asked of the number
+  alone: to convert it to the property's type and back has another answer on .NET 10 than on 11, and
+  the analyzer runs on the build's runtime. One the type has no room for is written as it is and is
+  true of no row; a `double` and a `decimal` property take any number. A value of an enum is its number.
+- **`KindsFamily` is the guard of both,** 22 properties and expressions under 8 casts and through a
+  nullable's `Value` and `HasValue`, beside each other and beside 34 values, in each place a value
+  stands. What is taken of it runs on SQLite without a server and on PostgreSQL, and has to be true of
+  the rows C# says, or under `object` of the rows whose values are equal (`KindsTests`). It goes the
+  way of a declaration, `UnboundLambda` first: asked with the tree as written, a value of an enum was
+  refused and the exception it threw was not seen. The analyzer is held to it too, 27,634 rows with the
+  keys and with SQL written by hand (`ByHand`), which no database is asked about. A kind of value or a place added there is
+  asked everywhere, and `Two_types_stand_beside_each_other_under_object_when_they_are_of_one_kind`
+  has the table of kinds.
 - **A null test of an enum is taken, however the enum is stored** (#605, decided by the maintainer
   on 2026-12-23): `x.Kind == null` is `IS NULL`, as `HasValue` is. The refusal of a compared enum is
   asked behind it, and a cast around the enum still has to keep its value. The parity sweep has
