@@ -43,6 +43,19 @@ public sealed class AnalyzerGridTests
         "x.Str + V == \"a\"", "V + x.Str == \"a\"", "x.Grade == V", "x.NGrade == V", "(int)x.Status == V", "(int)x.Size == V", "x.Status == V", "x.NStatus != V", "x.NStatus > V", "(x.NStatus ?? x.NOther) == V", "x.NFlag == V", "x.Flag && V",
         "x.NStr == V", "x.Str.ToLower() == V", "x.Guid == V", "x.Date > V", "x.Str.Substring(V) == \"a\"", "x.Str.Replace(\"a\", V) == \"b\"",
         "x.NStr != V && x.Str.Replace(\"a\", x.NStr) == \"b\"", "x.NStr == V || x.Str.Replace(\"a\", x.NStr) == \"b\"",
+        "(object)x.Count == V", "V != (object?)x.NCount", "x.Str == (object)V", "(object)x.Str.Length == V", "((object?)x.NCount ?? V) == null", "(object)x.Flag == V", "(object)(int)x.Grade == V",
+    ];
+
+    // What the code says of a value though its type can hold null, or is one an object hides (#644).
+    private static readonly (string Text, string? Captured)[] DecidedForms =
+    [
+        ("string.Empty", null), ("(object)string.Empty", null), ("v + \"\"", "string?"), ("(object)(v + \"\")", "string?"), ("(object)(v + v)", "string?"), ("$\"{v}\"", "string?"), ("(object)$\"{v}\"", "int"), ("(IComparable)$\"{v}\"", "int"),
+        ("(IFormattable)$\"{v}\"", "int"), ("(object)(FormattableString)$\"{v}\"", "int"),
+        ("65.5m as object", null), ("65m as object", null), ("65.5 as IFormattable", null), ("\"a\" as object", null), ("v as object", "decimal"), ("v as object", "decimal?"), ("v as object", "string?"), ("(v + \"\") as object", "string?"), ("v as string", "object"),
+        ("new decimal(65.5)", null), ("(object)new decimal(65.5)", null), ("(object)new decimal(65)", null), ("(object)new decimal(65.5f)", null), ("(object)new decimal(v)", "double"), ("(object)new decimal(655, 0, 0, false, 1)", null), ("(object)new string('a', 2)", null), ("(object)new Guid()", null),
+        ("v ?? \"a\"", "string?"), ("(object)(v ?? \"a\")", "string?"), ("(object)(v ?? 5)", "int?"), ("(object?)v ?? 5", "int?"), ("(object?)v ?? \"a\"", "int?"), ("(object?)v ?? 5m", "int?"), ("(object)(v ?? w)", "string? v, string? w"),
+        ("(object)(v ? \"a\" : \"b\")", "bool"), ("(object?)(v ? \"a\" : null)", "bool"), ("(v ? (object)\"a\" : 5)", "bool"), ("(v ? (object)5 : 65.5m)", "bool"), ("(object)(v ? 5 : 6)", "bool"), ("(object)(v switch { 1 => \"a\", _ => \"b\" })", "int"), ("(object)v!", "string?"),
+        ("(object)(v == 1)", "int"), ("(object)(v * 2)", "int"), ("(object)(v is null)", "string?"), ("(object)double.MaxValue", null), ("(object)decimal.One", null),
     ];
 
     private static readonly string[] KeySlots =
@@ -55,6 +68,14 @@ public sealed class AnalyzerGridTests
         {
             foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", none));
             foreach (var slot in KeySlots) yield return new Row(false, "x => " + slot.Replace("V", none));
+        }
+
+        foreach (var (text, captured) in DecidedForms)
+        {
+            foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", $"({text})"), captured);
+            // Of a ?? over a FormattableString the compiler writes a tree the runtime does not make.
+            foreach (var slot in KeySlots.Where(slot => !text.StartsWith("(IFormattable)$", StringComparison.Ordinal) || !slot.Contains("??", StringComparison.Ordinal)))
+                yield return new Row(false, "x => " + slot.Replace("V", $"({text})"), captured);
         }
 
         foreach (var (type, literal) in ValueTypes)
@@ -289,6 +310,23 @@ public sealed class AnalyzerGridTests
         => Hold(CompiledValues.Value, "Doc", ValuesModel, overflowChecks, atLeast: 4500);
 
     /// <summary>
+    /// What a method or a property of a library returns is not said by the code: its type may be a text and
+    /// its value a null, whatever its annotation promises. So a text beside a number is the factory's to
+    /// refuse there, when the lambda is run (#644).
+    /// </summary>
+    [TestMethod]
+    public async Task What_a_method_returns_is_the_factorys_to_judge()
+    {
+        List<Row> rows = [.. new[] { ("v.ToString()", "int"), ("string.Concat(v, \"a\")", "string?"), ("typeof(int).Name", null) }
+            .Select(value => new Row(true, $"x => (object)x.Count == (object){value.Item1}", value.Item2))];
+        Assert.HasCount(3, AnalyzerGrid.Compiling(rows, "Doc", ValuesModel));
+
+        var verdicts = (await AnalyzerGrid.Run(rows, "Doc", ValuesModel, overflowChecks: false)).Where(verdict => verdict.Marker.Role != "Path").ToList();
+        Assert.HasCount(rows.Count * AnalyzerGrid.Markers.Count(marker => marker.Role != "Path"), verdicts);
+        Assert.IsTrue(verdicts.TrueForAll(verdict => verdict is { Reported: null, Refusal: not null }), string.Join("\n", verdicts));
+    }
+
+    /// <summary>
     /// Every construct in every operand slot of every construct, a condition where a value stands
     /// among them, under every marker (#604).
     /// </summary>
@@ -402,6 +440,13 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => x.Code == (object)Kind.Final)", "SK2001")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (object)x.Id == (object)double.NaN)", "SK2010")]
     [DataRow("PgSchema.Where<Doc>(x => (object)(int?)x.Grade == (object)70000)", "SK2009")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)(int?)x.Grade == ((object?)x.ParentId ?? x.Id))", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => ((object?)x.ParentId ?? x.Id) == (object)double.NaN)", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => ((object?)x.ParentId ?? x.ParentId) ?? double.NaN)", "SK2010")]
+    [DataRow("PgSchema.Where<Doc>(x => ((object?)x.ParentId ?? 5.5) == (object)double.NaN)", "")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)string.Empty)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (65.5m as object))", "SK2010")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)new decimal(65.5))", "SK2010")]
     [DataRow("PgSchema.Where<Doc>(x => x.Code + (int?)Sql.Raw<char?>(\"{Grade}\") == \"a\")", "")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == (int)x.Amount)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => (long)(int?)x.Grade == x.Id)", "SK2001")]
