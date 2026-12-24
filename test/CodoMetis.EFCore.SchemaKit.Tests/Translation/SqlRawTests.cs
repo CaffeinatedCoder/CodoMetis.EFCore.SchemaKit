@@ -92,6 +92,18 @@ public sealed class SqlRawTests
         Assert.AreEqual("(«ascii(»{Grade}«)») = {Rank}", P(x => Sql.Raw<int>("ascii({Grade})") == x.Rank));
         Assert.AreEqual("{Grade} = («chr(»{Rank}«)»)", P(x => x.Grade == Sql.Raw<int>("chr({Rank})")));
         Assert.AreEqual("{Rank} <> («ascii(»{Grade}«)»)", P(x => x.Rank != Sql.Raw<char>("ascii({Grade})")));
+
+        // Nor under a cast that is left out, alone, joined, in a ??, and beside a value: a character
+        // where C# compares the two as ints, and otherwise the number it is. As preview.7 wrote each.
+        long wide = 65;
+        Assert.AreEqual("(«ascii(»{Grade}«)») = 65", P(x => (int)Sql.Raw<char>("ascii({Grade})") == wide));
+        Assert.AreEqual("({Grade}) = 'A'", P(x => Sql.Raw<char>("{Grade}") == 65));
+        Assert.AreEqual("({Grade}) = {Grade}", P(x => (char)Sql.Raw<char>("{Grade}") == x.Grade));
+        Assert.AreEqual("({Grade}) = 'A'", P(x => (char)Sql.Raw<char>("{Grade}") == 'A'));
+        Assert.AreEqual("({Grade}) = 65", P(x => (object)Sql.Raw<char>("{Grade}") == (object)65m));
+        Assert.AreEqual("({Grade}) = 70000", P(x => (IComparable)Sql.Raw<char>("{Grade}") == (IComparable)70000L));
+        Assert.AreEqual("({Code} || («ascii(»{Grade}«)»)) = 'a65'", P(x => x.Code + (int)(char)Sql.Raw<char>("ascii({Grade})") == "a65"));
+        Assert.AreEqual("coalesce((«ascii(»{Grade}«)»), 0)", E(x => Sql.Raw<char?>("ascii({Grade})") ?? 0));
         StringAssert.Contains(Refused(() => P(x => x.Grade == x.Rank)), "compares a char with a number");
     }
 

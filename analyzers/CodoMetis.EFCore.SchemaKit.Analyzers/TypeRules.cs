@@ -85,6 +85,25 @@ internal static class TypeRules
     public static bool IsNumber(ITypeSymbol type)
         => IsInteger(type) || Underlying(type).SpecialType is SpecialType.System_Single or SpecialType.System_Double or SpecialType.System_Decimal;
 
+    /// <summary><c>Conversions.Kind</c>: what a value is to a database, for the types every one of them keeps apart.</summary>
+    public static string? Kind(ITypeSymbol type)
+    {
+        type = Underlying(type);
+        if (type.TypeKind is TypeKind.Enum or TypeKind.TypeParameter)
+            return null;
+
+        return IsNumber(type) ? "number" : Name(type) switch
+        {
+            "System.String" or "System.Char"                                  => "text",
+            "System.Boolean"                                                  => "bool",
+            "System.Guid"                                                     => "Guid",
+            "System.DateTime" or "System.DateTimeOffset" or "System.DateOnly" => "date",
+            "System.TimeOnly"                                                 => "time",
+            "System.TimeSpan"                                                 => "duration",
+            _                                                                 => null,
+        };
+    }
+
     public static bool IsEnum(ITypeSymbol? type)
         => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
 
@@ -135,6 +154,32 @@ internal static class TypeRules
         var number = source is INamedTypeSymbol { EnumUnderlyingType: { } underlying } ? underlying : source;
         return SymbolEqualityComparer.Default.Equals(number, target) || Silent.Contains((Name(number), Name(target)));
     }
+
+    /// <summary>Whether a constant is a number.</summary>
+    public static bool IsNumber(object value) => Integers.Contains(value.GetType().FullName!) || value is float or double or decimal;
+
+    /// <summary><c>Conversions.CharOf</c>: whether a number is the code of a char.</summary>
+    public static bool IsACharacter(object number)
+    {
+        try
+        {
+            var code = Convert.ToDecimal(number, System.Globalization.CultureInfo.InvariantCulture);
+            return code is >= char.MinValue and <= char.MaxValue && decimal.Truncate(code) == code;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary><c>Conversions.IsWhole</c>: whether a number is one an integer can be.</summary>
+    public static bool IsWhole(object number) => number switch
+    {
+        decimal exact => decimal.Truncate(exact) == exact,
+        double wide   => !double.IsNaN(wide) && !double.IsInfinity(wide) && Math.Truncate(wide) == wide,
+        float narrow  => !float.IsNaN(narrow) && !float.IsInfinity(narrow) && Math.Truncate((double)narrow) == narrow,
+        _             => true,
+    };
 
     /// <summary>
     /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of
