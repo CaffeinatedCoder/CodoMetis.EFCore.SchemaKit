@@ -4502,7 +4502,8 @@ here yet are listed in #152, each with what has to exist first.
 
 `README.md`, `docs/moving-from-complexindexes-5x.md` (#73), `docs/check-the-database.md`,
 `docs/row-guards.md` and `docs/value-ranges.md`, which the README sums up under a heading that
-published links name (#153), `CHANGELOG.md` and a README per package
+published links name (#153), `docs/write-your-own-package.md`, the contract's guide for the author
+of a package (#628), `CHANGELOG.md` and a README per package
 under `src/*/README.md`, which is what nuget.org shows. Held by
 `test/…PostgreSQL.Tests/Documentation`, for every package: that project references the SQL
 Server package for these tests alone, and a sample is compiled with both providers' namespaces
@@ -4513,6 +4514,13 @@ in scope:
   that has `modelBuilder`, `options`, `services` and `connectionString`, beside the entity types the
   samples name. Both are in the test, so a sample's surroundings are visible. 5.x code is fenced
   ` ```csharp 5.x ` and is not compiled; any other marker fails.
+- **The guide of the contract is one package** (#628, `PackageOfThePage`): its blocks are compiled
+  together, opted into the contract by the `NoWarn` of the project file the page shows and by
+  nothing else, and no other page's are. The contributor they make is run: what the page shows as
+  its statements and its stored form is compared, and each row of its `ImpactOf` has the server's
+  word in `PackageOfThePageLiveTests`. `GuideProbeTests` compiles the samples with the SDK's own
+  compiler, where a missing arm of that switch is CS8509. A change of the contract that breaks an outside package
+  fails there, and the page changes with it.
 - **Every link resolves:** a relative one to a file and a heading that exist, an absolute one to
   this repository's `blob/main` or `tree/main` the same way. A package README has absolute links
   only, since nuget.org resolves no relative one.

@@ -185,8 +185,13 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
     /// <summary>A finding that is attached to every column of a create, as a package says what is against a part of its statement.</summary>
     public SchemaDiagnostic? AgainstAColumn { get; set; }
 
+    /// <summary>A finding on a fragment the create composes and does not write.</summary>
+    public SchemaDiagnostic? AgainstWhatIsLeftOut { get; set; }
+
     protected override void Create(TestGuardDescriptor descriptor, SchemaSql sql)
     {
+        if (AgainstWhatIsLeftOut is { } against) _ = sql.Fragment($" COLLATE {sql.Dialect.Collation("C")}").WithFinding(against);
+
         var columns = sql.List(descriptor.Columns.Select(column => AgainstAColumn is { } finding ? sql.Fragment($"{column}").WithFinding(finding) : sql.Fragment($"{column}")));
         if (descriptor.IsTrigger)
             sql.Statement($"CREATE TRIGGER {descriptor.Name.Name} ON {descriptor.Table} ({columns})", suppressTransaction: OutsideTransaction);

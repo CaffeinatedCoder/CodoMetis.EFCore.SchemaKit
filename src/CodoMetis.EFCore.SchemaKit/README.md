@@ -14,6 +14,8 @@ declaration in the model snapshot: a later preview may ask for the migrations to
 database already built, so try a preview on a database you can build again. The permanent promise
 starts at `11.0.0`, with one exception: the contributor contract, which you need only to write a
 package of your own, is marked experimental (`SK9001`) and stays so in `11.0.0`.
+[Write a package that adds a schema object](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/write-your-own-package.md)
+builds such a package step by step.
 
 Documentation, the design and the issues are in the
 [repository](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit).

@@ -759,6 +759,7 @@ it they are inconclusive. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 |---|---|
 | The public surface and the type model | [design/schemakit-api.md](design/schemakit-api.md) |
 | The plan for the core, with the decisions taken | [design/schemakit-core-plan.md](design/schemakit-core-plan.md) |
+| Another kind of object, from a package of your own | [docs/write-your-own-package.md](docs/write-your-own-package.md), an API that is experimental (`SK9001`) |
 | What changed in each version | [CHANGELOG.md](CHANGELOG.md) |
 | Work | The [issues](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues), under the `11.0.0` milestone |
 

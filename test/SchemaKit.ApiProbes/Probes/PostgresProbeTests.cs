@@ -60,7 +60,7 @@ public sealed class PostgresProbeTests
     public void The_snippets_are_compiled_against_the_shipped_package()
         => CollectionAssert.Contains(References.Select(r => Path.GetFileName(r.Display)).ToList(), "CodoMetis.EFCore.SchemaKit.PostgreSQL.dll");
 
-    private static readonly ImmutableArray<MetadataReference> References =
+    internal static readonly ImmutableArray<MetadataReference> References =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat(Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"))
