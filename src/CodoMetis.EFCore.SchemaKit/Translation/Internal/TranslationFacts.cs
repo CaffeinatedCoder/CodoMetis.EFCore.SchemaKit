@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -102,13 +104,19 @@ internal abstract class TranslationFacts
     public virtual bool StoresAsIs(string path) => true;
 
     /// <summary>
-    /// Whether the column holds a value as it is for the object of the property's type that is equal to it,
-    /// as <c>'A'</c> for the value object of <c>'A'</c>. False where the lambda is written.
+    /// The object of a converted property's type that is equal to a value of another type, and that the
+    /// column holds as that very value: for <c>'A'</c> the value object of <c>'A'</c>. None where the lambda is written.
     /// </summary>
     /// <param name="path">The path of a property that is stored through a converter.</param>
     /// <param name="value">A value of another type than the property's.</param>
     /// <param name="isEqual">Whether an object of the property's type is equal to the value.</param>
-    public virtual bool StoresWhatItEquals(string path, object value, Func<object, bool> isEqual) => false;
+    public virtual EqualObject ObjectEqualTo(string path, object value, Func<object, bool> isEqual) => default;
+
+    /// <summary>What <see cref="ObjectEqualTo" /> found.</summary>
+    /// <param name="Held">The object, or null where there is none.</param>
+    /// <param name="IsWrittenAsHeld">Whether the object is what has to be written, since the column holds no text and the value is one.</param>
+    /// <param name="Thrown">What the type's own code or its converter's threw when it was asked.</param>
+    internal readonly record struct EqualObject(object? Held, bool IsWrittenAsHeld, Exception? Thrown);
 
     /// <summary>Whether the model states the converter of a property; false for one a provider or a library has for its type.</summary>
     public virtual bool StatesAConverter(string path) => true;
@@ -297,27 +305,44 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // null. The value is taken for one the column holds: the object made of it has to be stored as that
     // very value, which a prefix or a factor is not, and to be equal to it, which it is not where the
     // operator compares something else, a text's length.
-    public override bool StoresWhatItEquals(string path, object value, Func<object, bool> isEqual)
+    public override EqualObject ObjectEqualTo(string path, object value, Func<object, bool> isEqual)
     {
         if (Mapping(Scalar(path).Property)?.Converter is not { } converter || AsStored(value, Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType) is not { } stored)
-            return false;
+            return default;
 
         try
         {
-            return converter.ConvertFromProvider(stored) is { } held && stored.Equals(converter.ConvertToProvider(held)) && isEqual(held);
+            return converter.ConvertFromProvider(stored) is { } held && stored.Equals(converter.ConvertToProvider(held)) && isEqual(held)
+                       ? new EqualObject(held, value is string && stored is not string, null)
+                       : default;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // The type takes no such value, whatever its own code throws for it: no row holds it.
-            return false;
+            // The consumer's own code, which may refuse the value or fail for another reason: only it knows (#648).
+            return new EqualObject(null, false, e is TargetInvocationException { InnerException: { } inner } ? inner : e);
         }
 
-        // The same number in the type of the column, and a char in a column of texts.
+        // The same number in the type of the column, a char in a column of texts, and a text that says a value
+        // of the column's type, a Guid's. That one is written as the object, since a database's own text of it
+        // may be another: SQLite holds a Guid in capitals. A number is none beside a column of an enum type of PostgreSQL's.
         static object? AsStored(object value, Type type)
             => value.GetType() == type                                                                                            ? value
              : value is char && type == typeof(string)                                                                            ? value.ToString()
-             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !value.GetType().IsEnum && !type.IsEnum     ? Held(value, type)
+             : value is string text                                                                                               ? Said(text, type)
+             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !type.IsEnum                                 ? Held(value, type)
              :                                                                                                                      null;
+
+        static object? Said(string text, Type type)
+        {
+            try
+            {
+                return TypeDescriptor.GetConverter(type) is var said && said.CanConvertFrom(typeof(string)) ? said.ConvertFromInvariantString(text) : null;
+            }
+            catch (Exception e) when (e is FormatException or ArgumentException or NotSupportedException or OverflowException)
+            {
+                return null;
+            }
+        }
     }
 
     public override bool StatesAConverter(string path) => Scalar(path).Property is var property && (property.GetValueConverter() is not null || property.GetProviderClrType() is not null);

@@ -1607,10 +1607,16 @@ what is still missing: `[SchemaFunction]`).
   column was compared with too. A converter that keeps every value and a stored member are as they were
   (`StoresAsIs`), but for an integer stored as a floating-point number, whose value is refused where it is
   too large for the property. **An operator of a value object's own, `x.Tag == "a"`, is judged by asking and
-  not by reading** (`StoresWhatItEquals`): the converter makes the object of the value, has to store that very
+  not by reading** (`ObjectEqualTo`): the converter makes the object of the value, has to store that very
   value for it, and the operator has to call the two equal. The converter's expression was read at first, and
   the review of the pull request found `x.Rank == 5` over a `ushort` refused on Npgsql, which puts a widening
-  around the member; a converter that calls a method has no member to read at all (#248). A NaN is not
+  around the member; a converter that calls a method has no member to read at all (#248). The question is
+  about the lambda's one value: an operator that calls more objects equal passes (#649). A text that says a value
+  of the stored type, a `Guid`'s or a number's, is asked as that value and written by the mapping, as the object
+  is (#648): SQLite holds a `Guid` in capitals. **What the consumer's code throws there is the reason of the refusal**
+  (#648, `OwnCodeThrew`): a constructor, the operator, a static initializer or a converter that converts one way
+  runs while the model is built, which it did not before #626, and the exception is the refusal's inner one.
+  Until then the value was called none of the type's, and nothing said why. A NaN is not
   asked, being equal to nothing. `OwnEqualityTests` has each on the three providers. **The converter may be
   the provider's** (`StatesAConverter`), SQL Server's of a `char`, and the message says so.
   `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition

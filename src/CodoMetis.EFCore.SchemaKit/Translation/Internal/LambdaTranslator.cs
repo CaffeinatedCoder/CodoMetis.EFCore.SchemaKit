@@ -903,8 +903,17 @@ internal static partial class LambdaTranslator
             // digits as the code of a char, and 5000000000 as the 500000000 an int stored as ten times
             // itself can be (#626). An operator of a value object's own says what a value of another type
             // means to it, and is right where the column holds that value for the one it is equal to.
-            if (root.Facts.OfTheModel && !root.Facts.StoresAsIs(path) && !(comparison.Method is not null && root.Facts.StoresWhatItEquals(path, value, IsEqual)))
-                throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, Conversions.Peel(side).Core.Type, root.Facts.StatesAConverter(path)));
+            if (root.Facts.OfTheModel && !root.Facts.StoresAsIs(path))
+            {
+                var equal = comparison.Method is null ? default : root.Facts.ObjectEqualTo(path, value, IsEqual);
+                var type = Conversions.Peel(side).Core.Type;
+                if (equal.Thrown is { } thrown)
+                    throw new NotSupportedException(SchemaKitStrings.OwnCodeThrew(comparison, path, value, type, thrown), thrown);
+                if (equal.Held is not { } held)
+                    throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, type, root.Facts.StatesAConverter(path)));
+                if (equal.IsWrittenAsHeld && root.Facts.Literal(path, held) is { } written)
+                    return ReferenceEquals(side, comparison.Left) ? ("{" + path + "}", written) : (written, "{" + path + "}");
+            }
 
             // A NaN is equal to nothing in C#, itself included, and is written as beside a property of its own type.
             bool IsEqual(object held)
