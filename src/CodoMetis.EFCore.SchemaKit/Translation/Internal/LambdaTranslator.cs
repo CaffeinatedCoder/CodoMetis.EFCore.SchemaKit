@@ -1257,7 +1257,7 @@ internal static partial class LambdaTranslator
             // query written with the same lambda (#519).
             case BinaryExpression { NodeType: ExpressionType.Add } concat
                 when concat.Type == typeof(string) && ValueOperators.Contains(concat.NodeType):
-                return Concatenated(concat, root).Select(operand => ConcatOperand(operand, root)).Aggregate(root.Spelling.Concatenation);
+                return root.Spelling.Concatenation([.. Concatenated(concat, root).Select(operand => ConcatOperand(operand, root))]);
 
             // A chain of ?? is one list of operands, and the spelling's to write as one: a ?? b ?? c
             // was written operand by operand, coalesce(a, coalesce(b, c)), where the query is
@@ -1299,12 +1299,12 @@ internal static partial class LambdaTranslator
     // writes COALESCE("Name", '')) and, unique, checked none of those rows. An operand that can be
     // null is the spelling's to wrap as its provider's queries wrap it. A captured null is the
     // empty string C# makes of it.
-    private static string ConcatOperand(System.Linq.Expressions.Expression node, Scope root)
+    private static SpelledOperand ConcatOperand(System.Linq.Expressions.Expression node, Scope root)
     {
         var canBeNull = CanBeNull(node, root);
 
         if (canBeNull && !DependsOnParameter(node, root))
-            return root.Spelling.Literal("");
+            return new SpelledOperand(root.Spelling.Literal(""), typeof(string), CanBeNull: false, HasDefaultStoreType: true);
 
         var stripped = canBeNull ? Conversions.Unconverted(node) : node;
         // A value inside the operand is part of its text as well, and a condition is true of the rows
@@ -1320,7 +1320,23 @@ internal static partial class LambdaTranslator
         if (type == typeof(string) && !isStored)
             type = node.Type;
 
-        return root.Spelling.ConcatenationOperand(new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored));
+        // A value C# made an object of, and a ?? of numbers that is one, are numbers all the same. What is
+        // told as an object is a text with a store type of its own (#656).
+        if (type == typeof(object))
+            type = NoTextBehind(node, root) ?? type;
+
+        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored);
+    }
+
+    /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>
+    private static Type? NoTextBehind(System.Linq.Expressions.Expression node, Scope root)
+    {
+        var core = Conversions.Unconverted(node);
+        while (DependsOnParameter(core, root) && core.Type == typeof(object) && core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce)
+            core = Conversions.Unconverted(coalesce.Left);
+
+        var type = DependsOnParameter(core, root) ? core.Type : Evaluate(core)?.GetType();
+        return type is null || type == typeof(object) || Conversions.Kind(type) == Conversions.Kind(typeof(string)) ? null : type;
     }
 
     private static SpelledOperand Operand(string sql, System.Linq.Expressions.Expression node, Scope root)

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
@@ -60,6 +61,62 @@ public sealed class LambdaOverARowLiveTests
         }
 
         Assert.IsEmpty(differ, string.Join("\n", differ));
+    }
+
+    /// <summary>
+    /// A concatenation whose first two operands are no text, as the key of an index (#656). C# joins them because
+    /// the lambda groups them with a text behind, <c>x.Total + (x.Id + x.Code)</c>; the operands are joined from the left
+    /// since #519, and PostgreSQL has no operator for the first two (42883). Each index is created, and
+    /// its expression is what the lambda is for each row.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_begins_with_two_operands_that_are_no_text_is_what_its_lambda_is()
+    {
+        var seven = 7;
+        Expression<Func<Line, string>>[] keys =
+        [
+            x => x.Total + (x.Id + x.Code), x => x.Key + (x.Total + x.Nick), x => x.Total + (x.Key + x.Code), x => seven + (x.Total + x.Code), x => -seven + (x.Total + x.Code),
+            x => x.Total + (x.Id + (x.Total + x.Code)), x => (x.Total + (x.Id + x.Code)) + x.Key, x => x.Total + ((x.Count ?? 5) + x.Code), x => ((object?)x.Count ?? x.Total) + (x.Id + x.Code),
+            x => x.Code.Length + (x.Total + x.Code), x => Sql.Raw<int>("{Total}") + (x.Id + x.Code),
+
+            // The controls, which no cast is written for.
+            x => x.Total + x.Code, x => x.Code + x.Total + x.Id, x => x.Grade + (x.Total + x.Code), x => x.Count + (x.Total + x.Code),
+        ];
+        Line[] rows = [new() { Id = 1, Total = 5, Code = "a" }, new() { Id = 2, Total = -5, Code = "bc", Nick = "n", Count = 3, Key = new Guid("00000000-0000-0000-0000-0000000000ab"), Grade = 'z' }];
+
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+        using (var context = new LedgerContext(index: null, database.ConnectionString))
+        {
+            context.AddRange(rows);
+            context.SaveChanges();
+        }
+
+        foreach (var key in keys)
+        {
+            using var context = new LedgerContext(pg => pg.BTree(key, name: LedgerContext.Index), database.ConnectionString);
+            connection.Execute(context.Statement());
+            var stored = connection.Column($"SELECT pg_get_indexdef('{LedgerContext.Index}'::regclass, 1, true)").Single();
+            connection.Execute($"DROP INDEX {LedgerContext.Index}");
+
+            // What SQL written by hand is, C# cannot say: it is the total here.
+            var inCSharp = ((Expression<Func<Line, string>>)new RawTotal().Visit(key)).Compile();
+            CollectionAssert.AreEqual(rows.Select(inCSharp).ToList(), connection.Column($"SELECT {stored} FROM lines ORDER BY \"Id\""), $"{key}\n{stored}");
+        }
+    }
+
+    private sealed class RawTotal : ExpressionVisitor
+    {
+        private ParameterExpression? _line;
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            _line = node.Parameters[0];
+            return base.VisitLambda(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Method.DeclaringType == typeof(Sql) ? Expression.Property(_line!, nameof(Line.Total)) : base.VisitMethodCall(node);
     }
 
     /// <summary>

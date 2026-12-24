@@ -14,6 +14,16 @@ public sealed class NameTag
     public string Title { get; set; } = "";
 }
 
+/// <summary>An invoice's number is made of its tenant, its year and a text.</summary>
+public sealed class Invoice
+{
+    public int Id { get; set; }
+    public int TenantId { get; set; }
+    public short Year { get; set; }
+    public Guid Series { get; set; }
+    public string Number { get; set; } = "";
+}
+
 /// <summary>
 /// Indexes over a <c>??</c> inside a <c>??</c> and a concatenation inside a concatenation
 /// (issue 519), each beside the form of two operands, which was always written as the query
@@ -67,6 +77,24 @@ public static class ChainModels
             pg.BTree(x => x.Title + (x.Last + x.First)),
             pg.BTree(x => x.Id, where: x => (x.Nick ?? x.First ?? x.Middle) != "a" && x.Title + (x.Last + x.Nick) != "b"),
         ]);
+    }
+
+    /// <summary>Concatenations with no text in front, for the golden corpus (#656), beside those with one, whose text no cast is in.</summary>
+    public sealed class NoTextInFront : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var five = 5;
+            modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
+            [
+                pg.BTree(x => x.TenantId + (x.Year + x.Number)),
+                pg.BTree(x => x.Series + (x.TenantId + (x.Year + x.Number))),
+                pg.BTree(x => five + (x.TenantId + x.Number)),
+                pg.BTree(x => x.TenantId + x.Number),
+                pg.BTree(x => x.Number + x.TenantId + x.Year),
+                pg.BTree(x => x.Id, where: x => x.TenantId + (x.Year + x.Number) != "120A"),
+            ]);
+        }
     }
 
     // ── What a snapshot of 11.0.0-preview.7 holds, and the model that declares the same lambdas now ──

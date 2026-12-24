@@ -106,6 +106,26 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     /// <inheritdoc />
     public override string Concatenation(string left, string right) => $"({left} || {right})";
 
+    // PostgreSQL's || takes a text and anything, and no two things of which neither is a text (42883). In a
+    // lambda each + has a text on one side, which joining the operands from the left takes apart:
+    // x.TenantId + (x.Year + x.Number) was ("TenantId" || ("Year" || "Number")) until #519, and
+    // (("TenantId" || "Year") || "Number") had no operator (#656). So the first operand is made a text
+    // where the second is none either, and nowhere else: behind it every || has the text on its left.
+    /// <inheritdoc />
+    public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
+    {
+        var written = operands.Select(ConcatenationOperand).ToList();
+        if (!IsText(operands[0]) && !IsText(operands[1]))
+            written[0] = written[0].StartsWith('-') ? $"({written[0]})::text" : $"{written[0]}::text";
+
+        return written.Aggregate((left, right) => Concatenation(left, right));
+
+        // One that can be null is written as a text already. An object is a text with a store type of its
+        // own, x.Code + x.Number over a varchar(10), which C# hands over as two objects.
+        static bool IsText(SpelledOperand operand)
+            => operand.CanBeNull || operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
+    }
+
     // One function for the whole chain, as Npgsql's queries write a ?? b ?? c: to the planner
     // coalesce(a, coalesce(b, c)) is another expression than COALESCE(a, b, c) (#519).
     /// <inheritdoc />

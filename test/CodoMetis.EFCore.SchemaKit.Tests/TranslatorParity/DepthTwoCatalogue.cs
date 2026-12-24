@@ -123,6 +123,21 @@ internal static class DepthTwoCatalogue
         foreach (var text in one.Concat(two).Concat(chains))
             Key(cases, text);
 
+        // Operands that are no text in every grouping that has a text behind them (#656): a database may join
+        // no two of them, and a lambda never has two side by side without a group.
+        string[] noTexts = ["x.Int", "x.Long", "x.Guid", "x.NInt", "7", "x.Str2.Length", "(x.NInt ?? 5)"];
+        var plus = DepthTwoTables.Values[ExpressionType.Add];
+        foreach (var a in noTexts)
+        foreach (var b in noTexts)
+        {
+            Key(cases, $"({a} {plus} ({b} {plus} x.Str))");
+            Key(cases, $"({a} {plus} ({b} {plus} x.NStr))");
+            Key(cases, $"({a} {plus} (({b} {plus} x.Str) {plus} {a}))");
+            Key(cases, $"({a} {plus} ({b} {plus} ({a} {plus} x.Str)))");
+            Key(cases, $"(({a} {plus} x.Str) {plus} {b})");
+            Filter(cases, $"({a} {plus} ({b} {plus} x.Str)) == \"ab\"");
+        }
+
         var comparisons = DepthTwoTables.Comparisons.Values.ToList();
         foreach (var text in columns.Concat(one))
         {

@@ -79,6 +79,13 @@ internal static class LedgerLines
     /// <summary>Taken, on every database: the condition is true of a row exactly when the lambda is.</summary>
     public static readonly RowCase[] Alike =
     [
+        // Two operands in front that are no text, and a value (#656): PostgreSQL joins no two of them.
+        new(x => x.Key + (x.Total + x.Code) == "00000000-0000-0000-0000-0000000000015a", new Line { Key = new Guid("00000000-0000-0000-0000-000000000001"), Total = 5, Code = "a" }, new Line { Total = 5, Code = "a" }),
+        new(x => x.Total + (x.Key + (x.Total + x.Code)) == "500000000-0000-0000-0000-0000000000005a", new Line { Total = 5, Code = "a" }, new Line { Total = 5, Code = "b" }),
+        new(x => 7 + (x.Total + x.Code) == "75a", new Line { Total = 5, Code = "a" }, new Line { Total = 6, Code = "a" }),
+        new(x => -7 + (x.Total + x.Code) != "-75a", new Line { Total = 5, Code = "a" }, new Line { Total = 6, Code = "a" }),
+        new(x => x.Total + ((x.Count ?? 5) + x.Code) == "15a", new Line { Total = 1, Code = "a" }, new Line { Total = 1, Count = 6, Code = "a" }),
+
         new(x => x.Total > 3, new Line { Total = 3 }, new Line { Total = 4 }),
         new(x => x.Nick != "a", new Line { Nick = "a" }, new Line { Nick = "b" }, new Line()),
 
