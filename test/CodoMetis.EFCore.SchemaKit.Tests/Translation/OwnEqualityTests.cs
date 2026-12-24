@@ -31,6 +31,7 @@ public readonly record struct OwnInt(int Value)
 }
 public readonly record struct OwnAmount(decimal Value) { public static bool operator ==(OwnAmount a, decimal b) => a.Value == b; public static bool operator !=(OwnAmount a, decimal b) => a.Value != b; }
 public readonly record struct OwnRatio(double Value) { public static bool operator ==(OwnRatio a, double b) => a.Value == b; public static bool operator !=(OwnRatio a, double b) => a.Value != b; }
+public readonly record struct OwnLetter(char Value) { public static bool operator ==(OwnLetter a, char b) => a.Value == b; public static bool operator !=(OwnLetter a, char b) => a.Value != b; }
 public readonly record struct OwnFlag(bool Value) { public static bool operator ==(OwnFlag a, bool b) => a.Value == b; public static bool operator !=(OwnFlag a, bool b) => a.Value != b; }
 
 public sealed record OwnText(string Value)
@@ -67,6 +68,8 @@ public sealed class OwnRow
     public OwnText ByCheck { get; set; } = new("");
     public OwnText? NullTested { get; set; }
     public OwnText Prefixed { get; set; } = new("");
+    public OwnText Lowered { get; set; } = new("");
+    public OwnLetter Initial { get; set; }
     public OwnBox Box { get; set; } = new();
 }
 
@@ -101,6 +104,8 @@ public sealed class OwnEqualityTests
             row.Property(x => x.ByMethod).HasConversion(v => v.Get(), v => new OwnText(v));
             row.Property(x => x.ByCheck).HasConversion(v => v.Value, v => OwnText.Checked(v));
             row.Property(x => x.NullTested).HasConversion(v => v == (OwnText?)null ? null : v.Value, v => v == null ? null : new OwnText(v));
+            row.Property(x => x.Lowered).HasConversion(v => v.Value.ToLower(), v => new OwnText(v));
+            row.Property(x => x.Initial).HasConversion(v => v.Value, v => new OwnLetter(v));
             row.Property(x => x.Prefixed).HasConversion(v => "p" + v.Value, v => new OwnText(v.Substring(1)));
             row.ComplexProperty(x => x.Box, box => { box.ToJson(); box.Property(x => x.Inside).HasConversion(v => v.Value, v => new OwnUShort(v)); });
         });
@@ -130,7 +135,7 @@ public sealed class OwnEqualityTests
             (x => x.UInt == 5u, "{UInt} = 5"), (x => x.ULong == ulong.MaxValue, "{ULong} = 18446744073709551615"), (x => x.Box.Inside == (ushort)5, "{Box.Inside} = 5"),
             (x => x.Int == 5L, "{Int} = 5"), (x => x.Int == 5.0, "{Int} = 5"), (x => x.AsLong == 5L, "{AsLong} = 5"), (x => x.Ratio == 0.1, "{Ratio} = 0.1"), (x => x.Ratio != double.NaN, "{Ratio} <> 'NaN'"),
             (x => x.Text == "A", "{Text} = 'A'"), (x => x.ByMethod == "A", "{ByMethod} = 'A'"), (x => x.ByMethod != "A", "{ByMethod} <> 'A'"),
-            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"),
+            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"), (x => x.Lowered == "a", "{Lowered} = 'a'"), (x => x.Initial == 'A', "{Initial} = 'A'"),
         ];
         foreach (var (lambda, bound) in rows)
             Assert.AreEqual(bound, Bound(provider, lambda), lambda.ToString());
@@ -145,6 +150,7 @@ public sealed class OwnEqualityTests
         Assert.AreEqual("{Text} = N'A'", Bound(Provider.SqlServer, x => x.Text == "A"));
         Assert.AreEqual("{ByMethod} = N'A'", Bound(Provider.SqlServer, x => x.ByMethod == "A"));
         Assert.AreEqual("{NullTested} = N'A'", Bound(Provider.SqlServer, x => x.NullTested == "A"));
+        Assert.AreEqual("{Initial} = N'A'", Bound(Provider.SqlServer, x => x.Initial == 'A'));
         StringAssert.Contains(Bound(Provider.SqlServer, x => x.UShort == (ushort)5), "cannot be written as a SQL literal");
     }
 
@@ -169,7 +175,7 @@ public sealed class OwnEqualityTests
     {
         Expression<Func<OwnRow, bool>>[] rows =
         [
-            x => x.Prefixed == "A", x => x.Prefixed == "pA", x => x.AsText == 5L, x => x.Tens == 50L, x => x.Tens == 5L, x => x.Cents == 5m, x => x.Cents == 500m, x => x.YesNo == true,
+            x => x.Prefixed == "A", x => x.Prefixed == "pA", x => x.Lowered == "A", x => x.AsText == 5L, x => x.Tens == 50L, x => x.Tens == 5L, x => x.Cents == 5m, x => x.Cents == 500m, x => x.YesNo == true,
             x => x.Int == 5000000000L, x => x.Int == 5.5, x => x.Text == 1, x => x.ByCheck == "too long", x => (object)x.Text == (object)"A", x => (object)x.Int == (object)5,
         ];
         foreach (var lambda in rows)

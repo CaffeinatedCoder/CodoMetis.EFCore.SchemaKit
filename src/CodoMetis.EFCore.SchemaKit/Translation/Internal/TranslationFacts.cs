@@ -314,11 +314,10 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
         // The same number in the type of the column, and a char in a column of texts.
         static object? AsStored(object value, Type type)
-            => value.GetType() == type                                                                                        ? value
-             : value is char && type == typeof(string)                                                                        ? value.ToString()
-             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !value.GetType().IsEnum && !type.IsEnum
-               && (!Conversions.Integers.Contains(type) || Conversions.IsWhole(value))                                        ? Held(value, type)
-             :                                                                                                                  null;
+            => value.GetType() == type                                                                                            ? value
+             : value is char && type == typeof(string)                                                                            ? value.ToString()
+             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !value.GetType().IsEnum && !type.IsEnum     ? Held(value, type)
+             :                                                                                                                      null;
     }
 
     public override bool StatesAConverter(string path) => Scalar(path).Property is var property && (property.GetValueConverter() is not null || property.GetProviderClrType() is not null);
