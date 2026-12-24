@@ -121,7 +121,7 @@ internal sealed class NpgsqlSpelling : SqlSpelling
         return written.Aggregate((left, right) => Concatenation(left, right));
 
         // One that can be null is written as a text already. An object is a text with a store type of its
-        // own, x.Code + x.Number over a varchar(10), which C# hands over as two objects.
+        // own that the lambda casts, (object)x.Code over a varchar(10).
         static bool IsText(SpelledOperand operand)
             => operand.CanBeNull || operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
     }

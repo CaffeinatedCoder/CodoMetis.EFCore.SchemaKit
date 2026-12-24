@@ -1704,8 +1704,8 @@ what is still missing: `[SchemaFunction]`).
   joins it as before, and PostgreSQL's makes a text of the first operand where the second is none either.
   That is the whole rule: behind it every `||` has a text on its left. A sweep of 4,200 concatenations on 16
   and 18 has it exactly, the 1,318 that were rejected being the ones whose text moved. An operand that is
-  told as `object` is a text with a store type of its own, since C# hands both sides of `x.Code + x.Total` over
-  as objects; what a value or a `??` of numbers is, `NoTextBehind` says. No other operand is cast:
+  told as `object` is a text with a store type of its own that the lambda casts (#537); what a value or a `??`
+  of numbers is, `NoTextBehind` says. No other operand is cast:
   PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
   `"TenantId"::text || "Number"`, as a key and in a condition. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
@@ -2438,7 +2438,7 @@ what is still missing: a member of a collection's element, an owned type mapped 
   the create statement of every declaration of fourteen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
-  `??` and a concatenation inside a concatenation, #519, and one lambda of each shape EF Core
+  `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, and one lambda of each shape EF Core
   shortens or casts, #548), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and

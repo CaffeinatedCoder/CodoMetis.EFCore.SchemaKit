@@ -21,6 +21,9 @@ public sealed class Invoice
     public int TenantId { get; set; }
     public short Year { get; set; }
     public Guid Series { get; set; }
+    public int? Branch { get; set; }
+    public char Letter { get; set; }
+    public string Prefix { get; set; } = "";
     public string Number { get; set; } = "";
 }
 
@@ -85,12 +88,17 @@ public static class ChainModels
         public static void Build(ModelBuilder modelBuilder)
         {
             var five = 5;
+            modelBuilder.Entity<Invoice>().Property(x => x.Prefix).HasMaxLength(10);
             modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
             [
                 pg.BTree(x => x.TenantId + (x.Year + x.Number)),
                 pg.BTree(x => x.Series + (x.TenantId + (x.Year + x.Number))),
                 pg.BTree(x => five + (x.TenantId + x.Number)),
                 pg.BTree(x => x.TenantId + x.Number),
+                pg.BTree(x => x.Branch + (x.TenantId + x.Number)),
+                pg.BTree(x => x.Letter + (x.TenantId + x.Number)),
+                pg.BTree(x => x.Prefix + x.TenantId + x.Year),
+                pg.BTree(x => (object)x.Prefix + (x.TenantId + x.Number)),
                 pg.BTree(x => x.Number + x.TenantId + x.Year),
                 pg.BTree(x => x.Id, where: x => x.TenantId + (x.Year + x.Number) != "120A"),
             ]);
