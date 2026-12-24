@@ -93,8 +93,11 @@ the fixtures are what a consumer actually has.
 ```csharp
 options.UseNpgsql(cs, o => o.UseSchemaKit());
 options.UseSqlServer(cs, o => o.UseSchemaKit());
-options.UseSqlite(cs).UseSchemaKit(k => k.IgnoreDeclarationsOf(SchemaProvider.PostgreSql));   // tests on SQLite
+options.UseSqlite(cs).UseSchemaKit();                 // the kernel alone, for a provider without a package
 ```
+
+No option ignores another provider's declarations: a model used on two databases declares inside EF
+Core's own check, `if (Database.IsNpgsql())` ([3.12](#312-other-providers-and-sqlite), #22).
 
 | Guard | Catches | How |
 |---|---|---|
@@ -229,7 +232,7 @@ index made sense. A list of values has no such reading.
   everything written; the identity of an unnamed declaration is the same call with the operational
   part left out. A contributor cannot hash one thing and store another.
 - **The value** is one JSON object in a fixed order: `$kind`, `v`, `r`, `name` when there is one,
-  then the declaration's properties as it writes them. `v` is the format version and is 2; a reader
+  then the declaration's properties as it writes them. `v` is the format version and is 3 (2 until #178 stored SQL as segments); a reader
   that meets another refuses it. The wiring stamp `CodoMetis:SchemaKit` = `1` stays a mark of
   presence and is not the format version: a per-declaration `v` lets one snapshot hold declarations
   of two formats while it is being rewritten, and a model-wide number could not.
@@ -372,6 +375,13 @@ new core has one mechanism.
 
   What the table says beyond its cells:
 
+  - **On PostgreSQL a changed type is answered `RebuildAround` where the column is read in an
+    expression or in the predicate** (#515, decided 2026-12-22), where the table has `Unaffected`. The
+    cells are what was observed: the object is there afterwards. But PostgreSQL keeps the definition as
+    it was parsed for the old type, so a predicate over `text` that becomes `citext` goes on comparing
+    text. The same holds for a changed collation, and for SQL written by hand under a change of any
+    column of its table (#532). A column that is a key, an element or included stays `Unaffected`, and
+    so does a change of the default or of the nullability alone.
   - **`Blocks` and `Stale` in these tables are what was observed, and both are answered
     `RebuildAround`.** Stale is an outcome the draft's four answers did not have: the operation
     succeeds, the trigger stays in the catalog, and it fails when it next fires
