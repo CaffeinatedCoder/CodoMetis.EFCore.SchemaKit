@@ -1332,7 +1332,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   fails for a change nobody heard of and for a rebuild without need, which no server shows. It
   passes over a pair for which EF Core itself does something else than for the two. And each
   impact table has a row for each kind, role and change of a column, and none for any role
-  that answers an altered or a dropped one.
+  that answers an altered or a dropped one. Each model of the grid's single changes is held to its
+  own compiled snapshot as well
+  (`Each_model_of_the_grid_is_no_migration_against_its_own_compiled_snapshot`).
 - **A pull request runs the cells in which one of the two changes moves a name,** and each change
   alone, on a server; `ImpactGridTests` judges every pair. The rest is of the category `Nightly`
   beside `Integration`, which `nightly.yml` and

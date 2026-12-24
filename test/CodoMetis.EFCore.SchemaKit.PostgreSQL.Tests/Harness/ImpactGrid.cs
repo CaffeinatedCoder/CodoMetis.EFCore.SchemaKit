@@ -251,24 +251,27 @@ internal static class ImpactGrid
             .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
             .UseNpgsql(connection ?? new NpgsqlConnection("Host=nowhere"), o => o.UseSchemaKit())
             .ReplaceService<IModelCacheKeyFactory, PerContext>()
-            .Options, modelBuilder =>
-        {
-            if (side.DefaultSchema is { } schema) modelBuilder.HasDefaultSchema(schema);
-            modelBuilder.HasPostgresExtension("citext");
-            modelBuilder.HasPostgresExtension("btree_gist");
-            modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+            .Options, Model(side, declared));
 
-            var items = modelBuilder.Entity<Item>().ToTable(side.Table, side.Schema);
-            if (side.A.Dropped) items.Ignore(x => x.A);
-            else Build(items.Property(x => x.A), side.A);
-            Build(items.Property(x => x.B), side.B);
-            Build(items.Property(x => x.N), side.N);
-            Build(items.Property(x => x.R), side.R);
-            Build(items.Property(x => x.G), side.G);
-            items.ComplexProperty(x => x.Doc, doc => doc.ToJson(side.DocName).HasColumnType(side.DocType));
+    /// <summary>A side with an object on it, for a context of a test's own: a compiled snapshot names its context's type, and sees none in here.</summary>
+    public static Action<ModelBuilder> Model(Side side, Declared declared) => modelBuilder =>
+    {
+        if (side.DefaultSchema is { } schema) modelBuilder.HasDefaultSchema(schema);
+        modelBuilder.HasPostgresExtension("citext");
+        modelBuilder.HasPostgresExtension("btree_gist");
+        modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
 
-            if (side.Declared && declared.Declare(side) is { } declaration) items.DeclarePostgres(_ => [declaration]);
-        });
+        var items = modelBuilder.Entity<Item>().ToTable(side.Table, side.Schema);
+        if (side.A.Dropped) items.Ignore(x => x.A);
+        else Build(items.Property(x => x.A), side.A);
+        Build(items.Property(x => x.B), side.B);
+        Build(items.Property(x => x.N), side.N);
+        Build(items.Property(x => x.R), side.R);
+        Build(items.Property(x => x.G), side.G);
+        items.ComplexProperty(x => x.Doc, doc => doc.ToJson(side.DocName).HasColumnType(side.DocType));
+
+        if (side.Declared && declared.Declare(side) is { } declaration) items.DeclarePostgres(_ => [declaration]);
+    };
 
     private static void Build<T>(PropertyBuilder<T> property, Column column)
     {

@@ -1,15 +1,19 @@
 using System.Collections.Concurrent;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 
 /// <summary>
 /// What of the grid (<see cref="ImpactGrid" />, issue 552) needs no server: that every kind of
-/// object is in it, that the package's table says something of every way a column is read, and
-/// that a migration of two changes asks for no more than the two of them.
+/// object is in it, that the package's table says something of every way a column is read, that
+/// a migration of two changes asks for no more than the two of them, and that each model is its
+/// own snapshot's.
 /// </summary>
 [TestClass]
 public sealed class ImpactGridTests
@@ -131,6 +135,76 @@ public sealed class ImpactGridTests
         TestContext.WriteLine($"{judged} of {cells.Count} pairs, there and back.");
         Assert.IsGreaterThan(cells.Count * 9 / 10, judged, "The premise: nearly every pair is a migration.");
         Assert.AreEqual(0, bad.Count, $"{bad.Count} migrations:\n{string.Join("\n", bad.Order(StringComparer.Ordinal).Take(40))}");
+    }
+
+    /// <summary>
+    /// Each model of the grid's single changes is no migration against the snapshot EF Core
+    /// scaffolds for it, compiled: up, down and as <c>migrations remove</c> asks. A declaration that
+    /// comes out of its snapshot as another one is a migration nobody asked for, and the grid
+    /// diffs configured models everywhere else (issue 634). The control is the same model without
+    /// the object, which is a migration from every snapshot that holds one.
+    /// </summary>
+    [TestMethod]
+    public void Each_model_of_the_grid_is_no_migration_against_its_own_compiled_snapshot()
+    {
+        var models = ImpactGrid.Cells().Where(cell => cell.Between is null)
+            .SelectMany(cell => new[] { (cell.Declared, Side: cell.From, Name: $"{cell}, before"), (cell.Declared, Side: cell.To, Name: $"{cell}, after") })
+            .DistinctBy(model => (model.Declared, model.Side)).ToList();
+        ConcurrentBag<string> bad = [], refused = [];
+        var holding = 0;
+
+        Parallel.ForEach(models.GroupBy(model => model.Side), new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8) }, onOne =>
+        {
+            using var bare = On(onOne.Key, ImpactGrid.Nothing);
+
+            foreach (var (declared, side, name) in onOne)
+            {
+                using var context = On(side, declared);
+                IModel snapshot;
+                try
+                {
+                    snapshot = Snapshots.Of(context).Model;
+                }
+                catch (SchemaValidationException finding)
+                {
+                    // No migration can be made of the model, so no project has a snapshot of it.
+                    refused.Add($"{name}: {string.Join(", ", finding.Diagnostics.Select(diagnostic => diagnostic.Id))}");
+                    continue;
+                }
+                catch (Exception failed)
+                {
+                    bad.Add($"{name}\tno snapshot\t{failed.Message}");
+                    continue;
+                }
+
+                foreach (var answer in Leaving.Ask(context, snapshot).Where(answer => answer.Refusal is not null || answer.Operations.Count > 0))
+                    bad.Add($"{name}\t{answer.Way}\t{answer.Refusal?.Message ?? string.Join(" ; ", answer.Shape)}");
+
+                if (!side.Declared || declared.Declare(side) is null) continue;
+                Interlocked.Increment(ref holding);
+                if (bare.GetService<IMigrationsModelDiffer>().GetDifferences(Leaving.Prepared(bare, snapshot), bare.Relational()).Count == 0)
+                    bad.Add($"{name}\tthe control\tThe snapshot is no migration against the model without the object.");
+            }
+        });
+
+        TestContext.WriteLine($"{models.Count} models, {refused.Count} of them refused; {holding} snapshots hold an object.");
+        Assert.AreEqual(0, bad.Count, $"{bad.Count} answers:\n{string.Join("\n", bad.Order(StringComparer.Ordinal).Take(40))}");
+
+        // Five models, each by its name and its finding: one the package starts or stops refusing is seen here.
+        string[] expected =
+        [
+            "clustered(a) x a:sparse, after: SK3003",
+            "key(a) where(a='x') x a:computed, after: SK3002",
+            "unique.key(b) where(a='x') x a:computed, after: SK3002",
+            "where(a='x') x a:computed, after: SK3002",
+            "where(raw {a}) x a:computed, after: SK3002",
+        ];
+        Assert.AreEqual(string.Join("\n", expected), string.Join("\n", refused.Order(StringComparer.Ordinal)));
+        Assert.IsGreaterThan(models.Count * 3 / 4, holding, "The premise: most snapshots hold an object.");
+
+        // Not the grid's own context: a snapshot names its context's type, which has to be one it sees.
+        static ModelOf On(ImpactGrid.Side side, ImpactGrid.Declared declared)
+            => Leaving.Context(options => options.UseSqlServer("Server=nowhere", o => o.UseSchemaKit()), ImpactGrid.Model(side, declared));
     }
 
     private static bool Creates(List<string> shape)
