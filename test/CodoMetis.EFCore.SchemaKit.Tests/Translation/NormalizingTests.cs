@@ -289,6 +289,25 @@ public sealed class NormalizingTests
         Assert.AreEqual("(({Nick} <> 'a' OR {Nick} IS NULL) AND ({Nick} <> 'b' OR {Nick} IS NULL))", Where(x => x.Nick != "a" && x.Nick != "b"), "No null among them.");
     }
 
+    /// <summary>
+    /// A widened column is a cast in the query and no column, so its comparison is in no list (#663).
+    /// It takes three conditions to see it: the null test, the widened comparison, and one behind
+    /// both whose text the null test shortens. Read as one list the first two settle nothing for the
+    /// third, and the index serves no query.
+    /// </summary>
+    [TestMethod]
+    public void A_widened_column_is_in_no_list_of_values()
+    {
+        Assert.AreEqual("(({Rank} IS NOT NULL AND CAST({Rank} AS bigint) <> 5) AND {Rank} = {Count})",
+            Where(x => x.Rank != null && (long?)x.Rank != 5L && (x.Rank ?? 7) == x.Count));
+        Assert.AreEqual("(({Rank} IS NOT NULL AND CAST({Rank} AS bigint) <> 5) AND {Rank} <= {Count})",
+            Where(x => (x.Rank != null && (long?)x.Rank != 5L) && !(x.Rank > x.Count)));
+
+        // The same without the widening is the list, and the third keeps what a query keeps there.
+        Assert.AreEqual("(({Rank} IS NOT NULL AND {Rank} <> 5) AND coalesce({Rank}, 7) = {Count})",
+            Where(x => x.Rank != null && x.Rank != 5 && (x.Rank ?? 7) == x.Count));
+    }
+
     /// <summary>EF Core settles a column of the table, and a member of a document is none to it.</summary>
     [TestMethod]
     public void A_member_of_a_document_is_not_settled()

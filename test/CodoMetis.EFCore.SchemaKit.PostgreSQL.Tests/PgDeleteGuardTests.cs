@@ -60,6 +60,30 @@ public sealed class PgDeleteGuardTests
             back.Shape.ToArray());
     }
 
+    /// <summary>
+    /// A column named in SQL by hand is a part of that SQL, also where it is the first thing in it:
+    /// written as the package's own text, the terminator behind it is no end of anything and stays,
+    /// and <c>WHEN (OLD."Locked";)</c> is a syntax error (#663).
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Locked};", "OLD.\"Locked\"")]
+    [DataRow("{Locked} ; ", "OLD.\"Locked\" ")]
+    [DataRow("{Locked} ; -- done", "OLD.\"Locked\"  -- done \n")]
+    public void A_terminator_behind_a_column_named_in_SQL_by_hand_is_taken_off(string condition, string written)
+    {
+        static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+
+        using var context = Leaving.Context(Npgsql, m =>
+        {
+            m.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+            m.Entity<Dossier>().ToTable("dossiers").DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => Sql.Raw<bool>(condition))]);
+        });
+
+        StringAssert.Contains(
+            context.Database.GenerateCreateScript(),
+            $"CREATE TRIGGER rc BEFORE DELETE ON dossiers FOR EACH ROW WHEN ({written}) EXECUTE FUNCTION public.codometis_row_constraint();");
+    }
+
     // ---- the declaration and its stored form ---------------------------------------------------
 
     [TestMethod]

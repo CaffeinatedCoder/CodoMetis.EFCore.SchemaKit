@@ -149,36 +149,71 @@ public sealed class LegacyCopyNamesTests
         {
             var written = JsonDocument.Parse(line).RootElement;
             var number = written.GetProperty("number").GetInt32();
-            var expected = written.GetProperty("created").EnumerateArray().Select(name => name.GetString()!).ToList();
             Hierarchies model = new(number);
-            var snapshot = Leaving.Written(Npgsql, modelBuilder =>
-            {
-                model.Tables(modelBuilder);
-                modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
-                foreach (var stored in written.GetProperty("stored").EnumerateArray())
-                    modelBuilder.Entity($"Legacy5x.CopyNames.{stored[0].GetString()}").HasAnnotation(stored[1].GetString()!, stored[2].GetString());
-            });
-            using var without = ConfirmedDrops.Context(Npgsql, model.Tables, now => Leaving.Prepared(now, snapshot));
-            var answers = Leaving.Ask(without, snapshot);
+            wrong.AddRange(Differences($"{number}", model, written));
 
-            if (answers.FirstOrDefault(answer => answer.Refusal is not null) is { } refused)
-            {
-                wrong.Add($"{number}, {refused.Way}: {refused.Refusal!.Message}");
-                continue;
-            }
-
-            var created = Hierarchies.Created(answers[1].Shape);
-            if (!expected.SequenceEqual(created))
-                wrong.Add($"{number}, 5.6.0:\n  {string.Join("\n  ", expected.Except(created))}\nhere:\n  {string.Join("\n  ", created.Except(expected))}");
-
-            foreach (var name in expected.Select(entry => entry[..entry.IndexOf(" on ", StringComparison.Ordinal)]).Distinct())
-                if (!answers[0].Shape.Any(sql => sql.Replace("\"", "").Replace(".", " ").EndsWith($" {name};", StringComparison.Ordinal)))
-                    wrong.Add($"{number}: Up drops nothing named {name}");
-
-            if (model.HasOneTableBelowTheAbstractRoot && expected.Any(name => name.Contains('~', StringComparison.Ordinal))) underAnAbstractRoot++;
+            if (model.HasOneTableBelowTheAbstractRoot && CreatedBy5x(written).Any(name => name.Contains('~', StringComparison.Ordinal))) underAnAbstractRoot++;
         }
 
         Assert.IsEmpty(wrong, $"{wrong.Count} differences:\n{string.Join("\n", wrong.Take(20))}");
         Assert.IsGreaterThan(20, underAnAbstractRoot, "The shape every hierarchy of the other fixtures lacks.");
+    }
+
+    /// <summary>
+    /// Two stated names of 63 bytes that differ in the last letter, on a root with two tables below
+    /// it: the four copies are cut to one name, and only 5.x's order, by the table and then by the
+    /// name in full, says which of them is <c>~2</c> (#663). In another order every name is still in
+    /// the database, and a drop takes the index of the other table. No seeded hierarchy has two such
+    /// names. In two schemas the copies of each are told apart by themselves, so the order of the
+    /// schemas shows in no name.
+    /// </summary>
+    [TestMethod]
+    public void Copies_that_are_cut_to_one_name_are_told_apart_in_the_order_of_their_tables()
+    {
+        var lines = File.ReadAllLines(LegacyFixture.OrderedCopyNames).Select(line => JsonDocument.Parse(line).RootElement).ToList();
+        CollectionAssert.AreEqual(Hierarchies.ToldApartByOrder.Select(each => each.Name).ToList(), lines.Select(line => line.GetProperty("name").GetString()).ToList());
+
+        // What 5.6.0 wrote for the first, so that the order can be read here.
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                $"{Stated}_sha on crates, 1001", $"{Stated}_shb on crates, 1000",
+                $"{Stated}_sh~ on aa, 1001", $"{Stated}_s~1 on aa, 1000", $"{Stated}_s~2 on bb, 1001", $"{Stated}_s~3 on bb, 1000",
+            },
+            CreatedBy5x(lines[0]));
+
+        var wrong = Hierarchies.ToldApartByOrder.Zip(lines).SelectMany(each => Differences(each.First.Name, each.First.Model, each.Second)).ToList();
+        Assert.IsEmpty(wrong, $"{wrong.Count} differences:\n{string.Join("\n", wrong)}");
+    }
+
+    private static List<string> CreatedBy5x(JsonElement written) => [.. written.GetProperty("created").EnumerateArray().Select(name => name.GetString()!)];
+
+    // What Down creates and Up drops of a line of the fixture, held to what 5.6.0's script created.
+    private static List<string> Differences(string which, Hierarchies model, JsonElement written)
+    {
+        var expected = CreatedBy5x(written);
+        var snapshot = Leaving.Written(Npgsql, modelBuilder =>
+        {
+            model.Tables(modelBuilder);
+            modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
+            foreach (var stored in written.GetProperty("stored").EnumerateArray())
+                modelBuilder.Entity($"Legacy5x.CopyNames.{stored[0].GetString()}").HasAnnotation(stored[1].GetString()!, stored[2].GetString());
+        });
+        using var without = ConfirmedDrops.Context(Npgsql, model.Tables, now => Leaving.Prepared(now, snapshot));
+        var answers = Leaving.Ask(without, snapshot);
+
+        if (answers.FirstOrDefault(answer => answer.Refusal is not null) is { } refused)
+            return [$"{which}, {refused.Way}: {refused.Refusal!.Message}"];
+
+        List<string> wrong = [];
+        var created = Hierarchies.Created(answers[1].Shape);
+        if (!expected.SequenceEqual(created))
+            wrong.Add($"{which}, 5.6.0:\n  {string.Join("\n  ", expected.Except(created))}\nhere:\n  {string.Join("\n  ", created.Except(expected))}");
+
+        foreach (var name in expected.Select(entry => entry[..entry.IndexOf(" on ", StringComparison.Ordinal)]).Distinct())
+            if (!answers[0].Shape.Any(sql => sql.Replace("\"", "").Replace(".", " ").EndsWith($" {name};", StringComparison.Ordinal)))
+                wrong.Add($"{which}: Up drops nothing named {name}");
+
+        return wrong;
     }
 }

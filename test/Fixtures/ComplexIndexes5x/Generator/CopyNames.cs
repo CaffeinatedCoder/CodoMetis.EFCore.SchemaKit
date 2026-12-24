@@ -80,12 +80,26 @@ public static class CopyNamesOf5x
             var created = Hierarchies.Created(script.Split(';'));
             if (!created.Any(name => name.Contains('~'))) continue;
 
-            var stored = context.GetService<IDesignTimeModel>().Model.GetEntityTypes()
-                .SelectMany(type => type.GetAnnotations().Where(annotation => annotation.Name.StartsWith("Custom", StringComparison.Ordinal))
-                    .Select(annotation => new[] { type.ClrType.Name, annotation.Name, (string)annotation.Value! }));
-            lines.Add(JsonSerializer.Serialize(new { number, stored, created }, Readable));
+            lines.Add(JsonSerializer.Serialize(new { number, stored = Stored(context), created }, Readable));
         }
 
         File.WriteAllText(path, string.Join('\n', lines) + '\n');
     }
+
+    /// <summary>The same for the hierarchies in which only an order tells the copies apart, each by its name.</summary>
+    public static void WriteOrdered(string path)
+    {
+        List<string> lines = [];
+        foreach (var (name, model) in Hierarchies.ToldApartByOrder)
+        {
+            using CopyNamesContext context = new(model);
+            lines.Add(JsonSerializer.Serialize(new { name, stored = Stored(context), created = Hierarchies.Created(context.Database.GenerateCreateScript().Split(';')) }, Readable));
+        }
+
+        File.WriteAllText(path, string.Join('\n', lines) + '\n');
+    }
+
+    private static IEnumerable<string[]> Stored(DbContext context) => context.GetService<IDesignTimeModel>().Model.GetEntityTypes()
+        .SelectMany(type => type.GetAnnotations().Where(annotation => annotation.Name.StartsWith("Custom", StringComparison.Ordinal))
+            .Select(annotation => new[] { type.ClrType.Name, annotation.Name, (string)annotation.Value! }));
 }

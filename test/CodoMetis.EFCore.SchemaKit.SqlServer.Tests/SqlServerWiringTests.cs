@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -312,18 +313,30 @@ public sealed class SqlServerWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(SecondClusteredIndex), nameof(FilterNotTaken), nameof(KeyNotTaken), nameof(MemberNotIndexed), nameof(TextNotCarried), nameof(CarriedColumnNotTaken), nameof(OptionNotTaken), nameof(CharacterNotCarried) }, kinds.Keys.ToList());
+        Assert.HasCount(Findings.Length, kinds);
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK3[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK3xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
-
-        Assert.AreEqual(SecondClusteredIndex.DiagnosticId, new SecondClusteredIndex("t", "i", "h", "w").Id);
-        Assert.AreEqual(FilterNotTaken.DiagnosticId, new FilterNotTaken("t", "i", "c", "r").Id);
-        Assert.AreEqual(KeyNotTaken.DiagnosticId, new KeyNotTaken("t", "i", "p", "s", "w").Id);
-
-        // Permanent once they ship, so they are written out.
-        CollectionAssert.AreEqual(
-            new[] { "SK3004 container member", "SK3005 text reason", "SK3006 table index character wayOut", "SK3007 table index property storeType wayOut", "SK3008 table index option column wayOut" },
-            new SchemaDiagnostic[] { new MemberNotIndexed("c", "m"), new TextNotCarried("t", "r"), new CharacterNotCarried("t", "i", "c", "w"), new CarriedColumnNotTaken("t", "i", "p", "s", "w"), new OptionNotTaken("t", "i", "o", "c", "w") }.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
     }
+
+    /// <summary>
+    /// The package's kinds of findings, written out once (#654). What a row holds is permanent from
+    /// 11.0.0: a consumer has the id and the names of the details in a log or a filter, and the kind
+    /// and its properties in a pattern. A name that is changed before that is changed here with it.
+    /// </summary>
+    private static readonly FindingKind[] Findings =
+    [
+        new("SK3001", "SecondClusteredIndex", "Table Index Holder WayOut", "table index holder wayOut"),
+        new("SK3002", "FilterNotTaken", "Table Index Condition Reason", "table index condition reason"),
+        new("SK3003", "KeyNotTaken", "Table Index Property StoreType WayOut", "table index property storeType wayOut"),
+        new("SK3004", "MemberNotIndexed", "Container Member", "container member"),
+        new("SK3005", "TextNotCarried", "Text Reason", "text reason"),
+        new("SK3006", "CharacterNotCarried", "Table Index Character WayOut", "table index character wayOut"),
+        new("SK3007", "CarriedColumnNotTaken", "Table Index Property StoreType WayOut", "table index property storeType wayOut"),
+        new("SK3008", "OptionNotTaken", "Table Index Option Column WayOut", "table index option column wayOut"),
+    ];
+
+    [TestMethod]
+    public void Every_kind_of_finding_is_the_one_written_out()
+        => FindingTable.Holds(typeof(SqlServerIndex).Assembly, "CodoMetis.EFCore.SchemaKit.SqlServer", Findings);
 }
