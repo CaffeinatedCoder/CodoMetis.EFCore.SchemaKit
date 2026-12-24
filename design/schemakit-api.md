@@ -1,25 +1,26 @@
 # CodoMetis.EFCore.SchemaKit: types, surface and engines
 
 Design for #11, written 2026-10-19 against `EFCore.ComplexIndexes` 5.4.1, the .NET 11 SDK
-11.0.100-rc.2.26504.105, EF Core 11.0.0-rc.2 (dotnet/efcore `release/11.0` at `c8a9187`) and Npgsql
-11.0.0-rc.2 (`b038505`). It replaces `ROADMAP.md` section 5 as the plan for SchemaKit; that section
-is input here, not a plan.
-
-> **Read with [schemakit-core-plan.md](schemakit-core-plan.md).** This document moved here on
-> 2026-11-11 from CaffeinatedCoder/EFCore.ComplexIndexes, where it was a draft; `ROADMAP.md` means
-> that repository's. Its public surface (sections 1 to 8) was accepted that day. The plan changes
-> the engines of section 9 and the contract of 9.10, and answers the open questions of section 16.
-> Where the two disagree, the plan holds. The text below is kept as written, so its section 9 still
-> describes subclassing-era engines and a `.targets` registration that will not be built.
+11.0.100-rc.2, EF Core 11.0.0-rc.2 (dotnet/efcore `release/11.0` at `c8a9187`) and Npgsql 11.0.0-rc.2
+(`b038505`), in CaffeinatedCoder/EFCore.ComplexIndexes; `ROADMAP.md` means that repository's. Its public
+surface (sections 1 to 8) was accepted on 2026-11-11. Sections 9 and 10 were rewritten on 2026-12-24 to
+the core that was decided and built (#36), and the other sections corrected where the plan had
+overridden them. [schemakit-core-plan.md](schemakit-core-plan.md) has the decisions, the measurements and
+the order of the releases, and holds where the two disagree. Sections 8, 11 and 14 are the record of what
+was weighed and planned then.
 
 The rule is the one the CodoMetis.ValueRanges range types follow: **a declaration PostgreSQL or SQL
 Server would reject does not compile.** It reaches past the public surface: the same closed
 vocabulary governs the engines underneath, so an extension package cannot render an unresolved path
-or an unquoted name either. Every "does not compile" claim below names a probe in
-[`test/SchemaKit.ApiProbes`](../test/SchemaKit.ApiProbes), which compiles the forbidden code with the
-SDK's own Roslyn (as a separate assembly, warnings as errors) against a prototype of this design and
-asserts the diagnostic. Each probe also compiles an allowed twin that differs only in the forbidden
-part, so no probe can pass on an unrelated typo. 30 probes, 11 behaviour tests.
+or an unquoted name either. Every "does not compile" claim below names a probe, which compiles the
+forbidden code as a separate assembly, warnings as errors, and asserts the diagnostic. Each probe also
+compiles an allowed twin that differs only in the forbidden part, so no probe can pass on an unrelated
+typo. The probes run against the shipped assemblies: in
+[`test/SchemaKit.ApiProbes`](../test/SchemaKit.ApiProbes) with the SDK's own compiler (`KernelProbeTests`,
+`PostgresProbeTests`, `WalkthroughProbeTests`), and beside each package's tests (`PgIndexProbeTests`,
+`PgExclusionProbeTests`, `SqlServerIndexProbeTests`). `ProbeCatalogue` compiles the P probes against the
+prototype this design was written with, and is the only one with `P3.overlaps-on-text`,
+`P7.filter-of-another-entity` and `V1.operand-by-extension-member`.
 
 - [1. Summary](#1-summary)
 - [2. Code culture: what SchemaKit takes from EF Core and Npgsql](#2-code-culture-what-schemakit-takes-from-ef-core-and-npgsql)
@@ -70,13 +71,13 @@ public sealed class RoleGrantConfiguration : IEntityTypeConfiguration<RoleGrant>
   ([8](#8-the-alternatives-and-why-they-lose)), this one makes all nine principles hold, is immutable
   all the way through, and puts each method's options in signature help.
 - **Engines** ([9](#9-the-engines)): type mapping defers to the provider's mappings
-  (`INpgsqlRangeTypeMapping` decides range-ness, as in Npgsql's own validator); expressions are
-  translated at declaration into a closed tree, with EF's query pipeline as the test oracle; the
-  differ splices design-time `SqlOperation`s around EF's sorted operations; annotations are
+  and never to a CLR type; expressions are checked at declaration and become SQL when the model is
+  finalized, with EF's query pipeline as the test oracle; the differ is a decorator that places
+  design-time `SqlOperation`s among EF's sorted operations; annotations are
   `CodoMetis:{Owner}:{hash}` with the 5.x format read forever.
 - **Extension** ([10](#10-extending-schemakit-from-a-codometis-package)): an ltree contributor is
-  compiled end to end against the prototype, and the mistakes its author could make are compile
-  errors.
+  compiled end to end against the shipped assemblies, and most mistakes its author could make are
+  compile errors.
 - **TypeKit** ([11](#11-codometistypekit)): not adopted for 11.0.0; its `[Record]` analyzer is the
   one piece worth a later dependency.
 - **First preview** ([14](#14-the-first-slice-1100-preview1-2)): the kernel plus exclusion
@@ -93,18 +94,18 @@ row.
 
 | EF Core / Npgsql | What it does | SchemaKit |
 |---|---|---|
-| `*Dependencies` sealed records (`MigrationsSqlGeneratorDependencies`, `RelationalTypeMappingSourceDependencies`) | A service's constructor takes one record, so adding a dependency never breaks a derived class; consumers swap members with `with` | **Follows.** Every SchemaKit service that can be derived from takes a record: `SchemaContributorDependencies` (the provider's `ISqlGenerationHelper`, `IRelationalTypeMappingSource`, the dialect, the diagnostics logger), `SchemaKitDifferDependencies` |
-| `MigrationsModelDiffer`'s positional five-parameter constructor, "internal API" docs on `GetDifferences` | The one service without a record; a subclass breaks when EF adds a parameter (EF 12 adds a sixth) | **Departs, by containing it.** SchemaKit's differ is the only class that derives from it, is internal, and takes EF's five plus one `SchemaKitDifferDependencies`. Contributors never see EF's differ |
-| Plugin interfaces resolved as `IEnumerable<T>` (`IRelationalTypeMappingSourcePlugin` singleton, `IMethodCallTranslatorPlugin` scoped, `IConventionSetPlugin` scoped) | Extension without replacing a single service; first non-null wins for type mappings | **Follows.** `ISchemaContributor` is a multi-registration singleton; contributors are stateless |
-| `UseNodaTime()` on `NpgsqlDbContextOptionsBuilder`, `NpgsqlNodaTimeOptionsExtension`, `AddEntityFrameworkNpgsqlNodaTime()`, `Validate` checking the plugin reached the internal provider, `PopulateDebugInfo["Npgsql:UseNodaTime"]` | The provider-plugin idiom, copied by CodoMetis.ValueRanges | **Follows to the name:** `UseSchemaKit()`, `SchemaKitOptionsExtension`, `AddEntityFrameworkNpgsqlSchemaKit()`, `PopulateDebugInfo["CodoMetis:SchemaKit"]` |
-| `ReplaceService` | Last registration wins, silently | **Departs.** SchemaKit replaces the differ and generator once and checks nobody replaced them after it ([9.9](#99-the-ownership-check-8)) |
-| `IAnnotatable`, `ConfigurationSource`, prefixes (`Relational:`, `SqlServer:`, `Npgsql:`) | Annotations are the model's extension slot; explicit configuration outranks conventions | **Follows.** Declarations are annotations under `CodoMetis:` ([9.7](#97-annotations-and-the-snapshot-9)), written with `ConfigurationSource.Explicit` |
+| `*Dependencies` sealed records (`MigrationsSqlGeneratorDependencies`, `RelationalTypeMappingSourceDependencies`) | A service's constructor takes one record, so adding a dependency never breaks a derived class; consumers swap members with `with` | **Follows.** What a package derives from takes a record: `SchemaContributorDependencies`, which holds nothing yet, and `SchemaDialectDependencies` (the provider's `ISqlGenerationHelper` and `IRelationalTypeMappingSource`) |
+| `MigrationsModelDiffer`'s positional five-parameter constructor, "internal API" docs on `GetDifferences` | The one service without a record; a subclass breaks when EF adds a parameter (EF 12 adds a sixth) | **Departs.** SchemaKit's differ is a decorator and derives from nothing of EF's, so a sixth parameter is nobody's problem ([9.1](#91-services-and-registration)). Contributors never see EF's differ |
+| Plugin interfaces resolved as `IEnumerable<T>` (`IRelationalTypeMappingSourcePlugin` singleton, `IMethodCallTranslatorPlugin` scoped, `IConventionSetPlugin` scoped) | Extension without replacing a single service; first non-null wins for type mappings | **Follows.** `ISchemaContributor` is a multi-registration, scoped, since a contributor may take what reads the context's model |
+| `UseNodaTime()` on `NpgsqlDbContextOptionsBuilder`, `NpgsqlNodaTimeOptionsExtension`, `AddEntityFrameworkNpgsqlNodaTime()`, `Validate` checking the plugin reached the internal provider, `PopulateDebugInfo["Npgsql:UseNodaTime"]` | The provider-plugin idiom, copied by CodoMetis.ValueRanges | **Follows:** `UseSchemaKit()`, `SchemaKitOptionsExtension`, `AddEntityFrameworkSchemaKitNpgsql()`, `PopulateDebugInfo["CodoMetis:SchemaKit"]` |
+| `ReplaceService` | Last registration wins, silently | **Departs.** SchemaKit wraps what was there before it and checks nobody replaced it afterwards ([9.9](#99-the-ownership-check-8)) |
+| `IAnnotatable`, `ConfigurationSource`, prefixes (`Relational:`, `SqlServer:`, `Npgsql:`) | Annotations are the model's extension slot; explicit configuration outranks conventions | **Follows.** Declarations are annotations under `CodoMetis:` ([9.7](#97-annotations-and-the-snapshot-9)) |
 | `NpgsqlAnnotationCodeGenerator` turns `Npgsql:*` annotations into fluent calls in snapshots | Snapshots read like configuration | **Departs.** SchemaKit annotations stay `HasAnnotation("CodoMetis:…", json)` in snapshots: a snapshot must not depend on public method names, and the declaration API is the part most likely to change between majors |
 | `MigrationsSqlGenerator`: one virtual `Generate(XOperation, …)` per operation, dispatch by exact type, `UnknownOperation` on a miss | A new operation type is impossible without replacing the generator and the C# operation generator | **Follows the consequence.** Contributors emit only `SqlOperation`, the one operation type that round-trips through scaffolding, `Sort` and apply unchanged ([9.6](#96-sql-generation)) |
 | `ISqlGenerationHelper.DelimitIdentifier`; Npgsql's quotes only when needed | Identifiers are delimited in one place | **Follows.** The dialect delegates to the provider's helper; nothing in a contributor spells a quote |
-| `RelationalTypeMapping` (`StoreType`, `GenerateSqlLiteral`, `ElementTypeMapping`), `NpgsqlRangeTypeMapping.SubtypeMapping`, **`INpgsqlRangeTypeMapping`** (new in Npgsql 11, PR #3975) | The provider knows the store type; Npgsql's validator asks the mapping, not the CLR type, whether a column is a range | **Follows.** SchemaKit asks the same questions of the same mappings ([9.2](#92-type-mapping)); a ValueRanges column qualifies for `&&` because its mapping implements `INpgsqlRangeTypeMapping`, not because SchemaKit knows ValueRanges |
-| `RelationalSqlTranslatingExpressionVisitor` + `IMethodCallTranslator` plugins + `QuerySqlGenerator` | LINQ to SQL, inside a query compilation context | **Departs, with EF as the oracle** ([9.3](#93-expression-translation)): declaration lambdas are translated without a context, into a closed expression tree, and checked against EF's query rendering in tests |
-| `IModelValidator`, `CoreStrings`/`RelationalStrings`, `IDiagnosticsLogger<DbLoggerCategory.Migrations>` | Validation throws the first error; warnings are logged events with ids | **Follows for warnings, departs for errors:** SchemaKit collects every finding of a diff into one exception, each naming its declaration ([9.8](#98-validation-and-diagnostics)) |
+| `RelationalTypeMapping` (`StoreType`, `GenerateSqlLiteral`, `ElementTypeMapping`), `NpgsqlRangeTypeMapping.SubtypeMapping`, **`INpgsqlRangeTypeMapping`** (new in Npgsql 11, PR #3975) | The provider knows the store type; Npgsql's validator asks the mapping, not the CLR type, whether a column is a range | **Follows for the store type and for a value compared with a property** ([9.2](#92-type-mapping)). It does not ask for range-ness: a ValueRanges column goes in by `WithUncheckedOperator`, and SchemaKit knows nothing of ValueRanges |
+| `RelationalSqlTranslatingExpressionVisitor` + `IMethodCallTranslator` plugins + `QuerySqlGenerator` | LINQ to SQL, inside a query compilation context | **Departs, with EF as the oracle** ([9.3](#93-expression-translation)): declaration lambdas are translated without a query context, into segments of SQL, and checked against EF's query rendering in tests |
+| `IModelValidator`, `CoreStrings`/`RelationalStrings`, `IDiagnosticsLogger<DbLoggerCategory.Migrations>` | Validation throws the first error; warnings are logged events with ids | **Departs:** SchemaKit collects every finding of the model into one exception, each naming its objects, and has no warnings ([9.8](#98-validation-and-diagnostics)) |
 | Closed unions | None in EF Core or Npgsql: hierarchies there are open (`SqlExpression`, `MigrationOperation`) and dispatch by `switch` with a default or by dictionary | **Departs**, on purpose: this is what the design adds ([section 4](#4-the-type-model-from-declaration-to-sql)) |
 
 ## 3. Language features this design relies on
@@ -120,7 +121,7 @@ and CaffeinatedCoder/CodoMetis.ValueRanges#148's probe.
 | Feature | Version | What this design uses it for | Verified |
 |---|---|---|---|
 | `closed` classes | C# 15 | Every contributor's declaration union and every fixed option set | `closed` is implicitly abstract (`abstract closed` is CS9384), class-only (CS0106 on a struct or interface). A switch over the direct cases needs no discard; a missing case is CS8509, a warning, an error under `TreatWarningsAsErrors`. Deriving in another assembly is CS9382. Exhaustiveness holds **across assemblies** with the SDK's compiler: a consumer's complete switch over `PgIndex` compiles clean. Roslyn 5.9.0 gets that last point wrong, which is why the probes compile with the SDK's own compiler (#15). `IsClosedTypeAttribute` is in `System.Private.CoreLib` on net11.0, so no polyfill. |
-| Extension members | C# 14 | `extension(PgKey<string>)` for `Collate`, `extension<TEntity>(EntityTypeBuilder<TEntity>)` for the apply calls, and the seam for other packages to add factory methods | Shipped with .NET 10 |
+| Extension members | C# 14 | The seam for other packages to add factory methods | Shipped with .NET 10 |
 | `field` keyword | C# 14 | `init => field = Check(value)`: the run-time guard for what bypasses the types (`with`, the annotation reader) | Shipped |
 | Collection expressions, `[CollectionBuilder]` | C# 12 | Key lists: `[pg.Key(x => x.A), pg.Key(x => x.B).Desc()]`, each element converted to the method's key type | Shipped |
 | Interpolated string handlers | C# 10 | `SqlHandler`: DDL holes that accept dialect-checked values and no `string` ([9.6](#96-sql-generation)) | Shipped |
@@ -129,8 +130,8 @@ and CaffeinatedCoder/CodoMetis.ValueRanges#148's probe.
 
 Both C# 15 features compile at the default `LangVersion` (15.0) on rc.2, with no `preview` switch,
 and `LangVersion` 14 rejects them (CS9327 for `closed`). Learn still labels C# 15 preview and no page
-says the features are final, so SchemaKit pins the SDK in `global.json` until .NET 11 GA. The
-previews are prerelease packages, so a language change before GA costs a preview, not a release.
+says the features are final. (.NET 11 is out since: `global.json` pins SDK `11.0.100` with
+`rollForward: latestPatch`, and the probes run on that SDK's compiler, #15.)
 
 ### Why closed records and not `union`
 
@@ -140,7 +141,7 @@ ValueRanges reached the same answer in its CaffeinatedCoder/CodoMetis.ValueRange
   members (`Name`, `Where`, `Concurrently`) that a union cannot declare.
 - A union is a struct over `object? Value`: value-type cases box, the default value is an empty
   union, and there is no `with`. Records give value equality, `with` and inheritance for free.
-- System.Text.Json's union support recognizes the BCL attribute only, and the v2 annotation format
+- System.Text.Json's union support recognizes the BCL attribute only, and the annotation format
   is JSON ([section 9.7](#97-annotations-and-the-snapshot-9)).
 
 `union` stays available for a place where it does fit: combining existing, unrelated types, such as
@@ -155,7 +156,7 @@ another:
 ```
   OnModelCreating                         dotnet ef migrations add / EnsureCreated / pending check
   ────────────────                        ─────────────────────────────────────────────────────────
-  PgSchema<TEntity>                        SchemaResolver                SchemaSql
+  PgSchema<TEntity>                        TableResolver                 SchemaSql
   typed factory          ──►  PgIndex  ──► (paths → columns,  ──►  PgIndexDescriptor ──► (holes: Identifier,  ──► SqlOperation
   (lambdas, options)          (closed       JSON, store types)      (Identifier,          SqlFragment, SqlName,
                                union,                               SqlFragment,          SqlOperator, numbers)
@@ -163,33 +164,36 @@ another:
                                   │         CodoMetis:Pg.Index:…        │
                                   ▼                                     ▼
                               read model                         the differ: equal → nothing,
-                              GetDeclarations<PgIndex>()         equal but name → Rename,
+                              GetDeclarations<PgIndex>()         a changed pair → Plan,
                                                                  else Drop + Create, by placement
 ```
 
 | Stage | Types | Holds | Closed where | Who builds it |
 |---|---|---|---|---|
 | **Declaration** | `PgIndex` (`BTree`, `Hash`, `Gist`, `SpGist`, `Gin`, `Brin`), `PgExclusion` (`Gist`, `SpGist`), `SqlServerIndex` (`Clustered`, `Nonclustered`); keys `BTreeKey`, `GinKey`, …; `KeyTarget` (`Column`, `Template`); `Predicate`; options `Deferral`, `GistBuffering`, `NullOrder`, `Compression` | Property paths, placeholder templates, typed options. What the model says, unresolved | Every union and every option set | The typed factory, from lambdas; the annotation reader |
-| **Descriptor** | `PgIndexDescriptor`, `PgExclusionDescriptor`, `SqlServerIndexDescriptor` (`ISchemaDescriptor`) | `Identifier`s, `SqlFragment`s, `Operational<T>` flags. What the database will hold | Value equality is the diff identity | The contributor's `Resolve`, through `SchemaResolver` |
-| **Statement** | `SchemaSql`, `SqlHandler` | DDL text whose holes are only dialect-checked values | No `AppendFormatted(string)` | The contributor's `Create`/`Drop`/`Rename` |
+| **Descriptor** | `PgIndexDescriptor`, `PgExclusionDescriptor`, `SqlServerIndexDescriptor` (`ISchemaDescriptor`) | `Identifier`s, `SqlFragment`s, `Operational<T>` flags. What the database will hold | Value equality is the diff identity | The contributor's `Resolve`, through `TableResolver`, or `SchemaResolver` for an object of the model |
+| **Statement** | `SchemaSql`, `SqlHandler` | DDL text whose holes are only dialect-checked values | No `AppendFormatted(string)` | The contributor's `Create`, `Drop` and `Plan` |
 | **Operation** | `SqlOperation` | The text EF scaffolds, sorts and applies | One operation type | The kernel |
 
 Three properties hold across the stages, and each is a probe:
 
 - **A contributor renders only what was resolved.** `Create` takes the descriptor, not the
-  declaration (`E4.render-a-declaration`, CS0115), and the descriptor holds identifiers and SQL, not
+  declaration (`E10.render-a-declaration`, CS0115), and the descriptor holds identifiers and SQL, not
   paths.
 - **Nothing reaches the DDL unquoted.** `SchemaSql`'s interpolation holes accept `Identifier`,
-  `TableRef`, `SqlName`, `SqlOperator`, `SqlFragment`, `int` and `bool`; a `string` hole is CS1503
+  `TableRef`, `QualifiedName`, `SqlName`, `SqlOperator`, `SqlFragment`, `int` and `long`; a `string`
+  hole is CS1503
   (`E1.string-in-ddl`). `Identifier` and `SqlFragment` have no public constructor and no conversion
   from `string` (`E2.fragment-from-string` CS1729, `E3.identifier-from-string` CS0029); only the
-  dialect makes an `Identifier`, after checking its length. The guarantee is the holes': the
+  dialect makes an `Identifier`, after measuring it. The guarantee is the holes': the
   handler is public, as the compiler needs it, and a hand-built one's `AppendLiteral` expects a
   constant, which a contributor's build checks (CA1857, #109).
-- **Every switch is over a union its owner closed.** The declaration union, the descriptor's
-  method fragment, the option singletons, `KeyTarget`, `NameClaim`, `SchemaPlacement`,
-  `SchemaDiagnostic`: each switch in the prototype has no discard, so a new case is CS8509 at every
-  switch over it (`P9.missing-arm`, `X1.extension-misses-its-own-case`).
+- **Every switch is over a union its owner closed.** The declaration union, the option singletons,
+  `KeyTarget`, `SchemaScope`, `Dependency`, `BaseChange`, `SchemaChange`, `Impact`: no switch has a
+  discard, so a new case is CS8509 at every switch over it (`P9.missing-arm`,
+  `X1.extension-misses-its-own-case`). Two were closed in the draft and are not: `NameClaim` is one
+  record, whose kind the provider's package hands out (#396), and `SchemaDiagnostic` is an open base
+  type, since a consumer switches over it (#317).
 
 This is where the design goes past ValueRanges. There, a range union is closed by a private
 constructor and a throwing `_` arm, which C# could not prove. Here `closed` proves it, and the same
@@ -228,10 +232,11 @@ pg.BTree(x => x.Name, nullsDistinct: false);                    // CS1739  P1.nu
 pg.BTree([pg.Key(x => x.Payload).Ops(GinOpClass.JsonbPathOps)]);// CS0029  P1.opclass-of-other-method
 ```
 
-How the keys do it: `pg.Key(x => …)` returns a `PgKey<TValue>` that belongs to no method yet and
-converts implicitly to every method's key type. `Desc()`, `NullsFirst()`, `NullsLast()` and
-`Ops(BTreeOpClass)` return a `BTreeKey`, which converts to nothing else; `Ops(GinOpClass)` returns a
-`GinKey`, and so on. The step that adds a method-specific option is the step that decides where the
+How the keys do it: `pg.Key(x => …)` returns a `PgKey<TEntity, TValue>` that belongs to no method yet
+and is a key of each through `IBTreeKey<TEntity>` and its five siblings. `Desc()`, `NullsFirst()`,
+`NullsLast()` and `Ops(BTreeOpClass)` return a `BTreeKey<TEntity>`, which is a B-tree's alone;
+`Ops(GinOpClass)` returns a GIN key, and so on. A key made for another entity type does not compile
+(#316). The step that adds a method-specific option is the step that decides where the
 key may go.
 
 ### P2. A declaration's stage is its type
@@ -265,8 +270,8 @@ as it went would leave the half-built constraint in the model when the chain sto
 
 `Overlaps` has overloads for `NpgsqlRange<T>`, `NpgsqlRange<T>?`, `NpgsqlRange<T>[]` and
 `List<NpgsqlRange<T>>` (ranges and multiranges) and nothing else. A plain array is left out: GiST
-has no operator class for one, and PostgreSQL refuses the constraint at apply (42704, #104). `Collate` is an extension on `PgKey<string>` and
-`PgKey<char>` only.
+has no operator class for one, and PostgreSQL refuses the constraint at apply (42704, #104). `Collate`
+is an extension on `PgKey<TEntity, string>` and `PgKey<TEntity, char>` only.
 
 ```csharp
 // 5.x: R43 at migrations add for temporal; for exclusion, "operator does not exist" at apply
@@ -350,9 +355,12 @@ would refuse (`NULLS NOT DISTINCT` lives inside `Uniqueness`, which only `PgInde
 
 ```csharp
 var index = PgSchema.For<Person>().BTree(x => x.Name);
-index.Name = "ix_people_name";                              // CS8852  P8.no-mutation
-var named = index with { Name = "ix_people_name" };         // compiles
+index.Declaration.Name = "ix_people_name";                  // CS8852  P8.no-mutation
+var named = index.Map(i => i with { Name = "ix_people_name" });   // compiles
 ```
+
+What a factory hands out is a `PgDeclaration<TEntity, TDeclaration>`: the record, and the entity type it was
+made for (#316). `Map` changes the record and keeps the entity type.
 
 ### P9. Closed inside: a contributor's union is complete, and only it can extend it
 
@@ -374,16 +382,16 @@ contributor's union.
 
 The type system covers structure: which options exist, which stage a value is in, which operand
 types an operator takes, which provider a declaration belongs to. These stay checks at declaration
-(`OnModelCreating`) or at `migrations add`, with the 5.x messages:
+(`OnModelCreating`) or at `migrations add`:
 
 | Check | When | Why the compiler cannot | Future |
 |---|---|---|---|
-| Lambda bodies outside the translator's subset (`x.Name.Normalize()`, an enum comparison, a `DateTime` literal, an expression key on SQL Server) | Declaration | C# cannot restrict what an expression tree contains | A SchemaKit analyzer: [Q4](#16-open-questions-for-the-maintainer) |
+| Lambda bodies outside the translator's subset (`x.Name.Normalize()`, an enum comparison, a `DateTime` literal, an expression key on SQL Server) | Declaration | C# cannot restrict what an expression tree contains | Built: SchemaKit's analyzer reports it in the build (`SK2001` and up, #31) |
 | An empty key list (`pg.BTree([])`) | Declaration | No collection type a collection expression can target is non-empty | |
-| Operator classes and operators against a store type only the model knows (`jsonb_path_ops` on a `ToJson()` property) | `migrations add` | The CLR type is not the store type | |
-| Identifier length (63 bytes, 128 characters), name collisions within a kind and across kinds | `migrations add` | Strings, and the default names depend on resolved columns | |
-| A second clustered index on a SQL Server table, or one next to a clustered primary key | `migrations add` | A property of the whole table, not of one declaration | |
-| Server-version gates (`INCLUDE` on GiST needs 12, on SP-GiST 14; `NULLS NOT DISTINCT` 15) | `migrations add` with a declared minimum version | The server version is configuration | [Q7](#16-open-questions-for-the-maintainer) |
+| Operator classes and operators against a store type only the model knows (`jsonb_path_ops` on a `ToJson()` property) | `migrations add` | The CLR type is not the store type | Built for the package's own operator classes (`SK4004`) |
+| Identifier length (63 bytes, 128 characters), name collisions within a kind and across kinds | `migrations add` | Strings, and the default names depend on resolved columns | Built: `SK1010`, `SK1001`, `SK1002` |
+| A second clustered index on a SQL Server table, or one next to a clustered primary key | `migrations add` | A property of the whole table, not of one declaration | Built: `SK3001` |
+| Server-version gates (`INCLUDE` on GiST needs 12, on SP-GiST 14; `NULLS NOT DISTINCT` 15) | Not checked: the server refuses the statement | The server version is configuration | Open: [Q8](#16-open-questions-for-the-maintainer) |
 | `with` or the annotation reader building an equality-only exclusion constraint | Construction (`init` guard) | `with` bypasses the stage types | |
 | `WithUncheckedOperator(…, "=")`, on the factory and after another element | Declaration (`ArgumentException`) | The operator is a string | |
 
@@ -399,24 +407,25 @@ types an operator takes, which provider a declaration belongs to. These stay che
 | Operator class | `BTreeOpClass`, `GinOpClass`, … | Typed by method; well-known ones as statics, any other by name |
 | Exclusion element | `ExclusionElement`, `ExclusionOperator`, stages `ExclusionDraft<T>` → `ExclusionElements<T>` | A key and the operator two rows must not both satisfy |
 | Predicate | `Predicate` (stored as segments); `PgPredicate<TEntity>`, `SqlServerPredicate<TEntity>` from `PgSchema.Where<T>(…)`, `SqlServerSchema.Where<T>(…)` | A partial-index or constraint condition; the typed one carries the entity type and the provider it was written for, and holds the stored one as `.Predicate` |
-| Expression tree | `SchemaExpression`, `SchemaFunction`, `[SchemaFunction]` | The closed tree lambdas translate into ([9.3](#93-expression-translation)) |
+| Template | `SqlTemplate`, `SqlSegment` | What a lambda becomes and what is stored: text, columns by path, SQL by hand ([9.3](#93-expression-translation)) |
+| Spelling | `SqlSpelling` | How one provider's queries write what a lambda holds |
 | Raw SQL | `Sql.Raw<T>("…")` | The one escape hatch, inside a lambda |
 | Fixed option | `Deferral`, `GistBuffering`, `NullOrder`, `Compression` | Closed singletons, never enums |
 | Factory | `PgSchema<TEntity>`, `SqlServerSchema<TEntity>` | Stateless struct of pure functions; `PgSchema.For<T>()` outside a configuration |
 | Apply | `DeclarePostgres`, `DeclareSqlServer` (on `EntityTypeBuilder<T>`); `Declare` (on `IMutableEntityType`) | Stores each declaration as one annotation |
-| Read model | `GetDeclarations<T>()`, `FindDeclaration<T>(name)` | Returns the values that were declared; the differ reads the same |
+| Read model | `GetDeclarations<T>()`, `FindDeclaration<T>(name)` | Returns the values that were declared, on an entity type and on the model; the differ reads the same |
 | Amend | `Redeclare<T>(Func<T, T>)`; `AndWhereUnchecked(Predicate)` on a record; `AndWhere(…)` with a lambda or a typed condition, `AndWhereUnchecked(Predicate)` and `Map`, on what a factory hands out | Replace declarations with a function of themselves |
-| Store identity | `ISchemaObject.Identity` | Same identity on an entity replaces; hashed into the annotation key |
-| Descriptor | `ISchemaDescriptor`; `PgIndexDescriptor`, … | A resolved declaration; its value equality is the diff identity, `WithName` detects renames |
+| Key | computed by the kernel | Over kind and name, or kind and content; a second declaration with one is refused ([9.7](#97-annotations-and-the-snapshot-9)) |
+| Descriptor | `ISchemaDescriptor`; `PgIndexDescriptor`, … | A resolved declaration with its scope, its name and its dependencies; its value equality is the diff identity, `WithName` detects renames |
 | Operational flag | `Operational<T>` | A descriptor field never compared (`CONCURRENTLY`) |
-| Resolver | `SchemaResolver` | Paths to SQL for one table, both diff sides alike ([9.4](#94-resolution)) |
-| Store facts | `StoreFacts` | What the provider's type mapping says about a key ([9.2](#92-type-mapping)) |
-| SQL vocabulary | `Identifier`, `TableRef`, `SqlName`, `SqlOperator`, `SqlFragment` | Values only the dialect or the resolver can make |
+| Resolver | `TableResolver`, `SchemaResolver` | Paths to SQL for one table, both diff sides alike; the second has no table ([9.4](#94-resolution)) |
+| SQL vocabulary | `Identifier`, `TableRef`, `QualifiedName`, `SqlName`, `SqlOperator`, `SqlFragment` | Values only the dialect, the builder or the resolver can make |
 | Statement builder | `SchemaSql`, `SqlHandler` | Interpolated DDL with no hole for a string ([9.6](#96-sql-generation)) |
-| Dialect | `ISchemaDialect` | Delimiting (through the provider's `ISqlGenerationHelper`), identifier limits, operator grammar, literals |
-| Name claim | `NameClaim` = `Relation` \| `TableIndex` \| `Constraint` \| `Trigger` | The namespaces a name occupies ([9.8](#98-validation-and-diagnostics)) |
-| Diagnostic | `SchemaDiagnostic`, `SchemaValidationException` | A finding naming its declaration; all findings thrown together |
-| Contributor | `ISchemaContributor` (open), `SchemaContributor<TDeclaration, TDescriptor>` | Resolves, renders and claims names for one union ([9.10](#910-the-contributor-contract-at-a-glance-7)) |
+| Dialect | `ISchemaDialect`, `SchemaDialect` | Delimiting (through the provider's `ISqlGenerationHelper`), identifier limits, operator grammar, literals, what EF Core's operations do, how names compare |
+| Change and impact | `SchemaChange`, `Impact`, `BaseChange`, `Dependency` | What a contributor answers, and is asked about ([9.5](#95-model-diffing)) |
+| Name claim | `NameClaim`: a `NameClaimKind`, a `SchemaScope`, a name | The namespaces a name occupies ([9.8](#98-validation-and-diagnostics)) |
+| Diagnostic | `SchemaDiagnostic` (open), `SchemaValidationException` | A finding with a permanent id; all findings thrown together |
+| Contributor | `ISchemaContributor`, `SchemaContributor<TDeclaration, TDescriptor>`, `ModelSchemaContributor<TDeclaration, TDescriptor>` | Resolves, renders, plans and claims names for one union ([9.10](#910-the-contributor-contract-at-a-glance-7)) |
 | Placement | `SchemaPlacement` = `BeforeTables` \| `AfterTables(order)` | Where a contributor's operations go relative to EF's |
 
 ## 7. The chosen surface: declarations are values
@@ -470,14 +479,13 @@ b.DeclareSqlServer(ss =>
 ]);
 ```
 
-The DDL is 5.x's, clause for clause (`PrototypeBehaviourTests` renders an index of this shape and
-the exclusion constraint through the prototype's contributors and asserts the text):
+The DDL is 5.x's, clause for clause, but for one statement 5.x wrote ahead of a constraint, a
+`DROP CONSTRAINT IF EXISTS`. A name that is taken fails the migration and replaces nothing:
 
 ```sql
 CREATE UNIQUE INDEX "ux_people_email" ON "people" ("email_value") INCLUDE ("name") NULLS NOT DISTINCT WHERE "deleted_at" IS NULL;
 CREATE INDEX "IX_people_payload" ON "people" USING gin ("payload" jsonb_path_ops);
 CREATE INDEX "ix_people_email_reviewed" ON "people" ((lower("email_value")), "reviewed_at" DESC NULLS LAST);
-ALTER TABLE "role_grants" DROP CONSTRAINT IF EXISTS "ex_role_grant_active_period";
 ALTER TABLE "role_grants" ADD CONSTRAINT "ex_role_grant_active_period"
   EXCLUDE USING gist ("grantee_id" WITH =, "role_id" WITH =, "period" WITH &&)
   WHERE ("revoked_at" IS NULL) DEFERRABLE INITIALLY DEFERRED;
@@ -492,14 +500,13 @@ static class Grants
 {
     static readonly PgSchema<RoleGrant> Pg = PgSchema.For<RoleGrant>();
 
-    public static readonly PgExclusion ActivePeriod = Pg.Exclusion(
+    public static readonly PgDeclaration<RoleGrant, PgExclusion.Gist> ActivePeriod = Pg.Exclusion(
         Pg.Equal(x => x.GranteeId).Overlaps(x => x.Period), where: x => x.RevokedAt == null);
 }
-
-[TestMethod]
-public void Active_period_ignores_revoked_rows() =>
-    Assert.AreEqual("{RevokedAt} IS NULL", Grants.ActivePeriod.Where!.Template);
 ```
+
+Its condition is the lambda until a model that declares it is finalized (`SqlTemplate.IsBound`), so a test
+that asks for the SQL reads the declaration back from the model.
 
 ### Conventions are functions
 
@@ -527,8 +534,8 @@ another entity type does not compile there (#385).
 ### Reading declarations back
 
 `GetDeclarations<PgIndex>()` and `GetDeclarations<PgExclusion>()` on an entity type, and
-`FindDeclaration<T>(name)` on the model, return the values that were declared: the same records,
-equal to them, deserialized from the annotations. The differ builds its descriptors from the same
+`FindDeclaration<T>(name)` beside them, return the values that were declared: the same records,
+deserialized from the annotations of a finalized model, and as written before that. The differ builds its descriptors from the same
 reader and resolves columns on top, which keeps 5.x's rule that the read model is the differ's reader
 true by construction. Declarations stay unresolved, as in 5.x: parts are property paths, and a
 default-named declaration has a null `Name`.
@@ -654,22 +661,26 @@ and the inferred entity type for nothing in return.
 
 ## 9. The engines
 
-The kernel is a set of engines, each with one responsibility, typed inputs and outputs, and one
-seam. A contributor plugs into the seam; it never reimplements an engine. The prototype has a
-working miniature of the diff and SQL engines (`Prototype/Kernel/Engine.cs`, `SqlText.cs`); the
-others are specified here.
+Rewritten on 2026-12-24 to what the plan decided and the code does (#36); until then this section
+described a differ derived from EF's, a `.targets` registration and optional hooks, none of which was
+built. [The plan](schemakit-core-plan.md) has the reasons and the measurements, and holds where the
+two disagree. `CLAUDE.md` names the test for each rule.
 
-| Engine | Input | Output | Seam for a contributor | Leans on |
-|---|---|---|---|---|
-| [9.1 Services](#91-services-and-registration) | options, design-time services | one differ, one generator, the contributor list | `ISchemaContributor` registration | EF's service builders, Npgsql's plugin idiom |
-| [9.2 Type mapping](#92-type-mapping) | a resolved column or JSON member | `StoreFacts` | none: it asks the provider | `IRelationalTypeMappingSource`, `INpgsqlRangeTypeMapping` |
-| [9.3 Expression translation](#93-expression-translation) | a lambda, at declaration | `SchemaExpression` (closed tree), stored as a template | `[SchemaFunction]` marker methods | nothing at declaration; EF's query pipeline as test oracle |
-| [9.4 Resolution](#94-resolution) | declaration + relational model | `SqlFragment`s, `Identifier`s | `SchemaResolver`, handed to `Resolve` | EF's `IRelationalModel`, `StoreObjectIdentifier` |
-| [9.5 Model diffing](#95-model-diffing) | source and target models | ordered `SqlOperation`s | descriptor equality, `Rename`, `NameClaims`, placement | EF's differ for everything else |
-| [9.6 SQL generation](#96-sql-generation) | a descriptor | statements | `Create`, `Drop`, `Rename` over `SchemaSql` | `ISqlGenerationHelper` |
-| [9.7 Annotations and the snapshot](#97-annotations-and-the-snapshot-9) | declarations | `CodoMetis:` annotations, and back | `ISchemaDeclaration<T>` codec members | EF's snapshot generator |
-| [9.8 Validation and diagnostics](#98-validation-and-diagnostics) | descriptors, claims | one exception listing every finding | `NameClaim`s, `SchemaDiagnostic` | EF's diagnostics logger for warnings |
-| [9.9 The ownership check](#99-the-ownership-check-8) | the built service providers | a startup failure, or nothing | none | `CoreOptionsExtension.ReplacedServices` |
+The kernel is a set of engines, each with one responsibility and one seam. A contributor plugs into
+the seam and never reimplements an engine.
+
+| Engine | Input | Output | What a contributor gives |
+|---|---|---|---|
+| [9.1 Services](#91-services-and-registration) | options | one differ and one generator, each a decorator | its registration, `AddSchemaContributor` |
+| [9.2 Type mapping](#92-type-mapping) | a path, a compared value | a store type, a literal | nothing: the provider is asked |
+| [9.3 Expression translation](#93-expression-translation) | a lambda | a `SqlTemplate`: segments | a `SqlSpelling`, one per provider |
+| [9.4 Resolution](#94-resolution) | a declaration and a relational model | a descriptor | `Resolve` |
+| [9.5 Model diffing](#95-model-diffing) | two relational models | one ordered list of operations | `Plan`, `ImpactOf`, `OrderOf`, `Placement` |
+| [9.6 SQL generation](#96-sql-generation) | a descriptor | `SqlOperation`s | `Create`, `Drop` |
+| [9.7 Annotations and the snapshot](#97-annotations-and-the-snapshot-9) | declarations | `CodoMetis:` annotations, and back | `Write`, `Read` |
+| [9.8 Validation and diagnostics](#98-validation-and-diagnostics) | the context's own model | one exception with every finding | `Claims`, `Check`, findings on fragments |
+| [9.9 The ownership check](#99-the-ownership-check-8) | the services of a context | a refusal, or nothing | nothing |
+| [9.11 The catalog verifier](#911-the-catalog-verifier-30) | the model and a database | a report | `ICatalogProbe`, the one optional part |
 
 ### 9.1 Services and registration
 
@@ -678,501 +689,532 @@ options.UseNpgsql(cs, o => o.UseSchemaKit());          // the provider-builder i
 options.UseSqlServer(cs, o => o.UseSchemaKit());
 ```
 
-- `UseSchemaKit()` adds a `SchemaKitOptionsExtension` whose `ApplyServices` calls
-  `AddEntityFrameworkNpgsqlSchemaKit()`: `EntityFrameworkNpgsqlServicesBuilder.TryAdd` for the
-  dialect and the built-in contributors (singleton, multiple registrations), then
-  `ReplaceService` for `IMigrationsModelDiffer` and, on PostgreSQL, `IMigrationsSqlGenerator`. Its
-  `Validate` checks that the contributors reached the internal service provider, as NodaTime's and
-  ValueRanges' do, and runs the ownership check ([9.9](#99-the-ownership-check-8)). Its
-  `ExtensionInfo` writes `PopulateDebugInfo["CodoMetis:SchemaKit"]`, so two contexts with and without
-  SchemaKit do not share a service provider.
-- Another package registers its contributor from its own options extension:
-  `o.UseHierarchies()` calls `services.AddSchemaKitContributor<LtreeContributor>()`, a plain
-  `TryAddEnumerable`. Ordering is by placement, never registration order.
-- **Design time** keeps the `.targets`-injected `DesignTimeServicesReferenceAttribute` with
-  `ForProvider`, as Npgsql's NodaTime and NTS plugins do. EF seeds the design-time collection from
-  the context's runtime services, so the attribute's job shrinks to registering the design-time-only
-  pieces; with one differ type in the family, 5.x's back-off-and-remove registration
-  (`ComplexIndexDesignTimeRegistration`) becomes a `TryAdd`.
-- **Dependencies records.** `SchemaContributorDependencies` (the provider's `ISqlGenerationHelper`,
-  `IRelationalTypeMappingSource`, the dialect, `IDiagnosticsLogger<DbLoggerCategory.Migrations>`)
-  is the one constructor parameter of `SchemaContributor<,>`; adding a dependency in an 11.x minor
-  breaks no contributor. The kernel differ takes EF's five positional parameters plus
-  `SchemaKitDifferDependencies` and is internal, so EF 12's sixth parameter is SchemaKit's problem
-  alone.
+- **One wiring point.** That call is the whole registration. There is no `.targets` file and no
+  `DesignTimeServicesReferenceAttribute`: EF Core hands the context's own differ to design time
+  (spike B, measured from a packed consumer).
+- **Decorators, never subclasses.** `SchemaKitModelDiffer` and `SchemaKitSqlGenerator` wrap whatever
+  `IMigrationsModelDiffer` and `IMigrationsSqlGenerator` the context would have had, the provider's
+  or another package's. No EF-internal type is derived from or named; `EF1001` is an error.
+- **Three parts keep SchemaKit outermost:** it takes over the `ReplaceService` entries, adds
+  registrations of its own, and checks that nobody displaced either ([9.9](#99-the-ownership-check-8)).
+- **A contributor is registered from a package's own options extension** with
+  `services.AddSchemaContributor<T>()`, which records its owner and which of the two base classes it
+  derives from. That is what lets a model declare its objects. Contributors are scoped, made at the
+  first diff that meets a declaration. Their order is their placement's, never the registration's.
+- **Nothing the differ or the generator is built from may need the model.** Both are resolved while
+  a model is being built. So the planner, the rewriters and the dialect are resolved on first use,
+  and a contributor may take what reads the design-time model.
+- **A mixed pair of packages is refused.** A package of this repository calls
+  `SchemaKitPackages.RequireKernel` first, and depends on the kernel at exactly its own version. A
+  package released on its own has the version range alone.
 
 ### 9.2 Type mapping
 
-**Responsibility:** tell a contributor what a key is in the database, without SchemaKit owning a
-single store-type rule. The provider already knows; SchemaKit asks.
+**Responsibility:** say what a key is in the database, without SchemaKit owning a store-type rule.
 
-```csharp
-public sealed record StoreFacts(
-    RelationalTypeMapping Mapping,    // the provider's mapping for the column or JSON member
-    string StoreType,                 // Mapping.StoreType
-    bool IsCollatable,                // text-like store types
-    bool IsRange,                     // Mapping is INpgsqlRangeTypeMapping (PostgreSQL)
-    bool IsMultirange,                // Mapping is NpgsqlMultirangeTypeMapping
-    bool IsJsonDocument,              // NpgsqlJsonTypeMapping / NpgsqlStructuralJsonTypeMapping, jsonb
-    RelationalTypeMapping? Element);  // ElementTypeMapping, SubtypeMapping
-```
-
-- **Source.** For a column, the relational model's `IColumn.PropertyMappings[0].TypeMapping`; for a
-  JSON member, `IProperty.GetRelationalTypeMapping()` on the member, which Npgsql builds against the
-  container's column type. SchemaKit never calls `FindMapping(Type)` on a CLR type: the store type is
-  a model fact (`HasColumnType`, `ToJson()`, a value converter), not a CLR one.
-- **Range-ness is the provider's answer.** `INpgsqlRangeTypeMapping` is new in Npgsql 11 (PR #3975,
-  for NodaTime ranges in temporal keys); Npgsql's own model validator uses it to decide whether a
-  `WITHOUT OVERLAPS` key part is a range. SchemaKit uses the same test for exclusion `&&` operands,
-  so CodoMetis.ValueRanges' `ValueRangeTypeMapping`, which implements the interface without deriving
-  from `NpgsqlRangeTypeMapping`, qualifies with no code in SchemaKit. Caveat: the interface sits in
-  Npgsql's `Storage.Internal` namespace, so SchemaKit pins the test behind one internal helper and a
-  test per Npgsql minor.
-- **Where it is used:** validating operator classes and operators against the store type at
-  `migrations add` ([what the compiler cannot see](#what-the-compiler-cannot-see)), choosing the cast
-  for a JSON member (5.x's `CAST(… AS integer)`, `decode(…, 'base64')`, text for date and time),
-  rendering a literal with `Mapping.GenerateSqlLiteral` when a predicate compares against a constant
-  (the provider's spelling, not SchemaKit's), and deciding whether `btree_gist` is needed (a scalar
-  `=` element under GiST).
+- **The store type is the model's fact.** `TableResolver.StoreType(path)` is the type of the declared
+  property's column, never looked up from the CLR type and never through
+  `IColumn.PropertyMappings[0]`, which on a shared column is another property's. The draft had a
+  `StoreFacts` record of answers here; what a contributor needed was the type and the column's
+  `Collation(path)`.
+- **What a type means is the package's to know, as a table held to its server:** which operator
+  classes take a column (`PgOperatorClasses`), which types are a key at all (`PgKeyTypes`,
+  `SqlServerKeyTypes`), whether `btree_gist` is needed. The draft asked Npgsql's
+  `INpgsqlRangeTypeMapping` whether a column is a range. That interface sits in Npgsql's
+  `Storage.Internal`, and nothing here asks it: the typed `Overlaps` decides by the CLR type, and an operand of
+  another library's goes in by `WithUncheckedOperator`.
+- **A value compared with a property is written by that property's mapping,** through its converter,
+  when the model is finalized ([9.3](#93-expression-translation)).
 - **No plugin seam.** A package that adds a store type adds an `IRelationalTypeMappingSourcePlugin`
-  to the provider, and SchemaKit sees its mappings through the same source. That is the whole
-  extension story for types, and it is why SchemaKit has no type registry of its own (unlike
-  ValueRanges' process-global `RangeTypeRegistry`).
+  to the provider, and SchemaKit sees its mappings through the same source.
 
 ### 9.3 Expression translation
 
-**Responsibility:** turn the lambdas in declarations (key expressions, `where:` predicates) into SQL
-that matches what EF's queries produce, at declaration, without a `DbContext`.
+**Responsibility:** turn the lambdas in declarations (keys, `where:`) into SQL that is the expression
+EF's queries have, without a query context.
 
 **Two options weighed.**
 
-| | A. EF Core's query pipeline | **B. A dedicated translator into a closed expression tree** |
+| | A. EF Core's query pipeline | **B. A dedicated translator** |
 |---|---|---|
-| How | Build a query over the entity, translate with `RelationalSqlTranslatingExpressionVisitor` and the provider's method/member translators, render with `QuerySqlGenerator` | `LambdaTranslator` (5.x's `NpgsqlLinqIndexTranslator`, moved to the kernel) produces a `SchemaExpression` tree; the dialect renders it at diff time |
-| When it can run | Only with a `QueryCompilationContext`, which needs a `DbContext` and its scoped services; `VisitParameter` refuses a bare lambda parameter until the queryable layer has bound it. Not at `OnModelCreating` | At declaration, with nothing but the lambda |
-| Captured variables | Become parameters (`@p0`); an index predicate needs literals, so they would have to be re-inlined | Inlined as literals through the column's type mapping, or refused when there is no portable literal |
-| Fidelity to queries | Identical by construction, for the EF version that rendered it | Identical by test: each rendering is checked against EF's `ToQueryString()` for the same member (5.x's `NpgsqlJsonMemberRenderingTests`) |
-| Stability | EF changes its rendering in a major; an index expression that follows silently would rebuild every affected index on upgrade, or worse, not match the stored one | Rendering changes are deliberate and versioned (`r`, 5.x's `RenderingVersion`): an old declaration keeps its old rendering until it is re-declared |
-| Function semantics | Translators may emit `STABLE` functions (`now()`, `textanycat`); PostgreSQL refuses them in an index | The tree's function set is closed and each entry is known `IMMUTABLE` |
-| Extensibility | Every query translator plugin, for free | Marker methods (below) |
+| When it can run | Only with a `QueryCompilationContext`, which needs a `DbContext` and its scoped services | Where the lambda is written, with nothing but the lambda |
+| Captured variables | Become parameters; an index predicate needs literals | Constants from the call on |
+| Fidelity to queries | Identical by construction, for the EF version that rendered it | Identical by test: every construct is swept against `ToQueryString()`, in every operand slot of every other |
+| Stability | EF changes its rendering in a major, and an index that follows is rebuilt or no longer used | What is stored is text, and it changes when somebody changes it |
+| Function semantics | Translators may emit functions PostgreSQL refuses in an index | The set is closed, a table per spelling |
 
-**Chosen: B, with A as the oracle.** The deciding row is "when it can run": declarations are values
-built in `OnModelCreating`, and the lambda must be translated where it is written so the value is
-complete, comparable and serializable. Stability decides it again for the snapshot.
+**Chosen: B, with A as the oracle.**
 
-```csharp
-public closed record SchemaExpression
-{
-    public sealed record Path(string PropertyPath) : SchemaExpression;                 // resolved per side
-    public sealed record Literal(object? Value) : SchemaExpression;                     // rendered by the column's mapping
-    public sealed record Function(SchemaFunction Name, ValueList<SchemaExpression> Arguments) : SchemaExpression;
-    public sealed record Binary(BinaryOperator Operator, SchemaExpression Left, SchemaExpression Right) : SchemaExpression;
-    public sealed record Not(SchemaExpression Operand) : SchemaExpression;
-    public sealed record IsNull(SchemaExpression Operand, bool Negated) : SchemaExpression;
-    public sealed record Coalesce(ValueList<SchemaExpression> Operands) : SchemaExpression;
-    public sealed record Raw(string Template) : SchemaExpression;                       // Sql.Raw<T>
-}
-```
-
-- `SchemaFunction` is a closed set for the kernel's own (`lower`, `upper`, `btrim`, `ltrim`,
-  `rtrim`, `substr`, `replace`, `length`, concatenation) plus one open case,
-  `SchemaFunction.Declared(string StableName)`, which is how packages extend it:
-  ```csharp
-  // CodoMetis.Hierarchies
-  public static class LtreeFunctions
-  {
-      [SchemaFunction("nlevel", Immutable = true)]
-      public static int NLevel(this TreePath path) => throw new InvalidOperationException("Translated by SchemaKit, never called.");
-  }
-  // usage: pg.BTree(x => x.Path.NLevel())
-  ```
-  This is EF's `[DbFunction]` idea applied at declaration. The stable name, not the CLR method, is
-  what the snapshot stores, so renaming the C# method never touches a migration. A function without
-  `Immutable = true` is refused in an index expression at declaration.
-- The tree is stored as the placeholder template 5.x already uses (`lower({Email.Value})`), so v1
-  and v2 read alike; the tree is the in-memory form the dialect renders.
-- The refusals stay where 5.x put them, at declaration: enums (the stored form depends on a value
-  conversion), literals with no portable spelling (`DateTime`, `Guid`), methods outside the set. An
-  analyzer could move them to compile time ([Q4](#16-open-questions-for-the-maintainer)).
-- SQL Server gets typed filters for free: the same tree, rendered with brackets and `= 1` for a
-  boolean (ROADMAP 5.4).
+- **Checked at the call, bound at finalization** (#114). The factory translates a lambda once where
+  it is written, so that a refusal is on the consumer's line, and throws the result away. It becomes
+  SQL when the model is finalized, from the model's facts: whether a column can be null, how a value
+  is stored. A second binding on the finalized model refuses a convention that changed those facts
+  afterwards.
+- **What is stored is segments, not a tree:** a package's text, a column by its property path, SQL
+  written by hand. The draft's `SchemaExpression` was not built. A tree rendered on both sides of a
+  diff would hide a change of rendering, which is the trap of 5.x's `RenderingVersion`.
+- **The kernel keeps what is C#'s and the same SQL everywhere,** and asks the provider's
+  `SqlSpelling` for the rest: methods, members, literals, `??`, concatenation, a boolean where a
+  condition stands. The kernel has no spelling of its own (#184).
+- **A conversion is left out only when it keeps every value on every database.** Any other cast of
+  what the lambda reads from the entity is refused, the ones the compiler adds included.
+- **An analyzer reports the refusals where a lambda is compiled** (#31), `SK2001` and up, for every
+  parameter marked with an attribute named `DeclarationLambdaAttribute`, in any namespace. The
+  run-time refusal stays.
+- **`Sql.Raw<T>("…")` is the way out,** with `{Path}` for a column. `[SchemaFunction]` markers, the
+  draft's way for a package to add a function, are not built (#349).
 
 ### 9.4 Resolution
 
 **Responsibility:** one place that turns a declaration's paths into a table's SQL, identically for
 both sides of a diff.
 
-- `SchemaResolver` (handed to `Contributor.Resolve`) exposes `Table`, `Dialect`, `Target(KeyTarget)
-  → SqlFragment`, `Predicate(Predicate) → SqlFragment`, `StoreFacts(KeyTarget)`, and
-  `Name(declared, prefix, parts) → Identifier` (5.x's default-name rule, length-checked).
-- It walks EF's relational model with `StoreObjectIdentifier`, carrying over 5.x's rules unchanged:
-  complex-type columns and `HasColumnName`, the converter-member unwrap (`Email.Value` with a
-  converter whose provider type matches), the property-bag rule for snapshots, JSON members rendered
-  as Npgsql's queries render them, the JSON container as a plain column, `Sql.Raw` placeholders
-  outside single-quoted literals only.
-- **Both sides through the same resolver** is what makes rendering a non-event: a 5.x snapshot's
-  declarations and the new model's are resolved by the same code, so a different quoting policy
-  (Npgsql's helper quotes only when needed, 5.x always did) changes the DDL text of *new* statements
-  and never produces a diff.
-- Renamed tables: the source side resolves against the table's new identity, as 5.x does, so a
-  table rename does not rebuild its indexes.
-- **Renamed columns (CaffeinatedCoder/EFCore.ComplexIndexes#182).** The source side resolves under the names EF's
-  `RenameColumnOperation`s give its columns, keyed by the source table: EF names the operation's
-  table as the target has it, and renames a table before its columns. Without this, a rename drops
-  and creates everything that reads the column, a rebuild under an exclusive lock, which 5.x did
-  until 5.6.0. Only what the resolver renders from a column takes the new name: key targets,
-  placeholders in `Sql.Raw` and predicates, JSON containers, INCLUDE lists, implicit filters.
-  `Name(declared, prefix, parts)` builds a default name from the source's own columns, so a default
-  name that follows the column is a `Rename`, as EF's own indexes are. Text in `Sql.Raw` outside a
-  placeholder is compared as written.
-- **What a database cannot keep through a base operation.** PostgreSQL and SQLite keep an index
-  through a column rename and an `ALTER COLUMN`. SQL Server rejects `sp_rename` of a column a filtered
-  index's predicate reads ("The index … is dependent on column …", the implicit `IS NOT NULL` filter
-  included), and `ALTER COLUMN` on any column an index reads (Msg 5074, CaffeinatedCoder/EFCore.ComplexIndexes#84, CaffeinatedCoder/EFCore.ComplexIndexes#141). A contributor
-  says so through an optional `ISchemaRebuildAround.RebuildAround(TDescriptor, MigrationOperation)
-  → bool`, and the kernel drops the object before EF's operations and creates it after them, even
-  when it is unchanged or only renamed. The answer does not depend on matching text, as it does in
-  5.x: each `SqlFragment` records the columns it reads, so the SQL Server index contributor checks
-  whether a renamed column is among its filter's.
+- **The resolver is two** (#444). `SchemaResolver` has what needs no table: `Dialect`, `Sql`,
+  `DefaultSchema`. `TableResolver` derives from it with `Table`, `Column(path)`,
+  `Template(template)`, `StoreType(path)`, `Collation(path)` and `Name(declared, prefix, parts)`. A
+  contributor is written against the one its base class hands it. Neither can be derived from outside
+  the kernel, since one that answered the two sides differently would be a migration nobody asked for.
+- **It reads metadata alone,** which is what a configured model and a snapshot have in common: complex
+  types and `HasColumnName`, a member a converter stores, the property bag of a snapshot. A member of
+  a JSON document is written by the dialect, `ISchemaDialect.JsonMember`, as the provider's queries
+  write it.
+- **A declaration lands on each table that has it.** On a type of a TPC hierarchy it is one object in
+  each table below it (#118). On a split entity it is in the one table that has its columns (#191).
+  On a derived type that shares its table it is refused (#82). A path names such a derived type's
+  column as `(Shop.Stay).GuestId` (#85).
+- **Every fragment records what it reads,** each column with its `ColumnRole`, and SQL written by hand
+  the whole table. A descriptor lists that as its `Dependencies`.
+- **What a method returns for an input it accepted is epoch 1.** A declaration carries its epoch, and a
+  golden corpus of statements fails the build when one moves without a new epoch.
 
 ### 9.5 Model diffing
 
 **Responsibility:** compute SchemaKit's operations and place them among EF's.
 
-1. Run EF's `GetDifferences` (base), which is already sorted.
-2. Read both models' declarations per contributor (v2 annotations, and 5.x's through the v1 reader).
-3. Resolve each to a descriptor ([9.4](#94-resolution)).
-4. Validate the **target** only ([9.8](#98-validation-and-diagnostics)): a snapshot that already
-   holds a collision stays diffable.
-5. Match: equal descriptors produce nothing; a pair where `from.WithName(to.Name).Equals(to)` is a
-   rename if the contributor's `Rename` accepts it, otherwise drop and create; the rest are drops and
-   creates. `Operational<T>` fields compare equal whatever their value, so `CONCURRENTLY` never
-   rebuilds an index.
-6. Order: `[drops by descending placement] + EF's operations + [renames] + [creates by ascending
-   placement]`, with `SchemaPlacement.BeforeTables` objects created before EF's operations and dropped
-   after them. This is 5.x's load-bearing order, generalised.
+1. The inner differ runs, and its list is only read. Each operation is told as `BaseChange`s, by
+   `ISchemaDialect.EffectOf`, in the names the source model has. An operation nobody describes is
+   refused where a model declares an object.
+2. Both models are read alike: every declaration through its contributor's `Resolve`, and what an
+   earlier package stored through its reader.
+3. The context's own model is held to its rules ([9.8](#98-validation-and-diagnostics)), on whichever
+   side of the diff it stands. It is told by reference, since EF Core asks for `Down` with the two
+   sides swapped. A snapshot is only read.
+4. Each object is asked about each change that touches one of its dependencies: `ImpactOf` answers
+   `Unaffected`, `Follows`, `Lost` or `RebuildAround`, and the answer that asks most decides. An
+   object that follows a rename is compared under the new names.
+5. Equal descriptors are one object and produce nothing. A pair of the same kind, scope and name, or
+   equal but for the name, is the contributor's to `Plan`: `None`, `InPlace` or `Rebuild`. What is left
+   is drops and creates.
+6. The result is one list, EF's operations in their order and as the objects they were:
 
-Details that come from reading EF's differ:
+```text
+what a created object needs of the database (an extension), once and first
+  → drops of what is attached to a table, dependents first
+  → EF Core's operations; ahead of the first table or column that can use them, the schemas of
+    declared objects and what tables are made of (SchemaPlacement.BeforeTables), created and changed
+  → changes in place
+  → creates of what is attached to a table, what is needed first
+```
 
-- **`SqlOperation` would land in `Sort`'s leftovers.** EF classifies by exact runtime type, and
-  `SqlOperation` belongs to no bucket, so SchemaKit never passes its operations through `Sort`; it
-  splices them around the sorted base list.
-- **`HasDifferences` does not call `Sort`**, so SchemaKit overrides it to route through
-  `GetDifferences` (5.x's `PendingModelChangesTests`), and never filters in a `Sort` override.
-- **Dependencies between SchemaKit objects** (a trigger on a shared function; 5.x's temporal FK that
-  had to rebuild with its principal constraint) are declared, not discovered: an optional
-  `ISchemaDependent.DependsOn(TDescriptor) → IEnumerable<SchemaRef>` on a contributor. When a
-  dependency is dropped or rebuilt, its dependents are rebuilt around it; creates are ordered
-  topologically within a placement. EF's `Multigraph` is internal, so the kernel carries its own.
-- **EF index renames are unconditional** (a name-only change is always `RenameIndexOperation`).
-  SchemaKit's rename is the contributor's decision, which is how SQLite, which cannot rename an
-  annotation-only index, stays correct.
+- **`Plan` and `ImpactOf` are mandatory.** The draft had `Rename → bool` with a default and an optional
+  `ISchemaRebuildAround` and `ISchemaDependent`. A contributor that never heard of an optional hook
+  loses an object without a word, so those are not there. Two members have a default, `MayNeedItself`
+  and `OrderOf`: whoever leaves one out gets a refusal, or a migration that is as right and slower.
+- **Dependencies are data.** A descriptor lists the columns, tables, declared objects and objects of
+  EF Core's it needs, and the kernel orders by them. A circle is refused, and so is an object that
+  would stay while one it needs is built again (#384).
+- **A rename in place whose name is still held when it runs becomes a rebuild** (#99).
+- **`HasDifferences` runs the same plan,** so the pending-changes check cannot disagree with it.
 
 ### 9.6 SQL generation
 
 **Responsibility:** turn a descriptor into DDL, with no way to emit an unquoted name.
 
-- A contributor writes `sql.Statement($"CREATE INDEX {d.Name} ON {d.Table} ({sql.List(d.Keys)})")`.
-  The literal parts are its own code; the holes go through `SqlHandler`, which has an
-  `AppendFormatted` for `Identifier` (delimited by the provider's `ISqlGenerationHelper`), `TableRef`,
-  `SqlName` (delimited when needed: operator classes), `SqlOperator` (checked against PostgreSQL's
-  operator grammar), `SqlFragment`, `int` and `bool`, and none for `string` (`E1`, `X2`). EF's
-  `FromSql($"…")` is the precedent; its holes become parameters, these become quoted identifiers.
-- The kernel turns statements into `SqlOperation`s and sets `SuppressTransaction` where a statement
-  asks for it (`CREATE INDEX CONCURRENTLY`). Under `MigrationsSqlGenerationOptions.Idempotent`,
-  where EF wraps statements in a transaction-bound block, a suppressed-transaction statement is
-  refused with the declaration named, the way Npgsql refuses `CONCURRENTLY` there.
-- **Why only `SqlOperation`:** `CSharpMigrationOperationGenerator` throws `UnknownOperation` for a
-  `MigrationOperation` subclass at `migrations add`, and `MigrationsSqlGenerator` dispatches by exact
-  type and throws at apply. A new operation type would need SchemaKit to replace both generators and
-  the snapshot would carry types consumers cannot compile without SchemaKit. `SqlOperation` is the
-  one type that survives scaffolding, sorting and applying untouched.
-- **Rendered at design time, always.** Indexes too: 5.x rendered them as `CreateIndexOperation`s and
-  needed the runtime generator for expression and null-ordered ones (the `RuntimeWiringSentinel`).
-  EF 11's own JSON indexes show the alternative's failure mode: SQL Server's `CREATE JSON INDEX` is
-  rebuilt at apply time from whatever model the generator is handed, and falls back to a plain index
-  without one. A design-time statement cannot degrade that way.
-- **The custom generator stays** in the PostgreSQL package for one job: replaying migrations 5.x
-  scaffolded (`CustomIndex:IndexParts`, the pre-5.0.2 temporal annotations), which consumers apply
-  to fresh databases forever. It derives from `NpgsqlMigrationsSqlGenerator` and calls `base` for
-  everything else, so Npgsql's `WITHOUT OVERLAPS`/`PERIOD` rendering is untouched.
+- A contributor writes `sql.Statement($"CREATE INDEX {d.Name.Name} ON {d.Table} ({sql.List(d.Keys)})")`.
+  The literal parts are its own code. The holes go through `SqlHandler`, which has an `AppendFormatted`
+  for `Identifier`, `TableRef`, `QualifiedName`, `SqlName`, `SqlOperator`, `SqlFragment`, `int` and
+  `long`, and none for `string`, `bool` or `object` (`E1`, `E7`, `X2`).
+- **The builder holds a statement to four rules:** it adds the provider's terminator and refuses one
+  that is there, refuses an empty statement, and refuses a `DROP … IF EXISTS`. A statement that is
+  handed to the database as a string goes through `StatementConstant`.
+- **Only `SqlOperation`s, rendered at design time,** for every object, indexes included.
+  `CSharpMigrationOperationGenerator` throws for any operation type of one's own, and EF's own JSON
+  index shows what rendering at apply time costs: it is built from whatever model the generator is
+  handed then. Nothing is lowered into EF's index metadata.
+- **A statement outside a transaction says which object it is for,** and is refused where the way the
+  migration is applied does not carry it: `CREATE INDEX CONCURRENTLY` in an idempotent script on
+  PostgreSQL (`ISchemaDialect.WhyNotOutsideTransaction`, #155).
+- **A line comment of SQL written by hand ends before what is written behind it** (#546), and the
+  dialect writes a text that a script or a migration's code would change so that every way carries it
+  (`ISchemaDialect.Carried`, #541).
+- **The generator decorator has one job:** operations of migrations an earlier package scaffolded. A
+  `LegacyOperationRewriter` replaces one with the statement that package wrote. An operation that still
+  carries an annotation only 5.x's generator read is refused.
 
 ### 9.7 Annotations and the snapshot (#9)
 
-**Naming.** One annotation per declaration, on the declaring entity type:
+**Naming.** One annotation per declaration, on the declaring entity type, or on the model for an object
+of a schema or of the database (#443):
 
-```
+```text
 CodoMetis:{Owner}:{hash}
 ```
 
-- `CodoMetis:` is the owner prefix, never the product name (ROADMAP 5.1), since keys live in
-  consumers' snapshots forever. It sits beside EF's `Relational:` and the providers' `SqlServer:` and
-  `Npgsql:`.
-- `Owner` is the declaration union's namespace: `Pg.Index`, `Pg.Exclusion`, `SqlServer.Index`; a
-  kernel union that every provider renders takes an unprefixed owner (`RowConstraint`, CaffeinatedCoder/EFCore.ComplexIndexes#64); a
-  package picks its own (`Ltree.Path`). The kernel refuses two contributors for one owner in one
-  context; a kernel union has one contributor per provider package, and a context has one provider.
-- `hash` is the first 16 hex digits of SHA-256 over the declaration's **store identity**. Declaring
-  the same identity again overwrites the same annotation, which is the replace rule without a
-  lookup, and a rename rewrites the value in place.
-- Model-level declarations (domains, ROADMAP 7.3) use the same scheme on the model.
+- `Owner` is the declaration union's, a prefix and a name: `Pg.Index`, `Pg.Exclusion`,
+  `Pg.RowConstraint`, `SqlServer.Index`. A name without a prefix is reserved for a declaration every
+  provider's package can render, and refused (#22). One owner has one contributor in a context.
+- `hash` is over the kind and the name for a named declaration, and over the kind and everything that
+  is not operational for one without a name. On the model the schema and the signature are in it too.
+  The kernel computes it, from what the declaration writes.
+- **Declaring the same key again is refused,** where the draft replaced: `pg.Unique(x => x.Code)`
+  followed by `pg.BTree(x => x.Code)` lost the unique index without an error. `Redeclare` is the one
+  way that changes a declaration.
 
-**Values.** The declaration's JSON: `$kind` for the case, camel-cased, a format version `v`, and
-for declarations whose rendering depends on it the rendering version `r` (5.x's model-wide
-`CustomIndex:RenderingVersion`, now per declaration).
+**Values.** One JSON object: `$kind`, the format version `v` (3), the epoch `r`, `name` when there is
+one, then what the declaration writes, in its order.
 
 ```text
-CodoMetis:Pg.Exclusion:dbfab59b70e9737b
-{"$kind":"gist","elements":[{"target":{"$t":"column","path":"GranteeId"},"operator":{"sql":"="}},{"target":{"$t":"column","path":"RoleId"},"operator":{"sql":"="}},{"target":{"$t":"column","path":"Period"},"operator":{"sql":"&&"}}],"name":"ex_role_grant_active_period","where":{"template":"{RevokedAt} IS NULL"},"deferral":"InitiallyDeferred"}
+CodoMetis:Pg.Exclusion:6c399f7765274bfa
+{"$kind":"gist","v":3,"r":1,"name":"ex_role_grant_active_period","elements":[{"column":"GranteeId","op":"="},{"column":"RoleId","op":"="},{"column":"Period","op":"&&"}],"where":[{"col":"RevokedOn"}," IS NULL"],"deferral":"initiallyDeferred"}
 
-CodoMetis:Pg.Index:3793116cc5c1e71b
-{"$kind":"btree","keys":[{"target":{"$t":"column","path":"Email.Value"}}],"unique":{"nullsDistinct":false},"include":["Name"],"name":"ux_people_email","where":{"template":"{DeletedAt} IS NULL"}}
+CodoMetis:Pg.Index:58046382c460ad72
+{"$kind":"btree","v":3,"r":1,"name":"ux_role_grant_active","keys":[{"column":"GranteeId","desc":false},{"column":"RoleId","desc":false}],"unique":{"nullsDistinct":false},"include":["Note"],"where":[{"col":"RevokedOn"}," IS NULL"],"concurrently":false}
 ```
 
-These two are the prototype's output, asserted verbatim with their keys and round trip by
-`PrototypeBehaviourTests.Annotations_have_the_documented_v2_shape`; `v` and `r` are not prototyped.
-Before 11.0.0 the JSON gets a hand-written writer with a fixed property order, so the snapshot text
-does not depend on System.Text.Json's reflection order.
+The two are held verbatim by `A_named_gist_constraint_is_stored_as_this` and its twin for the index.
 
-**Codec.** `ISchemaDeclaration<TSelf>` has `static abstract string OwnerId` and `static abstract
-TSelf FromAnnotationValue(string)`, so `GetDeclarations<PgIndex>()` deserializes without a service
-provider, which `OnModelCreating` and conventions do not have.
+- **Nothing is left out but a null, and the reader has no default.** The prototype dropped a `false` on
+  the way out, the reader took the constructor's `true`, and a `NULLS NOT DISTINCT` index came back as
+  a plain unique one.
+- **A property nobody read is refused,** as are one stored twice, an unknown `v` or `r`, and a reader
+  that loses the name or the epoch.
+- **A string is written by the kernel's own rule,** since a runtime encoder's output moves with the
+  runtime's Unicode tables, and the key is a hash over it.
+- **`ISchemaDeclaration<TSelf>` has `static abstract string OwnerId` and `static abstract TSelf
+  Read(header, reader)`,** so `GetDeclarations<PgIndex>()` works without a service provider.
 
-**Round trip rule.** A value left out of the JSON must read back as the same value. The prototype
-learned it the hard way: writing with "omit defaults" dropped `"nullsDistinct":false` (false is
-`bool`'s default), and the reader took the constructor's default, `true`, so a `NULLS NOT DISTINCT`
-index read back as a plain unique one and would have been rebuilt by the next diff, silently. The
-property is now always written, the verbatim test fails without that, and the real codec gets a
-convention test: every omitted field's JSON default equals its reader default.
+**In the snapshot** EF's `CSharpSnapshotGenerator` writes them as `.HasAnnotation(name, value)`. SchemaKit
+registers no `IAnnotationCodeGenerator` that would turn them into `DeclarePostgres(…)`: a snapshot
+outlives every version of the API.
 
-**In the snapshot**, EF's `CSharpSnapshotGenerator` emits annotations no code generator claims as
-`.HasAnnotation(name, value)`, sorted by name, so the order is stable. SchemaKit deliberately does
-not register an `IAnnotationCodeGenerator` that would turn them into `DeclarePostgres(…)` calls: a
-snapshot that called the public API would break when the API changes, and the snapshot outlives
-every API version. In a compiled model (`dbcontext optimize`) the annotations are kept as
-`AddAnnotation`, because `EnsureCreated()` and the pending-changes check need them at run time.
-
-**One annotation per declaration**, not 5.x's array per entity and kind: an array rewrites whole on
-any change, two branches that each add an index conflict on one line, and a reader cannot see which
-declaration changed.
-
-**The 5.x format is read forever:**
+**The 5.x format is read forever,** by a `LegacyDeclarationReader` for each annotation, into the
+declaration that says the same object. It is read in a snapshot and refused in the context's own
+model, where nothing would render it.
 
 | 5.x annotation | Read as |
 |---|---|
-| `CustomIndex:CompositeIndexes` (entity; `paths` or `parts`, `unique`, `filter`, `name`, `props`) | One `PgIndex` or `SqlServerIndex` per element. `props["Npgsql:IndexMethod"]` picks the case; `Npgsql:IndexOperators`, `IndexCollation`, `IndexInclude`, `NullsDistinct`, `CreatedConcurrently`, `StorageParameter:*` and the `SqlServer:*` keys become the case's options |
-| `CustomIndex:IsIndexed`, `IsUnique`, `Filter`, `Name` and the `Npgsql:*` / `SqlServer:*` keys on a complex-type **property** | A one-key declaration on the owning entity type, path from the entity root |
-| `CustomIndex:RenderingVersion` (model) | `r` on every index read from 5.x; absent means 1, as in 5.x |
-| `CustomExclusion:Constraints` | One `PgExclusion` per element; `method` picks the case |
-| `CustomTemporal:Constraints`, `CustomTemporal:ForeignKeys` | Not declarations any more ([section 12](#12-what-is-left-out-3)); read only so the handover to Npgsql's native keys is computed instead of drop-and-create (#10) |
-| `CustomTemporal:SuppressAutoExtension` | The same switch for `btree_gist` injection |
-| `CustomRowConstraint:Constraints` (if the delete guard ships on 5.x first, CaffeinatedCoder/EFCore.ComplexIndexes#64) | One `RowGuard` per element |
-| `CustomIndex:IndexParts`, `CustomTemporal:WithoutOverlaps`, `ForeignKeyDependentPeriod`, `ForeignKeyPrincipalPeriod` (on operations in old migrations) | Rendered by the legacy SQL generator; never written again |
+| `CustomIndex:CompositeIndexes` (entity), `CustomIndex:IsIndexed` and what stands beside it (property) | A `PgIndex` or `SqlServerIndex` for each. What the record cannot say is refused by name |
+| `CustomExclusion:Constraints` | A `PgExclusion` for each |
+| `CustomTemporal:Constraints` | A declaration of the PostgreSQL package's own that no model can make. The migration drops the constraint, and Npgsql creates its key (#18). There is no handover without a migration |
+| `CustomTemporal:ForeignKeys` | Refused, with the way out on 5.6.0 (#478) |
+| `CustomTemporal:SuppressAutoExtension` | The same switch, `SuppressExtensionCreation()` |
+| `CustomIndex:IndexParts` (on operations in old migrations) | Replayed on PostgreSQL as the statement 5.x wrote (#28). The four other annotations 5.x put on operations are refused |
 
-A 5.x declaration v2 cannot represent (a GIN index declared unique) never applied to a database; the
-reader throws with the declaration and the reason, rather than guessing.
-
-**What the swap costs a consumer.** The differ compares resolved descriptors, not annotations, so a
-model declared with SchemaKit against a 5.x snapshot produces **no operations** when the declarations
-resolve alike (#10 is the proof per feature). `has-pending-model-changes` stays green; the snapshot is
-rewritten to v2 by the consumer's next `migrations add`, whatever it was for. A `migrations add` run
-only to see gives a migration with empty `Up` and `Down` and a rewritten snapshot. The migration
-guide says that first, and #9's round-trip test checks it against a real 5.x snapshot compiled with
-Roslyn.
+A model declared here against a 5.x snapshot produces **no operations** where the declarations resolve
+alike, both ways: the fixtures scaffolded by the published 5.6.0 hold it. What 5.x declared and the
+model neither declares nor lets go is refused, and not dropped (#479).
 
 ### 9.8 Validation and diagnostics
 
 **What is left once the types forbid what they can** is listed under
-[what the compiler cannot see](#what-the-compiler-cannot-see). The engine's job is to report it well.
+[what the compiler cannot see](#what-the-compiler-cannot-see).
 
-- **When.** At declaration for what the value alone decides (lambda bodies, empty key lists, an
-  identifier over the limit when the name is explicit); at `migrations add`, `EnsureCreated()` and
-  the pending-changes check for what needs the model (paths, store types, default names, name
-  collisions, provider-wide rules such as one clustered index per table).
-- **Shape.** (Superseded by #317: an open base type with `Id`, `Message` and `Details`, so that a
-  later kind breaks no consumer's switch.) A closed `SchemaDiagnostic` union with one case per finding and a stable id
-  (`SK1001` name collision, …; the ids are in the plan, section 7, and no finding has a
-  `DeclarationRef`, #44), each carrying a `DeclarationRef`: the entity type, the owner, and the
-  explicit name or, for a default-named declaration, its resolved name and its first key. The
-  prototype has `NameCollision`; its message is
-  `SK1001: Pg.Index 'ex_role_grant_active_period' on 'role_grants' and Pg.Exclusion 'ex_role_grant_active_period' on 'role_grants' both claim the relation name …`.
-- **All at once.** EF's model validator throws at the first error. SchemaKit's validation collects
-  every finding of the target model into one `SchemaValidationException` with a `Diagnostics` list:
-  a consumer moving forty indexes to SchemaKit fixes them in one pass, not forty.
-- **Name claims** are the registry 5.4.0 introduced (`ValidateNamesAcrossKinds`), generalised:
-  each descriptor returns the namespaces its name occupies as closed `NameClaim`s
-  (`Relation(schema, name)` for PostgreSQL index names, `TableIndex(table, name)` for SQL Server's,
-  `Constraint(table, name)`, `Trigger(table, name)`). An exclusion constraint claims a constraint
-  name and a relation name, since its backing index lives in the schema's namespace; a delete guard
-  claims a trigger name and a constraint name, since the application sees it as a constraint. EF's
-  own keys, indexes and constraints are entered too, and a collision is reported only when one party
-  is SchemaKit's. A namespace is a kernel case, not a contributor's invention.
-- **Warnings** go through `IDiagnosticsLogger<DbLoggerCategory.Migrations>` with event ids, as EF's
-  do: `NULLS NOT DISTINCT` against a configured PostgreSQL version below 15 (Npgsql renders it
-  ungated), `INCLUDE` below 11 (Npgsql silently drops it).
-- **Messages never guess.** A refusal names the declaration and the rule, and the 5.x messages carry
-  over where the rule does.
+- **When.** Where a declaration is written: what the value or the lambda alone decides. When the model
+  is finalized: what the binding decides. At `migrations add`, `EnsureCreated()`, the pending-changes
+  check and by the verifier: the rest.
+- **Shape.** `SchemaDiagnostic` is an open base type with `Id`, `Message` and `Details` (#317), so that
+  a kind added later breaks no consumer's switch. `SK1xxx` are the kernel's, `SK2xxx` the analyzer's,
+  `SK3xxx` the SQL Server package's, `SK4xxx` the PostgreSQL package's. A package outside the repository
+  has a prefix of its own. An id is permanent once it ships.
+- **All at once.** Every finding of the context's own model arrives in one `SchemaValidationException`,
+  and none is a consequence of another (#44).
+- **Of the own model alone.** Nothing on the way to a statement throws for what a declaration says: a
+  name or a fragment carries its finding (`Identifier.Finding`, `SqlFragment.WithFinding`), which is
+  reported of the own model and passed over in a snapshot. Thrown, it would keep a project from the
+  migration that takes the object out (#545).
+- **A name claim is a kind, a scope and a name** (#396). A kind is a value the provider's package hands
+  out, `PgNameKinds.Relation` for one. The dialect claims EF Core's own objects, and says whether two
+  names are one: one name is `SK1001`, two that only the database's collation could tell apart are
+  `SK1002`.
+- **`Check` is asked once for each contributor,** with all its objects and the relational model: a
+  second clustered index on a table (`SK3001`).
+- **No warnings.** Every finding is a refusal. The first warning brings its channel.
 
 ### 9.9 The ownership check (#8)
 
 SchemaKit owns `IMigrationsModelDiffer` and `IMigrationsSqlGenerator`. When another package replaces
-either after SchemaKit's registration, every SchemaKit declaration disappears from migrations without
-an error. The check makes that a startup failure.
+either behind its back, every declaration disappears from migrations without an error. Three guards
+make that a refusal:
 
-- **Runtime.** `SchemaKitOptionsExtension.Validate` reads `CoreOptionsExtension.ReplacedServices`
-  (public, `IReadOnlyDictionary<(Type, Type?), Type>`). EF applies `ReplaceService` entries after
-  every extension's `ApplyServices`, keyed by service type, so a later `ReplaceService` overwrites
-  SchemaKit's entry and is visible there. If the entry for either service is not SchemaKit's type, it
-  throws, naming the replacing type and pointing to the contributor contract.
-- **Design time.** The `.targets`-registered design-time services run before EF's own `TryAdd`s and
-  before the user's `IDesignTimeServices`. SchemaKit registers a check on the scaffolder's resolved
-  dependencies (`MigrationsScaffolderDependencies.MigrationsModelDiffer`) that throws the same way.
-  This is the part to spike first in #8: it relies on EF's design-time registration order.
-- **Message.** `"IMigrationsModelDiffer is 'Contoso.AuditDiffer', not SchemaKit's. SchemaKit
-  declarations would be left out of migrations without an error. Register 'Contoso.AuditDiffer' as a
-  SchemaKit contributor instead of replacing the differ: see docs/contributors.md."`
-- **Not covered**, as #8 says: a package that replaced the services *before* SchemaKit loses to
-  SchemaKit, and SchemaKit cannot see it. The answer there is the other package's guard; CodoMetis
-  packages never replace either service (CaffeinatedCoder/CodoMetis.ValueRanges#334).
-- The 5.x-to-SchemaKit guard from ROADMAP 5.7 is the same check with one more rule: a differ whose
-  type name starts with `EFCore.ComplexIndexes` gets a message naming the packages to remove.
+- **The stamp.** A convention marks the model when it is created, and a declaration without the mark
+  throws where it is written: `UseSchemaKit()` was forgotten.
+- **Ownership.** `Validate` refuses a `ReplaceService` made after `UseSchemaKit()`. Whatever the options
+  do not show is `WiringCheck`'s, asked of every context that reads a model: it resolves both services
+  and throws unless the outermost is SchemaKit's (#599). What was registered before SchemaKit is kept
+  inside.
+- **5.x still referenced.** An assembly that carries 5.x's design-time reference is refused, with the
+  packages to remove.
+
+The draft's design-time half was dropped as unprovable: a user's own `IDesignTimeServices` is added
+last, and nothing can see it. The four cases no plugin can guard are in the plan's section 3.2, and the
+verifier is the answer to them.
 
 ### 9.10 The contributor contract at a glance (#7)
 
 ```csharp
-public interface ISchemaContributor                       // the kernel's view: open
+public interface ISchemaContributor                       // the kernel's view
 {
     string Owner { get; }
     SchemaPlacement Placement { get; }
     ISchemaDescriptor Resolve(ISchemaObject declaration, SchemaResolver resolver);
     void Create(ISchemaDescriptor descriptor, SchemaSql sql);
     void Drop(ISchemaDescriptor descriptor, SchemaSql sql);
-    bool Rename(ISchemaDescriptor from, ISchemaDescriptor to, SchemaSql sql);
+    SchemaChange Plan(ISchemaDescriptor from, ISchemaDescriptor to, SchemaSql sql);
+    Impact ImpactOf(ISchemaDescriptor descriptor, BaseChange change);
+    int OrderOf(ISchemaDescriptor descriptor);
     IEnumerable<NameClaim> Claims(ISchemaDescriptor descriptor);
+    IReadOnlyList<SchemaDiagnostic> Check(SchemaCheck<ISchemaObject, ISchemaDescriptor> model);
 }
 
-public abstract class SchemaContributor<TDeclaration, TDescriptor> : ISchemaContributor   // a contributor's view: typed
-    where TDeclaration : class, ISchemaDeclaration<TDeclaration>
-    where TDescriptor : class, ISchemaDescriptor
+public interface ISchemaDescriptor
 {
-    protected SchemaContributor(SchemaContributorDependencies dependencies);   // not prototyped
-    protected abstract TDescriptor Resolve(TDeclaration declaration, SchemaResolver resolver);
-    protected abstract void Create(TDescriptor descriptor, SchemaSql sql);
-    protected abstract void Drop(TDescriptor descriptor, SchemaSql sql);
-    protected virtual bool Rename(TDescriptor from, TDescriptor to, SchemaSql sql) => false;
-    protected abstract IEnumerable<NameClaim> Claims(TDescriptor descriptor);
+    SchemaScope Scope { get; }
+    QualifiedName Name { get; }
+    ValueList<Dependency> Dependencies { get; }
+    ISchemaDescriptor WithName(QualifiedName name);
 }
-
-public interface ISchemaDescriptor { TableRef Table { get; } Identifier Name { get; } ISchemaDescriptor WithName(Identifier name); }
 ```
 
-- **Closed inside, open at the seam.** The kernel holds `IEnumerable<ISchemaContributor>` and routes
-  each declaration by `Owner`. It never switches over a contributor's types; a contributor never sees
-  another's. Inside a contributor every switch is over its own union, with no discard. The built-in
-  features are contributors themselves (`PgIndexContributor`, `PgExclusionContributor`,
-  `SqlServerIndexContributor` in the prototype), so the contract is proven by its first users.
-- **The descriptor must have value equality**, since equality is the diff identity. C# cannot
-  constrain a type argument to a record; the kernel checks it at registration (a compiler-generated
-  `EqualityContract` on `TDescriptor`) and SchemaKit's convention tests check every built-in one.
-  [Section 11](#11-codometistypekit) weighs TypeKit's `[Record]` analyzer for it.
-- **Compatibility.** The contract is public under the same promise as the declarations, from 11.0.0.
-  New capabilities arrive as optional interfaces a contributor may implement (`ISchemaDependent`,
-  `ISchemaRebuildAround` ([9.4](#94-resolution)), the rewrite hook ROADMAP 7.7 needs, below-table
-  placement beyond `BeforeTables`), never as members
-  on `ISchemaContributor`, so a contributor compiled against 11.0.0 keeps working on every 11.x.
+- **A package derives from a base class,** typed over its own declaration union and descriptor:
+  `SchemaContributor<TDeclaration, TDescriptor>` for objects of a table,
+  `ModelSchemaContributor<TDeclaration, TDescriptor>` for objects of a schema or of the database. A
+  class that implements the interface itself is refused, since the base class is where an answer is
+  checked.
+- **Closed inside, open at the seam.** The kernel routes each declaration by its owner and never
+  switches over a contributor's types. Inside a contributor every switch is over a union its owner
+  closed, with no discard. The built-in objects are contributors, written against the public contract:
+  the kernel grants no package its internals.
+- **The descriptor has value equality,** since equality is the diff identity. A type that is no record
+  is refused when its contributor is built.
+- **Experimental through `11.0.0`** (`SK9001`, #495). What is stored, annotation names and diagnostic
+  ids are final from `11.0.0`; the contract is not, and no release is named for its freeze. The outcome
+  unions (`SchemaChange`, `Impact`) stay closed: an answer the kernel does not know leads to no
+  migration.
+
+[docs/write-your-own-package.md](../docs/write-your-own-package.md) builds a contributor step by step,
+with each rule, its reason and its test.
+
+### 9.11 The catalog verifier (#30)
+
+`context.Database.VerifySchemaKitAsync()` reads the database and not the pipeline, so it does not depend
+on which differ wrote a migration.
+
+- It reads the model as the planner does and refuses what the planner refuses. For each object it asks
+  the contributor's `ICatalogProbe` for a finding: `Present`, `Missing`, `Different` or `Unverifiable`.
+- **Only `Present` is clean,** and a probe says it only for what it compared in full. A contributor
+  without a probe is `Unverifiable`, never passed over.
+- PostgreSQL keeps an expression as its own text, so the package creates the object on a temporary table,
+  compares the two texts and rolls back. `ReadOnly` forbids it.
+- `11.0.0` has probes for the PostgreSQL kinds. SQL Server's indexes are `Unverifiable`.
 
 ## 10. Extending SchemaKit from a CodoMetis package
 
-Extension is the reason SchemaKit exists (#1, #7), so it is designed as a first-class path with
-two depths: a package that only adds **vocabulary** (factory methods, operands, functions) writes
-extension members and reuses SchemaKit's declarations; a package that adds a **schema object** writes
-a contributor. Both are walked through below, and the second is compiled end to end by the X probes.
+Extension is the reason SchemaKit exists (#1, #7), so it has two depths. A package that only adds
+**vocabulary** (factory methods, operands) writes extension members and reuses SchemaKit's declarations.
+A package that adds a **schema object** writes a contributor.
 
 ### 10.1 A new schema object: CodoMetis.Hierarchies' ltree contributor
 
-The ltree support planned in CodoMetis.Hierarchies needs a trigger that maintains a materialized
-path and a check on it; its type mapping and query translation live in Hierarchies itself and never
-touch SchemaKit. The migration-aware part ships in a satellite that references the SchemaKit kernel
-and the PostgreSQL package; SchemaKit references nothing of it.
+The ltree support planned in CodoMetis.Hierarchies needs a trigger that maintains a materialized path and
+a check on it. Its type mapping and query translation live in Hierarchies itself and never touch
+SchemaKit. The migration-aware part ships in a satellite that references the PostgreSQL package;
+SchemaKit references nothing of it.
+
+`WalkthroughProbeTests` reads the code below out of this page and compiles it against the shipped kernel
+and PostgreSQL package, with the SDK's own compiler and warnings as errors. It is a walkthrough of the
+types: no migration of it was applied to a server.
+
+**1. Its own closed union,** with its codec:
 
 ```csharp
-// CodoMetis.Hierarchies.EFCore.PostgreSQL.SchemaKit
-public closed record LtreeObject : IPostgresObject, ISchemaDeclaration<LtreeObject>          // 1. its own closed union
+public closed record LtreeObject : IPostgresObject, ISchemaDeclaration<LtreeObject>
 {
-    public static string OwnerId => "Ltree.Path";                                              //    its own annotation namespace
+    public static string OwnerId => "Ltree.Path";
     public string Owner => OwnerId;
     public string? Name { get; init; }
-    public string Identity => this switch { MaintainedPath m => $"maintained|{m.Path}|{m.Parent}", PathCheck c => $"check|{c.Path}" };
-    public string ToAnnotationValue() => …;
-    public static LtreeObject FromAnnotationValue(string json) => …;
+    public int Epoch { get; init; } = 1;
+
+    public string Kind => this switch
+    {
+        MaintainedPath => "maintained",
+        PathCheck => "check",
+    };
+
+    public void Write(SchemaJsonWriter writer)
+    {
+        switch (this)
+        {
+            case MaintainedPath maintained:
+                writer.String("path", maintained.Path);
+                writer.String("parent", maintained.Parent);
+                break;
+            case PathCheck check:
+                writer.String("path", check.Path);
+                break;
+        }
+    }
+
+    public static LtreeObject Read(SchemaDeclarationHeader header, SchemaJsonReader reader) => header.Kind switch
+    {
+        "maintained" => new MaintainedPath(reader.String("path"), reader.String("parent")) { Name = header.Name, Epoch = header.Epoch },
+        "check" => new PathCheck(reader.String("path")) { Name = header.Name, Epoch = header.Epoch },
+        _ => throw new InvalidOperationException($"This version knows no '{header.Kind}' of {OwnerId}."),
+    };
 
     public sealed record MaintainedPath(string Path, string Parent) : LtreeObject;
     public sealed record PathCheck(string Path) : LtreeObject;
 }
+```
 
-public sealed record LtreeDescriptor(TableRef Table, Identifier Name, SqlFragment Ddl, bool IsTrigger) : ISchemaDescriptor   // 2. its descriptor
+**2. Its descriptor:** identifiers and SQL, and what the object needs. A trigger and a constraint are named
+within their table, so the name has no schema.
+
+```csharp
+public sealed record LtreeDescriptor(TableRef Table, QualifiedName Name, SqlFragment Definition, QualifiedName? Function) : ISchemaDescriptor
 {
-    public ISchemaDescriptor WithName(Identifier name) => this with { Name = name };
+    public SchemaScope Scope => new SchemaScope.Table(Table);
+
+    public ValueList<Dependency> Dependencies => Function is null
+        ? Definition.Dependencies
+        : [.. Definition.Dependencies, new Dependency.SchemaObject("Ltree.Function", new SchemaScope.Schema(Function.Schema), Function)];
+
+    public ISchemaDescriptor WithName(QualifiedName name) => this with { Name = name };
 }
+```
 
-public sealed class LtreeContributor : SchemaContributor<LtreeObject, LtreeDescriptor>       // 3. its contributor
+The function the trigger calls is an object of its own, declared once on the model through a
+`ModelSchemaContributor` with the owner `Ltree.Function`, as the row guard's function is (#446). It is left
+out here. Because the trigger lists it, a model that does not declare it is refused with `SK1005`, and it
+is created before the trigger.
+
+**3. Its contributor:**
+
+```csharp
+public sealed class LtreeContributor(SchemaContributorDependencies dependencies)
+    : SchemaContributor<LtreeObject, LtreeDescriptor>(dependencies)
 {
-    public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 30);
+    public override SchemaPlacement Placement => SchemaPlacement.AfterTables(order: 40);
 
-    protected override LtreeDescriptor Resolve(LtreeObject declaration, SchemaResolver r) => declaration switch
+    protected override LtreeDescriptor Resolve(LtreeObject declaration, TableResolver resolver) => declaration switch
     {
-        LtreeObject.MaintainedPath m => new(r.Table, r.Name(m.Name, "TR", [new KeyTarget.Column(m.Path)]),
-            r.Sql.Fragment($"BEFORE INSERT OR UPDATE ON {r.Table} FOR EACH ROW EXECUTE FUNCTION codometis_ltree_path()"), true),
-        LtreeObject.PathCheck c => new(r.Table, r.Name(c.Name, "CK", [new KeyTarget.Column(c.Path)]),
-            r.Sql.Fragment($"CHECK (nlevel({r.Target(new KeyTarget.Column(c.Path))}) > 0)"), false),
+        LtreeObject.MaintainedPath maintained => Trigger(maintained, resolver),
+        LtreeObject.PathCheck check => Check(check, resolver),
     };
 
-    protected override void Create(LtreeDescriptor d, SchemaSql sql)
+    private static LtreeDescriptor Trigger(LtreeObject.MaintainedPath maintained, TableResolver resolver)
     {
-        if (d.IsTrigger) sql.Statement($"CREATE TRIGGER {d.Name} {d.Ddl}");
-        else sql.Statement($"ALTER TABLE {d.Table} ADD CONSTRAINT {d.Name} {d.Ddl}");
+        var (path, parent) = (resolver.Column(maintained.Path), resolver.Column(maintained.Parent));
+        var function = new QualifiedName(resolver.DefaultSchema, resolver.Dialect.Identifier("codometis_ltree_path"));
+
+        return new(
+            resolver.Table,
+            new QualifiedName(null, resolver.Name(maintained.Name, "TR", [path])),
+            resolver.Sql.Fragment($"BEFORE INSERT OR UPDATE OF {path}, {parent} ON {resolver.Table} FOR EACH ROW EXECUTE FUNCTION {function}()"),
+            function);
     }
 
-    protected override void Drop(LtreeDescriptor d, SchemaSql sql) { … }
+    private static LtreeDescriptor Check(LtreeObject.PathCheck check, TableResolver resolver)
+    {
+        var path = resolver.Column(check.Path);
+        return new(resolver.Table, new QualifiedName(null, resolver.Name(check.Name, "CK", [path])), resolver.Sql.Fragment($"CHECK (nlevel({path}) > 0)"), null);
+    }
 
-    protected override IEnumerable<NameClaim> Claims(LtreeDescriptor d) =>
-        d.IsTrigger ? [new NameClaim.Trigger(d.Table, d.Name)] : [new NameClaim.Constraint(d.Table, d.Name)];
+    protected override void Create(LtreeDescriptor descriptor, SchemaSql sql)
+    {
+        if (descriptor.Function is null) sql.Statement($"ALTER TABLE {descriptor.Table} ADD CONSTRAINT {descriptor.Name.Name} {descriptor.Definition}");
+        else sql.Statement($"CREATE TRIGGER {descriptor.Name.Name} {descriptor.Definition}");
+    }
+
+    protected override void Drop(LtreeDescriptor descriptor, SchemaSql sql)
+    {
+        if (descriptor.Function is null) sql.Statement($"ALTER TABLE {descriptor.Table} DROP CONSTRAINT {descriptor.Name.Name}");
+        else sql.Statement($"DROP TRIGGER {descriptor.Name.Name} ON {descriptor.Table}");
+    }
+
+    protected override SchemaChange Plan(LtreeDescriptor from, LtreeDescriptor to, SchemaSql sql) => new SchemaChange.Rebuild();
+
+    // The cautious answer throughout. An answer that leaves the object where it is comes with a
+    // test on a server that shows it.
+    protected override Impact ImpactOf(LtreeDescriptor descriptor, BaseChange change) => change switch
+    {
+        BaseChange.ColumnRenamed or BaseChange.ColumnAltered or BaseChange.ColumnDropped => new Impact.RebuildAround(),
+        BaseChange.TableRenamed or BaseChange.TableMoved => new Impact.RebuildAround(),
+        BaseChange.TableDropped or BaseChange.TableRebuilt => new Impact.Lost(),
+        BaseChange.BaseObjectChanged => new Impact.RebuildAround(),
+    };
+
+    // A constraint's error and a trigger's reach the application by the name, so both claim it as a constraint.
+    protected override IEnumerable<NameClaim> Claims(LtreeDescriptor descriptor) => descriptor.Function is null
+        ? [new NameClaim(PgNameKinds.Constraint, descriptor.Scope, descriptor.Name.Name)]
+        : [new NameClaim(PgNameKinds.Trigger, descriptor.Scope, descriptor.Name.Name), new NameClaim(PgNameKinds.Constraint, descriptor.Scope, descriptor.Name.Name)];
+
+    protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<LtreeObject, LtreeDescriptor> model) => [];
 }
+```
 
-public static class LtreeSchemaExtensions                                                        // 4. its factory method
+**4. Its factory method,** an extension member of the PostgreSQL package's factory, and **5. a consumer:**
+one list, two contributors, one differ.
+
+```csharp
+public static class LtreeSchemaExtensions
 {
     extension<TEntity>(PgSchema<TEntity> pg) where TEntity : class
     {
-        public LtreeObject.MaintainedPath MaintainedPath(Expression<Func<TEntity, TreePath>> path, Expression<Func<TEntity, int?>> parent) => …;
+        public PgDeclaration<TEntity, LtreeObject> MaintainedPath(Expression<Func<TEntity, TreePath>> path, Expression<Func<TEntity, int?>> parent)
+            => new(new LtreeObject.MaintainedPath(PathOf(path), PathOf(parent)));
+
+        public PgDeclaration<TEntity, LtreeObject> PathCheck(Expression<Func<TEntity, TreePath>> path)
+            => new(new LtreeObject.PathCheck(PathOf(path)));
     }
+
+    private static string PathOf(LambdaExpression property)
+        => KeyTarget.Of(property, PgSchema.Spelling) is KeyTarget.Column { Path: var path }
+            ? path
+            : throw new ArgumentException($"'{property}' is more than one property.", nameof(property));
 }
 
-// 5. a consumer: one list, two contributors, one differ
-b.DeclarePostgres(pg => [pg.MaintainedPath(x => x.Path, x => x.ParentId), pg.Gist([pg.Key(x => x.Path)])]);
+public static class CategoryConfiguration
+{
+    public static void Configure(EntityTypeBuilder<Category> b) => b.DeclarePostgres(pg =>
+        [pg.MaintainedPath(x => x.Path, x => x.ParentId), pg.PathCheck(x => x.Path), pg.Gist([pg.Key(x => x.Path)])]);
+}
 ```
 
 | The package **implements** | The package **reuses** |
 |---|---|
-| `LtreeObject` (closed union, codec, identity) | `IPostgresObject`, `ISchemaDeclaration<T>`: storage, read model, `Redeclare` |
-| `LtreeDescriptor` | `Identifier`, `TableRef`, `SqlFragment`, value equality as diff identity, rename detection |
-| `LtreeContributor` (`Resolve`, `Create`, `Drop`, `Claims`) | `SchemaResolver`: path resolution, JSON, default names, identifier limits, store facts |
-| `MaintainedPath` on `PgSchema<T>` | `PgSchema<T>.Gist` and every other SchemaKit declaration in the same list |
-| | The differ: matching, ordering, name registry across every contributor, the ownership check, snapshot v2 |
+| `LtreeObject` (closed union, codec) | `IPostgresObject`, `ISchemaDeclaration<T>`: storage, keys, read model, `Redeclare` |
+| `LtreeDescriptor` | `Identifier`, `TableRef`, `SqlFragment`, value equality as diff identity |
+| `LtreeContributor` (`Resolve`, `Create`, `Drop`, `Plan`, `ImpactOf`, `Claims`, `Check`) | `TableResolver`: columns, default names, identifier limits, what a fragment reads |
+| `MaintainedPath` and `PathCheck` on `PgSchema<T>` | `PgSchema<T>.Gist` and every other declaration in the same list |
+| An options extension with `AddSchemaContributor` | The differ: matching, impact, ordering, names across every contributor, the ownership check, the snapshot |
 
-**What it cannot get wrong, because the types forbid it** (each compiled as a separate assembly
-against the prototype):
+**What it cannot get wrong, because the types forbid it.** Each is the code above with one change, compiled
+the same way:
 
 | Mistake | Diagnostic | Probe |
 |---|---|---|
-| A case added to the union and not handled in `Resolve` | CS8509, naming `LtreeObject.PathCheck` | `X1.extension-misses-its-own-case` |
-| A name interpolated as a string into DDL (`{d.Name.Name}`) | CS1503, `string` → `Identifier` | `X2.extension-renders-a-raw-name` |
-| Its declaration placed in a SQL Server list | CS0029, → `ISqlServerObject` | `X3.extension-declaration-on-sqlserver` |
-| Rendering from the declaration instead of the resolved descriptor | CS0115 | `E4.render-a-declaration` |
-| A `SqlFragment` or an `Identifier` made from a string | CS1729, CS0029 | `E2`, `E3` |
+| A case of the union not handled in `Resolve` | CS8509 | `X1.extension-misses-its-own-case` |
+| A name interpolated as a string into DDL (`{descriptor.Name.Name.Name}`) | CS1503, `string` → `Identifier` | `X2.extension-renders-a-raw-name` |
+| Its declaration in a SQL Server list | CS0029 | `X3.extension-declaration-on-sqlserver` |
+| Rendering from the declaration instead of the resolved descriptor | CS0115 | `X6.render-a-declaration` |
+| A change of EF Core's not answered in `ImpactOf` | CS8509 | `X7.impact-misses-a-base-change` |
+| No `Plan`, no `ImpactOf` or no `Check` | CS0534 | `M1`, `M2`, `M4` of `KernelProbeTests` |
+| A `SqlFragment` or an `Identifier` made from a string | CS1729, CS0029 | `E2`, `E3` of `KernelProbeTests` |
 | A case added to SchemaKit's `PgIndex` instead of its own union | CS9382 | `P9.no-foreign-case` |
 
-What stays its responsibility: the identity it hashes, the JSON it writes (with the round-trip rule
-of [9.7](#97-annotations-and-the-snapshot-9)), and the SQL text in its literals.
+What stays its responsibility: that `Read` gives back what `Write` wrote, the SQL text in its literals, and
+that each answer of `ImpactOf` is what the database does. For the first the kernel refuses what it can see;
+for the other two only a server has the word.
 
 ### 10.2 New vocabulary only: CodoMetis.ValueRanges
 
@@ -1195,16 +1237,15 @@ b.DeclarePostgres(pg => [pg.Exclusion(pg.Equal(x => x.RoomId).Overlaps(x => x.Va
 ```
 
 - **Implements:** extension members on `PgSchema<T>`, `ExclusionDraft<T>` and
-  `ExclusionElements<T>`; optionally `[SchemaFunction]` markers for range functions in index
-  expressions (`lower(validity)` as `x.Validity.LowerBound()`), each with its stable name.
+  `ExclusionElements<T>`. A range function in an index expression is `Sql.Raw<T>` for now: markers
+  for a package's own functions are #349.
 - **Reuses:** every SchemaKit type. `WithUncheckedOperator` is the named escape hatch the typed
   overloads are built on; ValueRanges' overloads make it typed again for its own types. The
   factory has it too (#257), so the overload that starts the elements, `pg.Overlaps(x => x.Validity)`,
   is an extension member on `PgSchema<TEntity>` over `pg.WithUncheckedOperator(range, "&&")`.
-- **Checked twice.** At compile time, the overload set makes `Overlaps(x => x.Name)` fail as P3 shows.
-  At `migrations add`, the type-mapping engine confirms the column's mapping implements
-  `INpgsqlRangeTypeMapping` ([9.2](#92-type-mapping)), which ValueRanges' mappings do, so a range
-  stored through some other converter is still caught.
+- **Checked at compile time,** where the overload set makes `Overlaps(x => x.Name)` fail as P3 shows. The
+  column's store type is not asked again at `migrations add`: a range stored as something else is the
+  server's to refuse.
 - **Cannot get wrong:** it cannot add a case to `PgExclusion` (CS9382), cannot bypass the stage types
   (`ExclusionDraft` still converts to nothing), and cannot emit SQL at all.
 
@@ -1259,14 +1300,16 @@ family consumer gets. Both are the maintainer's call
 | `HasTemporalConstraint` | **Left out** (decided) | Npgsql 11's `HasKey(…).WithoutOverlaps()` / `HasAlternateKey(…).WithoutOverlaps()` covers it, and since CaffeinatedCoder/CodoMetis.ValueRanges#335 every ValueRanges range and multirange column too |
 | `HasTemporalForeignKey` | **Left out** (decided) | Npgsql 11's `WithPeriod()`. Its one gap, Npgsql's own `NpgsqlRange<T>[]` multirange, is Npgsql's to close, and the guide names it |
 | `UseBtreeGist()` | Left out | `modelBuilder.HasPostgresExtension("btree_gist")` is the native spelling; SchemaKit keeps the automatic injection for exclusion constraints with `=` elements |
-| Column-only indexes (plain, composite, unique, filtered with plain SQL) | **Open (#3)**; the design keeps a SchemaKit form either way | EF Core 11's `HasIndex` covers complex-type, JSON and complex-collection paths, and Npgsql's and EF SQL Server's `IndexBuilder` extensions carry the options as strings and flags. SchemaKit's form adds P1–P7 and typed filters, and the migration guide offers both. #3 measures the native DDL and default names against 5.x before the guide recommends one |
+| Column-only indexes (plain, composite, unique, filtered with plain SQL) | **Kept** (#3, decided 2026-11-11), beside native `HasIndex` | EF Core 11's `HasIndex` covers complex-type, JSON and complex-collection paths, and Npgsql's and EF SQL Server's `IndexBuilder` extensions carry the options as strings and flags. SchemaKit's form adds P1–P7 and typed filters, and the migration guide offers both |
 | Expression and JSON-member indexes, `NULLS FIRST/LAST` on expressions, typed and placeholder filters, exclusion constraints | **Kept** | No native form for expressions, typed filters or exclusion. JSON members do have one on EF Core 11, but not a usable one on Npgsql 11 rc.2: scaffolding a member-path index fails ("Cannot scaffold C# literals of type `RelationalJsonIndex`", asserted by Npgsql's own `JsonIndexTest`), and mixed sort directions fail inside EF's differ. Where the native form works, its DDL is rebuilt at apply time from the model rather than stored in the migration ([9.6](#96-sql-generation)) |
-| SQL Server index options | Kept in SchemaKit's typed form | EF's SQL Server `IndexBuilder` has native counterparts; SchemaKit's adds P4. Same #3 measurement |
+| SQL Server index options | Kept in SchemaKit's typed form | EF's SQL Server `IndexBuilder` has native counterparts; SchemaKit's adds P4 |
 
 ## 13. Every 5.x call and its new form
 
 "Native" names the EF Core 11 or Npgsql 11 API; "dropped" means there is no replacement on purpose.
-Signatures as of 5.4.1. Input for #10 and the migration guide.
+Signatures as of 5.4.1. This was the input for #10 and the migration guide.
+[The guide](../docs/moving-from-complexindexes-5x.md) covers every entry point of 5.6.0, names the test for
+each row, and holds where this table says otherwise.
 
 ### Core (`EFCore.ComplexIndexes`)
 
@@ -1278,21 +1321,21 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `EntityTypeBuilder<T>.HasComplexIndex(x => x.A, Action<ComplexIndexBuilder>)` | As above |
 | `HasComplexCompositeIndex(x => new { … }, isUnique, filter, indexName)` and the callback overload | `pg.BTree([pg.Key(x => x.A), pg.Key(x => x.B)], …)`; or native `HasIndex(x => new { … })` |
 | `ComplexIndexBuilder.IsUnique()`, `HasFilter(string)`, `HasName(string)` | `pg.Unique(…)` / `unique:` on SQL Server; `where: x => …` (or `Sql.Raw<bool>`); `name:` |
-| `DbOrder.Asc`, `DbOrder.Desc` | `pg.Key(…).Asc()` / `.Desc()`; `ss.Key(…).Desc()`; native `IsDescending(…)` |
+| `DbOrder.Asc`, `DbOrder.Desc` | `pg.Key(…)` / `pg.Key(…).Desc()`; `ss.Key(…).Desc()`; native `IsDescending(…)` |
 | `DbOrder.NullsFirst`, `DbOrder.NullsLast`, `DbNullSort` | `pg.Key(…).NullsFirst()` / `.NullsLast()`; no SQL Server form (P4); native `HasNullSortOrder(…)` for column keys |
 | `IIndexExpression`, `SqlIndexExpression` | `Sql.Raw<T>("…")` inside a key lambda |
 | `IndexNameScope` | Dropped from the public surface; a dialect property |
-| `CompositeIndexDefinition`, `IndexPartDefinition`, `ResolvedIndexPart`, `CompositeIndexSerializer`, `IndexPartsSerializer` | Dropped; the declaration records replace them, and the v1 reader is internal |
+| `CompositeIndexDefinition`, `IndexPartDefinition`, `ResolvedIndexPart`, `CompositeIndexSerializer`, `IndexPartsSerializer` | Dropped; the declaration records replace them, and the readers of the 5.x format are internal |
 | `ComplexIndexDeclaration` | The declaration records themselves |
-| `GetDeclaredComplexIndexes()`, `GetComplexIndexes()` (entity and model) | `GetDeclarations<PgIndex>()` / `GetDeclarations<SqlServerIndex>()` on the declaring type; an overload over the hierarchy, base types first, as `GetComplexIndexes()` does |
+| `GetDeclaredComplexIndexes()`, `GetComplexIndexes()` (entity and model) | `GetDeclarations<PgIndex>()` / `GetDeclarations<SqlServerIndex>()` on the declaring type |
 | `FindComplexIndex(name)` | `FindDeclaration<PgIndex>(name)` |
 | `IMutableEntityType.AddComplexIndex(CompositeIndexDefinition)` | `entityType.Declare([index])` |
 | `AddComplexIndexFilter(string, where)` | `entityType.Redeclare<PgIndex>(ix => …ix.AndWhereUnchecked(PgSchema.Where<object>(x => Sql.Raw<bool>("…")).Predicate))` |
 | `UseComplexIndexes()`, `UseComplexIndexes<TContext>()`, `AddComplexIndexes()` | `UseSchemaKit()` (kernel only, for a provider without a SchemaKit package) |
-| `CustomDesignTimeServices` | Internal; still injected by the `.targets` |
+| `CustomDesignTimeServices` | Dropped: nothing is registered at design time |
 | `CustomMigrationsModelDiffer` and its virtuals (`ValidateCreateIndexOperation`, `ValidateCreatedIndexes`, `CanRenameIndexes`, `IndexNameScope`, `IsForwardedIndexAnnotation`, `ToOperationAnnotationName`, `TransformIndexAnnotation`, `ResolveUnmappedPart`, `ResolveTemplatePart`, `ResolveFilter`, `QuoteIdentifier`, `MeasureIdentifier`, `ThrowIfIdentifierTooLong`, `ThrowIfDeclaredOnUnmappedType`, `ResolveColumnName`, `ResolveProperty`) | Dropped as public API; replaced by `ISchemaContributor` and `ISchemaDialect` ([section 9.10](#910-the-contributor-contract-at-a-glance-7)) |
-| `CustomMigrationsModelDiffer.RuntimeWiringSentinel` | Dropped; nothing new needs runtime wiring. The legacy generator still recognises it in old migrations |
-| `ComplexIndexAnnotations.*` constants | Dropped as public API; read by the v1 reader ([section 9.7](#97-annotations-and-the-snapshot-9)) |
+| `CustomMigrationsModelDiffer.RuntimeWiringSentinel` | Dropped; nothing new needs runtime wiring |
+| `ComplexIndexAnnotations.*` constants | Dropped as public API; read by the 5.x readers ([section 9.7](#97-annotations-and-the-snapshot-9)) |
 
 ### PostgreSQL (`EFCore.ComplexIndexes.PostgreSQL`)
 
@@ -1315,7 +1358,7 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `HasExclusionConstraint(Action<ExclusionConstraintBuilder<T>>)` | The same, built in the order written |
 | `ExclusionConstraintBuilder.WithEquality`, `WithOverlaps` | `.Equal(x => …)`, `.Overlaps(x => …)` (typed operand, P3) |
 | `ExclusionConstraintBuilder.WithColumn(column, op)`, `WithExpression(sql, op)` | `.WithUncheckedOperator(x => …, "-|-")`, also on `pg` as the first element; `.Equal(x => Sql.Raw<T>("…"))` for `=` |
-| `ExclusionConstraintBuilder.UseMethod("gist")` | `pg.Exclusion(…)` is GiST; `PgExclusion.SpGist` for one element; `gin`, `brin`, `hash`, `btree` dropped (PostgreSQL refuses or degenerates) |
+| `ExclusionConstraintBuilder.UseMethod("gist")` | `pg.Exclusion(…)` is GiST; `pg.SpGistExclusion(…)` for one range; `gin`, `brin`, `hash`, `btree` dropped (PostgreSQL refuses or degenerates) |
 | `ExclusionConstraintBuilder.HasFilter(string)`, `HasFilter(predicate)`, `HasName`, `IsDeferrable(initiallyDeferred)` | `where:`, `name:`, `deferral: Deferral.InitiallyImmediate` / `Deferral.InitiallyDeferred` |
 | `ExclusionConstraintDeclaration`, `ExclusionPartDefinition`, `ExclusionConstraintDefinition` | `PgExclusion`, `ExclusionElement` |
 | `GetDeclaredExclusionConstraints()`, `GetExclusionConstraints()`, `FindExclusionConstraint(name)` | `GetDeclarations<PgExclusion>()`, `FindDeclaration<PgExclusion>(name)` |
@@ -1325,8 +1368,8 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `UseBtreeGist()` | **Native**: `HasPostgresExtension("btree_gist")` |
 | `SuppressTemporalExtensionAutoInjection()` | `modelBuilder.SuppressExtensionCreation()` (same annotation) |
 | `UseNpgsqlComplexIndexes()`, `<TContext>`, `AddNpgsqlComplexIndexes()` | `UseNpgsql(cs, o => o.UseSchemaKit())` |
-| `NpgsqlComplexIndexSqlGenerator`, `NpgsqlComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexDesignTimeServices` | Internal |
-| `NpgsqlExclusionAnnotations.Constraints` | Dropped as public API; read by the v1 reader |
+| `NpgsqlComplexIndexSqlGenerator`, `NpgsqlComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexDesignTimeServices` | Dropped |
+| `NpgsqlExclusionAnnotations.Constraints` | Dropped as public API; read by the 5.x reader |
 
 ### SQL Server (`EFCore.ComplexIndexes.SqlServer`)
 
@@ -1339,9 +1382,14 @@ Signatures as of 5.4.1. Input for #10 and the migration guide.
 | `SortInTempDb()` | `sortInTempDb: true`. Native: `SortInTempDb()` |
 | `UseDataCompression(DataCompressionType)` | `compression: Compression.Page` |
 | `UseSqlServerComplexIndexes()`, `<TContext>`, `AddSqlServerComplexIndexes()` | `UseSqlServer(cs, o => o.UseSchemaKit())` |
-| `SqlServerComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexDesignTimeServices` | Internal |
+| `SqlServerComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexDesignTimeServices` | Dropped |
 
 ## 14. The first slice: 11.0.0-preview.1 (#2)
+
+*The plan of 2026-10-19, kept as written. `preview.1` shipped as this slice, on the engines of
+[section 9](#9-the-engines) and not on the ones the table names: `SchemaExpression`, `StoreFacts`, the
+derived differ and the optional interfaces were not built. The releases since are in the plan's
+[section 6](schemakit-core-plan.md#6-sequence).*
 
 **The kernel plus exclusion constraints, end to end.** Exclusion constraints are the smallest
 feature that exercises the whole design: a closed union (GiST, SP-GiST), the stage types (P2), a
@@ -1368,22 +1416,29 @@ move with the first contributor written outside the repository.
 
 ## 15. Room for the horizon
 
-ROADMAP section 7 lists what the umbrella admits. Each is a contributor with its own closed union, and
-needs from the contract at most one optional interface:
+ROADMAP section 7 lists what the umbrella admits. Each is a contributor with its own closed union. The
+draft had an optional interface for what one of them needs beyond the contract. The contract has no
+optional hook but the probe, so such a need is a member of the contract or a base class of its own:
 
 | Item | Declaration shape | Needs |
 |---|---|---|
-| Row constraints / delete guard (ROADMAP 4.2, CaffeinatedCoder/EFCore.ComplexIndexes#64) | A **kernel** union `RowGuard` (`OnDelete(when?)`, `OnUpdate(when?)`, `OnTruncate`, `Immutable(path)`), owner `RowConstraint`, because the same guard must render on PostgreSQL, SQL Server and the SQLite test database alike. Per-provider factories (`pg.`, `ss.`, `sqlite.`) offer only what the provider renders, and the provider markers sit on the **cases**, not the base, so an `OnTruncate` built for PostgreSQL does not compile into a SQLite list (P4 holds). Each provider package registers its own contributor for the owner; one context has one provider, so one contributor per owner per context still holds. `name` is required wherever a predicate is given (a parameter without a default: CS7036, since the application dispatches on it). Claims a trigger name and a constraint name. Designed for 5.x first in `design/delete-guard.md` (draft PR CaffeinatedCoder/EFCore.ComplexIndexes#65), stored there as the v1 blob `CustomRowConstraint:Constraints`. **Superseded by [row-guard.md](row-guard.md)** (#47, decided 2026-12-21): PostgreSQL alone in 11.0.0, `pg.DeleteGuard(…)` under the owner `Pg.RowConstraint`, and no guard shipped on 5.x | Contract as-is |
+| Row constraints / delete guard (ROADMAP 4.2, CaffeinatedCoder/EFCore.ComplexIndexes#64) | A **kernel** union `RowGuard` (`OnDelete(when?)`, `OnUpdate(when?)`, `OnTruncate`, `Immutable(path)`), owner `RowConstraint`, because the same guard must render on PostgreSQL, SQL Server and the SQLite test database alike. Per-provider factories (`pg.`, `ss.`, `sqlite.`) offer only what the provider renders, and the provider markers sit on the **cases**, not the base, so an `OnTruncate` built for PostgreSQL does not compile into a SQLite list (P4 holds). Each provider package registers its own contributor for the owner; one context has one provider, so one contributor per owner per context still holds. `name` is required wherever a predicate is given (a parameter without a default: CS7036, since the application dispatches on it). Claims a trigger name and a constraint name. Designed for 5.x first in `design/delete-guard.md` (draft PR CaffeinatedCoder/EFCore.ComplexIndexes#65), stored there as the v1 blob `CustomRowConstraint:Constraints`. **Superseded by [row-guard.md](row-guard.md)** (#47, decided 2026-12-21): PostgreSQL alone in 11.0.0, `pg.DeleteGuard(…)` under the owner `Pg.RowConstraint`, and no guard shipped on 5.x | Built on PostgreSQL, on the contract as it is |
 | 7.1 Row-level security policies | `pg.Policy(name, PolicyCommand.Select, using: x => …, withCheck: x => …)`, `PolicyCommand` closed | A session-setting marker in the translator (`Session.Setting("app.tenant")`) |
 | 7.2 Extended statistics | `pg.Statistics(name, StatisticsKind.Dependencies \| …, [pg.Key(…)])` | Contract as-is |
-| 7.3 Domain types | `model.DeclarePostgres(pg => [pg.Domain<Email>("email", check: v => v.Value.Length <= 320)])` on the model | Below-table placement; a type-mapping plugin through the same options extension |
-| 7.4 Deferrable keys | An annotation on EF's own key, set through a SchemaKit extension on `KeyBuilder` | The rewrite hook (unique half) |
+| 7.3 Domain types | `model.DeclarePostgres(pg => [pg.Domain<Email>("email", check: v => v.Value.Length <= 320)])` on the model | Contract as-is since #443 to #446: a declaration of the model, a `ModelSchemaContributor` and `SchemaPlacement.BeforeTables`; a type-mapping plugin through the same options extension |
+| 7.4 Deferrable keys | An annotation on EF's own key, set through a SchemaKit extension on `KeyBuilder` | A change to an operation of EF Core's, which the contract does not have: its operations are read and never changed |
 | 7.5 Trigger templates | `pg.Touch(x => x.UpdatedAt)`, `pg.VersionBump(x => x.Version)` | Contract as-is |
 | 7.6 Views and procedure bodies | `pg.ViewDefinition(Sql.Raw<…>(…))`, text-diffed, with the caveat the roadmap states | Contract as-is |
-| 7.7 Partitioning | `pg.RangePartitions(x => x.OccurredAt, Monthly, from, to)` | The rewrite hook and the stock generator at design time |
+| 7.7 Partitioning | `pg.RangePartitions(x => x.OccurredAt, Monthly, from, to)` | The same |
 | 7.8 Closure tables | `pg.ClosureTable(x => x.ParentId)` | From 7.5 |
 
 ## 16. Open questions for the maintainer
+
+*Answered, but for Q8, Q10, Q11 and Q13. The decisions are in [the plan's section 7](schemakit-core-plan.md#7-decisions):
+Q1 names as drafted, Q2 column-only indexes kept, Q3 the chain stays, Q4 the analyzer in `11.0.0`, Q5 indexes
+rendered at design time, Q6 a dedicated translator that stores templates and no tree, Q7 all findings at
+once (#44), Q9 the design-time half dropped, Q12 a small satellite, Q14 exclusion constraints first. The
+questions are kept as they were asked.*
 
 **Surface**
 
