@@ -209,6 +209,31 @@ public sealed class AnalyzerGridTests
             "(int)x.Grade == x.Long", "(int?)x.NGrade < x.NUint", "(long)(int)x.Grade == x.Count", "(double)(int)x.Grade == x.Dbl", "(object)x.Grade == (object)x.Count", "x.Grade == (int)x.Long", "(int)x.Grade == x.Grade",
             "x.Grade == x.NGrade", "x.Grade == (x.NGrade ?? 'a')", "(int)x.Grade == (int)x.NGrade!.Value", "x.Grade == 5", "5 < x.Grade", "x.Count == 'a'", "x.Grade == Sql.Raw<int>(\"{Count}\")", "Sql.Raw<char>(\"{Grade}\") == x.Count", "x.NGrade == Sql.Raw<int?>(\"{NCount}\")"),
 
+        // The code of a char where it is not compared (#623): joined, handed to a method, in a ??; and where it is.
+        .. Conditions("x.Str + (int)x.Grade == \"a\"", "(int)x.Grade + x.Str == \"a\"", "x.Str + (object)(int)x.Grade == \"a\"", "x.Str + (long)(int)x.Grade == \"a\"", "x.Str + +x.Grade == \"a\"", "x.Str + (int?)x.NGrade == \"a\"",
+            "x.Str + x.Grade == \"a\"", "x.Str + (object)x.Grade == \"a\"", "x.Str.Substring(x.Grade) == \"a\"", "x.Str.Substring((int)x.Grade) == \"a\"", "x.Str.Substring(1, x.Grade).Length > 1", "x.Str.Substring(x.Grade).Length == x.Count",
+            "(int)(x.NGrade ?? 'a') == 65L", "(int)x.Grade == 65L", "(int?)x.NGrade == 70000L", "(int)(x.NGrade ?? 'a') > 70000", "(int)x.Grade == null", "(int)x.Grade == Sql.Raw<int>(\"{Count}\")", "((int)x.Grade == 65) == x.Flag", "x.Str.Substring((int)x.Grade == 65 ? 1 : 2) == \"a\""),
+        .. Keys("(int)x.Grade", "(int?)x.NGrade", "+x.Grade", "(object)(int)x.Grade", "(int)(x.NGrade ?? 'a')", "x.Str + (int)x.Grade", "x.Str.Substring(x.Grade)", "(object)(int)x.Grade ?? \"a\"", "(object)x.NGrade ?? (int)x.Grade", "(int)(x.NGrade ?? 'a') + x.Str"),
+        new Row(true, "x => (x.NGrade ?? 'a') == v", "int?"), new Row(true, "x => (x.NGrade ?? 'a') == v", "char?"), new Row(true, "x => (int)(x.NGrade ?? 'a') == v", "long"),
+
+        // Two kinds of value beside each other under object (#623), and two of one kind.
+        .. Conditions("x.Str == (object)x.Count", "(object)x.Count != x.Str", "(object)x.Flag == (object)x.Count", "(object)x.Str == (object)5", "x.Str == (object)5", "(object)\"a\" != (object)x.Count", "(object)x.Str.Length == (object)x.Str", "((object)x.NStr ?? x.Count) == null",
+            "((object)x.NCount ?? \"a\") == (object)5", "(IComparable)x.Str == (IComparable)x.Count", "x.Str == (object)Sql.Raw<int>(\"{Count}\")", "(object)x.Status == x.Str", "(object)x.Money == (object)x.Str",
+            "(object)x.Str == x.Str", "x.Str == (object)x.Grade", "(object)x.Count == (object)x.Small", "(object)x.Count == (object)5L", "(object)x.NStr == null", "(object)x.NCount != default", "(x.NStr ?? (object)\"a\") == (object)x.Str", "((object)x.NStatus ?? x.Str) == (object)x.Count", "((object)x.NStatus ?? x.NCount) == (object)x.Count"),
+
+        // The code of a char through a nullable, and SQL by hand whose type says it is one.
+        .. Conditions("((int?)x.Grade)!.Value == 65", "((int?)x.NGrade).HasValue", "!((int?)x.NGrade).HasValue", "((long?)(int?)x.Grade)!.Value == 65L", "((int?)x.Grade)!.Value == x.Count", "((int?)x.Grade)!.Value == 70000", "x.Str + ((int?)x.Grade)!.Value == \"a\"", "((int?)(x.NGrade ?? 'a'))!.Value == 65", "((int?)x.NGrade).HasValue == x.Flag",
+            "Sql.Raw<char>(\"{Grade}\") == 65", "(int)Sql.Raw<char>(\"{Grade}\") == 70000L", "Sql.Raw<char>(\"{Grade}\") == 70000", "x.Str + (int)Sql.Raw<char>(\"{Grade}\") == \"a\"", "x.Str.Substring((int)Sql.Raw<char>(\"{Grade}\")) == \"a\""),
+        .. Keys("((int?)x.Grade)!.Value", "((int?)x.NGrade)!.Value + x.Str", "Sql.Raw<char?>(\"{NGrade}\") ?? 0", "(int)Sql.Raw<char>(\"{Grade}\")"),
+
+        // A number under object that the property's type makes another (#625), and one no char has.
+        .. Conditions("(object)x.Count == (object)65.5m", "(object)65.5 != (object)x.Count", "(object)x.NCount == (object)0.1f", "(object)x.Small == (object)65.5m", "(object)x.Long == (object)9007199254740993.0", "(object)x.Count == (object)65m", "(object)x.Small == (object)70000", "(object)x.Amount == (object)0.1", "(object)x.NFlt == (object)0.1", "(object)x.Dbl == (object)65.5m", "(object)x.Str.Length == (object)65.5m",
+            "(object)x.Dbl == (object)0.1m", "(object)x.NFlt == (object)0.1m", "(object)x.Count == (object)Status.Final", "x.Str == (object)Status.Final", "(object)x.Flag == (object)Status.Final", "(object)x.Status == (object)Status.Final", "(object)x.Grade == (object)Status.Final", "(object)(int)x.Grade == (object)Status.Final",
+            "(object)x.Count == (object)double.NaN", "(object)x.Str.Length == (object)double.NaN", "(object)x.Str.Length != (object)double.PositiveInfinity", "(object)(x.NCount ?? 5) == (object)float.NaN", "((object)x.NCount ?? (object)double.NaN) == null", "(object)x.Dbl == (object)double.NaN",
+            "(object)(int)x.Grade == (object)70000", "(object)(int)x.Grade == (object)5000000000L", "(object)(int)x.Grade == (object)-1", "(object)(int)x.Grade == (object)65ul", "(object)(int)x.Grade == (object)70000ul", "(object)(int)x.Grade == (object)65.5m", "(object)(int)x.Grade == (object)65m", "(object)(int)x.Grade == (object)double.NaN"),
+        new Row(true, "x => (object)x.Count == (object)v", "decimal"),
+        .. Keys("(object)x.NCount ?? \"a\"", "x.NStr ?? (object)5", "(object)x.NCount ?? x.Str", "((object)x.NCount ?? x.Small) ?? x.Str", "(object)x.NStr ?? x.Str", "(object)x.NCount ?? 5L", "(object)x.NFlag ?? x.NCount"),
+
         // What the compiler folds: a name, a ?: with a constant condition, a constant condition; and an
         // AND and an OR with a constant, which it does not.
         .. Conditions("x.Str == nameof(x.Str)", "x.Str == string.Intern(nameof(x.Str))", "x.Str + nameof(x.Count) == \"a\"", "x.Str.Replace(nameof(x.Str), \"a\") == \"b\"", "nameof(x.Str) == \"Str\"", "x.Str != null && nameof(x.Str) != x.NStr", "nameof(x.Str) == x.Str",
@@ -307,6 +332,18 @@ public sealed class AnalyzerGridTests
     public Task A_property_of_any_type_under_any_cast_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
         => Hold(CompiledTypes.Value, "Wide", TypesEntity(), overflowChecks, atLeast: 3000);
 
+    private static readonly Lazy<List<Row>> CompiledKinds = new(() => AnalyzerGrid.Compiling([.. KindsFamily.Conditions().Select(condition => new Row(true, "x => " + condition)), .. KindsFamily.ByHand().Select(condition => new Row(true, "x => " + condition)), .. KindsFamily.Keys().Select(key => new Row(false, "x => " + key))], nameof(KindRow), ""));
+
+    /// <summary>
+    /// Every kind of value beside every other, compared, joined, handed to a method and in a <c>??</c>
+    /// (#623). <c>KindsTests</c> runs what is taken of it on a database.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Kinds, without overflow checks")]
+    [DataRow(true, DisplayName = "Kinds, with overflow checks")]
+    public Task Two_kinds_beside_each_other_are_reported_exactly_when_the_factory_refuses_them(bool overflowChecks)
+        => Hold(CompiledKinds.Value, nameof(KindRow), "", overflowChecks, atLeast: 8000);
+
     private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300, params AnalyzerGrid.Marker[] besides)
     {
         Console.WriteLine($"{rows.Count} rows");
@@ -351,6 +388,21 @@ public sealed class AnalyzerGridTests
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? x.Grade)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == x.Id)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Amount > x.Grade)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code + (int?)x.Grade == \"a\")", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code.Substring((int)x.Grade!) == \"a\")", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code == (object)x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Grade == (object)x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)(double)x.Id == x.Code)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => (object)x.ParentId ?? x.Code)", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => (int?)x.Grade)", "")]
+    [DataRow("PgSchema.Where<Doc>(x => ((int?)x.Grade).HasValue)", "")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)65.5m)", "SK2010")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Id > 2.5)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)x.Id == (object)Kind.Final)", "")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code == (object)Kind.Final)", "SK2001")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => (object)x.Id == (object)double.NaN)", "SK2010")]
+    [DataRow("PgSchema.Where<Doc>(x => (object)(int?)x.Grade == (object)70000)", "SK2009")]
+    [DataRow("PgSchema.Where<Doc>(x => x.Code + (int?)Sql.Raw<char?>(\"{Grade}\") == \"a\")", "")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == (int)x.Amount)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => (long)(int?)x.Grade == x.Id)", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => x.Grade == Sql.Raw<int>(\"ascii({Code})\"))", "")]

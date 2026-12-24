@@ -186,6 +186,8 @@ public sealed class LambdaOverARowLiveTests
             (LedgerLines.OtherText[0].Case, "((\"Code\" || '/') || \"Plain\") = 'a/True'"),
             (LedgerLines.OtherText[1].Case, "((\"Code\" || '/') || \"Kind\") = 'a/Closed'"),
             (LedgerLines.OtherText[3].Case, "(\"Code\" || \"Ratio\") = 'a1E+20'"),
+            (new RowCase(x => x.Code + (int)x.Grade == "a65", new Line { Code = "a", Grade = 'A' }), "(\"Code\" || \"Grade\") = 'a65'"),
+            (new RowCase(x => x.Code + (int)x.Grade == "aA", new Line { Code = "a", Grade = 'A' }), "(\"Code\" || \"Grade\") = 'aA'"),
             (new RowCase(x => x.Code + x.Scaled == "a5", new Line { Code = "a", Scaled = 5 }), "(\"Code\" || \"Scaled\") = 'a5'"),
         ];
 
