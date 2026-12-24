@@ -46,6 +46,10 @@ internal static class ValueRules
             case IDefaultValueOperation { Type: { } type }:
                 return type.IsReferenceType || TypeRules.IsNullable(type) ? (null, true) : OfType(type);
 
+            // new int?(5) is the number in a Nullable<T>, and new int?() a null.
+            case IObjectCreationOperation { Type: { } wrapped } made when TypeRules.IsNullable(wrapped):
+                return made.Arguments.Length == 0 ? (null, true) : (TypeRules.Underlying(wrapped), false);
+
             // A text joined to anything is a text, also to a null (#644).
             case IObjectCreationOperation or IArrayCreationOperation or IInterpolatedStringOperation
                 or IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null, Type.SpecialType: SpecialType.System_String }
@@ -54,7 +58,7 @@ internal static class ValueRules
 
             // One of two values: a ?? is null where its right side is.
             case ICoalesceOperation coalesce:
-                return (Either(value, coalesce.Value, coalesce.WhenNull), Of(coalesce.WhenNull).CanBeNull);
+                return Of(coalesce.Value) is { CanBeNull: false } decided ? decided : (Either(value, coalesce.Value, coalesce.WhenNull), Of(coalesce.WhenNull).CanBeNull);
             case IConditionalOperation { WhenFalse: { } otherwise } choice:
                 return (Either(value, choice.WhenTrue, otherwise), Of(choice.WhenTrue).CanBeNull || Of(otherwise).CanBeNull);
 
@@ -63,16 +67,26 @@ internal static class ValueRules
         }
     }
 
-    /// <summary>What <see cref="Of" /> says of each value one can be: of both sides of a <c>?:</c> and of a <c>??</c>, in a box, and of any other the one.</summary>
+    /// <summary>What <see cref="Of" /> says of each value one can be, and of any other value the one.</summary>
     public static IEnumerable<(ITypeSymbol? Type, bool CanBeNull)> Choices(IOperation value) => value switch
     {
         { ConstantValue.HasValue: true } => [Of(value)],
         IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true, Operand: IConditionalOperation or ICoalesceOperation or IConversionOperation } box => Choices(box.Operand),
         IConditionalOperation { WhenFalse: { } otherwise } choice => Choices(choice.WhenTrue).Concat(Choices(otherwise)),
 
-        // The left side of a ?? is what it is where it is no null.
-        ICoalesceOperation coalesce => Choices(coalesce.Value).Select(left => (left.Type, false)).Concat(Choices(coalesce.WhenNull)),
+        // The left side of a ?? is what it is where it is no null, and the whole where it cannot be one.
+        ICoalesceOperation coalesce when Of(coalesce.Value).CanBeNull => Choices(coalesce.Value).Select(left => (left.Type, false)).Concat(Choices(coalesce.WhenNull)),
+        ICoalesceOperation coalesce => Choices(coalesce.Value),
         _ => [Of(value)],
+    };
+
+    /// <summary>The constants a value can be: of both sides of a <c>?:</c>, in a box, and of any other value the one it is; null for one that is none.</summary>
+    public static IEnumerable<object?> Constants(IOperation value) => value switch
+    {
+        { ConstantValue.HasValue: true } => [Constant(value)],
+        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true, Operand: IConditionalOperation or IConversionOperation } box => Constants(box.Operand),
+        IConditionalOperation { WhenFalse: { } otherwise } choice => Constants(choice.WhenTrue).Concat(Constants(otherwise)),
+        _ => [Constant(value)],
     };
 
     // The type of one of two values: the type of the two together, and under object the one both have.
@@ -84,13 +98,15 @@ internal static class ValueRules
 
     // Whether an as is no question: to object, an interface or a class what is cast already is.
     private static bool IsAlwaysTaken(IConversionOperation cast)
-        => cast is { Operand.Type: { } from, Type: { } to, SemanticModel.Compilation: { } compilation } && TypeRules.IsA(from, to, compilation);
+        => cast is { Operand: { Type: { } from } operand, Type: { } to, SemanticModel.Compilation: { } compilation }
+           && (TypeRules.IsA(from, to, compilation) || (Of(operand).Type is { } held && TypeRules.IsA(held, to, compilation)));
 
     /// <summary>The null literal, a constant that is null, and <c>default</c> of a reference type or of a <c>Nullable&lt;T&gt;</c>, under the conversions around them.</summary>
     public static bool IsDecidedNull(IOperation value)
     {
         var core = Operations.Unconverted(value);
         return core.ConstantValue is { HasValue: true, Value: null }
+               || core is IObjectCreationOperation { Type: { } wrapped, Arguments.Length: 0 } && TypeRules.IsNullable(wrapped)
                || (core is IDefaultValueOperation { Type: { } type } && (type.IsReferenceType || TypeRules.IsNullable(type)));
     }
 
@@ -107,6 +123,7 @@ internal static class ValueRules
          // In a box it is the constant it was: (object)65.5m.
          : value is IConversionOperation { Conversion: { IsUserDefined: false }, Type: { IsReferenceType: true } } box && (!box.IsTryCast || IsAlwaysTaken(box)) ? Constant(box.Operand)
          : value is IObjectCreationOperation { Type.SpecialType: SpecialType.System_Decimal } made ? Decimal(made)
+         : value is IObjectCreationOperation { Type: { } wrapped, Arguments.Length: 1 } nullable && TypeRules.IsNullable(wrapped) ? Constant(nullable.Arguments[0].Value)
          : null;
 
     // new decimal(65.5) is no constant to C#, and says its number all the same. A runtime rounds a double to

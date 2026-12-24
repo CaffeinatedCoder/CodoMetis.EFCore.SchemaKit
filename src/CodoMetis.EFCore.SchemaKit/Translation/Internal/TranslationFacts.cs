@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
@@ -70,11 +69,13 @@ internal abstract class TranslationFacts
 
     /// <summary>
     /// A value as the column of a property path stores it, as a literal; null for a value the
-    /// property's type cannot hold, and for a float the column holds as it is, which the
-    /// translator then writes by its own rule, the spelling's.
+    /// property's type cannot hold. A finite float is asked of <see cref="FloatOf" /> first.
     /// </summary>
     /// <exception cref="NotSupportedException">The property has no mapping that writes a literal.</exception>
     public abstract string? Literal(string path, object value);
+
+    /// <summary>The finite float the column of a property path holds for a value, which is the spelling's to write (#127, #664); null for anything else.</summary>
+    public virtual float? FloatOf(string path, object value) => null;
 
     /// <summary>
     /// A value compared with a member that is its property's whole column, as the column stores
@@ -190,21 +191,28 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return (walked.Property?.IsNullable ?? false) || walked.Through.Any(complex => complex.IsNullable);
     }
 
-    // A float the column holds as it is, without a converter, is the spelling's to write: a
-    // mapping writes it with its shortest digits, 0.1f as 0.1, which PostgreSQL reads as numeric
-    // and compares with a real as double precision, where the column holds 0.100000001490116.
-    // x.Ratio == 0.1f was true of no row that holds 0.1f (#127). EF Core's own query writes the
-    // same 0.1, and selects no such row either.
     public override string? Literal(string path, object value)
     {
         var property = Find(path).Property;
         if (Held(value, property.ClrType) is not { } held)
             return null;
 
-        if (held is float single && float.IsFinite(single) && Mapping(property)?.Converter is null)
-            return null;
-
         return Written(property, path, mapping => mapping.GenerateSqlLiteral(held));
+    }
+
+    // A finite float in a column of floats is the spelling's to write: a mapping writes it with its
+    // shortest digits, 0.1f as 0.1, which PostgreSQL reads as numeric and compares with a real as double
+    // precision, where the column holds 0.100000001490116. x.Ratio == 0.1f was true of no row that
+    // holds 0.1f (#127), and neither was one that a converter wrote, a value object's 0.1f or a factor's
+    // 3.3000002f (#664). EF Core's own query writes the same 0.1, and selects no such row either.
+    public override float? FloatOf(string path, object value)
+    {
+        var property = Find(path).Property;
+        var stored = Mapping(property)?.Converter?.ProviderClrType ?? property.ClrType;
+        return (Nullable.GetUnderlyingType(stored) ?? stored) == typeof(float) && Held(value, property.ClrType) is { } held
+               && (Mapping(property)?.Converter is { } converter ? converter.ConvertToProvider(held) : held) is float single && float.IsFinite(single)
+                   ? single
+                   : null;
     }
 
     // The converter stores the member and nothing else, under the conversions the compiler or EF
@@ -332,17 +340,33 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
              : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !type.IsEnum                                 ? Held(value, type)
              :                                                                                                                      null;
 
+        // The types whose text is one thing on every machine, and one value for each text: a date's depends on
+        // the zone and the day, and a float's digits are another number to PostgreSQL. No converter of the
+        // type's own is asked, and the culture is the invariant one.
         static object? Said(string text, Type type)
         {
             try
             {
-                return TypeDescriptor.GetConverter(type) is var said && said.CanConvertFrom(typeof(string)) ? said.ConvertFromInvariantString(text) : null;
+                return type == typeof(Guid) ? Guid.TryParse(text, out var id) ? id : null
+                     : type.IsEnum ? Enum.TryParse(type, text, out var level) ? level : null
+                     : type == typeof(decimal) || type == typeof(double) || type == typeof(bool) || type == typeof(char) || Conversions.Integers.Contains(type)
+                           ? Convert.ChangeType(text, type, CultureInfo.InvariantCulture) is var said && IsToldApart(said) ? said : null
+                     : null;
             }
-            catch (Exception e) when (e is FormatException or ArgumentException or NotSupportedException or OverflowException)
+            catch (Exception e) when (e is FormatException or OverflowException or InvalidCastException)
             {
                 return null;
             }
         }
+
+        // 5.0 and 5 are two texts to C# and one number to a database, and so are -0 and 0. A NaN has a literal
+        // on some databases alone.
+        static bool IsToldApart(object value) => value switch
+        {
+            decimal exact => exact.Scale == 0 || !exact.ToString(CultureInfo.InvariantCulture).EndsWith('0'),
+            double wide   => double.IsFinite(wide) && !(wide == 0 && double.IsNegative(wide)),
+            _             => true,
+        };
     }
 
     public override bool StatesAConverter(string path) => Scalar(path).Property is var property && (property.GetValueConverter() is not null || property.GetProviderClrType() is not null);

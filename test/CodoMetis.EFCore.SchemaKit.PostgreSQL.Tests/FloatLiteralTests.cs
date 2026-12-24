@@ -18,6 +18,17 @@ public sealed class Measure
     public double? Share { get; set; }
 }
 
+public readonly record struct Speed(float Value);
+
+/// <summary>Floats a converter writes: the member of a value object, and ten times the value.</summary>
+public sealed class Gauge
+{
+    public int Id { get; set; }
+    public int Code { get; set; }
+    public Speed Speed { get; set; }
+    public float Tens { get; set; }
+}
+
 /// <summary>
 /// A float compared with a <c>real</c> column (issue 127). Its shortest digits, <c>0.1</c> for
 /// <c>0.1f</c>, are a numeric to PostgreSQL, which compares it with a real as double precision,
@@ -47,6 +58,22 @@ public sealed class FloatLiteralTests
         public static void Build(ModelBuilder modelBuilder)
             => modelBuilder.Entity<Measure>().ToTable("measures")
                 .DeclarePostgres(pg => [pg.Unique(x => x.Code, where: x => x.Ratio == 0.1f, name: "ux_measure_tenth")]);
+    }
+
+    internal sealed class UniqueBehindAConverter : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Gauge>(gauge =>
+            {
+                gauge.ToTable("gauges");
+                gauge.Property(x => x.Speed).HasConversion(v => v.Value, v => new Speed(v));
+                gauge.Property(x => x.Tens).HasConversion(v => v * 10, v => v / 10);
+                gauge.DeclarePostgres(pg =>
+                [
+                    pg.Unique(x => x.Code, where: x => x.Speed == new Speed(0.1f), name: "ux_gauge_speed"),
+                    pg.Unique(x => x.Code, where: x => x.Tens == 0.33f, name: "ux_gauge_tens"),
+                ]);
+            });
     }
 
     internal sealed class NotFinite : ITestModel
@@ -141,5 +168,28 @@ public sealed class FloatLiteralTests
         var refusal = Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges());
         Assert.AreEqual(PostgresErrorCodes.UniqueViolation, ((PostgresException)refusal.InnerException!).SqlState);
         Assert.AreEqual("ux_measure_tenth", ((PostgresException)refusal.InnerException!).ConstraintName);
+    }
+
+    /// <summary>
+    /// The same where a converter writes the float (#664): the condition was true of no row that holds the
+    /// value, and the index took the second.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    [DataRow(0.1f, 1f, "ux_gauge_speed")]
+    [DataRow(1f, 0.33f, "ux_gauge_tens")]
+    public void A_unique_index_on_rows_whose_float_a_converter_writes_refuses_the_second(float speed, float tens, string index)
+    {
+        using var database = new LiveDatabase();
+        database.Create<UniqueBehindAConverter>();
+
+        using var context = Contexts.Of<UniqueBehindAConverter>(database.ConnectionString);
+        context.Add(new Gauge { Code = 7, Speed = new Speed(speed), Tens = tens });
+        context.SaveChanges();
+
+        context.Add(new Gauge { Code = 7, Speed = new Speed(speed), Tens = tens });
+        var refusal = Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges());
+        Assert.AreEqual(index, ((PostgresException)refusal.InnerException!).ConstraintName);
     }
 }

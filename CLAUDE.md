@@ -1613,7 +1613,10 @@ what is still missing: `[SchemaFunction]`).
   around the member; a converter that calls a method has no member to read at all (#248). The question is
   about the lambda's one value: an operator that calls more objects equal passes (#649). A text that says a value
   of the stored type, a `Guid`'s or a number's, is asked as that value and written by the mapping, as the object
-  is (#648): SQLite holds a `Guid` in capitals. **What the consumer's code throws there is the reason of the refusal**
+  is (#648): SQLite holds a `Guid` in capitals. It is read in the invariant culture and for a list of types alone,
+  never by a type's own converter: a date's text depends on the zone, and `5.0` and `5` are one number to a
+  database. A finite `float` in a column of floats is the spelling's to write whatever put it there (#127, #664,
+  `FloatOf`). **What the consumer's code throws there is the reason of the refusal**
   (#648, `OwnCodeThrew`): a constructor, the operator, a static initializer or a converter that converts one way
   runs while the model is built, which it did not before #626, and the exception is the refusal's inner one.
   Until then the value was called none of the type's, and nothing said why. A NaN is not
