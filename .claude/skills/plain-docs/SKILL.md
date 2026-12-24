@@ -18,7 +18,8 @@ The root `README.md`, the package READMEs under `src/*/README.md`, which are wha
 and the pages under `docs/`: the guide `docs/moving-from-complexindexes-5x.md`, and
 `docs/check-the-database.md`, `docs/row-guards.md` and `docs/value-ranges.md`, which the README
 summarises under a heading each and links, and `docs/where-the-database-answers-otherwise.md`, which
-it links from its known limits.
+it links from its known limits, and `docs/write-your-own-package.md`, for the author of a package
+of one's own.
 
 `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, `SECURITY.md`, the pages under `design/` and the
 changelog keep their own style. The changelog follows CONTRIBUTING.md#changelog, which
@@ -113,6 +114,10 @@ dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tes
   `connectionString`, beside the entity types the test declares. A sample that needs another
   entity type needs it added there. 5.x code is fenced `csharp 5.x` and is not compiled; any
   other marker fails.
+- **`docs/write-your-own-package.md` is one package.** Its blocks are compiled together, opted into
+  the contract by the `NoWarn` of the project file the page shows, and the contributor they make is
+  run (`PackageOfThePageTests`, `PackageOfThePageLiveTests`). No other page's block may use the
+  contract.
 - **What is not compiled is yours to check.** A `sql` block, a comment that states generated SQL,
   an error message in quotes: each is the source's text or the database's. Check it against the
   code or the test that shows it, not against the old page.

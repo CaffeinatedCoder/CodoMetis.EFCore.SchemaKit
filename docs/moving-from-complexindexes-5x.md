@@ -1187,7 +1187,7 @@ These have no replacement, on purpose:
 | `CompositeIndexSerializer`, `IndexPartsSerializer`, `ResolvedIndexPart` | The stored form is SchemaKit's own |
 | `IndexNameScope` | The provider's package knows where a name has to be unique |
 | `CustomDesignTimeServices`, `NpgsqlComplexIndexDesignTimeServices`, `SqlServerComplexIndexDesignTimeServices` | `UseSchemaKit()` covers `dotnet ef` too |
-| `CustomMigrationsModelDiffer`, its virtual methods and its `RuntimeWiringSentinel`, `NpgsqlComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexSqlGenerator` | SchemaKit's services are internal. A package of your own adds objects through the contributor contract, which is experimental (`SK9001`) and stays so in `11.0.0` |
+| `CustomMigrationsModelDiffer`, its virtual methods and its `RuntimeWiringSentinel`, `NpgsqlComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexSqlGenerator` | SchemaKit's services are internal. A package of your own [adds objects through the contributor contract](write-your-own-package.md), which is experimental (`SK9001`) and stays so in `11.0.0` |
 
 ## Limits of this preview
 
