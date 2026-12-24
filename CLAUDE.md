@@ -1603,9 +1603,15 @@ what is still missing: `[SchemaFunction]`).
   as the 500000000 an `int` stored as ten times itself can be, which needs no `object`. A `float` is made of
   a number that is one alone: 0.1 and 1e300 came out as `0.1f` and as an infinity, which a plain `float`
   column was compared with too. A converter that keeps every value and a stored member are as they were
-  (`StoresAsIs`). So is an operator of a value object's own, `x.Tag == "a"`, where the converter stores
-  the member it compares (`StoresAMemberOf`): only the consumer knows what it compares, and the column
-  is that member. `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition
+  (`StoresAsIs`), but for an integer stored as a floating-point number, whose value is refused where it is
+  too large for the property. **An operator of a value object's own, `x.Tag == "a"`, is judged by asking and
+  not by reading** (`StoresWhatItEquals`): the converter makes the object of the value, has to store that very
+  value for it, and the operator has to call the two equal. The converter's expression was read at first, and
+  the review of the pull request found `x.Rank == 5` over a `ushort` refused on Npgsql, which puts a widening
+  around the member; a converter that calls a method has no member to read at all (#248). A NaN is not
+  asked, being equal to nothing. `OwnEqualityTests` has each on the three providers. **The converter may be
+  the provider's** (`StatesAConverter`), SQL Server's of a `char`, and the message says so.
+  `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition
   that is taken held to C#'s rows on SQLite and on PostgreSQL, and what is refused to be one that tells no
   row from another. A new kind of property, converter or value is one line there. Nothing of it is the
   analyzer's: only the model knows a converter, and without one the same comparison is right.

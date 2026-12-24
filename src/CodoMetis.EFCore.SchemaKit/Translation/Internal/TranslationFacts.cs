@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -103,10 +102,16 @@ internal abstract class TranslationFacts
     public virtual bool StoresAsIs(string path) => true;
 
     /// <summary>
-    /// Whether the converter of a property stores a member of this type and nothing else, as it is, so
-    /// that the column holds the value itself. False where the lambda is written.
+    /// Whether the column holds a value as it is for the object of the property's type that is equal to it,
+    /// as <c>'A'</c> for the value object of <c>'A'</c>. False where the lambda is written.
     /// </summary>
-    public virtual bool StoresAMemberOf(string path, Type type) => false;
+    /// <param name="path">The path of a property that is stored through a converter.</param>
+    /// <param name="value">A value of another type than the property's.</param>
+    /// <param name="isEqual">Whether an object of the property's type is equal to the value.</param>
+    public virtual bool StoresWhatItEquals(string path, object value, Func<object, bool> isEqual) => false;
+
+    /// <summary>Whether the model states the converter of a property; false for one a provider or a library has for its type.</summary>
+    public virtual bool StatesAConverter(string path) => true;
 
     /// <summary>
     /// Whether the columns of two property paths hold equal values for equal properties, so that
@@ -287,11 +292,36 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return stored is not null || Mapping(property)?.Converter is not { } converter || Conversions.StoresTheValue(converter.ConvertToProviderExpression);
     }
 
-    public override bool StoresAMemberOf(string path, Type type)
-        => Mapping(Scalar(path).Property)?.Converter is { } converter
-           && Conversions.Unlifted(converter.ConvertToProviderExpression) is var conversion
-           && Conversions.Unconverted(conversion.Body) is MemberExpression { Expression: ParameterExpression } member
-           && member.Type == type && Conversions.StoresTheMemberAsItIs(conversion, member);
+    // The converter is asked, and its expression is not read: a provider puts a widening around a member it
+    // has no type for, Npgsql one to int around a ushort, and a converter may call a method or test for
+    // null. The value is taken for one the column holds: the object made of it has to be stored as that
+    // very value, which a prefix or a factor is not, and to be equal to it, which it is not where the
+    // operator compares something else, a text's length.
+    public override bool StoresWhatItEquals(string path, object value, Func<object, bool> isEqual)
+    {
+        if (Mapping(Scalar(path).Property)?.Converter is not { } converter || AsStored(value, Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType) is not { } stored)
+            return false;
+
+        try
+        {
+            return converter.ConvertFromProvider(stored) is { } held && stored.Equals(converter.ConvertToProvider(held)) && isEqual(held);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // The type takes no such value, whatever its own code throws for it: no row holds it.
+            return false;
+        }
+
+        // The same number in the type of the column, and a char in a column of texts.
+        static object? AsStored(object value, Type type)
+            => value.GetType() == type                                                                                        ? value
+             : value is char && type == typeof(string)                                                                        ? value.ToString()
+             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !value.GetType().IsEnum && !type.IsEnum
+               && (!Conversions.Integers.Contains(type) || Conversions.IsWhole(value))                                        ? Held(value, type)
+             :                                                                                                                  null;
+    }
+
+    public override bool StatesAConverter(string path) => Scalar(path).Property is var property && (property.GetValueConverter() is not null || property.GetProviderClrType() is not null);
 
     // Two properties compared by == are equal in C# where their columns hold one value for them.
     // Through two converters that store equal values otherwise, a bool as 'Y' and as '1', an int
