@@ -88,6 +88,8 @@ public static class ChainModels
         public static void Build(ModelBuilder modelBuilder)
         {
             var five = 5;
+            var minus = -5;
+            object? none = null;
             modelBuilder.Entity<Invoice>().Property(x => x.Prefix).HasMaxLength(10);
             modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
             [
@@ -101,6 +103,11 @@ public static class ChainModels
                 pg.BTree(x => (object)x.Prefix + (x.TenantId + x.Number)),
                 pg.BTree(x => x.Number + x.TenantId + x.Year),
                 pg.BTree(x => x.Id, where: x => x.TenantId + (x.Year + x.Number) != "120A"),
+
+                // A negative value in front, an object that is a ?? of numbers, and one with a captured null in front of it.
+                pg.BTree(x => minus + (x.Year + x.Number)),
+                pg.BTree(x => ((object?)x.Branch ?? x.TenantId) + (x.Id + x.Prefix)),
+                pg.BTree(x => (none ?? x.TenantId) + (x.Id + x.Number)),
             ]);
         }
     }

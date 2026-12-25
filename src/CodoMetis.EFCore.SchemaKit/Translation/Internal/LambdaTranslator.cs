@@ -1331,9 +1331,11 @@ internal static partial class LambdaTranslator
     /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>
     private static Type? NoTextBehind(System.Linq.Expressions.Expression node, Scope root)
     {
+        // A captured null in front of a ?? is left out of the SQL, so the operand is what stands behind it:
+        // (none ?? x.Total) + (x.Id + x.Code) is "Total" in front, a number.
         var core = Conversions.Unconverted(node);
         while (DependsOnParameter(core, root) && core.Type == typeof(object) && core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce)
-            core = Conversions.Unconverted(coalesce.Left);
+            core = Conversions.Unconverted(IsNullValue(coalesce.Left, root) ? coalesce.Right : coalesce.Left);
 
         var type = DependsOnParameter(core, root) ? core.Type : Evaluate(core)?.GetType();
         return type is null || type == typeof(object) || Conversions.Kind(type) == Conversions.Kind(typeof(string)) ? null : type;
