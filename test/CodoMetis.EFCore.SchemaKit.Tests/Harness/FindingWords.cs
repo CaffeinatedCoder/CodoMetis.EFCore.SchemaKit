@@ -147,6 +147,13 @@ internal static partial class FindingWords
             && model.Model.GetEntityTypes().SelectMany(type => type.GetComplexProperties()).All(document => document.ComplexType.GetContainerColumnName() != column))
             yield return $"names '{column}' as a column, and the model has none of that name.";
 
+        foreach (var named in new[] { "entityType", "baseType" })
+            if (details.TryGetValue(named, out var type))
+            {
+                if (model.Model.GetEntityTypes().All(known => known.Name != type)) yield return $"names '{type}' as its {named}, and no entity type of the model has that full name.";
+                if (!finding.Message.Contains(type, StringComparison.Ordinal)) yield return $"does not name '{type}', its {named}, in its message: {finding.Message}";
+            }
+
         if (details.TryGetValue("property", out var path) && properties.All(known => known.Path != path))
             yield return $"names '{path}' as a property, and the model has none by that path.";
 

@@ -311,7 +311,7 @@ public sealed class PgJsonMemberTests
                      Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<JsonModels.SubscribersBare, JsonModels.AMemberIncludingAColumnOfTheSecond>()),
                      Assert.ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<JsonModels.SubscribersBare, JsonModels.AMemberUnderAConditionOnTheSecond>()),
                  })
-            StringAssert.Contains(refused.Message, "Subscriber is split over the tables subscribers, subscriber_details. No one of them has a column for everything");
+            StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Subscriber is split over the tables subscribers, subscriber_details. No one of them has a column for everything");
     }
 
     [TestMethod]

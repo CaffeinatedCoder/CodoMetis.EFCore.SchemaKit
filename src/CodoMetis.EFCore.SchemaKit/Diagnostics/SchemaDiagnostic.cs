@@ -29,6 +29,7 @@ namespace CodoMetis.EFCore.SchemaKit;
 /// <list type="table">
 /// <item><term><c>object</c></term><description>The declared object the finding is about: its owner, its kind, its name and where it is declared, <c>Pg.Index btree 's.ix' on Cust</c>.</description></item>
 /// <item><term><c>table</c></term><description>The table that object is on: <c>s.Cust</c>, or <c>Cust</c> where the model states no schema. Empty for an object of the model.</description></item>
+/// <item><term><c>entityType</c>, <c>baseType</c></term><description>An entity type, by the full name EF Core has for it, <c>IReadOnlyTypeBase.Name</c>: <c>Shop.Account</c>, or <c>Shop.Outer+Nested</c> for a nested class.</description></item>
 /// <item><term><c>property</c></term><description>A property, by its path in the model: <c>Rank</c>, <c>Address.City</c>.</description></item>
 /// <item><term><c>column</c></term><description>A column, by its name in the database.</description></item>
 /// <item><term><c>member</c></term><description>A member of a JSON document, by its JSON names below <c>column</c>: <c>Inner.City</c>.</description></item>

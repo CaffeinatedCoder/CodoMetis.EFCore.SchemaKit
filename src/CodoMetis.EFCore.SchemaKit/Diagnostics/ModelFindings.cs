@@ -173,13 +173,13 @@ public abstract partial record SchemaDiagnostic
         internal BelongsToBaseType(string entityType, string declaration, string baseType, string text)
             : base(DiagnosticId) => (EntityType, Declaration, BaseType, _text) = (entityType, declaration, baseType, text);
 
-        /// <summary>The entity type the declaration is on.</summary>
+        /// <summary>The entity type the declaration is on, by the full name EF Core has for it: <c>Shop.Account</c>.</summary>
         public string EntityType { get; }
 
         /// <summary>The declaration, as the model has it.</summary>
         public string Declaration { get; }
 
-        /// <summary>The base type to declare it on.</summary>
+        /// <summary>The base type to declare it on, by its full name as well.</summary>
         public string BaseType { get; }
 
         /// <inheritdoc />
@@ -210,7 +210,7 @@ public abstract partial record SchemaDiagnostic
         internal NoSingleTable(string entityType, string declaration, ValueList<string> tables, string text)
             : base(DiagnosticId) => (EntityType, Declaration, Tables, _text) = (entityType, declaration, tables, text);
 
-        /// <summary>The entity type the declaration is on.</summary>
+        /// <summary>The entity type the declaration is on, by the full name EF Core has for it: <c>Shop.Account</c>.</summary>
         public string EntityType { get; }
 
         /// <summary>The declaration, as the model has it.</summary>
@@ -249,7 +249,7 @@ public abstract partial record SchemaDiagnostic
         internal LegacyAnnotation(string entityType, string annotation, string text)
             : base(DiagnosticId) => (EntityType, Annotation, _text) = (entityType, annotation, text);
 
-        /// <summary>The entity type that carries it, itself or on one of its properties.</summary>
+        /// <summary>The entity type that carries it, itself or on one of its properties, by the full name EF Core has for it: <c>Shop.Account</c>.</summary>
         public string EntityType { get; }
 
         /// <summary>The annotation's name: <c>CustomIndex:CompositeIndexes</c>.</summary>
@@ -324,7 +324,7 @@ public abstract partial record SchemaDiagnostic
 
         internal JsonMemberTypeNotKept By(ValueList<string> usedBy) => new(EntityType, Property, StoreType, SnapshotType, usedBy);
 
-        /// <summary>The entity type.</summary>
+        /// <summary>The entity type, by the full name EF Core has for it: <c>Shop.Account</c>.</summary>
         public string EntityType { get; }
 
         /// <summary>The member, as the path of its property.</summary>

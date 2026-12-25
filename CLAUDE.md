@@ -591,7 +591,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   CONTRIBUTING.md): `object` is always the kernel's `Description`, `Pg.Index btree 's.ix' on Cust`,
   and never `index`; `table` has the schema the model states; `property` is a path of the model,
   `column` and `member` a column's name and the JSON names below it; `storeType` is a type and
-  nothing else; `reason` says nothing to do, which is `wayOut`'s. A package's kind about one object
+  nothing else; `entityType` and `baseType` are an entity type's full name, below; `reason` says
+  nothing to do, which is `wayOut`'s. A package's kind about one object
   has `table object … wayOut`, as parameters and as details. `FindingWordsTests` of the kernel and
   both packages holds a real finding of every kind to it, from the rows of the tables of refusals
   and of ways out, as they are and in a default schema: a kind without a row fails there. That a
@@ -602,6 +603,16 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   of SQL Server takes (`WhatAFilterTakes`), which is all there is to say where a form is the reason;
   an exception no finding needs any more fails. What a finding lists or shows, its `usedBy` and its
   `statement`, is in its message too.
+- **`SK1007`, `SK1008`, `SK1009` and `SK1011` name an entity type by `IReadOnlyTypeBase.Name`** (#675,
+  decided by the maintainer on 2026-12-25), in `entityType`, in `SK1007`'s `baseType` and in the
+  message, never by `ShortName()`: two entity types can share that. It is EF Core's own text for
+  every shape, taken from the context's own model
+  (`The_full_name_is_EF_Cores_for_every_shape_of_an_entity_type`): the compiled snapshot has the same
+  for each but an owned type, `Depot.Home#Address`, whose class it writes out in full. And
+  `A_finding_names_an_entity_type_by_its_full_name` has every way to one of the four on two entity
+  types of one short name: a new way gets its row there. A refusal of the four that a snapshot meets
+  has no finding and is thrown with the same text. A description, `… on Account`, and every other
+  message keep the short name (#676).
 - **What stays an exception without an id** (the same list, on #44): the wiring's checks, an owner
   without a contributor among them; what is refused where a declaration is written; a stored
   value edited by hand; the resolver's, a dialect's and a contributor's checks in `Resolve`,
@@ -4730,9 +4741,9 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   for where they are made. Equal findings are one within an object and never across objects
   (`A_finding_is_said_of_each_object_whose_statement_carries_it`): merged, of two indexes with one
   mistake the consumer was told of one. `SK1010` and `SK1011` are one thing to fix, and stay one
-  finding with `usedBy`: a name, and a member of an entity type, which is told by the entity type itself.
-  The finding names that by its short name, and keyed by the finding, two entity types of one short
-  name were one (`A_member_of_each_of_two_entity_types_of_one_short_name_is_two_findings_of_SK1011`).
+  finding with `usedBy`: a name, and a member of an entity type, which is told by the entity type itself
+  and not by what the finding calls it. Keyed by a short name, two entity types that share one were
+  one finding (`A_member_of_each_of_two_entity_types_of_one_short_name_is_two_findings_of_SK1011`).
   The member has a default, by the test of `OrderOf` (#406): a kind that never
   heard of it is reported as it was made, once for each object
   (`A_finding_that_takes_no_object_is_reported_once_for_each_index`). A finding is attached and no
