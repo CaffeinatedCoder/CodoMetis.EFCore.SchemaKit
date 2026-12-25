@@ -28,6 +28,9 @@ internal static class HostileSlots
     /// <summary>No SQL: the value by itself, with whatever the text puts around it.</summary>
     private static readonly Written AsAValue = (value, gap, _, _) => value + gap;
 
+    /// <summary>The slot whose SQL is the last of its statement: no option, no parenthesis and no other condition behind it.</summary>
+    public const string WithNothingBehind = "Nonclustered key, where, without options";
+
     private static readonly SqlServerSchema<Ticket> OfTickets = SqlServerSchema.For<Ticket>();
 
     private static ValueList<ISqlServerKey<Ticket>> Keys(params ISqlServerKey<Ticket>[] keys) => [.. keys];
@@ -41,7 +44,7 @@ internal static class HostileSlots
         Slot("Key", Path, (ss, t) => ss.Nonclustered(Keys(ss.Key(x => Sql.Raw<int>(t)).Desc()))),
         Slot("Clustered", Path, (ss, t) => ss.Clustered(x => Sql.Raw<int>(t))),
         Slot("Nonclustered key", Path, (ss, t) => ss.Nonclustered(x => Sql.Raw<int>(t))),
-        Slot("Nonclustered key, where, without options", Condition, (ss, t) => ss.Nonclustered(x => x.QueueId, false, x => Sql.Raw<bool>(t))),
+        Slot(WithNothingBehind, Condition, (ss, t) => ss.Nonclustered(x => x.QueueId, false, x => Sql.Raw<bool>(t))),
         Slot("Nonclustered key, where, ahead of every option", Condition, (ss, t) => ss.Nonclustered(x => x.QueueId, true, x => Sql.Raw<bool>(t), Carried(x => x.Rank), 80, true, true, Compression.Page)),
         Slot("Nonclustered key, include", Path, (ss, t) => ss.Nonclustered(x => x.QueueId, false, null, Carried(x => Sql.Raw<object>(t)))),
         Slot("Nonclustered keys, where", Condition, (ss, t) => ss.Nonclustered(Keys(ss.Key(x => x.QueueId)), false, x => Sql.Raw<bool>(t), null, 80)),

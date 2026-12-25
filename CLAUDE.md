@@ -2394,7 +2394,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
   (`SqlComments.Terminators`): brackets and backticks as names or not, a comment in another or
   not, a dollar quote or not, a backslash that escapes or not, each reading in which everything
   ends. `$$a; -- c$$` is a value, and `[it's] IS NOT NULL AND [Note] <> N'a; -- b'` has one behind a
-  name: read one way alone, each lost a character without a word. SQL that is nothing else is left, for `SchemaSql` or the server to
+  name: read one way alone, each lost a character without a word. Where the readings do not agree the
+  `;` stays, and PostgreSQL's package takes it out by the server's own reading (#657, below with
+  `PgCarried`). SQL Server's refuses it with Msg 102 when an option or a parenthesis stands behind it,
+  as `HostileTextTests` there has it. SQL that is nothing else is left, for `SchemaSql` or the server to
   refuse, since a condition without it would be none
   (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
   `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
@@ -3174,7 +3177,15 @@ what is still missing).
   which `SchemaSql.Statement` asks last, so every contributor's statement has it, a third party's
   too, and nothing stored and no descriptor moves: a snapshot of `preview.7` with such a text is the
   model (`A_text_of_several_lines_is_written_on_one_line_in_every_kind_of_object`). Every other
-  statement is the text it was.
+  statement is the text it was, but for one thing it takes out.
+- **A `;` that only blanks and comments part from the next one, or from a closing parenthesis, is
+  taken out by the same pass** (#657). The kernel leaves one of SQL written by hand where its readings do
+  not agree, `'c:\'; -- it's the root` or `$$a -- b$$; -- c`, and the statement's own behind the comment's
+  line was a second one, which no idempotent script takes (42601). This is the one place that reads
+  as the server does, and the replay of a 5.x index goes through it too
+  (`A_terminator_that_ends_nothing_is_taken_out`,
+  `What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it`). Nothing stored and no
+  descriptor moves.
 - **That it is the same object is the server's word, form by form, on every way**
   (`Every_path_builds_the_object_each_carried_form_means`, `Every_path_carries_a_name_and_a_JSON_name_too`),
   for every two texts in a row, joined in five ways
