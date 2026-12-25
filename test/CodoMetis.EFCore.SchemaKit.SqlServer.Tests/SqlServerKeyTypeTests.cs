@@ -57,7 +57,7 @@ public sealed class SqlServerKeyTypeTests
 
         Assert.AreEqual("SK3003", finding.Id);
         Assert.AreEqual("Customers", finding.Table);
-        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Customers_Name' on Customer", finding.Index);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Customers_Name' on Customer", finding.Object);
         Assert.AreEqual("Name", finding.Property);
         Assert.AreEqual("nvarchar(max)", finding.StoreType);
         StringAssert.Contains(finding.WayOut, "HasMaxLength(…)");
@@ -67,7 +67,7 @@ public sealed class SqlServerKeyTypeTests
             $"'nvarchar(max)', which SQL Server does not take as the key of an index. {finding.WayOut}",
             finding.Message);
         CollectionAssert.AreEquivalent(
-            new[] { "table=Customers", $"index={finding.Index}", "property=Name", "storeType=nvarchar(max)", $"wayOut={finding.WayOut}" },
+            new[] { "table=Customers", $"object={finding.Object}", "property=Name", "storeType=nvarchar(max)", "sparse=false", $"wayOut={finding.WayOut}" },
             finding.Details.Select(detail => $"{detail.Key}={detail.Value}").ToList());
 
         // The two ways out the message names.
@@ -115,7 +115,7 @@ public sealed class SqlServerKeyTypeTests
 
         var findings = Refused(context);
         CollectionAssert.AreEqual(new[] { "Title", "Tag" }, findings.Select(finding => finding.Property).ToList());
-        Assert.IsTrue(findings.TrueForAll(finding => finding.Index == "SqlServer.Index clustered 'CX_tickets' on Ticket"));
+        Assert.IsTrue(findings.TrueForAll(finding => finding.Object == "SqlServer.Index clustered 'CX_tickets' on Ticket"));
     }
 
     /// <summary>
@@ -138,10 +138,10 @@ public sealed class SqlServerKeyTypeTests
 
         using var refused = ByTag(sparse: true, 50, ss => ss.Clustered(x => x.Tag, name: "CX_tag"));
         var finding = Refused(refused).Single();
-        Assert.AreEqual("nvarchar(50) SPARSE", finding.StoreType);
+        Assert.AreEqual(("nvarchar(50)", true, "true"), (finding.StoreType, finding.Sparse, finding.Details["sparse"]));
         Assert.AreEqual(
-            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on Ticket on the table 'Tickets', and its column has the type " +
-            $"'nvarchar(50) SPARSE', which SQL Server does not take as the key of a clustered index. {finding.WayOut}",
+            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on Ticket on the table 'Tickets', and its column of the type " +
+            $"'nvarchar(50)' is sparse, which the key of a clustered index cannot be on SQL Server. {finding.WayOut}",
             finding.Message);
         StringAssert.Contains(finding.WayOut, "take IsSparse() off the property");
         StringAssert.Contains(finding.WayOut, "ss.Nonclustered(…)");

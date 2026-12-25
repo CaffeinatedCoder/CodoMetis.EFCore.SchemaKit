@@ -189,6 +189,10 @@ public sealed record SqlFragment
     /// there, it would keep a project whose snapshot holds the declaration from the migration that
     /// takes it out, since the way back creates it.
     /// </summary>
+    /// <remarks>
+    /// The finding is said of each object whose statement writes the SQL. A kind that names the
+    /// object and its table overrides <see cref="SchemaDiagnostic.SaidOf" />, which hands it both.
+    /// </remarks>
     /// <param name="finding">The finding, a kind of the package's own.</param>
     public SqlFragment WithFinding(SchemaDiagnostic finding)
     {

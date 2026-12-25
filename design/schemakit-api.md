@@ -934,13 +934,14 @@ model neither declares nor lets go is refused, and not dropped (#479).
 - **Shape.** `SchemaDiagnostic` is an open base type with `Id`, `Message` and `Details` (#317), so that
   a kind added later breaks no consumer's switch. `SK1xxx` are the kernel's, `SK2xxx` the analyzer's,
   `SK3xxx` the SQL Server package's, `SK4xxx` the PostgreSQL package's. A package outside the repository
-  has a prefix of its own. An id is permanent once it ships.
+  has a prefix of its own. An id is permanent once it ships, and so are the names of the details: one
+  thing has one name and one format in every kind (#653), which `SchemaDiagnostic`'s documentation lists.
 - **All at once.** Every finding of the context's own model arrives in one `SchemaValidationException`,
   and none is a consequence of another (#44).
 - **Of the own model alone.** Nothing on the way to a statement throws for what a declaration says: a
   name or a fragment carries its finding (`Identifier.Finding`, `SqlFragment.WithFinding`), which is
   reported of the own model, where the object's create writes that value, and passed over in a
-  snapshot. Thrown, it would keep a project from the
+  snapshot. It is said of each such object: `SaidOf` hands it the object and its table (#652). Thrown, it would keep a project from the
   migration that takes the object out (#545).
 - **A name claim is a kind, a scope and a name** (#396). A kind is a value the provider's package hands
   out, `PgNameKinds.Relation` for one. The dialect claims EF Core's own objects, and says whether two

@@ -20,11 +20,11 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer;
 /// a word, and the model is one no path builds from nothing. On a table that is excluded from
 /// migrations a primary key the model says nothing of is not judged: the model does not create it.
 /// </remarks>
-/// <param name="Table">The table, as the database names it: <c>dbo.Invoices</c>, or <c>Invoices</c> in the default schema.</param>
-/// <param name="Index">The declared clustered index that is one too many.</param>
+/// <param name="Table">The table, as the database names it: <c>dbo.Invoices</c>, or <c>Invoices</c> where the model states no schema.</param>
+/// <param name="Object">The declared clustered index that is one too many.</param>
 /// <param name="Holder">What is the table's clustered index already.</param>
 /// <param name="WayOut">What to change in the model so that the table has one clustered index.</param>
-public sealed record SecondClusteredIndex(string Table, string Index, string Holder, string WayOut)
+public sealed record SecondClusteredIndex(string Table, string Object, string Holder, string WayOut)
     : SchemaDiagnostic(SecondClusteredIndex.DiagnosticId)
 {
     /// <summary>The id of a second clustered index on a table: <c>SK3001</c>.</summary>
@@ -32,14 +32,14 @@ public sealed record SecondClusteredIndex(string Table, string Index, string Hol
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: {Index} is a clustered index of the table '{Table}', and {Holder} is its clustered index already. " +
+        => $"{Id}: {Object} is a clustered index of the table '{Table}', and {Holder} is its clustered index already. " +
            $"SQL Server keeps one clustered index for a table (Msg 1902). {WayOut}";
 
-    /// <summary><c>table</c>, <c>index</c>, <c>holder</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    /// <summary><c>table</c>, <c>object</c>, <c>holder</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["table"] = Table,
-        ["index"] = Index,
+        ["object"] = Object,
         ["holder"] = Holder,
         ["wayOut"] = WayOut,
     };
@@ -53,10 +53,11 @@ public sealed record SecondClusteredIndex(string Table, string Index, string Hol
 /// model and not of the line the lambda is written on.
 /// </summary>
 /// <param name="Table">The table, as the database names it.</param>
-/// <param name="Index">The declared index.</param>
+/// <param name="Object">The declared index.</param>
 /// <param name="Condition">The condition as the model stores it, with each column by its property's path in braces.</param>
 /// <param name="Reason">Why SQL Server takes no filter of it.</param>
-public sealed record FilterNotTaken(string Table, string Index, string Condition, string Reason)
+/// <param name="WayOut">What to write in the model instead.</param>
+public sealed record FilterNotTaken(string Table, string Object, string Condition, string Reason, string WayOut)
     : SchemaDiagnostic(FilterNotTaken.DiagnosticId)
 {
     /// <summary>The id of a condition SQL Server takes no filter of: <c>SK3002</c>.</summary>
@@ -64,17 +65,16 @@ public sealed record FilterNotTaken(string Table, string Index, string Condition
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: the condition of {Index} on the table '{Table}' is '{Condition}', and SQL Server takes no such filter: {Reason}" +
-           // Of a column whose type is the reason no form is taken, and the reason says what is.
-           (Reason.EndsWith(SqlServerStrings.FilterByAnotherColumn, StringComparison.Ordinal) ? "" : $" {SqlServerStrings.WhatAFilterTakes} {SqlServerStrings.ByHand}");
+        => $"{Id}: the condition of {Object} on the table '{Table}' is '{Condition}', and SQL Server takes no such filter: {Reason} {WayOut}";
 
-    /// <summary><c>table</c>, <c>index</c>, <c>condition</c> and <c>reason</c>, as the properties of the same names.</summary>
+    /// <summary><c>table</c>, <c>object</c>, <c>condition</c>, <c>reason</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["table"] = Table,
-        ["index"] = Index,
+        ["object"] = Object,
         ["condition"] = Condition,
         ["reason"] = Reason,
+        ["wayOut"] = WayOut,
     };
 }
 
@@ -93,14 +93,15 @@ public sealed record FilterNotTaken(string Table, string Index, string Condition
 /// and every type nobody measured.
 /// </remarks>
 /// <param name="Table">The table, as the database names it.</param>
-/// <param name="Index">The declared index.</param>
+/// <param name="Object">The declared index.</param>
 /// <param name="Property">The key, as the path of its property: <c>Name</c>, or <c>Address.City</c>.</param>
-/// <param name="StoreType">
-/// The type of the key's column, as the model has it: <c>nvarchar(max)</c>. Of a sparse column with
-/// the word its definition has: <c>nvarchar(50) SPARSE</c>.
+/// <param name="StoreType">The type of the key's column, as the model has it: <c>nvarchar(max)</c>.</param>
+/// <param name="Sparse">
+/// Whether the model says the column is sparse, <c>IsSparse()</c>. No key of a clustered index is; a
+/// key of a nonclustered one may be, and then the type is what is not taken.
 /// </param>
 /// <param name="WayOut">What to change in the model so that the server takes the index.</param>
-public sealed record KeyNotTaken(string Table, string Index, string Property, string StoreType, string WayOut)
+public sealed record KeyNotTaken(string Table, string Object, string Property, string StoreType, bool Sparse, string WayOut)
     : SchemaDiagnostic(KeyNotTaken.DiagnosticId)
 {
     /// <summary>The id of a key SQL Server does not take: <c>SK3003</c>.</summary>
@@ -108,16 +109,25 @@ public sealed record KeyNotTaken(string Table, string Index, string Property, st
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: '{Property}' is a key of {Index} on the table '{Table}', and its column has the type '{StoreType}', " +
-           $"which SQL Server does not take as the key of {(StoreType.EndsWith(" SPARSE", StringComparison.Ordinal) ? "a clustered index" : "an index")}. {WayOut}";
+        => $"{Id}: '{Property}' is a key of {Object} on the table '{Table}', and its column " +
+           // A type that no index takes is the reason whatever else the column is. Where the type is
+           // one a key has, that the column is sparse is the reason, and the type is not said to be.
+           (Sparse && SqlServerKeyTypes.WayOut(StoreType) is null
+               ? $"of the type '{StoreType}' is sparse, which the key of a clustered index cannot be on SQL Server."
+               : $"{(Sparse ? "is sparse and " : "")}has the type '{StoreType}', which SQL Server does not take as the key of an index.") +
+           $" {WayOut}";
 
-    /// <summary><c>table</c>, <c>index</c>, <c>property</c>, <c>storeType</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    /// <summary>
+    /// <c>table</c>, <c>object</c>, <c>property</c>, <c>storeType</c>, <c>sparse</c> and <c>wayOut</c>, as the
+    /// properties of the same names; <c>sparse</c> is <c>true</c> or <c>false</c>.
+    /// </summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["table"] = Table,
-        ["index"] = Index,
+        ["object"] = Object,
         ["property"] = Property,
         ["storeType"] = StoreType,
+        ["sparse"] = Sparse ? "true" : "false",
         ["wayOut"] = WayOut,
     };
 }
@@ -126,47 +136,79 @@ public sealed record KeyNotTaken(string Table, string Index, string Property, st
 /// An index reads a member of a JSON document, as a key, as a column it carries or in its filter: it
 /// is made of columns, and a member is an expression over one.
 /// </summary>
-/// <param name="Container">The column that holds the document.</param>
-/// <param name="Member">The member's path in the document.</param>
-public sealed record MemberNotIndexed(string Container, string Member)
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Object">The declared index.</param>
+/// <param name="Column">The column that holds the document, by its name in the database.</param>
+/// <param name="Member">The member, by its JSON names in the document: <c>Inner.City</c>.</param>
+/// <param name="WayOut">What to change in the model.</param>
+public sealed record MemberNotIndexed(string Table, string Object, string Column, string Member, string WayOut)
     : SchemaDiagnostic(MemberNotIndexed.DiagnosticId)
 {
+    /// <summary>Of a member, where the dialect writes it: the index that reads it is not known there.</summary>
+    internal MemberNotIndexed(string column, string member) : this("", "", column, member, SqlServerStrings.WayOutOfAMember)
+    {
+    }
+
     /// <summary>The id of such a member: <c>SK3004</c>.</summary>
     public const string DiagnosticId = "SK3004";
 
     /// <inheritdoc />
-    public override string Message => $"{Id}: {SqlServerStrings.NoIndexOnAMember(Container, Member)}";
+    public override string Message => $"{Id}: {SqlServerStrings.NoIndexOnAMember(Object, Table, Column, Member)} {WayOut}";
 
-    /// <summary><c>container</c> and <c>member</c>, as the properties of the same names.</summary>
+    /// <inheritdoc />
+    protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Object = declaredObject, Table = table };
+
+    /// <summary><c>table</c>, <c>object</c>, <c>column</c>, <c>member</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["container"] = Container,
+        ["table"] = Table,
+        ["object"] = Object,
+        ["column"] = Column,
         ["member"] = Member,
+        ["wayOut"] = WayOut,
     };
 }
 
 /// <summary>
-/// The statement that creates an index holds text that is not the same on every way a migration is
-/// applied: a line break inside a string or inside a name, the index's own, its table's or a
-/// column's. In an index with a filter, whose statement is written as one string constant, also a
-/// line that begins with <c>GO</c>, or a backslash at the end of a line.
+/// The statement that creates an index holds text that is not carried as it is on every way a
+/// migration is applied: a line break inside a string or inside a name, the index's own, its
+/// table's or a column's, which EF Core's commands and an idempotent script each write otherwise.
+/// In an index with a filter, whose statement is written as one string constant, also a backslash
+/// at the end of a line, which no way carries, and a line that begins with <c>GO</c>, at which a
+/// tool that runs a script cuts it.
 /// </summary>
-/// <param name="Text">The statement.</param>
-/// <param name="Reason">Which of the three it is, what comes of it, and what to write instead.</param>
-public sealed record TextNotCarried(string Text, string Reason)
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Object">The declared index.</param>
+/// <param name="Statement">The statement.</param>
+/// <param name="Reason">Which of the three it is, and what comes of it.</param>
+/// <param name="WayOut">What to write in the model instead.</param>
+public sealed record TextNotCarried(string Table, string Object, string Statement, string Reason, string WayOut)
     : SchemaDiagnostic(TextNotCarried.DiagnosticId)
 {
+    /// <summary>Of a statement, where the dialect is asked about it: the index it creates is not known there.</summary>
+    internal TextNotCarried(string statement, string reason, string wayOut) : this("", "", statement, reason, wayOut)
+    {
+    }
+
     /// <summary>The id of such a text: <c>SK3005</c>.</summary>
     public const string DiagnosticId = "SK3005";
 
     /// <inheritdoc />
-    public override string Message => $"{Id}: {Reason} The statement: '{Text}'.";
+    public override string Message
+        => $"{Id}: the statement that creates {Object} on the table '{Table}' holds text that is not carried as it is on every way a migration is applied. " +
+           $"{Reason} {WayOut} The statement: '{Statement}'.";
 
-    /// <summary><c>text</c> and <c>reason</c>, as the properties of the same names.</summary>
+    /// <inheritdoc />
+    protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Object = declaredObject, Table = table };
+
+    /// <summary><c>table</c>, <c>object</c>, <c>statement</c>, <c>reason</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["text"] = Text,
+        ["table"] = Table,
+        ["object"] = Object,
+        ["statement"] = Statement,
         ["reason"] = Reason,
+        ["wayOut"] = WayOut,
     };
 }
 
@@ -180,11 +222,11 @@ public sealed record TextNotCarried(string Text, string Reason)
 /// migrations are the server's to judge.
 /// </remarks>
 /// <param name="Table">The table, as the database names it.</param>
-/// <param name="Index">The declared index.</param>
+/// <param name="Object">The declared index.</param>
 /// <param name="Property">The carried column, as the path of its property.</param>
 /// <param name="StoreType">The type of the column, as the model has it: <c>ntext</c>.</param>
 /// <param name="WayOut">What to change in the model so that the server takes the index.</param>
-public sealed record CarriedColumnNotTaken(string Table, string Index, string Property, string StoreType, string WayOut)
+public sealed record CarriedColumnNotTaken(string Table, string Object, string Property, string StoreType, string WayOut)
     : SchemaDiagnostic(CarriedColumnNotTaken.DiagnosticId)
 {
     /// <summary>The id of a carried column SQL Server does not take: <c>SK3007</c>.</summary>
@@ -192,14 +234,14 @@ public sealed record CarriedColumnNotTaken(string Table, string Index, string Pr
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: '{Property}' is a carried column of {Index} on the table '{Table}', and its column has the type '{StoreType}', " +
+        => $"{Id}: '{Property}' is a carried column of {Object} on the table '{Table}', and its column has the type '{StoreType}', " +
            $"which SQL Server carries in no index (Msg 1999). {WayOut}";
 
-    /// <summary><c>table</c>, <c>index</c>, <c>property</c>, <c>storeType</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    /// <summary><c>table</c>, <c>object</c>, <c>property</c>, <c>storeType</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["table"] = Table,
-        ["index"] = Index,
+        ["object"] = Object,
         ["property"] = Property,
         ["storeType"] = StoreType,
         ["wayOut"] = WayOut,
@@ -222,11 +264,11 @@ public sealed record CarriedColumnNotTaken(string Table, string Index, string Pr
 /// after the other can have the index. Without <c>online:</c> it is the same index.
 /// </remarks>
 /// <param name="Table">The table, as the database names it.</param>
-/// <param name="Index">The declared index.</param>
+/// <param name="Object">The declared index.</param>
 /// <param name="Option">The option, as the statement has it: <c>DATA_COMPRESSION = PAGE</c>, <c>ONLINE = ON</c>.</param>
 /// <param name="Column">The first column of the table that rules it out, by its name in the database.</param>
 /// <param name="WayOut">What to change in the model so that the server takes the index.</param>
-public sealed record OptionNotTaken(string Table, string Index, string Option, string Column, string WayOut)
+public sealed record OptionNotTaken(string Table, string Object, string Option, string Column, string WayOut)
     : SchemaDiagnostic(OptionNotTaken.DiagnosticId)
 {
     /// <summary>The id of an option of an index that a column of its table rules out: <c>SK3008</c>.</summary>
@@ -234,13 +276,13 @@ public sealed record OptionNotTaken(string Table, string Index, string Option, s
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: {Index} on the table '{Table}' is declared with {Option}, and SQL Server does not build it so on a table with the column '{Column}'. {WayOut}";
+        => $"{Id}: {Object} on the table '{Table}' is declared with {Option}, and SQL Server does not build it so on a table with the column '{Column}'. {WayOut}";
 
-    /// <summary><c>table</c>, <c>index</c>, <c>option</c>, <c>column</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    /// <summary><c>table</c>, <c>object</c>, <c>option</c>, <c>column</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["table"] = Table,
-        ["index"] = Index,
+        ["object"] = Object,
         ["option"] = Option,
         ["column"] = Column,
         ["wayOut"] = WayOut,
@@ -257,10 +299,10 @@ public sealed record OptionNotTaken(string Table, string Index, string Option, s
 /// </summary>
 /// <remarks>One finding for each character. A snapshot that holds one is read as it is.</remarks>
 /// <param name="Table">The table, as the database names it.</param>
-/// <param name="Index">The declared index.</param>
+/// <param name="Object">The declared index.</param>
 /// <param name="Character">The character by its code: <c>U+2028</c>.</param>
 /// <param name="WayOut">What to change in the model.</param>
-public sealed record CharacterNotCarried(string Table, string Index, string Character, string WayOut)
+public sealed record CharacterNotCarried(string Table, string Object, string Character, string WayOut)
     : SchemaDiagnostic(CharacterNotCarried.DiagnosticId)
 {
     /// <summary>The id of a character no migration of EF Core's carries: <c>SK3006</c>.</summary>
@@ -268,14 +310,14 @@ public sealed record CharacterNotCarried(string Table, string Index, string Char
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: {Index} on the table '{Table}' holds the character {Character}. EF Core writes it into a migration as it is, where it ends " +
+        => $"{Id}: {Object} on the table '{Table}' holds the character {Character}. EF Core writes it into a migration as it is, where it ends " +
            $"a line of C#, so the migration would not compile, and SQL Server has no other way to write it here. {WayOut}";
 
-    /// <summary><c>table</c>, <c>index</c>, <c>character</c> and <c>wayOut</c>, as the properties of the same names.</summary>
+    /// <summary><c>table</c>, <c>object</c>, <c>character</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["table"] = Table,
-        ["index"] = Index,
+        ["object"] = Object,
         ["character"] = Character,
         ["wayOut"] = WayOut,
     };

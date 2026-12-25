@@ -187,10 +187,19 @@ internal sealed record ProbeTextNotCarried(string Text, string Reason) : SchemaD
 {
     public const string DiagnosticId = "PROBE1002";
 
-    public override string Message => $"{Id}: {Reason}. The statement: '{Text}'.";
+    // The dialect knows the statement and not the index: the kernel says which it is, and its table.
+    public string Index { get; init; } = "";
+
+    public string Table { get; init; } = "";
+
+    protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Index = declaredObject, Table = table };
+
+    public override string Message => $"{Id}: {Index} on '{Table}': {Reason}. The statement: '{Text}'.";
 
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["table"] = Table,
+        ["object"] = Index,
         ["text"] = Text,
         ["reason"] = Reason,
     };

@@ -13,10 +13,12 @@ internal static class SqlServerStrings
     public static string IncludeTakesAProperty(string lambda)
         => $"An included column is one property, and '{lambda}' is more than that: an index carries columns, not expressions.";
 
-    public static string NoIndexOnAMember(string container, string member)
-        => $"'{member}' is a member of the JSON document in the column '{container}', and an index of SQL Server is made of columns. " +
-           "Give the member a computed column that is persisted, and name that column's property as a key or as a column the index carries. " +
-           "The condition of an index reads no member either: SQL Server compares a column there, and takes no computed one (Msg 10609).";
+    public static string NoIndexOnAMember(string index, string table, string column, string member)
+        => $"{index} on the table '{table}' reads '{member}', a member of the JSON document in the column '{column}', and an index of SQL Server is made of columns.";
+
+    public const string WayOutOfAMember =
+        "Give the member a computed column that is persisted, and name that column's property as a key or as a column the index carries. " +
+        "The condition of an index reads no member either: SQL Server compares a column there, and takes no computed one (Msg 10609).";
 
     public const string IndexNeedsAKey = "An index needs at least one key, and none of them may be null.";
 
@@ -78,12 +80,15 @@ internal static class SqlServerStrings
         => $"it reads the column '{column}', which is computed, and SQL Server takes no computed column in the filter of an index, persisted or not (Msg 10609).";
 
     public static string FilterReadsAClrType(string column, string storeType)
-        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null and SQL written by hand included (Msg 10619). {FilterByAnotherColumn}";
+        => $"it reads the column '{column}' of the type '{storeType}', and SQL Server takes no column of a CLR type in the filter of an index, a test for null and SQL written by hand included (Msg 10619).";
 
     public static string FilterComparesAType(string column, string storeType)
-        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken. {FilterByAnotherColumn}";
+        => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken.";
 
-    /// <summary>The end of a reason that is the column's type: no other form of the condition is taken, so the message names none.</summary>
+    /// <summary>
+    /// The way out where the reason is the column, that it is computed or its type: no other form of
+    /// the condition is taken, so it names none.
+    /// </summary>
     public const string FilterByAnotherColumn =
         "Filter by another column, such as a flag your application sets, or declare the index without a condition.";
 
@@ -170,19 +175,29 @@ internal static class SqlServerStrings
 
     public const string FilterHasAnOr =
         "it has an OR (Msg 156). A comparison with a property that can be null keeps the rows where it is null, as C# does, and that is written with an OR: " +
-        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL. To leave those rows out, test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR. " +
+        "x.Tag != \"a\" is [Tag] <> N'a' OR [Tag] IS NULL.";
+
+    public const string WayOutOfAnOr =
+        "To leave those rows out, test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR. " +
         "Of several values, each stands behind the test with no other condition between them: x.Tag != null && x.Tag != \"a\" && x.Tag != \"b\".";
 
     public const string FilterHasANot =
-        "it has a NOT (Msg 156). A negation of SQL written by hand is written as one, since nothing knows what holds where that SQL does not: " +
-        "write the condition that holds instead into the SQL, Sql.Raw<bool>(\"{Rank} <= 1\") for !Sql.Raw<bool>(\"{Rank} > 1\").";
+        "it has a NOT (Msg 156). A negation of SQL written by hand is written as one, since nothing knows what holds where that SQL does not.";
+
+    public const string WayOutOfANot =
+        "Write the condition that holds instead into the SQL, Sql.Raw<bool>(\"{Rank} <= 1\") for !Sql.Raw<bool>(\"{Rank} > 1\").";
 
     public const string FilterHasACase =
-        "it has a CASE (Msg 10735), which is how the negation of a comparison keeps the rows where the property is null. " +
+        "it has a CASE (Msg 10735), which is how the negation of a comparison keeps the rows where the property is null.";
+
+    public const string WayOutOfACase =
         "To leave those rows out, test the property for null first, with HasValue: x.Score.HasValue && !(x.Score > 5) has no CASE.";
 
     public const string FilterCastsAColumn =
-        "it casts where a column has to stand as it is (Msg 10735). A property compared with a value of a wider type is cast to that type: compare it with a value of its own type, x.Count == 5 and not x.Count == 5L.";
+        "it casts where a column has to stand as it is (Msg 10735). A property compared with a value of a wider type is cast to that type.";
+
+    public const string WayOutOfACastColumn =
+        "Compare the property with a value of its own type, x.Count == 5 and not x.Count == 5L.";
 
     public static string FilterHasAColumnThere(string path)
         => $"'{path}' stands where a value has to (Msg 10735): a column is compared with a value, not with another column.";
@@ -202,15 +217,23 @@ internal static class SqlServerStrings
 
     public const string ConstantContinuesALine =
         "The statement has a backslash at the end of a line. SQL Server reads a backslash before a line break in a constant as a line that goes on, " +
-        "and takes both out, so the database would hold another text than the model. Put something after the backslash on its line, or end the line elsewhere.";
+        "and takes both out, so the database would hold another text than the model.";
+
+    public const string WayOutOfAContinuedLine =
+        "Put something after the backslash on its line, or end the line elsewhere.";
 
     public const string ConstantSeparatesABatch =
         "The statement has a line that begins with GO. A script is cut into batches at such a line by the tools that run one, " +
-        "and a statement cut in two does not run. Put something in front of GO on its line.";
+        "and a statement cut in two does not run.";
+
+    public const string WayOutOfABatchSeparator =
+        "Put something in front of GO on its line.";
 
     public const string ConstantBreaksALineInAQuote =
         "The statement has a line break inside a string or a delimited name. EF Core writes the line breaks of a migration anew when it runs it by commands, " +
-        "as the machine's own, and an idempotent script indents every line, so the value or the name would be another one on each way. " +
+        "as the machine's own, and an idempotent script indents every line, so the value or the name would be another one on each way.";
+
+    public const string WayOutOfALineBreakInAQuote =
         "Keep the string or the name on one line. Where you wrote no line break, a string or a name in the statement is not closed, " +
         "and what follows it on the next line is read as part of it: close it.";
 

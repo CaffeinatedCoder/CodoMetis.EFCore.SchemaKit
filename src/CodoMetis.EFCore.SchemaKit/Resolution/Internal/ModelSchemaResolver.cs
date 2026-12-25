@@ -356,7 +356,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         var member = new JsonMember(container, [.. walked.JsonNames], KindOf(walked), JsonStoreType(walked, path), MappingOf(walked, path));
         var written = Dialect.JsonMember(member, Sql);
         if (TypeOfTheSnapshot(walked, member, written) is { } snapshotType)
-            written = written.WithFinding(new SchemaDiagnostic.JsonMemberTypeNotKept(_entityType.ShortName(), path, member.StoreType, snapshotType));
+            written = written.WithFinding(new SchemaDiagnostic.JsonMemberTypeNotKept(_entityType.ShortName(), path, member.StoreType, snapshotType, usedBy: []));
 
         // The document's column and the names, never the SQL: a member rendered differently is
         // still the same name. It is read as an expression wherever it stands, since that is what

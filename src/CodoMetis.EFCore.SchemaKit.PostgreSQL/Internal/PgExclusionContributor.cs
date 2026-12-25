@@ -79,8 +79,7 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
         keys = keys.With(PgJsonMembers.NotImmutable(
             resolver,
             own.Model,
-            [.. elements.SelectMany(element => PgJsonMembers.PathsOf(element.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheConstraint(name.Name)));
+            [.. elements.SelectMany(element => PgJsonMembers.PathsOf(element.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []]));
 
         return new PgExclusionDescriptor(
             resolver.Table,

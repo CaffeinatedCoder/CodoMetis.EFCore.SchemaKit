@@ -326,14 +326,14 @@ public sealed class SqlServerWiringTests
     /// </summary>
     private static readonly FindingKind[] Findings =
     [
-        new("SK3001", "SecondClusteredIndex", "Table Index Holder WayOut", "table index holder wayOut"),
-        new("SK3002", "FilterNotTaken", "Table Index Condition Reason", "table index condition reason"),
-        new("SK3003", "KeyNotTaken", "Table Index Property StoreType WayOut", "table index property storeType wayOut"),
-        new("SK3004", "MemberNotIndexed", "Container Member", "container member"),
-        new("SK3005", "TextNotCarried", "Text Reason", "text reason"),
-        new("SK3006", "CharacterNotCarried", "Table Index Character WayOut", "table index character wayOut"),
-        new("SK3007", "CarriedColumnNotTaken", "Table Index Property StoreType WayOut", "table index property storeType wayOut"),
-        new("SK3008", "OptionNotTaken", "Table Index Option Column WayOut", "table index option column wayOut"),
+        new("SK3001", "SecondClusteredIndex", "Table Object Holder WayOut", "table object holder wayOut"),
+        new("SK3002", "FilterNotTaken", "Table Object Condition Reason WayOut", "table object condition reason wayOut"),
+        new("SK3003", "KeyNotTaken", "Table Object Property StoreType Sparse WayOut", "table object property storeType sparse wayOut"),
+        new("SK3004", "MemberNotIndexed", "Table Object Column Member WayOut", "table object column member wayOut"),
+        new("SK3005", "TextNotCarried", "Table Object Statement Reason WayOut", "table object statement reason wayOut"),
+        new("SK3006", "CharacterNotCarried", "Table Object Character WayOut", "table object character wayOut"),
+        new("SK3007", "CarriedColumnNotTaken", "Table Object Property StoreType WayOut", "table object property storeType wayOut"),
+        new("SK3008", "OptionNotTaken", "Table Object Option Column WayOut", "table object option column wayOut"),
     ];
 
     [TestMethod]

@@ -185,6 +185,9 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
     /// <summary>A finding that is attached to every column of a create, as a package says what is against a part of its statement.</summary>
     public SchemaDiagnostic? AgainstAColumn { get; set; }
 
+    /// <summary>Whether a create says something of its columns in a second statement too.</summary>
+    public bool InTwoStatements { get; set; }
+
     /// <summary>A finding on a fragment the create composes and does not write.</summary>
     public SchemaDiagnostic? AgainstWhatIsLeftOut { get; set; }
 
@@ -197,6 +200,8 @@ public sealed class TestGuardContributor(SchemaContributorDependencies dependenc
             sql.Statement($"CREATE TRIGGER {descriptor.Name.Name} ON {descriptor.Table} ({columns})", suppressTransaction: OutsideTransaction);
         else
             sql.Statement($"CREATE UNIQUE INDEX {descriptor.Name.Name} ON {descriptor.Table} ({columns})", suppressTransaction: OutsideTransaction);
+
+        if (InTwoStatements) sql.Statement($"ANALYZE {descriptor.Table} ({columns})");
     }
 
     protected override void Drop(TestGuardDescriptor descriptor, SchemaSql sql)
@@ -895,6 +900,9 @@ public sealed class TestModelObjectContributor(SchemaContributorDependencies dep
     /// <summary>How many times <see cref="Resolve" /> was asked, for the tests that hold what is refused before it.</summary>
     public int Resolved { get; private set; }
 
+    /// <summary>A finding that is attached to the locale of every collation's create.</summary>
+    public SchemaDiagnostic? AgainstALocale { get; set; }
+
     protected override TestModelObjectDescriptor Resolve(TestModelObject declaration, SchemaResolver resolver)
     {
         Resolved++;
@@ -913,7 +921,7 @@ public sealed class TestModelObjectContributor(SchemaContributorDependencies dep
         if (descriptor.Signature is { } signature)
             sql.Statement($"CREATE FUNCTION {descriptor.Name}({sql.List(signature.Select(sql.Dialect.TypeName))}) RETURNS {sql.Dialect.TypeName(descriptor.Returns!)}");
         else
-            sql.Statement($"CREATE COLLATION {descriptor.Name} (locale = {sql.Literal(descriptor.Locale!)})");
+            sql.Statement($"CREATE COLLATION {descriptor.Name} (locale = {(AgainstALocale is { } finding ? sql.Literal(descriptor.Locale!).WithFinding(finding) : sql.Literal(descriptor.Locale!))})");
     }
 
     protected override void Drop(TestModelObjectDescriptor descriptor, SchemaSql sql)

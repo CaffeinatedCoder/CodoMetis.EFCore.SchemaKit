@@ -53,8 +53,7 @@ internal static class PgJsonMembers
     /// <param name="resolver">The resolver of the declaration.</param>
     /// <param name="own">The context's own model, which declares its enums. The findings are said of no other.</param>
     /// <param name="paths">Every path its keys and its condition read.</param>
-    /// <param name="what">What the finding calls the object.</param>
-    public static IEnumerable<SchemaDiagnostic> NotImmutable(TableResolver resolver, IReadOnlyModel own, IEnumerable<string> paths, string what)
+    public static IEnumerable<SchemaDiagnostic> NotImmutable(TableResolver resolver, IReadOnlyModel own, IEnumerable<string> paths)
     {
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
         {
@@ -64,7 +63,7 @@ internal static class PgJsonMembers
             if (resolver.Column(path) is not { IsColumn: false } member || !member.ToString().StartsWith("CAST(", StringComparison.Ordinal)) continue;
 
             var storeType = resolver.StoreType(path);
-            if (IsRefused(storeType) || PgKeyTypes.IsAnEnum(own, storeType)) yield return new JsonMemberNotImmutable(what, path, storeType);
+            if (IsRefused(storeType) || PgKeyTypes.IsAnEnum(own, storeType)) yield return new JsonMemberNotImmutable(path, storeType);
         }
     }
 

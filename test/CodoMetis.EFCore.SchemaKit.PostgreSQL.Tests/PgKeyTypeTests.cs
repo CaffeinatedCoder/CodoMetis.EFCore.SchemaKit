@@ -319,11 +319,11 @@ public sealed class PgKeyTypeTests
     {
         using var created = Papers("json", null, pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"), pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_other"));
         CollectionAssert.AreEquivalent(
-            new[] { "The index 'ix_class' Text json", "The index 'ix_other' Text json" },
-            Refused(created).OfType<OperatorClassNotTaken>().Select(f => $"{f.Object} {f.Path} {f.StoreType}").ToList());
+            new[] { "Pg.Index btree 'ix_class' on Paper, papers, Text json", "Pg.Index btree 'ix_other' on Paper, papers, Text json" },
+            Refused(created).OfType<OperatorClassNotTaken>().Select(f => $"{f.Object}, {f.Table}, {f.Property} {f.StoreType}").ToList());
 
         using var excluded = Papers(null, paper => paper.ToTable("papers", table => table.ExcludeFromMigrations()), pg => pg.BTree([pg.Key(x => x.Content.No).Ops(new BTreeOpClass("text_pattern_ops"))], name: "ix_no"));
-        Assert.AreEqual("Content.No integer", Refused(excluded).OfType<OperatorClassNotTaken>().Select(f => $"{f.Path} {f.StoreType}").Single());
+        Assert.AreEqual("Content.No integer", Refused(excluded).OfType<OperatorClassNotTaken>().Select(f => $"{f.Property} {f.StoreType}").Single());
     }
 
     /// <summary>A document's own column is a <c>jsonb</c>, which has no class under GiST.</summary>

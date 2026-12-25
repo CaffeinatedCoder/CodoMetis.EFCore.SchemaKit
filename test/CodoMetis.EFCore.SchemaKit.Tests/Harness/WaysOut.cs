@@ -37,6 +37,12 @@ internal sealed record WayOut(string Message, string Says)
 /// <summary>Follows each way out, and holds the messages of a strings class to the rows.</summary>
 internal sealed partial class WaysOut(Action<DbContextOptionsBuilder<ModelOf>> provider, IReadOnlyList<WayOut> rows)
 {
+    /// <summary>The models the rows are refused for, for <see cref="FindingWords" />.</summary>
+    public IEnumerable<RefusedModel> RefusedModels => rows.Select(row => new RefusedModel(row.ToString(), row.Refused, row.Provider ?? provider));
+
+    /// <summary>Whether a text tells its reader what to do, as a way out does and a reason does not.</summary>
+    public static bool NamesOne(string text) => Imperative().IsMatch(text);
+
     public IEnumerable<object[]> Ways => rows.Select(row => new object[] { row.ToString() });
 
     /// <summary>

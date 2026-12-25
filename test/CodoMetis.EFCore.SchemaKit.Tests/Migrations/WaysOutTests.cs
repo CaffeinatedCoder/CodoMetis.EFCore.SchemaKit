@@ -292,7 +292,7 @@ public sealed class WaysOutTests
         (APackagesAuthor,
         [
             "DropIfExists", "EmptyDeclarationName", "EmptyDeclarationSchema", "ReadLostTheHeader", "ReadChangedTheDeclaration",
-            "ContributorNotDerived", "TableOwnerOnTheModel", "ModelOwnerOnAnEntityType", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding", "LegacyReaderReturnedNull",
+            "ContributorNotDerived", "TableOwnerOnTheModel", "ModelOwnerOnAnEntityType", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding", "SaidOfReturnedNull", "LegacyReaderReturnedNull",
             "TwoReadersForOneAnnotation", "RebuildBeforeTables", "RenameBeforeTablesCollides", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements",
             "StatementsWithoutInPlace", "ContributorWithoutPlacement", "TwoRewritersForOneOperation", "LegacyRewriterChangedTheOperation", "LegacyRewriterTookOffAnother",
             "LegacyRewriterRevalued", "LegacyRewriterAdded", "TwoRewritersForOneAnnotation",

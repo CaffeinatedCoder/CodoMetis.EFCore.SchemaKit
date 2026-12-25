@@ -243,11 +243,11 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void A_member_whose_cast_is_not_immutable_is_refused_as_a_key_and_in_a_condition()
     {
-        StringAssert.Contains(Found<JsonModels.ADateAsAKey>("SK4002"), "The index 'ix_day' reads 'Prefs.Day', a member of a JSON document that is a 'date'");
-        StringAssert.Contains(Found<JsonModels.ATimestampInACondition>("SK4002"), "The index 'ix_seen' reads 'Extra.Seen', a member of a JSON document that is a 'timestamp with time zone'");
+        StringAssert.Contains(Found<JsonModels.ADateAsAKey>("SK4002"), "Pg.Index btree 'ix_day' on Person on the table 'people' reads 'Prefs.Day', a member of a JSON document that is a 'date'");
+        StringAssert.Contains(Found<JsonModels.ATimestampInACondition>("SK4002"), "Pg.Index btree 'ix_seen' on Person on the table 'people' reads 'Extra.Seen', a member of a JSON document that is a 'timestamp with time zone'");
         StringAssert.Contains(Found<JsonModels.ATimeInAnExpression>("SK4002"), "'Prefs.At'");
-        StringAssert.Contains(Found<JsonModels.AnIntervalInAnElement>("SK4002"), "The exclusion constraint 'ex_span' reads 'Prefs.Span'");
-        StringAssert.Contains(Found<JsonModels.AnOffsetInAConstraintsCondition>("SK4002"), "The exclusion constraint 'ex_stamp' reads 'Prefs.Stamp'");
+        StringAssert.Contains(Found<JsonModels.AnIntervalInAnElement>("SK4002"), "Pg.Exclusion gist 'ex_span' on Person on the table 'people' reads 'Prefs.Span'");
+        StringAssert.Contains(Found<JsonModels.AnOffsetInAConstraintsCondition>("SK4002"), "Pg.Exclusion gist 'ex_stamp' on Person on the table 'people' reads 'Prefs.Stamp'");
 
         // The way out of an enum is an enum's alone: a date stored as text is another order.
         Assert.IsFalse(Found<JsonModels.ADateAsAKey>("SK4002").Contains("HasConversion", StringComparison.Ordinal));
@@ -262,7 +262,7 @@ public sealed class PgJsonMemberTests
 
     [TestMethod]
     public void A_member_cannot_be_included()
-        => StringAssert.Contains(Found<JsonModels.AMemberIncluded>("SK4005"), "The index 'ix_incl' includes 'Prefs.Rank', which is a member of a JSON document and no column");
+        => StringAssert.Contains(Found<JsonModels.AMemberIncluded>("SK4005"), "Pg.Index btree 'ix_incl' on Person on the table 'people' includes 'Prefs.Rank', which is a member of a JSON document and no column");
 
     /// <summary>
     /// Npgsql writes a path of more than one name as an array literal, where PostgreSQL reads an
@@ -272,8 +272,8 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void A_name_the_path_literal_reads_as_null_is_refused()
     {
-        StringAssert.Contains(Found<JsonModels.AKeyNamedNull>("SK4003"), "at 'addr.null' has the JSON name 'null'");
-        StringAssert.Contains(Found<JsonModels.AConditionNamedNull>("SK4003"), "at 'addr.NULL' has the JSON name 'NULL'");
+        StringAssert.Contains(Found<JsonModels.AKeyNamedNull>("SK4003"), "reads 'addr.null', a member of the JSON document in the column 'prefs', with the JSON name 'null' in its path");
+        StringAssert.Contains(Found<JsonModels.AConditionNamedNull>("SK4003"), "reads 'addr.NULL', a member of the JSON document in the column 'prefs', with the JSON name 'NULL' in its path");
     }
 
     /// <summary>The twin: one step is a string literal, which is the query's too.</summary>

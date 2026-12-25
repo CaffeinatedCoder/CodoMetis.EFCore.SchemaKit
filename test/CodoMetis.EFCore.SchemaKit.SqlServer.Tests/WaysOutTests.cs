@@ -117,6 +117,8 @@ public sealed class WaysOutTests
 
     private const string Number = "JSON_VALUE([Content], '$.No')";
 
+    private static void LoweredIsComputed(ModelBuilder modelBuilder) => modelBuilder.Entity<Cabin>().Property(x => x.Lowered).HasComputedColumnSql("LOWER([T])", stored: true);
+
     private static readonly WayOut[] Rows =
     [
         // ── A key ──
@@ -124,11 +126,11 @@ public sealed class WaysOutTests
             Declared(ss => ss.Nonclustered(x => x.T!.ToLower(), name: "ix")),
             Both(Declared(ss => ss.Nonclustered(x => x.Lowered, name: "ix")), m => m.Entity<Cabin>().Property(x => x.Lowered).HasComputedColumnSql("LOWER([T])", stored: true)),
             "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([Lowered])"),
-        Row("NoIndexOnAMember", "Give the member a computed column that is persisted, and name that column's property as a key",
+        Row("WayOutOfAMember", "Give the member a computed column that is persisted, and name that column's property as a key",
             Declared(ss => ss.Nonclustered(x => x.Content.No, name: "ix")),
             Both(Declared(ss => ss.Nonclustered(x => x.No, name: "ix")), m => m.Entity<Cabin>().Property(x => x.No).HasComputedColumnSql(Number, stored: true)),
             "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([No])"),
-        Row("NoIndexOnAMember", "or as a column the index carries",
+        Row("WayOutOfAMember", "or as a column the index carries",
             Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.Content.No], name: "ix")),
             Both(Declared(ss => ss.Nonclustered(x => x.A, include: [x => x.No], name: "ix")), m => m.Entity<Cabin>().Property(x => x.No).HasComputedColumnSql(Number, stored: true)),
             "CREATE NONCLUSTERED INDEX [ix] ON [cabins] ([A]) INCLUDE ([No])"),
@@ -137,23 +139,26 @@ public sealed class WaysOutTests
         Row("ReadThroughAnotherMember", "or implement the member as a public property", Declared(_ => SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")),
             m => { Labelled(m); m.Entity<LabelledCabin>().DeclareSqlServer(_ => [SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")]); }, "ON [cabins] ([Tag])", Labelled),
 
-        // ── A name or a condition by hand that is not the same on every way ──
-        Row("ConstantBreaksALineInAQuote", "Keep the string or the name on one line", Declared(ss => ss.Nonclustered(x => x.A, name: "i\nx")), Nonclustered, PlainIndex),
-        Row("ConstantBreaksALineInAQuote", "close it", ByHand("[T] = N'a\n AND [A] > 1"), ByHand("[T] = N'a'\n AND [A] > 1"), "WHERE [T] = N''a''"),
-        Row("ConstantContinuesALine", "or end the line elsewhere", ByHand("[A] > 1 /* \\\n */"), ByHand("[A] > 1 /*\n \\ */"), "WHERE [A] > 1"),
+        // ── A name or a condition by hand that is not carried as it is on every way ──
+        Row("WayOutOfALineBreakInAQuote", "Keep the string or the name on one line", Declared(ss => ss.Nonclustered(x => x.A, name: "i\nx")), Nonclustered, PlainIndex),
+        Row("WayOutOfALineBreakInAQuote", "close it", ByHand("[T] = N'a\n AND [A] > 1"), ByHand("[T] = N'a'\n AND [A] > 1"), "WHERE [T] = N''a''"),
+        Row("WayOutOfAContinuedLine", "or end the line elsewhere", ByHand("[A] > 1 /* \\\n */"), ByHand("[A] > 1 /*\n \\ */"), "WHERE [A] > 1"),
 
         // ── A condition ──
         Row("FilterTakesNoOr", "declare each with its own condition and a name of its own.",
             Where(x => x.A == 1 || x.B == 5),
             Declared(ss => ss.Nonclustered(x => x.A, where: x => x.A == 1, name: "ix"), ss => ss.Nonclustered(x => x.A, where: x => x.B == 5, name: "iy")), "[iy] ON [cabins] ([A]) WHERE [B] = 5"),
         Row("FilterHasTheColumnFirst", "Write the comparison the other way round.", Where(x => 1 < x.A), Where(x => x.A > 1), "WHERE [A] > 1"),
-        Row("FilterHasAnOr", "test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR", Where(x => x.T != "a"), Where(x => x.T != null && x.T != "a"), "WHERE ([T] IS NOT NULL AND [T] <> N''a'')"),
-        Row("FilterHasAnOr", "x.Tag != null && x.Tag != \"a\" && x.Tag != \"b\"", Where(x => x.T != "a" && x.T != "b"), Where(x => x.T != null && x.T != "a" && x.T != "b"), "[T] <> N''b''"),
-        Row("FilterHasANot", "write the condition that holds instead into the SQL", Where(x => !Sql.Raw<bool>("{A} > 1")), Where(x => Sql.Raw<bool>("{A} <= 1")), "WHERE [A] <= 1"),
-        Row("FilterHasACase", "test the property for null first, with HasValue", Where(x => !(x.B > 5)), Where(x => x.B.HasValue && !(x.B > 5)), "WHERE ([B] IS NOT NULL AND [B] <= 5)"),
+        Row("WayOutOfAnOr", "test the property for null first: x.Tag != null && x.Tag != \"a\" has no OR", Where(x => x.T != "a"), Where(x => x.T != null && x.T != "a"), "WHERE ([T] IS NOT NULL AND [T] <> N''a'')"),
+        Row("WayOutOfAnOr", "x.Tag != null && x.Tag != \"a\" && x.Tag != \"b\"", Where(x => x.T != "a" && x.T != "b"), Where(x => x.T != null && x.T != "a" && x.T != "b"), "[T] <> N''b''"),
+        Row("WayOutOfANot", "Write the condition that holds instead into the SQL", Where(x => !Sql.Raw<bool>("{A} > 1")), Where(x => Sql.Raw<bool>("{A} <= 1")), "WHERE [A] <= 1"),
+        Row("WayOutOfACase", "test the property for null first, with HasValue", Where(x => !(x.B > 5)), Where(x => x.B.HasValue && !(x.B > 5)), "WHERE ([B] IS NOT NULL AND [B] <= 5)"),
         Row("FilterByAnotherColumn", "Filter by another column", Both(Where(x => x.Long != null), LongIs("geography")), Both(Where(x => x.B == 5), LongIs("geography")), "WHERE [B] = 5", With(LongIs("geography"))),
         Row("FilterByAnotherColumn", "or declare the index without a condition", Both(Where(x => x.Long != null), LongIs("geography")), Both(Nonclustered, LongIs("geography")), PlainIndex, With(LongIs("geography"))),
-        Row("FilterCastsAColumn", "compare it with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
+        // A computed column is no form of a condition: written by hand it is the same refusal, so its way out is the column's too.
+        Row("FilterByAnotherColumn", "Filter by another column, such as a flag your application sets", Both(Where(x => x.Lowered == "a"), LoweredIsComputed), Both(Where(x => x.B == 5), LoweredIsComputed), "WHERE [B] = 5", With(LoweredIsComputed)),
+        Row("FilterByAnotherColumn", "declare the index without a condition.", Both(Where(x => x.Lowered == "a"), LoweredIsComputed), Both(Nonclustered, LoweredIsComputed), PlainIndex, With(LoweredIsComputed)),
+        Row("WayOutOfACastColumn", "Compare the property with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
 
         // ── A character no migration carries ──
         Row("WayOutOfACharacterInTheCondition", "Compare with another value", Where(x => x.T == "a\u2028b"), Where(x => x.T == "a b"), "WHERE [T] = N''a b''"),

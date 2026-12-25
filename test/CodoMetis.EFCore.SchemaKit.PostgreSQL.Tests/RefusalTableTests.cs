@@ -274,6 +274,8 @@ public sealed class RefusalTableTests
 
     public static IEnumerable<object[]> Shapes => Refusals.Shapes;
 
+    internal static IEnumerable<RefusedModel> RefusedModels => Refusals.RefusedModels;
+
     [TestMethod, DynamicData(nameof(Shapes))]
     public void The_own_model_is_refused(string shape) => Refusals.The_own_model_is_refused(shape);
 
@@ -317,7 +319,7 @@ public sealed class RefusalTableTests
         ("A part of another message.",
         [
             "LineBreakInAQuote", "CharacterInAQuote", "WayOutOfAKeyWithoutAClass", "WayOutOfAnElement", "WayOutOfACollation", "WayOutOfAVirtualColumn",
-            "TheIndex", "TheConstraint", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
+            "WayOutOfAMemberThatIsCast", "WayOutOfANameReadAsNull", "WayOutOfAnIncludedMember", "WayOutOfAnOperatorClass", "MoveTo56First", "LegacyClassWayOff", "LegacyClassByItsName", "LegacyClassWithParameters", "LegacyClassIsAnOrder",
             "LegacyClassShortened", "DeclaresTheRowConstraintFunction",
         ]),
         ("The verifier, which reads a database and refuses no migration.",

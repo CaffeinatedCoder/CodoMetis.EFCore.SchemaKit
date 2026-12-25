@@ -229,8 +229,8 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
 
         foreach (var item in model.Objects.Where(item => item.Table is not null))
         {
-            foreach (var (property, storeType, wayOut) in SqlServerKeyTypes.NotTaken(item.Declaration, item.Descriptor, item.Table!))
-                yield return new KeyNotTaken(Named(item.Table!), item.Description, property, storeType, wayOut);
+            foreach (var (property, storeType, sparse, wayOut) in SqlServerKeyTypes.NotTaken(item.Declaration, item.Descriptor, item.Table!))
+                yield return new KeyNotTaken(Named(item.Table!), item.Description, property, storeType, sparse, wayOut);
 
             foreach (var (property, storeType) in SqlServerKeyTypes.NotCarried(item.Declaration, item.Descriptor, item.Table!))
                 yield return new CarriedColumnNotTaken(Named(item.Table!), item.Description, property, storeType, SqlServerStrings.WayOutOfACarriedLargeObject);
@@ -239,8 +239,8 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
                 yield return new OptionNotTaken(Named(item.Table!), item.Description, option, column, wayOut);
 
             if (item is { Declaration: SqlServerIndex.Nonclustered index, Table: { } table }
-                && SqlServerFilters.WhyNotTaken(index, item.Descriptor, table) is { } reason)
-                yield return new FilterNotTaken(Named(table), item.Description, index.Where!.Template.ToString(), reason);
+                && SqlServerFilters.WhyNotTaken(index, item.Descriptor, table) is var (reason, wayOutOfIt))
+                yield return new FilterNotTaken(Named(table), item.Description, index.Where!.Template.ToString(), reason, wayOutOfIt);
 
             foreach (var (character, wayOut) in NotCarried(item.Descriptor))
                 yield return new CharacterNotCarried(Named(item.Table!), item.Description, character, wayOut);

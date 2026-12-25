@@ -29,7 +29,7 @@ public sealed class SqlServerCharacterTests
         CollectionAssert.AreEqual(
             new Dictionary<string, string>
             {
-                ["table"] = "Tickets", ["index"] = "SqlServer.Index nonclustered 'IX_tag' on Ticket", ["character"] = "U+2028", ["wayOut"] = wayOut,
+                ["table"] = "Tickets", ["object"] = "SqlServer.Index nonclustered 'IX_tag' on Ticket", ["character"] = "U+2028", ["wayOut"] = wayOut,
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(

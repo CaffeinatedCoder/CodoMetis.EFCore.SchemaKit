@@ -577,10 +577,10 @@ public sealed class NpgsqlWiringTests
     private static readonly FindingKind[] Findings =
     [
         new("SK4001", "LineBreakInQuotes", "Table Object Part Quoted WayOut", "table object part quoted wayOut"),
-        new("SK4002", "JsonMemberNotImmutable", "Object Path StoreType", "object path storeType"),
-        new("SK4003", "JsonMemberReadAsNull", "Path Name", "path name"),
-        new("SK4004", "OperatorClassNotTaken", "Object OperatorClass Method Path StoreType", "object operatorClass method path storeType"),
-        new("SK4005", "IncludedMember", "Object Path", "object path"),
+        new("SK4002", "JsonMemberNotImmutable", "Table Object Property StoreType WayOut", "table object property storeType wayOut"),
+        new("SK4003", "JsonMemberReadAsNull", "Table Object Column Member Name WayOut", "table object column member name wayOut"),
+        new("SK4004", "OperatorClassNotTaken", "Table Object Property OperatorClass Method StoreType WayOut", "table object property operatorClass method storeType wayOut"),
+        new("SK4005", "IncludedMember", "Table Object Property WayOut", "table object property wayOut"),
         new("SK4006", "ColumnTypeNotTaken", "Table Object Property StoreType Use WayOut", "table object property storeType use wayOut"),
         new("SK4007", "VirtualColumnNotTaken", "Table Object Property WayOut", "table object property wayOut"),
     ];

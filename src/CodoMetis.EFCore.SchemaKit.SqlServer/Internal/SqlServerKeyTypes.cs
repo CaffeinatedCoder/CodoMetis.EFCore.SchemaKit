@@ -70,12 +70,13 @@ internal static class SqlServerKeyTypes
 
     /// <summary>
     /// The keys of a declared index that SQL Server does not take, as the context's own model maps
-    /// their columns: each with its property's path, its column's type and what to change.
+    /// their columns: each with its property's path, its column's type, whether the column is sparse
+    /// and what to change.
     /// </summary>
     /// <param name="index">The declaration.</param>
     /// <param name="descriptor">The index as it was resolved in <paramref name="table" />: the column of each key.</param>
     /// <param name="table">The table the index landed on, with its columns as EF Core maps them.</param>
-    public static IEnumerable<(string Property, string StoreType, string WayOut)> NotTaken(SqlServerIndex index, SqlServerIndexDescriptor descriptor, ITable table)
+    public static IEnumerable<(string Property, string StoreType, bool Sparse, string WayOut)> NotTaken(SqlServerIndex index, SqlServerIndexDescriptor descriptor, ITable table)
     {
         // The model does not create this table, so its columns may be of other types than the
         // model has for them, and an index on one works today
@@ -95,11 +96,13 @@ internal static class SqlServerKeyTypes
                 // (A_computed_key_is_the_type_of_its_expression_to_the_server).
                 if (table.FindColumn(read.Name.Name) is not { ComputedColumnSql: null } column) continue;
 
-                var sparse = descriptor.IsClustered && IsSparse(column);
+                // Whether the column is sparse is said of it either way; it is against the index
+                // where that is clustered.
+                var sparse = IsSparse(column);
                 if (WayOut(column.StoreType) is { } wayOut)
-                    yield return (key.Path, column.StoreType, sparse ? $"{wayOut} {SqlServerStrings.AndTheKeyIsSparse}" : wayOut);
-                else if (sparse)
-                    yield return (key.Path, column.StoreType + " SPARSE", SqlServerStrings.WayOutOfASparseKey);
+                    yield return (key.Path, column.StoreType, sparse, sparse && descriptor.IsClustered ? $"{wayOut} {SqlServerStrings.AndTheKeyIsSparse}" : wayOut);
+                else if (sparse && descriptor.IsClustered)
+                    yield return (key.Path, column.StoreType, sparse, SqlServerStrings.WayOutOfASparseKey);
             }
         }
     }

@@ -23,8 +23,9 @@ public sealed class SqlServerLineBreakTests
         var finding = (TextNotCarried)context.RefusedBothWays().Diagnostics.Single();
 
         Assert.AreEqual("SK3005", finding.Id);
-        StringAssert.Contains(finding.Reason, "Keep the string or the name on one line.");
-        StringAssert.Contains(finding.Text, name);
+        StringAssert.StartsWith(finding.WayOut, "Keep the string or the name on one line.");
+        StringAssert.Contains(finding.Statement, name);
+        StringAssert.Contains(finding.Message, $"{finding.Reason} {finding.WayOut}");
 
         using var onOneLine = LineBreakNames.Of(place, "a b");
         Assert.IsNotEmpty(onOneLine.First().Sql());
@@ -43,7 +44,7 @@ public sealed class SqlServerLineBreakTests
         using var literal = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>($"{{Tag}} = N'{text}'"))]);
 
         foreach (var context in new[] { name, literal })
-            StringAssert.Contains(((TextNotCarried)context.RefusedBothWays().Diagnostics.Single()).Reason, "Keep the string or the name on one line.");
+            StringAssert.Contains(((TextNotCarried)context.RefusedBothWays().Diagnostics.Single()).WayOut, "Keep the string or the name on one line.");
     }
 
     /// <summary>

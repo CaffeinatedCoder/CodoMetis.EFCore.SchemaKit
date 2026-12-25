@@ -28,7 +28,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL;
 /// can take it out.
 /// </para>
 /// </remarks>
-/// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> in the default schema.</param>
+/// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> where the model states no schema.</param>
 /// <param name="Object">The declared object.</param>
 /// <param name="Part">What of the object it is: its <c>condition</c>, a <c>key</c>, an <c>element</c>.</param>
 /// <param name="Quoted">The quoted text, with its quotes, each line break written as <c>\n</c> or <c>\r</c>, and one of the three characters as <c>\u2028</c>.</param>
@@ -69,24 +69,36 @@ public sealed record LineBreakInQuotes(string Table, string Object, string Part,
 /// reads it as a cast of the document's text, which PostgreSQL does not count as immutable and takes
 /// in neither (42P17).
 /// </summary>
-/// <param name="Object">The index or the constraint.</param>
-/// <param name="Path">The member's path.</param>
+/// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> where the model states no schema.</param>
+/// <param name="Object">The declared index or exclusion constraint.</param>
+/// <param name="Property">The member, as the path of its property.</param>
 /// <param name="StoreType">The type the member is cast to.</param>
-public sealed record JsonMemberNotImmutable(string Object, string Path, string StoreType)
+/// <param name="WayOut">What to change in the model.</param>
+public sealed record JsonMemberNotImmutable(string Table, string Object, string Property, string StoreType, string WayOut)
     : SchemaDiagnostic(JsonMemberNotImmutable.DiagnosticId)
 {
+    /// <summary>Of a member, where the declaration is resolved: how findings call the object is not known there.</summary>
+    internal JsonMemberNotImmutable(string property, string storeType) : this("", "", property, storeType, PgStrings.WayOutOfAMemberThatIsCast(storeType))
+    {
+    }
+
     /// <summary>The id of such a member: <c>SK4002</c>.</summary>
     public const string DiagnosticId = "SK4002";
 
     /// <inheritdoc />
-    public override string Message => $"{Id}: {PgStrings.JsonMemberCastNotImmutable(Object, Path, StoreType)}";
+    public override string Message => $"{Id}: {PgStrings.JsonMemberCastNotImmutable(Object, Table, Property, StoreType)} {WayOut}";
 
-    /// <summary><c>object</c>, <c>path</c> and <c>storeType</c>, as the properties of the same names.</summary>
+    /// <inheritdoc />
+    protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Object = declaredObject, Table = table };
+
+    /// <summary><c>table</c>, <c>object</c>, <c>property</c>, <c>storeType</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["table"] = Table,
         ["object"] = Object,
-        ["path"] = Path,
+        ["property"] = Property,
         ["storeType"] = StoreType,
+        ["wayOut"] = WayOut,
     };
 }
 
@@ -94,68 +106,103 @@ public sealed record JsonMemberNotImmutable(string Object, string Path, string S
 /// A member of a JSON document has a name PostgreSQL reads as NULL in the path the queries write,
 /// <c>null</c> in any case, or no name at all: what reads the member reads NULL in every row.
 /// </summary>
-/// <param name="Path">The member's path in the document.</param>
-/// <param name="Name">The name in it that is read so.</param>
-public sealed record JsonMemberReadAsNull(string Path, string Name)
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Object">The declared object that reads the member.</param>
+/// <param name="Column">The column that holds the document, by its name in the database.</param>
+/// <param name="Member">The member, by its JSON names in the document: <c>Inner.null</c>.</param>
+/// <param name="Name">The name of those that is read so.</param>
+/// <param name="WayOut">What to change in the model.</param>
+public sealed record JsonMemberReadAsNull(string Table, string Object, string Column, string Member, string Name, string WayOut)
     : SchemaDiagnostic(JsonMemberReadAsNull.DiagnosticId)
 {
+    /// <summary>Of a member, where the dialect writes it: the object that reads it is not known there.</summary>
+    internal JsonMemberReadAsNull(string column, string member, string name) : this("", "", column, member, name, PgStrings.WayOutOfANameReadAsNull)
+    {
+    }
+
     /// <summary>The id of such a name: <c>SK4003</c>.</summary>
     public const string DiagnosticId = "SK4003";
 
     /// <inheritdoc />
-    public override string Message => $"{Id}: {PgStrings.JsonPathNameReadAsNull(Path, Name)}";
+    public override string Message => $"{Id}: {PgStrings.JsonPathNameReadAsNull(Object, Table, Column, Member, Name)} {WayOut}";
 
-    /// <summary><c>path</c> and <c>name</c>, as the properties of the same names.</summary>
+    /// <inheritdoc />
+    protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Object = declaredObject, Table = table };
+
+    /// <summary><c>table</c>, <c>object</c>, <c>column</c>, <c>member</c>, <c>name</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["path"] = Path,
+        ["table"] = Table,
+        ["object"] = Object,
+        ["column"] = Column,
+        ["member"] = Member,
         ["name"] = Name,
+        ["wayOut"] = WayOut,
     };
 }
 
 /// <summary>A key of an index names one of PostgreSQL's own operator classes, and its column has a type the class is not for.</summary>
-/// <param name="Object">The index.</param>
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Object">The declared index.</param>
+/// <param name="Property">The key, as the path of its property.</param>
 /// <param name="OperatorClass">The class, with its schema where the declaration names it.</param>
 /// <param name="Method">The access method.</param>
-/// <param name="Path">The key's property path.</param>
 /// <param name="StoreType">The column's type.</param>
-public sealed record OperatorClassNotTaken(string Object, string OperatorClass, string Method, string Path, string StoreType)
+/// <param name="WayOut">What to change in the model.</param>
+public sealed record OperatorClassNotTaken(string Table, string Object, string Property, string OperatorClass, string Method, string StoreType, string WayOut)
     : SchemaDiagnostic(OperatorClassNotTaken.DiagnosticId)
 {
     /// <summary>The id of such a class: <c>SK4004</c>.</summary>
     public const string DiagnosticId = "SK4004";
 
     /// <inheritdoc />
-    public override string Message => $"{Id}: {PgStrings.OperatorClassNotForType(Object, OperatorClass, Method, Path, StoreType)}";
+    public override string Message => $"{Id}: {PgStrings.OperatorClassNotForType(Object, Table, OperatorClass, Method, Property, StoreType)} {WayOut}";
 
-    /// <summary><c>object</c>, <c>operatorClass</c>, <c>method</c>, <c>path</c> and <c>storeType</c>, as the properties of the same names.</summary>
+    /// <summary>
+    /// <c>table</c>, <c>object</c>, <c>property</c>, <c>operatorClass</c>, <c>method</c>, <c>storeType</c> and
+    /// <c>wayOut</c>, as the properties of the same names.
+    /// </summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["table"] = Table,
         ["object"] = Object,
+        ["property"] = Property,
         ["operatorClass"] = OperatorClass,
         ["method"] = Method,
-        ["path"] = Path,
         ["storeType"] = StoreType,
+        ["wayOut"] = WayOut,
     };
 }
 
 /// <summary>An index includes a member of a JSON document, which is no column: PostgreSQL carries columns and no expression.</summary>
-/// <param name="Object">The index.</param>
-/// <param name="Path">The member's path.</param>
-public sealed record IncludedMember(string Object, string Path)
+/// <param name="Table">The table, as the database names it.</param>
+/// <param name="Object">The declared index.</param>
+/// <param name="Property">The member, as the path of its property.</param>
+/// <param name="WayOut">What to change in the model.</param>
+public sealed record IncludedMember(string Table, string Object, string Property, string WayOut)
     : SchemaDiagnostic(IncludedMember.DiagnosticId)
 {
+    /// <summary>Of a member, where the index is resolved: how findings call the index is not known there.</summary>
+    internal IncludedMember(string property) : this("", "", property, PgStrings.WayOutOfAnIncludedMember)
+    {
+    }
+
     /// <summary>The id of such a member: <c>SK4005</c>.</summary>
     public const string DiagnosticId = "SK4005";
 
     /// <inheritdoc />
-    public override string Message => $"{Id}: {PgStrings.IncludeNeedsAColumn(Object, Path)}";
+    public override string Message => $"{Id}: {PgStrings.IncludeNeedsAColumn(Object, Table, Property)} {WayOut}";
 
-    /// <summary><c>object</c> and <c>path</c>, as the properties of the same names.</summary>
+    /// <inheritdoc />
+    protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Object = declaredObject, Table = table };
+
+    /// <summary><c>table</c>, <c>object</c>, <c>property</c> and <c>wayOut</c>, as the properties of the same names.</summary>
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        ["table"] = Table,
         ["object"] = Object,
-        ["path"] = Path,
+        ["property"] = Property,
+        ["wayOut"] = WayOut,
     };
 }
 
@@ -171,7 +218,7 @@ public sealed record IncludedMember(string Object, string Path)
 /// PostgreSQL brings has an operator class for, a key that names its class, an expression, and a
 /// table that is excluded from migrations.
 /// </remarks>
-/// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> in the default schema.</param>
+/// <param name="Table">The table, as the database names it: <c>app.notes</c>, or <c>notes</c> where the model states no schema.</param>
 /// <param name="Object">The declared object.</param>
 /// <param name="Property">The key or the element, as the path of its property.</param>
 /// <param name="StoreType">The type of its column, as the model has it: <c>json</c>.</param>

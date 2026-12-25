@@ -871,7 +871,7 @@ public sealed class SqlServerIndexMigrationTests
         var besideTheKey = RefusedOnce<IndexModels.Bare, IndexModels.ClusteredBesideAClusteredPrimaryKey>();
         Assert.AreEqual("SK3001", besideTheKey.Id);
         Assert.AreEqual("Invoices", besideTheKey.Table);
-        Assert.AreEqual(Declared, besideTheKey.Index);
+        Assert.AreEqual(Declared, besideTheKey.Object);
         Assert.AreEqual("the primary key 'PK_Invoices'", besideTheKey.Holder);
         StringAssert.Contains(besideTheKey.WayOut, "say HasKey(…).IsClustered(false)");
         StringAssert.Contains(besideTheKey.Message, "SQL Server keeps one clustered index for a table (Msg 1902)");
@@ -882,7 +882,7 @@ public sealed class SqlServerIndexMigrationTests
 
         var besideAnother = RefusedOnce<IndexModels.BareHeap, IndexModels.TwoClustered>();
         Assert.AreEqual(Declared, besideAnother.Holder);
-        Assert.AreEqual("SqlServer.Index clustered 'CX_invoices_number' on Invoice", besideAnother.Index);
+        Assert.AreEqual("SqlServer.Index clustered 'CX_invoices_number' on Invoice", besideAnother.Object);
         StringAssert.Contains(besideAnother.WayOut, "Declare all but one of them with ss.Nonclustered(…)");
 
         var besideAConstraint = RefusedOnce<IndexModels.BareHeap, IndexModels.ClusteredBesideAClusteredAlternateKey>();
@@ -931,7 +931,7 @@ public sealed class SqlServerIndexMigrationTests
     {
         var findings = RefusedBothWays<IndexModels.Bare, IndexModels.TwoClusteredBesideAClusteredPrimaryKey>().Cast<SecondClusteredIndex>().ToList();
 
-        CollectionAssert.AreEqual(new[] { Declared, "SqlServer.Index clustered 'CX_invoices_number' on Invoice" }, findings.Select(finding => finding.Index).ToList());
+        CollectionAssert.AreEqual(new[] { Declared, "SqlServer.Index clustered 'CX_invoices_number' on Invoice" }, findings.Select(finding => finding.Object).ToList());
         Assert.IsTrue(findings.TrueForAll(finding => finding.Holder == "the primary key 'PK_Invoices'"));
     }
 
@@ -1003,7 +1003,7 @@ public sealed class SqlServerIndexMigrationTests
             var finding = RefusedOnce<IndexModels.Excluded<IndexModels.Bare>, IndexModels.Excluded<TModel>>();
             Assert.AreEqual("SK3001", finding.Id, typeof(TModel).Name);
             Assert.AreEqual("Invoices", finding.Table, typeof(TModel).Name);
-            Assert.AreEqual(index, finding.Index, typeof(TModel).Name);
+            Assert.AreEqual(index, finding.Object, typeof(TModel).Name);
             Assert.AreEqual(holder, finding.Holder, typeof(TModel).Name);
         }
     }
