@@ -136,28 +136,28 @@ public sealed class RefusalTableTests
         },
 
         // A statement as one constant, which is what creates an index with a filter.
-        new("SqlServerStrings.ConstantBreaksALineInAQuote", "a filter by hand with a line break in a string")
+        new("SqlServerStrings.WayOutOfALineBreakInAQuote", "a filter by hand with a line break in a string")
         {
             Says = "Keep the string or the name on one line.",
             Refused = ByHand("[T] <> N'a\nb'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"), Also = ["SK3005"],
         },
-        new("SqlServerStrings.ConstantBreaksALineInAQuote", "a line break in the name of an index without a condition")
+        new("SqlServerStrings.WayOutOfALineBreakInAQuote", "a line break in the name of an index without a condition")
         {
             Says = "Keep the string or the name on one line.",
             Refused = Declared(On("A") with { Name = "i\nx" }), Without = Folders, Corrected = Declared(On("A") with { Name = "i x" }), Also = ["SK3005"],
         },
-        new("SqlServerStrings.ConstantBreaksALineInAQuote", "a line break in the name of a clustered index")
+        new("SqlServerStrings.WayOutOfALineBreakInAQuote", "a line break in the name of a clustered index")
         {
             Says = "Keep the string or the name on one line.",
             Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "c\nx" }), NonclusteredKey), Without = Both(Folders, NonclusteredKey),
             Corrected = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "c x" }), NonclusteredKey), Also = ["SK3005"],
         },
-        new("SqlServerStrings.ConstantSeparatesABatch", "a filter by hand with a line that is GO")
+        new("SqlServerStrings.WayOutOfABatchSeparator", "a filter by hand with a line that is GO")
         {
             Says = "Put something in front of GO on its line.",
             Refused = ByHand("[A] > 1 /*\nGO\n*/ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 /*\n. GO\n*/ AND [A] < 9"), Also = ["SK3005"],
         },
-        new("SqlServerStrings.ConstantContinuesALine", "a filter by hand with a backslash at a line's end")
+        new("SqlServerStrings.WayOutOfAContinuedLine", "a filter by hand with a backslash at a line's end")
         {
             Says = "Put something after the backslash on its line",
             Refused = ByHand("[A] > 1 /* \\\n */ AND [A] < 9"), Without = Folders, Corrected = ByHand("[A] > 1 /* \\.\n */ AND [A] < 9"), Also = ["SK3005"],
@@ -180,6 +180,8 @@ public sealed class RefusalTableTests
     private static readonly RefusalTable Refusals = new(SqlServer, Rows);
 
     public static IEnumerable<object[]> Shapes => Refusals.Shapes;
+
+    internal static IEnumerable<RefusedModel> RefusedModels => Refusals.RefusedModels;
 
     [TestMethod, DynamicData(nameof(Shapes))]
     public void The_own_model_is_refused(string shape) => Refusals.The_own_model_is_refused(shape);
@@ -223,7 +225,7 @@ public sealed class RefusalTableTests
             "FilterHasTheColumnFirst", "NotFinite",
         ]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).", ["UnknownKind", "UnknownCompression"]),
-        ("What a finding of the own model says of itself: SK3001, SK3002, SK3003, SK3006, SK3007 and SK3008 have a row each, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
+        ("What a finding of the own model says of itself: each of them has a row, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
          "SqlServerKeyTypeTests have the snapshots of their other forms.",
         [
             "WhatAFilterTakes", "ByHand", "FilterReadsAComputedColumn", "FilterEndsEarly", "FilterHasAnOr", "FilterHasANot", "FilterHasACase", "FilterCastsAColumn",
@@ -232,6 +234,7 @@ public sealed class RefusalTableTests
             "WayOutOfAClusteredConstraint", "WayOutOfAClusteredIndex", "WayOutOfTwoDeclared", "WayOutOfAKeyWithoutALength", "WayOutOfAKeyNoIndexCarries",
             "WayOutOfAnXmlKey", "WayOutOfASpatialKey", "WayOutOfASparseKey", "FilterReadsAClrType", "FilterComparesAType", "FilterByAnotherColumn", "AndTheKeyIsSparse",
             "WayOutOfACarriedLargeObject", "WayOutOfACompressionBesideASparseColumn", "WayOutOfAnOnlineBuildBesideALargeObject", "WayOutOfACharacterInTheCondition", "WayOutOfACharacterInAName",
+            "WayOutOfAMember", "WayOutOfAnOr", "WayOutOfANot", "WayOutOfACase", "WayOutOfACastColumn",
         ]),
         ("A stored form of 5.x's that 5.x never wrote, or that holds what no declaration here says: its way off starts on 5.x, and LegacyReaderAdviceTests " +
          "follows it to a migration (#524).", ["LegacyIndexUnreadable", "LegacyIndexCannotSay"]),

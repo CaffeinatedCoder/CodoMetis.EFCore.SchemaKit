@@ -172,8 +172,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
         targets = targets.With(PgJsonMembers.NotImmutable(
             resolver,
             own.Model,
-            [.. keys.SelectMany(key => PgJsonMembers.PathsOf(key.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheIndex(name.Name)));
+            [.. keys.SelectMany(key => PgJsonMembers.PathsOf(key.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []]));
 
         return new PgIndexDescriptor(
             resolver.Table,
@@ -214,7 +213,7 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                     StoreType: new(key is { OpClass: not null, Target: KeyTarget.Column classed } ? resolver.StoreType(classed.Path) : null));
             })],
             [.. IncludeOf(declaration).Select(path => resolver.Column(path).As(ColumnRole.Included) is { IsColumn: false } member
-                ? member.WithFinding(new IncludedMember(PgStrings.TheIndex(name.Name), path))
+                ? member.WithFinding(new IncludedMember(path))
                 : resolver.Column(path).As(ColumnRole.Included))],
             [.. ParametersOf(declaration, sql)],
             declaration.Where is { } where ? resolver.Template(where.Template).As(ColumnRole.Condition) : SqlFragment.Empty,
@@ -371,8 +370,9 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
            where !(key.Target.IsColumn && item.Table!.IsExcludedFromMigrations)
            where PgOperatorClasses.Refuses(item.Declaration.Kind, stated.OpClass!, stated.OpClassSchema, key.StoreType.Value!)
            select new OperatorClassNotTaken(
-               PgStrings.TheIndex(item.Descriptor.Name.Name.Name), stated.OpClassSchema is { } schema ? $"{schema}.{stated.OpClass}" : stated.OpClass!,
-               item.Declaration.Kind, ((KeyTarget.Column)stated.Target).Path, key.StoreType.Value!);
+               PgKeyTypes.Named(item.Table!), item.Description, ((KeyTarget.Column)stated.Target).Path,
+               stated.OpClassSchema is { } schema ? $"{schema}.{stated.OpClass}" : stated.OpClass!, item.Declaration.Kind, key.StoreType.Value!,
+               PgStrings.WayOutOfAnOperatorClass);
 
     private static IEnumerable<PgStatedKey> StatedKeys(PgIndex declaration, PgIndexDescriptor index)
         => KeysOf(declaration).Zip(index.Keys, (stated, key) => new PgStatedKey(stated.Target, key.Target, stated.OpClass is not null, stated.Collation));

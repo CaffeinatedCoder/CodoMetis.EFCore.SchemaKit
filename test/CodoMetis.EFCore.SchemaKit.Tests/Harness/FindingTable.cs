@@ -34,13 +34,16 @@ public static class FindingTable
             .OrderBy(property => property.MetadataToken).Select(property => property.Name).ToArray();
 
         // Each property is given its own name as its value, so that a detail says which one it holds.
+        // One that is a yes or no is given yes, and its detail is told by that.
         var made = kind.GetConstructors().Single(constructor => constructor.GetParameters().Length > 0);
         CollectionAssert.AreEqual(properties, made.GetParameters().Select(parameter => parameter.Name).ToList(), $"{kind.Name}: the constructor's order is the properties'.");
-        var finding = (SchemaDiagnostic)made.Invoke([.. properties]);
+        var finding = (SchemaDiagnostic)made.Invoke([.. made.GetParameters().Select(parameter => parameter.ParameterType == typeof(bool) ? true : (object)parameter.Name!)]);
 
         Assert.AreEqual(finding.Id, kind.GetField("DiagnosticId")?.GetValue(null), $"{kind.Name}: the constant is the id its findings carry.");
         StringAssert.StartsWith(finding.Message, $"{finding.Id}: ");
-        var details = finding.Details.Select(detail => detail.Key == char.ToLowerInvariant(detail.Value[0]) + detail.Value[1..] ? detail.Key : $"{detail.Key}={detail.Value}");
+        var yes = made.GetParameters().Where(parameter => parameter.ParameterType == typeof(bool)).Select(parameter => parameter.Name!).ToList();
+        var details = finding.Details.Select(detail => (detail.Key, Value: detail.Value == "true" ? yes.Single() : detail.Value))
+            .Select(detail => detail.Key == char.ToLowerInvariant(detail.Value[0]) + detail.Value[1..] ? detail.Key : $"{detail.Key}={detail.Value}");
 
         return new(finding.Id, kind.Name, string.Join(" ", properties), string.Join(" ", details));
     }

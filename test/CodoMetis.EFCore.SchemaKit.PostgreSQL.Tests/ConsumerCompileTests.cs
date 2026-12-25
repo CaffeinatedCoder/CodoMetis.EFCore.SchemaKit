@@ -250,6 +250,35 @@ public sealed class ConsumerCompileTests
         Assert.AreEqual(0, diagnostics.Count, string.Join("\n", diagnostics));
     }
 
+    private const string ReadsFindings = """
+        public static class Findings
+        {
+            public static string Of(SchemaDiagnostic finding) => finding switch
+            {
+                SchemaDiagnostic.NoSingleTable split          => string.Join(", ", split.Tables),
+                SchemaDiagnostic.JsonMemberTypeNotKept member => $"{member.Property} is {member.StoreType}, read by {string.Join(", ", member.UsedBy)}",
+                JsonMemberNotImmutable member                 => $"{member.Table} {member.Object} {member.Property} {member.WayOut}",
+                JsonMemberReadAsNull(var table, var declared, var column, var member, var name, var wayOut) => table + declared + column + member + name + wayOut,
+                OperatorClassNotTaken key                     => $"{key.Table} {key.Object} {key.Property} {key.OperatorClass}",
+                IncludedMember member                         => $"{member.Table} {member.Object} {member.Property}",
+                KeyNotTaken { Sparse: true } key              => $"{key.Table} {key.Object} {key.StoreType}",
+                FilterNotTaken filter                         => $"{filter.Object} {filter.Reason} {filter.WayOut}",
+                MemberNotIndexed member                       => $"{member.Table} {member.Object} {member.Column} {member.Member}",
+                TextNotCarried text                           => $"{text.Table} {text.Object} {text.Statement} {text.Reason}",
+                _                                             => $"{finding.Id} {finding.Details["object"]} {finding.Message}",
+            };
+        }
+        """;
+
+    /// <summary>What a consumer reads of a finding asks for no opt-in, though the base type has one member that is the contract's (#652).</summary>
+    [TestMethod]
+    public void A_consumers_reading_of_the_findings_compiles_without_an_opt_in()
+    {
+        var diagnostics = CompileBeside([typeof(SqlServer.SqlServerIndex).Assembly.Location], [], Usings + "using CodoMetis.EFCore.SchemaKit.SqlServer;\n" + ReadsFindings);
+
+        Assert.AreEqual(0, diagnostics.Count, string.Join("\n", diagnostics));
+    }
+
     /// <summary>The probe behind it is the contract's: a class that implements it is asked for the opt-in, for each type of the contract it names.</summary>
     [TestMethod]
     public void A_catalog_probe_asks_for_the_opt_in()

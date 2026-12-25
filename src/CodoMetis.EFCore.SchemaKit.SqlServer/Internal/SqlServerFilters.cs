@@ -186,20 +186,20 @@ internal static class SqlServerFilters
     /// <param name="index">The declaration, whose condition is bound in the context's own model.</param>
     /// <param name="descriptor">The index as it was resolved in <paramref name="table" />: the columns its condition reads.</param>
     /// <param name="table">The table the index landed on, with its columns as EF Core maps them.</param>
-    public static string? WhyNotTaken(SqlServerIndex.Nonclustered index, SqlServerIndexDescriptor descriptor, ITable table)
+    public static NotAFilter? WhyNotTaken(SqlServerIndex.Nonclustered index, SqlServerIndexDescriptor descriptor, ITable table)
     {
         if (index.Where is not { Template: { IsBound: true } filter }) return null;
         if (descriptor.Where.Findings.OfType<MemberNotIndexed>().Any()) return null;
-        if (RequireTaken(filter) is { } reason) return reason;
+        if (RequireTaken(filter) is { } refused) return refused;
 
         List<string> read = [.. descriptor.Where.Dependencies.OfType<Dependency.Column>().Select(column => column.Name.Name).Distinct(StringComparer.Ordinal)];
         foreach (var name in read)
         {
             if (table.FindColumn(name) is not { } column) continue;
-            if (column.ComputedColumnSql is not null) return SqlServerStrings.FilterReadsAComputedColumn(name);
+            if (column.ComputedColumnSql is not null) return NotAFilter.WithAnotherForm(SqlServerStrings.FilterReadsAComputedColumn(name));
 
             // The model does not create the table, so the column may be of another type (#405).
-            if (!table.IsExcludedFromMigrations && ClrTypes.Contains(column.StoreType.Trim())) return SqlServerStrings.FilterReadsAClrType(name, column.StoreType);
+            if (!table.IsExcludedFromMigrations && ClrTypes.Contains(column.StoreType.Trim())) return new(SqlServerStrings.FilterReadsAClrType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
         }
 
         if (table.IsExcludedFromMigrations) return null;
@@ -213,7 +213,7 @@ internal static class SqlServerFilters
         foreach (var (path, name) in paths.Zip(read))
         {
             if (table.FindColumn(name) is { } column && WithoutEquality.Contains(column.StoreType.Trim()) && Compares(tokens, path))
-                return SqlServerStrings.FilterComparesAType(name, column.StoreType);
+                return new(SqlServerStrings.FilterComparesAType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
         }
 
         return null;
@@ -246,7 +246,7 @@ internal static class SqlServerFilters
     /// that is SQL written by hand and nothing else is not read.
     /// </summary>
     /// <param name="filter">The condition as it is stored: segments.</param>
-    public static string? RequireTaken(SqlTemplate filter)
+    public static NotAFilter? RequireTaken(SqlTemplate filter)
     {
         var tokens = Tokens(filter);
         if (tokens.TrueForAll(token => token.Kind is TokenKind.Column or TokenKind.ByHand)) return null;
@@ -353,7 +353,7 @@ internal static class SqlServerFilters
     // constant    := [-] literal | CAST '(' [-] literal AS type ')'
     // type        := word ['(' number [',' number] ')']
     //
-    // Each method answers null where it read its part, and the reason where it could not.
+    // Each method answers null where it read its part, and why it could not otherwise.
     private sealed class Reader(List<Token> tokens)
     {
         private int _at;
@@ -372,31 +372,31 @@ internal static class SqlServerFilters
             return true;
         }
 
-        public string Unexpected() => Peek switch
+        public NotAFilter Unexpected() => Peek switch
         {
-            null                                 => SqlServerStrings.FilterEndsEarly,
-            { Kind: TokenKind.Word, Text: "OR" } => SqlServerStrings.FilterHasAnOr,
-            { Kind: TokenKind.Word, Text: "NOT" } => SqlServerStrings.FilterHasANot,
-            { Kind: TokenKind.Word, Text: "CASE" } => SqlServerStrings.FilterHasACase,
-            { Kind: TokenKind.Word, Text: "CAST" } => SqlServerStrings.FilterCastsAColumn,
-            { Kind: TokenKind.Column } column    => SqlServerStrings.FilterHasAColumnThere(column.Text),
-            { Kind: TokenKind.ByHand }           => SqlServerStrings.FilterHasSqlByHandThere,
-            { Kind: TokenKind.Literal } literal  => SqlServerStrings.FilterHasAValueFirst(literal.Text),
-            var token                            => SqlServerStrings.FilterHasSomethingElse(token.Value.Text),
+            null                                   => NotAFilter.WithAnotherForm(SqlServerStrings.FilterEndsEarly),
+            { Kind: TokenKind.Word, Text: "OR" }   => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasAnOr, SqlServerStrings.WayOutOfAnOr),
+            { Kind: TokenKind.Word, Text: "NOT" }  => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasANot, SqlServerStrings.WayOutOfANot),
+            { Kind: TokenKind.Word, Text: "CASE" } => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasACase, SqlServerStrings.WayOutOfACase),
+            { Kind: TokenKind.Word, Text: "CAST" } => NotAFilter.WithAnotherForm(SqlServerStrings.FilterCastsAColumn, SqlServerStrings.WayOutOfACastColumn),
+            { Kind: TokenKind.Column } column      => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasAColumnThere(column.Text)),
+            { Kind: TokenKind.ByHand }             => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasSqlByHandThere),
+            { Kind: TokenKind.Literal } literal    => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasAValueFirst(literal.Text)),
+            var token                              => NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasSomethingElse(token.Value.Text)),
         };
 
-        public string? Conjunction()
+        public NotAFilter? Conjunction()
         {
             do
             {
-                if (Term() is { } reason) return reason;
+                if (Term() is { } refused) return refused;
             }
             while (Take(TokenKind.Word, "AND"));
 
             return null;
         }
 
-        private string? Term()
+        private NotAFilter? Term()
         {
             if (Is(TokenKind.Sign, "(") && !OpensAnOperand())
             {
@@ -407,7 +407,7 @@ internal static class SqlServerFilters
                     return StartsARest() ? Rest() : null;
                 }
 
-                if (Conjunction() is { } reason) return reason;
+                if (Conjunction() is { } refused) return refused;
                 return Take(TokenKind.Sign, ")") ? null : Unexpected();
             }
 
@@ -443,11 +443,11 @@ internal static class SqlServerFilters
             return true;
         }
 
-        private string? Operand()
+        private NotAFilter? Operand()
         {
             if (Take(TokenKind.Sign, "("))
             {
-                if (Operand() is { } reason) return reason;
+                if (Operand() is { } refused) return refused;
                 return Take(TokenKind.Sign, ")") ? null : Unexpected();
             }
 
@@ -457,7 +457,7 @@ internal static class SqlServerFilters
         private bool StartsARest()
             => Is(TokenKind.Word, "IS") || (Peek is { Kind: TokenKind.Sign, Text: "=" or "<>" or "<" or "<=" or ">" or ">=" });
 
-        private string? Rest()
+        private NotAFilter? Rest()
         {
             if (Take(TokenKind.Word, "IS"))
             {
@@ -470,18 +470,18 @@ internal static class SqlServerFilters
             return Constant();
         }
 
-        private string? Constant()
+        private NotAFilter? Constant()
         {
             if (!Take(TokenKind.Word, "CAST")) return Literal();
 
             if (!Take(TokenKind.Sign, "(")) return Unexpected();
-            if (Literal() is { } reason) return reason;
+            if (Literal() is { } refused) return refused;
             if (!Take(TokenKind.Word, "AS") || !Take(TokenKind.Word)) return Unexpected();
 
             if (Take(TokenKind.Sign, "("))
             {
                 // A type with max is one the server compares no column with (Msg 10612).
-                if (Is(TokenKind.Word, "MAX")) return SqlServerStrings.FilterHasAValueOfMax;
+                if (Is(TokenKind.Word, "MAX")) return NotAFilter.WithAnotherForm(SqlServerStrings.FilterHasAValueOfMax);
                 if (!Take(TokenKind.Literal)) return Unexpected();
                 if (Take(TokenKind.Sign, ",") && !Take(TokenKind.Literal)) return Unexpected();
                 if (!Take(TokenKind.Sign, ")")) return Unexpected();
@@ -490,10 +490,23 @@ internal static class SqlServerFilters
             return Take(TokenKind.Sign, ")") ? null : Unexpected();
         }
 
-        private string? Literal()
+        private NotAFilter? Literal()
         {
             Take(TokenKind.Sign, "-");
             return Take(TokenKind.Literal) ? null : Unexpected();
         }
     }
+}
+
+/// <summary>Why the server takes no filter of a condition, and what to write instead.</summary>
+/// <param name="Reason">Why, and nothing to do about it.</param>
+/// <param name="WayOut">What to write.</param>
+internal sealed record NotAFilter(string Reason, string WayOut)
+{
+    /// <summary>
+    /// A condition whose form is the reason: another one is taken, so the way out says which are,
+    /// behind what there is to say about this one.
+    /// </summary>
+    public static NotAFilter WithAnotherForm(string reason, string? ofThis = null)
+        => new(reason, $"{(ofThis is null ? "" : ofThis + " ")}{SqlServerStrings.WhatAFilterTakes} {SqlServerStrings.ByHand}");
 }

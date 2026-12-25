@@ -229,32 +229,53 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// scope and what it depends on, and a collation or an operator class in a field of the package's
     /// own is none of these. The values themselves are not refused where they are made: there
     /// nobody knows whose they are, and the way back of every migration creates a snapshot's object.
+    /// <para>
+    /// Whose they are is said here (#652). A name that is too long and a member the snapshot does not
+    /// keep are one thing to fix, and one finding with every object that has it. Any other is a
+    /// finding of each object, which <see cref="SchemaDiagnostic.SaidOf" /> puts into it: a member an
+    /// index reads twice is one mistake, and two indexes that read it are two.
+    /// </para>
     /// </remarks>
     private void Written(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
     {
         OrderedDictionary<string, (SchemaDiagnostic.NameTooLong Finding, List<DeclaredObject> By)> names = new(StringComparer.Ordinal);
+        OrderedDictionary<SchemaDiagnostic.JsonMemberTypeNotKept, List<DeclaredObject>> members = [];
         List<SchemaDiagnostic> others = [];
         foreach (var item in objects)
         {
             SchemaSql sql = new(Dialect);
             item.Contributor.Create(item.Descriptor, sql);
 
+            List<SchemaDiagnostic> ofIt = [];
             foreach (var finding in sql.Findings)
             {
-                if (finding is not SchemaDiagnostic.NameTooLong name)
+                switch (finding)
                 {
-                    // The resolver's own, of a member of a document; nobody else can make one.
-                    var own = finding is SchemaDiagnostic.JsonMemberTypeNotKept ? finding : ContributorAnswers.OfItsOwn(item.Contributor, finding);
-                    if (!others.Contains(own)) others.Add(own);
-                    continue;
-                }
+                    // The kernel's own two, which nobody else can make.
+                    case SchemaDiagnostic.NameTooLong name:
+                        if (!names.TryGetValue(name.Name, out var used)) names.Add(name.Name, used = (name, []));
+                        used.By.Add(item);
+                        break;
 
-                if (!names.TryGetValue(name.Name, out var used)) names.Add(name.Name, used = (name, []));
-                used.By.Add(item);
+                    case SchemaDiagnostic.JsonMemberTypeNotKept member:
+                        if (!members.TryGetValue(member, out var readers)) members.Add(member, readers = []);
+                        readers.Add(item);
+                        break;
+
+                    default:
+                        var said = ContributorAnswers.OfItsOwn(
+                            item.Contributor,
+                            finding.SaidOf(item.Description, item.Table?.DisplayName() ?? "") ?? throw new InvalidOperationException(SchemaKitStrings.SaidOfReturnedNull(finding.GetType())));
+                        if (!ofIt.Contains(said)) ofIt.Add(said);
+                        break;
+                }
             }
+
+            others.AddRange(ofIt);
         }
 
         findings.AddRange(names.Values.Select(used => used.Finding.By(Descriptions(used.By))));
+        findings.AddRange(members.Select(member => member.Key.By(Descriptions(member.Value))));
         findings.AddRange(others);
     }
 
@@ -659,7 +680,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             }
         }
 
-        ValueList<string> names = [.. fragments.Select(table => table.Name)];
+        ValueList<string> names = [.. fragments.Select(table => table.DisplayName())];
         var tables = string.Join(", ", names);
         if (fits.Count == 0)
             throw NoTable(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names, first);

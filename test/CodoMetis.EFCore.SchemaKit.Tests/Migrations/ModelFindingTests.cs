@@ -162,6 +162,22 @@ public static class FindingModels
         }
     }
 
+    /// <summary>An entity split over two tables of one name in two schemas, and a third in the default one, with an object over a column of each.</summary>
+    public sealed class AcrossTwoSchemas : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasDefaultSchema("app");
+            modelBuilder.Entity<Parcel>(parcel =>
+            {
+                parcel.ToTable("a", "s");
+                parcel.SplitToTable("a", "t", rest => rest.Property(x => x.Weight));
+                parcel.SplitToTable("Rest", rest => rest.Property(x => x.Note));
+            });
+            modelBuilder.Entity<Parcel>().Metadata.Declare([(TestGuard)new TestGuard.Unique([new GuardKey("Code"), new GuardKey("Weight")]) { Name = "ux_code_weight" }]);
+        }
+    }
+
     /// <summary>Two annotations of 5.x on one type and one on another.</summary>
     public sealed class ThreeOldAnnotations : IPlanModel
     {
@@ -288,6 +304,12 @@ public sealed class ModelFindingTests
             ("entityType", "Animal"), ("declaration", "Test.Guard unique 'ux_animal'"), ("tables", ""));
         await Is<SchemaDiagnostic.NoSingleTable>(Context<PlanModels.AcrossTheTablesOfASplitEntity>(provider), "SK1008",
             ("entityType", "Parcel"), ("declaration", "Test.Guard unique 'ux_code_weight'"), ("tables", "Parcels; ParcelDetails"));
+
+        // Two tables of one name are told apart by their schema, and one that is in the model's default schema has it (#653).
+        await Is<SchemaDiagnostic.NoSingleTable>(Context<FindingModels.AcrossTwoSchemas>(provider), "SK1008",
+            ("entityType", "Parcel"), ("declaration", "Test.Guard unique 'ux_code_weight'"), ("tables", "s.a; app.Rest; t.a"));
+        using var context = Context<FindingModels.AcrossTwoSchemas>(provider);
+        StringAssert.Contains((await Findings(context)).Single().Message, "Parcel is split over the tables s.a, app.Rest, t.a");
     }
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
@@ -303,6 +325,7 @@ public sealed class ModelFindingTests
     /// <summary>
     /// A long in a document that is stored as a numeric: the query casts to <c>numeric(20,0)</c> and
     /// the snapshot keeps <c>numeric</c>, so each migration dropped the index and created it again (#553).
+    /// The member's type is the one thing to fix, so it is one finding with every object that reads it.
     /// </summary>
     [TestMethod]
     public Task A_member_whose_type_the_snapshot_does_not_keep_is_SK1011()
@@ -310,8 +333,9 @@ public sealed class ModelFindingTests
             {
                 m.Entity<Sheet>().ComplexProperty(x => x.Papers, p => { p.ToJson(); p.Ignore(x => x.Pages); p.Property(x => x.Count).HasColumnType("numeric"); });
                 m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Papers.Count, name: "ix")]);
+                m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.A, where: x => x.Papers.Count > 1 && x.Papers.Count < 9, name: "ix_where")]);
             }), "SK1011",
-            ("entityType", "Sheet"), ("path", "Papers.Count"), ("storeType", "numeric(20,0)"), ("snapshotType", "numeric"));
+            ("entityType", "Sheet"), ("property", "Papers.Count"), ("storeType", "numeric(20,0)"), ("snapshotType", "numeric"), ("usedBy", "Pg.Index btree 'ix_where' on Sheet; Pg.Index btree 'ix' on Sheet"));
 
     /// <summary>One for each annotation of each entity type, where the first was refused and the rest found one at a time.</summary>
     [TestMethod]

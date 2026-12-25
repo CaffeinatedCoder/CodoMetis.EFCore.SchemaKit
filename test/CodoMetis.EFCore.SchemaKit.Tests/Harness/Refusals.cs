@@ -68,6 +68,9 @@ internal sealed class RefusalTable(Action<DbContextOptionsBuilder<ModelOf>> prov
 {
     public IEnumerable<object[]> Shapes => rows.Select(row => new object[] { row.ToString() });
 
+    /// <summary>The models the rows are refused for, for <see cref="FindingWords" />; not another package's snapshots.</summary>
+    public IEnumerable<RefusedModel> RefusedModels => rows.Where(row => row.Snapshot is null).Select(row => new RefusedModel(row.ToString(), row.Refused, Provider(row)));
+
     private Refusal Row(string shape) => rows.Single(row => row.ToString() == shape);
 
     private Action<DbContextOptionsBuilder<ModelOf>> Provider(Refusal row) => row.Provider ?? provider;

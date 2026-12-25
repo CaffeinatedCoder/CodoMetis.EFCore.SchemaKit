@@ -57,21 +57,26 @@ internal static class PgStrings
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 
-    public static string JsonMemberCastNotImmutable(string what, string path, string storeType)
-        => $"{what} reads '{path}', a member of a JSON document that is a '{storeType}'. A query reads it as a cast of the " +
+    public static string JsonMemberCastNotImmutable(string what, string table, string path, string storeType)
+        => $"{what} on the table '{table}' reads '{path}', a member of a JSON document that is a '{storeType}'. A query reads it as a cast of the " +
            "document's text to that type. PostgreSQL does not count that cast as immutable, so it takes it neither " +
-           "as a key nor in a condition (42P17). Keep the value in a column of its own, or read the member's " +
+           "as a key nor in a condition (42P17).";
+
+    public static string WayOutOfAMemberThatIsCast(string storeType)
+        => "Keep the value in a column of its own, or read the member's " +
            "text with SQL written by hand, the document by its property's path: Sql.Raw<string>(\"{Document} ->> 'Member'\"). Such an index " +
            "serves a query that reads the same text, and none that EF Core writes for the member." +
            (PgJsonMembers.IsRefused(storeType) ? "" :
                " Or store the enum in the document as its name, with HasConversion<string>() on the member: a query reads the name as text, " +
                "which an index takes and serves. Npgsql writes the name into the document either way, so no document changes.");
 
-    public static string JsonPathNameReadAsNull(string path, string name)
-        => $"The member of a JSON document at '{path}' has the JSON name '{name}'. Npgsql's queries write its path as an " +
+    public static string JsonPathNameReadAsNull(string what, string table, string column, string member, string name)
+        => $"{what} on the table '{table}' reads '{member}', a member of the JSON document in the column '{column}', with the JSON name '{name}' in its path. Npgsql's queries write its path as an " +
            "array literal, where PostgreSQL reads such a name as a NULL element (or, empty, as an error), so the member " +
-           "reads as NULL: an index on it would hold nothing and a unique one would enforce nothing. Give the member " +
-           "another name with HasJsonPropertyName, or write the expression as SQL by hand.";
+           "reads as NULL: an index on it would hold nothing and a unique one would enforce nothing.";
+
+    public const string WayOutOfANameReadAsNull =
+        "Give the member another name with HasJsonPropertyName, or write the expression as SQL by hand.";
 
     public static string CatalogNotReadable(string refusal)
         => $"The role may not read the catalog ({refusal}), so nothing could say whether the object is there.";
@@ -105,13 +110,12 @@ internal static class PgStrings
            "for one), and this text is none that is read here as the server reads it. Written as a plain number, or as on or off, " +
            "it is compared.";
 
-    public static string TheIndex(string name) => $"The index '{name}'";
+    public static string IncludeNeedsAColumn(string index, string table, string path)
+        => $"{index} on the table '{table}' includes '{path}', which is a member of a JSON document and no column: PostgreSQL carries " +
+           "columns in an index and no expression.";
 
-    public static string TheConstraint(string name) => $"The exclusion constraint '{name}'";
-
-    public static string IncludeNeedsAColumn(string index, string path)
-        => $"{index} includes '{path}', which is a member of a JSON document and no column: PostgreSQL carries " +
-           "columns in an index and no expression. Include the document, or make the member a key.";
+    public const string WayOutOfAnIncludedMember =
+        "Include the document, or make the member a key.";
 
     public const string MoveTo56First =
         "Move the project to EFCore.ComplexIndexes 5.6.0 first and apply the migration it scaffolds, which brings the database " +
@@ -161,10 +165,12 @@ internal static class PgStrings
         "(25001): psql would go on after the error and record the migration without the object. Write the script without " +
         "--idempotent, or apply the migration with a bundle or with 'dotnet ef database update'.";
 
-    public static string OperatorClassNotForType(string index, string opClass, string method, string path, string storeType)
-        => $"{index} gives its key '{path}' the operator class '{opClass}' of {method}, which PostgreSQL has for other types than "
-           + $"the column's, '{storeType}': the server would refuse the index when the migration is applied. Leave the class out for the "
-           + "default one of the column's type, or name one that takes the type.";
+    public static string OperatorClassNotForType(string index, string table, string opClass, string method, string path, string storeType)
+        => $"{index} on the table '{table}' gives its key '{path}' the operator class '{opClass}' of {method}, which PostgreSQL has for other types than "
+           + $"the column's, '{storeType}': the server would refuse the index when the migration is applied.";
+
+    public const string WayOutOfAnOperatorClass =
+        "Leave the class out for the default one of the column's type, or name one that takes the type.";
 
     public static string UnknownNullOrder(string token)
         => $"'{token}' is no place for the nulls of a key. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";

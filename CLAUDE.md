@@ -585,6 +585,16 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   names and the names of the `Details` are permanent once shipped, and `ModelFindingTests`
   writes them out. SchemaKit alone makes these kinds, through an internal constructor, since a
   message says more than the properties do; a detail with several values joins them with `; `.
+  They have no `wayOut` (#653): it is in the message.
+- **One thing has one name and one format in the details of every kind** (#653, decided by the
+  maintainer on 2026-12-25; the list is in `SchemaDiagnostic`'s documentation and in
+  CONTRIBUTING.md): `object` is always the kernel's `Description`, `Pg.Index btree 's.ix' on Cust`,
+  and never `index`; `table` has the schema the model states; `property` is a path of the model,
+  `column` and `member` a column's name and the JSON names below it; `storeType` is a type and
+  nothing else; `reason` says nothing to do, which is `wayOut`'s. A package's kind about one object
+  has `table object … wayOut`, as parameters and as details. `FindingWordsTests` of the kernel and
+  both packages holds a real finding of every kind to it, from the rows of the tables of refusals
+  and of ways out, as they are and in a default schema: a kind without a row fails there.
 - **What stays an exception without an id** (the same list, on #44): the wiring's checks, an owner
   without a contributor among them; what is refused where a declaration is written; a stored
   value edited by hand; the resolver's, a dialect's and a contributor's checks in `Resolve`,
@@ -3915,8 +3925,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   change of type the server takes under an index, and the change does not say that it is one
   (`A_wider_nvarchar_is_taken_under_an_index_and_the_change_does_not_say_that_it_is_one`).
 - **A key of a type the server takes for none is refused at the diff, `SK3003`** (#405,
-  `KeyNotTaken`, decided by the maintainer on 2026-12-22, the id, the name and the five keys of
-  its `Details` with it). EF Core makes the column of its own index `nvarchar(450)`; a declared
+  `KeyNotTaken`, decided by the maintainer on 2026-12-22, the id and the name with it, and the
+  six keys of its `Details` with #653). EF Core makes the column of its own index `nvarchar(450)`; a declared
   index is none of EF Core's, so the column stays `nvarchar(max)`, and the migration always
   failed at the server (Msg 1919). The contributor's `Check` asks each key's column in the table
   the index landed on (`SqlServerKeyTypes`), so a length from a convention, a converter and a
@@ -3947,11 +3957,13 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   takes no `CREATE INDEX` (Msg 10794, #576, left for 11.x;
   `A_memory_optimized_table_takes_no_index_and_the_diff_does_not_say_so`).
 - **A sparse column is no key of a clustered index** (`SK3003`, Msg 1919), whatever its type; the
-  finding's `storeType` is `nvarchar(50) SPARSE`. A filter reads no `hierarchyid`, `geography` or
+  finding's `storeType` is the type alone, `nvarchar(50)`, and `sparse` says `true` (#653, in place of
+  the `nvarchar(50) SPARSE` of #559): of any key's column that is sparse, a nonclustered index's too,
+  whose type is then what is not taken (`A_sparse_key_says_its_type_and_that_it_is_sparse`). A filter reads no `hierarchyid`, `geography` or
   `geometry` (Msg 10619) and compares no `text`, `ntext`, `image` or `xml` (Msg 402), which are
-  reasons of `SK3002`; a comparison inside SQL written by hand is not read. Those two reasons end
-  with what works, `FilterByAnotherColumn`, and the message then names no form of a condition: each
-  form it names for the others is refused of such a column too.
+  reasons of `SK3002`; a comparison inside SQL written by hand is not read. The way out of
+  those two is `FilterByAnotherColumn` alone, which names no form of a condition: each form the others
+  name is refused of such a column too. A reason and its way out are one `NotAFilter`.
 - **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
   can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
   sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
@@ -4703,6 +4715,17 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   (`A_collation_the_server_would_shorten_is_refused_also_where_it_is_the_columns_own`).
   And SQL you write anew from a fragment's text has lost what the fragment carried: the row guard
   asks the resolver for its condition's findings beside it.
+- **Whose an attached finding is, `Written` says** (#652, decided by the maintainer on 2026-12-25), by
+  one member of `SchemaDiagnostic`, `SaidOf(declaredObject, table)`, marked `SK9001`: whoever attaches
+  a finding knows a part of a statement and not the object. The five attached kinds (`SK3004`,
+  `SK3005`, `SK4002`, `SK4003`, `SK4005`) override it with a `with` and have an internal constructor
+  for where they are made. Equal findings are one within an object and never across objects
+  (`A_finding_is_said_of_each_object_whose_statement_carries_it`): merged, of two indexes with one
+  mistake the consumer was told of one. `SK1010` and `SK1011` are one thing to fix, and stay one
+  finding with `usedBy`. The member has a default, by the test of `OrderOf` (#406): a kind that never
+  heard of it is reported as it was made, once for each object
+  (`A_finding_that_takes_no_object_is_reported_once_for_each_index`). A finding is attached and no
+  factory of one, since `SqlServerFilters` reads a fragment's findings by their type.
 - **What a package would throw in `Resolve` it attaches, with an id of its own block:** `SK4002` to
   `SK4005` in the PostgreSQL package but for `SK4004`, which `Check` asks since #660, `SK3004` and `SK3005` in SQL Server's (confirmed by the
   maintainer on 2026-12-22). `Check` has no resolver and could not ask a member's store type. A

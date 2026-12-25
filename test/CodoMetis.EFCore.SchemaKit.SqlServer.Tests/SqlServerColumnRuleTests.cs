@@ -53,7 +53,7 @@ public sealed class SqlServerColumnRuleTests
             new Dictionary<string, string>
             {
                 ["table"] = "Tickets",
-                ["index"] = "SqlServer.Index nonclustered 'IX_rank' on Ticket",
+                ["object"] = "SqlServer.Index nonclustered 'IX_rank' on Ticket",
                 ["property"] = "Tag",
                 ["storeType"] = "ntext",
                 ["wayOut"] = finding.WayOut,
@@ -97,7 +97,7 @@ public sealed class SqlServerColumnRuleTests
             new Dictionary<string, string>
             {
                 ["table"] = "Tickets",
-                ["index"] = "SqlServer.Index nonclustered 'IX_rank' on Ticket",
+                ["object"] = "SqlServer.Index nonclustered 'IX_rank' on Ticket",
                 ["option"] = "DATA_COMPRESSION = PAGE",
                 ["column"] = "Tag",
                 ["wayOut"] = page.WayOut,

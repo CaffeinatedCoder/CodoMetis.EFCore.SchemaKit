@@ -127,11 +127,10 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     public override SchemaDiagnostic? AgainstAConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        var reason = BreaksALineInAQuote(statement)     ? SqlServerStrings.ConstantBreaksALineInAQuote
-            : ContinuedLine().IsMatch(statement)        ? SqlServerStrings.ConstantContinuesALine
-            : BatchSeparator().IsMatch(statement)       ? SqlServerStrings.ConstantSeparatesABatch
+        return BreaksALineInAQuote(statement)     ? new TextNotCarried(statement, SqlServerStrings.ConstantBreaksALineInAQuote, SqlServerStrings.WayOutOfALineBreakInAQuote)
+            : ContinuedLine().IsMatch(statement)  ? new TextNotCarried(statement, SqlServerStrings.ConstantContinuesALine, SqlServerStrings.WayOutOfAContinuedLine)
+            : BatchSeparator().IsMatch(statement) ? new TextNotCarried(statement, SqlServerStrings.ConstantSeparatesABatch, SqlServerStrings.WayOutOfABatchSeparator)
             : null;
-        return reason is null ? null : new TextNotCarried(statement, reason);
     }
 
     // A backslash before a line break, in either form.

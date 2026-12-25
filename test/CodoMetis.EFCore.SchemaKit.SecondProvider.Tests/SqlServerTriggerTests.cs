@@ -136,7 +136,11 @@ public sealed class SqlServerTriggerTests
         var differ = own.GetService<IMigrationsModelDiffer>();
 
         foreach (var ask in new Func<object>[] { () => differ.GetDifferences(bare.Relational(), own.Relational()), () => differ.GetDifferences(own.Relational(), bare.Relational()) })
-            Assert.AreEqual("PROBE1002", Assert.ThrowsExactly<SchemaValidationException>(ask).Diagnostics.Single().Id);
+        {
+            // Said of the index whose statement it is, which the dialect that made it does not know (issue 652).
+            var finding = (ProbeTextNotCarried)Assert.ThrowsExactly<SchemaValidationException>(ask).Diagnostics.Single();
+            Assert.AreEqual(("PROBE1002", "Orders", "Probe.SqlServerIndex nonclustered 'IX_batch' on Order"), (finding.Id, finding.Table, finding.Index));
+        }
 
         // Written by EF Core's snapshot generator alone: its scaffolder asks the differ, which refuses.
         var snapshot = bare.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Written(own).Model, designTime: true, validationLogger: null).GetRelationalModel();

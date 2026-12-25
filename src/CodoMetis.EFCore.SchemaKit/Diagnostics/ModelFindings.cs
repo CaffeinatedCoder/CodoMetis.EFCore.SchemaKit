@@ -216,7 +216,7 @@ public abstract partial record SchemaDiagnostic
         /// <summary>The declaration, as the model has it.</summary>
         public string Declaration { get; }
 
-        /// <summary>The tables the entity type is split over; empty when it is mapped to none.</summary>
+        /// <summary>The tables the entity type is split over, each with its schema where the model states one, <c>s.Parcels</c>; empty when it is mapped to none.</summary>
         public ValueList<string> Tables { get; }
 
         /// <inheritdoc />
@@ -319,14 +319,16 @@ public abstract partial record SchemaDiagnostic
         /// <summary>The id of such a member: <c>SK1011</c>.</summary>
         public const string DiagnosticId = "SK1011";
 
-        internal JsonMemberTypeNotKept(string entityType, string path, string storeType, string snapshotType)
-            : base(DiagnosticId) => (EntityType, Path, StoreType, SnapshotType) = (entityType, path, storeType, snapshotType);
+        internal JsonMemberTypeNotKept(string entityType, string property, string storeType, string snapshotType, ValueList<string> usedBy)
+            : base(DiagnosticId) => (EntityType, Property, StoreType, SnapshotType, UsedBy) = (entityType, property, storeType, snapshotType, usedBy);
+
+        internal JsonMemberTypeNotKept By(ValueList<string> usedBy) => new(EntityType, Property, StoreType, SnapshotType, usedBy);
 
         /// <summary>The entity type.</summary>
         public string EntityType { get; }
 
         /// <summary>The member, as the path of its property.</summary>
-        public string Path { get; }
+        public string Property { get; }
 
         /// <summary>The type the model and EF Core's queries read it as: what to state.</summary>
         public string StoreType { get; }
@@ -334,16 +336,24 @@ public abstract partial record SchemaDiagnostic
         /// <summary>The type the snapshot is read as.</summary>
         public string SnapshotType { get; }
 
-        /// <inheritdoc />
-        public override string Message => $"{Id}: {SchemaKitStrings.JsonMemberTypeNotKept(EntityType, Path, StoreType, SnapshotType)}";
+        /// <summary>The declared objects that read the member.</summary>
+        public ValueList<string> UsedBy { get; }
 
-        /// <summary><c>entityType</c>, <c>path</c>, <c>storeType</c> and <c>snapshotType</c>, as the properties of the same names.</summary>
+        /// <inheritdoc />
+        public override string Message
+            => $"{Id}: {SchemaKitStrings.JsonMemberTypeNotKept(EntityType, Property, StoreType, SnapshotType)}{(UsedBy.Count == 0 ? "" : $" It is read by {string.Join(Separator, UsedBy)}.")}";
+
+        /// <summary>
+        /// <c>entityType</c>, <c>property</c>, <c>storeType</c>, <c>snapshotType</c> and <c>usedBy</c>, as the
+        /// properties of the same names; several objects are separated by <c>; </c>.
+        /// </summary>
         public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["entityType"] = EntityType,
-            ["path"] = Path,
+            ["property"] = Property,
             ["storeType"] = StoreType,
             ["snapshotType"] = SnapshotType,
+            ["usedBy"] = string.Join(Separator, UsedBy),
         };
     }
 }

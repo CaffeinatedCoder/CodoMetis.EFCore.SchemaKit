@@ -399,9 +399,11 @@ public sealed class SqlServerFilterTests
             var finding = (FilterNotTaken)context.RefusedBothWays().Diagnostics.Single();
             Assert.AreEqual("SK3002", finding.Id, where.ToString());
             Assert.AreEqual("Tickets", finding.Table, where.ToString());
-            Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Index, where.ToString());
+            Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Object, where.ToString());
             StringAssert.Contains(finding.Reason, expected, where.ToString());
             StringAssert.Contains(finding.Message, "and SQL Server takes no such filter", where.ToString());
+            StringAssert.EndsWith(finding.Message, $"{finding.Reason} {finding.WayOut}", where.ToString());
+            StringAssert.EndsWith(finding.WayOut, "with a column as {Property}.", where.ToString());
         }
     }
 
@@ -440,7 +442,7 @@ public sealed class SqlServerFilterTests
 
         CollectionAssert.AreEqual(
             new[] { "SqlServer.Index nonclustered 'IX_first' on Ticket", "SqlServer.Index nonclustered 'IX_second' on Ticket" },
-            context.RefusedBothWays().Diagnostics.Select(finding => finding.Details["index"]).ToList());
+            context.RefusedBothWays().Diagnostics.Select(finding => finding.Details["object"]).ToList());
     }
 
     /// <summary>
@@ -823,7 +825,7 @@ public sealed class SqlServerFilterTests
         using var computed = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")], computed: true);
         _ = computed.Model;
         var finding = (FilterNotTaken)computed.RefusedBothWays().Diagnostics.Single();
-        Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Index);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Object);
         StringAssert.Contains(finding.Reason, "it reads the column 'Doubled', which is computed");
         StringAssert.Contains(finding.Reason, "(Msg 10609)");
 
@@ -841,7 +843,7 @@ public sealed class SqlServerFilterTests
         {
             var refusal = Assert.ThrowsExactly<SchemaValidationException>(diff);
             Assert.AreEqual("SK3004", refusal.Diagnostics.Single().Id);
-            StringAssert.Contains(refusal.Message, "'Level' is a member of the JSON document in the column 'Settings'");
+            StringAssert.Contains(refusal.Message, "SqlServer.Index nonclustered 'IX_filtered' on Ticket on the table 'Tickets' reads 'Level', a member of the JSON document in the column 'Settings'");
         }
     }
 
@@ -862,15 +864,15 @@ public sealed class SqlServerFilterTests
                 tickets.Property(x => x.Tag).HasColumnName("Label").HasColumnType(type);
             });
 
-        // The reason ends with what works, and the message names no form of the condition: every
-        // other one is refused as this is.
+        // The way out is what works, and it names no form of the condition: every other one is
+        // refused as this is.
         static string Reason(TicketDb context)
         {
             using (context)
             {
                 var finding = (FilterNotTaken)context.RefusedBothWays().Diagnostics.Single();
-                StringAssert.EndsWith(finding.Message, finding.Reason);
-                StringAssert.Contains(finding.Reason, "Filter by another column");
+                StringAssert.EndsWith(finding.Message, $"{finding.Reason} {finding.WayOut}");
+                Assert.AreEqual("Filter by another column, such as a flag your application sets, or declare the index without a condition.", finding.WayOut);
                 return finding.Reason;
             }
         }

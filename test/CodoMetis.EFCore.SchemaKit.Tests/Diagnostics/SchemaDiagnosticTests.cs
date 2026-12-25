@@ -54,6 +54,28 @@ public sealed class SchemaDiagnosticTests
         Assert.ThrowsExactly<ArgumentException>(() => new ALaterKindWithoutAnId());
     }
 
+    /// <summary>
+    /// The one member of the base type that is the contract's (#652): a package overrides it and the
+    /// kernel calls it, so it is marked, no consumer can call it, and what it is handed is text. It has a
+    /// default, which is the finding as it is. Nothing else of the type or of a kind carries the mark.
+    /// </summary>
+    [TestMethod]
+    public void Only_the_member_that_says_whose_a_finding_is_carries_the_experimental_mark()
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var member = typeof(SchemaDiagnostic).GetMethod("SaidOf", all)!;
+
+        Assert.IsTrue(member is { IsFamilyOrAssembly: true, IsVirtual: true, IsAbstract: false });
+        Assert.AreEqual("SK9001", member.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>()?.DiagnosticId);
+        CollectionAssert.AreEqual(new[] { typeof(string), typeof(string) }, member.GetParameters().Select(parameter => parameter.ParameterType).ToList());
+        Assert.AreSame(Collision, Collision.SaidOf("Test.Guard unique 'ux' on Thing", "Thing"));
+
+        CollectionAssert.AreEqual(
+            new[] { "SchemaDiagnostic.SaidOf" },
+            typeof(SchemaDiagnostic).Assembly.GetExportedTypes().Where(typeof(SchemaDiagnostic).IsAssignableFrom).SelectMany(type => type.GetMembers(all))
+                .Where(found => found.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>() is not null).Select(found => $"{found.DeclaringType!.Name}.{found.Name}").ToList());
+    }
+
     private sealed record ALaterKindWithoutAnId() : SchemaDiagnostic(" ")
     {
         public override string Message => "";
@@ -157,7 +179,7 @@ public sealed class SchemaDiagnosticTests
             SK1008 NoSingleTable: String EntityType, String Declaration, texts Tables
             SK1009 LegacyAnnotation: String EntityType, String Annotation
             SK1010 NameTooLong: String Name, Int32 Length, Int32 Limit, texts UsedBy
-            SK1011 JsonMemberTypeNotKept: String EntityType, String Path, String StoreType, String SnapshotType
+            SK1011 JsonMemberTypeNotKept: String EntityType, String Property, String StoreType, String SnapshotType, texts UsedBy
             """,
             string.Join("\n", shipped));
     }

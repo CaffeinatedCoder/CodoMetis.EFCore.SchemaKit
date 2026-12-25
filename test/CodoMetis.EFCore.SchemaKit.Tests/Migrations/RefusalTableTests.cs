@@ -382,6 +382,8 @@ public sealed class RefusalTableTests
 
     public static IEnumerable<object[]> Shapes => Refusals.Shapes;
 
+    internal static IEnumerable<RefusedModel> RefusedModels => Refusals.RefusedModels;
+
     [TestMethod, DynamicData(nameof(Shapes))]
     public void The_own_model_is_refused(string shape) => Refusals.The_own_model_is_refused(shape);
 
@@ -437,7 +439,7 @@ public sealed class RefusalTableTests
         ("A contributor, a dialect, a reader or a rewriter whose answer breaks the contract: a defect of the package, whichever model is read.",
         [
             "DescriptorIsNotARecord", "RoutedToTheWrongContributor", "ContributorNotDerived", "TableContributorWithoutATable", "ModelDescriptorInATable",
-            "ResolveReturnedNull", "DescriptorNeedsItself", "ScopeAndNameDisagree", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding",
+            "ResolveReturnedNull", "DescriptorNeedsItself", "ScopeAndNameDisagree", "ClaimsReturnedNull", "CheckReturnedNull", "CheckReturnedANullFinding", "SaidOfReturnedNull",
             "CheckAnsweredAKernelId", "PlanReturnedNull", "ImpactReturnedNull", "InPlaceWithoutStatements", "StatementsWithoutInPlace", "ContributorWithoutPlacement",
             "TwoContributorsForOneOwner", "RebuildAroundBeforeTables", "RenameBeforeTablesCollides", "EffectOfReturnedNull", "NothingEnsures", "NotABareName",
             "EmptyStatement", "DropIfExists", "NoStringMapping", "LegacyReaderNotDerived", "LegacyReaderReturnedNull", "TwoReadersForOneAnnotation", "LegacyRewriterNamesNothing",

@@ -169,7 +169,7 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
         // equal rows, since every key was NULL (#235). It is a finding of the own model, and
         // written as the queries write it: 5.x built such an index, and a snapshot holds it (#545).
         if (asArrayLiteral && member.Path.FirstOrDefault(name => name.Length == 0 || name.Equals("null", StringComparison.OrdinalIgnoreCase)) is { } unreadable)
-            path = path.WithFinding(new JsonMemberReadAsNull(string.Join(".", member.Path), unreadable));
+            path = path.WithFinding(new JsonMemberReadAsNull(member.Container.Name, string.Join(".", member.Path), unreadable));
 
         return asText ? sql.Fragment($"{member.Container} #>> {path}") : sql.Fragment($"{member.Container} #> {path}");
     }

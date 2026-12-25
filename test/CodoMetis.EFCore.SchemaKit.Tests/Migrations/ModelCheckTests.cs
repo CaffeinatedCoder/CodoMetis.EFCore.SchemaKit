@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
 
@@ -19,6 +20,36 @@ internal sealed record TableFinding(string Table, string Object) : SchemaDiagnos
         ["table"] = Table,
         ["object"] = Object,
     };
+}
+
+/// <summary>A finding that has a place for the object and the table it is said of: null in place of itself where <paramref name="Lost" /> says so.</summary>
+internal sealed record SaidFinding(string Table, string Object, string Under = SaidFinding.DiagnosticId, bool Lost = false) : SchemaDiagnostic(DiagnosticId)
+{
+    public const string DiagnosticId = "TEST1002";
+
+    public override string Message => $"{Id}: {Object} is not wanted on '{Table}'.";
+
+    public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["table"] = Table,
+        ["object"] = Object,
+    };
+
+    protected internal override SchemaDiagnostic SaidOf(string declaredObject, string table)
+        => Lost ? null! : Under == Id ? this with { Object = declaredObject, Table = table } : new FindingUnder(Under);
+}
+
+/// <summary>Two types on two tables of one name in two schemas, each with an object of one name over two columns, and a third without a schema.</summary>
+internal sealed class OneNameInTwoSchemas : IPlanModel
+{
+    public static void Build(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Animal>().ToTable("Cust", "s").Metadata.Declare([Over("ux")]);
+        modelBuilder.Entity<Thing>().ToTable("Cust", "t").Metadata.Declare([Over("ux")]);
+        modelBuilder.Entity<Dog>().HasBaseType((Type?)null).ToTable("Dogs").Metadata.Declare([Over("ux_dog")]);
+    }
+
+    private static TestGuard Over(string name) => new TestGuard.Unique([new GuardKey("Id"), new GuardKey("Name")]) { Name = name };
 }
 
 /// <summary>A finding under an id it should not have, for the refusal of the base class.</summary>
@@ -218,6 +249,88 @@ public sealed class ModelCheckTests
         Guards(bare).AgainstAColumn = new TableFinding("t", "o");
         Assert.HasCount(1, bare.GetService<IMigrationsModelDiffer>().GetDifferences(snapshot, Model(bare)));
         Assert.HasCount(1, bare.GetService<IMigrationsModelDiffer>().GetDifferences(Model(bare), snapshot));
+    }
+
+    private static IReadOnlyList<SchemaDiagnostic> Findings<TModel>(Provider provider, Action<DbContext> attach, Action<IServiceCollection>? more = null) where TModel : IPlanModel
+    {
+        using var context = SchemaOperationPlannerTests.Context<TModel>(provider, more);
+        attach(context);
+        return Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))).Diagnostics;
+    }
+
+    /// <summary>
+    /// A finding on a part of a statement is made where nobody knows whose the part is, and is said
+    /// of each object whose statement has it (#652): once for each, however often its statements write
+    /// the part, with the object as every finding calls one and its table with the schema the model
+    /// states. Two objects with one mistake were one finding, of no object.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_finding_is_said_of_each_object_whose_statement_carries_it(Provider provider)
+        => CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "s.Cust: Test.Guard unique 's.ux' on Animal",
+                "t.Cust: Test.Guard unique 't.ux' on Thing",
+                "Dogs: Test.Guard unique 'ux_dog' on Dog",
+            },
+            Findings<OneNameInTwoSchemas>(provider, context => (Guards(context).AgainstAColumn, Guards(context).InTwoStatements) = (new SaidFinding("", ""), true))
+                .Select(finding => $"{finding.Details["table"]}: {finding.Details["object"]}").ToList());
+
+    /// <summary>One declaration that lands in three tables of a hierarchy is three objects, each on its own table.</summary>
+    [TestMethod]
+    public void A_finding_of_a_declaration_on_a_hierarchy_is_said_of_each_table()
+    {
+        var findings = Findings<PlanModels.OnTheRootOfTpc>(Provider.Npgsql, context => Guards(context).AgainstAColumn = new SaidFinding("", ""));
+
+        CollectionAssert.AreEquivalent(
+            new[]
+            {
+                "Cars: Test.Guard unique 'ux_plate_Cars' on Vehicle",
+                "Roadsters: Test.Guard unique 'ux_plate_Roadsters' on Vehicle",
+                "Trucks: Test.Guard unique 'ux_plate_Trucks' on Vehicle",
+            },
+            findings.Select(finding => $"{finding.Details["table"]}: {finding.Details["object"]}").ToList());
+    }
+
+    /// <summary>A kind that does not take the object is reported as it was made, once for each object: a package that never heard of the member loses no finding.</summary>
+    [TestMethod]
+    public void A_finding_that_takes_no_object_is_reported_unchanged_once_for_each()
+    {
+        var made = new TableFinding("t", "o");
+        CollectionAssert.AreEqual(new[] { made, made, made }, Findings<OneNameInTwoSchemas>(Provider.Npgsql, context => Guards(context).AgainstAColumn = made).ToList());
+    }
+
+    /// <summary>An object of the model is on no table, and the table said is empty.</summary>
+    [TestMethod]
+    public void A_finding_of_an_object_of_the_model_is_said_of_no_table()
+    {
+        var finding = Findings<FrenchCollation>(
+            Provider.Npgsql,
+            context => ((TestModelObjectContributor)context.GetService<SchemaContributorRegistry>().Find("Test.Model")!).AgainstALocale = new SaidFinding("nowhere", ""),
+            services => services.AddSchemaContributor<TestModelObjectContributor>()).Single();
+
+        Assert.AreEqual(("", "Test.Model collation 'fr' of the model"), (finding.Details["table"], finding.Details["object"]));
+    }
+
+    private sealed class FrenchCollation : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Thing>();
+            modelBuilder.Model.Declare([new TestModelObject.Collation("fr-FR") { Name = "fr" }]);
+        }
+    }
+
+    /// <summary>What a finding answers for itself is held to what every finding is held to: there is one, and its id is no one of SchemaKit's own.</summary>
+    [TestMethod]
+    public void A_finding_that_answers_nothing_or_an_id_of_SchemaKits_own_is_refused()
+    {
+        foreach (var (made, says) in new[] { (new SaidFinding("", "", Lost: true), "SaidFinding'.SaidOf returned null"), (new SaidFinding("", "", Under: "SK1001"), "answered a finding with the id 'SK1001'") })
+        {
+            using var context = SchemaOperationPlannerTests.Context<PlanModels.Guarded>();
+            Guards(context).AgainstAColumn = made;
+            StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context))).Message, says);
+        }
     }
 
     /// <summary>

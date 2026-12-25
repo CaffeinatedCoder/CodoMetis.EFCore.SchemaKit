@@ -162,7 +162,12 @@ public sealed class PackageOfThePageTests
     {
         using var refused = PackageOfThePage.Context("ATypeBloomDoesNotTake");
         var exception = Assert.ThrowsExactly<SchemaValidationException>(() => refused.GetService<IMigrationsModelDiffer>().GetDifferences(null, refused.Relational()));
-        Assert.AreEqual("ACME1001: a bloom index takes an integer or a text column, and 'Size' is bigint.", exception.Message);
+        Assert.AreEqual(
+            "ACME1001: Acme.Bloom bloom 'IX_products_Brand_Color_Size' on Product on the table 'products' has the key 'Size', which is bigint. A bloom index takes an integer or a text column.",
+            exception.Message);
+        CollectionAssert.AreEqual(
+            new[] { "table=products", "object=Acme.Bloom bloom 'IX_products_Brand_Color_Size' on Product", "property=Size", "storeType=bigint" },
+            exception.Diagnostics.Single().Details.Select(detail => $"{detail.Key}={detail.Value}").ToList());
 
         CollectionAssert.Contains(Diff("ATypeBloomDoesNotTake", "WithoutTheIndex").Shape(), Drop);
     }

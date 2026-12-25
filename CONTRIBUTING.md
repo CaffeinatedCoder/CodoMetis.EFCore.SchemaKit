@@ -80,6 +80,29 @@ Inside a section: at most one introductory line, then `### Changed answers`, `##
 the first `migrations add` after an upgrade does goes in `docs/upgrading.md`, not in the changelog
 line. `ChangelogConsistencyTests` holds the form.
 
+## Findings
+
+A finding's id, its kind's name and the names of its `Details` are permanent once they ship. One
+thing has one name and one format in every kind of every package, and the kind's property has the
+same name:
+
+| Detail | What it holds | Format |
+|---|---|---|
+| `object` | the declared object the finding is about | `Pg.Index btree 's.ix' on Cust`: a checked object's `Description` |
+| `table` | the table that object is on | `s.Cust`, or `Cust` where the model states no schema; empty for an object of the model |
+| `property` | a property, by its path in the model | `Rank`, `Address.City` |
+| `column` | a column, by its name in the database | `Address` |
+| `member` | a member of a JSON document, by its JSON names below `column` | `Inner.City` |
+| `storeType` | the type of a column or a member as the model has it, and nothing else | `nvarchar(50)` |
+| `reason` | why it is refused, and nothing to do | a sentence |
+| `wayOut` | what to change in the model | a sentence |
+
+A detail with several values joins them with `; `. A package's kind about one declared object has
+`table` and `object` first and `wayOut` last, in its constructor and in its details. A finding that
+is attached to a part of a statement, where nobody knows the object, takes the two from
+`SchemaDiagnostic.SaidOf`. `FindingWordsTests` of each package holds the list on a real finding of
+every kind, so a new kind needs a row in the package's table of refusals.
+
 ## What holds this page
 
 The convention tests under `test/CodoMetis.EFCore.SchemaKit.Tests/Conventions` hold the

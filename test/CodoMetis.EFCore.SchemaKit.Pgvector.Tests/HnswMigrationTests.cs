@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.PostgreSQL;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Hnsw;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -200,6 +201,28 @@ public sealed class HnswMigrationTests
 
         static void Provider(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseVector().UseSchemaKitHnsw());
         static string Named(string drop) => drop["DROP INDEX ".Length..^1].Trim('"');
+    }
+
+    /// <summary>
+    /// The satellite's finding takes no object and no table, so SchemaKit reports it as it was made,
+    /// once for each index (issue 652): two of one name in two schemas are two findings that say the same.
+    /// </summary>
+    [TestMethod]
+    public void A_finding_that_takes_no_object_is_reported_once_for_each_index()
+    {
+        using var context = Leaving.Context(
+            options => options.UseNpgsql(Contexts.Offline, o => o.UseVector().UseSchemaKitHnsw()),
+            modelBuilder =>
+            {
+                Documents.Table(modelBuilder).ToTable("documents", "s").DeclarePostgresUnchecked([new HnswIndex("Embedding", HnswOps.VectorL2) { Name = "ix", M = 40 }]);
+                modelBuilder.Entity<Noted>().ToTable("noted", "t").Ignore(x => x.Notes).Property<global::Pgvector.Vector>("Embedding").HasColumnType("vector(3)");
+                modelBuilder.Entity<Noted>().DeclarePostgresUnchecked([new HnswIndex("Embedding", HnswOps.VectorL2) { Name = "ix", M = 40 }]);
+            });
+
+        var findings = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context))).Diagnostics;
+        CollectionAssert.AreEqual(
+            Enumerable.Repeat(new HnswNotTaken("ix", "ef_construction (64) must be at least twice m (40), as the server takes it"), 2).ToList(),
+            findings.ToList());
     }
 
     /// <summary>

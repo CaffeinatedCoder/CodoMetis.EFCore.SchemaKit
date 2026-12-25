@@ -284,7 +284,7 @@ compressed clustered index, under "Good to know":
 - **Give a string key a length.** A string property without one is `nvarchar(max)`, which SQL
   Server rejects as a key (Msg 1919). EF Core gives the column of its own `HasIndex` index a
   length; for an index you declare here it does not. `migrations add` fails with a
-  `KeyNotTaken`, `SK3003`, that names the property
+  `KeyNotTaken`, `SK3003`, that names the property and its type
   (`A_string_key_without_a_length_is_refused_at_the_diff_both_ways`). Call `HasMaxLength(…)` on
   the property, or carry the column in `include:`, where SQL Server takes it. The same holds for
   `varchar(max)` and `varbinary(max)`. `xml`, `geography` and `geometry` are no keys either and

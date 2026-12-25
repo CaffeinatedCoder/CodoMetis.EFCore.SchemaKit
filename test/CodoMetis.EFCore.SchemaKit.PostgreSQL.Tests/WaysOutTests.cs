@@ -96,12 +96,12 @@ public sealed class WaysOutTests
         Row("CollationSchemaWithoutACollation", "or leave both out for the column's own", m => Records(Collated("ext", null))(m), Records(Collated(null, null)), "CREATE INDEX ix ON cabins (\"T\");"),
 
         // ── A member of a document ──
-        Row("JsonMemberCastNotImmutable", AsText,
+        Row("WayOutOfAMemberThatIsCast", AsText,
             Declared(pg => pg.BTree(x => x.Content.On, name: "ix")),
             Declared(pg => pg.BTree(x => Sql.Raw<string>("{Content} ->> 'On'"), name: "ix")), "((\"Content\" ->> 'On'));"),
-        Row("JsonMemberCastNotImmutable", "Keep the value in a column of its own",
+        Row("WayOutOfAMemberThatIsCast", "Keep the value in a column of its own",
             Declared(pg => pg.BTree(x => x.Content.On, name: "ix")), Declared(pg => pg.Gist(x => x.Open, name: "ix")), "USING gist (\"Open\");"),
-        Row("JsonMemberCastNotImmutable", "store the enum in the document as its name, with HasConversion<string>() on the member",
+        Row("WayOutOfAMemberThatIsCast", "store the enum in the document as its name, with HasConversion<string>() on the member",
             Declared(pg => pg.BTree(x => x.Content.Mood, name: "ix")),
             m =>
             {
@@ -109,7 +109,7 @@ public sealed class WaysOutTests
                 m.Entity<Cabin>().ComplexProperty(x => x.Content, c => c.Property(x => x.Mood).HasConversion<string>());
             },
             "((\"Content\" ->> 'Mood'));") with { Provider = options => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapEnum<FolderMood>("mood"); }) },
-        Row("JsonPathNameReadAsNull", "Give the member another name with HasJsonPropertyName",
+        Row("WayOutOfANameReadAsNull", "Give the member another name with HasJsonPropertyName",
             Declared(pg => pg.BTree(x => x.Content.Counts.Null, name: "ix")),
             m =>
             {
@@ -117,21 +117,21 @@ public sealed class WaysOutTests
                 m.Entity<Cabin>().ComplexProperty(x => x.Content, c => c.ComplexProperty(x => x.Counts, n => n.Property(x => x.Null).HasJsonPropertyName("none")));
             },
             "#>> '{Counts,none}'"),
-        Row("JsonPathNameReadAsNull", "or write the expression as SQL by hand",
+        Row("WayOutOfANameReadAsNull", "or write the expression as SQL by hand",
             Declared(pg => pg.BTree(x => x.Content.Counts.Null, name: "ix")),
             Declared(pg => pg.BTree(x => Sql.Raw<string>("{Content} -> 'Counts' ->> 'Null'"), name: "ix")), "((\"Content\" -> 'Counts' ->> 'Null'));"),
-        Row("IncludeNeedsAColumn", "Include the document",
+        Row("WayOutOfAnIncludedMember", "Include the document",
             Declared(pg => pg.BTree(x => x.A, include: [x => x.Content.No], name: "ix")),
             Declared(pg => pg.BTree(x => x.A, include: [x => x.Content], name: "ix")), "INCLUDE (\"Content\");"),
-        Row("IncludeNeedsAColumn", "or make the member a key",
+        Row("WayOutOfAnIncludedMember", "or make the member a key",
             Declared(pg => pg.BTree(x => x.A, include: [x => x.Content.No], name: "ix")),
             Declared(pg => pg.BTree([pg.Key(x => x.A), pg.Key(x => x.Content.No)], name: "ix")), "(CAST(\"Content\" ->> 'No' AS integer))"),
 
         // ── An operator class ──
-        Row("OperatorClassNotForType", "Leave the class out",
+        Row("WayOutOfAnOperatorClass", "Leave the class out",
             Declared(pg => pg.BTree([pg.Key(x => x.A).Ops(new BTreeOpClass("text_pattern_ops"))], name: "ix")),
             Declared(pg => pg.BTree(x => x.A, name: "ix")), "CREATE INDEX ix ON cabins (\"A\");"),
-        Row("OperatorClassNotForType", "or name one that takes the type",
+        Row("WayOutOfAnOperatorClass", "or name one that takes the type",
             Declared(pg => pg.BTree([pg.Key(x => x.A).Ops(new BTreeOpClass("text_pattern_ops"))], name: "ix")),
             Declared(pg => pg.BTree([pg.Key(x => x.A).Ops(new BTreeOpClass("int4_ops"))], name: "ix")), "(\"A\" int4_ops);"),
 

@@ -474,7 +474,18 @@ public static class DatabaseSetup
 ```
 
 Each finding has an `Id`, a `Message` that says what to do, and `Details`, its values by name. The
-ids and the names of the details stay the same in later versions.
+ids and the names of the details stay the same in later versions. For a clustered index beside a
+primary key, the line above starts with this:
+
+```text
+SK3001: [table, dbo.Orders], [object, SqlServer.Index clustered 'CX_orders_placed' on Order]
+```
+
+A finding of the PostgreSQL or the SQL Server package always has these three details:
+
+- **`table`** is the table, with its schema when your model states one.
+- **`object`** is what you declared: its kind, its name, and the entity type it is on.
+- **`wayOut`** says what to change.
 
 | Id | What is wrong | What to do |
 |---|---|---|

@@ -215,6 +215,6 @@ internal static partial class PgKeyTypes
         return path;
     }
 
-    // A table as the database names it.
-    private static string Named(ITable table) => table.Schema is { } schema ? $"{schema}.{table.Name}" : table.Name;
+    /// <summary>A table as the database names it.</summary>
+    public static string Named(ITable table) => table.Schema is { } schema ? $"{schema}.{table.Name}" : table.Name;
 }

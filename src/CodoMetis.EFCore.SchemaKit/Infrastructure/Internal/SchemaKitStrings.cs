@@ -753,6 +753,9 @@ internal static class SchemaKitStrings
     public static string CheckReturnedANullFinding(Type contributor)
         => $"'{contributor.FullName}'.Check answered a null among its findings. Answer each finding as a kind of SchemaDiagnostic.";
 
+    public static string SaidOfReturnedNull(Type finding)
+        => $"'{finding.FullName}'.SaidOf returned null. Return the finding with the object and the table in it, or the finding as it is.";
+
     public static string CheckAnsweredAKernelId(Type contributor, string id)
         => $"'{contributor.FullName}' answered a finding with the id '{id}', which is in a range of SchemaKit's own: " +
            "SK1xxx for the kernel's findings, SK2xxx for the analyzer's, SK9xxx for the contract's mark. " +
