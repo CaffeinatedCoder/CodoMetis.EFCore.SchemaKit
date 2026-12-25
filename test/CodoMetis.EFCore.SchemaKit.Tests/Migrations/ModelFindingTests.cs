@@ -539,26 +539,30 @@ public sealed class ModelFindingTests
     /// <c>neededBy</c> of <c>SK1005</c> and <c>objects</c> of <c>SK1006</c>, and the two of an <c>SK1001</c>
     /// tell the reader which is which.
     /// </summary>
-    [TestMethod]
-    public async Task Two_entity_types_of_one_short_name_are_two_in_every_list_of_objects()
+    [TestMethod, DataRow("SK1010"), DataRow("SK1005"), DataRow("SK1006"), DataRow("SK1001")]
+    public async Task Two_entity_types_of_one_short_name_are_two_in_every_list_of_objects(string id)
     {
         const string sales = "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account", purchasing = "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account";
         var name = new string('x', 70);
 
-        var tooLong = (SchemaDiagnostic.NameTooLong)await OnBoth("t", declare: account => account.DeclarePostgresUnchecked(
-            [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Holder"), new ExclusionOperator("&&"))]) { Name = name }]));
-        CollectionAssert.AreEqual(new[] { $"Pg.Exclusion gist '{name}' on {purchasing}", $"Pg.Exclusion gist '{name}' on {sales}" }, tooLong.UsedBy.ToList());
-
-        var missing = (SchemaDiagnostic.MissingDependency)await OnBoth("t", declare: account => account.Metadata.Declare([Calls("vise")]));
-        CollectionAssert.AreEqual(new[] { $"Test.Guard trigger 'tr' on {purchasing}", $"Test.Guard trigger 'tr' on {sales}" }, missing.NeededBy.ToList());
-
-        var circle = (SchemaDiagnostic.NoCreationOrder)await OnBoth("t", declare: account => account.Metadata.Declare([Calls("saw")]),
-            more: m => m.Model.Declare([new TestRoutine(["Test.Guard:s.ledger/tr", "Test.Guard:t.ledger/tr"]) { Name = "saw" }]));
-        CollectionAssert.AreEquivalent(
-            new[] { "Test.Routine routine 'public.saw' of the model", $"Test.Guard trigger 'tr' on {purchasing}", $"Test.Guard trigger 'tr' on {sales}" }, circle.Objects.ToList());
-
-        var collision = (SchemaDiagnostic.NameCollision)await OnBoth("s", declare: account => account.Metadata.Declare([On("Holder")]));
-        CollectionAssert.AreEquivalent(new[] { $"Test.Guard unique 's.ux' on {purchasing}", $"Test.Guard unique 's.ux' on {sales}" }, new[] { collision.First, collision.Second });
+        var (list, expected) = id switch
+        {
+            "SK1010" => (
+                ((SchemaDiagnostic.NameTooLong)await OnBoth("t", account => account.DeclarePostgresUnchecked(
+                    [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Holder"), new ExclusionOperator("&&"))]) { Name = name }]))).UsedBy,
+                new[] { $"Pg.Exclusion gist '{name}' on {purchasing}", $"Pg.Exclusion gist '{name}' on {sales}" }),
+            "SK1005" => (
+                ((SchemaDiagnostic.MissingDependency)await OnBoth("t", account => account.Metadata.Declare([Calls("vise")]))).NeededBy,
+                [$"Test.Guard trigger 'tr' on {purchasing}", $"Test.Guard trigger 'tr' on {sales}"]),
+            "SK1006" => (
+                ((SchemaDiagnostic.NoCreationOrder)await OnBoth("t", account => account.Metadata.Declare([Calls("saw")]),
+                    m => m.Model.Declare([new TestRoutine(["Test.Guard:s.ledger/tr", "Test.Guard:t.ledger/tr"]) { Name = "saw" }]))).Objects,
+                ["Test.Routine routine 'public.saw' of the model", $"Test.Guard trigger 'tr' on {purchasing}", $"Test.Guard trigger 'tr' on {sales}"]),
+            _ => (
+                await OnBoth("s", account => account.Metadata.Declare([On("Holder")])) is SchemaDiagnostic.NameCollision collision ? (ValueList<string>)[collision.First, collision.Second] : [],
+                [$"Test.Guard unique 's.ux' on {purchasing}", $"Test.Guard unique 's.ux' on {sales}"]),
+        };
+        CollectionAssert.AreEquivalent(expected, list.ToList(), string.Join("; ", list));
 
         static TestGuard Calls(string routine) => new TestGuard.Trigger("Holder") { Name = "tr", Calls = routine };
 
