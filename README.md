@@ -216,9 +216,14 @@ member.
 - **State the whole type where EF Core stores the member as another one.** For a `long` with
   `HasColumnType("numeric")` the query casts to `numeric(20,0)`, and the model snapshot does not keep
   the `(20,0)`. Every migration would drop the index and create it again, so `migrations add` fails
-  with `SK1011` and names the type to state: `HasColumnType("numeric(20,0)")`. A `ulong` needs it
-  too, and so does a member with a scale of 0: EF Core writes `HasPrecision(12, 0)` into the
-  snapshot as `HasPrecision(12)`, so state `HasColumnType("numeric(12,0)")`.
+  with `SK1011` and names the type to state: `HasColumnType("numeric(20,0)")`. The message comes for
+  these members too:
+  - a `ulong`;
+  - a `long`, a `double` or a `float` with `HasConversion<decimal>()`;
+  - a member with a scale of 0. EF Core writes `HasPrecision(12, 0)` into the snapshot as
+    `HasPrecision(12)`, so state `HasColumnType("numeric(12,0)")`;
+  - a collection of values that you configure with `Property(…)`. Call `PrimitiveCollection(…)`
+    instead, or state `HasColumnType("jsonb")`.
 - **`include:` takes columns.** The document's column is one; a member of it is not (`SK4005`).
 - **Not yet:** a member of an element of a collection in the document, and an owned type mapped
   with `ToJson()`. Both fail in `migrations add`.
@@ -253,6 +258,9 @@ Good to know:
   `pg.Equal(x => x.Name.ToLower())` there. A type SchemaKit does not know, such as an enum or a
   domain, is checked by PostgreSQL when the migration runs. So is a type that an extension like
   `btree_gin` may add support for.
+- **Name an operator class you made yourself,** also when it is the default for its type. Your model
+  does not show what your database has, so `migrations add` fails with `SK4006` until you write
+  `pg.Key(x => x.Doc).Ops(new BTreeOpClass("json_own"))`.
 - **PostgreSQL has no index over a virtual generated column.** With
   `SetPostgresVersion(18, 0)`, `HasComputedColumnSql(…)` without `stored: true` makes one.
   `migrations add` fails (`SK4007`) when an index or an
@@ -485,7 +493,7 @@ ids and the names of the details stay the same in later versions.
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
-| `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
+| `SK3005` | An index on SQL Server has a line break in a name, or its condition has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the name or the string on one line; put something in front of `GO` or behind the backslash |
 | `SK3006` | An index on SQL Server holds a character that EF Core cannot write into a migration: U+0085, U+2028 or U+2029 | Compare with another value, or rename what has it |
 | `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
 | `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |
@@ -494,7 +502,7 @@ ids and the names of the details stay the same in later versions.
 | `SK4003` | A member of a JSON document is named `null`, or has no name, and PostgreSQL reads it as NULL | Give the member another name with `HasJsonPropertyName(…)` |
 | `SK4004` | A key on PostgreSQL has an operator class that is not for its column's type | Use a class for that type, or none |
 | `SK4005` | An index on PostgreSQL includes a member of a JSON document | Include the document's column, or make the member a key |
-| `SK4006` | A key of an index, or a column a constraint compares by `=`, has a type PostgreSQL does not take there, such as `json` in a B-tree index | Use another type or access method, or an expression over the column |
+| `SK4006` | A key of an index, or a column a constraint compares by `=`, has a type PostgreSQL does not take there, such as `json` in a B-tree index | Use another type or access method, or an expression over the column. If your database has an operator class for the type, name it with `Ops(…)` |
 | `SK4007` | An index or a constraint on PostgreSQL reads a generated column that is not stored | Call `HasComputedColumnSql(…, stored: true)` |
 
 Good to know:

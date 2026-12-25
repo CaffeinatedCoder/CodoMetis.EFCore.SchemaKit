@@ -80,7 +80,8 @@ which `migrations add` fails (`SK4001`) and says what to write.
 
 `migrations add` also fails for a key whose column has a type PostgreSQL does not take there, such as
 `json` in a B-tree index (`SK4006`), and for an index or a constraint that reads a generated column
-without `stored: true` (`SK4007`). Each message says what to write instead.
+without `stored: true` (`SK4007`). Each message says what to write instead. If you made an operator
+class for such a type yourself, name it with `Ops(…)`.
 
 A column that [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.ValueRanges.EFCore.PostgreSQL)
 maps is an element of a constraint with `WithUncheckedOperator(x => x.Period, "&&")`, as the

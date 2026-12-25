@@ -146,9 +146,10 @@ public sealed record MemberNotIndexed(string Container, string Member)
 }
 
 /// <summary>
-/// A statement that is written as one string constant, as the create of an index with a filter is,
-/// holds text that is not the same on every way a migration is applied: a line break inside a string
-/// or a name, a line that begins with <c>GO</c>, or a backslash at the end of a line.
+/// The statement that creates an index holds text that is not the same on every way a migration is
+/// applied: a line break inside a string or inside a name, the index's own, its table's or a
+/// column's. In an index with a filter, whose statement is written as one string constant, also a
+/// line that begins with <c>GO</c>, or a backslash at the end of a line.
 /// </summary>
 /// <param name="Text">The statement.</param>
 /// <param name="Reason">Which of the three it is, what comes of it, and what to write instead.</param>

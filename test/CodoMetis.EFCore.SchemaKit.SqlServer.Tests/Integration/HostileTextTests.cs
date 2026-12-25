@@ -29,9 +29,9 @@ public sealed class HostileTextTests
         if (slot.IsValue)
         {
             var value = text.Sql(slot.Shape);
-            // The provider writes a line break as a function, of which SQL Server takes no filter (SK3002).
+            // The provider writes a line break as a function, of which SQL Server takes no filter (SK3002). In a name it is SK3005 (#658).
             return value.AsSpan().ContainsAny('\r', '\n') ? (HostileOutcome.Refused, null)
-                // SK3006 (#541): EF Core's code does not carry it, and a filter has no other way to say it.
+                // SK3006 (#541): EF Core's code does not carry it, and neither a filter nor a name has another way to say it.
                 : value.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') ? (HostileOutcome.Refused, null)
                 : (HostileOutcome.Applied, null);
         }

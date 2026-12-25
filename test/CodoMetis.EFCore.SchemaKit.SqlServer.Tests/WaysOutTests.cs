@@ -137,7 +137,8 @@ public sealed class WaysOutTests
         Row("ReadThroughAnotherMember", "or implement the member as a public property", Declared(_ => SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")),
             m => { Labelled(m); m.Entity<LabelledCabin>().DeclareSqlServer(_ => [SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")]); }, "ON [cabins] ([Tag])", Labelled),
 
-        // ── A condition by hand that one constant does not carry ──
+        // ── A name or a condition by hand that is not the same on every way ──
+        Row("ConstantBreaksALineInAQuote", "Keep the string or the name on one line", Declared(ss => ss.Nonclustered(x => x.A, name: "i\nx")), Nonclustered, PlainIndex),
         Row("ConstantBreaksALineInAQuote", "close it", ByHand("[T] = N'a\n AND [A] > 1"), ByHand("[T] = N'a'\n AND [A] > 1"), "WHERE [T] = N''a''"),
         Row("ConstantContinuesALine", "or end the line elsewhere", ByHand("[A] > 1 /* \\\n */"), ByHand("[A] > 1 /*\n \\ */"), "WHERE [A] > 1"),
 

@@ -128,4 +128,37 @@ public sealed class SchemaDiagnosticTests
         Assert.IsTrue(ids.All(id => Regex.IsMatch(id, "^SK[0-9]{4}$")), string.Join(", ", ids));
         Assert.HasCount(ids.Count, ids.Distinct());
     }
+
+    /// <summary>
+    /// The properties of the kernel's kinds, by which a consumer reads one in a pattern: as permanent
+    /// as the ids and the names of the details, which <c>ModelFindingTests</c> and the tests above
+    /// write out (#654).
+    /// </summary>
+    [TestMethod]
+    public void The_properties_of_each_kind_the_kernel_ships_are_the_ones_written_out()
+    {
+        var shipped = typeof(SchemaDiagnostic).Assembly.GetExportedTypes().Where(type => type.IsSubclassOf(typeof(SchemaDiagnostic)))
+            .Select(kind => $"{kind.GetField("DiagnosticId")!.GetValue(null)} {kind.Name}: " + string.Join(", ",
+                kind.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                    .Where(property => property.Name is not (nameof(SchemaDiagnostic.Message) or nameof(SchemaDiagnostic.Details)))
+                    .OrderBy(property => property.MetadataToken)
+                    .Select(property => $"{(property.PropertyType == typeof(ValueList<string>) ? "texts" : property.PropertyType.Name)} {property.Name}")))
+            .Order(StringComparer.Ordinal);
+
+        Assert.AreEqual(
+            """
+            SK1001 NameCollision: String Name, String Namespace, String First, String Second
+            SK1002 PossibleNameCollision: String FirstName, String FirstNamespace, String First, String SecondName, String SecondNamespace, String Second
+            SK1003 DeclaredTwice: String Name, String First, String Second
+            SK1004 OneNameForTwoObjects: String Name, String Owner, String First, String Second
+            SK1005 MissingDependency: String Kind, String Name, texts NeededBy
+            SK1006 NoCreationOrder: texts Objects
+            SK1007 BelongsToBaseType: String EntityType, String Declaration, String BaseType
+            SK1008 NoSingleTable: String EntityType, String Declaration, texts Tables
+            SK1009 LegacyAnnotation: String EntityType, String Annotation
+            SK1010 NameTooLong: String Name, Int32 Length, Int32 Limit, texts UsedBy
+            SK1011 JsonMemberTypeNotKept: String EntityType, String Path, String StoreType, String SnapshotType
+            """,
+            string.Join("\n", shipped));
+    }
 }

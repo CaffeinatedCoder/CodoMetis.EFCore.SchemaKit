@@ -63,7 +63,10 @@ Where the database would answer otherwise and you can write the condition in ano
 is rejected with a message that says how:
 
 - **A `bool`, an enum, a date or a fraction joined to a text,** as in `x.Code + x.Final == "a/True"`.
-  PostgreSQL writes `true` where C# writes `True`. Your build fails (`SK2018`).
+  PostgreSQL writes `true` where C# writes `True`. Your build fails (`SK2018`). Compare the property by
+  itself. You can also write its text as SQL, `x.Code + Sql.Raw<string>("{Final}::text") == "a/true"`.
+  In an index or an exclusion constraint, that does not work for a date, a timestamp, an interval or
+  an enum mapped with `MapEnum`: the migration fails when it runs (42P17). A row guard can use all of them.
 - **A property that can be null, passed to `Replace`.** The result would be null in the database. Your
   build fails (`SK2017`).
 - **A property with a value converter inside an expression.** The database would compute with what is
