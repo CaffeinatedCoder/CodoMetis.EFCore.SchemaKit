@@ -501,7 +501,7 @@ A finding of the PostgreSQL or the SQL Server package always has these three det
 | `SK1010` | A name is longer than the database keeps: 63 bytes on PostgreSQL, 128 characters on SQL Server | Give the object, the column or the table a shorter name |
 | `SK1011` | A member of a JSON document has another type in the model snapshot than in your model | State the type the message names with `HasColumnType(…)` |
 | `SK3001` | A table on SQL Server gets a second clustered index | Make one of them nonclustered |
-| `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
+| `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way, or filter by another column where the column is the reason |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
 | `SK3005` | An index on SQL Server has a line break in a name, or its condition has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the name or the string on one line; put something in front of `GO` or behind the backslash |

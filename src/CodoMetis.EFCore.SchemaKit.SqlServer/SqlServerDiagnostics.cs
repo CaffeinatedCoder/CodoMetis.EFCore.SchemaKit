@@ -109,9 +109,13 @@ public sealed record KeyNotTaken(string Table, string Object, string Property, s
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: '{Property}' is a key of {Object} on the table '{Table}', and its column {(Sparse ? "is sparse and " : "")}has the type '{StoreType}', " +
-           // A type that no index takes is the reason whatever else the column is.
-           $"which SQL Server does not take as the key of {(Sparse && SqlServerKeyTypes.WayOut(StoreType) is null ? "a clustered index" : "an index")}. {WayOut}";
+        => $"{Id}: '{Property}' is a key of {Object} on the table '{Table}', and its column " +
+           // A type that no index takes is the reason whatever else the column is. Where the type is
+           // one a key has, that the column is sparse is the reason, and the type is not said to be.
+           (Sparse && SqlServerKeyTypes.WayOut(StoreType) is null
+               ? $"of the type '{StoreType}' is sparse, which the key of a clustered index cannot be on SQL Server."
+               : $"{(Sparse ? "is sparse and " : "")}has the type '{StoreType}', which SQL Server does not take as the key of an index.") +
+           $" {WayOut}";
 
     /// <summary>
     /// <c>table</c>, <c>object</c>, <c>property</c>, <c>storeType</c>, <c>sparse</c> and <c>wayOut</c>, as the
@@ -166,10 +170,12 @@ public sealed record MemberNotIndexed(string Table, string Object, string Column
 }
 
 /// <summary>
-/// The statement that creates an index holds text that is not the same on every way a migration is
-/// applied: a line break inside a string or inside a name, the index's own, its table's or a
-/// column's. In an index with a filter, whose statement is written as one string constant, also a
-/// line that begins with <c>GO</c>, or a backslash at the end of a line.
+/// The statement that creates an index holds text that is not carried as it is on every way a
+/// migration is applied: a line break inside a string or inside a name, the index's own, its
+/// table's or a column's, which EF Core's commands and an idempotent script each write otherwise.
+/// In an index with a filter, whose statement is written as one string constant, also a backslash
+/// at the end of a line, which no way carries, and a line that begins with <c>GO</c>, at which a
+/// tool that runs a script cuts it.
 /// </summary>
 /// <param name="Table">The table, as the database names it.</param>
 /// <param name="Object">The declared index.</param>
@@ -189,7 +195,8 @@ public sealed record TextNotCarried(string Table, string Object, string Statemen
 
     /// <inheritdoc />
     public override string Message
-        => $"{Id}: the statement that creates {Object} on the table '{Table}' is not the same on every way a migration is applied. {Reason} {WayOut} The statement: '{Statement}'.";
+        => $"{Id}: the statement that creates {Object} on the table '{Table}' holds text that is not carried as it is on every way a migration is applied. " +
+           $"{Reason} {WayOut} The statement: '{Statement}'.";
 
     /// <inheritdoc />
     protected override SchemaDiagnostic SaidOf(string declaredObject, string table) => this with { Object = declaredObject, Table = table };

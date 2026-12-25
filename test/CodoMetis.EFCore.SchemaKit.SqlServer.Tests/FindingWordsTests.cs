@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
@@ -37,9 +38,13 @@ public sealed class FindingWordsTests
     /// One thing has one name and one format in the details of every kind the package has, on a real
     /// finding of each. A kind that is added needs a model here.
     /// </summary>
+    /// <remarks>
+    /// Every way out tells its reader to do something but one: where the form of a condition is the
+    /// reason and nothing is to say about that form, the way out is the forms a filter takes.
+    /// </remarks>
     [TestMethod]
     public void Every_finding_names_a_thing_by_one_word_and_in_one_format()
-        => FindingWords.Hold(typeof(SqlServerIndex).Assembly, [.. RefusalTableTests.RefusedModels, .. WaysOutTests.Out.RefusedModels]);
+        => FindingWords.Hold(typeof(SqlServerIndex).Assembly, [.. RefusalTableTests.RefusedModels, .. WaysOutTests.Out.RefusedModels], SqlServerStrings.WhatAFilterTakes);
 
     private static void SqlServer(DbContextOptionsBuilder<ModelOf> options) => options.UseSqlServer(Contexts.Offline, o => o.UseSchemaKit());
 
@@ -83,6 +88,28 @@ public sealed class FindingWordsTests
             """,
             Found((ss, name) => ss.Nonclustered(x => x.Rank, where: x => Sql.Raw<bool>("[Rank] > 1 /*\nGO\n*/"), name: name), "ix", "ix"));
 
+    /// <summary>
+    /// The message of <c>SK3005</c>, whole: what is true of each of the three texts, the reason, the way
+    /// out, and the statement at its end, which is where a reader finds the text that is meant.
+    /// </summary>
+    [TestMethod]
+    [DataRow("[Rank] > 1 /*\nGO\n*/", "The statement has a line that begins with GO.", "Put something in front of GO on its line.")]
+    [DataRow("[Rank] > 1 /* \\\n */", "The statement has a backslash at the end of a line.", "Put something after the backslash on its line, or end the line elsewhere.")]
+    [DataRow("[Rank] <> N'a\nb'", "The statement has a line break inside a string or a delimited name.", "Keep the string or the name on one line.")]
+    public void The_message_of_a_text_that_is_not_carried_says_why_what_to_do_and_the_statement(string where, string reason, string wayOut)
+    {
+        using var context = Leaving.Context(SqlServer, modelBuilder => modelBuilder.Entity<FindingCustomer>().ToTable("Party", "s").Ignore(x => x.Address)
+            .DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Rank")]) { Name = "ix", Where = new Predicate(SqlTemplate.Raw(where)) }]));
+
+        var finding = (TextNotCarried)FindingWords.Findings(context).Single();
+        StringAssert.StartsWith(finding.Reason, reason);
+        StringAssert.StartsWith(finding.WayOut, wayOut);
+        Assert.AreEqual(
+            "SK3005: the statement that creates SqlServer.Index nonclustered 'ix' on FindingCustomer on the table 's.Party' holds text that is not carried as it is " +
+            $"on every way a migration is applied. {finding.Reason} {finding.WayOut} The statement: 'CREATE NONCLUSTERED INDEX [ix] ON [s].[Party] ([Rank]) WHERE {where}'.",
+            finding.Message);
+    }
+
     /// <summary>The line the root README prints of a finding, as its sample writes one.</summary>
     [TestMethod]
     public void The_README_shows_the_details_as_its_sample_prints_them()
@@ -98,10 +125,11 @@ public sealed class FindingWordsTests
 
     /// <summary>
     /// The type of a sparse key is the type alone, and that the column is sparse is said beside it. It
-    /// is said of a nonclustered index too, where the type is what is not taken.
+    /// is said of a nonclustered index too, where the type is what is not taken. Where the type is one
+    /// a key has, the message says that the column is sparse and does not say that the type is refused.
     /// </summary>
     [TestMethod]
-    [DataRow(true, 50, "nvarchar(50)", "is sparse and has the type 'nvarchar(50)', which SQL Server does not take as the key of a clustered index.")]
+    [DataRow(true, 50, "nvarchar(50)", "and its column of the type 'nvarchar(50)' is sparse, which the key of a clustered index cannot be on SQL Server.")]
     [DataRow(true, null, "nvarchar(max)", "is sparse and has the type 'nvarchar(max)', which SQL Server does not take as the key of an index.")]
     [DataRow(false, null, "nvarchar(max)", "is sparse and has the type 'nvarchar(max)', which SQL Server does not take as the key of an index.")]
     public void A_sparse_key_says_its_type_and_that_it_is_sparse(bool clustered, int? length, string storeType, string says)

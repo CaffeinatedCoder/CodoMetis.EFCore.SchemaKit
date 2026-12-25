@@ -235,11 +235,15 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// finding of each object, which <see cref="SchemaDiagnostic.SaidOf" /> puts into it: a member an
     /// index reads twice is one mistake, and two indexes that read it are two.
     /// </para>
+    /// <para>
+    /// A member is its entity type's, and is told by the entity type itself: the finding names that by
+    /// its short name, which two entity types can have, and each of them has a member to fix.
+    /// </para>
     /// </remarks>
     private void Written(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
     {
         OrderedDictionary<string, (SchemaDiagnostic.NameTooLong Finding, List<DeclaredObject> By)> names = new(StringComparer.Ordinal);
-        OrderedDictionary<SchemaDiagnostic.JsonMemberTypeNotKept, List<DeclaredObject>> members = [];
+        OrderedDictionary<(IReadOnlyEntityType? Of, SchemaDiagnostic.JsonMemberTypeNotKept Member), List<DeclaredObject>> members = [];
         List<SchemaDiagnostic> others = [];
         foreach (var item in objects)
         {
@@ -258,7 +262,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
                         break;
 
                     case SchemaDiagnostic.JsonMemberTypeNotKept member:
-                        if (!members.TryGetValue(member, out var readers)) members.Add(member, readers = []);
+                        if (!members.TryGetValue((item.EntityType, member), out var readers)) members.Add((item.EntityType, member), readers = []);
                         readers.Add(item);
                         break;
 
@@ -275,7 +279,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         }
 
         findings.AddRange(names.Values.Select(used => used.Finding.By(Descriptions(used.By))));
-        findings.AddRange(members.Select(member => member.Key.By(Descriptions(member.Value))));
+        findings.AddRange(members.Select(member => member.Key.Member.By(Descriptions(member.Value))));
         findings.AddRange(others);
     }
 

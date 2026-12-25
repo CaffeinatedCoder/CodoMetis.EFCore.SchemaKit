@@ -85,7 +85,10 @@ internal static class SqlServerStrings
     public static string FilterComparesAType(string column, string storeType)
         => $"it compares the column '{column}' of the type '{storeType}' with a value, and SQL Server compares no such column, in SQL written by hand either (Msg 402). A test for null is taken.";
 
-    /// <summary>The way out where the reason is the column's type: no other form of the condition is taken, so it names none.</summary>
+    /// <summary>
+    /// The way out where the reason is the column, that it is computed or its type: no other form of
+    /// the condition is taken, so it names none.
+    /// </summary>
     public const string FilterByAnotherColumn =
         "Filter by another column, such as a flag your application sets, or declare the index without a condition.";
 

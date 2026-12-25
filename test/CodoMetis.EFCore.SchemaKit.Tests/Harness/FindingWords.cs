@@ -24,10 +24,17 @@ internal static partial class FindingWords
     /// Holds every finding of the package's that these models are refused with, and that there is
     /// one of each kind: a kind that is added needs a row, or it fails here.
     /// </summary>
-    public static void Hold(Assembly package, IEnumerable<RefusedModel> models)
+    /// <param name="package">The assembly whose kinds are held.</param>
+    /// <param name="models">The models that are refused.</param>
+    /// <param name="saysWhatIsTaken">
+    /// A way out that tells its reader what the database takes and not what to do, by a text it
+    /// holds: every other <c>wayOut</c> has to tell its reader to do something.
+    /// </param>
+    public static void Hold(Assembly package, IEnumerable<RefusedModel> models, params string[] saysWhatIsTaken)
     {
         HashSet<Type> met = [];
         List<string> wrong = [];
+        List<(string Of, SchemaDiagnostic Finding)> all = [];
         foreach (var model in models)
         {
             foreach (var schema in new[] { null, Schema })
@@ -41,14 +48,42 @@ internal static partial class FindingWords
                 foreach (var finding in Findings(context).Where(finding => finding.GetType().Assembly == package))
                 {
                     if (schema is not null) met.Add(finding.GetType());
-                    wrong.AddRange(Wrong(finding, Leaving.Own(context)).Select(what => $"{model.Name}{(schema is null ? "" : ", in a schema")}: {finding.Id} {what}"));
+                    all.Add(($"{model.Name}{(schema is null ? "" : ", in a schema")}", finding));
+                    wrong.AddRange(Wrong(finding, Leaving.Own(context), saysWhatIsTaken).Select(what => $"{model.Name}{(schema is null ? "" : ", in a schema")}: {finding.Id} {what}"));
                 }
             }
         }
 
+        wrong.AddRange(WaysOutInAReason(all));
+        wrong.AddRange(saysWhatIsTaken
+            .Where(taken => !all.Any(each => each.Finding.Details.GetValueOrDefault("wayOut") is { } way && way.Contains(taken, StringComparison.Ordinal) && !WaysOut.NamesOne(way)))
+            .Select(taken => $"No finding here has a way out that says '{taken}' and nothing to do: it needs no exception any more."));
+
         var kinds = package.GetTypes().Where(type => type.IsSubclassOf(typeof(SchemaDiagnostic)) && !type.IsAbstract);
         wrong.AddRange(kinds.Except(met).Select(kind => $"No model here is refused with a {kind.Name}: give it a row in the table of refusals."));
         Assert.IsEmpty(wrong, string.Join("\n", wrong));
+    }
+
+    /// <summary>
+    /// A reason says why and a way out what to do, and no reason holds a way out. Which text is a way
+    /// out is asked of the findings themselves and of no list of verbs: every <c>wayOut</c> met here,
+    /// each of its sentences, and each sentence's beginning up to its first comma or colon, which is
+    /// how much of one a reason would be given. So a way out that is written into a reason, or left in
+    /// one when it became a detail of its own, fails for any kind that names it. It is a second line
+    /// behind the verbs of <see cref="WaysOut.NamesOne" />, which a verb the list lacks passes; advice
+    /// that no kind names as its way out and that begins with such a verb passes both.
+    /// </summary>
+    private static IEnumerable<string> WaysOutInAReason(List<(string Of, SchemaDiagnostic Finding)> all)
+    {
+        var ways = all.Select(each => each.Finding.Details.GetValueOrDefault("wayOut")).OfType<string>().Distinct(StringComparer.Ordinal)
+            .SelectMany(way => Sentence().Split(way).SelectMany(sentence => new[] { sentence, Clause().Split(sentence)[0] }).Prepend(way))
+            .Select(piece => piece.Trim().TrimEnd('.')).Where(piece => piece.Split(' ').Length >= 3).Distinct(StringComparer.Ordinal).ToList();
+
+        return from each in all
+               where each.Finding.Details.ContainsKey("reason")
+               from way in ways
+               where each.Finding.Details["reason"].Contains(way, StringComparison.OrdinalIgnoreCase)
+               select $"{each.Of}: {each.Finding.Id} has a way out in its reason, '{way}': {each.Finding.Details["reason"]}";
     }
 
     /// <summary>The findings a context's own model is refused with; none where it is taken, or refused before it is looked at as a whole.</summary>
@@ -69,7 +104,7 @@ internal static partial class FindingWords
         }
     }
 
-    private static IEnumerable<string> Wrong(SchemaDiagnostic finding, IRelationalModel model)
+    private static IEnumerable<string> Wrong(SchemaDiagnostic finding, IRelationalModel model, string[] saysWhatIsTaken)
     {
         var details = finding.Details;
         var kernels = finding.GetType().Assembly == typeof(SchemaDiagnostic).Assembly;
@@ -93,7 +128,13 @@ internal static partial class FindingWords
         foreach (var several in new[] { "usedBy", "neededBy", "objects" })
             if (details.TryGetValue(several, out var objects))
                 foreach (var one in objects.Split("; "))
+                {
                     if (Declared(one, model).Error is { } error) yield return $"{several}: {error}";
+                    if (!finding.Message.Contains(one, StringComparison.Ordinal)) yield return $"does not name '{one}' of its {several} in its message: {finding.Message}";
+                }
+
+        if (details.TryGetValue("statement", out var statement) && !finding.Message.Contains($"'{statement}'", StringComparison.Ordinal))
+            yield return $"does not show its statement in its message: {finding.Message}";
 
         if (details.TryGetValue("tables", out var split) && split.Length > 0)
             foreach (var table in split.Split("; "))
@@ -117,6 +158,8 @@ internal static partial class FindingWords
             yield return $"says the type '{storeType}', and no column and no member is of it.";
 
         if (details.TryGetValue("reason", out var reason) && WaysOut.NamesOne(reason)) yield return $"says what to do in its reason: {reason}";
+        if (details.TryGetValue("wayOut", out var wayOut) && !WaysOut.NamesOne(wayOut) && !saysWhatIsTaken.Any(taken => wayOut.Contains(taken, StringComparison.Ordinal)))
+            yield return $"says nothing to do in its wayOut: {wayOut}";
 
         foreach (var sentence in new[] { "reason", "wayOut" })
             if (details.TryGetValue(sentence, out var said) && !said.EndsWith('.')) yield return $"has a {sentence} that ends in no sentence: {said}";
@@ -149,6 +192,13 @@ internal static partial class FindingWords
                 $"{complex.Name}.{inner.Path}",
                 complex.DeclaringType is IReadOnlyEntityType ? inner.Json : $"{complex.GetJsonPropertyName() ?? complex.Name}.{inner.Json}",
                 inner.StoreType)).Prepend((complex.Name, complex.Name, complex.ComplexType.GetContainerColumnType()))));
+
+    // The end of a sentence, and the end of the first part of one.
+    [GeneratedRegex(@"(?<=[.!?]) +(?=\p{Lu})")]
+    private static partial Regex Sentence();
+
+    [GeneratedRegex("[,:] ")]
+    private static partial Regex Clause();
 
     [GeneratedRegex(@"\A(?<owner>\S+) (?<kind>\S+) '(?<name>.+)' (?:on (?<type>.+)|of the model)\z", RegexOptions.Singleline)]
     private static partial Regex Description();

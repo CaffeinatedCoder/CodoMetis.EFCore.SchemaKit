@@ -394,14 +394,14 @@ compressed clustered index, under "Good to know":
   - **`SK3002`, a condition SQL Server takes no filter of.** The message says why. It can be an OR
     that keeps the rows where a property is null, a `CASE` that does the same for `!(…)`, a cast
     of the column, or a computed column. Put a test for null in front, `x.Tag != null && …`, write
-    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`. If the column's
-    type is the reason, no other form works: filter by another column.
+    the comparison that holds instead, or write the SQL with `Sql.Raw<bool>("…")`. If the column is
+    computed, or its type is the reason, no other form works: filter by another column.
   - **`SK3003`, a key of a type SQL Server takes for none.** The message names the property and
     its column's type. Give the property a length with `HasMaxLength(…)`, or carry the column in
     `include:`. A sparse column is no key of a clustered index: use a nonclustered one.
   - **`SK3004`, a member of a JSON document in an index.** Index a computed column that is
     persisted.
-  - **`SK3005`, a text that is not the same on every way a migration is applied.** It is a line
+  - **`SK3005`, a text that is not carried as it is on every way a migration is applied.** It is a line
     break in the name of an index, its table or a column, or, in a condition, a line break inside
     a string, a line that begins with `GO` or a backslash at the end of a line. Keep a name on one
     line: `migrations script --idempotent` indents its second line, and your database would have

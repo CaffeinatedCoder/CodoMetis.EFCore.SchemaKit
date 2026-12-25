@@ -829,13 +829,20 @@ public sealed class SqlServerFilterTests
         StringAssert.Contains(finding.Reason, "it reads the column 'Doubled', which is computed");
         StringAssert.Contains(finding.Reason, "(Msg 10609)");
 
+        // No other form of the condition is taken of such a column, so the way out names none: written
+        // by hand, as the forms' way out says, it is refused in the same words.
+        Assert.AreEqual("Filter by another column, such as a flag your application sets, or declare the index without a condition.", finding.WayOut);
+        StringAssert.EndsWith(finding.Message, $"{finding.Reason} {finding.WayOut}");
+
         // The control: the same column, not computed.
         using var stored = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")]);
         Assert.AreEqual("EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE [Doubled] > 4');", stored.First().Sql().Single());
 
         // SQL written by hand that names the computed column by its path reads it too.
         using var byHand = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("{Doubled} > 4"), name: "IX_filtered")], computed: true);
-        StringAssert.Contains(byHand.RefusedBothWays().Message, "it reads the column 'Doubled', which is computed");
+        var written = (FilterNotTaken)byHand.RefusedBothWays().Diagnostics.Single();
+        StringAssert.Contains(written.Reason, "it reads the column 'Doubled', which is computed");
+        Assert.AreEqual(finding.WayOut, written.WayOut);
 
         using var member = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Settings.Level > 4, name: "IX_filtered")], document: true);
         _ = member.Model;

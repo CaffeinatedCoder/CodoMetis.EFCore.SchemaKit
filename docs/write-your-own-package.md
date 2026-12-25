@@ -285,11 +285,13 @@ public sealed record BloomColumnNotTaken(string Property, string StoreType) : Sc
 
     public string Object { get; init; } = "";
 
+    public string WayOut => "Map the property to an integer or a text column, or take it out of the index.";
+
     protected override SchemaDiagnostic SaidOf(string declaredObject, string table)
         => this with { Object = declaredObject, Table = table };
 
     public override string Message
-        => $"{Id}: {Object} on the table '{Table}' has the key '{Property}', which is {StoreType}. A bloom index takes an integer or a text column.";
+        => $"{Id}: {Object} on the table '{Table}' has the key '{Property}', which is {StoreType}. A bloom index takes an integer or a text column. {WayOut}";
 
     public override IReadOnlyDictionary<string, string> Details => new Dictionary<string, string>
     {
@@ -297,6 +299,7 @@ public sealed record BloomColumnNotTaken(string Property, string StoreType) : Sc
         ["object"] = Object,
         ["property"] = Property,
         ["storeType"] = StoreType,
+        ["wayOut"] = WayOut,
     };
 }
 ```
@@ -330,7 +333,8 @@ Your contributor is one class. This page splits it into `partial` parts, one for
   (`A_finding_that_takes_no_object_is_reported_unchanged_once_for_each`).
 - **Use the names SchemaKit's own findings have in `Details`:** `table`, `object`, `property`, `column`,
   `member`, `storeType`, `reason` and `wayOut`. The documentation of `SchemaDiagnostic` says what each one
-  holds. Code that reads the details of a finding then works with yours too.
+  holds. Code that reads the details of a finding then works with yours too. Put `table` and `object`
+  first and `wayOut` last: it says what your user changes in the model.
 - **A finding counts only when `Create` writes the fragment that carries it.** SchemaKit writes the
   statement for every object in the model and collects what its parts carry. If your statement leaves
   the fragment out, nobody hears of the finding

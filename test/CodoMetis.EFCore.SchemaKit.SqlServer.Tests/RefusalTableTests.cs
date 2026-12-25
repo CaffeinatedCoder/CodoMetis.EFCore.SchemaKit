@@ -93,6 +93,13 @@ public sealed class RefusalTableTests
             Without = Folders,
             Corrected = ByHand("[B] <> 5"),
         },
+        new("SK3002", "a filter that compares two columns, written into a record")
+        {
+            // The form is the reason and nothing is to say about it, so the way out is the forms a filter takes.
+            Refused = Declared(On("A") with { Where = new Predicate(SqlTemplate.FromPlaceholders("{A} = {B}")) }),
+            Without = Folders,
+            Corrected = Declared(On("A") with { Where = new Predicate(SqlTemplate.FromPlaceholders("{A} = 1")) }),
+        },
         new("SK3002", "a filter that tests a geography for null")
         {
             Refused = Both(Both(Folders, Typed("geography")), m => m.Entity<Folder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.A, where: x => x.Long != null, name: "ix")])),

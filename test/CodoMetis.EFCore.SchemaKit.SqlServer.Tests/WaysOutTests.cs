@@ -117,6 +117,8 @@ public sealed class WaysOutTests
 
     private const string Number = "JSON_VALUE([Content], '$.No')";
 
+    private static void LoweredIsComputed(ModelBuilder modelBuilder) => modelBuilder.Entity<Cabin>().Property(x => x.Lowered).HasComputedColumnSql("LOWER([T])", stored: true);
+
     private static readonly WayOut[] Rows =
     [
         // ── A key ──
@@ -137,7 +139,7 @@ public sealed class WaysOutTests
         Row("ReadThroughAnotherMember", "or implement the member as a public property", Declared(_ => SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")),
             m => { Labelled(m); m.Entity<LabelledCabin>().DeclareSqlServer(_ => [SqlServerSchema.For<ILabelled>().Nonclustered(x => x.Tag, name: "ix")]); }, "ON [cabins] ([Tag])", Labelled),
 
-        // ── A name or a condition by hand that is not the same on every way ──
+        // ── A name or a condition by hand that is not carried as it is on every way ──
         Row("WayOutOfALineBreakInAQuote", "Keep the string or the name on one line", Declared(ss => ss.Nonclustered(x => x.A, name: "i\nx")), Nonclustered, PlainIndex),
         Row("WayOutOfALineBreakInAQuote", "close it", ByHand("[T] = N'a\n AND [A] > 1"), ByHand("[T] = N'a'\n AND [A] > 1"), "WHERE [T] = N''a''"),
         Row("WayOutOfAContinuedLine", "or end the line elsewhere", ByHand("[A] > 1 /* \\\n */"), ByHand("[A] > 1 /*\n \\ */"), "WHERE [A] > 1"),
@@ -153,6 +155,9 @@ public sealed class WaysOutTests
         Row("WayOutOfACase", "test the property for null first, with HasValue", Where(x => !(x.B > 5)), Where(x => x.B.HasValue && !(x.B > 5)), "WHERE ([B] IS NOT NULL AND [B] <= 5)"),
         Row("FilterByAnotherColumn", "Filter by another column", Both(Where(x => x.Long != null), LongIs("geography")), Both(Where(x => x.B == 5), LongIs("geography")), "WHERE [B] = 5", With(LongIs("geography"))),
         Row("FilterByAnotherColumn", "or declare the index without a condition", Both(Where(x => x.Long != null), LongIs("geography")), Both(Nonclustered, LongIs("geography")), PlainIndex, With(LongIs("geography"))),
+        // A computed column is no form of a condition: written by hand it is the same refusal, so its way out is the column's too.
+        Row("FilterByAnotherColumn", "Filter by another column, such as a flag your application sets", Both(Where(x => x.Lowered == "a"), LoweredIsComputed), Both(Where(x => x.B == 5), LoweredIsComputed), "WHERE [B] = 5", With(LoweredIsComputed)),
+        Row("FilterByAnotherColumn", "declare the index without a condition.", Both(Where(x => x.Lowered == "a"), LoweredIsComputed), Both(Nonclustered, LoweredIsComputed), PlainIndex, With(LoweredIsComputed)),
         Row("WayOutOfACastColumn", "Compare the property with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
 
         // ── A character no migration carries ──

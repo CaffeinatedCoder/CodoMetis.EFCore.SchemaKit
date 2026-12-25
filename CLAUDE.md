@@ -594,7 +594,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   nothing else; `reason` says nothing to do, which is `wayOut`'s. A package's kind about one object
   has `table object … wayOut`, as parameters and as details. `FindingWordsTests` of the kernel and
   both packages holds a real finding of every kind to it, from the rows of the tables of refusals
-  and of ways out, as they are and in a default schema: a kind without a row fails there.
+  and of ways out, as they are and in a default schema: a kind without a row fails there. That a
+  `reason` names no way out is held twice: by the list of verbs of `WaysOut`, and by the findings
+  themselves, none of whose reasons holds a `wayOut` of any kind, a sentence of one or the beginning
+  of one, since a verb the list lacks (`Filter`) passed the first. A `wayOut` tells its reader to do
+  something, by the same list, but for one a package's test names with its text: the forms a filter
+  of SQL Server takes (`WhatAFilterTakes`), which is all there is to say where a form is the reason;
+  an exception no finding needs any more fails. What a finding lists or shows, its `usedBy` and its
+  `statement`, is in its message too.
 - **What stays an exception without an id** (the same list, on #44): the wiring's checks, an owner
   without a contributor among them; what is refused where a declaration is written; a stored
   value edited by hand; the resolver's, a dialect's and a contributor's checks in `Resolve`,
@@ -3962,8 +3969,9 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   whose type is then what is not taken (`A_sparse_key_says_its_type_and_that_it_is_sparse`). A filter reads no `hierarchyid`, `geography` or
   `geometry` (Msg 10619) and compares no `text`, `ntext`, `image` or `xml` (Msg 402), which are
   reasons of `SK3002`; a comparison inside SQL written by hand is not read. The way out of
-  those two is `FilterByAnotherColumn` alone, which names no form of a condition: each form the others
-  name is refused of such a column too. A reason and its way out are one `NotAFilter`.
+  those two, and of a column that is computed, is `FilterByAnotherColumn` alone, which names no form of a
+  condition: each form the others name is refused of such a column too, SQL written by hand that reads a
+  computed one included (`WaysOutTests` follows it). A reason and its way out are one `NotAFilter`.
 - **A `text`, an `ntext` and an `image` are carried by no index** (`SK3007`, Msg 1999), **and a column
   can rule out an option of an index that does not read it** (`SK3008`): a compression beside a
   sparse column (Msg 10622), `online:` for a clustered index beside one of the three types
@@ -4722,7 +4730,10 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   for where they are made. Equal findings are one within an object and never across objects
   (`A_finding_is_said_of_each_object_whose_statement_carries_it`): merged, of two indexes with one
   mistake the consumer was told of one. `SK1010` and `SK1011` are one thing to fix, and stay one
-  finding with `usedBy`. The member has a default, by the test of `OrderOf` (#406): a kind that never
+  finding with `usedBy`: a name, and a member of an entity type, which is told by the entity type itself.
+  The finding names that by its short name, and keyed by the finding, two entity types of one short
+  name were one (`A_member_of_each_of_two_entity_types_of_one_short_name_is_two_findings_of_SK1011`).
+  The member has a default, by the test of `OrderOf` (#406): a kind that never
   heard of it is reported as it was made, once for each object
   (`A_finding_that_takes_no_object_is_reported_once_for_each_index`). A finding is attached and no
   factory of one, since `SqlServerFilters` reads a fragment's findings by their type.

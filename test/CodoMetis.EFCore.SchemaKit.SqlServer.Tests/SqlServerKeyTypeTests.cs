@@ -140,8 +140,8 @@ public sealed class SqlServerKeyTypeTests
         var finding = Refused(refused).Single();
         Assert.AreEqual(("nvarchar(50)", true, "true"), (finding.StoreType, finding.Sparse, finding.Details["sparse"]));
         Assert.AreEqual(
-            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on Ticket on the table 'Tickets', and its column is sparse and has the type " +
-            $"'nvarchar(50)', which SQL Server does not take as the key of a clustered index. {finding.WayOut}",
+            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on Ticket on the table 'Tickets', and its column of the type " +
+            $"'nvarchar(50)' is sparse, which the key of a clustered index cannot be on SQL Server. {finding.WayOut}",
             finding.Message);
         StringAssert.Contains(finding.WayOut, "take IsSparse() off the property");
         StringAssert.Contains(finding.WayOut, "ss.Nonclustered(…)");

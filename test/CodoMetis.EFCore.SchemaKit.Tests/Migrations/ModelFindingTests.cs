@@ -337,6 +337,68 @@ public sealed class ModelFindingTests
             }), "SK1011",
             ("entityType", "Sheet"), ("property", "Papers.Count"), ("storeType", "numeric(20,0)"), ("snapshotType", "numeric"), ("usedBy", "Pg.Index btree 'ix_where' on Sheet; Pg.Index btree 'ix' on Sheet"));
 
+    /// <summary>The message names the objects that read the member, as <c>usedBy</c> does: they are where the type has to be the query's.</summary>
+    [TestMethod]
+    public async Task The_message_of_SK1011_names_the_objects_that_read_the_member()
+    {
+        using var context = Leaving.Context(RefusalTableTests.Npgsql, m =>
+        {
+            m.Entity<Sheet>().ComplexProperty(x => x.Papers, p => { p.ToJson(); p.Ignore(x => x.Pages); p.Property(x => x.Count).HasColumnType("numeric"); });
+            m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Papers.Count, name: "ix")]);
+            m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.A, where: x => x.Papers.Count > 1 && x.Papers.Count < 9, name: "ix_where")]);
+        });
+
+        StringAssert.EndsWith(
+            (await Findings(context)).Single().Message,
+            " State the type on the member, HasColumnType(\"numeric(20,0)\"). It is read by Pg.Index btree 'ix_where' on Sheet; Pg.Index btree 'ix' on Sheet.");
+    }
+
+    /// <summary>
+    /// Two entity types of one short name, each with such a member, are two members to fix, and two
+    /// findings: a finding names its entity type by the short name, so the two were one, and the
+    /// second member was met in the next <c>migrations add</c>. Where the objects' names say their
+    /// schema, <c>usedBy</c> tells the two apart; two constraints of one name are two findings of the
+    /// same words.
+    /// </summary>
+    [TestMethod]
+    public async Task A_member_of_each_of_two_entity_types_of_one_short_name_is_two_findings_of_SK1011()
+    {
+        static string Said(IEnumerable<SchemaDiagnostic> findings)
+            => string.Join("\n", findings.Select(finding => $"{finding.Id} " + string.Join(", ", finding.Details.Select(detail => $"{detail.Key}={detail.Value}"))));
+
+        static void Accounts(ModelBuilder m)
+        {
+            m.Entity<Sales.Account>().ToTable("Account", "s").ComplexProperty(x => x.Terms, terms => { terms.ToJson(); terms.Property(x => x.Limit).HasPrecision(12, 0); });
+            m.Entity<Purchasing.Account>().ToTable("Account", "t").ComplexProperty(x => x.Terms, terms => { terms.ToJson(); terms.Property(x => x.Limit).HasPrecision(12, 0); });
+        }
+
+        using var indexes = Leaving.Context(RefusalTableTests.Npgsql, m =>
+        {
+            Accounts(m);
+            m.Entity<Sales.Account>().DeclarePostgres(pg => [pg.BTree(x => x.Terms.Limit, name: "ix")]);
+            m.Entity<Purchasing.Account>().DeclarePostgres(pg => [pg.BTree(x => x.Terms.Limit, name: "ix")]);
+        });
+        Assert.AreEqual(
+            """
+            SK1011 entityType=Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Index btree 't.ix' on Account
+            SK1011 entityType=Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Index btree 's.ix' on Account
+            """,
+            Said(await Findings(indexes)));
+
+        using var constraints = Leaving.Context(RefusalTableTests.Npgsql, m =>
+        {
+            Accounts(m);
+            m.Entity<Sales.Account>().DeclarePostgres(pg => [pg.Exclusion(pg.WithUncheckedOperator(x => x.Terms.Limit, "&&"), name: "ex")]);
+            m.Entity<Purchasing.Account>().DeclarePostgres(pg => [pg.Exclusion(pg.WithUncheckedOperator(x => x.Terms.Limit, "&&"), name: "ex")]);
+        });
+        Assert.AreEqual(
+            """
+            SK1011 entityType=Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Exclusion gist 'ex' on Account
+            SK1011 entityType=Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Exclusion gist 'ex' on Account
+            """,
+            Said(await Findings(constraints)));
+    }
+
     /// <summary>One for each annotation of each entity type, where the first was refused and the rest found one at a time.</summary>
     [TestMethod]
     public async Task Each_annotation_of_each_type_is_a_finding()

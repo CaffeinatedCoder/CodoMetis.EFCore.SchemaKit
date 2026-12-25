@@ -196,7 +196,8 @@ internal static class SqlServerFilters
         foreach (var name in read)
         {
             if (table.FindColumn(name) is not { } column) continue;
-            if (column.ComputedColumnSql is not null) return NotAFilter.WithAnotherForm(SqlServerStrings.FilterReadsAComputedColumn(name));
+            // The column is the reason and no form of the condition: SQL written by hand that reads it is refused as this is.
+            if (column.ComputedColumnSql is not null) return new(SqlServerStrings.FilterReadsAComputedColumn(name), SqlServerStrings.FilterByAnotherColumn);
 
             // The model does not create the table, so the column may be of another type (#405).
             if (!table.IsExcludedFromMigrations && ClrTypes.Contains(column.StoreType.Trim())) return new(SqlServerStrings.FilterReadsAClrType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
