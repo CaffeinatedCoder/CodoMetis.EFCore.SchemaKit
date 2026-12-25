@@ -44,6 +44,9 @@ public sealed class HostileTextTests
             HostileText.OddQuote => (HostileOutcome.RefusedByTheServer, "105"),
             // SQL Server has no dollar quote.
             _ when text.Name.StartsWith(HostileText.DollarQuote, StringComparison.Ordinal) => (HostileOutcome.RefusedByTheServer, "126 102"),
+            // The terminator stays, since a backslash may escape the quote on another database (#657), and the
+            // server refuses what stands behind it, an option or a parenthesis. With neither the index is there.
+            HostileText.BackslashAheadOfATerminator when slot.Name != HostileSlots.WithNothingBehind => (HostileOutcome.RefusedByTheServer, "102"),
             HostileText.BreakInALiteral when slot.Stored is null => (HostileOutcome.Refused, null),
             HostileText.BreakInALiteral => (HostileOutcome.Broken, BreakInALiteral),
             _ when slot.Stored is null && text.Name.StartsWith(HostileText.EndsALineOfCSharp, StringComparison.Ordinal) => (HostileOutcome.Refused, null),
