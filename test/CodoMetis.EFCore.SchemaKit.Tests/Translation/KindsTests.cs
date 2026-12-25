@@ -24,9 +24,14 @@ public sealed partial class KindsTests
     [GeneratedRegex("::|NaN|Infinity")]
     private static partial Regex NotForSqlite();
 
+    // Its mapping writes a decimal as a text too, '5.0', beside whatever is no decimal.
+    [GeneratedRegex(@"'\d+\.\d+'")]
+    private static partial Regex DecimalAsText();
+
     private static bool IsBesideWhatSqliteStoresAsText(KindsFamily.Answer answer)
-        => answer.ComparesReferences && Property().Matches(answer.Lambda).Select(match => match.Groups["Name"].Value).Distinct().ToList() is { Count: > 1 } names
-           && names.Exists(name => name is nameof(KindRow.Dec) or nameof(KindRow.Date) or nameof(KindRow.Day) or nameof(KindRow.At));
+        => answer.ComparesReferences && Property().Matches(answer.Lambda).Select(match => match.Groups["Name"].Value).Distinct().ToList() is var names
+           && ((names.Count > 1 && names.Exists(name => name is nameof(KindRow.Dec) or nameof(KindRow.Date) or nameof(KindRow.Day) or nameof(KindRow.At)))
+               || (names is not [nameof(KindRow.Dec)] && DecimalAsText().IsMatch(answer.Sql)));
 
     private static void AssertRight(List<KindsFamily.Answer> answers)
     {

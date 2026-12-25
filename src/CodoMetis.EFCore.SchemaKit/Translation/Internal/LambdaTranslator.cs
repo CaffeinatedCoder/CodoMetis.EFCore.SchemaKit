@@ -336,7 +336,8 @@ internal static partial class LambdaTranslator
                 RefuseEnum(node.Right);
 
                 // SQL written by hand on one side is the consumer's own word for what is compared.
-                if (DependsOnParameter(node.Left, root) && DependsOnParameter(node.Right, root) && Conversions.ComparesACharWithANumber(node.Left, node.Right))
+                if (DependsOnParameter(node.Left, root) && DependsOnParameter(node.Right, root)
+                    && (Conversions.ComparesACharWithANumber(node.Left, node.Right) || IsCodeBesideANumber(node.Left, node.Right) || IsCodeBesideANumber(node.Right, node.Left)))
                     throw new NotSupportedException(SchemaKitStrings.CharacterComparedWithANumber(node));
 
                 RequireOneKind(node);
@@ -404,6 +405,11 @@ internal static partial class LambdaTranslator
                 throw new NotSupportedException(SchemaKitStrings.TwoKindsUnderObject(node, left, right));
         }
 
+        // The same as ComparesACharWithANumber where the number is a ?? that is an object to C#, whose
+        // type says nothing: (object)(int)x.Grade == ((object)x.Count ?? x.Small) (#643).
+        private bool IsCodeBesideANumber(System.Linq.Expressions.Expression side, System.Linq.Expressions.Expression other)
+            => Conversions.ReadsAChar(side) && !Conversions.ReadsAChar(other) && KindOf(other) == Conversions.Kind(typeof(int));
+
         // The first type on the way in that says what the value is: (object)(int)x.Grade is a number. SQL
         // written by hand is the consumer's own word, and a null is of every kind.
         private string? KindOf(System.Linq.Expressions.Expression? node)
@@ -436,20 +442,42 @@ internal static partial class LambdaTranslator
             if (!Conversions.IsKeptByCoalesce(coalesce.Left.Type, coalesce.Type))
                 throw new NotSupportedException(SchemaKitStrings.WidenedByCoalesce(coalesce, coalesce.Left.Type, coalesce.Type));
 
-            if (!DependsOnParameter(coalesce.Right, root) && Evaluate(coalesce.Right) is var fallback && Conversions.IsNotFiniteBesideAnInteger(TypeUnderObject(coalesce.Left), fallback))
-                throw new NotSupportedException(SchemaKitStrings.NotFiniteBesideAnInteger(coalesce, TypeUnderObject(coalesce.Left)));
+            if (!DependsOnParameter(coalesce.Right, root) && Conversions.IsNotFinite(Evaluate(coalesce.Right)) && IntegerOf(coalesce.Left) is { } integer)
+                throw new NotSupportedException(SchemaKitStrings.NotFiniteBesideAnInteger(coalesce, integer));
         }
 
-        // The type a side has before C# made an object of it; what SQL written by hand is, its type says.
-        private static Type TypeUnderObject(System.Linq.Expressions.Expression side)
-            => Conversions.Unconverted(side) is var core && RawSql.Is(core) ? side.Type : core.Type;
+        // The integer type a side has to a database, or null where it is no integer: the type before C# made
+        // an object of it, and of a ?? that is an object that of its operands, when every one is an
+        // integer (#643). What SQL written by hand is, its type says.
+        private Type? IntegerOf(System.Linq.Expressions.Expression side)
+        {
+            var core = Conversions.Unconverted(side);
+            var type = RawSql.Is(core) ? side.Type : core.Type;
+            if (Type.GetTypeCode(Nullable.GetUnderlyingType(type) ?? type) is >= TypeCode.SByte and <= TypeCode.UInt64) return type;
+            if (core is not BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce || Conversions.Kind(type) is not null) return null;
+
+            Type? integer = null;
+            foreach (var operand in new[] { coalesce.Left, coalesce.Right })
+            {
+                if (!DependsOnParameter(operand, root))
+                {
+                    if (Evaluate(operand) is { } value && !Conversions.IsWrittenAsAnInteger(value)) return null;
+                    continue;
+                }
+
+                if (IntegerOf(operand) is not { } found) return null;
+                integer ??= found;
+            }
+
+            return integer;
+        }
 
         // A NaN beside an integer that is computed, x.Code.Length, which no mapping writes: the database
         // reads the literal as an integer and refuses it (22P02), as in a ??.
         private void RequireFinite(BinaryExpression node, System.Linq.Expressions.Expression side, System.Linq.Expressions.Expression other)
         {
-            if (DependsOnParameter(side, root) && !DependsOnParameter(other, root) && Evaluate(other) is { } value && Conversions.IsNotFiniteBesideAnInteger(TypeUnderObject(side), value))
-                throw new NotSupportedException(SchemaKitStrings.NumberMadeAnother(node, value, TypeUnderObject(side)));
+            if (DependsOnParameter(side, root) && !DependsOnParameter(other, root) && Evaluate(other) is { } value && Conversions.IsNotFinite(value) && IntegerOf(side) is { } integer)
+                throw new NotSupportedException(SchemaKitStrings.NumberMadeAnother(node, value, integer));
         }
 
         // A cast of the parameter to a derived type, as what a member is read on, is a step of
@@ -863,7 +891,7 @@ internal static partial class LambdaTranslator
                 throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, path));
 
             var widened = WidenedTo(side) is { } to ? root.Facts.Widened(path, to) : null;
-            var literal = widened is not null ? widened.Literal(value) : root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
+            var literal = widened is not null ? widened.Literal(value) : root.Facts.FloatOf(path, value) is { } single ? Literal(single, root) : root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
             if (literal is not null)
             {
                 var column = widened is not null ? Cast("{" + path + "}", widened) : "{" + path + "}";
@@ -875,8 +903,17 @@ internal static partial class LambdaTranslator
             // digits as the code of a char, and 5000000000 as the 500000000 an int stored as ten times
             // itself can be (#626). An operator of a value object's own says what a value of another type
             // means to it, and is right where the column holds that value for the one it is equal to.
-            if (root.Facts.OfTheModel && !root.Facts.StoresAsIs(path) && !(comparison.Method is not null && root.Facts.StoresWhatItEquals(path, value, IsEqual)))
-                throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, Conversions.Peel(side).Core.Type, root.Facts.StatesAConverter(path)));
+            if (root.Facts.OfTheModel && !root.Facts.StoresAsIs(path))
+            {
+                var equal = comparison.Method is null ? default : root.Facts.ObjectEqualTo(path, value, IsEqual);
+                var type = Conversions.Peel(side).Core.Type;
+                if (equal.Thrown is { } thrown)
+                    throw new NotSupportedException(SchemaKitStrings.OwnCodeThrew(comparison, path, value, type, thrown), thrown);
+                if (equal.Held is not { } held)
+                    throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, type, root.Facts.StatesAConverter(path)));
+                if (equal.IsWrittenAsHeld && root.Facts.Literal(path, held) is { } written)
+                    return ReferenceEquals(side, comparison.Left) ? ("{" + path + "}", written) : (written, "{" + path + "}");
+            }
 
             // A NaN is equal to nothing in C#, itself included, and is written as beside a property of its own type.
             bool IsEqual(object held)

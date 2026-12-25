@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore;
@@ -68,11 +69,13 @@ internal abstract class TranslationFacts
 
     /// <summary>
     /// A value as the column of a property path stores it, as a literal; null for a value the
-    /// property's type cannot hold, and for a float the column holds as it is, which the
-    /// translator then writes by its own rule, the spelling's.
+    /// property's type cannot hold. A finite float is asked of <see cref="FloatOf" /> first.
     /// </summary>
     /// <exception cref="NotSupportedException">The property has no mapping that writes a literal.</exception>
     public abstract string? Literal(string path, object value);
+
+    /// <summary>The finite float the column of a property path holds for a value, which is the spelling's to write (#127, #664); null for anything else.</summary>
+    public virtual float? FloatOf(string path, object value) => null;
 
     /// <summary>
     /// A value compared with a member that is its property's whole column, as the column stores
@@ -102,13 +105,19 @@ internal abstract class TranslationFacts
     public virtual bool StoresAsIs(string path) => true;
 
     /// <summary>
-    /// Whether the column holds a value as it is for the object of the property's type that is equal to it,
-    /// as <c>'A'</c> for the value object of <c>'A'</c>. False where the lambda is written.
+    /// The object of a converted property's type that is equal to a value of another type, and that the
+    /// column holds as that very value: for <c>'A'</c> the value object of <c>'A'</c>. None where the lambda is written.
     /// </summary>
     /// <param name="path">The path of a property that is stored through a converter.</param>
     /// <param name="value">A value of another type than the property's.</param>
     /// <param name="isEqual">Whether an object of the property's type is equal to the value.</param>
-    public virtual bool StoresWhatItEquals(string path, object value, Func<object, bool> isEqual) => false;
+    public virtual EqualObject ObjectEqualTo(string path, object value, Func<object, bool> isEqual) => default;
+
+    /// <summary>What <see cref="ObjectEqualTo" /> found.</summary>
+    /// <param name="Held">The object, or null where there is none.</param>
+    /// <param name="IsWrittenAsHeld">Whether the object is what has to be written, since the column holds no text and the value is one.</param>
+    /// <param name="Thrown">What the type's own code or its converter's threw when it was asked.</param>
+    internal readonly record struct EqualObject(object? Held, bool IsWrittenAsHeld, Exception? Thrown);
 
     /// <summary>Whether the model states the converter of a property; false for one a provider or a library has for its type.</summary>
     public virtual bool StatesAConverter(string path) => true;
@@ -182,21 +191,28 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return (walked.Property?.IsNullable ?? false) || walked.Through.Any(complex => complex.IsNullable);
     }
 
-    // A float the column holds as it is, without a converter, is the spelling's to write: a
-    // mapping writes it with its shortest digits, 0.1f as 0.1, which PostgreSQL reads as numeric
-    // and compares with a real as double precision, where the column holds 0.100000001490116.
-    // x.Ratio == 0.1f was true of no row that holds 0.1f (#127). EF Core's own query writes the
-    // same 0.1, and selects no such row either.
     public override string? Literal(string path, object value)
     {
         var property = Find(path).Property;
         if (Held(value, property.ClrType) is not { } held)
             return null;
 
-        if (held is float single && float.IsFinite(single) && Mapping(property)?.Converter is null)
-            return null;
-
         return Written(property, path, mapping => mapping.GenerateSqlLiteral(held));
+    }
+
+    // A finite float in a column of floats is the spelling's to write: a mapping writes it with its
+    // shortest digits, 0.1f as 0.1, which PostgreSQL reads as numeric and compares with a real as double
+    // precision, where the column holds 0.100000001490116. x.Ratio == 0.1f was true of no row that
+    // holds 0.1f (#127), and neither was one that a converter wrote, a value object's 0.1f or a factor's
+    // 3.3000002f (#664). EF Core's own query writes the same 0.1, and selects no such row either.
+    public override float? FloatOf(string path, object value)
+    {
+        var property = Find(path).Property;
+        var stored = Mapping(property)?.Converter?.ProviderClrType ?? property.ClrType;
+        return (Nullable.GetUnderlyingType(stored) ?? stored) == typeof(float) && Held(value, property.ClrType) is { } held
+               && (Mapping(property)?.Converter is { } converter ? converter.ConvertToProvider(held) : held) is float single && float.IsFinite(single)
+                   ? single
+                   : null;
     }
 
     // The converter stores the member and nothing else, under the conversions the compiler or EF
@@ -297,27 +313,60 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // null. The value is taken for one the column holds: the object made of it has to be stored as that
     // very value, which a prefix or a factor is not, and to be equal to it, which it is not where the
     // operator compares something else, a text's length.
-    public override bool StoresWhatItEquals(string path, object value, Func<object, bool> isEqual)
+    public override EqualObject ObjectEqualTo(string path, object value, Func<object, bool> isEqual)
     {
         if (Mapping(Scalar(path).Property)?.Converter is not { } converter || AsStored(value, Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType) is not { } stored)
-            return false;
+            return default;
 
         try
         {
-            return converter.ConvertFromProvider(stored) is { } held && stored.Equals(converter.ConvertToProvider(held)) && isEqual(held);
+            return converter.ConvertFromProvider(stored) is { } held && stored.Equals(converter.ConvertToProvider(held)) && isEqual(held)
+                       ? new EqualObject(held, value is string && stored is not string, null)
+                       : default;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // The type takes no such value, whatever its own code throws for it: no row holds it.
-            return false;
+            // The consumer's own code, which may refuse the value or fail for another reason: only it knows (#648).
+            return new EqualObject(null, false, e is TargetInvocationException { InnerException: { } inner } ? inner : e);
         }
 
-        // The same number in the type of the column, and a char in a column of texts.
+        // The same number in the type of the column, a char in a column of texts, and a text that says a value
+        // of the column's type, a Guid's. That one is written as the object, since a database's own text of it
+        // may be another: SQLite holds a Guid in capitals. A number is none beside a column of an enum type of PostgreSQL's.
         static object? AsStored(object value, Type type)
             => value.GetType() == type                                                                                            ? value
              : value is char && type == typeof(string)                                                                            ? value.ToString()
-             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !value.GetType().IsEnum && !type.IsEnum     ? Held(value, type)
+             : value is string text                                                                                               ? Said(text, type)
+             : Conversions.IsNumber(value.GetType()) && Conversions.IsNumber(type) && !type.IsEnum                                 ? Held(value, type)
              :                                                                                                                      null;
+
+        // The types whose text is one thing on every machine, and one value for each text: a date's depends on
+        // the zone and the day, and a float's digits are another number to PostgreSQL. No converter of the
+        // type's own is asked, and the culture is the invariant one.
+        static object? Said(string text, Type type)
+        {
+            try
+            {
+                return type == typeof(Guid) ? Guid.TryParse(text, out var id) ? id : null
+                     : type.IsEnum ? Enum.TryParse(type, text, out var level) ? level : null
+                     : type == typeof(decimal) || type == typeof(double) || type == typeof(bool) || type == typeof(char) || Conversions.Integers.Contains(type)
+                           ? Convert.ChangeType(text, type, CultureInfo.InvariantCulture) is var said && IsToldApart(said) ? said : null
+                     : null;
+            }
+            catch (Exception e) when (e is FormatException or OverflowException or InvalidCastException)
+            {
+                return null;
+            }
+        }
+
+        // 5.0 and 5 are two texts to C# and one number to a database, and so are -0 and 0. A NaN has a literal
+        // on some databases alone.
+        static bool IsToldApart(object value) => value switch
+        {
+            decimal exact => exact.Scale == 0 || !exact.ToString(CultureInfo.InvariantCulture).EndsWith('0'),
+            double wide   => double.IsFinite(wide) && !(wide == 0 && double.IsNegative(wide)),
+            _             => true,
+        };
     }
 
     public override bool StatesAConverter(string path) => Scalar(path).Property is var property && (property.GetValueConverter() is not null || property.GetProviderClrType() is not null);

@@ -291,8 +291,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
                 // A database whose numbers are finite has no literal of another, also where the
                 // number is compared with a property.
-                if (ValueRules.Constant(value) is { } number && HasNoLiteral(number, value))
+                if (ValueRules.Constants(value).ToList() is var numbers && numbers.TrueForAll(one => one is not null && HasNoLiteral(one, value)))
                 {
+                    var number = numbers[0];
                     report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), number is double ? "double" : "float",
                                              $" for {spelling.Provider} where it is NaN or an infinity"));
                     continue;
@@ -317,8 +318,35 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // A column of an integer type has no NaN and no infinity, and a database reads the literal as
         // that type: said once, whatever the spelling has a literal of.
         private bool IsNotFiniteBesideAnInteger(ICoalesceOperation coalesce)
-            => (IsByHand(coalesce.Value) ? coalesce.Value : Operations.Unconverted(coalesce.Value)).Type is { } left && TypeRules.IsInteger(left)
-               && !Reads(coalesce.WhenNull) && ValueRules.Constant(coalesce.WhenNull) is { } fallback && IsNotFinite(fallback);
+            => !Reads(coalesce.WhenNull) && ValueRules.Constants(coalesce.WhenNull).All(fallback => fallback is not null && IsNotFinite(fallback)) && IntegerOf(coalesce.Value) is not null;
+
+        // The translator's IntegerOf: the type a side has before C# made an object of it, and of a ?? that
+        // is an object that of its operands, when every one is an integer (#643).
+        private ITypeSymbol? IntegerOf(IOperation side)
+        {
+            var core = IsByHand(side) ? side : Operations.Unconverted(side);
+            if (core.Type is not { } type) return null;
+            if (TypeRules.IsInteger(type) || TypeRules.IsEnum(type)) return type;
+            if (core is not ICoalesceOperation coalesce || TypeRules.Kind(type) is not null) return null;
+
+            ITypeSymbol? integer = null;
+            foreach (var operand in new[] { coalesce.Value, coalesce.WhenNull })
+            {
+                if (!Reads(operand))
+                {
+                    // A null is of the other operand's type, and a variable is whatever it holds.
+                    if (!ValueRules.IsDecidedNull(operand) && !(ValueRules.Constant(operand) is { } constant ? TypeRules.IsWrittenAsAnInteger(constant)
+                                                                                                          : ValueRules.Of(operand).Type is { } held && TypeRules.IsInteger(held)))
+                        return null;
+                    continue;
+                }
+
+                if (IntegerOf(operand) is not { } found) return null;
+                integer ??= found;
+            }
+
+            return integer;
+        }
 
         private void NullInput(IInvocationOperation call, IOperation input, string? parameter)
         {
@@ -358,8 +386,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     // under any conversion; a value is the object C# makes of it, which may be null
                     // and then has no text. A type parameter says neither.
                     var core = Reads(operand) ? Operations.Unconverted(operand) : operand;
-                    var (type, canBeNull) = Reads(operand) ? (core.Type, false) : ValueRules.Of(operand);
-                    if (type is null || canBeNull || TypeRules.IsTypeParameter(type) || TypeRules.IsWrittenAsCSharpWritesIt(type))
+                    List<(ITypeSymbol? Type, bool CanBeNull)> held = Reads(operand) ? [(core.Type, false)] : [.. ValueRules.Choices(operand)];
+                    if (held.Exists(one => one.Type is null || one.CanBeNull || TypeRules.IsTypeParameter(one.Type) || TypeRules.IsWrittenAsCSharpWritesIt(one.Type)) || held[0].Type is not { } type)
                         continue;
 
                     report(Diagnostic.Create(Descriptors.Text, core.Syntax.GetLocation(), TypeRules.Underlying(type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
@@ -418,8 +446,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // The translator's CharCode: a char compared with a number, which C# compares as one.
         private void CharCode(IOperation side, IOperation other)
         {
-            if (!Reads(other) && ValueRules.Constant(other) is { } code && TypeRules.IsNumber(code) && IsConvertedChar(side, code) && !TypeRules.IsACharacter(code))
-                report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), code));
+            if (!Reads(other) && ValueRules.Constants(other).ToList() is var codes
+                && codes.TrueForAll(code => code is not null && TypeRules.IsNumber(code) && IsConvertedChar(side, code) && !TypeRules.IsACharacter(code)))
+                report(Diagnostic.Create(Descriptors.CharCode, other.Syntax.GetLocation(), codes[0]));
         }
 
         // The translator's ComparesACharWithANumber (#619), said once: where a conversion on either side
@@ -430,7 +459,9 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (!Reads(side) || !Reads(other) || IsConvertedOtherwise(side) || IsConvertedOtherwise(other))
                 return;
 
-            if (ReadsAChar(side) && Operations.Peel(other).Core is { Type: { } with } number && TypeRules.IsNumber(with) && !IsByHand(number))
+            // Or behind object, where the type says nothing and the operands of a ?? do (#643).
+            if (ReadsAChar(side) && !ReadsAChar(other) && !IsByHand(other)
+                && (Operations.Peel(other).Core.Type is { } with && TypeRules.IsNumber(with) || KindOf(other) == "number"))
                 Report(Descriptors.CodeOfAChar, Operations.AsCompiled(side));
         }
 
@@ -461,11 +492,16 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         // or an infinity beside anything of an integer type. Said once where the spelling has no NaN at all.
         private void MadeAnother(IOperation side, IOperation other)
         {
-            if (!Reads(side) || Reads(other) || ValueRules.Constant(other) is not { } number || IsByHand(side) || IsConvertedOtherwise(side)
-                || (IsPath(side) ? Operations.Peel(side) : (Core: Operations.Unconverted(side), null!)).Core.Type is not { } type || !TypeRules.IsInteger(type)
-                || (IsPath(side) ? TypeRules.IsWhole(number) : !IsNotFinite(number)) || HasNoLiteral(number, other))
+            if (!Reads(side) || Reads(other) || IsByHand(side) || IsConvertedOtherwise(side)
+                || (IsPath(side) ? Operations.Peel(side).Core.Type : IntegerOf(side)) is not { } type || !(TypeRules.IsInteger(type) || (!IsPath(side) && TypeRules.IsEnum(type))))
                 return;
 
+            // One of two values is none the integer can be where neither is: flag ? 65.5 : 66.5.
+            var numbers = ValueRules.Constants(other).ToList();
+            if (numbers.Exists(one => one is null || (IsPath(side) ? TypeRules.IsWhole(one) : !IsNotFinite(one))) || HasNoLiteral(numbers[0]!, other))
+                return;
+
+            var number = numbers[0]!;
             report(Diagnostic.Create(Descriptors.Literal, other.Syntax.GetLocation(), number.GetType().Name,
                                      $" beside a value of type {TypeRules.Underlying(type).ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}, which is never {System.Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)}"));
         }
@@ -500,21 +536,32 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         {
             if (_refused.Contains(Operations.AsCompiled(left)) || _refused.Contains(Operations.AsCompiled(right)))
                 return;
-            if (IsConvertedOtherwise(left) || IsConvertedOtherwise(right) || KindOf(left) is not { } one || KindOf(right) is not { } other || one == other)
+            if (IsConvertedOtherwise(left) || IsConvertedOtherwise(right))
+                return;
+
+            // One of two values is refused where the database keeps each of them apart from the other side.
+            var (ones, others) = (KindsOf(left), KindsOf(right));
+            if (ones.Concat(others).Contains(null) || ones.Intersect(others).Any() || (ones[0], others[0]) is not ({ } one, { } other))
                 return;
 
             var side = Operations.AsCompiled(left) is IConversionOperation && Reads(left) || !Reads(right) ? left : right;
             Report(Descriptors.TwoKinds, Operations.AsCompiled(side), one, other);
         }
 
+        // The kinds a side can be of: of flag ? (object)"a" : 5 both, and of any other side the one it has.
+        private List<string?> KindsOf(IOperation node)
+            => Reads(node) ? [KindOf(node)] : [.. ValueRules.Choices(node).Select(value => value.Type is null || value.CanBeNull ? null : KindOfAValue(value.Type))];
+
+        // A value of an enum is its number; how a property stores one, only its converter says.
+        private static string? KindOfAValue(ITypeSymbol type) => TypeRules.IsEnum(type) ? "number" : TypeRules.Kind(type);
+
         private string? KindOf(IOperation node)
         {
             if (IsByHand(node))
                 return null;
 
-            // A value of an enum is its number; how a property stores one, only its converter says.
             if (!Reads(node))
-                return ValueRules.Of(node) is ({ } type, CanBeNull: false) ? TypeRules.IsEnum(type) ? "number" : TypeRules.Kind(type) : null;
+                return ValueRules.Of(node) is ({ } type, CanBeNull: false) ? KindOfAValue(type) : null;
 
             while ((node = Operations.AsCompiled(node)).Type is { } outer)
             {

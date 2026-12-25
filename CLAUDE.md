@@ -1607,10 +1607,19 @@ what is still missing: `[SchemaFunction]`).
   column was compared with too. A converter that keeps every value and a stored member are as they were
   (`StoresAsIs`), but for an integer stored as a floating-point number, whose value is refused where it is
   too large for the property. **An operator of a value object's own, `x.Tag == "a"`, is judged by asking and
-  not by reading** (`StoresWhatItEquals`): the converter makes the object of the value, has to store that very
+  not by reading** (`ObjectEqualTo`): the converter makes the object of the value, has to store that very
   value for it, and the operator has to call the two equal. The converter's expression was read at first, and
   the review of the pull request found `x.Rank == 5` over a `ushort` refused on Npgsql, which puts a widening
-  around the member; a converter that calls a method has no member to read at all (#248). A NaN is not
+  around the member; a converter that calls a method has no member to read at all (#248). The question is
+  about the lambda's one value: an operator that calls more objects equal passes (#649). A text that says a value
+  of the stored type, a `Guid`'s or a number's, is asked as that value and written by the mapping, as the object
+  is (#648): SQLite holds a `Guid` in capitals. It is read in the invariant culture and for a list of types alone,
+  never by a type's own converter: a date's text depends on the zone, and `5.0` and `5` are one number to a
+  database. A finite `float` in a column of floats is the spelling's to write whatever put it there (#127, #664,
+  `FloatOf`). **What the consumer's code throws there is the reason of the refusal**
+  (#648, `OwnCodeThrew`): a constructor, the operator, a static initializer or a converter that converts one way
+  runs while the model is built, which it did not before #626, and the exception is the refusal's inner one.
+  Until then the value was called none of the type's, and nothing said why. A NaN is not
   asked, being equal to nothing. `OwnEqualityTests` has each on the three providers. **The converter may be
   the provider's** (`StatesAConverter`), SQL Server's of a `char`, and the message says so.
   `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition
@@ -1863,12 +1872,19 @@ what is still missing: `[SchemaFunction]`).
   alone: to convert it to the property's type and back has another answer on .NET 10 than on 11, and
   the analyzer runs on the build's runtime. One the type has no room for is written as it is and is
   true of no row; a `double` and a `decimal` property take any number. A value of an enum is its number.
-- **`KindsFamily` is the guard of both,** 22 properties and expressions under 8 casts and through a
+- **A type that is `object` says nothing, and what is behind it does** (#643). A `??` under `object` is an
+  `object` to C#, so a rule that asks a side's type passes over it: the code of a `char` beside
+  `((object?)x.Count ?? x.Small)` was `"Grade" = coalesce("Count", "Small")` (42883), and a NaN beside the same
+  `??` was read as an integer (22P02). `KindOf` says the kind and `IntegerOf` the integer, each through the
+  operands; the analyzer has the two under the same names. A `??` is an integer to PostgreSQL when every
+  operand is, a fallback of 5.0 among them, since it is written `5`; one of 5m, of 5.5 or of a `double` property
+  makes it another number, and a NaN is taken there. `KindsFamily.BehindObject` has them all.
+- **`KindsFamily` is the guard of both,** 23 properties and expressions under 8 casts and through a
   nullable's `Value` and `HasValue`, beside each other and beside 34 values, in each place a value
   stands. What is taken of it runs on SQLite without a server and on PostgreSQL, and has to be true of
   the rows C# says, or under `object` of the rows whose values are equal (`KindsTests`). It goes the
   way of a declaration, `UnboundLambda` first: asked with the tree as written, a value of an enum was
-  refused and the exception it threw was not seen. The analyzer is held to it too, 27,634 rows with the
+  refused and the exception it threw was not seen. The analyzer is held to it too, 32,348 rows with the
   keys and with SQL written by hand (`ByHand`), which no database is asked about. A kind of value or a place added there is
   asked everywhere, and `Two_types_stand_beside_each_other_under_object_when_they_are_of_one_kind`
   has the table of kinds.
@@ -2079,7 +2095,7 @@ refusal stays, for a compiler that runs no analyzer.
   refuses, when it is finalized, is no rule of the analyzer's.
 - **Two generated grids hold the same under every marker and role** (#602, `AnalyzerGridTests`,
   `AnalyzerGrid`): every form of a value, a constant, a variable, one that can hold null, each
-  under every cast and boxed, in every place a value stands (5,706 rows), and a property of
+  under every cast and boxed, in every place a value stands (7,916 rows), and a property of
   every type under a plus, in a text, under every cast and beside every other, a `char` under two casts too (5,040 rows). A
   type or a cast is a word in a list there, and what does not compile is no row. The catalogue of
   the sweep at depth two (#548) is run the same way, 18,937 rows, and so are the shapes it does not
@@ -2116,6 +2132,12 @@ refusal stays, for a compiler that runs no analyzer.
   a variable of `object`, an interface or a type parameter holds is not said, and neither is
   whether one that can hold null does. `Operations.Unconverted` is for what reads the entity,
   where the conversion around a column is the question; asked of a value, it was the defect.
+- **A form whose type and value the code decides is said, whatever C# calls it** (#644): `string.Empty`, a text
+  joined to anything, an interpolated string, an `as` that is always taken, `new decimal(65.5)`, and a `??` or
+  a `?:` of values, whose sides are asked one by one (`Choices`). `AnalyzerGridTests.DecidedForms` has each in
+  every slot; a new form is one line there. What a method or a property of a library returns is not decided,
+  whatever its annotation promises, and stays the factory's
+  (`What_a_method_returns_is_the_factorys_to_judge`).
 - **A comparison with a variable that can hold null counts as a null test** for `SK2017`:
   `x.Nick != none && x.Code.Replace("a", x.Nick) == "b"` is taken where `none` is null. And
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,

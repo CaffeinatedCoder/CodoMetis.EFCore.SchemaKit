@@ -920,7 +920,8 @@ what only shows when the code runs, such as a variable that holds null:
   with a `long` of 5000000000, or `(object)x.Grade == (object)"65"` over a `char`. The converter cannot
   write that value, and the database would compare it with what is stored. Compare the property with a
   value of its own type. An `==` you wrote on a value object works, as in `x.Email == "a@b.c"`, when the
-  column holds that value for it
+  column holds that value for it. SchemaKit runs your converter and your `==` to find out, and if one of
+  them throws, your model fails to build with that exception inside
   (`What_is_taken_beside_a_converted_property_is_true_of_the_rows_CSharp_says_on_SQLite`,
   [#626](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/626)).
 - **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
