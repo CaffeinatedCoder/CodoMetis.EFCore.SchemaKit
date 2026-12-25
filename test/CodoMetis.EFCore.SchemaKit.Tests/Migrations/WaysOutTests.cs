@@ -41,6 +41,7 @@ public sealed class Ware : ITagged
     public int? N { get; set; }
     public char? G { get; set; }
     public DateTime At { get; set; }
+    public DateOnly On { get; set; }
 
     /// <summary>Stored as text.</summary>
     public int Size { get; set; }
@@ -216,6 +217,11 @@ public sealed class WaysOutTests
         OfAKey("NullableHandedToMethod", "or write the expression as SQL", x => x.S.Replace("a", x.T), x => Sql.Raw<string>("replace({S}, 'a', {T})"), "(replace(\"S\", 'a', \"T\"))"),
         Condition("TextOfAValue", "Compare the property by itself", x => x.S + x.D == "a2", x => x.D == 2m, "\"D\" = 2.0"),
         Condition("TextOfAValue", "or write its text as SQL with the property's path", x => x.S + x.D == "a2", x => x.S + Sql.Raw<string>("trunc({D})::text") == "a2", "(\"S\" || coalesce((trunc(\"D\")::text), '')) = 'a2'"),
+        // PostgreSQL takes the text of neither in an index (#655); its package's WaysOutLiveTests has the server's word for each type.
+        Condition("TextOfAValue", "A database may reject the text of a date, a TimeSpan or an enum in an index or a constraint: compare the property by itself there",
+            x => x.S + x.On == "a2026-01-02", x => x.S == "a" && x.On == new DateOnly(2026, 1, 2), "(\"S\" = 'a' AND \"On\" = DATE '2026-01-02')"),
+        Condition("TextOfAValue", "or an enum in an index or a constraint: compare the property by itself there",
+            x => x.S + x.Mood == "aCalm", x => x.S == "a" && x.Mood == Mood.Calm, "(\"S\" = 'a' AND \"Mood\" = 0)"),
         Condition("TextOfAnIntegerStoredOtherwise", "Compare the property by itself", x => x.S + x.Cents == "a5", x => x.Cents == 5, "\"Cents\" = 5.0"),
         Condition("TextOfAnIntegerStoredOtherwise", "or write its text as SQL with the property's path",
             x => x.S + x.Cents == "a5", x => x.S + Sql.Raw<string>("trunc({Cents})::text") == "a5", "(\"S\" || coalesce((trunc(\"Cents\")::text), '')) = 'a5'"),
