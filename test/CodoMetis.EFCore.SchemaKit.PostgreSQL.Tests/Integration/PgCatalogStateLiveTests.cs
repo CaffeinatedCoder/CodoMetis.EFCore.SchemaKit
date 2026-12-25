@@ -887,18 +887,18 @@ public sealed class PgCatalogStateLiveTests
         context.Database.OpenConnection();
         var connection = (NpgsqlConnection)context.Database.GetDbConnection();
         using var transaction = context.Database.BeginTransaction();
-        connection.Execute("SET jit = on; SET extra_float_digits = 0; SET DateStyle = 'SQL, DMY'");
+        connection.Execute("SET jit = on; SET extra_float_digits = 0; SET DateStyle = 'SQL, DMY'; SET standard_conforming_strings = off");
 
         Assert.IsTrue(context.Database.VerifySchemaKitAsync().GetAwaiter().GetResult().IsClean);
         // A savepoint takes the settings back with it, so the reader is asked by itself.
         Internal.PgCatalog.ReadAsync(connection, null, [(null, "role_grants", "o")], constraints: false, CancellationToken.None).GetAwaiter().GetResult();
 
         CollectionAssert.AreEqual(
-            new[] { "on", "0", "SQL, DMY" },
-            connection.Column("SELECT current_setting(s) FROM unnest(ARRAY['jit', 'extra_float_digits', 'datestyle']) WITH ORDINALITY u(s, at) ORDER BY at"));
+            new[] { "on", "0", "SQL, DMY", "off" },
+            connection.Column("SELECT current_setting(s) FROM unnest(ARRAY['jit', 'extra_float_digits', 'datestyle', 'standard_conforming_strings']) WITH ORDINALITY u(s, at) ORDER BY at"));
         CollectionAssert.AreEqual(
-            new[] { "on", "0", "SQL, DMY" },
-            connection.Column("SELECT current_setting('schemakit.' || s) FROM unnest(ARRAY['jit', 'extra_float_digits', 'datestyle']) WITH ORDINALITY u(s, at) ORDER BY at"),
+            new[] { "on", "0", "SQL, DMY", "off" },
+            connection.Column("SELECT current_setting('schemakit.' || s) FROM unnest(ARRAY['jit', 'extra_float_digits', 'datestyle', 'standard_conforming_strings']) WITH ORDINALITY u(s, at) ORDER BY at"),
             "The reader put them aside.");
     }
 }

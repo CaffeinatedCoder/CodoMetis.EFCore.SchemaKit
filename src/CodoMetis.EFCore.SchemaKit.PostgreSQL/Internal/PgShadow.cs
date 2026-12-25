@@ -62,6 +62,14 @@ internal static class PgShadow
     /// <summary>The name of the session's temporary schema. Each name with its schema, as the reader's are (issue 292).</summary>
     internal const string TemporarySchemaQuery = "SELECT nspname::pg_catalog.text FROM pg_catalog.pg_namespace WHERE oid = pg_catalog.pg_my_temp_schema()";
 
+    /// <summary>
+    /// A backslash in a plain literal is a backslash for as long as there is a shadow. Every literal
+    /// the provider and this package write is meant so, and under a session with
+    /// <c>standard_conforming_strings</c> off the declared object was read as another one than the
+    /// migration created: a right index was called different (issue 659).
+    /// </summary>
+    internal const string PlainLiterals = "SELECT pg_catalog.set_config('standard_conforming_strings', 'on', true)";
+
     /// <summary>In place of a SQLSTATE, where the server refused nothing and nothing was made.</summary>
     private const string NothingMade = "no object";
 
@@ -133,6 +141,8 @@ internal static class PgShadow
                 TableSavepoint,
                 async () =>
                 {
+                    // Taken back with the savepoint, as the table is.
+                    await session.ExecuteAsync(PlainLiterals, cancellationToken).ConfigureAwait(false);
                     await session.ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
                     var temporary = await TemporarySchemaAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
 
