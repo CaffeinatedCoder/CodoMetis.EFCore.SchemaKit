@@ -20,9 +20,10 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// one that is its column's own, or its column's. Not compared: it is no part of what is created,
 /// and the verifier holds the index to it (#594).
 /// </param>
+/// <param name="StoreType">The type of the property the key is, where it names an operator class: what <c>Check</c> judges the class by. Not compared.</param>
 internal sealed record PgIndexKey(
     SqlFragment Target, SqlName? Collation, SqlName? CollationSchema, SqlName? OpClass, SqlName? OpClassSchema, bool Descending, bool NullsFirst,
-    Operational<SqlName?> CollationInTheModel);
+    Operational<SqlName?> CollationInTheModel, Operational<string?> StoreType);
 
 /// <summary>A storage parameter that was given.</summary>
 /// <param name="Name">PostgreSQL's name for it.</param>
@@ -168,26 +169,11 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
 
         // What the server would refuse of the index is said of its first key, which is in the
         // statement that creates it: of the own model it is a finding, and a snapshot is read (#545).
-        List<SchemaDiagnostic> findings = [.. PgJsonMembers.NotImmutable(
+        targets = targets.With(PgJsonMembers.NotImmutable(
             resolver,
             own.Model,
             [.. keys.SelectMany(key => PgJsonMembers.PathsOf(key.Target)), .. declaration.Where is { } condition ? PgJsonMembers.PathsOf(condition.Template) : []],
-            PgStrings.TheIndex(name.Name))];
-
-        foreach (var key in keys)
-        {
-            // An operator class of PostgreSQL's own on a column whose type does not take it: the
-            // server would refuse the index when the migration is applied, so it is refused here,
-            // where the migration is scaffolded. A class or a type this package does not know is
-            // the server's to judge, and so is a class named in a schema that is not the catalog's.
-            if (key is { Target: KeyTarget.Column column, OpClass: { } named }
-                && resolver.StoreType(column.Path) is var storeType
-                && PgOperatorClasses.Refuses(declaration.Kind, named, key.OpClassSchema, storeType))
-                findings.Add(new OperatorClassNotTaken(
-                    PgStrings.TheIndex(name.Name), key.OpClassSchema is { } schema ? $"{schema}.{named}" : named, declaration.Kind, column.Path, storeType));
-        }
-
-        targets = targets.With(findings);
+            PgStrings.TheIndex(name.Name)));
 
         return new PgIndexDescriptor(
             resolver.Table,
@@ -224,7 +210,8 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
                 // says neither. Kept apart, a key that says so would be another index than one
                 // that does not, and the database holds one index for both.
                     NullsFirst: key.Descending ? key.Nulls != NullOrder.Last : key.Nulls == NullOrder.First,
-                    CollationInTheModel: new(folded ? collation : collation is null ? PgCollations.OfItsColumn(key.Target, targets[index], resolver) : null));
+                    CollationInTheModel: new(folded ? collation : collation is null ? PgCollations.OfItsColumn(key.Target, targets[index], resolver) : null),
+                    StoreType: new(key is { OpClass: not null, Target: KeyTarget.Column classed } ? resolver.StoreType(classed.Path) : null));
             })],
             [.. IncludeOf(declaration).Select(path => resolver.Column(path).As(ColumnRole.Included) is { IsColumn: false } member
                 ? member.WithFinding(new IncludedMember(PgStrings.TheIndex(name.Name), path))
@@ -368,7 +355,24 @@ internal sealed class PgIndexContributor(SchemaContributorDependencies dependenc
     protected override IEnumerable<SchemaDiagnostic> Check(SchemaCheck<PgIndex, PgIndexDescriptor> model)
         => model.Objects.SelectMany(item => PgCarried.Findings(item.Table!, item.Description, PartsOf(item.Declaration))
             .Concat(PgKeyTypes.OfAnIndex(item.Table!, item.Description, item.Declaration.Kind, StatedKeys(item.Declaration, item.Descriptor)))
+            .Concat(ClassesNotTaken(item))
             .Concat(PgKeyTypes.VirtualColumns(item.Table!, item.Description, item.Descriptor.Dependencies)));
+
+    // An operator class of PostgreSQL's own on a key whose type does not take it. A class or a type
+    // this package does not know is the server's to judge, and so is a class named in a schema that
+    // is not the catalog's. And so is a column of a table that is excluded from migrations: the model
+    // does not create it, so it may be of another type (#660). A member of a document is judged there
+    // too: its type is what the statement casts it to, whatever the column is.
+    private static IEnumerable<SchemaDiagnostic> ClassesNotTaken(CheckedObject<PgIndex, PgIndexDescriptor> item)
+        => from pair in KeysOf(item.Declaration).Zip(item.Descriptor.Keys)
+           let stated = pair.First
+           let key = pair.Second
+           where stated is { Target: KeyTarget.Column, OpClass: not null } && key.StoreType.Value is not null
+           where !(key.Target.IsColumn && item.Table!.IsExcludedFromMigrations)
+           where PgOperatorClasses.Refuses(item.Declaration.Kind, stated.OpClass!, stated.OpClassSchema, key.StoreType.Value!)
+           select new OperatorClassNotTaken(
+               PgStrings.TheIndex(item.Descriptor.Name.Name.Name), stated.OpClassSchema is { } schema ? $"{schema}.{stated.OpClass}" : stated.OpClass!,
+               item.Declaration.Kind, ((KeyTarget.Column)stated.Target).Path, key.StoreType.Value!);
 
     private static IEnumerable<PgStatedKey> StatedKeys(PgIndex declaration, PgIndexDescriptor index)
         => KeysOf(declaration).Zip(index.Keys, (stated, key) => new PgStatedKey(stated.Target, key.Target, stated.OpClass is not null, stated.Collation));
