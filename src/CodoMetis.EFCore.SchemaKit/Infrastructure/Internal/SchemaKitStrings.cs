@@ -655,7 +655,8 @@ internal static class SchemaKitStrings
         => $"'{operand}' is a {type.Name} in a concatenation, and the text a database makes of one is not C#'s: 'true' where C# has \"True\", an " +
            "enum's number where C# has its name, a date, a decimal and a floating-point number in a format of its own. The condition would hold for " +
            "other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself, or write its " +
-           "text as SQL with the property's path, Sql.Raw<string>(\"… {Name} …\").";
+           "text as SQL with the property's path, Sql.Raw<string>(\"… {Name} …\"). A database may reject the text of a date, a TimeSpan or an enum in an index " +
+           "or a constraint: compare the property by itself there.";
 
     public static string TextOfAnIntegerStoredOtherwise(object operand, string storeType)
         => $"'{operand}' is stored as {storeType}, and its text in a concatenation is that column's and not the integer's: 5 is \"5.00\" in a column with two " +

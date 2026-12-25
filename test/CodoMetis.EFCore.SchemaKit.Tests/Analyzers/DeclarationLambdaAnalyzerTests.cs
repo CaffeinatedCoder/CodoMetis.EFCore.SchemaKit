@@ -474,6 +474,33 @@ public sealed class DeclarationLambdaAnalyzerTests
         StringAssert.Contains(diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture), "as its argument 'newValue'");
     }
 
+    /// <summary>
+    /// <c>SK2018</c> says of an index what the translator's refusal says (#655): SQL by hand is no way there
+    /// for the text of a date or an enum, which PostgreSQL takes in none.
+    /// </summary>
+    [TestMethod]
+    [DataRow("On")]
+    [DataRow("Day")]
+    public async Task The_text_of_a_date_or_an_enum_is_SK2018_with_what_works_in_an_index(string property)
+    {
+        var source = string.Join("\n",
+            "#nullable enable",
+            "using System; using System.Linq.Expressions;",
+            "namespace CodoMetis.EFCore.SchemaKit { [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute { } }",
+            "namespace Consumer { using CodoMetis.EFCore.SchemaKit;",
+            "public sealed class Dated { public string Str { get; set; } = \"\"; public DateOnly On { get; set; } public DayOfWeek Day { get; set; } }",
+            "public static class Rows {",
+            "static LambdaExpression F([DeclarationLambda(\"PostgreSQL\")] Expression<Func<Dated, bool>> e) => e;",
+            $"public static LambdaExpression Row() => F(x => x.Str + x.{property} == \"a\");",
+            "} }");
+
+        var diagnostic = (await Analyzed(source)).Single();
+        Assert.AreEqual("SK2018", diagnostic.Id);
+        StringAssert.Contains(
+            diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture),
+            "A database may reject the text of a date, a TimeSpan or an enum in an index or a constraint: compare the property by itself there.");
+    }
+
     /// <summary><c>SK2008</c> says which SQL can be read in two ways and what to write, apart from the one with a literal that is not read.</summary>
     [TestMethod]
     [DataRow("[it's] <> '{Str}' OR [it's] IS NULL", "can be read in two ways: brackets or backticks with a quote or a comment sign in them, or a comment inside another", "Write the name in double quotes, or take the inner comment out.")]

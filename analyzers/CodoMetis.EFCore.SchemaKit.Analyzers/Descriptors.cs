@@ -109,7 +109,8 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor Text = new(
         "SK2018",
         "A value whose text is another in the database, in a condition",
-        "A value of type {0} is concatenated in a declaration's condition, and the text a database makes of one is not C#'s: 'true' where C# has \"True\", an enum's number where C# has its name, a date, a decimal and a floating-point number in a format of its own. The condition would hold for other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself." + Sql,
+        "A value of type {0} is concatenated in a declaration's condition, and the text a database makes of one is not C#'s: 'true' where C# has \"True\", an enum's number where C# has its name, a date, a decimal and a floating-point number in a format of its own. The condition would hold for other rows than the lambda. An integer, a Guid and a char are written as C# writes them. Compare the property by itself." + Sql +
+        " A database may reject the text of a date, a TimeSpan or an enum in an index or a constraint: compare the property by itself there.",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     // What the translator's dispatch has no case for (#604), wherever it stands.

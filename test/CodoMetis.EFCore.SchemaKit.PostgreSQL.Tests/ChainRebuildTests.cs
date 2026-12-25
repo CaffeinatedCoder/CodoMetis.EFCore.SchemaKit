@@ -106,4 +106,48 @@ public sealed class ChainRebuildTests
                 """CREATE INDEX "IX_name_tags_TitleLastcoalesceFirst" ON name_tags ((("Title" || ("Last" || coalesce("First", '')))));""",
                 """CREATE INDEX "IX_name_tags_coalesceNickcoalesceFirstLast" ON name_tags ((coalesce("Nick", coalesce("First", "Last"))));""",
             ]);
+
+    /// <summary>
+    /// SQL written by hand is cast beside a wider integer as a column is (#548), and so is a string in
+    /// a column with a length that is converted to <c>object</c> (#537), whose index has the cast in its
+    /// default name too. The texts before are what the published <c>11.0.0-preview.7</c> writes for the two
+    /// lambdas (#661).
+    /// </summary>
+    [TestMethod]
+    public void SQL_by_hand_and_a_joined_object_stored_before_their_cast_are_dropped_and_created_once()
+        => AssertRebuilt<NormalizedModels.StoredWithoutACast, NormalizedModels.WithACast>(
+            up:
+            [
+                "DROP INDEX ix_line_widened;",
+                """DROP INDEX "IX_shipped_lines_CodecoalesceNick";""",
+                """CREATE INDEX ix_line_widened ON shipped_lines ("Id") WHERE "Total" = CAST(("Count" + 1) AS bigint);""",
+                """CREATE INDEX "IX_shipped_lines_CodecoalesceNicktext" ON shipped_lines ((("Code" || coalesce("Nick"::text, ''))));""",
+            ],
+            down:
+            [
+                "DROP INDEX ix_line_widened;",
+                """DROP INDEX "IX_shipped_lines_CodecoalesceNicktext";""",
+                """CREATE INDEX ix_line_widened ON shipped_lines ("Id") WHERE "Total" = ("Count" + 1);""",
+                """CREATE INDEX "IX_shipped_lines_CodecoalesceNick" ON shipped_lines ((("Code" || coalesce("Nick", ''))));""",
+            ]);
+
+    /// <summary>
+    /// A <c>??</c> over a required column is the column (#536), so its index takes the default name EF Core's
+    /// own index on the column has. The published <c>11.0.0-preview.7</c> named it for the
+    /// <c>coalesce</c> and created both (#661).
+    /// </summary>
+    [TestMethod]
+    public void An_unnamed_fallback_over_a_required_column_takes_the_name_of_EF_Cores_index_on_it()
+    {
+        using var before = Contexts.Of<NormalizedModels.FallbackBesideHasIndexBefore>();
+        CollectionAssert.AreEqual(
+            new[] { """CREATE INDEX "IX_order_lines_coalesceCodenone" ON order_lines ((coalesce("Code", 'none')));""" },
+            before.GetService<IMigrationsModelDiffer>().GetDifferences(null, before.Relational()).Sql());
+
+        using var now = Contexts.Of<NormalizedModels.FallbackBesideHasIndex>();
+        var refused = Assert.ThrowsExactly<SchemaValidationException>(
+            () => now.GetService<IMigrationsModelDiffer>().GetDifferences(null, now.Relational()));
+        Assert.AreEqual("SK1001", refused.Diagnostics.Single().Id);
+        StringAssert.Contains(refused.Message, "IX_order_lines_Code");
+    }
 }

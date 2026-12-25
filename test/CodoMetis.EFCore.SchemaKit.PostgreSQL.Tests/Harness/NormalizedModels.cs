@@ -78,4 +78,61 @@ public static class NormalizedModels
         public static void Build(ModelBuilder modelBuilder)
             => Lines(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Count != null && !(x.Count > 5), name: Settled)]);
     }
+
+    // ── What 11.0.0-preview.7 wrote and this version writes otherwise, as the changelog says it (#661) ──
+
+    /// <summary>SQL written by hand beside a wider integer, which is cast now, and a key that joins a string converted to object, whose column has a length.</summary>
+    public sealed class StoredWithoutACast : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Shipped(modelBuilder).DeclarePostgresUnchecked(
+        [
+            new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = Widened, Where = new Predicate(SqlTemplate.FromPlaceholders("{Total} = ({Count} + 1)")) },
+            new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("({Code} || coalesce({Nick}, ''))")))]),
+        ]);
+    }
+
+    public sealed class WithACast : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Shipped(modelBuilder).DeclarePostgres(pg =>
+        [
+            pg.BTree(x => x.Id, where: x => x.Total == Sql.Raw<int>("{Count} + 1"), name: Widened),
+            pg.BTree(x => x.Code + (object?)x.Nick),
+        ]);
+    }
+
+    /// <summary>EF Core's own index on a column, beside a <c>??</c> over it that has another text and with it another default name.</summary>
+    public sealed class FallbackBesideHasIndexBefore : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Lines(modelBuilder).HasIndex(x => x.Code);
+            Lines(modelBuilder).DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("coalesce({Code}, 'none')")))])]);
+        }
+    }
+
+    public sealed class FallbackBesideHasIndex : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Lines(modelBuilder).HasIndex(x => x.Code);
+            Lines(modelBuilder).DeclarePostgres(pg => [pg.BTree(x => x.Code ?? "none")]);
+        }
+    }
+
+    /// <summary>A shipped line of an order: a count beside a wider total, and a nick in a column with a length.</summary>
+    public sealed class ShippedLine
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+        public string? Nick { get; set; }
+        public int Count { get; set; }
+        public long Total { get; set; }
+    }
+
+    private static EntityTypeBuilder<ShippedLine> Shipped(ModelBuilder modelBuilder)
+    {
+        var line = modelBuilder.Entity<ShippedLine>().ToTable("shipped_lines");
+        line.Property(x => x.Nick).HasMaxLength(20);
+        return line;
+    }
 }
