@@ -74,7 +74,8 @@ public sealed class CheckedObject<TDeclaration, TDescriptor>
 
     /// <summary>
     /// What a finding calls the object, as the kernel's own findings do: its owner, its kind, its
-    /// name and where it is declared, such as <c>SqlServer.Index clustered 'CX_invoices' on Invoice</c>.
+    /// name and where it is declared, an entity type by its full name, such as
+    /// <c>SqlServer.Index clustered 'CX_invoices' on Shop.Invoice</c>.
     /// </summary>
     public string Description { get; }
 

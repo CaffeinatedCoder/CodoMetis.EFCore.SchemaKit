@@ -53,14 +53,14 @@ public sealed class SqlServerColumnRuleTests
             new Dictionary<string, string>
             {
                 ["table"] = "Tickets",
-                ["object"] = "SqlServer.Index nonclustered 'IX_rank' on Ticket",
+                ["object"] = "SqlServer.Index nonclustered 'IX_rank' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket",
                 ["property"] = "Tag",
                 ["storeType"] = "ntext",
                 ["wayOut"] = finding.WayOut,
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(
-            "SK3007: 'Tag' is a carried column of SqlServer.Index nonclustered 'IX_rank' on Ticket on the table 'Tickets', and its column has the type 'ntext', " +
+            "SK3007: 'Tag' is a carried column of SqlServer.Index nonclustered 'IX_rank' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket on the table 'Tickets', and its column has the type 'ntext', " +
             "which SQL Server carries in no index (Msg 1999). " + finding.WayOut,
             finding.Message);
 
@@ -97,14 +97,14 @@ public sealed class SqlServerColumnRuleTests
             new Dictionary<string, string>
             {
                 ["table"] = "Tickets",
-                ["object"] = "SqlServer.Index nonclustered 'IX_rank' on Ticket",
+                ["object"] = "SqlServer.Index nonclustered 'IX_rank' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket",
                 ["option"] = "DATA_COMPRESSION = PAGE",
                 ["column"] = "Tag",
                 ["wayOut"] = page.WayOut,
             }.ToList(),
             page.Details.ToList());
         Assert.AreEqual(
-            "SK3008: SqlServer.Index nonclustered 'IX_rank' on Ticket on the table 'Tickets' is declared with DATA_COMPRESSION = PAGE, " +
+            "SK3008: SqlServer.Index nonclustered 'IX_rank' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket on the table 'Tickets' is declared with DATA_COMPRESSION = PAGE, " +
             "and SQL Server does not build it so on a table with the column 'Tag'. " + page.WayOut,
             page.Message);
 

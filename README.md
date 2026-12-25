@@ -478,13 +478,14 @@ ids and the names of the details stay the same in later versions. For a clustere
 primary key, the line above starts with this:
 
 ```text
-SK3001: [table, dbo.Orders], [object, SqlServer.Index clustered 'CX_orders_placed' on Order]
+SK3001: [table, dbo.Orders], [object, SqlServer.Index clustered 'CX_orders_placed' on Shop.Order]
 ```
 
 A finding of the PostgreSQL or the SQL Server package always has these three details:
 
 - **`table`** is the table, with its schema when your model states one.
-- **`object`** is what you declared: its kind, its name, and the entity type it is on.
+- **`object`** is what you declared: its kind, its name, and the entity type it is on, with its
+  namespace.
 - **`wayOut`** says what to change.
 
 | Id | What is wrong | What to do |

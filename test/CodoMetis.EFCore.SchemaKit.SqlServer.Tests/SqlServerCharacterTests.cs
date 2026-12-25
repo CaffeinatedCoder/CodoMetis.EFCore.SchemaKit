@@ -29,11 +29,11 @@ public sealed class SqlServerCharacterTests
         CollectionAssert.AreEqual(
             new Dictionary<string, string>
             {
-                ["table"] = "Tickets", ["object"] = "SqlServer.Index nonclustered 'IX_tag' on Ticket", ["character"] = "U+2028", ["wayOut"] = wayOut,
+                ["table"] = "Tickets", ["object"] = "SqlServer.Index nonclustered 'IX_tag' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket", ["character"] = "U+2028", ["wayOut"] = wayOut,
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(
-            "SK3006: SqlServer.Index nonclustered 'IX_tag' on Ticket on the table 'Tickets' holds the character U+2028. EF Core writes it into a migration as it is, " +
+            "SK3006: SqlServer.Index nonclustered 'IX_tag' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket on the table 'Tickets' holds the character U+2028. EF Core writes it into a migration as it is, " +
             "where it ends a line of C#, so the migration would not compile, and SQL Server has no other way to write it here. " + wayOut,
             finding.Message);
 

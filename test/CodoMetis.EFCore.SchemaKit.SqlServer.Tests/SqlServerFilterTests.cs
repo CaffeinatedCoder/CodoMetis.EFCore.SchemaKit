@@ -399,7 +399,7 @@ public sealed class SqlServerFilterTests
             var finding = (FilterNotTaken)context.RefusedBothWays().Diagnostics.Single();
             Assert.AreEqual("SK3002", finding.Id, where.ToString());
             Assert.AreEqual("Tickets", finding.Table, where.ToString());
-            Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Object, where.ToString());
+            Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket", finding.Object, where.ToString());
             StringAssert.Contains(finding.Reason, expected, where.ToString());
             StringAssert.Contains(finding.Message, "and SQL Server takes no such filter", where.ToString());
             StringAssert.EndsWith(finding.Message, $"{finding.Reason} {finding.WayOut}", where.ToString());
@@ -441,7 +441,7 @@ public sealed class SqlServerFilterTests
         ]);
 
         CollectionAssert.AreEqual(
-            new[] { "SqlServer.Index nonclustered 'IX_first' on Ticket", "SqlServer.Index nonclustered 'IX_second' on Ticket" },
+            new[] { "SqlServer.Index nonclustered 'IX_first' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket", "SqlServer.Index nonclustered 'IX_second' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket" },
             context.RefusedBothWays().Diagnostics.Select(finding => finding.Details["object"]).ToList());
     }
 
@@ -825,7 +825,7 @@ public sealed class SqlServerFilterTests
         using var computed = Tickets.Declaring(ss => [ss.Nonclustered(x => x.QueueId, where: x => x.Doubled > 4, name: "IX_filtered")], computed: true);
         _ = computed.Model;
         var finding = (FilterNotTaken)computed.RefusedBothWays().Diagnostics.Single();
-        Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on Ticket", finding.Object);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_filtered' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket", finding.Object);
         StringAssert.Contains(finding.Reason, "it reads the column 'Doubled', which is computed");
         StringAssert.Contains(finding.Reason, "(Msg 10609)");
 
@@ -850,7 +850,7 @@ public sealed class SqlServerFilterTests
         {
             var refusal = Assert.ThrowsExactly<SchemaValidationException>(diff);
             Assert.AreEqual("SK3004", refusal.Diagnostics.Single().Id);
-            StringAssert.Contains(refusal.Message, "SqlServer.Index nonclustered 'IX_filtered' on Ticket on the table 'Tickets' reads 'Level', a member of the JSON document in the column 'Settings'");
+            StringAssert.Contains(refusal.Message, "SqlServer.Index nonclustered 'IX_filtered' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket on the table 'Tickets' reads 'Level', a member of the JSON document in the column 'Settings'");
         }
     }
 

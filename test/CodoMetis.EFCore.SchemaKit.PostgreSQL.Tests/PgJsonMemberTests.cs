@@ -243,11 +243,11 @@ public sealed class PgJsonMemberTests
     [TestMethod]
     public void A_member_whose_cast_is_not_immutable_is_refused_as_a_key_and_in_a_condition()
     {
-        StringAssert.Contains(Found<JsonModels.ADateAsAKey>("SK4002"), "Pg.Index btree 'ix_day' on Person on the table 'people' reads 'Prefs.Day', a member of a JSON document that is a 'date'");
-        StringAssert.Contains(Found<JsonModels.ATimestampInACondition>("SK4002"), "Pg.Index btree 'ix_seen' on Person on the table 'people' reads 'Extra.Seen', a member of a JSON document that is a 'timestamp with time zone'");
+        StringAssert.Contains(Found<JsonModels.ADateAsAKey>("SK4002"), "Pg.Index btree 'ix_day' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Person on the table 'people' reads 'Prefs.Day', a member of a JSON document that is a 'date'");
+        StringAssert.Contains(Found<JsonModels.ATimestampInACondition>("SK4002"), "Pg.Index btree 'ix_seen' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Person on the table 'people' reads 'Extra.Seen', a member of a JSON document that is a 'timestamp with time zone'");
         StringAssert.Contains(Found<JsonModels.ATimeInAnExpression>("SK4002"), "'Prefs.At'");
-        StringAssert.Contains(Found<JsonModels.AnIntervalInAnElement>("SK4002"), "Pg.Exclusion gist 'ex_span' on Person on the table 'people' reads 'Prefs.Span'");
-        StringAssert.Contains(Found<JsonModels.AnOffsetInAConstraintsCondition>("SK4002"), "Pg.Exclusion gist 'ex_stamp' on Person on the table 'people' reads 'Prefs.Stamp'");
+        StringAssert.Contains(Found<JsonModels.AnIntervalInAnElement>("SK4002"), "Pg.Exclusion gist 'ex_span' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Person on the table 'people' reads 'Prefs.Span'");
+        StringAssert.Contains(Found<JsonModels.AnOffsetInAConstraintsCondition>("SK4002"), "Pg.Exclusion gist 'ex_stamp' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Person on the table 'people' reads 'Prefs.Stamp'");
 
         // The way out of an enum is an enum's alone: a date stored as text is another order.
         Assert.IsFalse(Found<JsonModels.ADateAsAKey>("SK4002").Contains("HasConversion", StringComparison.Ordinal));
@@ -262,7 +262,7 @@ public sealed class PgJsonMemberTests
 
     [TestMethod]
     public void A_member_cannot_be_included()
-        => StringAssert.Contains(Found<JsonModels.AMemberIncluded>("SK4005"), "Pg.Index btree 'ix_incl' on Person on the table 'people' includes 'Prefs.Rank', which is a member of a JSON document and no column");
+        => StringAssert.Contains(Found<JsonModels.AMemberIncluded>("SK4005"), "Pg.Index btree 'ix_incl' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Person on the table 'people' includes 'Prefs.Rank', which is a member of a JSON document and no column");
 
     /// <summary>
     /// Npgsql writes a path of more than one name as an array literal, where PostgreSQL reads an

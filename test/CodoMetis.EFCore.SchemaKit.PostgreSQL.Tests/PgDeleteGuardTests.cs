@@ -546,8 +546,8 @@ public sealed class PgDeleteGuardTests
             var missing = refused.Diagnostics.Cast<SchemaDiagnostic.MissingDependency>().OrderByDescending(finding => finding.Name).ToList();
             CollectionAssert.AreEqual(new[] { "public.codometis_row_constraint", "audit.codometis_row_constraint" }, missing.Select(finding => finding.Name).ToList());
             Assert.IsTrue(missing.TrueForAll(finding => finding.Kind == "Pg.RowConstraintFunction"));
-            CollectionAssert.Contains(missing[0].NeededBy.ToList(), "Pg.RowConstraint delete 'rc_dossiers_closed' on Dossier");
-            CollectionAssert.Contains(missing[1].NeededBy.ToList(), "Pg.RowConstraint delete 'rc_entries' on Entry");
+            CollectionAssert.Contains(missing[0].NeededBy.ToList(), "Pg.RowConstraint delete 'rc_dossiers_closed' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Dossier");
+            CollectionAssert.Contains(missing[1].NeededBy.ToList(), "Pg.RowConstraint delete 'rc_entries' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Entry");
             StringAssert.EndsWith(missing[0].Message, "in OnModelCreating: modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);");
             StringAssert.EndsWith(missing[1].Message, """in OnModelCreating: modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction("audit")]);""");
         }

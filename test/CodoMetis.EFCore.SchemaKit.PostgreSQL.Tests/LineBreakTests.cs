@@ -113,14 +113,14 @@ public sealed class LineBreakTests
             new Dictionary<string, string>
             {
                 ["table"] = "role_grants",
-                ["object"] = "Pg.Index btree 'ix_national' on RoleGrant",
+                ["object"] = "Pg.Index btree 'ix_national' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant",
                 ["part"] = "condition",
                 ["quoted"] = @"N'a\nb'",
                 ["wayOut"] = wayOut,
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(
-            @"SK4001: Pg.Index btree 'ix_national' on RoleGrant on the table 'role_grants' has a line break inside a quote that cannot be written on one line for you, "
+            @"SK4001: Pg.Index btree 'ix_national' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant on the table 'role_grants' has a line break inside a quote that cannot be written on one line for you, "
             + @"in its condition: N'a\nb'. An idempotent script indents every line of a statement, inside a quote too, and would build "
             + "another object than your model declares. " + wayOut,
             finding.Message);
@@ -136,7 +136,7 @@ public sealed class LineBreakTests
         Assert.AreEqual(@"N'a\u2028b'", finding.Quoted);
         Assert.AreEqual(wayOut, finding.WayOut);
         Assert.AreEqual(
-            @"SK4001: Pg.Index btree 'ix' on RoleGrant on the table 'role_grants' has a character inside a quote that cannot be written as its code for you, "
+            @"SK4001: Pg.Index btree 'ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant on the table 'role_grants' has a character inside a quote that cannot be written as its code for you, "
             + @"in its condition: N'a\u2028b'. EF Core writes U+0085, U+2028 and U+2029 into a migration as they are, and C# ends a line at each, so the "
             + "migration would not compile. " + wayOut,
             finding.Message);

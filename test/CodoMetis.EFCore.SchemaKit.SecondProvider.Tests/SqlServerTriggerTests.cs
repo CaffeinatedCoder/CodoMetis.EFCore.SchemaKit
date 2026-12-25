@@ -139,7 +139,7 @@ public sealed class SqlServerTriggerTests
         {
             // Said of the index whose statement it is, which the dialect that made it does not know (issue 652).
             var finding = (ProbeTextNotCarried)Assert.ThrowsExactly<SchemaValidationException>(ask).Diagnostics.Single();
-            Assert.AreEqual(("PROBE1002", "Orders", "Probe.SqlServerIndex nonclustered 'IX_batch' on Order"), (finding.Id, finding.Table, finding.Index));
+            Assert.AreEqual(("PROBE1002", "Orders", "Probe.SqlServerIndex nonclustered 'IX_batch' on CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness.Order"), (finding.Id, finding.Table, finding.Index));
         }
 
         // Written by EF Core's snapshot generator alone: its scaffolder asks the differ, which refuses.

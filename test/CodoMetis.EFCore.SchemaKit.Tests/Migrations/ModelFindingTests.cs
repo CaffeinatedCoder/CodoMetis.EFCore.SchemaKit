@@ -325,7 +325,7 @@ public sealed class ModelFindingTests
     public async Task What_the_model_does_not_have_is_SK1005(Provider provider)
     {
         await Is<SchemaDiagnostic.MissingDependency>(Context<NeedyModels.CallsARoutineOfAnotherSchema>(provider), "SK1005",
-            ("kind", "Test.Routine"), ("name", "billing.saw"), ("neededBy", "Test.Guard trigger 'tr_lock' on Workshop"));
+            ("kind", "Test.Routine"), ("name", "billing.saw"), ("neededBy", "Test.Guard trigger 'tr_lock' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Workshop"));
         await Is<SchemaDiagnostic.MissingDependency>(Context<BaseObjectModels.OnAMissingSequence>(provider), "SK1005",
             ("kind", "sequence"), ("name", "a.numbers"), ("neededBy", "Test.Report report 'report' of the model"));
     }
@@ -374,7 +374,7 @@ public sealed class ModelFindingTests
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public Task A_name_the_database_does_not_keep_is_SK1010(Provider provider)
         => Is<SchemaDiagnostic.NameTooLong>(Context<FindingModels.ALongColumn>(provider), "SK1010",
-            ("name", "a_column_of_31_letters_with_bits"), ("length", "32"), ("limit", "30"), ("usedBy", "Test.Guard unique 'ux_a' on Thing; Test.Guard unique 'ux_b' on Thing"));
+            ("name", "a_column_of_31_letters_with_bits"), ("length", "32"), ("limit", "30"), ("usedBy", "Test.Guard unique 'ux_a' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing; Test.Guard unique 'ux_b' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing"));
 
     /// <summary>
     /// A long in a document that is stored as a numeric: the query casts to <c>numeric(20,0)</c> and
@@ -389,7 +389,7 @@ public sealed class ModelFindingTests
                 m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.Papers.Count, name: "ix")]);
                 m.Entity<Sheet>().DeclarePostgres(pg => [pg.BTree(x => x.A, where: x => x.Papers.Count > 1 && x.Papers.Count < 9, name: "ix_where")]);
             }), "SK1011",
-            ("entityType", "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sheet"), ("property", "Papers.Count"), ("storeType", "numeric(20,0)"), ("snapshotType", "numeric"), ("usedBy", "Pg.Index btree 'ix_where' on Sheet; Pg.Index btree 'ix' on Sheet"));
+            ("entityType", "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sheet"), ("property", "Papers.Count"), ("storeType", "numeric(20,0)"), ("snapshotType", "numeric"), ("usedBy", "Pg.Index btree 'ix_where' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sheet; Pg.Index btree 'ix' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sheet"));
 
     /// <summary>The message names the objects that read the member, as <c>usedBy</c> does: they are where the type has to be the query's.</summary>
     [TestMethod]
@@ -404,14 +404,14 @@ public sealed class ModelFindingTests
 
         StringAssert.EndsWith(
             (await Findings(context)).Single().Message,
-            " State the type on the member, HasColumnType(\"numeric(20,0)\"). It is read by Pg.Index btree 'ix_where' on Sheet; Pg.Index btree 'ix' on Sheet.");
+            " State the type on the member, HasColumnType(\"numeric(20,0)\"). It is read by Pg.Index btree 'ix_where' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sheet; Pg.Index btree 'ix' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sheet.");
     }
 
     /// <summary>
     /// Two entity types of one short name, each with such a member, are two members to fix, and two
     /// findings: named and told apart by the short name, the two were one, and the second member was
-    /// met in the next <c>migrations add</c>. The full name says which is whose (#675), also where
-    /// <c>usedBy</c> does not, as for two constraints of one name.
+    /// met in the next <c>migrations add</c>. The full name says which is whose (#675), also for two
+    /// constraints of one name, which have no schema in it.
     /// </summary>
     [TestMethod]
     public async Task A_member_of_each_of_two_entity_types_of_one_short_name_is_two_findings_of_SK1011()
@@ -433,8 +433,8 @@ public sealed class ModelFindingTests
         });
         Assert.AreEqual(
             """
-            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Index btree 't.ix' on Account
-            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Index btree 's.ix' on Account
+            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Index btree 't.ix' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account
+            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Index btree 's.ix' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account
             """,
             Said(await Findings(indexes)));
 
@@ -446,8 +446,8 @@ public sealed class ModelFindingTests
         });
         Assert.AreEqual(
             """
-            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Exclusion gist 'ex' on Account
-            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Exclusion gist 'ex' on Account
+            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Exclusion gist 'ex' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account
+            SK1011 entityType=CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account, property=Terms.Limit, storeType=numeric(12,0), snapshotType=numeric(12), usedBy=Pg.Exclusion gist 'ex' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account
             """,
             Said(await Findings(constraints)));
 
@@ -494,7 +494,7 @@ public sealed class ModelFindingTests
 
     /// <summary>
     /// Each of them on both accounts is two findings, and each names its own by the full name, in its
-    /// details and wherever its message names it: a short name is in a description alone (#676).
+    /// details and wherever its message names it, a description among them (#676).
     /// </summary>
     [TestMethod, DynamicData(nameof(WaysToAnEntityType))]
     public async Task A_finding_names_an_entity_type_by_its_full_name(string way)
@@ -529,9 +529,65 @@ public sealed class ModelFindingTests
             if (onTheDerived) StringAssert.Contains(finding.Message, @base);
 
             var rest = finding.Message.Replace(about, "", StringComparison.Ordinal).Replace(@base, "", StringComparison.Ordinal);
-            if (finding.Details.TryGetValue("usedBy", out var usedBy)) rest = rest.Replace(usedBy, "", StringComparison.Ordinal);
             Assert.IsFalse(rest.Contains("Account", StringComparison.Ordinal) || rest.Contains("Savings", StringComparison.Ordinal), finding.Message);
         }
+    }
+
+    /// <summary>
+    /// Two objects of one kind and one name on two entity types of one short name are two entries in
+    /// each list of a finding (#676), where the second was not said: <c>usedBy</c> of <c>SK1010</c>,
+    /// <c>neededBy</c> of <c>SK1005</c> and <c>objects</c> of <c>SK1006</c>, and the two of an <c>SK1001</c>
+    /// tell the reader which is which.
+    /// </summary>
+    [TestMethod]
+    public async Task Two_entity_types_of_one_short_name_are_two_in_every_list_of_objects()
+    {
+        const string sales = "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account", purchasing = "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account";
+        var name = new string('x', 70);
+
+        var tooLong = (SchemaDiagnostic.NameTooLong)await OnBoth("t", declare: account => account.DeclarePostgresUnchecked(
+            [new PgExclusion.Gist([new ExclusionElement(new KeyTarget.Column("Holder"), new ExclusionOperator("&&"))]) { Name = name }]));
+        CollectionAssert.AreEqual(new[] { $"Pg.Exclusion gist '{name}' on {purchasing}", $"Pg.Exclusion gist '{name}' on {sales}" }, tooLong.UsedBy.ToList());
+
+        var missing = (SchemaDiagnostic.MissingDependency)await OnBoth("t", declare: account => account.Metadata.Declare([Calls("vise")]));
+        CollectionAssert.AreEqual(new[] { $"Test.Guard trigger 'tr' on {purchasing}", $"Test.Guard trigger 'tr' on {sales}" }, missing.NeededBy.ToList());
+
+        var circle = (SchemaDiagnostic.NoCreationOrder)await OnBoth("t", declare: account => account.Metadata.Declare([Calls("saw")]),
+            more: m => m.Model.Declare([new TestRoutine(["Test.Guard:s.ledger/tr", "Test.Guard:t.ledger/tr"]) { Name = "saw" }]));
+        CollectionAssert.AreEquivalent(
+            new[] { "Test.Routine routine 'public.saw' of the model", $"Test.Guard trigger 'tr' on {purchasing}", $"Test.Guard trigger 'tr' on {sales}" }, circle.Objects.ToList());
+
+        var collision = (SchemaDiagnostic.NameCollision)await OnBoth("s", declare: account => account.Metadata.Declare([On("Holder")]));
+        CollectionAssert.AreEquivalent(new[] { $"Test.Guard unique 's.ux' on {purchasing}", $"Test.Guard unique 's.ux' on {sales}" }, new[] { collision.First, collision.Second });
+
+        static TestGuard Calls(string routine) => new TestGuard.Trigger("Holder") { Name = "tr", Calls = routine };
+
+        async Task<SchemaDiagnostic> OnBoth(string schema, Action<EntityTypeBuilder> declare, Action<ModelBuilder>? more = null)
+        {
+            using var context = Leaving.Context(RefusalTableTests.Npgsql, m =>
+            {
+                declare(m.Entity(typeof(Sales.Account)).ToTable("ledger", "s").Ignore("Terms"));
+                declare(m.Entity(typeof(Purchasing.Account)).ToTable(schema == "s" ? "accounts" : "ledger", schema).Ignore("Terms"));
+                more?.Invoke(m);
+            });
+            return (await Findings(context)).Single();
+        }
+    }
+
+    /// <summary>A declaration that lands in each table of a hierarchy is one line of the consumer's code, and is named once.</summary>
+    [TestMethod]
+    public async Task A_declaration_in_several_tables_is_one_in_a_list_of_objects()
+    {
+        using var context = Leaving.Context(RefusalTableTests.Npgsql, m =>
+        {
+            m.Entity<Vehicle>().UseTpcMappingStrategy();
+            m.Entity<Car>().ToTable("Cars");
+            m.Entity<Truck>().ToTable("Trucks");
+            m.Entity<Vehicle>().Metadata.Declare([(TestGuard)new TestGuard.Trigger("Plate") { Name = "tr", Calls = "gone" }]);
+        });
+
+        var missing = (SchemaDiagnostic.MissingDependency)(await Findings(context)).Single();
+        CollectionAssert.AreEqual(new[] { "Test.Guard trigger 'tr' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Vehicle" }, missing.NeededBy.ToList());
     }
 
     /// <summary>

@@ -88,7 +88,7 @@ public sealed class SqlServerDefaultConstraintTests
             var collision = (SchemaDiagnostic.NameCollision)Assert.ThrowsExactly<SchemaValidationException>(diff).Diagnostics.Single();
             Assert.AreEqual("SK1001", collision.Id);
             Assert.AreEqual("DF_Orders_Total", collision.Name);
-            Assert.AreEqual("Test.DrawnNumber default 'DF_Orders_Total' on Ticketed", collision.First);
+            Assert.AreEqual("Test.DrawnNumber default 'DF_Orders_Total' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticketed", collision.First);
             Assert.AreEqual("the default constraint 'DF_Orders_Total' of 'Orders'", collision.Second);
         }
 

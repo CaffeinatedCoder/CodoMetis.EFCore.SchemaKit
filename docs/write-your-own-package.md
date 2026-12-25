@@ -326,7 +326,7 @@ Your contributor is one class. This page splits it into `partial` parts, one for
   (`A_finding_attached_to_a_statement_is_of_the_own_model_alone`).
 - **Override `SaidOf` to name the object and its table.** Where you attach a finding, you know the
   column and not how SchemaKit calls the index. SchemaKit calls `SaidOf` with both, such as
-  `Acme.Bloom bloom 'IX_products_Size' on Product` and `products`. Two indexes with one mistake are
+  `Acme.Bloom bloom 'IX_products_Size' on Shop.Product` and `products`. Two indexes with one mistake are
   then two findings, and your user sees which index to change
   (`A_finding_is_said_of_each_object_whose_statement_carries_it`). Without the override, your finding
   is reported as you made it, once for each index

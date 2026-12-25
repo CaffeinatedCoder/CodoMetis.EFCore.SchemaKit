@@ -814,7 +814,7 @@ public sealed class SchemaImpactTests
         var notWritten = Described((dialect, operation) => operation is AlterColumnOperation
             ? new OperationEffect.NotWritten([((DescribingDialect)dialect).Thing], [], "Write it another way.")
             : null);
-        StringAssert.Contains(notWritten.Refusal, "Test.Guard unique 'ux_name' on Thing is on the table 'Thing', and this migration holds a AlterColumnOperation");
+        StringAssert.Contains(notWritten.Refusal, "Test.Guard unique 'ux_name' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing is on the table 'Thing', and this migration holds a AlterColumnOperation");
         StringAssert.Contains(notWritten.Refusal, "Write it another way.");
 
         // Another table's: nothing declared is on it.

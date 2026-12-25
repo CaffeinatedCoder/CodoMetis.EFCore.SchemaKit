@@ -581,7 +581,7 @@ public sealed class SqlServerIndexMigrationTests
         Assert.AreEqual("SK1001", diagnostic.Id);
         Assert.AreEqual("IX_Invoices_Number", diagnostic.Name);
         Assert.AreEqual("the indexes of table 'Invoices'", diagnostic.Namespace);
-        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Invoices_Number' on Invoice", diagnostic.First);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Invoices_Number' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Invoice", diagnostic.First);
     }
 
     /// <summary>
@@ -596,7 +596,7 @@ public sealed class SqlServerIndexMigrationTests
             .ThrowsExactly<SchemaValidationException>(() => Contexts.Diff<IndexModels.MovedBare, IndexModels.MovedBesideANativeIndexOfTheSameName>())
             .Diagnostics.Single();
 
-        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Invoices_Number' on Invoice", diagnostic.First);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Invoices_Number' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Invoice", diagnostic.First);
         Assert.AreEqual("the indexes of table 'billing.Invoices'", diagnostic.Namespace);
     }
 
@@ -856,7 +856,7 @@ public sealed class SqlServerIndexMigrationTests
         where TTo : ITestModel
         => (SecondClusteredIndex)RefusedBothWays<TFrom, TTo>().Single();
 
-    private const string Declared = "SqlServer.Index clustered 'CX_invoices_issued' on Invoice";
+    private const string Declared = "SqlServer.Index clustered 'CX_invoices_issued' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Invoice";
 
     /// <summary>
     /// SQL Server keeps one clustered index for a table (Msg 1902), and a declared clustered index
@@ -882,7 +882,7 @@ public sealed class SqlServerIndexMigrationTests
 
         var besideAnother = RefusedOnce<IndexModels.BareHeap, IndexModels.TwoClustered>();
         Assert.AreEqual(Declared, besideAnother.Holder);
-        Assert.AreEqual("SqlServer.Index clustered 'CX_invoices_number' on Invoice", besideAnother.Object);
+        Assert.AreEqual("SqlServer.Index clustered 'CX_invoices_number' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Invoice", besideAnother.Object);
         StringAssert.Contains(besideAnother.WayOut, "Declare all but one of them with ss.Nonclustered(…)");
 
         var besideAConstraint = RefusedOnce<IndexModels.BareHeap, IndexModels.ClusteredBesideAClusteredAlternateKey>();
@@ -931,7 +931,7 @@ public sealed class SqlServerIndexMigrationTests
     {
         var findings = RefusedBothWays<IndexModels.Bare, IndexModels.TwoClusteredBesideAClusteredPrimaryKey>().Cast<SecondClusteredIndex>().ToList();
 
-        CollectionAssert.AreEqual(new[] { Declared, "SqlServer.Index clustered 'CX_invoices_number' on Invoice" }, findings.Select(finding => finding.Object).ToList());
+        CollectionAssert.AreEqual(new[] { Declared, "SqlServer.Index clustered 'CX_invoices_number' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Invoice" }, findings.Select(finding => finding.Object).ToList());
         Assert.IsTrue(findings.TrueForAll(finding => finding.Holder == "the primary key 'PK_Invoices'"));
     }
 
@@ -989,7 +989,7 @@ public sealed class SqlServerIndexMigrationTests
     [TestMethod]
     public void A_second_clustered_index_the_model_names_is_refused_on_a_table_excluded_from_migrations_too()
     {
-        const string Second = "SqlServer.Index clustered 'CX_invoices_number' on Invoice";
+        const string Second = "SqlServer.Index clustered 'CX_invoices_number' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Invoice";
 
         Refused<IndexModels.ClusteredBesideAKeySaidClustered>(Declared, "the primary key 'PK_Invoices'");
         Refused<IndexModels.ClusteredBesideAClusteredAlternateKey>(Declared, "the unique constraint 'AK_Invoices_Number', which the model says is clustered,");

@@ -23,8 +23,12 @@ internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDes
     /// <summary>Whether the declaration is the model's own, and on no entity type.</summary>
     public bool OfTheModel => EntityType is null;
 
-    /// <summary>Where a message says the declaration is: <c>on Thing</c>, or <c>of the model</c>.</summary>
-    public string Place => EntityType is { } entityType ? $"on {entityType.ShortName()}" : "of the model";
+    /// <summary>
+    /// Where a message says the declaration is: <c>on Shop.Thing</c>, by the full name EF Core has for
+    /// the entity type, or <c>of the model</c>. Two entity types can share a short name, and two objects
+    /// of one name on them were one in every list that is distinct by the description (#676).
+    /// </summary>
+    public string Place => EntityType is { } entityType ? $"on {entityType.Name}" : "of the model";
 
     /// <summary>What declares the object, at the beginning of a sentence: the entity type, or <c>The model</c>.</summary>
     public string Declaring => EntityType?.ShortName() ?? "The model";

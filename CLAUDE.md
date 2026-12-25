@@ -588,7 +588,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   They have no `wayOut` (#653): it is in the message.
 - **One thing has one name and one format in the details of every kind** (#653, decided by the
   maintainer on 2026-12-25; the list is in `SchemaDiagnostic`'s documentation and in
-  CONTRIBUTING.md): `object` is always the kernel's `Description`, `Pg.Index btree 's.ix' on Cust`,
+  CONTRIBUTING.md): `object` is always the kernel's `Description`, `Pg.Index btree 's.ix' on Shop.Cust`,
   and never `index`; `table` has the schema the model states; `property` is a path of the model,
   `column` and `member` a column's name and the JSON names below it; `storeType` is a type and
   nothing else; `entityType` and `baseType` are an entity type's full name, below; `reason` says
@@ -611,8 +611,17 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   for each but an owned type, `Depot.Home#Address`, whose class it writes out in full. And
   `A_finding_names_an_entity_type_by_its_full_name` has every way to one of the four on two entity
   types of one short name: a new way gets its row there. A refusal of the four that a snapshot meets
-  has no finding and is thrown with the same text. A description, `… on Account`, and every other
-  message keep the short name (#676).
+  has no finding and is thrown with the same text.
+- **A description names its entity type by that name too** (#676, decided by the maintainer the same
+  day), `DeclaredObject.Place`: `Pg.Exclusion gist 'ex' on Shop.Account`, so it is under `object`,
+  `first`, `second`, `usedBy`, `neededBy` and `objects` of every package's kinds and in
+  `CheckedObject.Description`. A list is distinct by that text (`Descriptions`): two objects of one
+  name on two entity types of one short name are two entries
+  (`Two_entity_types_of_one_short_name_are_two_in_every_list_of_objects`), and a declaration that
+  lands in several tables is one (`A_declaration_in_several_tables_is_one_in_a_list_of_objects`).
+  **The stamp of a statement outside a transaction is no description** and keeps the short name
+  (`SchemaOperationPlanner.Subject`): it is written into consumers' migrations. So do the messages
+  that name an entity type in words of their own, by `ShortName()`.
 - **What stays an exception without an id** (the same list, on #44): the wiring's checks, an owner
   without a contributor among them; what is refused where a declaration is written; a stored
   value edited by hand; the resolver's, a dialect's and a contributor's checks in `Resolve`,

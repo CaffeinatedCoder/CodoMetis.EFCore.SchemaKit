@@ -205,7 +205,7 @@ public sealed class NameClaimTests
         Assert.AreEqual("SK1001", collision.Id);
         Assert.AreEqual("EX_role_grants_GranteeId_Period", collision.Name);
         Assert.AreEqual("the constraints of table 'role_grants'", collision.Namespace);
-        Assert.AreEqual("Pg.Exclusion gist 'EX_role_grants_GranteeId_Period' on RoleGrant", collision.First);
+        Assert.AreEqual("Pg.Exclusion gist 'EX_role_grants_GranteeId_Period' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant", collision.First);
         Assert.AreEqual(collision.First, collision.Second);
     }
 
@@ -215,7 +215,7 @@ public sealed class NameClaimTests
         var collision = TheCollision<ClaimModels.LikeItsPrimaryKey>();
 
         Assert.AreEqual("the constraints of table 'role_grants'", collision.Namespace);
-        Assert.AreEqual("Pg.Exclusion gist 'PK_role_grants' on RoleGrant", collision.First);
+        Assert.AreEqual("Pg.Exclusion gist 'PK_role_grants' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant", collision.First);
         Assert.AreEqual("the primary key 'PK_role_grants' of 'role_grants'", collision.Second);
     }
 
@@ -288,8 +288,8 @@ public sealed class NameClaimTests
 
         Assert.AreEqual(Relations, collision.Namespace);
         // In the order of the model, which is the order of its entity types.
-        Assert.AreEqual("Pg.Exclusion gist 'ex_shared' on Booking", collision.First);
-        Assert.AreEqual("Pg.Exclusion gist 'ex_shared' on RoleGrant", collision.Second);
+        Assert.AreEqual("Pg.Exclusion gist 'ex_shared' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Booking", collision.First);
+        Assert.AreEqual("Pg.Exclusion gist 'ex_shared' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant", collision.Second);
     }
 
     /// <summary>The same name in two schemas is two relations and two tables' constraints.</summary>
@@ -313,7 +313,7 @@ public sealed class NameClaimTests
         var collision = TheCollision<ClaimModels.WithoutASchemaAndInPublic>();
 
         Assert.AreEqual("ix_shared", collision.Name);
-        Assert.AreEqual("Pg.Exclusion gist 'ix_shared' on RoleGrant", collision.First);
+        Assert.AreEqual("Pg.Exclusion gist 'ix_shared' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant", collision.First);
         Assert.AreEqual("the index 'ix_shared' on 'public.bookings'", collision.Second);
     }
 
@@ -341,7 +341,7 @@ public sealed class NameClaimTests
         var refused = Refused<ClaimModels.TwoOfOneNameInASchema>();
 
         Assert.AreEqual(
-            "SK1001: Pg.Exclusion gist 'ex_shared' on Booking and Pg.Exclusion gist 'ex_shared' on RoleGrant both claim the name 'ex_shared' among "
+            "SK1001: Pg.Exclusion gist 'ex_shared' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.Booking and Pg.Exclusion gist 'ex_shared' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness.RoleGrant both claim the name 'ex_shared' among "
             + "the relations of schema 'grants' (tables, indexes, sequences, and the indexes behind constraints). "
             + "The database keeps a name once there: give one of them another name.",
             refused.Message);

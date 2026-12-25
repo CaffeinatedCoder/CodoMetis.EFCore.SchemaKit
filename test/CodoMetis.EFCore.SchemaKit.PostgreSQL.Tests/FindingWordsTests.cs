@@ -69,8 +69,8 @@ public sealed class FindingWordsTests
     public void A_member_that_is_a_cast_in_two_indexes_is_two_findings()
         => Assert.AreEqual(
             """
-            SK4002 table=s.Party, object=Pg.Index btree 's.ix' on FindingCustomer, property=Address.Since, storeType=date
-            SK4002 table=t.Party, object=Pg.Index btree 't.ix' on FindingSupplier, property=Address.Since, storeType=date
+            SK4002 table=s.Party, object=Pg.Index btree 's.ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingCustomer, property=Address.Since, storeType=date
+            SK4002 table=t.Party, object=Pg.Index btree 't.ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingSupplier, property=Address.Since, storeType=date
             """,
             Found((pg, name) => pg.BTree(x => x.Address.Since, name: name)));
 
@@ -78,8 +78,8 @@ public sealed class FindingWordsTests
     public void A_name_read_as_null_in_two_indexes_is_two_findings()
         => Assert.AreEqual(
             """
-            SK4003 table=s.Party, object=Pg.Index btree 's.ix_deeper' on FindingCustomer, column=Address, member=Inner.null, name=null
-            SK4003 table=t.Party, object=Pg.Index btree 't.ix_deeper2' on FindingSupplier, column=Address, member=Inner.null, name=null
+            SK4003 table=s.Party, object=Pg.Index btree 's.ix_deeper' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingCustomer, column=Address, member=Inner.null, name=null
+            SK4003 table=t.Party, object=Pg.Index btree 't.ix_deeper2' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingSupplier, column=Address, member=Inner.null, name=null
             """,
             Found((pg, name) => pg.BTree(x => x.Address.Inner.Deeper, name: name), "ix_deeper", "ix_deeper2"));
 
@@ -87,8 +87,8 @@ public sealed class FindingWordsTests
     public void An_operator_class_of_another_type_in_two_indexes_is_two_findings()
         => Assert.AreEqual(
             """
-            SK4004 table=s.Party, object=Pg.Index btree 's.ix' on FindingCustomer, property=Rank, operatorClass=text_pattern_ops, method=btree, storeType=integer
-            SK4004 table=t.Party, object=Pg.Index btree 't.ix' on FindingSupplier, property=Rank, operatorClass=text_pattern_ops, method=btree, storeType=integer
+            SK4004 table=s.Party, object=Pg.Index btree 's.ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingCustomer, property=Rank, operatorClass=text_pattern_ops, method=btree, storeType=integer
+            SK4004 table=t.Party, object=Pg.Index btree 't.ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingSupplier, property=Rank, operatorClass=text_pattern_ops, method=btree, storeType=integer
             """,
             Found((pg, name) => pg.BTree([pg.Key(x => x.Rank).Ops(new BTreeOpClass("text_pattern_ops"))], name: name)));
 
@@ -96,8 +96,8 @@ public sealed class FindingWordsTests
     public void An_included_member_in_two_indexes_is_two_findings()
         => Assert.AreEqual(
             """
-            SK4005 table=s.Party, object=Pg.Index btree 's.ix' on FindingCustomer, property=Address.City
-            SK4005 table=t.Party, object=Pg.Index btree 't.ix' on FindingSupplier, property=Address.City
+            SK4005 table=s.Party, object=Pg.Index btree 's.ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingCustomer, property=Address.City
+            SK4005 table=t.Party, object=Pg.Index btree 't.ix' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.FindingSupplier, property=Address.City
             """,
             Found((pg, name) => pg.BTree(x => x.Rank, include: [x => x.Address.City], name: name)));
 

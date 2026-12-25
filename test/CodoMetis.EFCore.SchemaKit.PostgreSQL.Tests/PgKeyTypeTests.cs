@@ -93,7 +93,7 @@ public sealed class PgKeyTypeTests
             new Dictionary<string, string>
             {
                 ["table"] = "papers",
-                ["object"] = "Pg.Index btree 'ix_text' on Paper",
+                ["object"] = "Pg.Index btree 'ix_text' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.PgKeyTypeTests+Paper",
                 ["property"] = "Text",
                 ["storeType"] = "json",
                 ["use"] = "a key of a btree index",
@@ -101,7 +101,7 @@ public sealed class PgKeyTypeTests
             }.ToList(),
             finding.Details.ToList());
         Assert.AreEqual(
-            "SK4006: Pg.Index btree 'ix_text' on Paper on the table 'papers' has 'Text' as a key of a btree index, and PostgreSQL does not take a column of the type 'json' there. " + finding.WayOut,
+            "SK4006: Pg.Index btree 'ix_text' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.PgKeyTypeTests+Paper on the table 'papers' has 'Text' as a key of a btree index, and PostgreSQL does not take a column of the type 'json' there. " + finding.WayOut,
             finding.Message);
 
         // What the message says to do.
@@ -259,10 +259,10 @@ public sealed class PgKeyTypeTests
         var key = findings.Single(finding => finding.Object.Contains("'key'", StringComparison.Ordinal));
         Assert.AreEqual("SK4007", key.Id);
         CollectionAssert.AreEqual(
-            new Dictionary<string, string> { ["table"] = "papers", ["object"] = "Pg.Index btree 'key' on Paper", ["property"] = "Upper", ["wayOut"] = key.WayOut }.ToList(),
+            new Dictionary<string, string> { ["table"] = "papers", ["object"] = "Pg.Index btree 'key' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.PgKeyTypeTests+Paper", ["property"] = "Upper", ["wayOut"] = key.WayOut }.ToList(),
             key.Details.ToList());
         Assert.AreEqual(
-            "SK4007: Pg.Index btree 'key' on Paper on the table 'papers' reads 'Upper', a generated column that is not stored, and PostgreSQL has no index and no exclusion constraint over one (0A000). " + key.WayOut,
+            "SK4007: Pg.Index btree 'key' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.PgKeyTypeTests+Paper on the table 'papers' reads 'Upper', a generated column that is not stored, and PostgreSQL has no index and no exclusion constraint over one (0A000). " + key.WayOut,
             key.Message);
 
         using var complex = Papers(null, Virtual, pg => pg.BTree(x => x.Place.CityUpper, name: "city"));
@@ -319,7 +319,7 @@ public sealed class PgKeyTypeTests
     {
         using var created = Papers("json", null, pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"), pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_other"));
         CollectionAssert.AreEquivalent(
-            new[] { "Pg.Index btree 'ix_class' on Paper, papers, Text json", "Pg.Index btree 'ix_other' on Paper, papers, Text json" },
+            new[] { "Pg.Index btree 'ix_class' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.PgKeyTypeTests+Paper, papers, Text json", "Pg.Index btree 'ix_other' on CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.PgKeyTypeTests+Paper, papers, Text json" },
             Refused(created).OfType<OperatorClassNotTaken>().Select(f => $"{f.Object}, {f.Table}, {f.Property} {f.StoreType}").ToList());
 
         using var excluded = Papers(null, paper => paper.ToTable("papers", table => table.ExcludeFromMigrations()), pg => pg.BTree([pg.Key(x => x.Content.No).Ops(new BTreeOpClass("text_pattern_ops"))], name: "ix_no"));

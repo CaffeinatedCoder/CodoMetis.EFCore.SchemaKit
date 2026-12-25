@@ -284,9 +284,9 @@ public sealed class DependencyOrderTests
     {
         StringAssert.Contains(
             Refused<NeedyModels.CallsARoutineOfAnotherSchema>(provider),
-            "Test.Guard trigger 'tr_lock' on Workshop needs the object 'billing.saw' of Test.Routine, and the model declares no such object");
+            "Test.Guard trigger 'tr_lock' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Workshop needs the object 'billing.saw' of Test.Routine, and the model declares no such object");
 
-        const string undeclared = "Test.Guard trigger 'tr_lock' on Workshop needs the object 'saw' of Test.Routine, and the model declares no such object";
+        const string undeclared = "Test.Guard trigger 'tr_lock' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Workshop needs the object 'saw' of Test.Routine, and the model declares no such object";
         StringAssert.Contains(Refused<NeedyModels.CallsWhatIsNotDeclared>(provider), undeclared);
         StringAssert.Contains(RefusedAsTheSource<NeedyModels.CallsWhatIsNotDeclared>(provider), undeclared);
     }

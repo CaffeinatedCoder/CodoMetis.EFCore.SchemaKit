@@ -172,14 +172,14 @@ internal static partial class FindingWords
             if (details.TryGetValue(sentence, out var said) && !said.EndsWith('.')) yield return $"has a {sentence} that ends in no sentence: {said}";
     }
 
-    // Pg.Index btree 's.ix' on Cust: an owner and a kind the entity type declares, or the model. A
+    // Pg.Index btree 's.ix' on Shop.Cust: an owner and a kind the entity type declares, or the model. A
     // default name is not said by the declaration, so a name is held to it where it states one.
     private static (string? Error, IEntityType? Type) Declared(string described, IRelationalModel model)
     {
-        if (Description().Match(described) is not { Success: true } match) return ($"'{described}' is no description of a declared object, as Pg.Index btree 's.ix' on Cust is.", null);
+        if (Description().Match(described) is not { Success: true } match) return ($"'{described}' is no description of a declared object, as Pg.Index btree 's.ix' on Shop.Cust is.", null);
 
         var on = match.Groups["type"].Value;
-        List<IReadOnlyAnnotatable> places = on.Length == 0 ? [model.Model] : [.. model.Model.GetEntityTypes().Where(type => type.ShortName() == on)];
+        List<IReadOnlyAnnotatable> places = on.Length == 0 ? [model.Model] : [.. model.Model.GetEntityTypes().Where(type => type.Name == on)];
         var kind = $"\"$kind\":\"{match.Groups["kind"].Value}\"";
         var stated = $"\"name\":\"{match.Groups["name"].Value.Split('.')[^1]}\"";
         foreach (var place in places)
