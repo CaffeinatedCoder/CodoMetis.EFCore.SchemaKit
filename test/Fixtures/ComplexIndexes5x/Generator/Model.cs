@@ -108,5 +108,6 @@ public static class Program
     public static void Main(string[] args)
     {
         if (args is ["copy-names", var path]) CopyNames.CopyNamesOf5x.Write(path);
+        if (args is ["ordered-copy-names", var ordered]) CopyNames.CopyNamesOf5x.WriteOrdered(ordered);
     }
 }

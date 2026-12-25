@@ -1,4 +1,5 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -562,25 +563,29 @@ public sealed class NpgsqlWiringTests
             .Where(type => typeof(SchemaDiagnostic).IsAssignableFrom(type) && !type.IsAbstract)
             .ToDictionary(type => type.Name, type => (string)type.GetField("DiagnosticId")!.GetValue(null)!);
 
-        CollectionAssert.AreEquivalent(new[] { nameof(LineBreakInQuotes), nameof(JsonMemberNotImmutable), nameof(JsonMemberReadAsNull), nameof(OperatorClassNotTaken), nameof(IncludedMember), nameof(ColumnTypeNotTaken), nameof(VirtualColumnNotTaken) }, kinds.Keys.ToList());
+        Assert.HasCount(Findings.Length, kinds);
         foreach (var (kind, id) in kinds)
             Assert.IsTrue(System.Text.RegularExpressions.Regex.IsMatch(id, @"\ASK4[0-9]{3}\z"), $"{kind} has the id '{id}', outside SK4xxx.");
         Assert.HasCount(kinds.Count, kinds.Values.Distinct(StringComparer.Ordinal));
-
-        // The ids and the names of the details are permanent once they ship, so they are written out.
-        var each = new SchemaDiagnostic[]
-        {
-            new LineBreakInQuotes("t", "o", "p", "q", "w"), new JsonMemberNotImmutable("o", "p", "s"), new JsonMemberReadAsNull("p", "n"),
-            new OperatorClassNotTaken("o", "c", "m", "p", "s"), new IncludedMember("o", "p"),
-            new ColumnTypeNotTaken("t", "o", "p", "s", "u", "w"), new VirtualColumnNotTaken("t", "o", "p", "w"),
-        };
-        CollectionAssert.AreEqual(
-            new[]
-            {
-                "SK4001 table object part quoted wayOut", "SK4002 object path storeType", "SK4003 path name", "SK4004 object operatorClass method path storeType", "SK4005 object path",
-                "SK4006 table object property storeType use wayOut", "SK4007 table object property wayOut",
-            },
-            each.Select(finding => $"{finding.Id} {string.Join(" ", finding.Details.Keys)}").ToList());
-        foreach (var finding in each) StringAssert.StartsWith(finding.Message, $"{finding.Id}: ");
     }
+
+    /// <summary>
+    /// The package's kinds of findings, written out once (#654). What a row holds is permanent from
+    /// 11.0.0: a consumer has the id and the names of the details in a log or a filter, and the kind
+    /// and its properties in a pattern. A name that is changed before that is changed here with it.
+    /// </summary>
+    private static readonly FindingKind[] Findings =
+    [
+        new("SK4001", "LineBreakInQuotes", "Table Object Part Quoted WayOut", "table object part quoted wayOut"),
+        new("SK4002", "JsonMemberNotImmutable", "Object Path StoreType", "object path storeType"),
+        new("SK4003", "JsonMemberReadAsNull", "Path Name", "path name"),
+        new("SK4004", "OperatorClassNotTaken", "Object OperatorClass Method Path StoreType", "object operatorClass method path storeType"),
+        new("SK4005", "IncludedMember", "Object Path", "object path"),
+        new("SK4006", "ColumnTypeNotTaken", "Table Object Property StoreType Use WayOut", "table object property storeType use wayOut"),
+        new("SK4007", "VirtualColumnNotTaken", "Table Object Property WayOut", "table object property wayOut"),
+    ];
+
+    [TestMethod]
+    public void Every_kind_of_finding_is_the_one_written_out()
+        => FindingTable.Holds(typeof(PgExclusion).Assembly, "CodoMetis.EFCore.SchemaKit.PostgreSQL", Findings);
 }
