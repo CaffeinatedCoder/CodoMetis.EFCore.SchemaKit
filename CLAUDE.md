@@ -1607,10 +1607,19 @@ what is still missing: `[SchemaFunction]`).
   column was compared with too. A converter that keeps every value and a stored member are as they were
   (`StoresAsIs`), but for an integer stored as a floating-point number, whose value is refused where it is
   too large for the property. **An operator of a value object's own, `x.Tag == "a"`, is judged by asking and
-  not by reading** (`StoresWhatItEquals`): the converter makes the object of the value, has to store that very
+  not by reading** (`ObjectEqualTo`): the converter makes the object of the value, has to store that very
   value for it, and the operator has to call the two equal. The converter's expression was read at first, and
   the review of the pull request found `x.Rank == 5` over a `ushort` refused on Npgsql, which puts a widening
-  around the member; a converter that calls a method has no member to read at all (#248). A NaN is not
+  around the member; a converter that calls a method has no member to read at all (#248). The question is
+  about the lambda's one value: an operator that calls more objects equal passes (#649). A text that says a value
+  of the stored type, a `Guid`'s or a number's, is asked as that value and written by the mapping, as the object
+  is (#648): SQLite holds a `Guid` in capitals. It is read in the invariant culture and for a list of types alone,
+  never by a type's own converter: a date's text depends on the zone, and `5.0` and `5` are one number to a
+  database. A finite `float` in a column of floats is the spelling's to write whatever put it there (#127, #664,
+  `FloatOf`). **What the consumer's code throws there is the reason of the refusal**
+  (#648, `OwnCodeThrew`): a constructor, the operator, a static initializer or a converter that converts one way
+  runs while the model is built, which it did not before #626, and the exception is the refusal's inner one.
+  Until then the value was called none of the type's, and nothing said why. A NaN is not
   asked, being equal to nothing. `OwnEqualityTests` has each on the three providers. **The converter may be
   the provider's** (`StatesAConverter`), SQL Server's of a `char`, and the message says so.
   `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition
@@ -1863,12 +1872,19 @@ what is still missing: `[SchemaFunction]`).
   alone: to convert it to the property's type and back has another answer on .NET 10 than on 11, and
   the analyzer runs on the build's runtime. One the type has no room for is written as it is and is
   true of no row; a `double` and a `decimal` property take any number. A value of an enum is its number.
-- **`KindsFamily` is the guard of both,** 22 properties and expressions under 8 casts and through a
+- **A type that is `object` says nothing, and what is behind it does** (#643). A `??` under `object` is an
+  `object` to C#, so a rule that asks a side's type passes over it: the code of a `char` beside
+  `((object?)x.Count ?? x.Small)` was `"Grade" = coalesce("Count", "Small")` (42883), and a NaN beside the same
+  `??` was read as an integer (22P02). `KindOf` says the kind and `IntegerOf` the integer, each through the
+  operands; the analyzer has the two under the same names. A `??` is an integer to PostgreSQL when every
+  operand is, a fallback of 5.0 among them, since it is written `5`; one of 5m, of 5.5 or of a `double` property
+  makes it another number, and a NaN is taken there. `KindsFamily.BehindObject` has them all.
+- **`KindsFamily` is the guard of both,** 23 properties and expressions under 8 casts and through a
   nullable's `Value` and `HasValue`, beside each other and beside 34 values, in each place a value
   stands. What is taken of it runs on SQLite without a server and on PostgreSQL, and has to be true of
   the rows C# says, or under `object` of the rows whose values are equal (`KindsTests`). It goes the
   way of a declaration, `UnboundLambda` first: asked with the tree as written, a value of an enum was
-  refused and the exception it threw was not seen. The analyzer is held to it too, 27,634 rows with the
+  refused and the exception it threw was not seen. The analyzer is held to it too, 32,348 rows with the
   keys and with SQL written by hand (`ByHand`), which no database is asked about. A kind of value or a place added there is
   asked everywhere, and `Two_types_stand_beside_each_other_under_object_when_they_are_of_one_kind`
   has the table of kinds.
@@ -2079,7 +2095,7 @@ refusal stays, for a compiler that runs no analyzer.
   refuses, when it is finalized, is no rule of the analyzer's.
 - **Two generated grids hold the same under every marker and role** (#602, `AnalyzerGridTests`,
   `AnalyzerGrid`): every form of a value, a constant, a variable, one that can hold null, each
-  under every cast and boxed, in every place a value stands (5,706 rows), and a property of
+  under every cast and boxed, in every place a value stands (7,916 rows), and a property of
   every type under a plus, in a text, under every cast and beside every other, a `char` under two casts too (5,040 rows). A
   type or a cast is a word in a list there, and what does not compile is no row. The catalogue of
   the sweep at depth two (#548) is run the same way, 18,937 rows, and so are the shapes it does not
@@ -2116,6 +2132,12 @@ refusal stays, for a compiler that runs no analyzer.
   a variable of `object`, an interface or a type parameter holds is not said, and neither is
   whether one that can hold null does. `Operations.Unconverted` is for what reads the entity,
   where the conversion around a column is the question; asked of a value, it was the defect.
+- **A form whose type and value the code decides is said, whatever C# calls it** (#644): `string.Empty`, a text
+  joined to anything, an interpolated string, an `as` that is always taken, `new decimal(65.5)`, and a `??` or
+  a `?:` of values, whose sides are asked one by one (`Choices`). `AnalyzerGridTests.DecidedForms` has each in
+  every slot; a new form is one line there. What a method or a property of a library returns is not decided,
+  whatever its annotation promises, and stays the factory's
+  (`What_a_method_returns_is_the_factorys_to_judge`).
 - **A comparison with a variable that can hold null counts as a null test** for `SK2017`:
   `x.Nick != none && x.Code.Replace("a", x.Nick) == "b"` is taken where `none` is null. And
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
@@ -2372,7 +2394,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
   (`SqlComments.Terminators`): brackets and backticks as names or not, a comment in another or
   not, a dollar quote or not, a backslash that escapes or not, each reading in which everything
   ends. `$$a; -- c$$` is a value, and `[it's] IS NOT NULL AND [Note] <> N'a; -- b'` has one behind a
-  name: read one way alone, each lost a character without a word. SQL that is nothing else is left, for `SchemaSql` or the server to
+  name: read one way alone, each lost a character without a word. Where the readings do not agree the
+  `;` stays, and PostgreSQL's package takes it out by the server's own reading (#657, below with
+  `PgCarried`). SQL Server's refuses it with Msg 102 when an option or a parenthesis stands behind it,
+  as `HostileTextTests` there has it. SQL that is nothing else is left, for `SchemaSql` or the server to
   refuse, since a condition without it would be none
   (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
   `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
@@ -2723,7 +2748,11 @@ what is still missing).
 - **`PgOperatorClasses` refuses at the diff, `SK4004`, one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
-  so is a class named in a schema other than `pg_catalog`, whatever its name (#212).
+  so is a class named in a schema other than `pg_catalog`, whatever its name (#212). It is asked in
+  `Check`, by the type the descriptor holds uncompared, and as for `SK4006` and `SK4007` not of a
+  column of a table that is excluded from migrations (#660). A member of a document is judged there
+  too, since its type is what the statement casts it to
+  (`A_class_is_judged_on_a_table_the_model_creates_and_over_a_member_on_any`).
   `The_table_of_operator_classes_agrees_with_the_server` asks the server about every pair of a
   known class and a known type; it found that `bpchar_pattern_ops` takes `text`. A row is
   added with the server's word, never from the documentation.
@@ -3034,13 +3063,19 @@ what is still missing).
   an index for every type the package knows under every class the server takes for it, and
   holds the reader's answer to whether `pg_get_indexdef` writes the class. One clause is held
   by no test: that only an implicit cast counts. No type PostgreSQL brings can show it.
-- **The reader's statement runs under three settings of its own, for it alone**
+- **The reader's statement runs under four settings of its own, for it alone**
   (`PgCatalog.UnderItsOwnSettings`). Two are how the server writes a constant, where the session's
   way can leave out what tells two apart (#596): `extra_float_digits` at 1, since at 0 `0.1234567`
   and `0.1234568` are one text, and `DateStyle` at ISO, since the others write a zone's
   abbreviation in place of the offset, and Moscow kept the name when it changed the offset in 2014
   (`A_condition_on_another_constant_is_different_whatever_the_session_writes`). A setting is added
-  with two constants the server writes one text for. The third is JIT compilation, off. The planner prices the query, a row for each object with a handful
+  with two constants the server writes one text for. One is `standard_conforming_strings`, on, since
+  the server doubles a backslash in its text where it is off, and the shadow is written and read with
+  it on (`PgShadow.PlainLiterals`, inside its savepoint): every literal of Npgsql's and of this package's
+  means a backslash by itself, and read under the session's own setting a right index was `Different`
+  (#659). `PgSettingsLiveTests` asks the verifier about a model of every kind of object under 35
+  settings of a session, and a setting that changes what the server writes or reads gets its line
+  there (`A_right_object_is_present_whatever_the_session_is_set_to`). The last is JIT compilation, off. The planner prices the query, a row for each object with a handful
   of sub-queries for each key, far above `jit_above_cost`, and a server as it is installed then
   compiles some 260 functions for a query of three milliseconds: 0.7 seconds for every call,
   measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
@@ -3152,7 +3187,15 @@ what is still missing).
   which `SchemaSql.Statement` asks last, so every contributor's statement has it, a third party's
   too, and nothing stored and no descriptor moves: a snapshot of `preview.7` with such a text is the
   model (`A_text_of_several_lines_is_written_on_one_line_in_every_kind_of_object`). Every other
-  statement is the text it was.
+  statement is the text it was, but for one thing it takes out.
+- **A `;` that only blanks and comments part from the next one, or from a closing parenthesis, is
+  taken out by the same pass** (#657). The kernel leaves one of SQL written by hand where its readings do
+  not agree, `'c:\'; -- it's the root` or `$$a -- b$$; -- c`, and the statement's own behind the comment's
+  line was a second one, which no idempotent script takes (42601). This is the one place that reads
+  as the server does, and the replay of a 5.x index goes through it too
+  (`A_terminator_that_ends_nothing_is_taken_out`,
+  `What_stands_behind_a_filter_or_an_expression_is_in_no_comment_of_it`). Nothing stored and no
+  descriptor moves.
 - **That it is the same object is the server's word, form by form, on every way**
   (`Every_path_builds_the_object_each_carried_form_means`, `Every_path_carries_a_name_and_a_JSON_name_too`),
   for every two texts in a row, joined in five ways
@@ -3400,7 +3443,9 @@ what is still missing).
   the language, the body, `STRICT`, `SECURITY DEFINER`, the volatility, a set returned and
   the settings, each named where it differs. Not compared, since none changes what the function
   does when a trigger calls it: its owner, its privileges, its cost and rows, leakproof and
-  parallel safety. `PgCatalogStatementTests` reads its query for a name without its schema.
+  parallel safety. `PgCatalogStatementTests` reads its query for a name without its schema. The
+  return type is told by what it is, a `regtype`, and not by the server's text for it, which
+  `quote_all_identifiers` puts in quotes (#659).
 - **What needs the function is written in the tests against the public contract as well,** a
   trigger (`Harness/RowConstraintModels.cs`, `RowTriggerContributor`), as another package would
   write one: it is
@@ -4644,7 +4689,7 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   And SQL you write anew from a fragment's text has lost what the fragment carried: the row guard
   asks the resolver for its condition's findings beside it.
 - **What a package would throw in `Resolve` it attaches, with an id of its own block:** `SK4002` to
-  `SK4005` in the PostgreSQL package, `SK3004` and `SK3005` in SQL Server's (confirmed by the
+  `SK4005` in the PostgreSQL package but for `SK4004`, which `Check` asks since #660, `SK3004` and `SK3005` in SQL Server's (confirmed by the
   maintainer on 2026-12-22). `Check` has no resolver and could not ask a member's store type. A
   dialect attaches what it knows alone: `JsonMember` a name read as NULL, `AgainstAConstant` a text
   `EXEC`'s constant does not carry on every way. A snapshot's text is written as it is: through

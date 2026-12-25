@@ -36,6 +36,7 @@ public sealed class PgKeyTypeTests
 
     public sealed class PaperContent
     {
+        public int No { get; set; }
         public string? Kind { get; set; }
     }
 
@@ -298,13 +299,31 @@ public sealed class PgKeyTypeTests
         Taken("json", paper => { Virtual(paper); paper.ToTable("papers", table => table.ExcludeFromMigrations()); },
             pg => pg.BTree(x => x.Text, name: "ix_text"),
             pg => pg.BTree(x => x.Upper, name: "ix_upper"),
-            pg => pg.Exclusion(pg.Equal(x => x.Text).Overlaps(x => x.During), name: "ex_text"));
+            pg => pg.Exclusion(pg.Equal(x => x.Text).Overlaps(x => x.During), name: "ex_text"),
+            pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"));
         Taken("my_note", null, pg => pg.SpGist(x => x.Text, name: "ix_text"));
         Taken("shop.json", null, pg => pg.BTree(x => x.Text, name: "ix_text"));
         Taken("text", null, pg => pg.Gin(x => x.Text, name: "ix_text"));
         Taken("json", null, pg => pg.BTree(x => Sql.Raw<string>("\"Text\""), name: "ix_text"));
         // By its document's column it would be a jsonb, which has no collation.
         Taken(null, null, pg => pg.BTree([pg.Key(x => x.Content.Kind!).Collate("C")], name: "ix_kind"));
+    }
+
+    /// <summary>
+    /// The control of the class above (#660): the same key on a table the model creates is
+    /// <c>SK4004</c>, one finding for each index. And so is one over a member of a document on a
+    /// table it does not create, whose type is the cast's.
+    /// </summary>
+    [TestMethod]
+    public void A_class_is_judged_on_a_table_the_model_creates_and_over_a_member_on_any()
+    {
+        using var created = Papers("json", null, pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"), pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_other"));
+        CollectionAssert.AreEquivalent(
+            new[] { "The index 'ix_class' Text json", "The index 'ix_other' Text json" },
+            Refused(created).OfType<OperatorClassNotTaken>().Select(f => $"{f.Object} {f.Path} {f.StoreType}").ToList());
+
+        using var excluded = Papers(null, paper => paper.ToTable("papers", table => table.ExcludeFromMigrations()), pg => pg.BTree([pg.Key(x => x.Content.No).Ops(new BTreeOpClass("text_pattern_ops"))], name: "ix_no"));
+        Assert.AreEqual("Content.No integer", Refused(excluded).OfType<OperatorClassNotTaken>().Select(f => $"{f.Path} {f.StoreType}").Single());
     }
 
     /// <summary>A document's own column is a <c>jsonb</c>, which has no class under GiST.</summary>

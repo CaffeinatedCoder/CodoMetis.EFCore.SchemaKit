@@ -228,6 +228,28 @@ public sealed class LineBreakTests
     }
 
     /// <summary>
+    /// A terminator that only blank space and comments part from the next one, or from the parenthesis
+    /// it stands in, ends nothing and is taken out, by PostgreSQL's own reading of what is a value, a
+    /// name and a comment (#657). The server's word is <c>HostileTextTests</c>'.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a <> 'c:\\'; -- it's \n;", "a <> 'c:\\' -- it's \n;", DisplayName = "Behind a backslash at a literal's end")]
+    [DataRow("a <> $$a -- b$$; -- c \n;", "a <> $$a -- b$$ -- c \n;", DisplayName = "Behind a dollar quote")]
+    [DataRow("a <> $$a; -- b$$ -- c \n;", "a <> $$a; -- b$$ -- c \n;", DisplayName = "Within a dollar quote")]
+    [DataRow("a <> $$a; -- b$$ \n;", "a <> $$a; -- b$$ \n;", DisplayName = "Within a dollar quote, and no comment")]
+    [DataRow("a <> 'a; -- b';", "a <> 'a; -- b';", DisplayName = "Within a literal")]
+    [DataRow("a <> \"a; -- b\" ;", "a <> \"a; -- b\" ;", DisplayName = "Within a name")]
+    [DataRow("a -- b; \n;", "a -- b; \n;", DisplayName = "Within a comment")]
+    [DataRow("a; /* ; */ ; -- c \n;", "a /* ; */  -- c \n;", DisplayName = "Two of them")]
+    [DataRow("WHEN (a = 'c:\\'; -- it's \n) EXECUTE;", "WHEN (a = 'c:\\' -- it's \n) EXECUTE;", DisplayName = "Ahead of a parenthesis")]
+    [DataRow("a; b;", "a; b;", DisplayName = "Two statements")]
+    [DataRow("(a; b);", "(a; b);", DisplayName = "One within parentheses that something follows")]
+    [DataRow("a = 1;", "a = 1;", DisplayName = "One")]
+    [DataRow("WHERE ;", "WHERE ;", DisplayName = "One and nothing else")]
+    [DataRow("a <> 'x\ny'; -- it's \n;", "a <> E'x\\ny' -- it's \n;", DisplayName = "Beside a text that is written otherwise")]
+    public void A_terminator_that_ends_nothing_is_taken_out(string sql, string written) => Assert.AreEqual(written, PgCarried.Statement(sql));
+
+    /// <summary>
     /// A row of hyphens behind a literal is one comment, whatever its length. Read as comments in
     /// every way it can be, forty of them took a diff thirteen seconds.
     /// </summary>

@@ -239,7 +239,7 @@ internal static class AnalyzerGrid
         if (type == typeof(char))
             return ['a'];
         if (type == typeof(bool))
-            return [true];
+            return [true, false];
         if (type.IsPrimitive || type == typeof(decimal))
             return [Convert.ChangeType(1, type)];
         if (type.IsValueType)

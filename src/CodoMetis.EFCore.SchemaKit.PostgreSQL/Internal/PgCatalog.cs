@@ -163,7 +163,7 @@ internal static class PgCatalog
     public const string InsufficientPrivilege = "42501";
 
     /// <summary>The session's settings a statement of the reader's is not run under, and what it is run under.</summary>
-    private static readonly (string Name, string Value)[] Settings = [("jit", "off"), ("extra_float_digits", "1"), ("datestyle", "ISO")];
+    private static readonly (string Name, string Value)[] Settings = [("jit", "off"), ("extra_float_digits", "1"), ("datestyle", "ISO"), ("standard_conforming_strings", "on")];
 
     /// <summary>
     /// A statement of the reader's under settings of its own, for it alone: the session's are put
@@ -182,13 +182,19 @@ internal static class PgCatalog
     /// caller's and goes on.
     /// </para>
     /// <para>
-    /// The other two are how the server writes a constant of an expression or a condition, which
+    /// Two more are how the server writes a constant of an expression or a condition, which
     /// is all there is to compare one by (#596). Two of the session's ways leave out what tells two
     /// constants apart: under <c>extra_float_digits = 0</c> a <c>real</c> has six digits, so
     /// <c>0.1234567</c> and <c>0.1234568</c> are one text, and under a <c>DateStyle</c> other than
     /// ISO a <c>timestamptz</c> has its zone's abbreviation in place of the offset, which is one for
     /// both sides of a change where the zone kept its name. At the server's own defaults each
     /// constant has a text of its own.
+    /// </para>
+    /// <para>
+    /// The last is how it writes a backslash, doubled where <c>standard_conforming_strings</c> is
+    /// off. What the shadow is created with has to be read with it on (<see cref="PgShadow.PlainLiterals" />),
+    /// so the real object is too, or a backslash in both was a difference (#659). A setting is added here
+    /// with its line in <c>PgSettingsLiveTests</c>.
     /// </para>
     /// </remarks>
     internal static string UnderItsOwnSettings(string statement)
