@@ -51,6 +51,9 @@ public sealed class GoldenCorpusTests
         // A ?? inside a ?? and a concatenation inside a concatenation, which no model above has (#519).
         yield return (nameof(ChainModels) + "." + nameof(ChainModels.Unnamed), Contexts.Of<ChainModels.Unnamed>());
 
+        // A concatenation whose first two operands are no text (#656).
+        yield return (nameof(ChainModels) + "." + nameof(ChainModels.NoTextInFront), Contexts.Of<ChainModels.NoTextInFront>());
+
         // What EF Core shortens or casts before it writes a query (#548): one of each shape.
         yield return (nameof(NormalizedModels) + "." + nameof(NormalizedModels.Unnamed), Contexts.Of<NormalizedModels.Unnamed>());
     }

@@ -94,7 +94,7 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// <para>
 /// Three things the kernel takes for granted of every spelling. What <see cref="Methods" /> and
 /// <see cref="Members" /> write is null exactly when one of its inputs is: the null compensation
-/// tests the inputs' columns, as EF Core does. What <see cref="Concatenation" /> writes from the
+/// tests the inputs' columns, as EF Core does. What <see cref="Concatenation(string, string)" /> writes from the
 /// operands <see cref="ConcatenationOperand" /> wrote is never null. And one spelling is one
 /// object: two lambdas are the same declaration only when their spellings are the same instance.
 /// </para>
@@ -168,6 +168,19 @@ public abstract class SqlSpelling
     /// <param name="left">The left operand, or the concatenation of the operands before the right one.</param>
     /// <param name="right">The right operand.</param>
     public abstract string Concatenation(string left, string right);
+
+    /// <summary>The concatenation of all operands of a lambda's, from left to right.</summary>
+    /// <remarks>
+    /// What the kernel asks. By default each operand is what <see cref="ConcatenationOperand" /> writes of it, joined
+    /// by <see cref="Concatenation(string, string)" />, which is right where any two operands can be joined.
+    /// The lambda's own groups are not in the list, and with them goes what C# promises of a
+    /// group, that one side of each <c>+</c> is a text: of <c>x.TenantId + (x.Year + x.Number)</c> the first
+    /// two operands are numbers. A database that joins no two numbers, as PostgreSQL, needs an
+    /// override that makes a text of the first.
+    /// </remarks>
+    /// <param name="operands">The operands, two at least, as C# joins them.</param>
+    public virtual string Concatenation(IReadOnlyList<SpelledOperand> operands)
+        => operands.Select(ConcatenationOperand).Aggregate((left, right) => Concatenation(left, right));
 
     /// <summary>C#'s <c>a ?? b</c>, and a chain of it, <c>a ?? b ?? c</c>: the first of the operands that is not null.</summary>
     /// <remarks>

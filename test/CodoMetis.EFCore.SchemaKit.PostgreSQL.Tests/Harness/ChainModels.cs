@@ -14,6 +14,19 @@ public sealed class NameTag
     public string Title { get; set; } = "";
 }
 
+/// <summary>An invoice's number is made of its tenant, its year and a text.</summary>
+public sealed class Invoice
+{
+    public int Id { get; set; }
+    public int TenantId { get; set; }
+    public short Year { get; set; }
+    public Guid Series { get; set; }
+    public int? Branch { get; set; }
+    public char Letter { get; set; }
+    public string Prefix { get; set; } = "";
+    public string Number { get; set; } = "";
+}
+
 /// <summary>
 /// Indexes over a <c>??</c> inside a <c>??</c> and a concatenation inside a concatenation
 /// (issue 519), each beside the form of two operands, which was always written as the query
@@ -67,6 +80,36 @@ public static class ChainModels
             pg.BTree(x => x.Title + (x.Last + x.First)),
             pg.BTree(x => x.Id, where: x => (x.Nick ?? x.First ?? x.Middle) != "a" && x.Title + (x.Last + x.Nick) != "b"),
         ]);
+    }
+
+    /// <summary>Concatenations with no text in front, for the golden corpus (#656), beside those with one, whose text no cast is in.</summary>
+    public sealed class NoTextInFront : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            var five = 5;
+            var minus = -5;
+            object? none = null;
+            modelBuilder.Entity<Invoice>().Property(x => x.Prefix).HasMaxLength(10);
+            modelBuilder.Entity<Invoice>().ToTable("invoices").DeclarePostgres(pg =>
+            [
+                pg.BTree(x => x.TenantId + (x.Year + x.Number)),
+                pg.BTree(x => x.Series + (x.TenantId + (x.Year + x.Number))),
+                pg.BTree(x => five + (x.TenantId + x.Number)),
+                pg.BTree(x => x.TenantId + x.Number),
+                pg.BTree(x => x.Branch + (x.TenantId + x.Number)),
+                pg.BTree(x => x.Letter + (x.TenantId + x.Number)),
+                pg.BTree(x => x.Prefix + x.TenantId + x.Year),
+                pg.BTree(x => (object)x.Prefix + (x.TenantId + x.Number)),
+                pg.BTree(x => x.Number + x.TenantId + x.Year),
+                pg.BTree(x => x.Id, where: x => x.TenantId + (x.Year + x.Number) != "120A"),
+
+                // A negative value in front, an object that is a ?? of numbers, and one with a captured null in front of it.
+                pg.BTree(x => minus + (x.Year + x.Number)),
+                pg.BTree(x => ((object?)x.Branch ?? x.TenantId) + (x.Id + x.Prefix)),
+                pg.BTree(x => (none ?? x.TenantId) + (x.Id + x.Number)),
+            ]);
+        }
     }
 
     // ── What a snapshot of 11.0.0-preview.7 holds, and the model that declares the same lambdas now ──

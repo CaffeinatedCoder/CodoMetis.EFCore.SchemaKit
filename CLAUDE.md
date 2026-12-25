@@ -1703,7 +1703,18 @@ what is still missing: `[SchemaFunction]`).
   that member takes a list: PostgreSQL's and SQLite's queries have one function of all
   operands, SQL Server's `ISNULL` around the operands before, and a fold of a method of two
   could write only one of them. `Concatenation` keeps two parameters and is asked from the
-  left, which every measured provider's text is. A chain is flattened under a conversion
+  left, which every measured provider's text is. **With the groups goes what C#
+  promises of each, that one side of a `+` is a text** (#656): of `x.TenantId + (x.Year + x.Number)` the first two
+  operands are numbers, and `(("TenantId" || "Year") || "Number")` was 42883 where `preview.7`'s grouped text
+  worked. So the kernel hands the whole list with its types to an overload of `Concatenation`, whose default
+  joins it as before, and PostgreSQL's makes a text of the first operand where the second is none either.
+  That is the whole rule: behind it every `||` has a text on its left. A sweep of 4,200 concatenations on 16
+  and 18 has it exactly, the 1,318 that were rejected being the ones whose text moved. An operand that is
+  told as `object` is a text with a store type of its own that the lambda casts (#537); what a value or a `??`
+  of numbers is, `NoTextBehind` says. No other operand is cast (decided by
+  the maintainer on 2026-12-25; a cast of each, as EF Core's query has, was not taken, since it moves nearly every
+  stored concatenation and serves no query more): PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
+  `"TenantId"::text || "Number"`, as a key and in a condition. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.
@@ -2435,10 +2446,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of thirteen PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of fourteen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
-  `??` and a concatenation inside a concatenation, #519, and one lambda of each shape EF Core
+  `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, and one lambda of each shape EF Core
   shortens or casts, #548), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and

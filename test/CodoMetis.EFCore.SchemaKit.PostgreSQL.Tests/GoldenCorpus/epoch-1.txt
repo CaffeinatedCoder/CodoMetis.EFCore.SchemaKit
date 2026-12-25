@@ -138,6 +138,21 @@ CREATE INDEX "IX_name_tags_TitleLastcoalesceFirst" ON name_tags (((("Title" || "
 CREATE INDEX "IX_name_tags_coalesceFirstNickTitle" ON name_tags ((coalesce("First", "Nick", "Title")));
 CREATE INDEX "IX_name_tags_coalesceNickFirstLast" ON name_tags ((coalesce("Nick", "First", "Last")));
 
+# ChainModels.NoTextInFront
+CREATE INDEX "IX_invoices_5textTenantIdNumber" ON invoices ((((5::text || "TenantId") || "Number")));
+CREATE INDEX "IX_invoices_5textYearNumber" ON invoices (((((-5)::text || "Year") || "Number")));
+CREATE INDEX "IX_invoices_Id" ON invoices ("Id") WHERE (("TenantId"::text || "Year") || "Number") <> '120A';
+CREATE INDEX "IX_invoices_LetterTenantIdNumber" ON invoices (((("Letter" || "TenantId") || "Number")));
+CREATE INDEX "IX_invoices_NumberTenantIdYear" ON invoices (((("Number" || "TenantId") || "Year")));
+CREATE INDEX "IX_invoices_PrefixTenantIdNumber" ON invoices (((("Prefix" || "TenantId") || "Number")));
+CREATE INDEX "IX_invoices_PrefixTenantIdYear" ON invoices (((("Prefix" || "TenantId") || "Year")));
+CREATE INDEX "IX_invoices_SeriestextTenantIdYearNumber" ON invoices ((((("Series"::text || "TenantId") || "Year") || "Number")));
+CREATE INDEX "IX_invoices_TenantIdNumber" ON invoices ((("TenantId" || "Number")));
+CREATE INDEX "IX_invoices_TenantIdtextIdNumber" ON invoices (((("TenantId"::text || "Id") || "Number")));
+CREATE INDEX "IX_invoices_TenantIdtextYearNumber" ON invoices (((("TenantId"::text || "Year") || "Number")));
+CREATE INDEX "IX_invoices_coalesceBranchTenantIdtextIdPrefix" ON invoices ((((coalesce("Branch", "TenantId")::text || "Id") || "Prefix")));
+CREATE INDEX "IX_invoices_coalesceBranchtextTenantIdNumber" ON invoices ((((coalesce("Branch"::text, '') || "TenantId") || "Number")));
+
 # NormalizedModels.Unnamed
 CREATE INDEX "IX_order_lines_Code" ON order_lines ("Code") WHERE ("Count" IS NOT NULL AND "Count" <= 5);
 CREATE INDEX "IX_order_lines_CodecoalesceNick" ON order_lines ((("Code" || coalesce("Nick", ''))));
