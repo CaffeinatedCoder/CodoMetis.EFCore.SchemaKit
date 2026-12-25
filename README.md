@@ -485,7 +485,7 @@ ids and the names of the details stay the same in later versions.
 | `SK3002` | SQL Server cannot use a condition as an index's filter | Write the condition another way |
 | `SK3003` | A key of an index on SQL Server has a type it takes for no key, such as a string without a length, or a clustered index has a sparse column as its key | Call `HasMaxLength(…)`, or carry the column in `include:`; for a sparse column, use a nonclustered index |
 | `SK3004` | An index on SQL Server reads a member of a JSON document | Index a computed column that is persisted |
-| `SK3005` | The condition of an index on SQL Server has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the string on one line; put something in front of `GO` or behind the backslash |
+| `SK3005` | An index on SQL Server has a line break in a name, or its condition has a line break inside a string, a line that begins with `GO`, or a backslash at the end of a line | Keep the name or the string on one line; put something in front of `GO` or behind the backslash |
 | `SK3006` | An index on SQL Server holds a character that EF Core cannot write into a migration: U+0085, U+2028 or U+2029 | Compare with another value, or rename what has it |
 | `SK3007` | An index on SQL Server carries a `text`, `ntext` or `image` column | Map the property to `nvarchar(max)` or `varbinary(max)`, or take it out of `include:` |
 | `SK3008` | An index on SQL Server has an option that a column of its table rules out, such as a compression beside a sparse column | Take the option out, or change the column |

@@ -1,6 +1,7 @@
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -42,7 +43,10 @@ public sealed class WaysOutLiveTests
 
     private sealed class Native(string connection, bool? clustered) : DbContext
     {
-        protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlServer(connection).EnableServiceProviderCaching(false);
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options
+            .UseSqlServer(connection)
+            .EnableServiceProviderCaching(false)
+            .ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>(e =>
         {

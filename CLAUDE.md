@@ -3631,6 +3631,15 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   part of the statement. Spike D
   found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off
   with it; nothing is built for that.
+- **A name with a line break is that finding on a statement outside `EXEC` too** (#658): the
+  contributor asks `AgainstAConstant` of an index without a condition as well. An idempotent script
+  indents the line of a name, and the commands write `\r\n` as the machine's own, inside `EXEC` or not
+  (`A_line_break_in_a_name_is_another_name_on_another_way`). The way out is a drop and a create and
+  no rename, which the provider writes as a `CONCAT` that `sp_rename` rejects, Msg 102
+  (`The_way_out_of_a_name_with_a_line_break_applies_and_goes_back`); a table's and a column's rename
+  are EF Core's and fail for it
+  (`EF_Core_renames_no_table_and_no_column_with_a_line_break_in_its_name`). The grid of
+  `HostileTextTests` has every text as a name.
 - **`EffectOf` holds SQL Server's own rules** (the rest of #116 for SQL Server), each against
   the generator in `SqlServerOperationEffectTests`: an alter the generator writes as a dropped
   column and an added one is a `ColumnDropped`, and the provider's two operations on a

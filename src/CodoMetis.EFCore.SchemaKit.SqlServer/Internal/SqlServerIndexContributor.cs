@@ -118,9 +118,15 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
 
         // A plain statement for an index without a filter: it binds nothing the batch it is in
         // may have renamed (The_migrations_script_leaves_what_EnsureCreated_builds).
+        //
+        // Its names are held to what a constant holds them to (#658). A line break in one is a line
+        // of the script, which an idempotent script indents and EF Core's commands write anew, inside
+        // EXEC and outside it alike
+        // (A_line_break_in_a_name_is_another_name_on_another_way). Nothing but a name can hold a
+        // line break here, so no other text of AgainstAConstant's is met.
         if (descriptor.Where.IsEmpty)
         {
-            sql.Statement($"{create}");
+            sql.Statement($"{(sql.Dialect.AgainstAConstant(create.ToString()) is { } finding ? create.WithFinding(finding) : create)}");
             return;
         }
 
@@ -189,10 +195,16 @@ internal sealed class SqlServerIndexContributor(SchemaContributorDependencies de
         // method the source as EF Core's operations leave it.
         var dialect = sql.Dialect;
         var table = to.Table.Schema is { } schema ? $"{dialect.Delimit(schema)}.{dialect.Delimit(to.Table.Name)}" : dialect.Delimit(to.Table.Name);
-        var index = sql.Literal($"{table}.{dialect.Delimit(from.Name.Name)}");
-        var renamed = sql.Literal(to.Name.Name.Name);
+        var index = $"{table}.{dialect.Delimit(from.Name.Name)}";
+        var renamed = to.Name.Name.Name;
 
-        sql.Statement($"EXEC sp_rename {index}, {renamed}, N'INDEX'");
+        // The provider writes a text with a line break as a CONCAT, which a procedure takes for no
+        // argument (Msg 102). A snapshot can have such a name, and the way out of SK3005 is to give
+        // the index another one, so that way and the way back are a drop and a create (#658,
+        // The_way_out_of_a_name_with_a_line_break_applies_and_goes_back).
+        if (index.AsSpan().ContainsAny('\r', '\n') || renamed.AsSpan().ContainsAny('\r', '\n')) return new SchemaChange.Rebuild();
+
+        sql.Statement($"EXEC sp_rename {sql.Literal(index)}, {sql.Literal(renamed)}, N'INDEX'");
         return new SchemaChange.InPlace();
     }
 

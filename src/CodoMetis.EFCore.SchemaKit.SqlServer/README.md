@@ -402,8 +402,11 @@ compressed clustered index, under "Good to know":
   - **`SK3004`, a member of a JSON document in an index.** Index a computed column that is
     persisted.
   - **`SK3005`, a text that is not the same on every way a migration is applied.** It is a line
-    break inside a string, a line that begins with `GO` or a backslash at the end of a line, in
-    a condition.
+    break in the name of an index, its table or a column, or, in a condition, a line break inside
+    a string, a line that begins with `GO` or a backslash at the end of a line. Keep a name on one
+    line: `migrations script --idempotent` indents its second line, and your database would have
+    another name than your model
+    (`A_line_break_in_a_name_is_another_name_on_another_way`).
   - **`SK3006`, a character no migration can hold.** U+0085, U+2028 or U+2029, three kinds of line
     end you rarely see, in the condition or in a name. EF Core's code for the migration would not
     compile. Compare with another value, or rename what has it.
