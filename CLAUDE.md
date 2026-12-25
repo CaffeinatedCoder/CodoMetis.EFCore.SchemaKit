@@ -2723,7 +2723,11 @@ what is still missing).
 - **`PgOperatorClasses` refuses at the diff, `SK4004`, one of PostgreSQL's own classes on a column whose
   store type does not take it,** and answers only where it knows both: a class an extension
   brings and a type that is not on its list (a domain, an enum) are the server's to judge, and
-  so is a class named in a schema other than `pg_catalog`, whatever its name (#212).
+  so is a class named in a schema other than `pg_catalog`, whatever its name (#212). It is asked in
+  `Check`, by the type the descriptor holds uncompared, and as for `SK4006` and `SK4007` not of a
+  column of a table that is excluded from migrations (#660). A member of a document is judged there
+  too, since its type is what the statement casts it to
+  (`A_class_is_judged_on_a_table_the_model_creates_and_over_a_member_on_any`).
   `The_table_of_operator_classes_agrees_with_the_server` asks the server about every pair of a
   known class and a known type; it found that `bpchar_pattern_ops` takes `text`. A row is
   added with the server's word, never from the documentation.
@@ -3034,13 +3038,19 @@ what is still missing).
   an index for every type the package knows under every class the server takes for it, and
   holds the reader's answer to whether `pg_get_indexdef` writes the class. One clause is held
   by no test: that only an implicit cast counts. No type PostgreSQL brings can show it.
-- **The reader's statement runs under three settings of its own, for it alone**
+- **The reader's statement runs under four settings of its own, for it alone**
   (`PgCatalog.UnderItsOwnSettings`). Two are how the server writes a constant, where the session's
   way can leave out what tells two apart (#596): `extra_float_digits` at 1, since at 0 `0.1234567`
   and `0.1234568` are one text, and `DateStyle` at ISO, since the others write a zone's
   abbreviation in place of the offset, and Moscow kept the name when it changed the offset in 2014
   (`A_condition_on_another_constant_is_different_whatever_the_session_writes`). A setting is added
-  with two constants the server writes one text for. The third is JIT compilation, off. The planner prices the query, a row for each object with a handful
+  with two constants the server writes one text for. One is `standard_conforming_strings`, on, since
+  the server doubles a backslash in its text where it is off, and the shadow is written and read with
+  it on (`PgShadow.PlainLiterals`, inside its savepoint): every literal of Npgsql's and of this package's
+  means a backslash by itself, and read under the session's own setting a right index was `Different`
+  (#659). `PgSettingsLiveTests` asks the verifier about a model of every kind of object under 35
+  settings of a session, and a setting that changes what the server writes or reads gets its line
+  there (`A_right_object_is_present_whatever_the_session_is_set_to`). The last is JIT compilation, off. The planner prices the query, a row for each object with a handful
   of sub-queries for each key, far above `jit_above_cost`, and a server as it is installed then
   compiles some 260 functions for a query of three milliseconds: 0.7 seconds for every call,
   measured on 16 and 18. Nothing in a statement can say it is not worth compiling, so the
@@ -3400,7 +3410,9 @@ what is still missing).
   the language, the body, `STRICT`, `SECURITY DEFINER`, the volatility, a set returned and
   the settings, each named where it differs. Not compared, since none changes what the function
   does when a trigger calls it: its owner, its privileges, its cost and rows, leakproof and
-  parallel safety. `PgCatalogStatementTests` reads its query for a name without its schema.
+  parallel safety. `PgCatalogStatementTests` reads its query for a name without its schema. The
+  return type is told by what it is, a `regtype`, and not by the server's text for it, which
+  `quote_all_identifiers` puts in quotes (#659).
 - **What needs the function is written in the tests against the public contract as well,** a
   trigger (`Harness/RowConstraintModels.cs`, `RowTriggerContributor`), as another package would
   write one: it is
@@ -4635,7 +4647,7 @@ meets it too (#545, whose rule comes behind these guards). Two guards, tests alo
   And SQL you write anew from a fragment's text has lost what the fragment carried: the row guard
   asks the resolver for its condition's findings beside it.
 - **What a package would throw in `Resolve` it attaches, with an id of its own block:** `SK4002` to
-  `SK4005` in the PostgreSQL package, `SK3004` and `SK3005` in SQL Server's (confirmed by the
+  `SK4005` in the PostgreSQL package but for `SK4004`, which `Check` asks since #660, `SK3004` and `SK3005` in SQL Server's (confirmed by the
   maintainer on 2026-12-22). `Check` has no resolver and could not ask a member's store type. A
   dialect attaches what it knows alone: `JsonMember` a name read as NULL, `AgainstAConstant` a text
   `EXEC`'s constant does not carry on every way. A snapshot's text is written as it is: through
