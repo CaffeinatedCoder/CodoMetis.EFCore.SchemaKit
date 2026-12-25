@@ -136,7 +136,8 @@ public sealed class SqlServerLineBreakLiveTests
     {
         using var database = new LiveDatabase();
         database.Execute("CREATE TABLE [a\nb] ([a\nb] int)");
-        using var context = new DbContext(new DbContextOptionsBuilder().UseSqlServer(database.ConnectionString).Options);
+        using var context = new DbContext(
+            new DbContextOptionsBuilder().UseSqlServer(database.ConnectionString).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning)).Options);
         MigrationOperation rename = column
             ? new RenameColumnOperation { Table = "a\nb", Name = "a\nb", NewName = "ab" }
             : new RenameTableOperation { Name = "a\nb", NewName = "ab" };
