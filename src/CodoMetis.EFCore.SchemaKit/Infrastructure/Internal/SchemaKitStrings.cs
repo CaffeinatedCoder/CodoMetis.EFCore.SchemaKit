@@ -299,8 +299,16 @@ internal static class SchemaKitStrings
            "written as the column stores it, and this one would be compared with the stored column as it is in C#. Compare the property with the value " +
            $"directly, or write the expression over what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
+    public static string OwnCodeThrew(object node, string path, object value, Type type, Exception thrown)
+        => $"'{node}' compares '{path}' with {Written(value)} by an operator of {TypeName(type)}'s own, and the code of {TypeName(type)} or of its value converter threw " +
+           $"{thrown.GetType().Name} when it was asked whether the column holds that value: {thrown.Message} " +
+           $"Without an answer the value is not written beside the column. Compare the property with a value of its own type, or write the comparison of " +
+           $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
+
+    private static string? Written(object value) => value is string ? $"\"{value}\"" : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+
     public static string NoValueOfTheConverted(object node, string path, object value, Type type, bool stated)
-        => $"'{node}' compares '{path}' with {(value is string ? $"\"{value}\"" : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture))}, " +
+        => $"'{node}' compares '{path}' with {Written(value)}, " +
            $"which is no value of the type {TypeName(type)}, and '{path}' is stored through a value converter{(stated ? "" : $", which your provider or a library has for a {TypeName(type)}")}: nothing writes the value as the column stores it, and " +
            "as it is the database would read it as what the converter wrote. Compare the property with a value of its own type, or write the comparison of " +
            $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";

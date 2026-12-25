@@ -137,7 +137,7 @@ internal static class TypeRules
 
     // Type.IsAssignableFrom: the same type, a base class, an interface, object; not a numeric or a
     // user-defined conversion.
-    private static bool IsA(ITypeSymbol from, ITypeSymbol to, Compilation compilation)
+    public static bool IsA(ITypeSymbol from, ITypeSymbol to, Compilation compilation)
     {
         var conversion = ((Microsoft.CodeAnalysis.CSharp.CSharpCompilation)compilation).ClassifyConversion(from, to);
         return conversion.IsIdentity || (conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing));
@@ -180,6 +180,9 @@ internal static class TypeRules
         float narrow  => !float.IsNaN(narrow) && !float.IsInfinity(narrow) && Math.Truncate((double)narrow) == narrow,
         _             => true,
     };
+
+    /// <summary><c>Conversions.IsWrittenAsAnInteger</c>: 5 and 5.0, and no decimal.</summary>
+    public static bool IsWrittenAsAnInteger(object value) => value is not decimal && IsNumber(value) && IsWhole(value);
 
     /// <summary>
     /// <c>Conversions.EnumHolds</c>: anything that is no integer, or an integer within the range of

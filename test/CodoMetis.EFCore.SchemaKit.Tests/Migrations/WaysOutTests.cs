@@ -21,6 +21,12 @@ public interface ITagged
 }
 
 /// <summary>A row with a property for each lambda a declaration does not take.</summary>
+public sealed record Stamp(string Value)
+{
+    public static bool operator ==(Stamp? a, string? b) => throw new TimeoutException("No key yet.");
+    public static bool operator !=(Stamp? a, string? b) => !(a == b);
+}
+
 public sealed class Ware : ITagged
 {
     public int Id { get; set; }
@@ -45,6 +51,9 @@ public sealed class Ware : ITagged
     /// <summary>Stored as text, as <see cref="Size" /> is.</summary>
     public int Spare { get; set; }
 
+    /// <summary>Whose own operator throws.</summary>
+    public Stamp Stamp { get; set; } = new("");
+
     /// <summary>In a column with two decimal places.</summary>
     public int Cents { get; set; }
 
@@ -68,6 +77,7 @@ public sealed class WaysOutTests
     {
         e.ToTable("wares");
         e.Property(x => x.Size).HasConversion<string>();
+        e.Property(x => x.Stamp).HasConversion(v => v.Value, v => new Stamp(v));
         e.Property(x => x.Extra).HasConversion<string>();
         e.Property(x => x.Spare).HasConversion<string>();
         e.Property(x => x.Cents).HasColumnType("numeric(10,2)");
@@ -144,6 +154,10 @@ public sealed class WaysOutTests
         Condition("NoValueOfTheConverted", "Compare the property with a value of its own type", x => (object)x.Size == (object)5000000000L, x => x.Size == 5, "\"Size\" = '5'"),
         Condition("NoValueOfTheConverted", "or write the comparison of what is stored as SQL with the property's path",
             x => (object)x.Size == (object)5000000000L, x => Sql.Raw<bool>("{Size} = '5000000000'"), "\"Size\" = '5000000000'"),
+
+        Condition("OwnCodeThrew", "Compare the property with a value of its own type", x => x.Stamp == "a", x => x.Stamp == new Stamp("a"), "\"Stamp\" = 'a'"),
+        Condition("OwnCodeThrew", "or write the comparison of what is stored as SQL with the property's path",
+            x => x.Stamp == "a", x => Sql.Raw<bool>("{Stamp} = 'a'"), "\"Stamp\" = 'a'"),
 
         Condition("ConvertedInsideAnExpression", "Compare the property by itself, with a value", x => (x.Extra ?? x.A) == x.A, x => x.Extra == 7, "\"Extra\" = '7'"),
         Condition("ConvertedInsideAnExpression", "or with a property stored through the same converter", x => (x.Extra ?? x.A) == x.A, x => x.Size == x.Spare, "\"Size\" = \"Spare\""),

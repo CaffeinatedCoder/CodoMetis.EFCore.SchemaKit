@@ -198,12 +198,17 @@ internal static class Conversions
     internal static bool IsNumber(Type type) => Type.GetTypeCode(Nullable.GetUnderlyingType(type) ?? type) is >= TypeCode.SByte and <= TypeCode.Decimal;
 
     /// <summary>
-    /// Whether a <c>??</c> gives a NaN or an infinity for an integer that is null. The column has no such
-    /// number, and the database reads the literal as the integer's type (22P02 on PostgreSQL 16 and 18).
+    /// Whether a value is a NaN or an infinity. A column of integers has none, and beside one a database reads
+    /// the literal as the integer's type (22P02 on PostgreSQL 16 and 18).
     /// </summary>
-    internal static bool IsNotFiniteBesideAnInteger(Type left, object? fallback)
-        => fallback is double and (double.NaN or double.PositiveInfinity or double.NegativeInfinity) or float and (float.NaN or float.PositiveInfinity or float.NegativeInfinity)
-           && Type.GetTypeCode(Nullable.GetUnderlyingType(left) ?? left) is >= TypeCode.SByte and <= TypeCode.UInt64;
+    internal static bool IsNotFinite(object? value) => value is double wide ? !double.IsFinite(wide) : value is float narrow && !float.IsFinite(narrow);
+
+    /// <summary>
+    /// Whether the literal of a value is one an integer can be, so that a database takes what stands beside it
+    /// in a <c>??</c> for an integer: an integer, and a double or a float without a fraction, 5.0, which is
+    /// written 5. A decimal keeps its fraction in an expression, 5.0.
+    /// </summary>
+    internal static bool IsWrittenAsAnInteger(object value) => value is not decimal && IsNumber(value.GetType()) && IsWhole(value);
 
     /// <summary>
     /// Whether a conversion on the enum's side of a comparison with a value keeps the enum's value:
