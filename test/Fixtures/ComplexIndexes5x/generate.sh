@@ -179,5 +179,9 @@ mkdir -p "$here/ScaffoldedCopyNames"
 dotnet run --no-build --project "$work/Generator/Legacy5x.csproj" -- copy-names "$here/ScaffoldedCopyNames/names.jsonl"
 grep -q "~1" "$here/ScaffoldedCopyNames/names.jsonl" \
   || { echo "No two names were cut to one: 5.x did not take part." >&2; exit 1; }
+# And in the hierarchies where only the order of the tables and of the names says which copy is which (#663).
+dotnet run --no-build --project "$work/Generator/Legacy5x.csproj" -- ordered-copy-names "$here/ScaffoldedCopyNames/ordered.jsonl"
+[ "$(grep -c "~2" "$here/ScaffoldedCopyNames/ordered.jsonl")" -ge 4 ] \
+  || { echo "The copies of two tables were not told apart in one pass: 5.x did not take part." >&2; exit 1; }
 
 echo "Scaffolded into $here/Scaffolded"

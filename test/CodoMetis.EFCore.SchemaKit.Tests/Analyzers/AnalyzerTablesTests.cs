@@ -2,6 +2,7 @@ using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.Analyzers;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
+using Microsoft.CodeAnalysis;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Analyzers;
 
@@ -13,6 +14,47 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Analyzers;
 [TestClass]
 public sealed class AnalyzerTablesTests
 {
+    /// <summary>
+    /// Every rule of the analyzer, by id, category and severity (#654). Each is an error: what a rule
+    /// reports is refused by the translator too, and as a warning the build would go through. The
+    /// first has three descriptors, one for each way out its message names.
+    /// </summary>
+    [TestMethod]
+    public void Every_rule_of_the_analyzer_has_the_id_the_category_and_the_severity_written_out()
+    {
+        string[] rules =
+        [
+            "SK2001 SchemaKit.Declaration Error", "SK2001 SchemaKit.Declaration Error", "SK2001 SchemaKit.Declaration Error",
+            "SK2002 SchemaKit.Declaration Error",
+            "SK2003 SchemaKit.Declaration Error",
+            "SK2004 SchemaKit.Declaration Error",
+            "SK2005 SchemaKit.Declaration Error",
+            "SK2006 SchemaKit.Declaration Error",
+            "SK2007 SchemaKit.Declaration Error",
+            "SK2008 SchemaKit.Declaration Error",
+            "SK2009 SchemaKit.Declaration Error",
+            "SK2010 SchemaKit.Declaration Error",
+            "SK2011 SchemaKit.Declaration Error",
+            "SK2012 SchemaKit.Declaration Error",
+            "SK2013 SchemaKit.Declaration Error",
+            "SK2014 SchemaKit.Declaration Error",
+            "SK2015 SchemaKit.Declaration Error",
+            "SK2016 SchemaKit.Declaration Error",
+            "SK2017 SchemaKit.Declaration Error",
+            "SK2018 SchemaKit.Declaration Error",
+            "SK2019 SchemaKit.Declaration Error",
+        ];
+        var descriptors = typeof(Descriptors).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(field => field.FieldType == typeof(DiagnosticDescriptor)).Select(field => (DiagnosticDescriptor)field.GetValue(null)!).ToList();
+
+        Assert.AreEqual(string.Join("\n", rules), string.Join("\n", descriptors.Select(Rule).Order(StringComparer.Ordinal)));
+
+        // The compiler asks for these alone: a rule that is not among them reports nothing.
+        CollectionAssert.AreEquivalent(descriptors, new DeclarationLambdaAnalyzer().SupportedDiagnostics);
+
+        static string Rule(DiagnosticDescriptor rule) => $"{rule.Id} {rule.Category} {rule.DefaultSeverity}{(rule.IsEnabledByDefault ? "" : ", off")}";
+    }
+
     [TestMethod]
     public void The_analyzers_silent_conversions_are_the_translators()
     {

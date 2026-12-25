@@ -171,13 +171,14 @@ internal static class PgFunctionCatalog
     /// <summary>
     /// One row for each schema asked, in the order asked: whether the schema has a routine of the
     /// function's name without arguments, and what it is. Every name of the catalog's carries its
-    /// schema (#292).
+    /// schema (#292). The type it returns is told by what it is and not by the server's text for
+    /// it, which has quotes in a session with <c>quote_all_identifiers</c> (#659).
     /// </summary>
     internal const string Query =
         """
         SELECT p.oid IS NOT NULL,
                p.prokind::pg_catalog.text,
-               pg_catalog.format_type(p.prorettype, NULL),
+               CASE WHEN p.prorettype = 'pg_catalog.trigger'::pg_catalog.regtype THEN 'trigger' ELSE pg_catalog.format_type(p.prorettype, NULL) END,
                l.lanname::pg_catalog.text,
                p.prosrc,
                p.proretset,

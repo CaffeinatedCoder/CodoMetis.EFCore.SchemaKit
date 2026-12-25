@@ -93,6 +93,35 @@ public sealed class Hierarchies
         ];
     }
 
+    // The root with the table "crates" and two derived types with a table each, and two stated names
+    // of 63 bytes that differ in the last letter: all four copies are cut to one name.
+    private Hierarchies((string? Schema, string Table) steel, (string? Schema, string Table) wood, bool areConstraints)
+    {
+        const string stated = "ix_crates_by_depot_for_the_inventory_of_the_whole_warehouse_sh";
+        _tables = ["", "", "crates", steel.Table, wood.Table];
+        _schemas = [steel.Schema, wood.Schema, null];
+        _bins = _steel = _wood = true;
+        // The later name first: neither the order of the declarations nor that of the types is the names' or the tables'.
+        Declarations = [new(nameof(Bin), stated + "b", 0, areConstraints, 1000), new(nameof(Bin), stated + "a", 0, areConstraints, 1001)];
+    }
+
+    /// <summary>
+    /// The hierarchies in which only an order says which copy has which name (CodoMetis.EFCore.SchemaKit#663),
+    /// each with what it is called in the fixture. The seeded ones have no two stated names that are cut to one.
+    /// </summary>
+    public static IReadOnlyList<(string Name, Hierarchies Model)> ToldApartByOrder { get; } =
+    [
+        .. from areConstraints in new[] { false, true }
+           from tables in new ((string? Schema, string Table) Steel, (string? Schema, string Table) Wood)[]
+           {
+               ((null, "aa"), (null, "bb")), ((null, "bb"), (null, "aa")),
+               (("s1", "aa"), ("s1", "bb")), (("s1", "bb"), ("s2", "aa")), (("s2", "aa"), ("s1", "bb")), (("s1", "bb"), (null, "aa")),
+           }
+           select ($"{(areConstraints ? "constraints" : "indexes")} on {Of(tables.Steel)} and {Of(tables.Wood)}", new Hierarchies(tables.Steel, tables.Wood, areConstraints)),
+    ];
+
+    private static string Of((string? Schema, string Table) table) => table.Schema is null ? table.Table : $"{table.Schema}.{table.Table}";
+
     public bool HasOneTableBelowTheAbstractRoot => _boxes && !_trays;
 
     private int Next(int below)

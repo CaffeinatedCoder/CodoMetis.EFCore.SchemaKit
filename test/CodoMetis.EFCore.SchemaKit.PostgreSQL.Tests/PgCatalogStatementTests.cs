@@ -21,6 +21,7 @@ public sealed partial class PgCatalogStatementTests
         ("the shadow's columns", PgCatalog.ShadowQuery),
         ("the settings put aside", PgCatalog.UnderItsOwnSettings("")),
         ("the temporary schema's name", PgShadow.TemporarySchemaQuery),
+        ("the shadow's literals", PgShadow.PlainLiterals),
         ("the row guard's function", PgFunctionCatalog.Query),
         ("the row guards", PgTriggerCatalog.Query),
     ];
