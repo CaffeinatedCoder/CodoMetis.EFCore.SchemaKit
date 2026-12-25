@@ -141,6 +141,17 @@ public sealed class RefusalTableTests
             Says = "Keep the string or the name on one line.",
             Refused = ByHand("[T] <> N'a\nb'"), Without = Folders, Corrected = ByHand("[T] <> N'a b'"), Also = ["SK3005"],
         },
+        new("SqlServerStrings.ConstantBreaksALineInAQuote", "a line break in the name of an index without a condition")
+        {
+            Says = "Keep the string or the name on one line.",
+            Refused = Declared(On("A") with { Name = "i\nx" }), Without = Folders, Corrected = Declared(On("A") with { Name = "i x" }), Also = ["SK3005"],
+        },
+        new("SqlServerStrings.ConstantBreaksALineInAQuote", "a line break in the name of a clustered index")
+        {
+            Says = "Keep the string or the name on one line.",
+            Refused = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "c\nx" }), NonclusteredKey), Without = Both(Folders, NonclusteredKey),
+            Corrected = Both(Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "c x" }), NonclusteredKey), Also = ["SK3005"],
+        },
         new("SqlServerStrings.ConstantSeparatesABatch", "a filter by hand with a line that is GO")
         {
             Says = "Put something in front of GO on its line.",

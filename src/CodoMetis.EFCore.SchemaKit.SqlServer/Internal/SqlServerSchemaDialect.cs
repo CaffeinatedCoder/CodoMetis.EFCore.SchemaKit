@@ -120,12 +120,16 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // through sqlcmd the constant builds the index the plain statement of 5.x's migration built,
     // for each of them (measured on SQL Server 2022), and refused here, the way back to such an
     // index could not be scaffolded, nor the migration that leaves it.
+    //
+    // The line break in a quote is asked first: with a backslash ahead of it or GO behind it, a
+    // string or a name on one line has neither of the other two, and what those say to do would
+    // leave the line break (A_line_break_in_a_quote_is_the_reason_that_is_said).
     public override SchemaDiagnostic? AgainstAConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        var reason = ContinuedLine().IsMatch(statement) ? SqlServerStrings.ConstantContinuesALine
+        var reason = BreaksALineInAQuote(statement)     ? SqlServerStrings.ConstantBreaksALineInAQuote
+            : ContinuedLine().IsMatch(statement)        ? SqlServerStrings.ConstantContinuesALine
             : BatchSeparator().IsMatch(statement)       ? SqlServerStrings.ConstantSeparatesABatch
-            : BreaksALineInAQuote(statement)            ? SqlServerStrings.ConstantBreaksALineInAQuote
             : null;
         return reason is null ? null : new TextNotCarried(statement, reason);
     }

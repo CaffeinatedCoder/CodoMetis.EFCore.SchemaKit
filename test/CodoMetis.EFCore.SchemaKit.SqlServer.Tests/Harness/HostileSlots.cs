@@ -59,6 +59,10 @@ internal static class HostileSlots
         // The text as a value of a lambda, for which the package writes the literal.
         Slot("a value in a condition", AsAValue, (ss, t) => ss.Nonclustered(x => x.QueueId, false, x => x.Title != t, null, 80)) with { IsValue = true },
 
+        // The text as a name, on a statement that is inside EXEC and on one that is not (#658).
+        Slot("an index's name", AsAValue, (ss, t) => ss.Nonclustered(Keys(ss.Key(x => x.QueueId)), false, null, null, 80, false, false, null, t)) with { IsValue = true },
+        Slot("the name of an index with a condition", AsAValue, (ss, t) => ss.Nonclustered(Keys(ss.Key(x => x.QueueId)), false, x => x.Rank > 1, null, 80, false, false, null, t)) with { IsValue = true },
+
         new("5.x snapshot, an index's filter", Condition, null)
         {
             Stored = (modelBuilder, sql) =>
@@ -71,10 +75,10 @@ internal static class HostileSlots
         },
     ];
 
-    /// <summary>What the slot declares for the text, under this name: a tree takes no named argument out of its place, and a name is behind every option.</summary>
+    /// <summary>What the slot declares for the text, under this name: a tree takes no named argument out of its place, and a name is behind every option. The name a slot gives stands behind it.</summary>
     public static ISqlServerObject Made(HostileSlot slot, string sql, string name) => ((Declared)slot.Declared!).Compile()(OfTickets, sql).Declaration switch
     {
-        SqlServerIndex index => index with { Name = name },
+        SqlServerIndex index => index with { Name = index.Name is { } text ? $"{name} {text}" : name },
         var other            => throw new InvalidOperationException($"A declaration of the kind {other.GetType().Name}."),
     };
 }
