@@ -23,6 +23,14 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// and stays, and in a comment the other two are written as a blank.
 /// </para>
 /// <para>
+/// And one thing is taken out: a terminator with nothing but blank space and comments between it and
+/// the next one, or the parenthesis it stands in. It ends no statement of its own, and an
+/// idempotent script's block takes the statement between the two for none (42601). The kernel cuts
+/// such a <c>;</c> of SQL written by hand where every database would read it as one; where one
+/// might not, a backslash or a dollar quote ahead of it, it stays for this reading, which is
+/// PostgreSQL's own (#657).
+/// </para>
+/// <para>
 /// Two things stay as they are, since nothing here can say them otherwise: a quote that is never
 /// closed, and a literal behind <c>N</c>, <c>B</c> or <c>X</c>, or one of code points that states
 /// an escape character of its own. With a line break in it each is a finding of the context's own
@@ -38,7 +46,7 @@ internal static partial class PgCarried
     private const string ScriptsTag = "$EF$";
 
     /// <summary>The statement as every way carries it. One that needs nothing is handed back as it is.</summary>
-    public static string Statement(string sql) => Holds(sql) ? Read(sql, []) : sql;
+    public static string Statement(string sql) => Holds(sql) || HoldsATerminatorWithin(sql) ? Read(sql, []) : sql;
 
     /// <summary>The quoted texts of the SQL that hold a line break and cannot be written otherwise, in order.</summary>
     public static IReadOnlyList<string> NotCarried(string sql)
@@ -99,9 +107,15 @@ internal static partial class PgCarried
 
     private static bool Holds(string text) => text.IndexOfAny(LineEnds) >= 0 || text.Contains(ScriptsTag, StringComparison.Ordinal);
 
+    // One that is not at the end, in a quote or a comment or as itself: only then is there one to take out.
+    private static bool HoldsATerminatorWithin(string sql) => sql.AsSpan().TrimEnd().TrimEnd(';').Contains(';');
+
     private static string Read(string sql, List<string> left)
     {
         StringBuilder text = new(sql.Length + 16);
+
+        // Where a terminator was written that only blank space and comments stand behind; -1 for none.
+        var terminator = -1;
 
         // What is not written otherwise stays as it was sent, and is told of where a line ends in it.
         void Leave(int start, int end)
@@ -122,6 +136,11 @@ internal static partial class PgCarried
             var c = sql[i];
             var next = i + 1 < sql.Length ? sql[i + 1] : '\0';
             var start = i;
+
+            // A terminator that ended nothing, and whether this is one that may not.
+            if (terminator >= 0 && c is ';' or ')') text.Remove(terminator, 1);
+            if (c == ';') terminator = text.Length;
+            else if (!char.IsWhiteSpace(c) && (c, next) is not (('-', '-') or ('/', '*'))) terminator = -1;
 
             if ((c, next) is ('-', '-') or ('/', '*'))
             {

@@ -52,7 +52,7 @@ public sealed class KindRow
 internal static class KindsFamily
 {
     private static readonly string[] Atoms =
-        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.ChN", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "x.Day", "x.At", "x.Clock", "x.Span", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")"];
+        ["x.Str", "x.NStr", "x.Chr", "x.NChr", "x.ChN", "x.Int", "x.NInt", "x.Short", "x.Long", "x.NUint", "x.Bool", "x.Dec", "x.Dbl", "x.Guid", "x.Date", "x.Day", "x.At", "x.Clock", "x.Span", "(x.NChr ?? 'A')", "x.Str.Length", "(x.Str + \"\")", "((object?)x.NInt ?? x.Short)"];
 
     private static readonly string[] Casts = ["", "(int)", "(int?)", "(long)", "(long)(int)", "(object)", "(object)(int)", "(char)"];
 
@@ -64,9 +64,31 @@ internal static class KindsFamily
     private static readonly List<string> Sides =
         [.. from atom in Atoms from cast in Casts select cast + atom, .. Atoms.Select(atom => $"((int?){atom})!.Value"), .. Atoms.Select(atom => $"((long?)(int?){atom})!.Value"), .. Atoms.Select(atom => $"((int?){atom}).HasValue")];
 
+    // A ?? that is an object to C#, of two integers, of an integer and another number, and of two chars or
+    // texts: its type says nothing, and its operands do (#643).
+    private static readonly string[] BehindObject =
+        ["((object?)x.NInt ?? x.Short)", "((object?)x.NInt ?? x.NUint)", "(((object?)x.NInt ?? x.NUint) ?? x.Long)", "((object?)x.NInt ?? 5)", "((object?)x.NInt ?? x.Dbl)", "((object?)x.NInt ?? x.Dec)", "((object?)x.NInt ?? 5.5m)", "((object?)x.NInt ?? 5m)", "((object?)x.NInt ?? 5.0)", "((object?)x.NInt ?? 5.5)", "(x.NInt ?? 5.0)", "(x.NInt ?? 5.5)", "(x.NInt ?? 5f)", "((object?)x.NChr ?? x.Chr)", "((object?)x.NChr ?? x.Str)", "((object?)x.NStr ?? 'A')"];
+
     /// <summary>The conditions, without <c>x =&gt;</c>. The grid crosses blindly: what does not compile is no row.</summary>
     public static IEnumerable<string> Conditions()
     {
+        foreach (var behind in BehindObject)
+        {
+            foreach (var side in BehindObject.Concat(["(object)(int)x.Chr", "(object)(int?)x.NChr", "(object)(long)(int)x.Chr", "(object)((int?)x.NChr)!.Value", "(object)x.Chr", "(object)(int)(x.NChr ?? 'A')", "(object)x.Int", "(object)x.Str"]))
+            {
+                yield return $"{side} == {behind}";
+                yield return $"{behind} != {side}";
+                yield return $"({behind} ?? {side}) == {side}";
+            }
+
+            foreach (var value in Values.Where(value => value.StartsWith("(object)", StringComparison.Ordinal)))
+            {
+                yield return $"{behind} == {value}";
+                yield return $"{value} != {behind}";
+                yield return $"({behind} ?? {value}) == {behind}";
+            }
+        }
+
         foreach (var left in Sides)
         {
             yield return left;

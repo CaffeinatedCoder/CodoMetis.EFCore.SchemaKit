@@ -1,6 +1,9 @@
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
 using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -44,6 +47,49 @@ public sealed record OwnText(string Value)
     public static bool operator !=(OwnText? a, int length) => a?.Value.Length != length;
 }
 
+public readonly record struct OwnOrder(Guid Value) { public static bool operator ==(OwnOrder a, string b) => a.Value.ToString() == b; public static bool operator !=(OwnOrder a, string b) => !(a == b); }
+public readonly record struct OwnSign(char Value) { public static bool operator ==(OwnSign a, string b) => a.Value.ToString() == b; public static bool operator !=(OwnSign a, string b) => !(a == b); }
+/// <summary>Each compared with the text it has in the invariant culture.</summary>
+public readonly record struct OwnPrice(decimal Value) { public static bool operator ==(OwnPrice a, string b) => a.Value.ToString(CultureInfo.InvariantCulture) == b; public static bool operator !=(OwnPrice a, string b) => !(a == b); }
+public readonly record struct OwnWidth(double Value) { public static bool operator ==(OwnWidth a, string b) => a.Value.ToString(CultureInfo.InvariantCulture) == b; public static bool operator !=(OwnWidth a, string b) => !(a == b); }
+public readonly record struct OwnSpeed(float Value)
+{
+    public static bool operator ==(OwnSpeed a, string b) => a.Value.ToString(CultureInfo.InvariantCulture) == b;
+    public static bool operator !=(OwnSpeed a, string b) => !(a == b);
+    public static bool operator ==(OwnSpeed a, float b) => a.Value == b;
+    public static bool operator !=(OwnSpeed a, float b) => !(a == b);
+}
+public readonly record struct OwnSwitch(bool Value) { public static bool operator ==(OwnSwitch a, string b) => a.Value.ToString() == b; public static bool operator !=(OwnSwitch a, string b) => !(a == b); }
+public readonly record struct OwnMoment(DateTimeOffset Value) { public static bool operator ==(OwnMoment a, string b) => a.Value == DateTimeOffset.Parse(b, CultureInfo.InvariantCulture); public static bool operator !=(OwnMoment a, string b) => !(a == b); }
+public readonly record struct OwnDay(DateOnly Value) { public static bool operator ==(OwnDay a, string b) => a.Value.ToString("O", CultureInfo.InvariantCulture) == b; public static bool operator !=(OwnDay a, string b) => !(a == b); }
+
+/// <summary>An enum whose own converter from a text throws.</summary>
+[TypeConverter(typeof(ThrowingConverter))]
+public enum OwnMoodKind { Sad, Happy }
+public sealed class ThrowingConverter : TypeConverter
+{
+    public override bool CanConvertFrom(ITypeDescriptorContext? context, Type sourceType) => true;
+    public override object ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value) => throw new InvalidOperationException("Nobody asks this one.");
+}
+public readonly record struct OwnMood(OwnMoodKind Value) { public static bool operator ==(OwnMood a, string b) => a.Value.ToString() == b; public static bool operator !=(OwnMood a, string b) => !(a == b); }
+
+public readonly record struct OwnLevel(KindLevel Value) { public static bool operator ==(OwnLevel a, int b) => (int)a.Value == b; public static bool operator !=(OwnLevel a, int b) => !(a == b); }
+public readonly record struct OwnNumber(int Value)
+{
+    public static bool operator ==(OwnNumber a, string b) => a.Value.ToString() == b;
+    public static bool operator !=(OwnNumber a, string b) => !(a == b);
+}
+
+/// <summary>Its operator, its static initializer and what makes one of a text each throw, one in each type.</summary>
+public sealed record OwnThrowing(string Value) { public static bool operator ==(OwnThrowing? a, string? b) => throw new TimeoutException("No key yet."); public static bool operator !=(OwnThrowing? a, string? b) => !(a == b); }
+public sealed record OwnUnready(string Value)
+{
+    private static readonly string Key = Environment.GetEnvironmentVariable("SCHEMAKIT_NO_SUCH_KEY") ?? throw new KeyNotFoundException("The key is not there.");
+    public string Get() => Value + Key;
+    public static bool operator ==(OwnUnready? a, string? b) => a?.Value == b;
+    public static bool operator !=(OwnUnready? a, string? b) => !(a == b);
+}
+
 public sealed class OwnBox { public OwnUShort Inside { get; set; } }
 
 public sealed class OwnRow
@@ -70,6 +116,24 @@ public sealed class OwnRow
     public OwnText Prefixed { get; set; } = new("");
     public OwnText Lowered { get; set; } = new("");
     public OwnLetter Initial { get; set; }
+    public OwnInt Nullable { get; set; }
+    public OwnFlag NullableFlag { get; set; }
+    public OwnOrder Order { get; set; }
+    public OwnSign Sign { get; set; }
+    public OwnNumber Number { get; set; }
+    public OwnLevel Level { get; set; }
+    public OwnPrice Price { get; set; }
+    public OwnWidth Width { get; set; }
+    public OwnSpeed Speed { get; set; }
+    public float Factor { get; set; }
+    public OwnSwitch Switch { get; set; }
+    public OwnMoment Moment { get; set; }
+    public OwnDay Day { get; set; }
+    public OwnMood Mood { get; set; }
+    public OwnThrowing Throwing { get; set; } = new("");
+    public OwnUnready Unready { get; set; } = null!;
+    public OwnText OneWay { get; set; } = new("");
+    public OwnText NothingBack { get; set; } = new("");
     public OwnBox Box { get; set; } = new();
 }
 
@@ -107,13 +171,36 @@ public sealed class OwnEqualityTests
             row.Property(x => x.Lowered).HasConversion(v => v.Value.ToLower(), v => new OwnText(v));
             row.Property(x => x.Initial).HasConversion(v => v.Value, v => new OwnLetter(v));
             row.Property(x => x.Prefixed).HasConversion(v => "p" + v.Value, v => new OwnText(v.Substring(1)));
+            row.Property(x => x.Nullable).HasConversion(v => (int?)v.Value, v => new OwnInt(v!.Value));
+            row.Property(x => x.NullableFlag).HasConversion(v => (bool?)v.Value, v => new OwnFlag(v!.Value));
+            row.Property(x => x.Order).HasConversion(v => v.Value, v => new OwnOrder(v));
+            row.Property(x => x.Sign).HasConversion(v => v.Value, v => new OwnSign(v));
+            row.Property(x => x.Number).HasConversion(v => v.Value, v => new OwnNumber(v));
+            row.Property(x => x.Price).HasConversion(v => v.Value, v => new OwnPrice(v));
+            row.Property(x => x.Width).HasConversion(v => v.Value, v => new OwnWidth(v));
+            row.Property(x => x.Speed).HasConversion(v => v.Value, v => new OwnSpeed(v));
+            row.Property(x => x.Factor).HasConversion(v => v * 10, v => v / 10);
+            row.Property(x => x.Switch).HasConversion(v => v.Value, v => new OwnSwitch(v));
+            row.Property(x => x.Moment).HasConversion(v => v.Value, v => new OwnMoment(v));
+            row.Property(x => x.Day).HasConversion(v => v.Value, v => new OwnDay(v));
+            row.Property(x => x.Mood).HasConversion(v => v.Value, v => new OwnMood(v));
+            row.Property(x => x.Level).HasConversion(v => v.Value, v => new OwnLevel(v));
+            row.Property(x => x.Throwing).HasConversion(v => v.Value, v => new OwnThrowing(v));
+            row.Property(x => x.Unready).HasConversion(v => v.Get(), v => new OwnUnready(v));
+            row.Property(x => x.OneWay).HasConversion(v => v.Value, v => OneWayAlone(v));
+            row.Property(x => x.NothingBack).HasConversion(v => v.Value, v => null!);
             row.ComplexProperty(x => x.Box, box => { box.ToJson(); box.Property(x => x.Inside).HasConversion(v => v.Value, v => new OwnUShort(v)); });
         });
     }
 
-    private static string Bound(Provider provider, Expression<Func<OwnRow, bool>> lambda)
+    private static OwnText OneWayAlone(string value) => throw new NotImplementedException("Written and never read.");
+
+    private static string Bound(Provider provider, Expression<Func<OwnRow, bool>> lambda) => Asked(provider, lambda, out _);
+
+    private static string Asked(Provider provider, Expression<Func<OwnRow, bool>> lambda, out Exception? inner, DbContextOptions? options = null)
     {
-        using var context = new Own(new DbContextOptionsBuilder().UseProvider(provider).Options);
+        inner = null;
+        using var context = new Own(options ?? new DbContextOptionsBuilder().UseProvider(provider).Options);
         var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OwnRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
         try
         {
@@ -121,6 +208,7 @@ public sealed class OwnEqualityTests
         }
         catch (NotSupportedException refused)
         {
+            inner = refused.InnerException;
             return refused.Message;
         }
     }
@@ -135,10 +223,116 @@ public sealed class OwnEqualityTests
             (x => x.UInt == 5u, "{UInt} = 5"), (x => x.ULong == ulong.MaxValue, "{ULong} = 18446744073709551615"), (x => x.Box.Inside == (ushort)5, "{Box.Inside} = 5"),
             (x => x.Int == 5L, "{Int} = 5"), (x => x.Int == 5.0, "{Int} = 5"), (x => x.AsLong == 5L, "{AsLong} = 5"), (x => x.Ratio == 0.1, "{Ratio} = 0.1"), (x => x.Ratio != double.NaN, "{Ratio} <> 'NaN'"),
             (x => x.Text == "A", "{Text} = 'A'"), (x => x.ByMethod == "A", "{ByMethod} = 'A'"), (x => x.ByMethod != "A", "{ByMethod} <> 'A'"),
-            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"), (x => x.Lowered == "a", "{Lowered} = 'a'"), (x => x.Initial == 'A', "{Initial} = 'A'"),
+            (x => x.NullTested == "A", "{NullTested} = 'A'"), (x => x.NullTested != "A", "({NullTested} <> 'A' OR {NullTested} IS NULL)"), (x => x.ByCheck == "A", "{ByCheck} = 'A'"), (x => x.Lowered == "a", "{Lowered} = 'a'"), (x => x.Nullable == 5L, "{Nullable} = 5"), (x => x.NullableFlag == true, "{NullableFlag} = TRUE"), (x => x.Sign == "a", "{Sign} = 'a'"), (x => x.Number == "5", "{Number} = 5"), (x => x.Initial == 'A', "{Initial} = 'A'"),
         ];
         foreach (var (lambda, bound) in rows)
             Assert.AreEqual(bound, Bound(provider, lambda), lambda.ToString());
+    }
+
+    /// <summary>
+    /// A text that says a value of the type the column holds is written as the property's mapping writes that
+    /// value, and as beside a value of the property's own type (#648): SQLite holds a <c>Guid</c> in capitals.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void A_text_that_says_what_the_column_holds_is_written_as_the_column_holds_it(Provider provider)
+    {
+        var id = new OwnOrder(new Guid("abcdef00-0000-0000-0000-000000000001"));
+        var own = Bound(provider, x => x.Order == id);
+        Assert.AreEqual(provider == Provider.Sqlite ? "{Order} = 'ABCDEF00-0000-0000-0000-000000000001'" : "{Order} = 'abcdef00-0000-0000-0000-000000000001'", own);
+        Assert.AreEqual(own, Bound(provider, x => x.Order == "abcdef00-0000-0000-0000-000000000001"));
+        Assert.AreEqual(own.Replace(" = ", " <> "), Bound(provider, x => x.Order != "abcdef00-0000-0000-0000-000000000001"));
+        Assert.AreEqual("{Number} = 5", Bound(provider, x => x.Number == "5"));
+
+        // The operator compares the text a Guid has in C#, and calls none of these equal to it.
+        foreach (var lambda in new Expression<Func<OwnRow, bool>>[] { x => x.Order == "ABCDEF00-0000-0000-0000-000000000001", x => x.Order == "{abcdef00-0000-0000-0000-000000000001}", x => x.Order == "none", x => x.Number == "05", x => x.Sign == "ab" })
+            StringAssert.Contains(Bound(provider, lambda), "nothing writes the value as the column stores it", lambda.ToString());
+    }
+
+    /// <summary>
+    /// A text is read for the types that have one text on every machine (#648): a <c>Guid</c>, the integers, a
+    /// <c>decimal</c>, a <c>double</c>, a <c>bool</c>, a <c>char</c> and an enum. It is read in the invariant culture, or 1.5 was
+    /// 15 on a German machine, and by no converter of the type's own.
+    /// </summary>
+    [TestMethod, DataRow("en-US"), DataRow("de-DE")]
+    public void A_text_is_read_for_the_types_that_have_one_text_everywhere(string culture)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo(culture);
+        try
+        {
+            Assert.AreEqual("{Price} = 1.5", Bound(Provider.Npgsql, x => x.Price == "1.5"));
+            Assert.AreEqual("{Width} = 0.10000000000000001", Bound(Provider.Npgsql, x => x.Width == "0.1"));
+            Assert.AreEqual("{Switch} = TRUE", Bound(Provider.Npgsql, x => x.Switch == "True"));
+
+            var options = new DbContextOptionsBuilder().UseNpgsql("Host=localhost", npgsql => npgsql.MapEnum<OwnMoodKind>("mood"))
+                .ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)).Options;
+            Assert.AreEqual("{Mood} = 'happy'::mood", Asked(Provider.Npgsql, x => x.Mood == "Happy", out _, options));
+
+            // A date's text is another moment in another zone, and a time without a date is today's. Of two texts
+            // that are one number to a database the operator tells the rows apart and the column does not.
+            foreach (var lambda in new Expression<Func<OwnRow, bool>>[]
+                     {
+                         x => x.Moment == "2024-05-03", x => x.Moment == "10:30", x => x.Day == "2024-05-03", x => x.Speed == "0.1", x => x.Speed == "0.5",
+                         x => x.Price == "1.50", x => x.Price == "5.0", x => x.Price == "1,5", x => x.Width == "-0", x => x.Width == "NaN", x => x.Switch == "true", x => x.Mood == "Happy",
+                     })
+                StringAssert.Contains(Bound(Provider.Npgsql, lambda), "nothing writes the value as the column stores it", lambda.ToString());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    /// <summary>
+    /// A finite float is written as the number the column holds, whatever wrote it there (#664): a value object,
+    /// a factor, and an operator of the object's own. By its shortest digits it is another number to PostgreSQL (#127).
+    /// </summary>
+    [TestMethod]
+    public void A_float_behind_a_converter_is_written_as_one_without()
+    {
+        var speed = new OwnSpeed(0.1f);
+        Assert.AreEqual("{Speed} = 0.10000000149011612", Bound(Provider.Npgsql, x => x.Speed == speed));
+        Assert.AreEqual("{Speed} = 0.10000000149011612", Bound(Provider.Npgsql, x => x.Speed == 0.1f));
+        Assert.AreEqual("{Factor} = 3.3000001907348633", Bound(Provider.Npgsql, x => x.Factor == 0.33f));
+        Assert.AreEqual("{Factor} = 5", Bound(Provider.Npgsql, x => x.Factor == 0.5f));
+        Assert.AreEqual("{Speed} = CAST(0.1 AS real)", Bound(Provider.SqlServer, x => x.Speed == speed));
+    }
+
+    /// <summary>
+    /// What the consumer's own code throws is said and handed on (#648): the value was called none of the
+    /// type's, and a converter that reads a key which is only there at run time left no hint.
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void What_the_types_own_code_throws_is_the_reason_of_the_refusal(Provider provider)
+    {
+        (Expression<Func<OwnRow, bool>> Lambda, Type Thrown, string Says)[] rows =
+        [
+            (x => x.Throwing == "a", typeof(TimeoutException), "OwnThrowing or of its value converter threw TimeoutException when it was asked whether the column holds that value: No key yet."),
+            (x => x.Unready == "a", typeof(TypeInitializationException), "threw TypeInitializationException"),
+            (x => x.OneWay == "a", typeof(NotImplementedException), "Written and never read."),
+            (x => x.ByCheck == "too long", typeof(FormatException), "Too long."),
+        ];
+        foreach (var (lambda, thrown, says) in rows)
+        {
+            StringAssert.Contains(Asked(provider, lambda, out var inner), says, lambda.ToString());
+            Assert.IsInstanceOfType(inner, thrown, lambda.ToString());
+        }
+
+        Asked(provider, x => x.Prefixed == "A", out var none);
+        Assert.IsNull(none);
+    }
+
+    /// <summary>A number is what an enum stored as its number is compared with, and is no value of an enum type of PostgreSQL's (42883).</summary>
+    [TestMethod]
+    public void A_number_is_taken_beside_a_stored_number_and_not_beside_an_enum_type()
+    {
+        Assert.AreEqual("{Level} = 65", Bound(Provider.Npgsql, x => x.Level == 65));
+
+        var options = new DbContextOptionsBuilder().UseNpgsql("Host=localhost", npgsql => npgsql.MapEnum<KindLevel>("kind_level"))
+            .ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)).Options;
+        StringAssert.Contains(Asked(Provider.Npgsql, x => x.Level == 65, out _, options), "nothing writes the value as the column stores it");
+        var final = new OwnLevel(KindLevel.Final);
+        Assert.AreEqual("{Level} = 'final'::kind_level", Asked(Provider.Npgsql, x => x.Level == final, out _, options));
     }
 
     /// <summary>SQL Server's spelling has no literal of the unsigned types and the signed byte; the others are bound there too.</summary>
@@ -176,7 +370,7 @@ public sealed class OwnEqualityTests
         Expression<Func<OwnRow, bool>>[] rows =
         [
             x => x.Prefixed == "A", x => x.Prefixed == "pA", x => x.Lowered == "A", x => x.AsText == 5L, x => x.Tens == 50L, x => x.Tens == 5L, x => x.Cents == 5m, x => x.Cents == 500m, x => x.YesNo == true,
-            x => x.Int == 5000000000L, x => x.Int == 5.5, x => x.Text == 1, x => x.ByCheck == "too long", x => (object)x.Text == (object)"A", x => (object)x.Int == (object)5,
+            x => x.Int == 5000000000L, x => x.Int == 5.5, x => x.Text == 1, x => x.NothingBack == "a", x => (object)x.Text == (object)"A", x => (object)x.Int == (object)5,
         ];
         foreach (var lambda in rows)
             StringAssert.Contains(Bound(provider, lambda), "is stored through a value converter: nothing writes the value as the column stores it", lambda.ToString());
