@@ -861,46 +861,6 @@ json String | key C ?? 6 [index]: 22P02
 json String | (C ??) == 6 [index exclusion guard]: 22P02
 json String | key C ?? 7 [index]: 22P02
 json String | (C ??) == 7 [index exclusion guard]: 22P02
-json String | key C + text [index]: 22P02, as the query is
-json String | C + text == [index exclusion guard]: 22P02
-json String | key text + C [index]: 22P02, as the query is
-json String | text + C == [index exclusion guard]: 22P02
-json String | key C + "a" [index]: 22P02, as the query is
-json String | C + "a" == [index exclusion guard]: 22P02
-json String | key "a" + C [index]: 22P02, as the query is
-json String | "a" + C == [index exclusion guard]: 22P02
-json String | key C + "1" [index]: 22P02, as the query is
-json String | C + "1" == [index exclusion guard]: 22P02
-json String | key "1" + C [index]: 22P02, as the query is
-json String | "1" + C == [index exclusion guard]: 22P02
-json String | key C + (number + text) [index]: 22P02, as the query is
-json String | C + (number + text) == [index exclusion guard]: 22P02
-json String | key number + (C + text) [index]: 22P02, as the query is
-json String | number + (C + text) == [index exclusion guard]: 22P02
-json String | key (text + number) + C [index]: 22P02, as the query is
-json String | (text + number) + C == [index exclusion guard]: 22P02
-json String | key C + (C + text) [index]: 22P02, as the query is
-json String | C + (C + text) == [index exclusion guard]: 22P02
-json String | key "1" + (C + text) [index]: 22P02, as the query is
-json String | "1" + (C + text) == [index exclusion guard]: 22P02
-json String | key C + number [index]: 22P02, as the query is
-json String | C + number == [index exclusion guard]: 22P02
-json String | key number + C [index]: 22P02, as the query is
-json String | number + C == [index exclusion guard]: 22P02
-json String | key C + C [index]: 22P02, as the query is
-json String | C + C == [index exclusion guard]: 22P02
-json String | key N + (number + text) [index]: 42883
-json String | N + (number + text) == [index exclusion guard]: 42883
-json String | key number + (N + text) [index]: 42883
-json String | number + (N + text) == [index exclusion guard]: 42883
-json String | key N + (N + text) [index]: 42883, as the query is
-json String | N + (N + text) == [index exclusion guard]: 42883
-json String | key N + number [index]: 42883
-json String | N + number == [index exclusion guard]: 42883
-json String | key number + N [index]: 42883
-json String | number + N == [index exclusion guard]: 42883
-json String | key N + N [index]: 42883, as the query is
-json String | N + N == [index exclusion guard]: 42883
 json JsonDocument: every value
 json JsonDocument: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
 json JsonDocument | C == 1 [index exclusion guard]: 42883
@@ -949,50 +909,14 @@ jsonb String | key C ?? 6 [index]: 22P02
 jsonb String | (C ??) == 6 [index exclusion guard]: 22P02
 jsonb String | key C ?? 7 [index]: 22P02
 jsonb String | (C ??) == 7 [index exclusion guard]: 22P02
-jsonb String | key C + text [index]: 22P02, as the query is
-jsonb String | C + text == [index exclusion guard]: 22P02
-jsonb String | key text + C [index]: 22P02, as the query is
-jsonb String | text + C == [index exclusion guard]: 22P02
-jsonb String | key C + "a" [index]: 22P02, as the query is
-jsonb String | C + "a" == [index exclusion guard]: 22P02
-jsonb String | key "a" + C [index]: 22P02, as the query is
-jsonb String | "a" + C == [index exclusion guard]: 22P02
-jsonb String | key C + "1" [index]: 22P02, as the query is
-jsonb String | C + "1" == [index exclusion guard]: 22P02
-jsonb String | key "1" + C [index]: 22P02, as the query is
-jsonb String | "1" + C == [index exclusion guard]: 22P02
-jsonb String | key C + (number + text) [index]: 22P02, as the query is
-jsonb String | C + (number + text) == [index exclusion guard]: 22P02
-jsonb String | key number + (C + text) [index]: 22P02, as the query is
-jsonb String | number + (C + text) == [index exclusion guard]: 22P02
-jsonb String | key (text + number) + C [index]: 22P02, as the query is
-jsonb String | (text + number) + C == [index exclusion guard]: 22P02
-jsonb String | key C + (C + text) [index]: 22P02, as the query is
-jsonb String | C + (C + text) == [index exclusion guard]: 22P02
-jsonb String | key "1" + (C + text) [index]: 22P02, as the query is
-jsonb String | "1" + (C + text) == [index exclusion guard]: 22P02
-jsonb String | key C + number [index]: 22P02, as the query is
-jsonb String | C + number == [index exclusion guard]: 22P02
-jsonb String | key number + C [index]: 22P02, as the query is
-jsonb String | number + C == [index exclusion guard]: 22P02
-jsonb String | key C + C [index]: 22P02, as the query is
-jsonb String | C + C == [index exclusion guard]: 22P02
 jsonb String | key N + "a" [index]: 22P02, as the query is
 jsonb String | N + "a" == [index exclusion guard]: 22P02
 jsonb String | key "a" + N [index]: 22P02, as the query is
 jsonb String | "a" + N == [index exclusion guard]: 22P02
 jsonb String | N + "1" == [index exclusion guard]: 22P02
 jsonb String | "1" + N == [index exclusion guard]: 22P02
-jsonb String | key N + (number + text) [index]: 42883
-jsonb String | N + (number + text) == [index exclusion guard]: 42883
-jsonb String | key number + (N + text) [index]: 42883
-jsonb String | number + (N + text) == [index exclusion guard]: 42883
 jsonb String | N + (N + text) == [index exclusion guard]: true of none, not of 1 5 8
 jsonb String | "1" + (N + text) == [index exclusion guard]: true of none, not of 1 5 8
-jsonb String | key N + number [index]: 42883
-jsonb String | N + number == [index exclusion guard]: 42883
-jsonb String | key number + N [index]: 42883
-jsonb String | number + N == [index exclusion guard]: 42883
 jsonb String | N + N == [index exclusion guard]: 22P02
 jsonb String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
 jsonb JsonDocument: every value
@@ -1047,30 +971,8 @@ xml String | key C ?? 4 [index]: 42704
 xml String | (C ??) == 4 [index exclusion guard]: 42883
 xml String | key C ?? 5 [index]: 2200N
 xml String | (C ??) == 5 [index exclusion guard]: 2200N
-xml String | key C + (number + text) [index]: 42883
-xml String | C + (number + text) == [index exclusion guard]: 42883
-xml String | key number + (C + text) [index]: 42883
-xml String | number + (C + text) == [index exclusion guard]: 42883
-xml String | key C + (C + text) [index]: 42883, as the query is
-xml String | C + (C + text) == [index exclusion guard]: 42883
-xml String | key C + number [index]: 42883
-xml String | C + number == [index exclusion guard]: 42883
-xml String | key number + C [index]: 42883
-xml String | number + C == [index exclusion guard]: 42883
-xml String | key C + C [index]: 42883, as the query is
-xml String | C + C == [index exclusion guard]: 42883
-xml String | key N + (number + text) [index]: 42883
-xml String | N + (number + text) == [index exclusion guard]: 42883
-xml String | key number + (N + text) [index]: 42883
-xml String | number + (N + text) == [index exclusion guard]: 42883
-xml String | key N + (N + text) [index]: 42883, as the query is
-xml String | N + (N + text) == [index exclusion guard]: 42883
-xml String | key N + number [index]: 42883
-xml String | N + number == [index exclusion guard]: 42883
-xml String | key number + N [index]: 42883
-xml String | number + N == [index exclusion guard]: 42883
-xml String | key N + N [index]: 42883, as the query is
-xml String | N + N == [index exclusion guard]: 42883
+xml String | key C + (number + text) [index]: serves no query EF Core writes
+xml String | key C + number [index]: serves no query EF Core writes
 jsonpath String: 1 2 3
 jsonpath String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 jsonpath String | C == 1 [index exclusion guard]: 42883
@@ -1108,46 +1010,6 @@ jsonpath String | key C ?? 4 [index]: 22P02
 jsonpath String | (C ??) == 4 [index exclusion guard]: 22P02
 jsonpath String | key C ?? 5 [index]: 42601
 jsonpath String | (C ??) == 5 [index exclusion guard]: 42601
-jsonpath String | key C + text [index]: 22P02, as the query is
-jsonpath String | C + text == [index exclusion guard]: 22P02
-jsonpath String | key text + C [index]: 22P02, as the query is
-jsonpath String | text + C == [index exclusion guard]: 22P02
-jsonpath String | key C + "a" [index]: 22P02, as the query is
-jsonpath String | C + "a" == [index exclusion guard]: 22P02
-jsonpath String | key "a" + C [index]: 22P02, as the query is
-jsonpath String | "a" + C == [index exclusion guard]: 22P02
-jsonpath String | key C + "1" [index]: 22P02, as the query is
-jsonpath String | C + "1" == [index exclusion guard]: 22P02
-jsonpath String | key "1" + C [index]: 22P02, as the query is
-jsonpath String | "1" + C == [index exclusion guard]: 22P02
-jsonpath String | key C + (number + text) [index]: 22P02, as the query is
-jsonpath String | C + (number + text) == [index exclusion guard]: 22P02
-jsonpath String | key number + (C + text) [index]: 22P02, as the query is
-jsonpath String | number + (C + text) == [index exclusion guard]: 22P02
-jsonpath String | key (text + number) + C [index]: 22P02, as the query is
-jsonpath String | (text + number) + C == [index exclusion guard]: 22P02
-jsonpath String | key C + (C + text) [index]: 22P02, as the query is
-jsonpath String | C + (C + text) == [index exclusion guard]: 22P02
-jsonpath String | key "1" + (C + text) [index]: 22P02, as the query is
-jsonpath String | "1" + (C + text) == [index exclusion guard]: 22P02
-jsonpath String | key C + number [index]: 22P02, as the query is
-jsonpath String | C + number == [index exclusion guard]: 22P02
-jsonpath String | key number + C [index]: 22P02, as the query is
-jsonpath String | number + C == [index exclusion guard]: 22P02
-jsonpath String | key C + C [index]: 22P02, as the query is
-jsonpath String | C + C == [index exclusion guard]: 22P02
-jsonpath String | key N + (number + text) [index]: 42883
-jsonpath String | N + (number + text) == [index exclusion guard]: 42883
-jsonpath String | key number + (N + text) [index]: 42883
-jsonpath String | number + (N + text) == [index exclusion guard]: 42883
-jsonpath String | key N + (N + text) [index]: 42883, as the query is
-jsonpath String | N + (N + text) == [index exclusion guard]: 42883
-jsonpath String | key N + number [index]: 42883
-jsonpath String | N + number == [index exclusion guard]: 42883
-jsonpath String | key number + N [index]: 42883
-jsonpath String | number + N == [index exclusion guard]: 42883
-jsonpath String | key N + N [index]: 42883, as the query is
-jsonpath String | N + N == [index exclusion guard]: 42883
 jsonpath String | literal 3 [select]: is "$.\"a\"", as the parameter is
 inet IPAddress: every value
 inet IPAddress: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
@@ -2119,15 +1981,13 @@ ltree String | C + "a" == [index exclusion guard]: true of none, not of 1
 ltree String | "a" + C == [index exclusion guard]: true of none, not of 1
 ltree String | C + "1" == [index exclusion guard]: true of none, not of 1
 ltree String | "1" + C == [index exclusion guard]: true of none, not of 1
-ltree String | key C + (number + text) [index]: 42883
-ltree String | C + (number + text) == [index exclusion guard]: 42883
+ltree String | key C + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
 ltree String | key number + (C + text) [index]: 42883
 ltree String | number + (C + text) == [index exclusion guard]: 42883
 ltree String | (text + number) + C == [index exclusion guard]: true of none, not of 1
 ltree String | C + (C + text) == [index exclusion guard]: true of none, not of 1
 ltree String | "1" + (C + text) == [index exclusion guard]: true of none, not of 1
-ltree String | key C + number [index]: 42883
-ltree String | C + number == [index exclusion guard]: 42883
+ltree String | key C + number [index]: row 1 is "text a.b7", and "ltree a.b.7" in the query
 ltree String | key number + C [index]: 42883
 ltree String | number + C == [index exclusion guard]: 42883
 ltree String | C + C == [index exclusion guard]: true of none, not of 1
@@ -2137,15 +1997,13 @@ ltree String | N + "a" == [index exclusion guard]: true of none, not of 1 5
 ltree String | "a" + N == [index exclusion guard]: true of none, not of 1 5
 ltree String | N + "1" == [index exclusion guard]: true of none, not of 1 5
 ltree String | "1" + N == [index exclusion guard]: true of none, not of 1 5
-ltree String | key N + (number + text) [index]: 42883
-ltree String | N + (number + text) == [index exclusion guard]: 42883
+ltree String | key N + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
 ltree String | key number + (N + text) [index]: 42883
 ltree String | number + (N + text) == [index exclusion guard]: 42883
 ltree String | (text + number) + N == [index exclusion guard]: true of none, not of 1 5
 ltree String | N + (N + text) == [index exclusion guard]: true of none, not of 1 5
 ltree String | "1" + (N + text) == [index exclusion guard]: true of none, not of 1 5
-ltree String | key N + number [index]: 42883
-ltree String | N + number == [index exclusion guard]: 42883
+ltree String | key N + number [index]: row 1 is "text a.b7", and "ltree a.b.7" in the query
 ltree String | key number + N [index]: 42883
 ltree String | number + N == [index exclusion guard]: 42883
 ltree String | N + N == [index exclusion guard]: true of none, not of 1 5
@@ -2179,46 +2037,6 @@ lquery String | key C ?? 3 [index]: 42601
 lquery String | (C ??) == 3 [index exclusion guard]: 42601
 lquery String | key C ?? 4 [index]: 42601
 lquery String | (C ??) == 4 [index exclusion guard]: 42601
-lquery String | key C + text [index]: 42601, as the query is
-lquery String | C + text == [index exclusion guard]: 42601
-lquery String | key text + C [index]: 42601, as the query is
-lquery String | text + C == [index exclusion guard]: 42601
-lquery String | key C + "a" [index]: 42601, as the query is
-lquery String | C + "a" == [index exclusion guard]: 42601
-lquery String | key "a" + C [index]: 42601, as the query is
-lquery String | "a" + C == [index exclusion guard]: 42601
-lquery String | key C + "1" [index]: 42601, as the query is
-lquery String | C + "1" == [index exclusion guard]: 42601
-lquery String | key "1" + C [index]: 42601, as the query is
-lquery String | "1" + C == [index exclusion guard]: 42601
-lquery String | key C + (number + text) [index]: 42601, as the query is
-lquery String | C + (number + text) == [index exclusion guard]: 42601
-lquery String | key number + (C + text) [index]: 42601, as the query is
-lquery String | number + (C + text) == [index exclusion guard]: 42601
-lquery String | key (text + number) + C [index]: 42601, as the query is
-lquery String | (text + number) + C == [index exclusion guard]: 42601
-lquery String | key C + (C + text) [index]: 42601, as the query is
-lquery String | C + (C + text) == [index exclusion guard]: 42601
-lquery String | key "1" + (C + text) [index]: 42601, as the query is
-lquery String | "1" + (C + text) == [index exclusion guard]: 42601
-lquery String | key C + number [index]: 42601, as the query is
-lquery String | C + number == [index exclusion guard]: 42601
-lquery String | key number + C [index]: 42601, as the query is
-lquery String | number + C == [index exclusion guard]: 42601
-lquery String | key C + C [index]: 42601, as the query is
-lquery String | C + C == [index exclusion guard]: 42601
-lquery String | key N + (number + text) [index]: 42883
-lquery String | N + (number + text) == [index exclusion guard]: 42883
-lquery String | key number + (N + text) [index]: 42883
-lquery String | number + (N + text) == [index exclusion guard]: 42883
-lquery String | key N + (N + text) [index]: 42883, as the query is
-lquery String | N + (N + text) == [index exclusion guard]: 42883
-lquery String | key N + number [index]: 42883
-lquery String | N + number == [index exclusion guard]: 42883
-lquery String | key number + N [index]: 42883
-lquery String | number + N == [index exclusion guard]: 42883
-lquery String | key N + N [index]: 42883, as the query is
-lquery String | N + N == [index exclusion guard]: 42883
 ltxtquery String: 1 2
 ltxtquery String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 ltxtquery String | C == 1 [index exclusion guard]: 42883
@@ -2249,46 +2067,6 @@ ltxtquery String | key C ?? 3 [index]: 42601
 ltxtquery String | (C ??) == 3 [index exclusion guard]: 42601
 ltxtquery String | key C ?? 4 [index]: 42601
 ltxtquery String | (C ??) == 4 [index exclusion guard]: 42601
-ltxtquery String | key C + text [index]: 42601, as the query is
-ltxtquery String | C + text == [index exclusion guard]: 42601
-ltxtquery String | key text + C [index]: 42601, as the query is
-ltxtquery String | text + C == [index exclusion guard]: 42601
-ltxtquery String | key C + "a" [index]: 42601, as the query is
-ltxtquery String | C + "a" == [index exclusion guard]: 42601
-ltxtquery String | key "a" + C [index]: 42601, as the query is
-ltxtquery String | "a" + C == [index exclusion guard]: 42601
-ltxtquery String | key C + "1" [index]: 42601, as the query is
-ltxtquery String | C + "1" == [index exclusion guard]: 42601
-ltxtquery String | key "1" + C [index]: 42601, as the query is
-ltxtquery String | "1" + C == [index exclusion guard]: 42601
-ltxtquery String | key C + (number + text) [index]: 42601, as the query is
-ltxtquery String | C + (number + text) == [index exclusion guard]: 42601
-ltxtquery String | key number + (C + text) [index]: 42601, as the query is
-ltxtquery String | number + (C + text) == [index exclusion guard]: 42601
-ltxtquery String | key (text + number) + C [index]: 42601, as the query is
-ltxtquery String | (text + number) + C == [index exclusion guard]: 42601
-ltxtquery String | key C + (C + text) [index]: 42601, as the query is
-ltxtquery String | C + (C + text) == [index exclusion guard]: 42601
-ltxtquery String | key "1" + (C + text) [index]: 42601, as the query is
-ltxtquery String | "1" + (C + text) == [index exclusion guard]: 42601
-ltxtquery String | key C + number [index]: 42601, as the query is
-ltxtquery String | C + number == [index exclusion guard]: 42601
-ltxtquery String | key number + C [index]: 42601, as the query is
-ltxtquery String | number + C == [index exclusion guard]: 42601
-ltxtquery String | key C + C [index]: 42601, as the query is
-ltxtquery String | C + C == [index exclusion guard]: 42601
-ltxtquery String | key N + (number + text) [index]: 42883
-ltxtquery String | N + (number + text) == [index exclusion guard]: 42883
-ltxtquery String | key number + (N + text) [index]: 42883
-ltxtquery String | number + (N + text) == [index exclusion guard]: 42883
-ltxtquery String | key N + (N + text) [index]: 42883, as the query is
-ltxtquery String | N + (N + text) == [index exclusion guard]: 42883
-ltxtquery String | key N + number [index]: 42883
-ltxtquery String | N + number == [index exclusion guard]: 42883
-ltxtquery String | key number + N [index]: 42883
-ltxtquery String | number + N == [index exclusion guard]: 42883
-ltxtquery String | key N + N [index]: 42883, as the query is
-ltxtquery String | N + N == [index exclusion guard]: 42883
 cube NpgsqlCube: every value
 seg String: 1 2 3
 seg String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
@@ -2306,46 +2084,6 @@ seg String | key C ?? 4 [index]: 42601
 seg String | (C ??) == 4 [index exclusion guard]: 42601
 seg String | key C ?? 5 [index]: 42601
 seg String | (C ??) == 5 [index exclusion guard]: 42601
-seg String | key C + text [index]: 42601, as the query is
-seg String | C + text == [index exclusion guard]: 42601
-seg String | key text + C [index]: 42601, as the query is
-seg String | text + C == [index exclusion guard]: 42601
-seg String | key C + "a" [index]: 42601, as the query is
-seg String | C + "a" == [index exclusion guard]: 42601
-seg String | key "a" + C [index]: 42601, as the query is
-seg String | "a" + C == [index exclusion guard]: 42601
-seg String | key C + "1" [index]: 42601, as the query is
-seg String | C + "1" == [index exclusion guard]: 42601
-seg String | key "1" + C [index]: 42601, as the query is
-seg String | "1" + C == [index exclusion guard]: 42601
-seg String | key C + (number + text) [index]: 42601, as the query is
-seg String | C + (number + text) == [index exclusion guard]: 42601
-seg String | key number + (C + text) [index]: 42601, as the query is
-seg String | number + (C + text) == [index exclusion guard]: 42601
-seg String | key (text + number) + C [index]: 42601, as the query is
-seg String | (text + number) + C == [index exclusion guard]: 42601
-seg String | key C + (C + text) [index]: 42601, as the query is
-seg String | C + (C + text) == [index exclusion guard]: 42601
-seg String | key "1" + (C + text) [index]: 42601, as the query is
-seg String | "1" + (C + text) == [index exclusion guard]: 42601
-seg String | key C + number [index]: 42601, as the query is
-seg String | C + number == [index exclusion guard]: 42601
-seg String | key number + C [index]: 42601, as the query is
-seg String | number + C == [index exclusion guard]: 42601
-seg String | key C + C [index]: 42601, as the query is
-seg String | C + C == [index exclusion guard]: 42601
-seg String | key N + (number + text) [index]: 42883
-seg String | N + (number + text) == [index exclusion guard]: 42883
-seg String | key number + (N + text) [index]: 42883
-seg String | number + (N + text) == [index exclusion guard]: 42883
-seg String | key N + (N + text) [index]: 42883, as the query is
-seg String | N + (N + text) == [index exclusion guard]: 42883
-seg String | key N + number [index]: 42883
-seg String | N + number == [index exclusion guard]: 42883
-seg String | key number + N [index]: 42883
-seg String | number + N == [index exclusion guard]: 42883
-seg String | key N + N [index]: 42883, as the query is
-seg String | N + N == [index exclusion guard]: 42883
 mood String: 1 2
 mood String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 mood String | C == 3 [index exclusion guard]: 22P02

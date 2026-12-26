@@ -1891,7 +1891,7 @@ what is still missing: `[SchemaFunction]`).
   files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
   value, type or place is one line. Each file is held by itself: a column without its line, a cell
   the package does not write and one that is there twice fail. **An entry names the error and not the
-  column:** the test invents an error in every right cell, some 19,000 on PostgreSQL, and no entry may take
+  column:** the test invents an error in every right cell, some 20,000 on PostgreSQL, and no entry may take
   one, or a file that is written again hides a new defect under an old issue
   (`Every_cell_that_is_not_right_is_on_the_list_with_its_issue`). `TakesMore`, `DiffersIn` and `IsComparedWith` say
   which rows an entry is about. A store type without its facets is one column, and three that hold no fraction of a

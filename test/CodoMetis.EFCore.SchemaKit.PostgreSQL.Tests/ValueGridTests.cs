@@ -42,7 +42,8 @@ public sealed class ValueGridTests
 
         // The column beside another operand.
         new("the blanks behind a character(n) are lost", "#702", (cell, column, _) => column.Store is "character(5)" && cell.IsJoined && cell.Rows is { Found.Count: > 0, Wanted.Count: 0 }),
-        new("a string that is no text to PostgreSQL", "#673", (cell, column, _) => column.Clr == typeof(string) && cell.IsJoined && (cell.Code is "42883" || cell.Code is "22P02" or "42601" && IsNullable(cell))),
+        // What #673 leaves to the server: a type the package does not know, and a number in front of an ltree, which would be joined with a dot.
+        new("a string of a type of one's own, or an ltree behind a number", "#673", (cell, column, _) => cell.IsJoined && (IsOnesOwn(column) && (cell.Code is "42883" || cell.Code is "22P02" && IsNullable(cell)) || column.Store is "ltree" && cell.Place.Contains("number + ", StringComparison.Ordinal) && cell.Code is "42883")),
         // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
         new("a string joined by the operator of a jsonb or an ltree, in a condition", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && !cell.IsKey && (cell.Rows is { Found.Count: 0 } && IsBesideItsOperator(cell, column) || cell.Code is "22P02" && !IsNullable(cell))),
         new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
@@ -78,9 +79,9 @@ public sealed class ValueGridTests
 
     private static bool IsStringWithItsOwnOperator(ValueGrid.Column column) => column.Store is "jsonb" or "ltree" && column.Clr == typeof(string);
 
-    // An ltree joins a text with a dot, and a jsonb takes a literal and another one, but no text column.
+    // An ltree joins a text with a dot, but for a number beside it, where one of the two is cast or both are rejected. And a jsonb takes a literal and another one, but no text column.
     private static bool IsBesideItsOperator(ValueGrid.Judged cell, ValueGrid.Column column)
-        => column.Store is "ltree" ? !cell.Place.StartsWith("number + ", StringComparison.Ordinal)
+        => column.Store is "ltree" ? !Regex.IsMatch(cell.Place, @"^(number \+|[CN] \+ \(?number)")
          : !IsNullable(cell) && (cell.Place.Contains("\"1\"", StringComparison.Ordinal) || Regex.Count(cell.Place, @"\bN\b") > 1);
 
     // What the servers' files say is joined as something else than a text, but for a string.
@@ -93,6 +94,9 @@ public sealed class ValueGridTests
         => (cell.Word.EndsWith("in the query", StringComparison.Ordinal) || cell.Word.StartsWith("serves no query", StringComparison.Ordinal)) && cell.Place["key ".Length..] switch
         {
             "C + text"                                                 => HasItsOwnOperator(column) && column.Clr != typeof(JsonElement) && !column.Clr.IsArray || column.Store is "bytea" or "macaddr" or "macaddr8" || column.Clr == typeof(IPAddress) || column.Clr == typeof(JsonDocument),
+            // An ltree in front of a number was rejected until #673, and holds C#'s text since, where the query joins with a dot.
+            "C + (number + text)" or "C + number" or "N + (number + text)" or "N + number" when column.Clr == typeof(string)
+                                                                       => column.Store is "ltree" || column.Store is "xml" && IsNullable(cell),
             "text + C" or "C + (number + text)" or "(text + number) + C" => column.Store is "bytea" or "bit(4)" or "bit varying" or "tsvector" or "tsquery" or "hstore",
             "C + (C + text)" or "N + (N + text)"                       => column.Store is "bytea" or "bit(4)" or "tsvector" or "hstore",
             "number + (C + text)"                                      => column.Store is "bytea" or "bit(4)",

@@ -2222,34 +2222,34 @@ json String
   (C ??) == 5: coalesce("C", '{"a":1}') = '{"a":1}'
   (C ??) == 6: coalesce("C", '') = ''
   (C ??) == 7: coalesce("C", 'it''s') = 'it''s'
-  key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = '{"a": 1}z'
-  key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'z{"a": 1}'
-  key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = '{"a": 1}a'
-  key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'a{"a": 1}'
-  key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = '{"a": 1}1'
-  key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '1{"a": 1}'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = '{"a": 1}7z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7{"a": 1}z'
-  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7{"a": 1}'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = '{"a": 1}{"a": 1}z'
-  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1{"a": 1}z'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = '{"a": 1}7'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '7{"a": 1}'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = '{"a": 1}{"a": 1}'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = '{"a": 1}z'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'z{"a": 1}'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = '{"a": 1}a'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'a{"a": 1}'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = '{"a": 1}1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1{"a": 1}'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '{"a": 1}7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7{"a": 1}z'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7{"a": 1}'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = '{"a": 1}{"a": 1}z'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1{"a": 1}z'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '{"a": 1}7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7{"a": 1}'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = '{"a": 1}{"a": 1}'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = '{"a": 1}z'
   key text + N: ("Text" || "N")
@@ -2262,22 +2262,22 @@ json String
   N + "1" ==: ("N" || '1') = '{"a": 1}1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1{"a": 1}'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = '{"a": 1}7z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '7{"a": 1}z'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '{"a": 1}7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7{"a": 1}z'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7{"a": 1}'
-  key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = '{"a": 1}{"a": 1}z'
+  key N + (N + text): (("N"::text || "N") || "Text")
+  N + (N + text) ==: (("N"::text || "N") || "Text") = '{"a": 1}{"a": 1}z'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1{"a": 1}z'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = '{"a": 1}7'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '7{"a": 1}'
-  key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = '{"a": 1}{"a": 1}'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '{"a": 1}7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7{"a": 1}'
+  key N + N: ("N"::text || "N")
+  N + N ==: ("N"::text || "N") = '{"a": 1}{"a": 1}'
 json JsonDocument
   values: 1 = {"a": 1} | 2 = 1 | 3 = "it's" | 4 = [1, null]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -2380,34 +2380,34 @@ jsonb String
   (C ??) == 5: coalesce("C", '{"a":1}') = '{"a":1}'
   (C ??) == 6: coalesce("C", '') = ''
   (C ??) == 7: coalesce("C", 'it''s') = 'it''s'
-  key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = '{"a": 1}z'
-  key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'z{"a": 1}'
-  key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = '{"a": 1}a'
-  key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'a{"a": 1}'
-  key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = '{"a": 1}1'
-  key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '1{"a": 1}'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = '{"a": 1}7z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7{"a": 1}z'
-  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7{"a": 1}'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = '{"a": 1}{"a": 1}z'
-  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1{"a": 1}z'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = '{"a": 1}7'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '7{"a": 1}'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = '{"a": 1}{"a": 1}'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = '{"a": 1}z'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'z{"a": 1}'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = '{"a": 1}a'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'a{"a": 1}'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = '{"a": 1}1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1{"a": 1}'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '{"a": 1}7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7{"a": 1}z'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7{"a": 1}'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = '{"a": 1}{"a": 1}z'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1{"a": 1}z'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '{"a": 1}7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7{"a": 1}'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = '{"a": 1}{"a": 1}'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = '{"a": 1}z'
   key text + N: ("Text" || "N")
@@ -2420,20 +2420,20 @@ jsonb String
   N + "1" ==: ("N" || '1') = '{"a": 1}1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1{"a": 1}'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = '{"a": 1}7z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '7{"a": 1}z'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '{"a": 1}7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7{"a": 1}z'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7{"a": 1}'
   key N + (N + text): (("N" || "N") || "Text")
   N + (N + text) ==: (("N" || "N") || "Text") = '{"a": 1}{"a": 1}z'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1{"a": 1}z'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = '{"a": 1}7'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '7{"a": 1}'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '{"a": 1}7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7{"a": 1}'
   key N + N: ("N" || "N")
   N + N ==: ("N" || "N") = '{"a": 1}{"a": 1}'
 jsonb JsonDocument
@@ -2540,22 +2540,22 @@ xml String
   C + "1" ==: (coalesce("C", '') || '1') = '<a/>1'
   key "1" + C: ('1' || coalesce("C", ''))
   "1" + C ==: ('1' || coalesce("C", '')) = '1<a/>'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = '<a/>7z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7<a/>z'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '<a/>7z'
+  key number + (C + text): (("Number"::text || coalesce("C", '')) || "Text")
+  number + (C + text) ==: (("Number"::text || coalesce("C", '')) || "Text") = '7<a/>z'
   key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
   (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7<a/>'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = '<a/><a/>z'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C", '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C", '')) || "Text") = '<a/><a/>z'
   key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
   "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1<a/>z'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = '<a/>7'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '7<a/>'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = '<a/><a/>'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '<a/>7'
+  key number + C: ("Number"::text || coalesce("C", ''))
+  number + C ==: ("Number"::text || coalesce("C", '')) = '7<a/>'
+  key C + C: (coalesce("C"::text, '') || coalesce("C", ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C", '')) = '<a/><a/>'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = '<a/>z'
   key text + N: ("Text" || "N")
@@ -2568,22 +2568,22 @@ xml String
   N + "1" ==: ("N" || '1') = '<a/>1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1<a/>'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = '<a/>7z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '7<a/>z'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '<a/>7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7<a/>z'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7<a/>'
-  key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = '<a/><a/>z'
+  key N + (N + text): (("N"::text || "N") || "Text")
+  N + (N + text) ==: (("N"::text || "N") || "Text") = '<a/><a/>z'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1<a/>z'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = '<a/>7'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '7<a/>'
-  key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = '<a/><a/>'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '<a/>7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7<a/>'
+  key N + N: ("N"::text || "N")
+  N + N ==: ("N"::text || "N") = '<a/><a/>'
 jsonpath String
   values: 1 = "$.\"a\"" | 2 = "$.\"it's\"" | 3 = "$.a" | 4 = "" | 5 = "it's"
   C == 1: "C" = '$."a"'
@@ -2611,34 +2611,34 @@ jsonpath String
   (C ??) == 3: coalesce("C", '$.a') = '$.a'
   (C ??) == 4: coalesce("C", '') = ''
   (C ??) == 5: coalesce("C", 'it''s') = 'it''s'
-  key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = '$."a"z'
-  key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'z$."a"'
-  key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = '$."a"a'
-  key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'a$."a"'
-  key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = '$."a"1'
-  key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '1$."a"'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = '$."a"7z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7$."a"z'
-  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7$."a"'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = '$."a"$."a"z'
-  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1$."a"z'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = '$."a"7'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '7$."a"'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = '$."a"$."a"'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = '$."a"z'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'z$."a"'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = '$."a"a'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'a$."a"'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = '$."a"1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1$."a"'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '$."a"7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7$."a"z'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7$."a"'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = '$."a"$."a"z'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1$."a"z'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '$."a"7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7$."a"'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = '$."a"$."a"'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = '$."a"z'
   key text + N: ("Text" || "N")
@@ -2651,22 +2651,22 @@ jsonpath String
   N + "1" ==: ("N" || '1') = '$."a"1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1$."a"'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = '$."a"7z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '7$."a"z'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '$."a"7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7$."a"z'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7$."a"'
-  key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = '$."a"$."a"z'
+  key N + (N + text): (("N"::text || "N") || "Text")
+  N + (N + text) ==: (("N"::text || "N") || "Text") = '$."a"$."a"z'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1$."a"z'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = '$."a"7'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '7$."a"'
-  key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = '$."a"$."a"'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '$."a"7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7$."a"'
+  key N + N: ("N"::text || "N")
+  N + N ==: ("N"::text || "N") = '$."a"$."a"'
 inet IPAddress
   values: 1 = 10.0.0.1 | 2 = ::1 | 3 = 0.0.0.0
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4453,8 +4453,8 @@ ltree String
   C + "1" ==: (coalesce("C", '') || '1') = 'a.b1'
   key "1" + C: ('1' || coalesce("C", ''))
   "1" + C ==: ('1' || coalesce("C", '')) = '1a.b'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = 'a.b7z'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = 'a.b7z'
   key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
   number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7a.bz'
   key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
@@ -4463,8 +4463,8 @@ ltree String
   C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = 'a.ba.bz'
   key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
   "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1a.bz'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = 'a.b7'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = 'a.b7'
   key number + C: ("Number" || coalesce("C", ''))
   number + C ==: ("Number" || coalesce("C", '')) = '7a.b'
   key C + C: (coalesce("C", '') || coalesce("C", ''))
@@ -4481,8 +4481,8 @@ ltree String
   N + "1" ==: ("N" || '1') = 'a.b1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1a.b'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = 'a.b7z'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = 'a.b7z'
   key number + (N + text): (("Number" || "N") || "Text")
   number + (N + text) ==: (("Number" || "N") || "Text") = '7a.bz'
   key (text + number) + N: (("Text" || "Number") || "N")
@@ -4491,8 +4491,8 @@ ltree String
   N + (N + text) ==: (("N" || "N") || "Text") = 'a.ba.bz'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1a.bz'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = 'a.b7'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = 'a.b7'
   key number + N: ("Number" || "N")
   number + N ==: ("Number" || "N") = '7a.b'
   key N + N: ("N" || "N")
@@ -4519,34 +4519,34 @@ lquery String
   (C ??) == 2: coalesce("C", 'a.*') = 'a.*'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
-  key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = 'a.bz'
-  key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'za.b'
-  key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = 'a.ba'
-  key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'aa.b'
-  key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = 'a.b1'
-  key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '1a.b'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = 'a.b7z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7a.bz'
-  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7a.b'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = 'a.ba.bz'
-  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1a.bz'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = 'a.b7'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '7a.b'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = 'a.ba.b'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = 'a.bz'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'za.b'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = 'a.ba'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'aa.b'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = 'a.b1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1a.b'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = 'a.b7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7a.bz'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7a.b'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = 'a.ba.bz'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1a.bz'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = 'a.b7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7a.b'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = 'a.ba.b'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = 'a.bz'
   key text + N: ("Text" || "N")
@@ -4559,22 +4559,22 @@ lquery String
   N + "1" ==: ("N" || '1') = 'a.b1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1a.b'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = 'a.b7z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '7a.bz'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = 'a.b7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7a.bz'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7a.b'
-  key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = 'a.ba.bz'
+  key N + (N + text): (("N"::text || "N") || "Text")
+  N + (N + text) ==: (("N"::text || "N") || "Text") = 'a.ba.bz'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1a.bz'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = 'a.b7'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '7a.b'
-  key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = 'a.ba.b'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = 'a.b7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7a.b'
+  key N + N: ("N"::text || "N")
+  N + N ==: ("N"::text || "N") = 'a.ba.b'
 ltxtquery String
   values: 1 = "a & b" | 2 = "a" | 3 = "" | 4 = "it's"
   C == 1: "C" = 'a & b'
@@ -4597,34 +4597,34 @@ ltxtquery String
   (C ??) == 2: coalesce("C", 'a') = 'a'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
-  key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = 'a & bz'
-  key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'za & b'
-  key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = 'a & ba'
-  key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'aa & b'
-  key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = 'a & b1'
-  key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '1a & b'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = 'a & b7z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7a & bz'
-  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7a & b'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = 'a & ba & bz'
-  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1a & bz'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = 'a & b7'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '7a & b'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = 'a & ba & b'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = 'a & bz'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'za & b'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = 'a & ba'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'aa & b'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = 'a & b1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1a & b'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = 'a & b7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7a & bz'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7a & b'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = 'a & ba & bz'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1a & bz'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = 'a & b7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7a & b'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = 'a & ba & b'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = 'a & bz'
   key text + N: ("Text" || "N")
@@ -4637,22 +4637,22 @@ ltxtquery String
   N + "1" ==: ("N" || '1') = 'a & b1'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '1a & b'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = 'a & b7z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '7a & bz'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = 'a & b7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7a & bz'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7a & b'
-  key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = 'a & ba & bz'
+  key N + (N + text): (("N"::text || "N") || "Text")
+  N + (N + text) ==: (("N"::text || "N") || "Text") = 'a & ba & bz'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '1a & bz'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = 'a & b7'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '7a & b'
-  key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = 'a & ba & b'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = 'a & b7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7a & b'
+  key N + N: ("N"::text || "N")
+  N + N ==: ("N"::text || "N") = 'a & ba & b'
 cube NpgsqlCube
   values: 1 = (1) | 2 = (-1.5, 0.10000000000000001),(2, 3)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4713,34 +4713,34 @@ seg String
   (C ??) == 3: coalesce("C", '3.0') = '3.0'
   (C ??) == 4: coalesce("C", '') = ''
   (C ??) == 5: coalesce("C", 'it''s') = 'it''s'
-  key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = '1 .. 2z'
-  key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'z1 .. 2'
-  key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = '1 .. 2a'
-  key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'a1 .. 2'
-  key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = '1 .. 21'
-  key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '11 .. 2'
-  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
-  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = '1 .. 27z'
-  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
-  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '71 .. 2z'
-  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z71 .. 2'
-  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = '1 .. 21 .. 2z'
-  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '11 .. 2z'
-  key C + number: (coalesce("C", '') || "Number")
-  C + number ==: (coalesce("C", '') || "Number") = '1 .. 27'
-  key number + C: ("Number" || coalesce("C", ''))
-  number + C ==: ("Number" || coalesce("C", '')) = '71 .. 2'
-  key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = '1 .. 21 .. 2'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = '1 .. 2z'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'z1 .. 2'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = '1 .. 2a'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'a1 .. 2'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = '1 .. 21'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '11 .. 2'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '1 .. 27z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '71 .. 2z'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z71 .. 2'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = '1 .. 21 .. 2z'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '11 .. 2z'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '1 .. 27'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '71 .. 2'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = '1 .. 21 .. 2'
   key N + text: ("N" || "Text")
   N + text ==: ("N" || "Text") = '1 .. 2z'
   key text + N: ("Text" || "N")
@@ -4753,22 +4753,22 @@ seg String
   N + "1" ==: ("N" || '1') = '1 .. 21'
   key "1" + N: ('1' || "N")
   "1" + N ==: ('1' || "N") = '11 .. 2'
-  key N + (number + text): (("N" || "Number") || "Text")
-  N + (number + text) ==: (("N" || "Number") || "Text") = '1 .. 27z'
-  key number + (N + text): (("Number" || "N") || "Text")
-  number + (N + text) ==: (("Number" || "N") || "Text") = '71 .. 2z'
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '1 .. 27z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '71 .. 2z'
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z71 .. 2'
-  key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = '1 .. 21 .. 2z'
+  key N + (N + text): (("N"::text || "N") || "Text")
+  N + (N + text) ==: (("N"::text || "N") || "Text") = '1 .. 21 .. 2z'
   key "1" + (N + text): (('1' || "N") || "Text")
   "1" + (N + text) ==: (('1' || "N") || "Text") = '11 .. 2z'
-  key N + number: ("N" || "Number")
-  N + number ==: ("N" || "Number") = '1 .. 27'
-  key number + N: ("Number" || "N")
-  number + N ==: ("Number" || "N") = '71 .. 2'
-  key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = '1 .. 21 .. 2'
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '1 .. 27'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '71 .. 2'
+  key N + N: ("N"::text || "N")
+  N + N ==: ("N"::text || "N") = '1 .. 21 .. 2'
 mood String
   values: 1 = "a" | 2 = "b" | 3 = "" | 4 = "it's"
   C == 1: "C" = 'a'
