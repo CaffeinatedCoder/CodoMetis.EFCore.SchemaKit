@@ -35,6 +35,7 @@ public sealed class SpelledOperandTests
         public string Note { get; set; } = "";
         public string Stated { get; set; } = "";
         public string? Maybe { get; set; }
+        public int? Pages { get; set; }
     }
 
     private static void Configure(EntityTypeBuilder<Paper> paper)
@@ -90,6 +91,9 @@ public sealed class SpelledOperandTests
             (x => x.Code + (x.Maybe ?? x.Extra.Stated) == "a", "nvarchar(max), a member stated xml"),
             (x => x.Code + (x.Extra.Maybe ?? x.Extra.Note) == "a", "nvarchar(max), a member stated xml"),
             (x => x.Code + x.Extra.Stated.ToLower() == "a", "nvarchar(max), null"),
+            // In a ?? a wider type is a cast in the SQL, which is no member any more.
+            (x => x.Code + (x.Extra.Pages ?? 5) == "a", "nvarchar(max), a member stated int"),
+            (x => x.Code + ((long?)x.Extra.Pages ?? (long)x.Total) == "a", "nvarchar(max), null"),
         ];
 
         foreach (var (condition, told) in rows)
