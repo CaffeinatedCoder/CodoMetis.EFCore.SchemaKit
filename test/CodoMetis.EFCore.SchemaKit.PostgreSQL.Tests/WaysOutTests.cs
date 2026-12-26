@@ -20,6 +20,7 @@ public sealed class Cabin : ILabelled
     public NpgsqlRange<DateOnly> Open { get; set; }
     public decimal Price { get; set; }
     public NpgsqlPoint Spot { get; set; }
+    public TimeSpan At { get; set; }
 
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
@@ -40,7 +41,8 @@ public sealed class WaysOutTests
     private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
     internal static void Cabins(ModelBuilder modelBuilder) => modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout)
-        .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
+        .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); })
+        .Property(x => x.At).HasColumnType("time");
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Cabin>, IPgDeclaration<Cabin>> declare) => m => { Cabins(m); m.Entity<Cabin>().DeclarePostgres(pg => [declare(pg)]); };
 
@@ -94,6 +96,9 @@ public sealed class WaysOutTests
         Row("CollationSchemaWithoutACollation", "Name the collation beside its schema",
             m => Records(Collated("ext", null))(m), Records(Collated("ext", "note_c")), "(\"T\" COLLATE ext.note_c);"),
         Row("CollationSchemaWithoutACollation", "or leave both out for the column's own", m => Records(Collated("ext", null))(m), Records(Collated(null, null)), "CREATE INDEX ix ON cabins (\"T\");"),
+
+        // ── A value the column cannot hold ──
+        Row("NoTimeOfDay", "Compare it with a value within the day", Where(x => x.At > TimeSpan.FromHours(25)), Where(x => x.At > TimeSpan.FromHours(23)), "WHERE \"At\" > TIME '23:00:00';"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,
