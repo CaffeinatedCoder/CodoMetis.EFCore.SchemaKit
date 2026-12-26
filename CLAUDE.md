@@ -1668,9 +1668,27 @@ what is still missing: `[SchemaFunction]`).
   out,** a member of the package's own strings (`PgStrings.NoTimeOfDay`), and the kernel puts the entity
   type and the property ahead of it (`LiteralRefusedByMapping`). It is thrown where a lambda is
   bound, so of the own model alone: a snapshot holds the text, is read and can be left
-  (`The_objects_a_preview_stored_with_the_other_time_are_rebuilt_once`). SQL Server's mapping drops the
-  sign and the days in the same way, a record
-  (`A_filter_with_a_value_outside_the_day_covers_the_rows_of_its_time_of_day`).
+  (`The_objects_a_preview_stored_with_the_other_time_are_rebuilt_once`).
+- **A value the column's type cuts, cannot hold or has no literal for is refused, for every operator**
+  (#696, #703, #704, #711, decided by the maintainer on 2026-12-26 in the write-up on #691). The mapping
+  writes what is left of the value, or the server cuts the literal, and the condition was true of the
+  rows that hold the rest. Each provider's spelling says it in `ColumnLiteral`
+  (`NpgsqlSpelling.Refusals.cs`, `SqlServerSpelling.Refusals.cs`), as a list for each store type and by no
+  test whether the value comes back: a `numeric(10,2)` beside `1.234567m` and a `varchar(5)` beside a
+  longer text do not come back either, and are C#'s condition, since the literal is the whole value. A
+  new type or a new way to cut gets its line in the list, its values in `ValueGrid`, and a row in
+  `Hold` of `CutValueTests` or `SqlServerCutValueTests`, which ask the server that the value a message names
+  is the one the column holds and that the operator it names keeps the rows. **The operator is not told
+  to the spelling,** so `>` is refused where it was right. A `timestamp(0)`, a `time(0)` and an `interval(0)`
+  of PostgreSQL are refused a tenth of a microsecond too: the literal has none, and `12:00:00.0000001`
+  was the whole second. **The price** is `TimeOnly.MaxValue` beside PostgreSQL's `time` and
+  `DateTime.MaxValue` beside SQL Server's `date`; PostgreSQL's infinity keeps `DateTime.MaxValue`, by the
+  literal's word, since Npgsql has a switch for it. A letter a `varchar`'s code page lacks is the
+  database's and on the page. Not judged: a type under a name EF Core or Npgsql does not map, a domain and an
+  alias type among them, and NodaTime's types.
+- **A value beside a `circle`, a `box` or a `path` is refused by the same method** (#700): PostgreSQL's
+  `=` compares their size, and `~=` is the operator for the first two. Two such columns compared with each
+  other are not covered.
 - **A property stored through a converter stands by itself in a condition, or is refused** (#338,
   #549, `RequireReadAsStored`, `ModelFacts.StoresAsIs`), when the model is finalized, since only
   the model knows a converter. Another column beside it is read in C#'s terms and it is not:

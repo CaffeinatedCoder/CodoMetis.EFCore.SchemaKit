@@ -87,12 +87,12 @@ public sealed class TimeOfDayLiteralTests
         Assert.AreEqual("\"Closes\" = TIME '00:00:00'", Where(x => x.Closes == TimeSpan.Zero));
         Assert.AreEqual("\"Closes\" = TIME '02:03:04'", Where(x => x.Closes == new TimeSpan(2, 3, 4)));
         Assert.AreEqual("\"Precise\" = TIME '02:03:04.123456'", Where(x => x.Precise == new TimeSpan(0, 2, 3, 4, 123, 456)));
-        Assert.AreEqual("\"Closes\" = TIME '23:59:59.999999'", Where(x => x.Closes == EndOfDay - new TimeSpan(1)));
+        Assert.AreEqual("\"Closes\" = TIME '23:59:59.999999'", Where(x => x.Closes == EndOfDay - TimeSpan.FromMicroseconds(1)));
         Assert.AreEqual("\"Slots\" = ARRAY[TIME '00:00:00']::time[]", Where(x => x.Slots == new[] { TimeSpan.Zero }));
         Assert.AreEqual("\"Opens\" = TIME '00:00:00'", Where(x => x.Opens == TimeOnly.MinValue));
-        Assert.AreEqual("\"Opens\" = TIME '23:59:59.999999'", Where(x => x.Opens == TimeOnly.MaxValue));
+        Assert.AreEqual("\"Opens\" = TIME '23:59:59.999999'", Where(x => x.Opens == new TimeOnly(23, 59, 59, 999, 999)));
         Assert.AreEqual("\"Lasts\" = INTERVAL '1 00:00:00'", Where(x => x.Lasts == EndOfDay));
-        Assert.AreEqual("\"Zoned\" = TIMETZ '02:03:04+2'", Where(x => x.Zoned == new DateTimeOffset(2026, 1, 2, 2, 3, 4, TimeSpan.FromHours(2))));
+        Assert.AreEqual("\"Zoned\" = TIMETZ '02:03:04+2'", Where(x => x.Zoned == new DateTimeOffset(1, 1, 2, 2, 3, 4, TimeSpan.FromHours(2))));
     }
 
     /// <summary>A value the column cannot hold is refused when the model is built, with the value, the property and the way out.</summary>

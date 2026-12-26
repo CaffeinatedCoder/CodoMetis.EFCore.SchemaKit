@@ -267,6 +267,24 @@ internal static class SqlServerStrings
         "SQL Server indexes no expression: remove the index from the model and add a migration while the project is on 5.x, " +
         "then give the expression a computed column that is persisted, HasComputedColumnSql(…, stored: true), and declare an index on its property here.";
 
+    /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
+    /// <param name="storeType">The column's type.</param>
+    /// <param name="left">What the column holds of the value.</param>
+    /// <param name="isBelow">Whether that is less than the value: which operator keeps the rows an order is about.</param>
+    public static string ColumnCuts(string value, string storeType, string left, bool isBelow)
+        => $"a column of the type '{storeType}' does not hold {value}: {left} is left of it there. Write {left} instead"
+           + (isBelow ? $", and <= in place of < for the rows below {value}." : $", and >= in place of > for the rows above {value}.");
+
+    public static string MomentNotReached(string value, string storeType, string reach)
+        => $"a column of the type '{storeType}' holds a moment from {reach}, and {value} is none, so SQL Server takes no filter with it (Msg 10612). "
+           + "Compare it with a moment between the two, or give the property the type 'datetime2'.";
+
+    public static string NoTimeOfDay(string value, string storeType)
+        => $"a column of the type '{storeType}' holds a time from 00:00 to the last moment before 24:00, and {value} is none. Compare it with a value within the day.";
+
+    public static string ReadAsZero(string value)
+        => $"SQL Server reads the literal of {value} as 0, and has none for a number that near to 0. Compare it with 0, or with a number from 2.2250738585072014E-308 on.";
+
     public static string NotFinite(object value)
         => $"SQL Server has no number for {value}: its float is finite.";
 }

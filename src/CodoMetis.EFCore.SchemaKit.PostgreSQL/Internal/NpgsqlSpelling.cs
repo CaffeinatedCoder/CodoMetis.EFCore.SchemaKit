@@ -116,23 +116,21 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     /// <inheritdoc />
     public override string ColumnLiteral(object value, string storeType, string literal)
     {
+        RefuseWhatTheColumnDoesNotHold(value, storeType, literal);
+
         literal = SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
         return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"")
-             : literal.Contains('\'') ? TimeOfDay(value, storeType, literal)
+             : literal.Contains('\'') ? TimeOfDay(value, literal)
              : SignAheadOfACast().Replace(literal, "($1)::money");
     }
 
     // The column holds 24:00 beside 00:00 and tells the two apart. Any other value outside the day it
-    // rejects (22008): the condition would be about a value the lambda does not name.
-    private static string TimeOfDay(object value, string storeType, string literal)
+    // rejects (22008), and is refused before this.
+    private static string TimeOfDay(object value, string literal)
     {
         if (!Time().IsMatch(literal)) return literal;
 
         TimeSpan[] times = [.. value is TimeSpan one ? [one] : value is IEnumerable several ? several.OfType<TimeSpan>() : []];
-        foreach (var time in times)
-            if (time < TimeSpan.Zero || time > EndOfDay)
-                throw new NotSupportedException(PgStrings.NoTimeOfDay(time, storeType));
-
         var at = 0;
         return times.Contains(EndOfDay) ? Time().Replace(literal, written => times[at++] == EndOfDay ? "TIME '24:00:00'" : written.Value) : literal;
     }

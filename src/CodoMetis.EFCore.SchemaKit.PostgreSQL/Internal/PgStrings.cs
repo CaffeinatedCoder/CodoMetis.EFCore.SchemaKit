@@ -55,8 +55,32 @@ internal static class PgStrings
             : $"PostgreSQL takes {parameter} from {low} to {high}.";
 
     public static string NoTimeOfDay(TimeSpan value, string storeType)
-        => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {value.ToString("c", System.Globalization.CultureInfo.InvariantCulture)} is none. "
+        => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {ValueText.Of(value)} is none. "
            + "Compare it with a value within the day.";
+
+    /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
+    /// <param name="storeType">The column's type.</param>
+    /// <param name="left">What the column holds of the value.</param>
+    /// <param name="order">Which operator keeps the rows an order is about, where the value is compared by one: below or above it.</param>
+    public static string ColumnCuts(string value, string storeType, string left, bool? order)
+        => $"a column of the type '{storeType}' does not hold {value}: {left} is left of it there. Write {left} instead"
+           + (order switch { null => ".", true => $", and <= in place of < for the rows below {value}.", false => $", and >= in place of > for the rows above {value}." });
+
+    public static string TimeOfAnotherDay(string value, string storeType, string left)
+        => $"a column of the type '{storeType}' holds a time and no day, and is read as a time of 0001-01-02, so no row holds {value}. Write {left} instead.";
+
+    public static string NoAmountOfMoney(string value, string storeType)
+        => $"a column of the type '{storeType}' holds an amount from -92233720368547758.08 to 92233720368547758.07, and {value} is none. Compare it with an amount between the two.";
+
+    public static string EqualByTheirArea(string shapes, string? literal)
+        => $"PostgreSQL's = compares the area of two {shapes} and not the {shapes}, so it holds for every one of the same size. "
+           + (literal is null
+               ? "Write the condition by hand, with Sql.Raw<bool>(…)."
+               : $"Write the operator that compares them by hand, with the property's path in the braces: Sql.Raw<bool>(\"{{Property}} ~= {literal}\").");
+
+    public const string EqualByTheNumberOfPoints =
+        "PostgreSQL's = compares how many points two paths have and not the points, so it holds for every path of as many, and no operator of PostgreSQL's compares the points. "
+        + "Write by hand what the condition asks of the path, with Sql.Raw<bool>(…).";
 
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
