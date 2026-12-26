@@ -361,11 +361,14 @@ compressed clustered index, under "Good to know":
 - **SQL in `Sql.Raw` may span lines, but a string in it may not.** The statement goes into
   `EXEC` as one constant, line breaks and all
   (`A_condition_by_hand_with_a_line_break_creates_the_index`). `migrations add` fails (`SK3005`)
-  for a line break inside a string or a bracketed name, a backslash at the end of a line, and a
-  line that is `GO`: on some way to apply the migration, SQL Server would get another text
+  for a line break inside a string or a bracketed name and for a backslash at the end of a line.
+  On some way to apply the migration, SQL Server would run another text than yours
   (`A_condition_by_hand_the_constant_cannot_carry_is_refused_at_the_diff`,
-  `A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written`). A `;` at the end does no harm: the
-  migration is written without it
+  `A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written`). It fails for a
+  line that begins with `GO` too. EF Core runs such a statement whole when it applies the migration
+  itself (`A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands`). A tool that cuts a
+  script into batches at such a line may cut inside your condition, and nobody has checked every
+  tool. A `;` at the end does no harm: the migration is written without it
   (`A_condition_by_hand_that_ends_with_a_terminator_is_written_without_it`).
 - **SQL in `Sql.Raw` may end with a comment.** The migration then writes `fillFactor:`,
   `compression:`, `online:` and `sortInTempDb:` on the next line
