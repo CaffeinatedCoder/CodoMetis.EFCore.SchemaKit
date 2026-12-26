@@ -188,20 +188,26 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // By what Concatenation writes, step by step. Behind the first two there is a text on the left, and a text in front of
     // an ltree is joined to it with a dot. Of the first two an ltree is joined so with a text and with another, a jsonb is
     // merged with another, and a literal beside one is read as JSON. In front of a number both are cast, and a number in
-    // front of an ltree is the server's to reject. All of the types are named, or the way out led to the next refusal.
+    // front of an ltree is the server's to reject. pgvector's vector and halfvec are joined as a jsonb is, each with the
+    // other too: [1,2] and [3] are [1,2,3]. A domain over one of the four is joined as it is, and no store type says so.
+    // All of the types are named, or the way out led to the next refusal.
     /// <inheritdoc />
     public override IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands)
     {
         return Enumerable.Range(0, operands.Count).Any(IsJoinedByItsOwn)
-            ? [.. Enumerable.Range(0, operands.Count).Where(i => IsStoredAs(operands[i], "ltree") || IsStoredAs(operands[i], "jsonb"))]
+            ? [.. Enumerable.Range(0, operands.Count).Where(i => IsStoredAs(operands[i], "ltree") || Merges(operands[i]) is not null)]
             : [];
 
         bool IsJoinedByItsOwn(int i)
         {
             var other = operands[i == 0 ? 1 : 0];
             return IsStoredAs(operands[i], "ltree") ? i > 1 || IsText(other) || IsStoredAs(other, "ltree")
-                 : i < 2 && IsStoredAs(operands[i], "jsonb") && (IsStoredAs(other, "jsonb") || other.IsValue && IsAStringToCSharp(other));
+                 : i < 2 && Merges(operands[i]) is { } type && (Merges(other) == type || other.IsValue && IsAStringToCSharp(other));
         }
+
+        // The type whose || an operand is merged by; a vector becomes a halfvec beside one.
+        static string? Merges(SpelledOperand operand)
+            => IsStoredAs(operand, "jsonb") ? "jsonb" : IsStoredAs(operand, "vector") || IsStoredAs(operand, "halfvec") ? "vector" : null;
 
         // By any name of the type: the operator is the same for ext.ltree.
         static bool IsStoredAs(SpelledOperand operand, string type)

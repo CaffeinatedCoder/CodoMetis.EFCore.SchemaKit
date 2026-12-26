@@ -142,9 +142,9 @@ internal static partial class PgKeyTypes
     /// </summary>
     internal static bool IsNoText(string storeType) => Read(storeType) is (var type, false) && !Texts.Contains(type);
 
-    /// <summary>Whether a store type is a type by its own name or by that name with a schema or in quotes: <c>ext.ltree</c>, <c>"jsonb"</c>.</summary>
+    /// <summary>Whether a store type is a type by its own name or by that name with a schema, in quotes or with modifiers: <c>ext.ltree</c>, <c>"jsonb"</c>, <c>vector(3)</c>.</summary>
     internal static bool IsNamed(string storeType, string type)
-        => NameOf(storeType) == type || EnumName().Match(storeType.Trim()) is { Success: true } named && Unquoted(named.Groups["name"].Value) == type;
+        => NameOf(storeType) == type || EnumName().Match(PgOperatorClasses.WithoutModifiers(storeType) ?? "") is { Success: true } named && Unquoted(named.Groups["name"].Value) == type;
 
     /// <summary>Whether the package knows a type, or an array of it, by a name of PostgreSQL's own.</summary>
     internal static bool IsKnown(string storeType) => Read(storeType) is not null;

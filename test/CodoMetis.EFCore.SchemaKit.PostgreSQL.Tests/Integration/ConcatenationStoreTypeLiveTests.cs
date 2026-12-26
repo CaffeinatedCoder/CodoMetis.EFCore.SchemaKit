@@ -59,6 +59,19 @@ public sealed class ConcatenationStoreTypeLiveTests
         return connection;
     }
 
+    /// <summary>pgvector is no extension of the server's own: a server without it is inconclusive here and fails on CI.</summary>
+    private static void CreateVectors(NpgsqlConnection connection)
+    {
+        if (connection.Column("SELECT name::text FROM pg_available_extensions WHERE name = 'vector'").Count == 0)
+        {
+            const string missing = "The server of SCHEMAKIT_TEST_PG has no pgvector; the image pgvector/pgvector has.";
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))) Assert.Fail(missing);
+            Assert.Inconclusive(missing);
+        }
+
+        connection.Execute("CREATE EXTENSION vector");
+    }
+
     /// <summary>The table with two rows, of which the second has a value where the first has null.</summary>
     private static Paper[] Fill(NpgsqlConnection connection, string storeType, string doc, string other)
     {
@@ -245,10 +258,14 @@ public sealed class ConcatenationStoreTypeLiveTests
     [DataRow("citext", "A", "b")]
     [DataRow("public.ltree", "a.b", "c")]
     [DataRow("pg_catalog.jsonb", "{\"a\": 1}", "{\"b\": 2}")]
+    [DataRow("vector", "[1,2]", "[3]")]
+    [DataRow("public.halfvec(2)", "[1,2]", "[3,4]")]
     public void A_condition_is_refused_exactly_where_the_server_joins_otherwise(string storeType, string doc, string other)
     {
         using var database = new LiveDatabase();
         using var connection = Papers(database);
+        var vectors = storeType.Contains("vec", StringComparison.Ordinal);
+        if (vectors) CreateVectors(connection);
         var rows = Fill(connection, storeType, doc, other);
         Expression<Func<Paper, string>>[] keys = [.. Joined()];
 
@@ -257,7 +274,7 @@ public sealed class ConcatenationStoreTypeLiveTests
         var refusals = 0;
 
         // Loud, and as before: a number in front of an ltree, and what a type by another name gets no cast for (#673).
-        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "pg_catalog.jsonb" => ["42883", "22P02"], _ => [] };
+        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "pg_catalog.jsonb" or "vector" or "public.halfvec(2)" => ["42883", "22P02"], _ => [] };
 
         for (var i = 0; i < keys.Length; i++)
         {
@@ -278,7 +295,26 @@ public sealed class ConcatenationStoreTypeLiveTests
         }
 
         Assert.IsEmpty(wrong, $"{wrong.Count} of {keys.Length}:\n{string.Join("\n", wrong)}");
-        Assert.AreEqual(storeType.EndsWith("jsonb", StringComparison.Ordinal) || storeType.EndsWith("ltree", StringComparison.Ordinal), refusals > 0);
+        Assert.AreEqual(vectors || storeType.EndsWith("jsonb", StringComparison.Ordinal) || storeType.EndsWith("ltree", StringComparison.Ordinal), refusals > 0);
+    }
+
+    /// <summary>
+    /// A record: a domain over such a type is joined as the type is, and its store type does not say what it is over, so the
+    /// condition is taken. It goes when the model can say so.
+    /// </summary>
+    [TestMethod]
+    public void A_domain_over_such_a_type_is_joined_as_the_type_is_and_no_model_says_so()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        connection.Execute("CREATE DOMAIN payload AS jsonb; CREATE DOMAIN route AS ltree");
+
+        foreach (var (storeType, doc, other, merged) in new[] { ("payload", "{\"a\": 1}", "{\"b\": 2}", "{\"a\": 1, \"b\": 2}"), ("route", "a.b", "c", "a.b.c") })
+        {
+            Fill(connection, storeType, doc, other);
+            Assert.IsNull(Refusal(storeType, x => x.Doc + x.Other == "a"));
+            Assert.AreEqual(merged, Indexed(connection, Statement(storeType, x => x.Doc + x.Other))[0]);
+        }
     }
 
     private static string? Refusal(string storeType, Expression<Func<Paper, bool>> condition)

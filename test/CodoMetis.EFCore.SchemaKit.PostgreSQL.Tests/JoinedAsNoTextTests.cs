@@ -65,6 +65,8 @@ public sealed class JoinedAsNoTextTests
         StringAssert.Contains(Refused("jsonb", x => x.Doc + "-" + x.Code == "a"), "does not join 'x.Doc', stored as jsonb, as a text");
         StringAssert.Contains(Refused("jsonb", x => ("a" + x.Doc).Length > 3), "'x.Doc', stored as jsonb,");
         StringAssert.Contains(Refused("ltree", x => x.Code + x.Doc + x.Other == "a"), "'x.Doc', stored as ltree, and 'x.Other', stored as ltree,");
+        StringAssert.Contains(Refused("vector(3)", x => x.Doc + x.Other == "a"), "'x.Doc', stored as vector(3), and 'x.Other', stored as vector(3),");
+        StringAssert.Contains(Refused("ext.halfvec", x => x.Doc + "[1]" == "a"), "'x.Doc', stored as ext.halfvec,");
         StringAssert.Contains(Refused("ltree", x => x.Code + (x.Maybe ?? x.Doc) == "a"), "'(x.Maybe ?? x.Doc)', stored as ltree,");
     }
 
@@ -91,6 +93,7 @@ public sealed class JoinedAsNoTextTests
     [TestMethod]
     [DataRow("jsonb")]
     [DataRow("ltree")]
+    [DataRow("vector")]
     public void A_key_is_what_EF_Cores_query_has(string storeType)
     {
         static string Plain(string sql) => sql.Replace("p.", "").Replace("(", "").Replace(")", "").Replace("COALESCE", "coalesce").Trim();
