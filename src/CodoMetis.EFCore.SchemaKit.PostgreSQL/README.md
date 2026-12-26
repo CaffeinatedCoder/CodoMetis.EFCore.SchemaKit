@@ -73,10 +73,15 @@ white space, and `NaN` is above every number. The
 [page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-postgresql)
 lists them.
 
-A key is written as EF Core writes the same lambda in a query, so that PostgreSQL uses the index for
-that query. Know what this means if you join strings that are stored as `jsonb` or `ltree`. PostgreSQL
-merges two `jsonb` values, so a unique index over `x.Doc + x.Other` compares the merged documents, as
-your query does. Between an `ltree` and a text it puts a dot. To compare the texts, write
+A key is written so that PostgreSQL can use the index for the query EF Core writes with the same
+lambda. For a few keys EF Core's query is another expression and does not use the index, for example
+`x.Code + x.Address` with an `IPAddress` that can be null, or a `string` stored as `ltree` joined to a
+number.
+
+Know what this means if you join strings that are stored as `jsonb`, `ltree`, `vector` or `halfvec`.
+PostgreSQL merges two `jsonb` values, so a unique index over `x.Doc + x.Other` compares the merged
+documents, as your query does. pgvector makes one vector of two in the same way. Between an `ltree`
+and a text PostgreSQL puts a dot. To compare the texts, write
 `pg.Unique(x => Sql.Raw<string>("{Doc}::text || {Other}::text"))`. In a condition such a `+` is
 rejected when your model is built, and the message says what to write.
 

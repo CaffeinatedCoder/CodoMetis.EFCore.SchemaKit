@@ -227,7 +227,8 @@ public abstract class SqlSpelling
 
     /// <summary>
     /// The places of the operands of a concatenation that the database joins by an operator of their own type, and not as
-    /// texts: PostgreSQL merges two <c>jsonb</c>. Empty where every operand is joined as C# joins it.
+    /// texts: PostgreSQL merges two <c>jsonb</c>. Beside them every other operand stored as such a type. Empty where every
+    /// operand is joined as C# joins it.
     /// </summary>
     /// <remarks>
     /// Asked of a condition, when its model is finalized. The condition would hold for other rows than its lambda, so

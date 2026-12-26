@@ -1800,11 +1800,15 @@ what is still missing: `[SchemaFunction]`).
   and its store type does not say it, a record (`A_domain_over_such_a_type_is_joined_as_the_type_is_and_no_model_says_so`). A key is there for EF Core's query, which has the same text and is served by it
   (`A_key_is_what_EF_Cores_query_has`); a condition answers as C# does, as #518 has it. Which operands those are is
   `SqlSpelling.JoinedAsNoText`, the provider's word, by default none; the kernel asks it where it writes the
-  concatenation of a condition from the model's facts, and names every one with its store type, or the way out led to
-  the next refusal. It is thrown when the lambda is bound, no finding with an id, so a snapshot is never asked.
+  concatenation of a condition from the model's facts, and names every operand stored as such a type, one that is written
+  as a text here too, or the way out led to the next refusal, or to a nullable `jsonb` left without a cast (22P02). It is thrown when the lambda is bound, no finding with an id, so a snapshot is never asked.
   `A_condition_is_refused_exactly_where_the_server_joins_otherwise` holds the list to the server: every operand beside
-  every other, two and three in a row, over nine store types, refused exactly where the value is not C#'s. A type that
-  gets a `||` of its own goes into that test first. A number in front of an `ltree` is no refusal: the server has no
+  every other, two and three in a row, over nine store types, refused exactly where the value is not C#'s. `JoinedConditionGridLiveTests` of
+  the kernel's tests asks the same of some 30,000 over a mixed table, each type under every name a model may state, beside a
+  number and a character, and follows the way out the message names for each that is refused. Two records there: a `??` over
+  two store types, two names of one type included, is told none and is taken and merged, and a `json` that can be null
+  behind the way out is rejected. A type that
+  gets a `||` of its own goes into those tests first. A number in front of an `ltree` is no refusal: the server has no
   operator for it. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under

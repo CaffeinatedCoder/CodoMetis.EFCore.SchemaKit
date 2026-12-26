@@ -215,6 +215,34 @@ public sealed class ConcatenationStoreTypeLiveTests
         CollectionAssert.AreEqual(new[] { "1" }, connection.Column("SELECT \"Id\"::text FROM papers"));
     }
 
+    /// <summary>With one that can be null further back, which the message names as well: left as it is, the server rejects it.</summary>
+    [TestMethod]
+    [DataRow("jsonb", "{\"a\": 1}", "{\"b\": 2}")]
+    [DataRow("ltree", "a.b", "c")]
+    public void With_one_that_can_be_null_the_way_out_is_the_text_of_each_that_is_named(string storeType, string doc, string other)
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        var rows = Fill(connection, storeType, doc, other);
+        var joined = $"{doc}{other}";
+        Assert.IsTrue(rows[0].Doc + rows[0].Other + rows[0].Maybe == joined);
+        StringAssert.Contains(Refusal(storeType, x => x.Doc + x.Other + x.Maybe == joined), "'x.Maybe' is stored as");
+
+        void Create(Expression<Func<Paper, bool>> where)
+        {
+            using var index = new PaperContext(storeType, where);
+            connection.Execute(index.Statement());
+        }
+
+        Create(x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + Sql.Raw<string>("{Maybe}::text") == joined);
+        var covered = connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{PaperContext.Index}'::regclass").Single();
+        CollectionAssert.AreEqual(new[] { "1" }, connection.Column($"SELECT \"Id\"::text FROM papers WHERE {covered}"));
+
+        connection.Execute($"DROP INDEX {PaperContext.Index}");
+        if (storeType == "jsonb")
+            Assert.AreEqual("22P02", Assert.ThrowsExactly<PostgresException>(() => Create(x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Maybe == joined)).SqlState);
+    }
+
     private static readonly System.Reflection.MethodInfo OfTexts = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
     private static readonly System.Reflection.MethodInfo OfObjects = typeof(string).GetMethod(nameof(string.Concat), [typeof(object), typeof(object)])!;
 
@@ -227,6 +255,7 @@ public sealed class ConcatenationStoreTypeLiveTests
         [
             Of(nameof(Paper.Code)), Expression.Constant("a"), Expression.Constant(ofTheType), Expression.Convert(Of(nameof(Paper.Total)), typeof(object)),
             Of(nameof(Paper.Doc)), Of(nameof(Paper.Other)), Of(nameof(Paper.Maybe)), Expression.Convert(Of(nameof(Paper.Doc)), typeof(object)),
+            Expression.Convert(Of(nameof(Paper.Maybe)), typeof(object)),
         ];
 
         Expression Join(Expression left, Expression right)

@@ -43,7 +43,7 @@ public sealed class JoinedAsNoTextTests
         foreach (var kind in kinds)
         {
             var message = Refused("jsonb", kind);
-            StringAssert.Contains(message, "does not join 'x.Doc', stored as jsonb, and 'x.Other', stored as jsonb, as a text there");
+            StringAssert.Contains(message, "not as texts: 'x.Doc' is stored as jsonb and 'x.Other' is stored as jsonb. The condition");
             StringAssert.Contains(message, "Sql.Raw<string>(\"… {Name} …\")");
         }
 
@@ -56,18 +56,23 @@ public sealed class JoinedAsNoTextTests
                 m.Entity<Paper>().DeclarePostgres(pg => [pg.BTree(x => x.Id, name: "ix")]);
                 foreach (var entity in m.Model.GetEntityTypes()) entity.Redeclare<PgIndex>(index => index.AndWhereUnchecked(PgSchema.Where(where).Predicate));
             });
-        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => _ = looped.Model).Message, "does not join 'x.Doc', stored as jsonb,");
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => _ = looped.Model).Message, "not as texts: 'x.Doc' is stored as jsonb");
     }
 
     [TestMethod]
     public void Each_operand_is_named_with_its_store_type()
     {
-        StringAssert.Contains(Refused("jsonb", x => x.Doc + "-" + x.Code == "a"), "does not join 'x.Doc', stored as jsonb, as a text");
-        StringAssert.Contains(Refused("jsonb", x => ("a" + x.Doc).Length > 3), "'x.Doc', stored as jsonb,");
-        StringAssert.Contains(Refused("ltree", x => x.Code + x.Doc + x.Other == "a"), "'x.Doc', stored as ltree, and 'x.Other', stored as ltree,");
-        StringAssert.Contains(Refused("vector(3)", x => x.Doc + x.Other == "a"), "'x.Doc', stored as vector(3), and 'x.Other', stored as vector(3),");
-        StringAssert.Contains(Refused("ext.halfvec", x => x.Doc + "[1]" == "a"), "'x.Doc', stored as ext.halfvec,");
-        StringAssert.Contains(Refused("ltree", x => x.Code + (x.Maybe ?? x.Doc) == "a"), "'(x.Maybe ?? x.Doc)', stored as ltree,");
+        StringAssert.Contains(Refused("jsonb", x => x.Doc + "-" + x.Code == "a"), "not as texts: 'x.Doc' is stored as jsonb");
+        StringAssert.Contains(Refused("jsonb", x => ("a" + x.Doc).Length > 3), "'x.Doc' is stored as jsonb");
+        StringAssert.Contains(Refused("ltree", x => x.Code + x.Doc + x.Other == "a"), "'x.Doc' is stored as ltree and 'x.Other' is stored as ltree");
+        StringAssert.Contains(Refused("vector(3)", x => x.Doc + x.Other == "a"), "'x.Doc' is stored as vector(3) and 'x.Other' is stored as vector(3)");
+        StringAssert.Contains(Refused("ext.halfvec", x => x.Doc + "[1]" == "a"), "'x.Doc' is stored as ext.halfvec");
+
+        // One that is a text already is named too: with the first two as SQL it was coalesce("Maybe", ''), which is no jsonb (22P02).
+        StringAssert.Contains(Refused("jsonb", x => x.Doc + x.Other + x.Maybe == "a"), "'x.Doc' is stored as jsonb and 'x.Other' is stored as jsonb and 'x.Maybe' is stored as jsonb.");
+        StringAssert.Contains(Refused("jsonb", x => x.Doc + "-" + x.Maybe == "a"), "'x.Doc' is stored as jsonb and 'x.Maybe' is stored as jsonb.");
+        StringAssert.Contains(Refused("jsonb", x => x.Doc + "-" + x.Code == "a"), "with the property's path and a cast to the database's text type");
+        StringAssert.Contains(Refused("ltree", x => x.Code + (x.Maybe ?? x.Doc) == "a"), "'(x.Maybe ?? x.Doc)' is stored as ltree");
     }
 
     /// <summary>The same lambda is a key, SQL written by hand is a text to whoever wrote it, and a text column in front makes a text of a <c>jsonb</c>.</summary>

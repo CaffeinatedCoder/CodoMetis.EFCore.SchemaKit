@@ -672,9 +672,9 @@ internal static class SchemaKitStrings
            "property's path, Sql.Raw<string>(\"… {Name} …\").";
 
     public static string JoinedAsNoText(object concatenation, IReadOnlyList<(object Operand, string? StoreType)> operands)
-        => $"The condition reads '{concatenation}', and the database does not join {string.Join(" and ", operands.Select(o => $"'{o.Operand}', stored as {o.StoreType},"))} " +
-           "as a text there, but by an operator of the type's own. The condition would hold for other rows than the lambda. Write the text of each as SQL " +
-           "with the property's path, Sql.Raw<string>(\"… {Name} …\").";
+        => $"The condition reads '{concatenation}', and the database joins values there by an operator of their type's own, and not as texts: " +
+           $"{string.Join(" and ", operands.Select(o => $"'{o.Operand}' is stored as {o.StoreType}"))}. The condition would hold for other rows than the lambda. " +
+           "Write the text of each as SQL with the property's path and a cast to the database's text type, Sql.Raw<string>(\"… {Name} …\").";
 
     public static string LiteralNotTranslated(Type type)
         => $"A value of type '{type.Name}' cannot be written as a SQL literal in a declaration: only strings, booleans and " +

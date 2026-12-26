@@ -190,12 +190,13 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // merged with another, and a literal beside one is read as JSON. In front of a number both are cast, and a number in
     // front of an ltree is the server's to reject. pgvector's vector and halfvec are joined as a jsonb is, each with the
     // other too: [1,2] and [3] are [1,2,3]. A domain over one of the four is joined as it is, and no store type says so.
-    // All of the types are named, or the way out led to the next refusal.
+    // All of the types are named, one that is written as a text here too, or the way out led to the next refusal, or past
+    // the cast of one that can be null: "Doc" || "Other" || coalesce("Maybe", '') is rejected with the first two cast (22P02).
     /// <inheritdoc />
     public override IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands)
     {
         return Enumerable.Range(0, operands.Count).Any(IsJoinedByItsOwn)
-            ? [.. Enumerable.Range(0, operands.Count).Where(i => IsStoredAs(operands[i], "ltree") || Merges(operands[i]) is not null)]
+            ? [.. Enumerable.Range(0, operands.Count).Where(i => HasItsOwn.Any(type => IsOfType(operands[i], type)))]
             : [];
 
         bool IsJoinedByItsOwn(int i)
@@ -210,9 +211,16 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
             => IsStoredAs(operand, "jsonb") ? "jsonb" : IsStoredAs(operand, "vector") || IsStoredAs(operand, "halfvec") ? "vector" : null;
 
         // By any name of the type: the operator is the same for ext.ltree.
+        static bool IsOfType(SpelledOperand operand, string type)
+            => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, type);
+
+        // And not written as a text: one that can be null is cast under an object, and as a string where '' is no value of it.
         static bool IsStoredAs(SpelledOperand operand, string type)
-            => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, type) && !(IsNoText(operand) && IsText(operand));
+            => IsOfType(operand, type) && !(operand.CanBeNull && (operand.Type != typeof(string) || IsNoText(operand) && !PgKeyTypes.HasAnEmptyText(operand.StoreType!)));
     }
+
+    // The types with a || of their own that a string can be stored in.
+    private static readonly string[] HasItsOwn = ["ltree", "jsonb", "vector", "halfvec"];
 
     // As they are written: a string that can be null is a text unless it is coalesced as what its column is.
     private static bool IsText(SpelledOperand operand)

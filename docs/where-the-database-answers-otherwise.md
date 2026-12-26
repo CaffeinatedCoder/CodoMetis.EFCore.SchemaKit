@@ -88,4 +88,5 @@ is rejected with a message that says how:
   stored. Your model fails to build (`NotSupportedException`).
 
 Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Server 2022:
-`LambdaOverARowLiveTests`, and `ConcatenationStoreTypeLiveTests` for `jsonb` and `ltree`.
+`LambdaOverARowLiveTests`, and `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
+`vector`, `halfvec` and a domain over one.
