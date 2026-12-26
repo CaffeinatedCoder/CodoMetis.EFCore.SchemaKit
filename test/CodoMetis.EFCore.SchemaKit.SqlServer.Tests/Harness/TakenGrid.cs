@@ -59,12 +59,17 @@ internal static class TakenGrid
     /// <summary>A store type, and the property that is mapped to it.</summary>
     public abstract record Mapped(string Type)
     {
+        /// <summary>The C# type of the property, without the <see cref="Nullable{T}" />.</summary>
+        public abstract Type Clr { get; }
+
         /// <summary>The table with the column as the option has it, and an index of the kind on it where there is one.</summary>
         public abstract Context Of(string option, string? kind = null, string with = "");
     }
 
     private sealed record Mapped<T>(string Type, T Value) : Mapped(Type)
     {
+        public override Type Clr => Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+
         private static readonly SqlServerSchema<Row<T>> Ss = SqlServerSchema.For<Row<T>>();
 
         public override Context Of(string option, string? kind = null, string with = "") => Context.With(modelBuilder =>

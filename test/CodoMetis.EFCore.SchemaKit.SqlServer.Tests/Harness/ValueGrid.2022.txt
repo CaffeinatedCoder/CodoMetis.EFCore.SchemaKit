@@ -1,0 +1,389 @@
+bigint Int64: every value
+int Int32: every value
+smallint Int16: every value
+tinyint Byte: every value
+bit Boolean: every value
+decimal(18,2) Decimal: 1 2 3 4 5 6 7 8
+money Decimal: 1 2 3 4 5 6 7 8
+smallmoney Decimal: 1 2 3 4 5 6 7 8
+float Double: 1 2 3 4 5 6
+float Double | C == 6 [index]: true of 1, not of 6
+float Double | member == 6 [index]: true of 1, not of 6
+float Double | N != 6 [index]: true of 2 3 4 5 6, not of 1 2 3 4 5 10
+float Double | C < 6 [index]: true of 2 4, not of 1 2 4
+float Double | member < 6 [index]: true of 2 4, not of 1 2 4
+float Double | C > 6 [index]: true of 3 5 6, not of 3 5
+float Double | member > 6 [index]: true of 3 5 6, not of 3 5
+float Double | literal 6 [select]: is 0, and not the parameter
+real Single: 1 2 3 4 5 6
+date DateOnly: every value
+date DateTime: every value
+date DateTime | C == 2 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 3 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 4 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 5 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 6 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 9 [index]: true of 9, not of none
+date DateTime | C == 10 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 11 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | C == 12 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 2 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 3 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 4 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 5 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 6 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 9 [index]: true of 9, not of none
+date DateTime | member == 10 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 11 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | member == 12 [index]: true of 1 2 3 4 5 6 10 11 12, not of none
+date DateTime | N != 2 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 3 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 4 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 5 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 6 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 9 [index]: true of 1 2 3 4 5 6 7 8 10 11 12 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 10 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 11 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | N != 12 [index]: true of 7 8 9 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+date DateTime | C < 2 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 3 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 4 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 5 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 6 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 9 [index]: true of 1 2 3 4 5 6 7 8 10 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+date DateTime | C < 10 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 11 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | C < 12 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 2 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 3 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 4 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 5 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 6 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 9 [index]: true of 1 2 3 4 5 6 7 8 10 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+date DateTime | member < 10 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 11 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | member < 12 [index]: true of 7 8 13, not of 1 2 3 4 5 6 7 8 10 11 12 13
+date DateTime | literal 2 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 3 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 4 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 5 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 6 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 9 [select]: is 9999-12-31T00:00:00, as the parameter is
+date DateTime | literal 10 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 11 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 12 [select]: is 2026-01-02T00:00:00, as the parameter is
+datetime DateTime: 1 2 3 4 5 6 9 10 11 12 13 14
+datetime DateTime | C == 3 [index]: true of 3 4 5, not of none
+datetime DateTime | C == 4 [index]: true of 3 4 5, not of none
+datetime DateTime | C == 5 [index]: true of 3 4 5, not of none
+datetime DateTime | C == 6 [index]: true of 2 6, not of none
+datetime DateTime | C == 7 [index]: 10612
+datetime DateTime | C == 8 [index]: 10612
+datetime DateTime | C == 9 [index]: 10612
+datetime DateTime | C == 11 [index]: true of 10 11, not of none
+datetime DateTime | member == 3 [index]: true of 3 4 5, not of none
+datetime DateTime | member == 4 [index]: true of 3 4 5, not of none
+datetime DateTime | member == 5 [index]: true of 3 4 5, not of none
+datetime DateTime | member == 6 [index]: true of 2 6, not of none
+datetime DateTime | member == 7 [index]: 10612
+datetime DateTime | member == 8 [index]: 10612
+datetime DateTime | member == 9 [index]: 10612
+datetime DateTime | member == 11 [index]: true of 10 11, not of none
+datetime DateTime | N != 3 [index]: true of 1 2 6 9 10 11 12 13 14 15, not of 1 2 3 4 5 6 9 10 11 12 13 14 15
+datetime DateTime | N != 4 [index]: true of 1 2 6 9 10 11 12 13 14 15, not of 1 2 3 4 5 6 9 10 11 12 13 14 15
+datetime DateTime | N != 5 [index]: true of 1 2 6 9 10 11 12 13 14 15, not of 1 2 3 4 5 6 9 10 11 12 13 14 15
+datetime DateTime | N != 6 [index]: true of 1 3 4 5 9 10 11 12 13 14 15, not of 1 2 3 4 5 6 9 10 11 12 13 14 15
+datetime DateTime | N != 7 [index]: 10612
+datetime DateTime | N != 8 [index]: 10612
+datetime DateTime | N != 9 [index]: 10612
+datetime DateTime | N != 11 [index]: true of 1 2 3 4 5 6 9 12 13 14 15, not of 1 2 3 4 5 6 9 10 11 12 13 14 15
+datetime DateTime | C < 3 [index]: true of 1 2 6 10 11 12 13, not of 1 2 3 4 5 6 10 11 12 13
+datetime DateTime | C < 4 [index]: true of 1 2 6 10 11 12 13, not of 1 2 3 4 5 6 10 11 12 13
+datetime DateTime | C < 5 [index]: true of 1 2 6 10 11 12 13, not of 1 2 3 4 5 6 10 11 12 13
+datetime DateTime | C < 6 [index]: true of 1 12 13, not of 1 2 6 12 13
+datetime DateTime | C < 7 [index]: 10612
+datetime DateTime | C < 8 [index]: 10612
+datetime DateTime | C < 9 [index]: 10612
+datetime DateTime | C < 11 [index]: true of 1 2 6 12 13, not of 1 2 6 10 11 12 13
+datetime DateTime | member < 3 [index]: true of 1 2 6 10 11 12 13, not of 1 2 3 4 5 6 10 11 12 13
+datetime DateTime | member < 4 [index]: true of 1 2 6 10 11 12 13, not of 1 2 3 4 5 6 10 11 12 13
+datetime DateTime | member < 5 [index]: true of 1 2 6 10 11 12 13, not of 1 2 3 4 5 6 10 11 12 13
+datetime DateTime | member < 6 [index]: true of 1 12 13, not of 1 2 6 12 13
+datetime DateTime | member < 7 [index]: 10612
+datetime DateTime | member < 8 [index]: 10612
+datetime DateTime | member < 9 [index]: 10612
+datetime DateTime | member < 11 [index]: true of 1 2 6 12 13, not of 1 2 6 10 11 12 13
+datetime DateTime | C > 7 [index]: 10612
+datetime DateTime | C > 8 [index]: 10612
+datetime DateTime | C > 9 [index]: 10612
+datetime DateTime | member > 7 [index]: 10612
+datetime DateTime | member > 8 [index]: 10612
+datetime DateTime | member > 9 [index]: 10612
+datetime DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123, as the parameter is
+datetime DateTime | literal 4 [select]: is 2026-01-02T03:04:05.123, as the parameter is
+datetime DateTime | literal 5 [select]: is 2026-01-02T03:04:05.123, as the parameter is
+datetime DateTime | literal 6 [select]: is 2026-01-02T03:04:05, as the parameter is
+datetime DateTime | literal 9 [select]: 242
+datetime DateTime | literal 11 [select]: is 2026-01-02T03:04:05.003, as the parameter is
+datetime2 DateTime: every value
+datetimeoffset DateTimeOffset: every value
+smalldatetime DateTime: 1 2 3 4 5 6 10 11 12 13 14
+smalldatetime DateTime | C == 2 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | C == 3 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | C == 4 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | C == 5 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | C == 6 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | C == 7 [index]: 10612
+smalldatetime DateTime | C == 8 [index]: 10612
+smalldatetime DateTime | C == 9 [index]: 10612
+smalldatetime DateTime | C == 10 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | C == 11 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 2 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 3 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 4 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 5 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 6 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 7 [index]: 10612
+smalldatetime DateTime | member == 8 [index]: 10612
+smalldatetime DateTime | member == 9 [index]: 10612
+smalldatetime DateTime | member == 10 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | member == 11 [index]: true of 2 3 4 5 6 10 11 12, not of none
+smalldatetime DateTime | N != 2 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | N != 3 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | N != 4 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | N != 5 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | N != 6 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | N != 7 [index]: 10612
+smalldatetime DateTime | N != 8 [index]: 10612
+smalldatetime DateTime | N != 9 [index]: 10612
+smalldatetime DateTime | N != 10 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | N != 11 [index]: true of 1 13 14 15, not of 1 2 3 4 5 6 10 11 12 13 14 15
+smalldatetime DateTime | C < 2 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C < 3 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C < 4 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C < 5 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C < 6 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C < 7 [index]: 10612
+smalldatetime DateTime | C < 8 [index]: 10612
+smalldatetime DateTime | C < 9 [index]: 10612
+smalldatetime DateTime | C < 10 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C < 11 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 2 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 3 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 4 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 5 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 6 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 7 [index]: 10612
+smalldatetime DateTime | member < 8 [index]: 10612
+smalldatetime DateTime | member < 9 [index]: 10612
+smalldatetime DateTime | member < 10 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | member < 11 [index]: true of 1 13, not of 1 2 3 4 5 6 10 11 12 13
+smalldatetime DateTime | C > 7 [index]: 10612
+smalldatetime DateTime | C > 8 [index]: 10612
+smalldatetime DateTime | C > 9 [index]: 10612
+smalldatetime DateTime | member > 7 [index]: 10612
+smalldatetime DateTime | member > 8 [index]: 10612
+smalldatetime DateTime | member > 9 [index]: 10612
+smalldatetime DateTime | literal 2 [select]: is 2026-01-02T03:04:00, as the parameter is
+smalldatetime DateTime | literal 3 [select]: is 2026-01-02T03:04:00, as the parameter is
+smalldatetime DateTime | literal 4 [select]: is 2026-01-02T03:04:00, as the parameter is
+smalldatetime DateTime | literal 5 [select]: is 2026-01-02T03:04:00, as the parameter is
+smalldatetime DateTime | literal 6 [select]: is 2026-01-02T03:04:00, as the parameter is
+smalldatetime DateTime | literal 10 [select]: is 2026-01-02T03:04:00, as the parameter is
+smalldatetime DateTime | literal 11 [select]: is 2026-01-02T03:04:00, as the parameter is
+time TimeOnly: every value
+time TimeSpan: 1 4 9 10 11
+time TimeSpan | C == 2 [index]: true of 4, not of none
+time TimeSpan | C == 3 [index]: true of 4, not of none
+time TimeSpan | C == 5 [index]: true of 4, not of none
+time TimeSpan | C == 6 [index]: true of 1, not of none
+time TimeSpan | C == 7 [index]: true of 1, not of none
+time TimeSpan | member == 2 [index]: true of 4, not of none
+time TimeSpan | member == 3 [index]: true of 4, not of none
+time TimeSpan | member == 5 [index]: true of 4, not of none
+time TimeSpan | member == 6 [index]: true of 1, not of none
+time TimeSpan | member == 7 [index]: true of 1, not of none
+time TimeSpan | N != 2 [index]: true of 1 9 10 11 14, not of 1 4 9 10 11 14
+time TimeSpan | N != 3 [index]: true of 1 9 10 11 14, not of 1 4 9 10 11 14
+time TimeSpan | N != 5 [index]: true of 1 9 10 11 14, not of 1 4 9 10 11 14
+time TimeSpan | N != 6 [index]: true of 4 9 10 11, not of 1 4 9 10 11 14
+time TimeSpan | N != 7 [index]: true of 4 9 10 11, not of 1 4 9 10 11 14
+time TimeSpan | C < 2 [index]: true of 1, not of 1 4 9 10 11
+time TimeSpan | C < 3 [index]: true of 1, not of none
+time TimeSpan | C < 5 [index]: true of 1, not of none
+time TimeSpan | C < 6 [index]: true of none, not of 1 4 9 10 11
+time TimeSpan | C < 12 [index]: true of 1 4 9 10 11, not of none
+time TimeSpan | member < 2 [index]: true of 1, not of 1 4 9 10 11
+time TimeSpan | member < 3 [index]: true of 1, not of none
+time TimeSpan | member < 5 [index]: true of 1, not of none
+time TimeSpan | member < 6 [index]: true of none, not of 1 4 9 10 11
+time TimeSpan | member < 12 [index]: true of 1 4 9 10 11, not of none
+time TimeSpan | C > 2 [index]: true of 9 10 11, not of none
+time TimeSpan | C > 3 [index]: true of 9 10 11, not of 1 4 9 10 11
+time TimeSpan | C > 5 [index]: true of 9 10 11, not of 1 4 9 10 11
+time TimeSpan | C > 6 [index]: true of 4 9 10 11, not of none
+time TimeSpan | C > 7 [index]: true of 4 9 10 11, not of 1 4 9 10 11
+time TimeSpan | C > 12 [index]: true of none, not of 1 4 9 10 11
+time TimeSpan | member > 2 [index]: true of 9 10 11, not of none
+time TimeSpan | member > 3 [index]: true of 9 10 11, not of 1 4 9 10 11
+time TimeSpan | member > 5 [index]: true of 9 10 11, not of 1 4 9 10 11
+time TimeSpan | member > 6 [index]: true of 4 9 10 11, not of none
+time TimeSpan | member > 7 [index]: true of 4 9 10 11, not of 1 4 9 10 11
+time TimeSpan | member > 12 [index]: true of none, not of 1 4 9 10 11
+time TimeSpan | literal 2 [select]: is 02:03:04, and the parameter is refused with OverflowException
+time TimeSpan | literal 3 [select]: is 02:03:04, and the parameter is refused with OverflowException
+time TimeSpan | literal 5 [select]: is 02:03:04, and the parameter is refused with OverflowException
+time TimeSpan | literal 6 [select]: is 00:00:00, and the parameter is refused with OverflowException
+time TimeSpan | literal 7 [select]: is 00:00:00, and the parameter is refused with OverflowException
+time TimeSpan | literal 8 [select]: is 02:03:04.5000000, and the parameter is refused with OverflowException
+time TimeSpan | literal 12 [select]: is 02:48:05.4775808, and the parameter is refused with OverflowException
+time TimeSpan | literal 13 [select]: is 02:48:05.4775807, and the parameter is refused with OverflowException
+char(10) String: 1 2 3 4 5 6 7 8
+char(10) String | C == 1 [index]: true of 1, not of none
+char(10) String | C == 2 [index]: true of 2 3 5, not of none
+char(10) String | C == 3 [index]: true of 2 3 5, not of none
+char(10) String | C == 4 [index]: true of 4, not of none
+char(10) String | C == 5 [index]: true of 2 3 5, not of none
+char(10) String | C == 6 [index]: true of 6, not of none
+char(10) String | C == 7 [index]: true of 7, not of none
+char(10) String | member == 1 [index]: 10611
+char(10) String | member == 2 [index]: 10611
+char(10) String | member == 3 [index]: 10611
+char(10) String | member == 4 [index]: 10611
+char(10) String | member == 5 [index]: 10611
+char(10) String | member == 6 [index]: 10611
+char(10) String | member == 7 [index]: 10611
+char(10) String | member == 8 [index]: 10611
+char(10) String | member == 9 [index]: 10611
+char(10) String | N != 1 [index]: true of 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 7 8 10
+char(10) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+char(10) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+char(10) String | N != 4 [index]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+char(10) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+char(10) String | N != 6 [index]: true of 1 2 3 4 5 7 8 10, not of 1 2 3 4 5 6 7 8 10
+char(10) String | N != 7 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 10
+char(10) String | literal 7 [select]: is "l", as the parameter is
+varchar(10) String: 1 2 3 4 5 6 7 8
+varchar(10) String | C == 2 [index]: true of 2 3 5, not of 2
+varchar(10) String | C == 3 [index]: true of 2 3 5, not of 3
+varchar(10) String | C == 5 [index]: true of 2 3 5, not of 5
+varchar(10) String | C == 7 [index]: true of 7, not of none
+varchar(10) String | member == 1 [index]: 10611
+varchar(10) String | member == 2 [index]: 10611
+varchar(10) String | member == 3 [index]: 10611
+varchar(10) String | member == 4 [index]: 10611
+varchar(10) String | member == 5 [index]: 10611
+varchar(10) String | member == 6 [index]: 10611
+varchar(10) String | member == 7 [index]: 10611
+varchar(10) String | member == 8 [index]: 10611
+varchar(10) String | member == 9 [index]: 10611
+varchar(10) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 3 4 5 6 7 8 10
+varchar(10) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 4 5 6 7 8 10
+varchar(10) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 6 7 8 10
+varchar(10) String | N != 7 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 10
+varchar(10) String | literal 7 [select]: is "l", as the parameter is
+varchar(max) String: every value
+varchar(max) String | C == 2 [index]: true of 2 3 5, not of 2
+varchar(max) String | C == 3 [index]: true of 2 3 5, not of 3
+varchar(max) String | C == 5 [index]: true of 2 3 5, not of 5
+varchar(max) String | C == 7 [index]: true of 7, not of none
+varchar(max) String | member == 1 [index]: 10611
+varchar(max) String | member == 2 [index]: 10611
+varchar(max) String | member == 3 [index]: 10611
+varchar(max) String | member == 4 [index]: 10611
+varchar(max) String | member == 5 [index]: 10611
+varchar(max) String | member == 6 [index]: 10611
+varchar(max) String | member == 7 [index]: 10611
+varchar(max) String | N != 2 [index]: true of 1 4 6 7 8, not of 1 3 4 5 6 7 8
+varchar(max) String | N != 3 [index]: true of 1 4 6 7 8, not of 1 2 4 5 6 7 8
+varchar(max) String | N != 5 [index]: true of 1 4 6 7 8, not of 1 2 3 4 6 7 8
+varchar(max) String | N != 7 [index]: true of 1 2 3 4 5 6 8, not of 1 2 3 4 5 6 7 8
+varchar(max) String | literal 7 [select]: is "l", as the parameter is
+nchar(10) String: 1 2 3 4 5 6 7 8
+nchar(10) String | C == 1 [index]: true of 1, not of none
+nchar(10) String | C == 2 [index]: true of 2 3 5, not of none
+nchar(10) String | C == 3 [index]: true of 2 3 5, not of none
+nchar(10) String | C == 4 [index]: true of 4, not of none
+nchar(10) String | C == 5 [index]: true of 2 3 5, not of none
+nchar(10) String | C == 6 [index]: true of 6, not of none
+nchar(10) String | C == 7 [index]: true of 7, not of none
+nchar(10) String | member == 1 [index]: true of 1, not of none
+nchar(10) String | member == 2 [index]: true of 2 3 5, not of none
+nchar(10) String | member == 3 [index]: true of 2 3 5, not of none
+nchar(10) String | member == 4 [index]: true of 4, not of none
+nchar(10) String | member == 5 [index]: true of 2 3 5, not of none
+nchar(10) String | member == 6 [index]: true of 6, not of none
+nchar(10) String | member == 7 [index]: true of 7, not of none
+nchar(10) String | N != 1 [index]: true of 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 7 8 10
+nchar(10) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+nchar(10) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+nchar(10) String | N != 4 [index]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+nchar(10) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
+nchar(10) String | N != 6 [index]: true of 1 2 3 4 5 7 8 10, not of 1 2 3 4 5 6 7 8 10
+nchar(10) String | N != 7 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 10
+nvarchar(50) String: 1 2 3 4 5 6 7 8
+nvarchar(50) String | C == 2 [index]: true of 2 3 5, not of 2
+nvarchar(50) String | C == 3 [index]: true of 2 3 5, not of 3
+nvarchar(50) String | C == 5 [index]: true of 2 3 5, not of 5
+nvarchar(50) String | member == 2 [index]: true of 2 3 5, not of 2
+nvarchar(50) String | member == 3 [index]: true of 2 3 5, not of 3
+nvarchar(50) String | member == 5 [index]: true of 2 3 5, not of 5
+nvarchar(50) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 3 4 5 6 7 8 10
+nvarchar(50) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 4 5 6 7 8 10
+nvarchar(50) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 6 7 8 10
+nvarchar(max) String: every value
+nvarchar(max) String | C == 2 [index]: true of 2 3 5, not of 2
+nvarchar(max) String | C == 3 [index]: true of 2 3 5, not of 3
+nvarchar(max) String | C == 5 [index]: true of 2 3 5, not of 5
+nvarchar(max) String | member == 2 [index]: true of 2 3 5, not of 2
+nvarchar(max) String | member == 3 [index]: true of 2 3 5, not of 3
+nvarchar(max) String | member == 5 [index]: true of 2 3 5, not of 5
+nvarchar(max) String | N != 2 [index]: true of 1 4 6 7 8, not of 1 3 4 5 6 7 8
+nvarchar(max) String | N != 3 [index]: true of 1 4 6 7 8, not of 1 2 4 5 6 7 8
+nvarchar(max) String | N != 5 [index]: true of 1 4 6 7 8, not of 1 2 3 4 6 7 8
+text String: every cell is refused
+ntext String: every cell is refused
+xml String: every cell is refused
+binary(10) Byte[]: 1 2 3 4 5
+binary(10) Byte[] | C == 1 [index]: true of 1, not of none
+binary(10) Byte[] | C == 2 [index]: true of 2, not of none
+binary(10) Byte[] | C == 3 [index]: true of 3 4, not of none
+binary(10) Byte[] | C == 4 [index]: true of 3 4, not of none
+binary(10) Byte[] | member == 1 [index]: true of 1, not of none
+binary(10) Byte[] | member == 2 [index]: true of 2, not of none
+binary(10) Byte[] | member == 3 [index]: true of 3 4, not of none
+binary(10) Byte[] | member == 4 [index]: true of 3 4, not of none
+binary(10) Byte[] | N != 1 [index]: true of 2 3 4 5, not of 1 2 3 4 5 7
+binary(10) Byte[] | N != 2 [index]: true of 1 3 4 5 7, not of 1 2 3 4 5 7
+binary(10) Byte[] | N != 3 [index]: true of 1 2 5 7, not of 1 2 3 4 5 7
+binary(10) Byte[] | N != 4 [index]: true of 1 2 5 7, not of 1 2 3 4 5 7
+varbinary(900) Byte[]: every value
+varbinary(900) Byte[] | C == 3 [index]: true of 3 4, not of 3
+varbinary(900) Byte[] | C == 4 [index]: true of 3 4, not of 4
+varbinary(900) Byte[] | member == 3 [index]: true of 3 4, not of 3
+varbinary(900) Byte[] | member == 4 [index]: true of 3 4, not of 4
+varbinary(900) Byte[] | N != 3 [index]: true of 1 2 5, not of 1 2 4 5
+varbinary(900) Byte[] | N != 4 [index]: true of 1 2 5, not of 1 2 3 5
+varbinary(max) Byte[]: every value
+varbinary(max) Byte[] | C == 3 [index]: true of 3 4, not of 3
+varbinary(max) Byte[] | C == 4 [index]: true of 3 4, not of 4
+varbinary(max) Byte[] | member == 3 [index]: true of 3 4, not of 3
+varbinary(max) Byte[] | member == 4 [index]: true of 3 4, not of 4
+varbinary(max) Byte[] | N != 3 [index]: true of 1 2 5, not of 1 2 4 5
+varbinary(max) Byte[] | N != 4 [index]: true of 1 2 5, not of 1 2 3 5
+image Byte[]: every cell is refused
+rowversion Byte[]: every value
+hierarchyid Byte[]: every cell is refused
+geography Byte[]: every cell is refused
+geometry Byte[]: every cell is refused
+uniqueidentifier Guid: every value
+sql_variant Object: every value
+smallint SByte: every value
+int UInt16: every value
+bigint UInt32: every value
+decimal(20,0) UInt64: every value
+nvarchar(1) Char: every value
+nvarchar(1) Char | C == 1 [index]: true of 1 2, not of 1
+nvarchar(1) Char | C == 2 [index]: true of 1 2, not of 2
+nvarchar(1) Char | N != 1 [index]: true of 3 4 5, not of 2 3 4 5
+nvarchar(1) Char | N != 2 [index]: true of 3 4 5, not of 1 3 4 5 6

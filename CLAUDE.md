@@ -88,6 +88,10 @@ SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgr
 dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridTests"
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridLiveTests"
 
+# What a value beside a column of every store type means: without a server, and on one (the same names in the SQL Server package's tests)
+dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ValueGridTests"
+SCHEMAKIT_WRITE_VALUE_GRID=1 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ValueGridLiveTests"
+
 # One class, one method
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "ClassName~WiringConditionTests"
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "FullyQualifiedName~C05_replace_service_before"
@@ -1829,6 +1833,23 @@ what is still missing: `[SchemaFunction]`).
 - **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
   conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
   compiled lambda is true of. The sweep stops at two constructs and compares texts.
+- **What a value or a second operand beside a column means is a grid over every store type, and C#
+  over the row its oracle** (#691, `ValueGrid`, with `PgValueGrid` and `SqlServerValueGrid`). Seven
+  defects were found in a day, each beside a column whose store type is not its C# type's default,
+  and the sweeps saw none: EF Core's query has the same literal. The axes are data: the store types
+  of `TakenGrid` under each C# type the provider maps to them, which is read from its mapping source
+  (`Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason`), the values of each type,
+  and the places: compared, through a value object's member, behind a `??`, and joined to a text, a
+  literal and a number. Each cell is created by the migration's statement over rows that hold the
+  values, and its rows are the compiled lambda's over the rows read back. **A cell that is not right
+  is a line of the server's file, `ValueGrid.16.txt`, `ValueGrid.18.txt` or `ValueGrid.2022.txt`, and has one
+  entry of `Known` in `ValueGridTests`, with its issue** or the page that says it. A fix takes its lines
+  out, and the entry with the last. `ValueGrid.txt` has the text of every cell, so a run without a server
+  fails when a text moves that the server was not asked about; `SCHEMAKIT_WRITE_VALUE_GRID` writes the
+  files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
+  value, type or place is one line. Not in it: a property the consumer gives a converter, which is
+  `ConvertedPropertyTests`' subject, and what the text of a date or a number is in a key, which is
+  the database's own (#518): there a key is asked only whether it is taken and is a text.
 - **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the
   lambda is written the C# types could say it too, but the one thing kept of that translation is
   whether a key is a property (`KeyTarget.Of`), and `x.Code ?? "none"` is none

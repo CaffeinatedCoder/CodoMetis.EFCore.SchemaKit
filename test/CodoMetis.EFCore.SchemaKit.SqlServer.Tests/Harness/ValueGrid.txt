@@ -1,0 +1,1071 @@
+bigint Int64
+  values: 1 = 0 | 2 = -5 | 3 = -9223372036854775808 | 4 = 9223372036854775807
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(-5 AS bigint)
+  C == 3: [C] = CAST(-9223372036854775808 AS bigint)
+  C == 4: [C] = CAST(9223372036854775807 AS bigint)
+  member == 1: [M] = CAST(0 AS bigint)
+  member == 2: [M] = CAST(-5 AS bigint)
+  member == 3: [M] = CAST(-9223372036854775808 AS bigint)
+  member == 4: [M] = CAST(9223372036854775807 AS bigint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(-5 AS bigint)
+  N != 3: [N] <> CAST(-9223372036854775808 AS bigint)
+  N != 4: [N] <> CAST(9223372036854775807 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+int Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = -5
+  C == 3: [C] = -2147483648
+  C == 4: [C] = 2147483647
+  member == 1: [M] = 0
+  member == 2: [M] = -5
+  member == 3: [M] = -2147483648
+  member == 4: [M] = 2147483647
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> -5
+  N != 3: [N] <> -2147483648
+  N != 4: [N] <> 2147483647
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+smallint Int16
+  values: 1 = 0 | 2 = -5 | 3 = -32768 | 4 = 32767
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS smallint)
+  C == 2: [C] = CAST(-5 AS smallint)
+  C == 3: [C] = CAST(-32768 AS smallint)
+  C == 4: [C] = CAST(32767 AS smallint)
+  member == 1: [M] = CAST(0 AS smallint)
+  member == 2: [M] = CAST(-5 AS smallint)
+  member == 3: [M] = CAST(-32768 AS smallint)
+  member == 4: [M] = CAST(32767 AS smallint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS smallint)
+  N != 2: [N] <> CAST(-5 AS smallint)
+  N != 3: [N] <> CAST(-32768 AS smallint)
+  N != 4: [N] <> CAST(32767 AS smallint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+tinyint Byte
+  values: 1 = 0 | 2 = 5 | 3 = 255
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS tinyint)
+  C == 2: [C] = CAST(5 AS tinyint)
+  C == 3: [C] = CAST(255 AS tinyint)
+  member == 1: [M] = CAST(0 AS tinyint)
+  member == 2: [M] = CAST(5 AS tinyint)
+  member == 3: [M] = CAST(255 AS tinyint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS tinyint)
+  N != 2: [N] <> CAST(5 AS tinyint)
+  N != 3: [N] <> CAST(255 AS tinyint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+bit Boolean
+  values: 1 = True | 2 = False
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(1 AS bit)
+  C == 2: [C] = CAST(0 AS bit)
+  member == 1: [M] = CAST(1 AS bit)
+  member == 2: [M] = CAST(0 AS bit)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(1 AS bit)
+  N != 2: [N] <> CAST(0 AS bit)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,2) Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 9999999999999999.99 | 8 = -9999999999999999.99 | 9 = 10000000000000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 5.5
+  C == 4: [C] = 1.234567
+  C == 5: [C] = 1.23
+  C == 6: [C] = 1.2346
+  C == 7: [C] = 9999999999999999.99
+  C == 8: [C] = -9999999999999999.99
+  C == 9: [C] = 10000000000000000.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = -5.5
+  member == 3: [M] = 5.5
+  member == 4: [M] = 1.234567
+  member == 5: [M] = 1.23
+  member == 6: [M] = 1.2346
+  member == 7: [M] = 9999999999999999.99
+  member == 8: [M] = -9999999999999999.99
+  member == 9: [M] = 10000000000000000.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 5.5
+  N != 4: [N] <> 1.234567
+  N != 5: [N] <> 1.23
+  N != 6: [N] <> 1.2346
+  N != 7: [N] <> 9999999999999999.99
+  N != 8: [N] <> -9999999999999999.99
+  N != 9: [N] <> 10000000000000000.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+money Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 922337203685477.5807 | 8 = -922337203685477.5808 | 9 = 922337203685477.5808
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 5.5
+  C == 4: [C] = 1.234567
+  C == 5: [C] = 1.23
+  C == 6: [C] = 1.2346
+  C == 7: [C] = 922337203685477.5807
+  C == 8: [C] = -922337203685477.5808
+  C == 9: [C] = 922337203685477.5808
+  member == 1: [M] = 0.0
+  member == 2: [M] = -5.5
+  member == 3: [M] = 5.5
+  member == 4: [M] = 1.234567
+  member == 5: [M] = 1.23
+  member == 6: [M] = 1.2346
+  member == 7: [M] = 922337203685477.5807
+  member == 8: [M] = -922337203685477.5808
+  member == 9: [M] = 922337203685477.5808
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 5.5
+  N != 4: [N] <> 1.234567
+  N != 5: [N] <> 1.23
+  N != 6: [N] <> 1.2346
+  N != 7: [N] <> 922337203685477.5807
+  N != 8: [N] <> -922337203685477.5808
+  N != 9: [N] <> 922337203685477.5808
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+smallmoney Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 214748.3647 | 8 = -214748.3648 | 9 = 214748.3648
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 5.5
+  C == 4: [C] = 1.234567
+  C == 5: [C] = 1.23
+  C == 6: [C] = 1.2346
+  C == 7: [C] = 214748.3647
+  C == 8: [C] = -214748.3648
+  C == 9: [C] = 214748.3648
+  member == 1: [M] = 0.0
+  member == 2: [M] = -5.5
+  member == 3: [M] = 5.5
+  member == 4: [M] = 1.234567
+  member == 5: [M] = 1.23
+  member == 6: [M] = 1.2346
+  member == 7: [M] = 214748.3647
+  member == 8: [M] = -214748.3648
+  member == 9: [M] = 214748.3648
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 5.5
+  N != 4: [N] <> 1.234567
+  N != 5: [N] <> 1.23
+  N != 6: [N] <> 1.2346
+  N != 7: [N] <> 214748.3647
+  N != 8: [N] <> -214748.3648
+  N != 9: [N] <> 214748.3648
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+float Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0E0
+  C == 2: [C] = -5.5E0
+  C == 3: [C] = 0.10000000000000001E0
+  C == 4: [C] = -1.7976931348623157E+308
+  C == 5: [C] = 1.7976931348623157E+308
+  C == 6: [C] = 4.9406564584124654E-324
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: [M] = 0.0E0
+  member == 2: [M] = -5.5E0
+  member == 3: [M] = 0.10000000000000001E0
+  member == 4: [M] = -1.7976931348623157E+308
+  member == 5: [M] = 1.7976931348623157E+308
+  member == 6: [M] = 4.9406564584124654E-324
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SK3002
+  C != 5: refused SK3002
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> 0.0E0
+  N != 2: [N] <> -5.5E0
+  N != 3: [N] <> 0.10000000000000001E0
+  N != 4: [N] <> -1.7976931348623157E+308
+  N != 5: [N] <> 1.7976931348623157E+308
+  N != 6: [N] <> 4.9406564584124654E-324
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SK3002
+  member != 2: refused SK3002
+  member != 3: refused SK3002
+  member != 4: refused SK3002
+  member != 5: refused SK3002
+  member != 6: refused SK3002
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+real Single
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -3.4028235E+38 | 5 = 3.4028235E+38 | 6 = 1E-45 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(0 AS real)
+  C == 2: [C] = CAST(-5.5 AS real)
+  C == 3: [C] = CAST(0.1 AS real)
+  C == 4: [C] = CAST(-3.4028235E+38 AS real)
+  C == 5: [C] = CAST(3.4028235E+38 AS real)
+  C == 6: [C] = CAST(1E-45 AS real)
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: [M] = CAST(0 AS real)
+  member == 2: [M] = CAST(-5.5 AS real)
+  member == 3: [M] = CAST(0.1 AS real)
+  member == 4: [M] = CAST(-3.4028235E+38 AS real)
+  member == 5: [M] = CAST(3.4028235E+38 AS real)
+  member == 6: [M] = CAST(1E-45 AS real)
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SK3002
+  C != 5: refused SK3002
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> CAST(0 AS real)
+  N != 2: [N] <> CAST(-5.5 AS real)
+  N != 3: [N] <> CAST(0.1 AS real)
+  N != 4: [N] <> CAST(-3.4028235E+38 AS real)
+  N != 5: [N] <> CAST(3.4028235E+38 AS real)
+  N != 6: [N] <> CAST(1E-45 AS real)
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SK3002
+  member != 2: refused SK3002
+  member != 3: refused SK3002
+  member != 4: refused SK3002
+  member != 5: refused SK3002
+  member != 6: refused SK3002
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+date DateOnly
+  values: 1 = 2026-01-02 | 2 = 1753-01-01 | 3 = 0001-01-01 | 4 = 9999-12-31
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '2026-01-02'
+  C == 2: [C] = '1753-01-01'
+  C == 3: [C] = '0001-01-01'
+  C == 4: [C] = '9999-12-31'
+  member == 1: [M] = '2026-01-02'
+  member == 2: [M] = '1753-01-01'
+  member == 3: [M] = '0001-01-01'
+  member == 4: [M] = '9999-12-31'
+  C != *: refused SK3002
+  N != 1: [N] <> '2026-01-02'
+  N != 2: [N] <> '1753-01-01'
+  N != 3: [N] <> '0001-01-01'
+  N != 4: [N] <> '9999-12-31'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+date DateTime
+  values: 1 = 2026-01-02T00:00:00 | 2 = 2026-01-02T03:04:05 | 3 = 2026-01-02T03:04:05.1234567 | 4 = 2026-01-02T03:04:05.123456 | 5 = 2026-01-02T03:04:05.123457 | 6 = 2026-01-02T03:04:05.001 | 7 = 1752-12-31T00:00:00 | 8 = 0001-01-01T00:00:00 | 9 = 9999-12-31T23:59:59.9999999 | 10 = 2026-01-02T03:04:05.003 | 11 = 2026-01-02T03:04:05.004 | 12 = 2026-01-02T03:04:00 | 13 = 1900-01-01T00:00:00 | 14 = 2079-06-06T00:00:00
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '2026-01-02'
+  C == 2: [C] = '2026-01-02'
+  C == 3: [C] = '2026-01-02'
+  C == 4: [C] = '2026-01-02'
+  C == 5: [C] = '2026-01-02'
+  C == 6: [C] = '2026-01-02'
+  C == 7: [C] = '1752-12-31'
+  C == 8: [C] = '0001-01-01'
+  C == 9: [C] = '9999-12-31'
+  C == 10: [C] = '2026-01-02'
+  C == 11: [C] = '2026-01-02'
+  C == 12: [C] = '2026-01-02'
+  C == 13: [C] = '1900-01-01'
+  C == 14: [C] = '2079-06-06'
+  member == 1: [M] = '2026-01-02'
+  member == 2: [M] = '2026-01-02'
+  member == 3: [M] = '2026-01-02'
+  member == 4: [M] = '2026-01-02'
+  member == 5: [M] = '2026-01-02'
+  member == 6: [M] = '2026-01-02'
+  member == 7: [M] = '1752-12-31'
+  member == 8: [M] = '0001-01-01'
+  member == 9: [M] = '9999-12-31'
+  member == 10: [M] = '2026-01-02'
+  member == 11: [M] = '2026-01-02'
+  member == 12: [M] = '2026-01-02'
+  member == 13: [M] = '1900-01-01'
+  member == 14: [M] = '2079-06-06'
+  C != *: refused SK3002
+  N != 1: [N] <> '2026-01-02'
+  N != 2: [N] <> '2026-01-02'
+  N != 3: [N] <> '2026-01-02'
+  N != 4: [N] <> '2026-01-02'
+  N != 5: [N] <> '2026-01-02'
+  N != 6: [N] <> '2026-01-02'
+  N != 7: [N] <> '1752-12-31'
+  N != 8: [N] <> '0001-01-01'
+  N != 9: [N] <> '9999-12-31'
+  N != 10: [N] <> '2026-01-02'
+  N != 11: [N] <> '2026-01-02'
+  N != 12: [N] <> '2026-01-02'
+  N != 13: [N] <> '1900-01-01'
+  N != 14: [N] <> '2079-06-06'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+datetime DateTime
+  values: 1 = 2026-01-02T00:00:00 | 2 = 2026-01-02T03:04:05 | 3 = 2026-01-02T03:04:05.1234567 | 4 = 2026-01-02T03:04:05.123456 | 5 = 2026-01-02T03:04:05.123457 | 6 = 2026-01-02T03:04:05.001 | 7 = 1752-12-31T00:00:00 | 8 = 0001-01-01T00:00:00 | 9 = 9999-12-31T23:59:59.9999999 | 10 = 2026-01-02T03:04:05.003 | 11 = 2026-01-02T03:04:05.004 | 12 = 2026-01-02T03:04:00 | 13 = 1900-01-01T00:00:00 | 14 = 2079-06-06T00:00:00
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '2026-01-02T00:00:00.000'
+  C == 2: [C] = '2026-01-02T03:04:05.000'
+  C == 3: [C] = '2026-01-02T03:04:05.123'
+  C == 4: [C] = '2026-01-02T03:04:05.123'
+  C == 5: [C] = '2026-01-02T03:04:05.123'
+  C == 6: [C] = '2026-01-02T03:04:05.001'
+  C == 7: [C] = '1752-12-31T00:00:00.000'
+  C == 8: [C] = '0001-01-01T00:00:00.000'
+  C == 9: [C] = '9999-12-31T23:59:59.999'
+  C == 10: [C] = '2026-01-02T03:04:05.003'
+  C == 11: [C] = '2026-01-02T03:04:05.004'
+  C == 12: [C] = '2026-01-02T03:04:00.000'
+  C == 13: [C] = '1900-01-01T00:00:00.000'
+  C == 14: [C] = '2079-06-06T00:00:00.000'
+  member == 1: [M] = '2026-01-02T00:00:00.000'
+  member == 2: [M] = '2026-01-02T03:04:05.000'
+  member == 3: [M] = '2026-01-02T03:04:05.123'
+  member == 4: [M] = '2026-01-02T03:04:05.123'
+  member == 5: [M] = '2026-01-02T03:04:05.123'
+  member == 6: [M] = '2026-01-02T03:04:05.001'
+  member == 7: [M] = '1752-12-31T00:00:00.000'
+  member == 8: [M] = '0001-01-01T00:00:00.000'
+  member == 9: [M] = '9999-12-31T23:59:59.999'
+  member == 10: [M] = '2026-01-02T03:04:05.003'
+  member == 11: [M] = '2026-01-02T03:04:05.004'
+  member == 12: [M] = '2026-01-02T03:04:00.000'
+  member == 13: [M] = '1900-01-01T00:00:00.000'
+  member == 14: [M] = '2079-06-06T00:00:00.000'
+  C != *: refused SK3002
+  N != 1: [N] <> '2026-01-02T00:00:00.000'
+  N != 2: [N] <> '2026-01-02T03:04:05.000'
+  N != 3: [N] <> '2026-01-02T03:04:05.123'
+  N != 4: [N] <> '2026-01-02T03:04:05.123'
+  N != 5: [N] <> '2026-01-02T03:04:05.123'
+  N != 6: [N] <> '2026-01-02T03:04:05.001'
+  N != 7: [N] <> '1752-12-31T00:00:00.000'
+  N != 8: [N] <> '0001-01-01T00:00:00.000'
+  N != 9: [N] <> '9999-12-31T23:59:59.999'
+  N != 10: [N] <> '2026-01-02T03:04:05.003'
+  N != 11: [N] <> '2026-01-02T03:04:05.004'
+  N != 12: [N] <> '2026-01-02T03:04:00.000'
+  N != 13: [N] <> '1900-01-01T00:00:00.000'
+  N != 14: [N] <> '2079-06-06T00:00:00.000'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+datetime2 DateTime
+  values: 1 = 2026-01-02T00:00:00 | 2 = 2026-01-02T03:04:05 | 3 = 2026-01-02T03:04:05.1234567 | 4 = 2026-01-02T03:04:05.123456 | 5 = 2026-01-02T03:04:05.123457 | 6 = 2026-01-02T03:04:05.001 | 7 = 1752-12-31T00:00:00 | 8 = 0001-01-01T00:00:00 | 9 = 9999-12-31T23:59:59.9999999 | 10 = 2026-01-02T03:04:05.003 | 11 = 2026-01-02T03:04:05.004 | 12 = 2026-01-02T03:04:00 | 13 = 1900-01-01T00:00:00 | 14 = 2079-06-06T00:00:00
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '2026-01-02T00:00:00.0000000'
+  C == 2: [C] = '2026-01-02T03:04:05.0000000'
+  C == 3: [C] = '2026-01-02T03:04:05.1234567'
+  C == 4: [C] = '2026-01-02T03:04:05.1234560'
+  C == 5: [C] = '2026-01-02T03:04:05.1234570'
+  C == 6: [C] = '2026-01-02T03:04:05.0010000'
+  C == 7: [C] = '1752-12-31T00:00:00.0000000'
+  C == 8: [C] = '0001-01-01T00:00:00.0000000'
+  C == 9: [C] = '9999-12-31T23:59:59.9999999'
+  C == 10: [C] = '2026-01-02T03:04:05.0030000'
+  C == 11: [C] = '2026-01-02T03:04:05.0040000'
+  C == 12: [C] = '2026-01-02T03:04:00.0000000'
+  C == 13: [C] = '1900-01-01T00:00:00.0000000'
+  C == 14: [C] = '2079-06-06T00:00:00.0000000'
+  member == 1: [M] = '2026-01-02T00:00:00.0000000'
+  member == 2: [M] = '2026-01-02T03:04:05.0000000'
+  member == 3: [M] = '2026-01-02T03:04:05.1234567'
+  member == 4: [M] = '2026-01-02T03:04:05.1234560'
+  member == 5: [M] = '2026-01-02T03:04:05.1234570'
+  member == 6: [M] = '2026-01-02T03:04:05.0010000'
+  member == 7: [M] = '1752-12-31T00:00:00.0000000'
+  member == 8: [M] = '0001-01-01T00:00:00.0000000'
+  member == 9: [M] = '9999-12-31T23:59:59.9999999'
+  member == 10: [M] = '2026-01-02T03:04:05.0030000'
+  member == 11: [M] = '2026-01-02T03:04:05.0040000'
+  member == 12: [M] = '2026-01-02T03:04:00.0000000'
+  member == 13: [M] = '1900-01-01T00:00:00.0000000'
+  member == 14: [M] = '2079-06-06T00:00:00.0000000'
+  C != *: refused SK3002
+  N != 1: [N] <> '2026-01-02T00:00:00.0000000'
+  N != 2: [N] <> '2026-01-02T03:04:05.0000000'
+  N != 3: [N] <> '2026-01-02T03:04:05.1234567'
+  N != 4: [N] <> '2026-01-02T03:04:05.1234560'
+  N != 5: [N] <> '2026-01-02T03:04:05.1234570'
+  N != 6: [N] <> '2026-01-02T03:04:05.0010000'
+  N != 7: [N] <> '1752-12-31T00:00:00.0000000'
+  N != 8: [N] <> '0001-01-01T00:00:00.0000000'
+  N != 9: [N] <> '9999-12-31T23:59:59.9999999'
+  N != 10: [N] <> '2026-01-02T03:04:05.0030000'
+  N != 11: [N] <> '2026-01-02T03:04:05.0040000'
+  N != 12: [N] <> '2026-01-02T03:04:00.0000000'
+  N != 13: [N] <> '1900-01-01T00:00:00.0000000'
+  N != 14: [N] <> '2079-06-06T00:00:00.0000000'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+datetimeoffset DateTimeOffset
+  values: 1 = 2026-01-02T00:00:00+00:00 | 2 = 2026-01-02T03:04:05+00:00 | 3 = 2026-01-02T03:04:05.1234567+00:00 | 4 = 2026-01-02T03:04:05.123456+00:00 | 5 = 2026-01-02T03:04:05.123457+00:00 | 6 = 2026-01-02T03:04:05.001+00:00 | 7 = 1752-12-31T00:00:00+00:00 | 8 = 0001-01-01T00:00:00+00:00 | 9 = 9999-12-31T23:59:59.9999999+00:00
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '2026-01-02T00:00:00.0000000+00:00'
+  C == 2: [C] = '2026-01-02T03:04:05.0000000+00:00'
+  C == 3: [C] = '2026-01-02T03:04:05.1234567+00:00'
+  C == 4: [C] = '2026-01-02T03:04:05.1234560+00:00'
+  C == 5: [C] = '2026-01-02T03:04:05.1234570+00:00'
+  C == 6: [C] = '2026-01-02T03:04:05.0010000+00:00'
+  C == 7: [C] = '1752-12-31T00:00:00.0000000+00:00'
+  C == 8: [C] = '0001-01-01T00:00:00.0000000+00:00'
+  C == 9: [C] = '9999-12-31T23:59:59.9999999+00:00'
+  member == 1: [M] = '2026-01-02T00:00:00.0000000+00:00'
+  member == 2: [M] = '2026-01-02T03:04:05.0000000+00:00'
+  member == 3: [M] = '2026-01-02T03:04:05.1234567+00:00'
+  member == 4: [M] = '2026-01-02T03:04:05.1234560+00:00'
+  member == 5: [M] = '2026-01-02T03:04:05.1234570+00:00'
+  member == 6: [M] = '2026-01-02T03:04:05.0010000+00:00'
+  member == 7: [M] = '1752-12-31T00:00:00.0000000+00:00'
+  member == 8: [M] = '0001-01-01T00:00:00.0000000+00:00'
+  member == 9: [M] = '9999-12-31T23:59:59.9999999+00:00'
+  C != *: refused SK3002
+  N != 1: [N] <> '2026-01-02T00:00:00.0000000+00:00'
+  N != 2: [N] <> '2026-01-02T03:04:05.0000000+00:00'
+  N != 3: [N] <> '2026-01-02T03:04:05.1234567+00:00'
+  N != 4: [N] <> '2026-01-02T03:04:05.1234560+00:00'
+  N != 5: [N] <> '2026-01-02T03:04:05.1234570+00:00'
+  N != 6: [N] <> '2026-01-02T03:04:05.0010000+00:00'
+  N != 7: [N] <> '1752-12-31T00:00:00.0000000+00:00'
+  N != 8: [N] <> '0001-01-01T00:00:00.0000000+00:00'
+  N != 9: [N] <> '9999-12-31T23:59:59.9999999+00:00'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+smalldatetime DateTime
+  values: 1 = 2026-01-02T00:00:00 | 2 = 2026-01-02T03:04:05 | 3 = 2026-01-02T03:04:05.1234567 | 4 = 2026-01-02T03:04:05.123456 | 5 = 2026-01-02T03:04:05.123457 | 6 = 2026-01-02T03:04:05.001 | 7 = 1752-12-31T00:00:00 | 8 = 0001-01-01T00:00:00 | 9 = 9999-12-31T23:59:59.9999999 | 10 = 2026-01-02T03:04:05.003 | 11 = 2026-01-02T03:04:05.004 | 12 = 2026-01-02T03:04:00 | 13 = 1900-01-01T00:00:00 | 14 = 2079-06-06T00:00:00
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '2026-01-02T00:00:00'
+  C == 2: [C] = '2026-01-02T03:04:05'
+  C == 3: [C] = '2026-01-02T03:04:05'
+  C == 4: [C] = '2026-01-02T03:04:05'
+  C == 5: [C] = '2026-01-02T03:04:05'
+  C == 6: [C] = '2026-01-02T03:04:05'
+  C == 7: [C] = '1752-12-31T00:00:00'
+  C == 8: [C] = '0001-01-01T00:00:00'
+  C == 9: [C] = '9999-12-31T23:59:59'
+  C == 10: [C] = '2026-01-02T03:04:05'
+  C == 11: [C] = '2026-01-02T03:04:05'
+  C == 12: [C] = '2026-01-02T03:04:00'
+  C == 13: [C] = '1900-01-01T00:00:00'
+  C == 14: [C] = '2079-06-06T00:00:00'
+  member == 1: [M] = '2026-01-02T00:00:00'
+  member == 2: [M] = '2026-01-02T03:04:05'
+  member == 3: [M] = '2026-01-02T03:04:05'
+  member == 4: [M] = '2026-01-02T03:04:05'
+  member == 5: [M] = '2026-01-02T03:04:05'
+  member == 6: [M] = '2026-01-02T03:04:05'
+  member == 7: [M] = '1752-12-31T00:00:00'
+  member == 8: [M] = '0001-01-01T00:00:00'
+  member == 9: [M] = '9999-12-31T23:59:59'
+  member == 10: [M] = '2026-01-02T03:04:05'
+  member == 11: [M] = '2026-01-02T03:04:05'
+  member == 12: [M] = '2026-01-02T03:04:00'
+  member == 13: [M] = '1900-01-01T00:00:00'
+  member == 14: [M] = '2079-06-06T00:00:00'
+  C != *: refused SK3002
+  N != 1: [N] <> '2026-01-02T00:00:00'
+  N != 2: [N] <> '2026-01-02T03:04:05'
+  N != 3: [N] <> '2026-01-02T03:04:05'
+  N != 4: [N] <> '2026-01-02T03:04:05'
+  N != 5: [N] <> '2026-01-02T03:04:05'
+  N != 6: [N] <> '2026-01-02T03:04:05'
+  N != 7: [N] <> '1752-12-31T00:00:00'
+  N != 8: [N] <> '0001-01-01T00:00:00'
+  N != 9: [N] <> '9999-12-31T23:59:59'
+  N != 10: [N] <> '2026-01-02T03:04:05'
+  N != 11: [N] <> '2026-01-02T03:04:05'
+  N != 12: [N] <> '2026-01-02T03:04:00'
+  N != 13: [N] <> '1900-01-01T00:00:00'
+  N != 14: [N] <> '2079-06-06T00:00:00'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+time TimeOnly
+  values: 1 = 00:00:00 | 2 = 02:03:04 | 3 = 02:03:04.1234567 | 4 = 02:03:04.123456 | 5 = 02:03:04.123457 | 6 = 23:59:59.999999 | 7 = 23:59:59.9999999
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '00:00:00'
+  C == 2: [C] = '02:03:04'
+  C == 3: [C] = '02:03:04.1234567'
+  C == 4: [C] = '02:03:04.123456'
+  C == 5: [C] = '02:03:04.123457'
+  C == 6: [C] = '23:59:59.999999'
+  C == 7: [C] = '23:59:59.9999999'
+  member == 1: [M] = '00:00:00'
+  member == 2: [M] = '02:03:04'
+  member == 3: [M] = '02:03:04.1234567'
+  member == 4: [M] = '02:03:04.123456'
+  member == 5: [M] = '02:03:04.123457'
+  member == 6: [M] = '23:59:59.999999'
+  member == 7: [M] = '23:59:59.9999999'
+  C != *: refused SK3002
+  N != 1: [N] <> '00:00:00'
+  N != 2: [N] <> '02:03:04'
+  N != 3: [N] <> '02:03:04.1234567'
+  N != 4: [N] <> '02:03:04.123456'
+  N != 5: [N] <> '02:03:04.123457'
+  N != 6: [N] <> '23:59:59.999999'
+  N != 7: [N] <> '23:59:59.9999999'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+time TimeSpan
+  values: 1 = 00:00:00 | 2 = 1.02:03:04 | 3 = -1.02:03:04 | 4 = 02:03:04 | 5 = -02:03:04 | 6 = 1.00:00:00 | 7 = -1.00:00:00 | 8 = 1.02:03:04.5000000 | 9 = 02:03:04.1234567 | 10 = 02:03:04.1234560 | 11 = 02:03:04.1234570 | 12 = -10675199.02:48:05.4775808 | 13 = 10675199.02:48:05.4775807
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '00:00:00'
+  C == 2: [C] = '02:03:04'
+  C == 3: [C] = '02:03:04'
+  C == 4: [C] = '02:03:04'
+  C == 5: [C] = '02:03:04'
+  C == 6: [C] = '00:00:00'
+  C == 7: [C] = '00:00:00'
+  C == 8: [C] = '02:03:04.5'
+  C == 9: [C] = '02:03:04.1234567'
+  C == 10: [C] = '02:03:04.123456'
+  C == 11: [C] = '02:03:04.123457'
+  C == 12: [C] = '02:48:05.4775808'
+  C == 13: [C] = '02:48:05.4775807'
+  member == 1: [M] = '00:00:00'
+  member == 2: [M] = '02:03:04'
+  member == 3: [M] = '02:03:04'
+  member == 4: [M] = '02:03:04'
+  member == 5: [M] = '02:03:04'
+  member == 6: [M] = '00:00:00'
+  member == 7: [M] = '00:00:00'
+  member == 8: [M] = '02:03:04.5'
+  member == 9: [M] = '02:03:04.1234567'
+  member == 10: [M] = '02:03:04.123456'
+  member == 11: [M] = '02:03:04.123457'
+  member == 12: [M] = '02:48:05.4775808'
+  member == 13: [M] = '02:48:05.4775807'
+  C != *: refused SK3002
+  N != 1: [N] <> '00:00:00'
+  N != 2: [N] <> '02:03:04'
+  N != 3: [N] <> '02:03:04'
+  N != 4: [N] <> '02:03:04'
+  N != 5: [N] <> '02:03:04'
+  N != 6: [N] <> '00:00:00'
+  N != 7: [N] <> '00:00:00'
+  N != 8: [N] <> '02:03:04.5'
+  N != 9: [N] <> '02:03:04.1234567'
+  N != 10: [N] <> '02:03:04.123456'
+  N != 11: [N] <> '02:03:04.123457'
+  N != 12: [N] <> '02:48:05.4775808'
+  N != 13: [N] <> '02:48:05.4775807'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+char(10) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxx" | 9 = "xxxxxxxxxxx"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = ''
+  C == 2: [C] = 'abc'
+  C == 3: [C] = 'ABC'
+  C == 4: [C] = 'it''s'
+  C == 5: [C] = 'abc '
+  C == 6: [C] = '\\'
+  C == 7: [C] = 'ł'
+  C == 8: [C] = 'xxxxxxxxxx'
+  C == 9: [C] = 'xxxxxxxxxxx'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  member == 8: [M] = N'xxxxxxxxxx'
+  member == 9: [M] = N'xxxxxxxxxxx'
+  C != *: refused SK3002
+  N != 1: [N] <> ''
+  N != 2: [N] <> 'abc'
+  N != 3: [N] <> 'ABC'
+  N != 4: [N] <> 'it''s'
+  N != 5: [N] <> 'abc '
+  N != 6: [N] <> '\\'
+  N != 7: [N] <> 'ł'
+  N != 8: [N] <> 'xxxxxxxxxx'
+  N != 9: [N] <> 'xxxxxxxxxxx'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+varchar(10) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxx" | 9 = "xxxxxxxxxxx"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = ''
+  C == 2: [C] = 'abc'
+  C == 3: [C] = 'ABC'
+  C == 4: [C] = 'it''s'
+  C == 5: [C] = 'abc '
+  C == 6: [C] = '\\'
+  C == 7: [C] = 'ł'
+  C == 8: [C] = 'xxxxxxxxxx'
+  C == 9: [C] = 'xxxxxxxxxxx'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  member == 8: [M] = N'xxxxxxxxxx'
+  member == 9: [M] = N'xxxxxxxxxxx'
+  C != *: refused SK3002
+  N != 1: [N] <> ''
+  N != 2: [N] <> 'abc'
+  N != 3: [N] <> 'ABC'
+  N != 4: [N] <> 'it''s'
+  N != 5: [N] <> 'abc '
+  N != 6: [N] <> '\\'
+  N != 7: [N] <> 'ł'
+  N != 8: [N] <> 'xxxxxxxxxx'
+  N != 9: [N] <> 'xxxxxxxxxxx'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+varchar(max) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = ''
+  C == 2: [C] = 'abc'
+  C == 3: [C] = 'ABC'
+  C == 4: [C] = 'it''s'
+  C == 5: [C] = 'abc '
+  C == 6: [C] = '\\'
+  C == 7: [C] = 'ł'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  C != *: refused SK3002
+  N != 1: [N] <> ''
+  N != 2: [N] <> 'abc'
+  N != 3: [N] <> 'ABC'
+  N != 4: [N] <> 'it''s'
+  N != 5: [N] <> 'abc '
+  N != 6: [N] <> '\\'
+  N != 7: [N] <> 'ł'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+nchar(10) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxx" | 9 = "xxxxxxxxxxx"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = N''
+  C == 2: [C] = N'abc'
+  C == 3: [C] = N'ABC'
+  C == 4: [C] = N'it''s'
+  C == 5: [C] = N'abc '
+  C == 6: [C] = N'\\'
+  C == 7: [C] = N'ł'
+  C == 8: [C] = N'xxxxxxxxxx'
+  C == 9: [C] = N'xxxxxxxxxxx'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  member == 8: [M] = N'xxxxxxxxxx'
+  member == 9: [M] = N'xxxxxxxxxxx'
+  C != *: refused SK3002
+  N != 1: [N] <> N''
+  N != 2: [N] <> N'abc'
+  N != 3: [N] <> N'ABC'
+  N != 4: [N] <> N'it''s'
+  N != 5: [N] <> N'abc '
+  N != 6: [N] <> N'\\'
+  N != 7: [N] <> N'ł'
+  N != 8: [N] <> N'xxxxxxxxxx'
+  N != 9: [N] <> N'xxxxxxxxxxx'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+nvarchar(50) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" | 9 = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = N''
+  C == 2: [C] = N'abc'
+  C == 3: [C] = N'ABC'
+  C == 4: [C] = N'it''s'
+  C == 5: [C] = N'abc '
+  C == 6: [C] = N'\\'
+  C == 7: [C] = N'ł'
+  C == 8: [C] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  C == 9: [C] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  member == 8: [M] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 9: [M] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  C != *: refused SK3002
+  N != 1: [N] <> N''
+  N != 2: [N] <> N'abc'
+  N != 3: [N] <> N'ABC'
+  N != 4: [N] <> N'it''s'
+  N != 5: [N] <> N'abc '
+  N != 6: [N] <> N'\\'
+  N != 7: [N] <> N'ł'
+  N != 8: [N] <> N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  N != 9: [N] <> N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+nvarchar(max) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = N''
+  C == 2: [C] = N'abc'
+  C == 3: [C] = N'ABC'
+  C == 4: [C] = N'it''s'
+  C == 5: [C] = N'abc '
+  C == 6: [C] = N'\\'
+  C == 7: [C] = N'ł'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  C != *: refused SK3002
+  N != 1: [N] <> N''
+  N != 2: [N] <> N'abc'
+  N != 3: [N] <> N'ABC'
+  N != 4: [N] <> N'it''s'
+  N != 5: [N] <> N'abc '
+  N != 6: [N] <> N'\\'
+  N != 7: [N] <> N'ł'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+text String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+ntext String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+xml String
+  values: 1 = "<a/>" | 2 = "<a b=\"it's\"/>" | 3 = "text" | 4 = "" | 5 = "<a"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+binary(10) Byte[]
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01 | 5 = 0x01020304050607080910 | 6 = 0x0102030405060708091011
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0x
+  C == 2: [C] = 0x27FF
+  C == 3: [C] = 0x0100
+  C == 4: [C] = 0x01
+  C == 5: [C] = 0x01020304050607080910
+  C == 6: [C] = 0x0102030405060708091011
+  member == 1: [M] = 0x
+  member == 2: [M] = 0x27FF
+  member == 3: [M] = 0x0100
+  member == 4: [M] = 0x01
+  member == 5: [M] = 0x01020304050607080910
+  member == 6: [M] = 0x0102030405060708091011
+  C != *: refused SK3002
+  N != 1: [N] <> 0x
+  N != 2: [N] <> 0x27FF
+  N != 3: [N] <> 0x0100
+  N != 4: [N] <> 0x01
+  N != 5: [N] <> 0x01020304050607080910
+  N != 6: [N] <> 0x0102030405060708091011
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+varbinary(900) Byte[]
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0x
+  C == 2: [C] = 0x27FF
+  C == 3: [C] = 0x0100
+  C == 4: [C] = 0x01
+  member == 1: [M] = 0x
+  member == 2: [M] = 0x27FF
+  member == 3: [M] = 0x0100
+  member == 4: [M] = 0x01
+  C != *: refused SK3002
+  N != 1: [N] <> 0x
+  N != 2: [N] <> 0x27FF
+  N != 3: [N] <> 0x0100
+  N != 4: [N] <> 0x01
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+varbinary(max) Byte[]
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0x
+  C == 2: [C] = 0x27FF
+  C == 3: [C] = 0x0100
+  C == 4: [C] = 0x01
+  member == 1: [M] = 0x
+  member == 2: [M] = 0x27FF
+  member == 3: [M] = 0x0100
+  member == 4: [M] = 0x01
+  C != *: refused SK3002
+  N != 1: [N] <> 0x
+  N != 2: [N] <> 0x27FF
+  N != 3: [N] <> 0x0100
+  N != 4: [N] <> 0x01
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+image Byte[]
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+rowversion Byte[]
+  values: 1 = 0x0000000000000001 | 2 = 0x0000000000000002 | 3 = 0x
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0x0000000000000001
+  C == 2: [C] = 0x0000000000000002
+  C == 3: [C] = 0x
+  member == *: refused SchemaKitStrings.PathNotFound
+  C != *: refused SK3002
+  N != *: refused SchemaKitStrings.PathNotFound
+  member != *: refused SchemaKitStrings.PathNotFound
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+hierarchyid Byte[]
+  values: 1 = 0x58 | 2 = 0x5AC0 | 3 = 0x
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+geography Byte[]
+  values: 1 = 0xE6100000010C00000000000000000000000000000000 | 2 = 0xE6100000010C000000000000F03F0000000000000040
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+geometry Byte[]
+  values: 1 = 0x00000000010C00000000000000000000000000000000 | 2 = 0x00000000010C000000000000F03F0000000000000040
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == *: refused SK3002
+  member == *: refused SK3002
+  C != *: refused SK3002
+  N != *: refused SK3002
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+uniqueidentifier Guid
+  values: 1 = 00000000-0000-0000-0000-000000000000 | 2 = 0a0b0c0d-0102-0304-0506-0708090a0bff
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = '00000000-0000-0000-0000-000000000000'
+  C == 2: [C] = '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  member == 1: [M] = '00000000-0000-0000-0000-000000000000'
+  member == 2: [M] = '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  C != *: refused SK3002
+  N != 1: [N] <> '00000000-0000-0000-0000-000000000000'
+  N != 2: [N] <> '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+sql_variant Object
+  values: 1 = 5 | 2 = "abc" | 3 = 5.5 | 4 = True | 5 = 2026-01-02T00:00:00
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 5
+  C == 2: refused SK3002
+  C == 3: [C] = 5.5
+  C == 4: refused SK3002
+  C == 5: refused SK3002
+  member == 1: [M] = 5
+  member == 2: [M] = N'abc'
+  member == 3: [M] = 5.5
+  member == 4: [M] = CAST(1 AS bit)
+  member == 5: refused SK3002
+  C != *: refused SK3002
+  N != 1: [N] <> 5
+  N != 2: refused SK3002
+  N != 3: [N] <> 5.5
+  N != 4: refused SK3002
+  N != 5: refused SK3002
+  member != *: refused SK3002
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SchemaKitStrings.LiteralNotTranslated
+smallint SByte
+  values: 1 = 0 | 2 = -128 | 3 = 127
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS smallint)
+  C == 2: [C] = CAST(-128 AS smallint)
+  C == 3: [C] = CAST(127 AS smallint)
+  member == 1: [M] = CAST(0 AS smallint)
+  member == 2: [M] = CAST(-128 AS smallint)
+  member == 3: [M] = CAST(127 AS smallint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS smallint)
+  N != 2: [N] <> CAST(-128 AS smallint)
+  N != 3: [N] <> CAST(127 AS smallint)
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+int UInt16
+  values: 1 = 0 | 2 = 5 | 3 = 65535
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = 5
+  C == 3: [C] = 65535
+  member == 1: [M] = 0
+  member == 2: [M] = 5
+  member == 3: [M] = 65535
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> 5
+  N != 3: [N] <> 65535
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+bigint UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(5 AS bigint)
+  C == 3: [C] = CAST(4294967295 AS bigint)
+  member == 1: [M] = CAST(0 AS bigint)
+  member == 2: [M] = CAST(5 AS bigint)
+  member == 3: [M] = CAST(4294967295 AS bigint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(5 AS bigint)
+  N != 3: [N] <> CAST(4294967295 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(20,0) UInt64
+  values: 1 = 0 | 2 = 5 | 3 = 18446744073709551615
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 18446744073709551615.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = 5.0
+  member == 3: [M] = 18446744073709551615.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 18446744073709551615.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+nvarchar(1) Char
+  values: 1 = "a" | 2 = "A" | 3 = "'" | 4 = " " | 5 = "ł"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = N'a'
+  C == 2: [C] = N'A'
+  C == 3: [C] = N''''
+  C == 4: [C] = N' '
+  C == 5: [C] = N'ł'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> N'a'
+  N != 2: [N] <> N'A'
+  N != 3: [N] <> N''''
+  N != 4: [N] <> N' '
+  N != 5: [N] <> N'ł'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes

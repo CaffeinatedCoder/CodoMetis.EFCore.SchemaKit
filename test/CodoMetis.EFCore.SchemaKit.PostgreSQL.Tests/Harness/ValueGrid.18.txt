@@ -1,0 +1,2483 @@
+smallint Int16: every value
+smallint Byte: every value
+integer Int32: every value
+bigint Int64: every value
+numeric Decimal: every value
+numeric BigInteger: every value
+numeric Single: 1 2 3 6
+numeric Single | C == 3 [index exclusion guard]: true of none, not of 3
+numeric Single | C == 7 [index exclusion guard]: 42703
+numeric Single | C == 8 [index exclusion guard]: 42703
+numeric Single | C == 9 [index exclusion guard]: 42703
+numeric Single | member == 3 [index exclusion guard]: true of none, not of 3
+numeric Single | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Single | C != 7 [index exclusion guard]: 42703
+numeric Single | C != 8 [index exclusion guard]: 42703
+numeric Single | C != 9 [index exclusion guard]: 42703
+numeric Single | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Single | N != 7 [index exclusion guard]: 42703
+numeric Single | N != 8 [index exclusion guard]: 42703
+numeric Single | N != 9 [index exclusion guard]: 42703
+numeric Single | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Single | C < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Single | C < 7 [index exclusion guard]: 42703
+numeric Single | C < 8 [index exclusion guard]: 42703
+numeric Single | C < 9 [index exclusion guard]: 42703
+numeric Single | member < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Single | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
+numeric Single | C > 7 [index exclusion guard]: 42703
+numeric Single | C > 8 [index exclusion guard]: 42703
+numeric Single | C > 9 [index exclusion guard]: 42703
+numeric Single | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
+numeric Single | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
+numeric Single | (C ??) == 7 [index exclusion guard]: true of 10, not of none
+numeric Single | literal 6 [select]: and not the parameter
+numeric Single | literal 7 [select]: 42703
+numeric Single | literal 8 [select]: 42703
+numeric Single | literal 9 [select]: 42703
+numeric Double: 1 2 3 6
+numeric Double | C == 3 [index exclusion guard]: true of none, not of 3
+numeric Double | C == 6 [index exclusion guard]: true of 1 6, not of none
+numeric Double | C == 7 [index exclusion guard]: 42703
+numeric Double | C == 8 [index exclusion guard]: 42703
+numeric Double | C == 9 [index exclusion guard]: 42703
+numeric Double | member == 3 [index exclusion guard]: true of none, not of 3
+numeric Double | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Double | C != 6 [index exclusion guard]: true of 2 3 10, not of 1 2 3 6 10
+numeric Double | C != 7 [index exclusion guard]: 42703
+numeric Double | C != 8 [index exclusion guard]: 42703
+numeric Double | C != 9 [index exclusion guard]: 42703
+numeric Double | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Double | N != 6 [index exclusion guard]: true of 2 3, not of 1 2 3 6 10
+numeric Double | N != 7 [index exclusion guard]: 42703
+numeric Double | N != 8 [index exclusion guard]: 42703
+numeric Double | N != 9 [index exclusion guard]: 42703
+numeric Double | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Double | C < 6 [index exclusion guard]: true of 2, not of 1 2 6
+numeric Double | C < 7 [index exclusion guard]: 42703
+numeric Double | C < 8 [index exclusion guard]: 42703
+numeric Double | C < 9 [index exclusion guard]: 42703
+numeric Double | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
+numeric Double | C > 3 [index exclusion guard]: true of 3, not of none
+numeric Double | C > 7 [index exclusion guard]: 42703
+numeric Double | C > 8 [index exclusion guard]: 42703
+numeric Double | C > 9 [index exclusion guard]: 42703
+numeric Double | member > 3 [index exclusion guard]: true of 3, not of none
+numeric Double | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
+numeric Double | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
+numeric Double | (C ??) == 7 [index exclusion guard]: true of 10, not of none
+numeric Double | literal 6 [select]: is 0, as the parameter is
+numeric Double | literal 7 [select]: 42703
+numeric Double | literal 8 [select]: 42703
+numeric Double | literal 9 [select]: 42703
+numeric(10,2) Decimal: 1 2 3 4 5 6 7 8
+numeric(10,2) BigInteger: 1 2
+numeric(10,2) Single: 1 2 3 6
+numeric(10,2) Single | C == 3 [index exclusion guard]: true of none, not of 3
+numeric(10,2) Single | C == 7 [index exclusion guard]: 42703
+numeric(10,2) Single | C == 8 [index exclusion guard]: 42703
+numeric(10,2) Single | C == 9 [index exclusion guard]: 42703
+numeric(10,2) Single | member == 3 [index exclusion guard]: true of none, not of 3
+numeric(10,2) Single | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric(10,2) Single | C != 7 [index exclusion guard]: 42703
+numeric(10,2) Single | C != 8 [index exclusion guard]: 42703
+numeric(10,2) Single | C != 9 [index exclusion guard]: 42703
+numeric(10,2) Single | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric(10,2) Single | N != 7 [index exclusion guard]: 42703
+numeric(10,2) Single | N != 8 [index exclusion guard]: 42703
+numeric(10,2) Single | N != 9 [index exclusion guard]: 42703
+numeric(10,2) Single | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric(10,2) Single | C < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric(10,2) Single | C < 7 [index exclusion guard]: 42703
+numeric(10,2) Single | C < 8 [index exclusion guard]: 42703
+numeric(10,2) Single | C < 9 [index exclusion guard]: 42703
+numeric(10,2) Single | member < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric(10,2) Single | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
+numeric(10,2) Single | C > 7 [index exclusion guard]: 42703
+numeric(10,2) Single | C > 8 [index exclusion guard]: 42703
+numeric(10,2) Single | C > 9 [index exclusion guard]: 42703
+numeric(10,2) Single | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
+numeric(10,2) Single | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
+numeric(10,2) Single | (C ??) == 7 [index exclusion guard]: true of 10, not of none
+numeric(10,2) Single | literal 6 [select]: and not the parameter
+numeric(10,2) Single | literal 7 [select]: 42703
+numeric(10,2) Single | literal 8 [select]: 42703
+numeric(10,2) Single | literal 9 [select]: 42703
+numeric(10,2) Double: 1 2 3 6
+numeric(10,2) Double | C == 6 [index exclusion guard]: true of 1 6, not of none
+numeric(10,2) Double | C == 7 [index exclusion guard]: 42703
+numeric(10,2) Double | C == 8 [index exclusion guard]: 42703
+numeric(10,2) Double | C == 9 [index exclusion guard]: 42703
+numeric(10,2) Double | C != 6 [index exclusion guard]: true of 2 3 10, not of 1 2 3 6 10
+numeric(10,2) Double | C != 7 [index exclusion guard]: 42703
+numeric(10,2) Double | C != 8 [index exclusion guard]: 42703
+numeric(10,2) Double | C != 9 [index exclusion guard]: 42703
+numeric(10,2) Double | N != 6 [index exclusion guard]: true of 2 3, not of 1 2 3 6 10
+numeric(10,2) Double | N != 7 [index exclusion guard]: 42703
+numeric(10,2) Double | N != 8 [index exclusion guard]: 42703
+numeric(10,2) Double | N != 9 [index exclusion guard]: 42703
+numeric(10,2) Double | C < 6 [index exclusion guard]: true of 2, not of 1 2 6
+numeric(10,2) Double | C < 7 [index exclusion guard]: 42703
+numeric(10,2) Double | C < 8 [index exclusion guard]: 42703
+numeric(10,2) Double | C < 9 [index exclusion guard]: 42703
+numeric(10,2) Double | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
+numeric(10,2) Double | C > 7 [index exclusion guard]: 42703
+numeric(10,2) Double | C > 8 [index exclusion guard]: 42703
+numeric(10,2) Double | C > 9 [index exclusion guard]: 42703
+numeric(10,2) Double | (C ??) == 7 [index exclusion guard]: true of 10, not of none
+numeric(10,2) Double | literal 6 [select]: is 0, as the parameter is
+numeric(10,2) Double | literal 7 [select]: 42703
+numeric(10,2) Double | literal 8 [select]: 42703
+numeric(10,2) Double | literal 9 [select]: 42703
+real Single: every value
+real Single | C == 7 [index exclusion guard]: true of 7, not of none
+real Single | member == 7 [index exclusion guard]: true of 7, not of none
+real Single | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Single | N != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Single | member != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of 1 2 3 4 5 6 7 8 9
+real Single | C < 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of none
+real Single | member < 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of none
+real Single | C > 1 [index exclusion guard]: true of 3 5 6 7 8, not of 3 5 6 8
+real Single | C > 2 [index exclusion guard]: true of 1 3 5 6 7 8, not of 1 3 5 6 8
+real Single | C > 3 [index exclusion guard]: true of 5 7 8, not of 5 8
+real Single | C > 4 [index exclusion guard]: true of 1 2 3 5 6 7 8, not of 1 2 3 5 6 8
+real Single | C > 5 [index exclusion guard]: true of 7 8, not of 8
+real Single | C > 6 [index exclusion guard]: true of 3 5 7 8, not of 3 5 8
+real Single | C > 8 [index exclusion guard]: true of 7, not of none
+real Single | C > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
+real Single | member > 1 [index exclusion guard]: true of 3 5 6 7 8, not of 3 5 6 8
+real Single | member > 2 [index exclusion guard]: true of 1 3 5 6 7 8, not of 1 3 5 6 8
+real Single | member > 3 [index exclusion guard]: true of 5 7 8, not of 5 8
+real Single | member > 4 [index exclusion guard]: true of 1 2 3 5 6 7 8, not of 1 2 3 5 6 8
+real Single | member > 5 [index exclusion guard]: true of 7 8, not of 8
+real Single | member > 6 [index exclusion guard]: true of 3 5 7 8, not of 3 5 8
+real Single | member > 8 [index exclusion guard]: true of 7, not of none
+real Single | member > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
+real Single | (C ??) == 7 [index exclusion guard]: true of 7 10, not of none
+double precision Double: every value
+double precision Double | C == 7 [index exclusion guard]: true of 7, not of none
+double precision Double | member == 7 [index exclusion guard]: true of 7, not of none
+double precision Double | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+double precision Double | N != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+double precision Double | member != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of 1 2 3 4 5 6 7 8 9
+double precision Double | C < 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of none
+double precision Double | member < 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of none
+double precision Double | C > 1 [index exclusion guard]: true of 3 5 6 7 8, not of 3 5 6 8
+double precision Double | C > 2 [index exclusion guard]: true of 1 3 5 6 7 8, not of 1 3 5 6 8
+double precision Double | C > 3 [index exclusion guard]: true of 5 7 8, not of 5 8
+double precision Double | C > 4 [index exclusion guard]: true of 1 2 3 5 6 7 8, not of 1 2 3 5 6 8
+double precision Double | C > 5 [index exclusion guard]: true of 7 8, not of 8
+double precision Double | C > 6 [index exclusion guard]: true of 3 5 7 8, not of 3 5 8
+double precision Double | C > 8 [index exclusion guard]: true of 7, not of none
+double precision Double | C > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
+double precision Double | member > 1 [index exclusion guard]: true of 3 5 6 7 8, not of 3 5 6 8
+double precision Double | member > 2 [index exclusion guard]: true of 1 3 5 6 7 8, not of 1 3 5 6 8
+double precision Double | member > 3 [index exclusion guard]: true of 5 7 8, not of 5 8
+double precision Double | member > 4 [index exclusion guard]: true of 1 2 3 5 6 7 8, not of 1 2 3 5 6 8
+double precision Double | member > 5 [index exclusion guard]: true of 7 8, not of 8
+double precision Double | member > 6 [index exclusion guard]: true of 3 5 7 8, not of 3 5 8
+double precision Double | member > 8 [index exclusion guard]: true of 7, not of none
+double precision Double | member > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
+double precision Double | (C ??) == 7 [index exclusion guard]: true of 7 10, not of none
+money Decimal: 1 2 3 4 5 6 7 8
+money Decimal | C == 1 [index exclusion]: 42P17
+money Decimal | C == 2 [index exclusion guard]: 42883
+money Decimal | C == 3 [index exclusion]: 42P17
+money Decimal | C == 4 [index exclusion]: 42P17
+money Decimal | C == 4 [guard]: true of 4 5 6, not of none
+money Decimal | C == 5 [index exclusion]: 42P17
+money Decimal | C == 6 [index exclusion]: 42P17
+money Decimal | C == 6 [guard]: true of 4 5 6, not of none
+money Decimal | C == 7 [index exclusion]: 42P17
+money Decimal | C == 8 [index exclusion guard]: 42883
+money Decimal | C == 9 [index exclusion]: 42P17
+money Decimal | C == 9 [guard]: 22003 over the rows
+money Decimal | member == 1 [index exclusion guard]: 42883
+money Decimal | member == 2 [index exclusion guard]: 42883
+money Decimal | member == 3 [index exclusion guard]: 42883
+money Decimal | member == 4 [index exclusion guard]: 42883
+money Decimal | member == 5 [index exclusion guard]: 42883
+money Decimal | member == 6 [index exclusion guard]: 42883
+money Decimal | member == 7 [index exclusion guard]: 42883
+money Decimal | member == 8 [index exclusion guard]: 42883
+money Decimal | member == 9 [index exclusion guard]: 42883
+money Decimal | C != 1 [index exclusion]: 42P17
+money Decimal | C != 2 [index exclusion guard]: 42883
+money Decimal | C != 3 [index exclusion]: 42P17
+money Decimal | C != 4 [index exclusion]: 42P17
+money Decimal | C != 4 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
+money Decimal | C != 5 [index exclusion]: 42P17
+money Decimal | C != 6 [index exclusion]: 42P17
+money Decimal | C != 6 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
+money Decimal | C != 7 [index exclusion]: 42P17
+money Decimal | C != 8 [index exclusion guard]: 42883
+money Decimal | C != 9 [index exclusion]: 42P17
+money Decimal | C != 9 [guard]: 22003 over the rows
+money Decimal | N != 1 [index exclusion]: 42P17
+money Decimal | N != 2 [index exclusion guard]: 42883
+money Decimal | N != 3 [index exclusion]: 42P17
+money Decimal | N != 4 [index exclusion]: 42P17
+money Decimal | N != 4 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
+money Decimal | N != 5 [index exclusion]: 42P17
+money Decimal | N != 6 [index exclusion]: 42P17
+money Decimal | N != 6 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
+money Decimal | N != 7 [index exclusion]: 42P17
+money Decimal | N != 8 [index exclusion guard]: 42883
+money Decimal | N != 9 [index exclusion]: 42P17
+money Decimal | N != 9 [guard]: 22003 over the rows
+money Decimal | member != 1 [index exclusion guard]: 42883
+money Decimal | member != 2 [index exclusion guard]: 42883
+money Decimal | member != 3 [index exclusion guard]: 42883
+money Decimal | member != 4 [index exclusion guard]: 42883
+money Decimal | member != 5 [index exclusion guard]: 42883
+money Decimal | member != 6 [index exclusion guard]: 42883
+money Decimal | member != 7 [index exclusion guard]: 42883
+money Decimal | member != 8 [index exclusion guard]: 42883
+money Decimal | member != 9 [index exclusion guard]: 42883
+money Decimal | C < 1 [index exclusion]: 42P17
+money Decimal | C < 2 [index exclusion guard]: 42883
+money Decimal | C < 3 [index exclusion]: 42P17
+money Decimal | C < 4 [index exclusion]: 42P17
+money Decimal | C < 4 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
+money Decimal | C < 5 [index exclusion]: 42P17
+money Decimal | C < 6 [index exclusion]: 42P17
+money Decimal | C < 6 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
+money Decimal | C < 7 [index exclusion]: 42P17
+money Decimal | C < 8 [index exclusion guard]: 42883
+money Decimal | C < 9 [index exclusion]: 42P17
+money Decimal | C < 9 [guard]: 22003 over the rows
+money Decimal | member < 1 [index exclusion guard]: 42883
+money Decimal | member < 2 [index exclusion guard]: 42883
+money Decimal | member < 3 [index exclusion guard]: 42883
+money Decimal | member < 4 [index exclusion guard]: 42883
+money Decimal | member < 5 [index exclusion guard]: 42883
+money Decimal | member < 6 [index exclusion guard]: 42883
+money Decimal | member < 7 [index exclusion guard]: 42883
+money Decimal | member < 8 [index exclusion guard]: 42883
+money Decimal | member < 9 [index exclusion guard]: 42883
+money Decimal | C > 1 [index exclusion]: 42P17
+money Decimal | C > 2 [index exclusion guard]: 42883
+money Decimal | C > 3 [index exclusion]: 42P17
+money Decimal | C > 4 [index exclusion]: 42P17
+money Decimal | C > 5 [index exclusion]: 42P17
+money Decimal | C > 6 [index exclusion]: 42P17
+money Decimal | C > 7 [index exclusion]: 42P17
+money Decimal | C > 8 [index exclusion guard]: 42883
+money Decimal | C > 9 [index exclusion]: 42P17
+money Decimal | C > 9 [guard]: 22003 over the rows
+money Decimal | member > 1 [index exclusion guard]: 42883
+money Decimal | member > 2 [index exclusion guard]: 42883
+money Decimal | member > 3 [index exclusion guard]: 42883
+money Decimal | member > 4 [index exclusion guard]: 42883
+money Decimal | member > 5 [index exclusion guard]: 42883
+money Decimal | member > 6 [index exclusion guard]: 42883
+money Decimal | member > 7 [index exclusion guard]: 42883
+money Decimal | member > 8 [index exclusion guard]: 42883
+money Decimal | member > 9 [index exclusion guard]: 42883
+money Decimal | key C ?? 1 [index]: 42846
+money Decimal | (C ??) == 1 [index exclusion guard]: 42846
+money Decimal | key C ?? 2 [index]: 42846
+money Decimal | (C ??) == 2 [index exclusion guard]: 42846
+money Decimal | key C ?? 3 [index]: 42846
+money Decimal | (C ??) == 3 [index exclusion guard]: 42846
+money Decimal | key C ?? 4 [index]: 42846
+money Decimal | (C ??) == 4 [index exclusion guard]: 42846
+money Decimal | key C ?? 5 [index]: 42846
+money Decimal | (C ??) == 5 [index exclusion guard]: 42846
+money Decimal | key C ?? 6 [index]: 42846
+money Decimal | (C ??) == 6 [index exclusion guard]: 42846
+money Decimal | key C ?? 7 [index]: 42846
+money Decimal | (C ??) == 7 [index exclusion guard]: 42846
+money Decimal | key C ?? 8 [index]: 42846
+money Decimal | (C ??) == 8 [index exclusion guard]: 42846
+money Decimal | key C ?? 9 [index]: 42846
+money Decimal | (C ??) == 9 [index exclusion guard]: 42846
+money Decimal | key C + text [index]: 42P17
+money Decimal | key text + C [index]: 42P17
+money Decimal | key C + "a" [index]: 42P17
+money Decimal | key "a" + C [index]: 42P17
+money Decimal | key C + "1" [index]: 42P17
+money Decimal | key "1" + C [index]: 42P17
+money Decimal | key C + (number + text) [index]: 42P17
+money Decimal | key number + (C + text) [index]: 42P17
+money Decimal | key (text + number) + C [index]: 42P17
+money Decimal | key C + (C + text) [index]: 42P17
+money Decimal | key "1" + (C + text) [index]: 42P17
+money Decimal | key N + text [index]: 42P17
+money Decimal | key text + N [index]: 42P17
+money Decimal | key N + "a" [index]: 42P17
+money Decimal | key "a" + N [index]: 42P17
+money Decimal | key N + "1" [index]: 42P17
+money Decimal | key "1" + N [index]: 42P17
+money Decimal | key N + (number + text) [index]: 42P17
+money Decimal | key number + (N + text) [index]: 42P17
+money Decimal | key (text + number) + N [index]: 42P17
+money Decimal | key N + (N + text) [index]: 42P17
+money Decimal | key "1" + (N + text) [index]: 42P17
+money Decimal | literal 2 [select]: 42883
+money Decimal | literal 4 [select]: is 1.23, as the parameter is
+money Decimal | literal 6 [select]: is 1.23, as the parameter is
+money Decimal | literal 8 [select]: 42883
+money Decimal | literal 9 [select]: 22003
+boolean Boolean: every value
+text String: every value
+character varying String: every value
+character varying(50) String: every value
+character(5) String: every value
+character(5) String | C == 1 [index exclusion guard]: true of 1, not of none
+character(5) String | C == 2 [index exclusion guard]: true of 2 5, not of none
+character(5) String | C == 3 [index exclusion guard]: true of 3, not of none
+character(5) String | C == 4 [index exclusion guard]: true of 4, not of none
+character(5) String | C == 5 [index exclusion guard]: true of 2 5, not of none
+character(5) String | C == 6 [index exclusion guard]: true of 6, not of none
+character(5) String | C == 7 [index exclusion guard]: true of 7, not of none
+character(5) String | member == 1 [index exclusion guard]: true of 1, not of none
+character(5) String | member == 2 [index exclusion guard]: true of 2 5, not of none
+character(5) String | member == 3 [index exclusion guard]: true of 3, not of none
+character(5) String | member == 4 [index exclusion guard]: true of 4, not of none
+character(5) String | member == 5 [index exclusion guard]: true of 2 5, not of none
+character(5) String | member == 6 [index exclusion guard]: true of 6, not of none
+character(5) String | member == 7 [index exclusion guard]: true of 7, not of none
+character(5) String | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | C != 2 [index exclusion guard]: true of 1 3 4 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | C != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | C != 5 [index exclusion guard]: true of 1 3 4 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | C != 6 [index exclusion guard]: true of 1 2 3 4 5 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 1 [index exclusion guard]: true of 2 3 4 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 2 [index exclusion guard]: true of 1 3 4 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 5 [index exclusion guard]: true of 1 3 4 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 6 [index exclusion guard]: true of 1 2 3 4 5 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | N != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+character(5) String | member != 1 [index exclusion guard]: true of 2 3 4 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | member != 2 [index exclusion guard]: true of 1 3 4 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | member != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | member != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | member != 5 [index exclusion guard]: true of 1 3 4 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | member != 6 [index exclusion guard]: true of 1 2 3 4 5 7 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | member != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of 1 2 3 4 5 6 7 8 9
+character(5) String | key C ?? 1 [index]: one key for 1 10 and 2 5 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 1 [index exclusion guard]: true of 1 10, not of 10
+character(5) String | key C ?? 2 [index]: one key for 2 5 10 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 2 [index exclusion guard]: true of 2 5 10, not of 10
+character(5) String | key C ?? 3 [index]: one key for 2 5 and 3 10 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 3 [index exclusion guard]: true of 3 10, not of 10
+character(5) String | key C ?? 4 [index]: one key for 2 5 and 4 10 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 4 [index exclusion guard]: true of 4 10, not of 10
+character(5) String | key C ?? 5 [index]: one key for 2 5 10 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 5 [index exclusion guard]: true of 2 5 10, not of 10
+character(5) String | key C ?? 6 [index]: one key for 2 5 and 6 10 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 6 [index exclusion guard]: true of 6 10, not of 10
+character(5) String | key C ?? 7 [index]: one key for 2 5 and 7 10 and 8 9, not for 2 5 and 8 9
+character(5) String | (C ??) == 7 [index exclusion guard]: true of 7 10, not of 10
+character(5) String | key C + text [index]: row 1 is "z", not "     z"
+character(5) String | C + text == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key text + C [index]: row 1 is "z", not "z     "
+character(5) String | text + C == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key C + "a" [index]: row 1 is "a", not "     a"
+character(5) String | C + "a" == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key "a" + C [index]: row 1 is "a", not "a     "
+character(5) String | "a" + C == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key C + "1" [index]: row 1 is "1", not "     1"
+character(5) String | C + "1" == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key "1" + C [index]: row 1 is "1", not "1     "
+character(5) String | "1" + C == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key C + (number + text) [index]: row 1 is "7z", not "     7z"
+character(5) String | C + (number + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key number + (C + text) [index]: row 1 is "7z", not "7     z"
+character(5) String | number + (C + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key (text + number) + C [index]: row 1 is "z7", not "z7     "
+character(5) String | (text + number) + C == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key C + (C + text) [index]: row 1 is "z", not "          z"
+character(5) String | C + (C + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key "1" + (C + text) [index]: row 1 is "1z", not "1     z"
+character(5) String | "1" + (C + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key C + number [index]: row 1 is "7", not "     7"
+character(5) String | C + number == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key number + C [index]: row 1 is "7", not "7     "
+character(5) String | number + C == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key C + C [index]: row 1 is "", not "          "
+character(5) String | C + C == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + text [index]: row 1 is "z", not "     z"
+character(5) String | N + text == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key text + N [index]: row 1 is "z", not "z     "
+character(5) String | text + N == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + "a" [index]: row 1 is "a", not "     a"
+character(5) String | N + "a" == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key "a" + N [index]: row 1 is "a", not "a     "
+character(5) String | "a" + N == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + "1" [index]: row 1 is "1", not "     1"
+character(5) String | N + "1" == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key "1" + N [index]: row 1 is "1", not "1     "
+character(5) String | "1" + N == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + (number + text) [index]: row 1 is "7z", not "     7z"
+character(5) String | N + (number + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key number + (N + text) [index]: row 1 is "7z", not "7     z"
+character(5) String | number + (N + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key (text + number) + N [index]: row 1 is "z7", not "z7     "
+character(5) String | (text + number) + N == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + (N + text) [index]: row 1 is "z", not "          z"
+character(5) String | N + (N + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key "1" + (N + text) [index]: row 1 is "1z", not "1     z"
+character(5) String | "1" + (N + text) == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + number [index]: row 1 is "7", not "     7"
+character(5) String | N + number == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key number + N [index]: row 1 is "7", not "7     "
+character(5) String | number + N == [index exclusion guard]: true of 2 5, not of none
+character(5) String | key N + N [index]: row 1 is "", not "          "
+character(5) String | N + N == [index exclusion guard]: true of 2 5, not of none
+name String: every value
+name String | C == 9 [index exclusion guard]: true of 8 9, not of none
+name String | member == 9 [index exclusion guard]: true of 8 9, not of none
+name String | C != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 10, not of 1 2 3 4 5 6 7 8 9 10
+name String | N != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 10, not of 1 2 3 4 5 6 7 8 9 10
+name String | member != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7, not of 1 2 3 4 5 6 7 8 9
+name String | key C ?? 9 [index]: one key for 8 9 10, not for 8 9
+name String | (C ??) == 9 [index exclusion guard]: true of 8 9 10, not of 10
+name String | literal 9 [select]: is "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", as the parameter is
+citext String: every value
+citext String | C == 2 [index exclusion guard]: true of 2 3, not of 2
+citext String | C == 3 [index exclusion guard]: true of 2 3, not of 3
+citext String | member == 2 [index exclusion guard]: true of 2 3, not of 2
+citext String | member == 3 [index exclusion guard]: true of 2 3, not of 3
+citext String | C != 2 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 3 4 5 6 7 8
+citext String | C != 3 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 2 4 5 6 7 8
+citext String | N != 2 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 3 4 5 6 7 8
+citext String | N != 3 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 2 4 5 6 7 8
+citext String | member != 2 [index exclusion guard]: true of 1 4 5 6 7, not of 1 3 4 5 6 7
+citext String | member != 3 [index exclusion guard]: true of 1 4 5 6 7, not of 1 2 4 5 6 7
+citext String | key C ?? 1 [index]: one key for 1 8 and 2 3, not for 1 8
+citext String | key C ?? 2 [index]: one key for 2 3 8, not for 2 8
+citext String | (C ??) == 2 [index exclusion guard]: true of 2 3 8, not of 2 8
+citext String | key C ?? 3 [index]: one key for 2 3 8, not for 3 8
+citext String | (C ??) == 3 [index exclusion guard]: true of 2 3 8, not of 3 8
+citext String | key C ?? 4 [index]: one key for 2 3 and 4 8, not for 4 8
+citext String | key C ?? 5 [index]: one key for 2 3 and 5 8, not for 5 8
+citext String | key C ?? 6 [index]: one key for 2 3 and 6 8, not for 6 8
+citext String | key C ?? 7 [index]: one key for 2 3 and 7 8, not for 7 8
+bytea Byte[]: every value
+bytea Byte[] | key N + "a" [index]: is a bytea and no text
+bytea Byte[] | key "a" + N [index]: is a bytea and no text
+bytea Byte[] | key N + "1" [index]: is a bytea and no text
+bytea Byte[] | key "1" + N [index]: is a bytea and no text
+uuid Guid: every value
+date DateOnly: every value
+date DateOnly | key C + text [index]: 42P17
+date DateOnly | key text + C [index]: 42P17
+date DateOnly | key C + "a" [index]: 42P17
+date DateOnly | key "a" + C [index]: 42P17
+date DateOnly | key C + "1" [index]: 42P17
+date DateOnly | key "1" + C [index]: 42P17
+date DateOnly | key C + (number + text) [index]: 42P17
+date DateOnly | key number + (C + text) [index]: 42P17
+date DateOnly | key (text + number) + C [index]: 42P17
+date DateOnly | key C + (C + text) [index]: 42P17
+date DateOnly | key "1" + (C + text) [index]: 42P17
+date DateOnly | key N + text [index]: 42P17
+date DateOnly | key text + N [index]: 42P17
+date DateOnly | key N + "a" [index]: 42P17
+date DateOnly | key "a" + N [index]: 42P17
+date DateOnly | key N + "1" [index]: 42P17
+date DateOnly | key "1" + N [index]: 42P17
+date DateOnly | key N + (number + text) [index]: 42P17
+date DateOnly | key number + (N + text) [index]: 42P17
+date DateOnly | key (text + number) + N [index]: 42P17
+date DateOnly | key N + (N + text) [index]: 42P17
+date DateOnly | key "1" + (N + text) [index]: 42P17
+date DateTime: every value
+date DateTime | C == 2 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | C == 3 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | C == 4 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | C == 5 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | C == 6 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | member == 2 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | member == 3 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | member == 4 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | member == 5 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | member == 6 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
+date DateTime | C != 2 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | C != 3 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | C != 4 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | C != 5 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | C != 6 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | N != 2 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | N != 3 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | N != 4 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | N != 5 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | N != 6 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+date DateTime | member != 2 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
+date DateTime | member != 3 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
+date DateTime | member != 4 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
+date DateTime | member != 5 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
+date DateTime | member != 6 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
+date DateTime | C < 2 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | C < 3 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | C < 4 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | C < 5 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | C < 6 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | member < 2 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | member < 3 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | member < 4 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | member < 5 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | member < 6 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
+date DateTime | key C + text [index]: 42P17
+date DateTime | key text + C [index]: 42P17
+date DateTime | key C + "a" [index]: 42P17
+date DateTime | key "a" + C [index]: 42P17
+date DateTime | key C + "1" [index]: 42P17
+date DateTime | key "1" + C [index]: 42P17
+date DateTime | key C + (number + text) [index]: 42P17
+date DateTime | key number + (C + text) [index]: 42P17
+date DateTime | key (text + number) + C [index]: 42P17
+date DateTime | key C + (C + text) [index]: 42P17
+date DateTime | key "1" + (C + text) [index]: 42P17
+date DateTime | key N + text [index]: 42P17
+date DateTime | key text + N [index]: 42P17
+date DateTime | key N + "a" [index]: 42P17
+date DateTime | key "a" + N [index]: 42P17
+date DateTime | key N + "1" [index]: 42P17
+date DateTime | key "1" + N [index]: 42P17
+date DateTime | key N + (number + text) [index]: 42P17
+date DateTime | key number + (N + text) [index]: 42P17
+date DateTime | key (text + number) + N [index]: 42P17
+date DateTime | key N + (N + text) [index]: 42P17
+date DateTime | key "1" + (N + text) [index]: 42P17
+date DateTime | literal 2 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 3 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 4 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 5 [select]: is 2026-01-02T00:00:00, as the parameter is
+date DateTime | literal 6 [select]: is 2026-01-02T00:00:00, as the parameter is
+time without time zone TimeOnly: every value
+time without time zone TimeOnly | C == 3 [index exclusion guard]: true of 3 4, not of none
+time without time zone TimeOnly | C == 7 [index exclusion guard]: true of 6 7, not of none
+time without time zone TimeOnly | member == 3 [index exclusion guard]: true of 3 4, not of none
+time without time zone TimeOnly | member == 7 [index exclusion guard]: true of 6 7, not of none
+time without time zone TimeOnly | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8, not of 1 2 3 4 5 6 7 8
+time without time zone TimeOnly | C != 7 [index exclusion guard]: true of 1 2 3 4 5 8, not of 1 2 3 4 5 6 7 8
+time without time zone TimeOnly | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8, not of 1 2 3 4 5 6 7 8
+time without time zone TimeOnly | N != 7 [index exclusion guard]: true of 1 2 3 4 5 8, not of 1 2 3 4 5 6 7 8
+time without time zone TimeOnly | member != 3 [index exclusion guard]: true of 1 2 5 6 7, not of 1 2 3 4 5 6 7
+time without time zone TimeOnly | member != 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
+time without time zone TimeOnly | C < 3 [index exclusion guard]: true of 1 2, not of 1 2 3 4
+time without time zone TimeOnly | C < 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
+time without time zone TimeOnly | member < 3 [index exclusion guard]: true of 1 2, not of 1 2 3 4
+time without time zone TimeOnly | member < 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
+time without time zone TimeOnly | literal 3 [select]: is 02:03:04.123456, as the parameter is
+time without time zone TimeOnly | literal 7 [select]: is 23:59:59.999999, as the parameter is
+time without time zone TimeSpan: 1 4 6 9 10 11
+time without time zone TimeSpan | C == 2 [index exclusion guard]: true of 4, not of none
+time without time zone TimeSpan | C == 3 [index exclusion guard]: true of 4, not of none
+time without time zone TimeSpan | C == 5 [index exclusion guard]: true of 4, not of none
+time without time zone TimeSpan | C == 6 [index exclusion guard]: true of 1, not of 6
+time without time zone TimeSpan | C == 7 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | C == 9 [index exclusion guard]: true of 9 10, not of none
+time without time zone TimeSpan | member == 2 [index exclusion guard]: true of 4, not of none
+time without time zone TimeSpan | member == 3 [index exclusion guard]: true of 4, not of none
+time without time zone TimeSpan | member == 5 [index exclusion guard]: true of 4, not of none
+time without time zone TimeSpan | member == 6 [index exclusion guard]: true of 1, not of 6
+time without time zone TimeSpan | member == 7 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | member == 9 [index exclusion guard]: true of 9 10, not of none
+time without time zone TimeSpan | C != 2 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C != 3 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C != 5 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C != 6 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 9 10 11 14
+time without time zone TimeSpan | C != 7 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C != 9 [index exclusion guard]: true of 1 4 6 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | N != 2 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | N != 3 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | N != 5 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | N != 6 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 9 10 11 14
+time without time zone TimeSpan | N != 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | N != 9 [index exclusion guard]: true of 1 4 6 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member != 2 [index exclusion guard]: true of 1 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member != 3 [index exclusion guard]: true of 1 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member != 5 [index exclusion guard]: true of 1 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member != 6 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 9 10 11
+time without time zone TimeSpan | member != 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member != 9 [index exclusion guard]: true of 1 4 6 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C < 2 [index exclusion guard]: true of 1, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C < 3 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | C < 5 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | C < 6 [index exclusion guard]: true of none, not of 1 4 9 10 11
+time without time zone TimeSpan | C < 8 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C < 9 [index exclusion guard]: true of 1 4, not of 1 4 9 10
+time without time zone TimeSpan | C < 12 [index exclusion guard]: true of 1 4 9 10 11, not of none
+time without time zone TimeSpan | C < 13 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member < 2 [index exclusion guard]: true of 1, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member < 3 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | member < 5 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | member < 6 [index exclusion guard]: true of none, not of 1 4 9 10 11
+time without time zone TimeSpan | member < 8 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member < 9 [index exclusion guard]: true of 1 4, not of 1 4 9 10
+time without time zone TimeSpan | member < 12 [index exclusion guard]: true of 1 4 9 10 11, not of none
+time without time zone TimeSpan | member < 13 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C > 2 [index exclusion guard]: true of 6 9 10 11, not of none
+time without time zone TimeSpan | C > 3 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C > 5 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C > 6 [index exclusion guard]: true of 4 6 9 10 11, not of none
+time without time zone TimeSpan | C > 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C > 8 [index exclusion guard]: true of 6, not of none
+time without time zone TimeSpan | C > 12 [index exclusion guard]: true of 6, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C > 13 [index exclusion guard]: true of 6, not of none
+time without time zone TimeSpan | member > 2 [index exclusion guard]: true of 6 9 10 11, not of none
+time without time zone TimeSpan | member > 3 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member > 5 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member > 6 [index exclusion guard]: true of 4 6 9 10 11, not of none
+time without time zone TimeSpan | member > 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member > 8 [index exclusion guard]: true of 6, not of none
+time without time zone TimeSpan | member > 12 [index exclusion guard]: true of 6, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member > 13 [index exclusion guard]: true of 6, not of none
+time without time zone TimeSpan | literal 2 [select]: is 02:03:04, and the parameter is refused with 22008
+time without time zone TimeSpan | literal 3 [select]: is 02:03:04, and the parameter is refused with 22008
+time without time zone TimeSpan | literal 5 [select]: is 02:03:04, and the parameter is refused with 22008
+time without time zone TimeSpan | literal 6 [select]: is 00:00:00, and not the parameter
+time without time zone TimeSpan | literal 7 [select]: is 00:00:00, and the parameter is refused with 22008
+time without time zone TimeSpan | literal 8 [select]: is 02:03:04.5000000, and the parameter is refused with 22008
+time without time zone TimeSpan | literal 9 [select]: is 02:03:04.1234560, as the parameter is
+time without time zone TimeSpan | literal 12 [select]: is 02:48:05.4775800, and the parameter is refused with 22008
+time without time zone TimeSpan | literal 13 [select]: is 02:48:05.4775800, and the parameter is refused with 22008
+time with time zone DateTimeOffset: every value
+time with time zone DateTimeOffset | C == 5 [index exclusion guard]: true of 5 7, not of none
+time with time zone DateTimeOffset | C == 6 [index exclusion guard]: true of 6 8, not of none
+time with time zone DateTimeOffset | C == 11 [index exclusion guard]: true of 11, not of none
+time with time zone DateTimeOffset | member == 5 [index exclusion guard]: true of 5 7, not of none
+time with time zone DateTimeOffset | member == 6 [index exclusion guard]: true of 6 8, not of none
+time with time zone DateTimeOffset | member == 11 [index exclusion guard]: true of 11, not of none
+time with time zone DateTimeOffset | C != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | C != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | C != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | N != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | N != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | N != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | member != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11, not of 1 2 3 4 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | member != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11, not of 1 2 3 4 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | member != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | C < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10, not of 1 2 3 4 5 6 7 8 10
+time with time zone DateTimeOffset | C < 6 [index exclusion guard]: true of 1 2 4, not of 1 2 4 6 8
+time with time zone DateTimeOffset | C < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | member < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10, not of 1 2 3 4 5 6 7 8 10
+time with time zone DateTimeOffset | member < 6 [index exclusion guard]: true of 1 2 4, not of 1 2 4 6 8
+time with time zone DateTimeOffset | member < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | literal 5 [select]: is 0001-01-02T02:03:04.123456+00:00, as the parameter is
+time with time zone DateTimeOffset | literal 6 [select]: is 0001-01-02T02:03:04.123456+02:00, as the parameter is
+time with time zone DateTimeOffset | literal 11 [select]: is 0001-01-02T03:04:05+00:00, as the parameter is
+timestamp without time zone DateTime: every value
+timestamp without time zone DateTime | C == 3 [index exclusion guard]: true of 3 4, not of none
+timestamp without time zone DateTime | member == 3 [index exclusion guard]: true of 3 4, not of none
+timestamp without time zone DateTime | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+timestamp without time zone DateTime | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+timestamp without time zone DateTime | member != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+timestamp without time zone DateTime | C < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
+timestamp without time zone DateTime | member < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
+timestamp without time zone DateTime | key C + text [index]: 42P17
+timestamp without time zone DateTime | key text + C [index]: 42P17
+timestamp without time zone DateTime | key C + "a" [index]: 42P17
+timestamp without time zone DateTime | key "a" + C [index]: 42P17
+timestamp without time zone DateTime | key C + "1" [index]: 42P17
+timestamp without time zone DateTime | key "1" + C [index]: 42P17
+timestamp without time zone DateTime | key C + (number + text) [index]: 42P17
+timestamp without time zone DateTime | key number + (C + text) [index]: 42P17
+timestamp without time zone DateTime | key (text + number) + C [index]: 42P17
+timestamp without time zone DateTime | key C + (C + text) [index]: 42P17
+timestamp without time zone DateTime | key "1" + (C + text) [index]: 42P17
+timestamp without time zone DateTime | key N + text [index]: 42P17
+timestamp without time zone DateTime | key text + N [index]: 42P17
+timestamp without time zone DateTime | key N + "a" [index]: 42P17
+timestamp without time zone DateTime | key "a" + N [index]: 42P17
+timestamp without time zone DateTime | key N + "1" [index]: 42P17
+timestamp without time zone DateTime | key "1" + N [index]: 42P17
+timestamp without time zone DateTime | key N + (number + text) [index]: 42P17
+timestamp without time zone DateTime | key number + (N + text) [index]: 42P17
+timestamp without time zone DateTime | key (text + number) + N [index]: 42P17
+timestamp without time zone DateTime | key N + (N + text) [index]: 42P17
+timestamp without time zone DateTime | key "1" + (N + text) [index]: 42P17
+timestamp without time zone DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123456, as the parameter is
+timestamp with time zone DateTime: every value
+timestamp with time zone DateTime | C == 3 [index exclusion guard]: true of 3 4, not of none
+timestamp with time zone DateTime | member == 3 [index exclusion guard]: true of 3 4, not of none
+timestamp with time zone DateTime | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+timestamp with time zone DateTime | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+timestamp with time zone DateTime | member != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+timestamp with time zone DateTime | C < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
+timestamp with time zone DateTime | member < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
+timestamp with time zone DateTime | key C + text [index]: 42P17
+timestamp with time zone DateTime | key text + C [index]: 42P17
+timestamp with time zone DateTime | key C + "a" [index]: 42P17
+timestamp with time zone DateTime | key "a" + C [index]: 42P17
+timestamp with time zone DateTime | key C + "1" [index]: 42P17
+timestamp with time zone DateTime | key "1" + C [index]: 42P17
+timestamp with time zone DateTime | key C + (number + text) [index]: 42P17
+timestamp with time zone DateTime | key number + (C + text) [index]: 42P17
+timestamp with time zone DateTime | key (text + number) + C [index]: 42P17
+timestamp with time zone DateTime | key C + (C + text) [index]: 42P17
+timestamp with time zone DateTime | key "1" + (C + text) [index]: 42P17
+timestamp with time zone DateTime | key N + text [index]: 42P17
+timestamp with time zone DateTime | key text + N [index]: 42P17
+timestamp with time zone DateTime | key N + "a" [index]: 42P17
+timestamp with time zone DateTime | key "a" + N [index]: 42P17
+timestamp with time zone DateTime | key N + "1" [index]: 42P17
+timestamp with time zone DateTime | key "1" + N [index]: 42P17
+timestamp with time zone DateTime | key N + (number + text) [index]: 42P17
+timestamp with time zone DateTime | key number + (N + text) [index]: 42P17
+timestamp with time zone DateTime | key (text + number) + N [index]: 42P17
+timestamp with time zone DateTime | key N + (N + text) [index]: 42P17
+timestamp with time zone DateTime | key "1" + (N + text) [index]: 42P17
+timestamp with time zone DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123456Z, as the parameter is
+timestamp with time zone DateTimeOffset: every value
+timestamp with time zone DateTimeOffset | C == 3 [index exclusion guard]: true of 3 4, not of none
+timestamp with time zone DateTimeOffset | member == 3 [index exclusion guard]: true of 3 4, not of none
+timestamp with time zone DateTimeOffset | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+timestamp with time zone DateTimeOffset | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+timestamp with time zone DateTimeOffset | member != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
+timestamp with time zone DateTimeOffset | C < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
+timestamp with time zone DateTimeOffset | member < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
+timestamp with time zone DateTimeOffset | key C + text [index]: 42P17
+timestamp with time zone DateTimeOffset | key text + C [index]: 42P17
+timestamp with time zone DateTimeOffset | key C + "a" [index]: 42P17
+timestamp with time zone DateTimeOffset | key "a" + C [index]: 42P17
+timestamp with time zone DateTimeOffset | key C + "1" [index]: 42P17
+timestamp with time zone DateTimeOffset | key "1" + C [index]: 42P17
+timestamp with time zone DateTimeOffset | key C + (number + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key number + (C + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key (text + number) + C [index]: 42P17
+timestamp with time zone DateTimeOffset | key C + (C + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key "1" + (C + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key N + text [index]: 42P17
+timestamp with time zone DateTimeOffset | key text + N [index]: 42P17
+timestamp with time zone DateTimeOffset | key N + "a" [index]: 42P17
+timestamp with time zone DateTimeOffset | key "a" + N [index]: 42P17
+timestamp with time zone DateTimeOffset | key N + "1" [index]: 42P17
+timestamp with time zone DateTimeOffset | key "1" + N [index]: 42P17
+timestamp with time zone DateTimeOffset | key N + (number + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key number + (N + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key (text + number) + N [index]: 42P17
+timestamp with time zone DateTimeOffset | key N + (N + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | key "1" + (N + text) [index]: 42P17
+timestamp with time zone DateTimeOffset | literal 3 [select]: is 2026-01-02T03:04:05.123456+00:00, as the parameter is
+interval TimeSpan: every value
+interval TimeSpan | C == 3 [index exclusion guard]: true of none, not of 3
+interval TimeSpan | C == 9 [index exclusion guard]: true of 9 10, not of none
+interval TimeSpan | C == 13 [index exclusion guard]: true of 13, not of none
+interval TimeSpan | member == 3 [index exclusion guard]: true of none, not of 3
+interval TimeSpan | member == 9 [index exclusion guard]: true of 9 10, not of none
+interval TimeSpan | member == 13 [index exclusion guard]: true of 13, not of none
+interval TimeSpan | C != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14, not of 1 2 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | C != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | C != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | N != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14, not of 1 2 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | N != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | N != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | member != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13, not of 1 2 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | member != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | member != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | C < 3 [index exclusion guard]: true of 3 7 12, not of 12
+interval TimeSpan | C < 9 [index exclusion guard]: true of 1 3 4 5 7 12, not of 1 3 4 5 7 9 10 12
+interval TimeSpan | C < 12 [index exclusion guard]: true of 12, not of none
+interval TimeSpan | C < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | member < 3 [index exclusion guard]: true of 3 7 12, not of 12
+interval TimeSpan | member < 9 [index exclusion guard]: true of 1 3 4 5 7 12, not of 1 3 4 5 7 9 10 12
+interval TimeSpan | member < 12 [index exclusion guard]: true of 12, not of none
+interval TimeSpan | member < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | C > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13, not of 1 2 4 5 6 7 8 9 10 11 13
+interval TimeSpan | C > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | member > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13, not of 1 2 4 5 6 7 8 9 10 11 13
+interval TimeSpan | member > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | key C + text [index]: 42P17
+interval TimeSpan | key text + C [index]: 42P17
+interval TimeSpan | key C + "a" [index]: 42P17
+interval TimeSpan | key "a" + C [index]: 42P17
+interval TimeSpan | key C + "1" [index]: 42P17
+interval TimeSpan | key "1" + C [index]: 42P17
+interval TimeSpan | key C + (number + text) [index]: 42P17
+interval TimeSpan | key number + (C + text) [index]: 42P17
+interval TimeSpan | key (text + number) + C [index]: 42P17
+interval TimeSpan | key C + (C + text) [index]: 42P17
+interval TimeSpan | key "1" + (C + text) [index]: 42P17
+interval TimeSpan | key N + text [index]: 42P17
+interval TimeSpan | key text + N [index]: 42P17
+interval TimeSpan | key N + "a" [index]: 42P17
+interval TimeSpan | key "a" + N [index]: 42P17
+interval TimeSpan | key N + "1" [index]: 42P17
+interval TimeSpan | key "1" + N [index]: 42P17
+interval TimeSpan | key N + (number + text) [index]: 42P17
+interval TimeSpan | key number + (N + text) [index]: 42P17
+interval TimeSpan | key (text + number) + N [index]: 42P17
+interval TimeSpan | key N + (N + text) [index]: 42P17
+interval TimeSpan | key "1" + (N + text) [index]: 42P17
+interval TimeSpan | literal 3 [select]: is -21:56:56, and not the parameter
+interval TimeSpan | literal 9 [select]: is 02:03:04.1234560, as the parameter is
+interval TimeSpan | literal 12 [select]: is -10675198.21:11:54.5224200, and not the parameter
+interval TimeSpan | literal 13 [select]: is 10675199.02:48:05.4775800, as the parameter is
+json String: 1 2 3 4 5
+json String | C == 1 [index exclusion guard]: 42883
+json String | C == 2 [index exclusion guard]: 42883
+json String | C == 3 [index exclusion guard]: 42883
+json String | C == 4 [index exclusion guard]: 42883
+json String | C == 5 [index exclusion guard]: 42883
+json String | C == 6 [index exclusion guard]: 42883
+json String | C == 7 [index exclusion guard]: 42883
+json String | member == 1 [index exclusion guard]: 42883
+json String | member == 2 [index exclusion guard]: 42883
+json String | member == 3 [index exclusion guard]: 42883
+json String | member == 4 [index exclusion guard]: 42883
+json String | member == 5 [index exclusion guard]: 42883
+json String | member == 6 [index exclusion guard]: 42883
+json String | member == 7 [index exclusion guard]: 42883
+json String | C != 1 [index exclusion guard]: 42883
+json String | C != 2 [index exclusion guard]: 42883
+json String | C != 3 [index exclusion guard]: 42883
+json String | C != 4 [index exclusion guard]: 42883
+json String | C != 5 [index exclusion guard]: 42883
+json String | C != 6 [index exclusion guard]: 42883
+json String | C != 7 [index exclusion guard]: 42883
+json String | N != 1 [index exclusion guard]: 42883
+json String | N != 2 [index exclusion guard]: 42883
+json String | N != 3 [index exclusion guard]: 42883
+json String | N != 4 [index exclusion guard]: 42883
+json String | N != 5 [index exclusion guard]: 42883
+json String | N != 6 [index exclusion guard]: 42883
+json String | N != 7 [index exclusion guard]: 42883
+json String | member != 1 [index exclusion guard]: 42883
+json String | member != 2 [index exclusion guard]: 42883
+json String | member != 3 [index exclusion guard]: 42883
+json String | member != 4 [index exclusion guard]: 42883
+json String | member != 5 [index exclusion guard]: 42883
+json String | member != 6 [index exclusion guard]: 42883
+json String | member != 7 [index exclusion guard]: 42883
+json String | key C ?? 1 [index]: 42704
+json String | (C ??) == 1 [index exclusion guard]: 42883
+json String | key C ?? 2 [index]: 42704
+json String | (C ??) == 2 [index exclusion guard]: 42883
+json String | key C ?? 3 [index]: 42704
+json String | (C ??) == 3 [index exclusion guard]: 42883
+json String | key C ?? 4 [index]: 42704
+json String | (C ??) == 4 [index exclusion guard]: 42883
+json String | key C ?? 5 [index]: 42704
+json String | (C ??) == 5 [index exclusion guard]: 42883
+json String | key C ?? 6 [index]: 22P02
+json String | (C ??) == 6 [index exclusion guard]: 22P02
+json String | key C ?? 7 [index]: 22P02
+json String | (C ??) == 7 [index exclusion guard]: 22P02
+json String | key C + text [index]: 22P02
+json String | C + text == [index exclusion guard]: 22P02
+json String | key text + C [index]: 22P02
+json String | text + C == [index exclusion guard]: 22P02
+json String | key C + "a" [index]: 22P02
+json String | C + "a" == [index exclusion guard]: 22P02
+json String | key "a" + C [index]: 22P02
+json String | "a" + C == [index exclusion guard]: 22P02
+json String | key C + "1" [index]: 22P02
+json String | C + "1" == [index exclusion guard]: 22P02
+json String | key "1" + C [index]: 22P02
+json String | "1" + C == [index exclusion guard]: 22P02
+json String | key C + (number + text) [index]: 22P02
+json String | C + (number + text) == [index exclusion guard]: 22P02
+json String | key number + (C + text) [index]: 22P02
+json String | number + (C + text) == [index exclusion guard]: 22P02
+json String | key (text + number) + C [index]: 22P02
+json String | (text + number) + C == [index exclusion guard]: 22P02
+json String | key C + (C + text) [index]: 22P02
+json String | C + (C + text) == [index exclusion guard]: 22P02
+json String | key "1" + (C + text) [index]: 22P02
+json String | "1" + (C + text) == [index exclusion guard]: 22P02
+json String | key C + number [index]: 22P02
+json String | C + number == [index exclusion guard]: 22P02
+json String | key number + C [index]: 22P02
+json String | number + C == [index exclusion guard]: 22P02
+json String | key C + C [index]: 22P02
+json String | C + C == [index exclusion guard]: 22P02
+json String | key N + (number + text) [index]: 42883
+json String | N + (number + text) == [index exclusion guard]: 42883
+json String | key number + (N + text) [index]: 42883
+json String | number + (N + text) == [index exclusion guard]: 42883
+json String | key N + (N + text) [index]: 42883
+json String | N + (N + text) == [index exclusion guard]: 42883
+json String | key N + number [index]: 42883
+json String | N + number == [index exclusion guard]: 42883
+json String | key number + N [index]: 42883
+json String | number + N == [index exclusion guard]: 42883
+json String | key N + N [index]: 42883
+json String | N + N == [index exclusion guard]: 42883
+json JsonDocument: every value
+json JsonDocument | C == 1 [index exclusion guard]: 42883
+json JsonDocument | C == 2 [index exclusion guard]: 42883
+json JsonDocument | C == 3 [index exclusion guard]: 42883
+json JsonDocument | C == 4 [index exclusion guard]: 42883
+json JsonDocument | member == 1 [index exclusion guard]: 42883
+json JsonDocument | member == 2 [index exclusion guard]: 42883
+json JsonDocument | member == 3 [index exclusion guard]: 42883
+json JsonDocument | member == 4 [index exclusion guard]: 42883
+json JsonDocument | C != 1 [index exclusion guard]: 42883
+json JsonDocument | C != 2 [index exclusion guard]: 42883
+json JsonDocument | C != 3 [index exclusion guard]: 42883
+json JsonDocument | C != 4 [index exclusion guard]: 42883
+json JsonDocument | N != 1 [index exclusion guard]: 42883
+json JsonDocument | N != 2 [index exclusion guard]: 42883
+json JsonDocument | N != 3 [index exclusion guard]: 42883
+json JsonDocument | N != 4 [index exclusion guard]: 42883
+json JsonDocument | member != 1 [index exclusion guard]: 42883
+json JsonDocument | member != 2 [index exclusion guard]: 42883
+json JsonDocument | member != 3 [index exclusion guard]: 42883
+json JsonDocument | member != 4 [index exclusion guard]: 42883
+json JsonElement: every value
+jsonb String: 1 2 3 4 5
+jsonb String | C == 5 [index exclusion guard]: true of 1 5, not of none
+jsonb String | C == 6 [index exclusion guard]: 22P02
+jsonb String | C == 7 [index exclusion guard]: 22P02
+jsonb String | member == 5 [index exclusion guard]: true of 1 5, not of none
+jsonb String | member == 6 [index exclusion guard]: 22P02
+jsonb String | member == 7 [index exclusion guard]: 22P02
+jsonb String | C != 5 [index exclusion guard]: true of 2 3 4 8, not of 1 2 3 4 5 8
+jsonb String | C != 6 [index exclusion guard]: 22P02
+jsonb String | C != 7 [index exclusion guard]: 22P02
+jsonb String | N != 5 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4 5 8
+jsonb String | N != 6 [index exclusion guard]: 22P02
+jsonb String | N != 7 [index exclusion guard]: 22P02
+jsonb String | member != 5 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4 5
+jsonb String | member != 6 [index exclusion guard]: 22P02
+jsonb String | member != 7 [index exclusion guard]: 22P02
+jsonb String | key C ?? 5 [index]: one key for 1 5 8, not for 1 5
+jsonb String | (C ??) == 5 [index exclusion guard]: true of 1 5 8, not of 8
+jsonb String | key C ?? 6 [index]: 22P02
+jsonb String | (C ??) == 6 [index exclusion guard]: 22P02
+jsonb String | key C ?? 7 [index]: 22P02
+jsonb String | (C ??) == 7 [index exclusion guard]: 22P02
+jsonb String | key C + text [index]: 22P02
+jsonb String | C + text == [index exclusion guard]: 22P02
+jsonb String | key text + C [index]: 22P02
+jsonb String | text + C == [index exclusion guard]: 22P02
+jsonb String | key C + "a" [index]: 22P02
+jsonb String | C + "a" == [index exclusion guard]: 22P02
+jsonb String | key "a" + C [index]: 22P02
+jsonb String | "a" + C == [index exclusion guard]: 22P02
+jsonb String | key C + "1" [index]: 22P02
+jsonb String | C + "1" == [index exclusion guard]: 22P02
+jsonb String | key "1" + C [index]: 22P02
+jsonb String | "1" + C == [index exclusion guard]: 22P02
+jsonb String | key C + (number + text) [index]: 22P02
+jsonb String | C + (number + text) == [index exclusion guard]: 22P02
+jsonb String | key number + (C + text) [index]: 22P02
+jsonb String | number + (C + text) == [index exclusion guard]: 22P02
+jsonb String | key (text + number) + C [index]: 22P02
+jsonb String | (text + number) + C == [index exclusion guard]: 22P02
+jsonb String | key C + (C + text) [index]: 22P02
+jsonb String | C + (C + text) == [index exclusion guard]: 22P02
+jsonb String | key "1" + (C + text) [index]: 22P02
+jsonb String | "1" + (C + text) == [index exclusion guard]: 22P02
+jsonb String | key C + number [index]: 22P02
+jsonb String | C + number == [index exclusion guard]: 22P02
+jsonb String | key number + C [index]: 22P02
+jsonb String | number + C == [index exclusion guard]: 22P02
+jsonb String | key C + C [index]: 22P02
+jsonb String | C + C == [index exclusion guard]: 22P02
+jsonb String | key N + "a" [index]: 22P02
+jsonb String | N + "a" == [index exclusion guard]: 22P02
+jsonb String | key "a" + N [index]: 22P02
+jsonb String | "a" + N == [index exclusion guard]: 22P02
+jsonb String | key N + "1" [index]: row 1 is "[{\"a\": 1}, 1]", not "{\"a\": 1}1"
+jsonb String | N + "1" == [index exclusion guard]: 22P02
+jsonb String | key "1" + N [index]: row 1 is "[1, {\"a\": 1}]", not "1{\"a\": 1}"
+jsonb String | "1" + N == [index exclusion guard]: 22P02
+jsonb String | key N + (number + text) [index]: 42883
+jsonb String | N + (number + text) == [index exclusion guard]: 42883
+jsonb String | key number + (N + text) [index]: 42883
+jsonb String | number + (N + text) == [index exclusion guard]: 42883
+jsonb String | key N + (N + text) [index]: row 1 is "{\"a\": 1}z", not "{\"a\": 1}{\"a\": 1}z"
+jsonb String | N + (N + text) == [index exclusion guard]: true of none, not of 1 5 8
+jsonb String | key "1" + (N + text) [index]: row 1 is "[1, {\"a\": 1}]z", not "1{\"a\": 1}z"
+jsonb String | "1" + (N + text) == [index exclusion guard]: true of none, not of 1 5 8
+jsonb String | key N + number [index]: 42883
+jsonb String | N + number == [index exclusion guard]: 42883
+jsonb String | key number + N [index]: 42883
+jsonb String | number + N == [index exclusion guard]: 42883
+jsonb String | key N + N [index]: row 1 is "{\"a\": 1}", not "{\"a\": 1}{\"a\": 1}"
+jsonb String | N + N == [index exclusion guard]: 22P02
+jsonb String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
+jsonb JsonDocument: every value
+jsonb JsonDocument | key N + "a" [index]: 22P02
+jsonb JsonDocument | key "a" + N [index]: 22P02
+jsonb JsonDocument | key N + "1" [index]: is a jsonb and no text
+jsonb JsonDocument | key "1" + N [index]: is a jsonb and no text
+jsonb JsonElement: every value
+jsonb JsonElement | key N + "a" [index]: 22P02
+jsonb JsonElement | key "a" + N [index]: 22P02
+jsonb JsonElement | key N + "1" [index]: is a jsonb and no text
+jsonb JsonElement | key "1" + N [index]: is a jsonb and no text
+xml String: 1 2 3 4
+xml String | C == 1 [index exclusion guard]: 42883
+xml String | C == 2 [index exclusion guard]: 42883
+xml String | C == 3 [index exclusion guard]: 42883
+xml String | C == 4 [index exclusion guard]: 42883
+xml String | C == 5 [index exclusion guard]: 42883
+xml String | member == 1 [index exclusion guard]: 42883
+xml String | member == 2 [index exclusion guard]: 42883
+xml String | member == 3 [index exclusion guard]: 42883
+xml String | member == 4 [index exclusion guard]: 42883
+xml String | member == 5 [index exclusion guard]: 42883
+xml String | C != 1 [index exclusion guard]: 42883
+xml String | C != 2 [index exclusion guard]: 42883
+xml String | C != 3 [index exclusion guard]: 42883
+xml String | C != 4 [index exclusion guard]: 42883
+xml String | C != 5 [index exclusion guard]: 42883
+xml String | N != 1 [index exclusion guard]: 42883
+xml String | N != 2 [index exclusion guard]: 42883
+xml String | N != 3 [index exclusion guard]: 42883
+xml String | N != 4 [index exclusion guard]: 42883
+xml String | N != 5 [index exclusion guard]: 42883
+xml String | member != 1 [index exclusion guard]: 42883
+xml String | member != 2 [index exclusion guard]: 42883
+xml String | member != 3 [index exclusion guard]: 42883
+xml String | member != 4 [index exclusion guard]: 42883
+xml String | member != 5 [index exclusion guard]: 42883
+xml String | key C ?? 1 [index]: 42704
+xml String | (C ??) == 1 [index exclusion guard]: 42883
+xml String | key C ?? 2 [index]: 42704
+xml String | (C ??) == 2 [index exclusion guard]: 42883
+xml String | key C ?? 3 [index]: 42704
+xml String | (C ??) == 3 [index exclusion guard]: 42883
+xml String | key C ?? 4 [index]: 42704
+xml String | (C ??) == 4 [index exclusion guard]: 42883
+xml String | key C ?? 5 [index]: 2200N
+xml String | (C ??) == 5 [index exclusion guard]: 2200N
+xml String | key C + (number + text) [index]: 42883
+xml String | C + (number + text) == [index exclusion guard]: 42883
+xml String | key number + (C + text) [index]: 42883
+xml String | number + (C + text) == [index exclusion guard]: 42883
+xml String | key C + (C + text) [index]: 42883
+xml String | C + (C + text) == [index exclusion guard]: 42883
+xml String | key C + number [index]: 42883
+xml String | C + number == [index exclusion guard]: 42883
+xml String | key number + C [index]: 42883
+xml String | number + C == [index exclusion guard]: 42883
+xml String | key C + C [index]: 42883
+xml String | C + C == [index exclusion guard]: 42883
+xml String | key N + (number + text) [index]: 42883
+xml String | N + (number + text) == [index exclusion guard]: 42883
+xml String | key number + (N + text) [index]: 42883
+xml String | number + (N + text) == [index exclusion guard]: 42883
+xml String | key N + (N + text) [index]: 42883
+xml String | N + (N + text) == [index exclusion guard]: 42883
+xml String | key N + number [index]: 42883
+xml String | N + number == [index exclusion guard]: 42883
+xml String | key number + N [index]: 42883
+xml String | number + N == [index exclusion guard]: 42883
+xml String | key N + N [index]: 42883
+xml String | N + N == [index exclusion guard]: 42883
+jsonpath String: 1 2 3
+jsonpath String | C == 1 [index exclusion guard]: 42883
+jsonpath String | C == 2 [index exclusion guard]: 42883
+jsonpath String | C == 3 [index exclusion guard]: 42883
+jsonpath String | C == 4 [index exclusion guard]: 42883
+jsonpath String | C == 5 [index exclusion guard]: 42883
+jsonpath String | member == 1 [index exclusion guard]: 42883
+jsonpath String | member == 2 [index exclusion guard]: 42883
+jsonpath String | member == 3 [index exclusion guard]: 42883
+jsonpath String | member == 4 [index exclusion guard]: 42883
+jsonpath String | member == 5 [index exclusion guard]: 42883
+jsonpath String | C != 1 [index exclusion guard]: 42883
+jsonpath String | C != 2 [index exclusion guard]: 42883
+jsonpath String | C != 3 [index exclusion guard]: 42883
+jsonpath String | C != 4 [index exclusion guard]: 42883
+jsonpath String | C != 5 [index exclusion guard]: 42883
+jsonpath String | N != 1 [index exclusion guard]: 42883
+jsonpath String | N != 2 [index exclusion guard]: 42883
+jsonpath String | N != 3 [index exclusion guard]: 42883
+jsonpath String | N != 4 [index exclusion guard]: 42883
+jsonpath String | N != 5 [index exclusion guard]: 42883
+jsonpath String | member != 1 [index exclusion guard]: 42883
+jsonpath String | member != 2 [index exclusion guard]: 42883
+jsonpath String | member != 3 [index exclusion guard]: 42883
+jsonpath String | member != 4 [index exclusion guard]: 42883
+jsonpath String | member != 5 [index exclusion guard]: 42883
+jsonpath String | key C ?? 1 [index]: 42704
+jsonpath String | (C ??) == 1 [index exclusion guard]: 42883
+jsonpath String | key C ?? 2 [index]: 42704
+jsonpath String | (C ??) == 2 [index exclusion guard]: 42883
+jsonpath String | key C ?? 3 [index]: 42704
+jsonpath String | (C ??) == 3 [index exclusion guard]: 42883
+jsonpath String | key C ?? 4 [index]: 22P02
+jsonpath String | (C ??) == 4 [index exclusion guard]: 22P02
+jsonpath String | key C ?? 5 [index]: 42601
+jsonpath String | (C ??) == 5 [index exclusion guard]: 42601
+jsonpath String | key C + text [index]: 22P02
+jsonpath String | C + text == [index exclusion guard]: 22P02
+jsonpath String | key text + C [index]: 22P02
+jsonpath String | text + C == [index exclusion guard]: 22P02
+jsonpath String | key C + "a" [index]: 22P02
+jsonpath String | C + "a" == [index exclusion guard]: 22P02
+jsonpath String | key "a" + C [index]: 22P02
+jsonpath String | "a" + C == [index exclusion guard]: 22P02
+jsonpath String | key C + "1" [index]: 22P02
+jsonpath String | C + "1" == [index exclusion guard]: 22P02
+jsonpath String | key "1" + C [index]: 22P02
+jsonpath String | "1" + C == [index exclusion guard]: 22P02
+jsonpath String | key C + (number + text) [index]: 22P02
+jsonpath String | C + (number + text) == [index exclusion guard]: 22P02
+jsonpath String | key number + (C + text) [index]: 22P02
+jsonpath String | number + (C + text) == [index exclusion guard]: 22P02
+jsonpath String | key (text + number) + C [index]: 22P02
+jsonpath String | (text + number) + C == [index exclusion guard]: 22P02
+jsonpath String | key C + (C + text) [index]: 22P02
+jsonpath String | C + (C + text) == [index exclusion guard]: 22P02
+jsonpath String | key "1" + (C + text) [index]: 22P02
+jsonpath String | "1" + (C + text) == [index exclusion guard]: 22P02
+jsonpath String | key C + number [index]: 22P02
+jsonpath String | C + number == [index exclusion guard]: 22P02
+jsonpath String | key number + C [index]: 22P02
+jsonpath String | number + C == [index exclusion guard]: 22P02
+jsonpath String | key C + C [index]: 22P02
+jsonpath String | C + C == [index exclusion guard]: 22P02
+jsonpath String | key N + (number + text) [index]: 42883
+jsonpath String | N + (number + text) == [index exclusion guard]: 42883
+jsonpath String | key number + (N + text) [index]: 42883
+jsonpath String | number + (N + text) == [index exclusion guard]: 42883
+jsonpath String | key N + (N + text) [index]: 42883
+jsonpath String | N + (N + text) == [index exclusion guard]: 42883
+jsonpath String | key N + number [index]: 42883
+jsonpath String | N + number == [index exclusion guard]: 42883
+jsonpath String | key number + N [index]: 42883
+jsonpath String | number + N == [index exclusion guard]: 42883
+jsonpath String | key N + N [index]: 42883
+jsonpath String | N + N == [index exclusion guard]: 42883
+jsonpath String | literal 3 [select]: is "$.\"a\"", as the parameter is
+inet IPAddress: every value
+inet NpgsqlInet: every value
+cidr IPNetwork: every value
+macaddr PhysicalAddress: 1 3
+macaddr PhysicalAddress | C == 2 [index exclusion guard]: 22P02
+macaddr PhysicalAddress | member == 2 [index exclusion guard]: 22P02
+macaddr PhysicalAddress | C != 2 [index exclusion guard]: 22P02
+macaddr PhysicalAddress | N != 2 [index exclusion guard]: 22P02
+macaddr PhysicalAddress | member != 2 [index exclusion guard]: 22P02
+macaddr PhysicalAddress | literal 2 [select]: 22P02
+macaddr8 PhysicalAddress: every value
+macaddr8 PhysicalAddress | C == 1 [index exclusion guard]: true of 1, not of none
+macaddr8 PhysicalAddress | C == 3 [index exclusion guard]: true of 3, not of none
+macaddr8 PhysicalAddress | member == 1 [index exclusion guard]: true of 1, not of none
+macaddr8 PhysicalAddress | member == 3 [index exclusion guard]: true of 3, not of none
+macaddr8 PhysicalAddress | C != 1 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4
+macaddr8 PhysicalAddress | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+macaddr8 PhysicalAddress | N != 1 [index exclusion guard]: true of 2 3, not of 1 2 3 4
+macaddr8 PhysicalAddress | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+macaddr8 PhysicalAddress | member != 1 [index exclusion guard]: true of 2 3, not of 1 2 3
+macaddr8 PhysicalAddress | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+macaddr8 PhysicalAddress | literal 1 [select]: is 08002BFFFE010203, as the parameter is
+macaddr8 PhysicalAddress | literal 3 [select]: is 000000FFFE000000, as the parameter is
+bit(4) BitArray: 1 2 3
+bit(4) BitArray | key N + "a" [index]: 22P02
+bit(4) BitArray | key "a" + N [index]: 22P02
+bit(4) BitArray | key N + "1" [index]: is a bit varying and no text
+bit(4) BitArray | key "1" + N [index]: is a bit varying and no text
+bit varying BitArray: every value
+bit varying BitArray | key N + "a" [index]: 22P02
+bit varying BitArray | key "a" + N [index]: 22P02
+bit varying BitArray | key N + "1" [index]: is a bit varying and no text
+bit varying BitArray | key "1" + N [index]: is a bit varying and no text
+point NpgsqlPoint: every value
+point NpgsqlPoint | C == 1 [index exclusion guard]: 42883
+point NpgsqlPoint | C == 2 [index exclusion guard]: 42883
+point NpgsqlPoint | C == 3 [index exclusion guard]: 42883
+point NpgsqlPoint | member == 1 [index exclusion guard]: 42883
+point NpgsqlPoint | member == 2 [index exclusion guard]: 42883
+point NpgsqlPoint | member == 3 [index exclusion guard]: 42883
+line NpgsqlLine: every value
+line NpgsqlLine | C != 1 [index exclusion guard]: 42883
+line NpgsqlLine | C != 2 [index exclusion guard]: 42883
+line NpgsqlLine | N != 1 [index exclusion guard]: 42883
+line NpgsqlLine | N != 2 [index exclusion guard]: 42883
+line NpgsqlLine | member != 1 [index exclusion guard]: 42883
+line NpgsqlLine | member != 2 [index exclusion guard]: 42883
+lseg NpgsqlLSeg: every value
+box NpgsqlBox: every value
+box NpgsqlBox | C == 1 [index exclusion guard]: true of 1 3, not of 1
+box NpgsqlBox | C == 3 [index exclusion guard]: true of 1 3, not of 3
+box NpgsqlBox | member == 1 [index exclusion guard]: true of 1 3, not of 1
+box NpgsqlBox | member == 3 [index exclusion guard]: true of 1 3, not of 3
+box NpgsqlBox | C != 1 [index exclusion guard]: 42883
+box NpgsqlBox | C != 2 [index exclusion guard]: 42883
+box NpgsqlBox | C != 3 [index exclusion guard]: 42883
+box NpgsqlBox | N != 1 [index exclusion guard]: 42883
+box NpgsqlBox | N != 2 [index exclusion guard]: 42883
+box NpgsqlBox | N != 3 [index exclusion guard]: 42883
+box NpgsqlBox | member != 1 [index exclusion guard]: 42883
+box NpgsqlBox | member != 2 [index exclusion guard]: 42883
+box NpgsqlBox | member != 3 [index exclusion guard]: 42883
+path NpgsqlPath: every value
+path NpgsqlPath | C == 1 [index exclusion guard]: true of 1 2, not of 1
+path NpgsqlPath | C == 2 [index exclusion guard]: true of 1 2, not of 2
+path NpgsqlPath | member == 1 [index exclusion guard]: true of 1 2, not of 1
+path NpgsqlPath | member == 2 [index exclusion guard]: true of 1 2, not of 2
+path NpgsqlPath | C != 1 [index exclusion guard]: 42883
+path NpgsqlPath | C != 2 [index exclusion guard]: 42883
+path NpgsqlPath | N != 1 [index exclusion guard]: 42883
+path NpgsqlPath | N != 2 [index exclusion guard]: 42883
+path NpgsqlPath | member != 1 [index exclusion guard]: 42883
+path NpgsqlPath | member != 2 [index exclusion guard]: 42883
+polygon NpgsqlPolygon: every value
+polygon NpgsqlPolygon | C == 1 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | C == 2 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | member == 1 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | member == 2 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | C != 1 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | C != 2 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | N != 1 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | N != 2 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | member != 1 [index exclusion guard]: 42883
+polygon NpgsqlPolygon | member != 2 [index exclusion guard]: 42883
+circle NpgsqlCircle: every value
+circle NpgsqlCircle | C == 1 [index exclusion guard]: true of 1 3, not of 1
+circle NpgsqlCircle | C == 3 [index exclusion guard]: true of 1 3, not of 3
+circle NpgsqlCircle | member == 1 [index exclusion guard]: true of 1 3, not of 1
+circle NpgsqlCircle | member == 3 [index exclusion guard]: true of 1 3, not of 3
+circle NpgsqlCircle | C != 1 [index exclusion guard]: true of 2 4, not of 2 3 4
+circle NpgsqlCircle | C != 3 [index exclusion guard]: true of 2 4, not of 1 2 4
+circle NpgsqlCircle | N != 1 [index exclusion guard]: true of 2, not of 2 3
+circle NpgsqlCircle | N != 3 [index exclusion guard]: true of 2, not of 1 2 4
+circle NpgsqlCircle | member != 1 [index exclusion guard]: true of 2, not of 2 3
+circle NpgsqlCircle | member != 3 [index exclusion guard]: true of 2, not of 1 2
+tsvector NpgsqlTsVector: every value
+tsvector NpgsqlTsVector | key N + "a" [index]: is a tsvector and no text
+tsvector NpgsqlTsVector | key "a" + N [index]: is a tsvector and no text
+tsvector NpgsqlTsVector | key N + "1" [index]: is a tsvector and no text
+tsvector NpgsqlTsVector | key "1" + N [index]: is a tsvector and no text
+tsquery NpgsqlTsQuery: every value
+tsquery NpgsqlTsQuery | key N + "a" [index]: is a tsquery and no text
+tsquery NpgsqlTsQuery | key "a" + N [index]: is a tsquery and no text
+tsquery NpgsqlTsQuery | key N + "1" [index]: is a tsquery and no text
+tsquery NpgsqlTsQuery | key "1" + N [index]: is a tsquery and no text
+oid UInt32: every value
+xid UInt32: every value
+xid UInt32 | C == 3 [index exclusion guard]: 42883
+xid UInt32 | member == 3 [index exclusion guard]: 42883
+xid UInt32 | C != 3 [index exclusion guard]: 42883
+xid UInt32 | N != 3 [index exclusion guard]: 42883
+xid UInt32 | member != 3 [index exclusion guard]: 42883
+xid UInt32 | C < 1 [index exclusion guard]: 42883
+xid UInt32 | C < 2 [index exclusion guard]: 42883
+xid UInt32 | C < 3 [index exclusion guard]: 42883
+xid UInt32 | member < 1 [index exclusion guard]: 42883
+xid UInt32 | member < 2 [index exclusion guard]: 42883
+xid UInt32 | member < 3 [index exclusion guard]: 42883
+xid UInt32 | C > 1 [index exclusion guard]: 42883
+xid UInt32 | C > 2 [index exclusion guard]: 42883
+xid UInt32 | C > 3 [index exclusion guard]: 42883
+xid UInt32 | member > 1 [index exclusion guard]: 42883
+xid UInt32 | member > 2 [index exclusion guard]: 42883
+xid UInt32 | member > 3 [index exclusion guard]: 42883
+xid UInt32 | key C ?? 1 [index]: 42804
+xid UInt32 | (C ??) == 1 [index exclusion guard]: 42804
+xid UInt32 | key C ?? 2 [index]: 42804
+xid UInt32 | (C ??) == 2 [index exclusion guard]: 42804
+xid UInt32 | key C ?? 3 [index]: 42804
+xid UInt32 | (C ??) == 3 [index exclusion guard]: 42804
+xid UInt32 | literal 1 [select]: 42846
+xid UInt32 | literal 2 [select]: 42846
+xid UInt32 | literal 3 [select]: 42846
+xid8 UInt64: every value
+xid8 UInt64 | C == 1 [index exclusion guard]: 42883
+xid8 UInt64 | C == 2 [index exclusion guard]: 42883
+xid8 UInt64 | C == 3 [index exclusion guard]: 42883
+xid8 UInt64 | member == 1 [index exclusion guard]: 42883
+xid8 UInt64 | member == 2 [index exclusion guard]: 42883
+xid8 UInt64 | member == 3 [index exclusion guard]: 42883
+xid8 UInt64 | C != 1 [index exclusion guard]: 42883
+xid8 UInt64 | C != 2 [index exclusion guard]: 42883
+xid8 UInt64 | C != 3 [index exclusion guard]: 42883
+xid8 UInt64 | N != 1 [index exclusion guard]: 42883
+xid8 UInt64 | N != 2 [index exclusion guard]: 42883
+xid8 UInt64 | N != 3 [index exclusion guard]: 42883
+xid8 UInt64 | member != 1 [index exclusion guard]: 42883
+xid8 UInt64 | member != 2 [index exclusion guard]: 42883
+xid8 UInt64 | member != 3 [index exclusion guard]: 42883
+xid8 UInt64 | C < 1 [index exclusion guard]: 42883
+xid8 UInt64 | C < 2 [index exclusion guard]: 42883
+xid8 UInt64 | C < 3 [index exclusion guard]: 42883
+xid8 UInt64 | member < 1 [index exclusion guard]: 42883
+xid8 UInt64 | member < 2 [index exclusion guard]: 42883
+xid8 UInt64 | member < 3 [index exclusion guard]: 42883
+xid8 UInt64 | C > 1 [index exclusion guard]: 42883
+xid8 UInt64 | C > 2 [index exclusion guard]: 42883
+xid8 UInt64 | C > 3 [index exclusion guard]: 42883
+xid8 UInt64 | member > 1 [index exclusion guard]: 42883
+xid8 UInt64 | member > 2 [index exclusion guard]: 42883
+xid8 UInt64 | member > 3 [index exclusion guard]: 42883
+xid8 UInt64 | key C ?? 1 [index]: 42804
+xid8 UInt64 | (C ??) == 1 [index exclusion guard]: 42804
+xid8 UInt64 | key C ?? 2 [index]: 42804
+xid8 UInt64 | (C ??) == 2 [index exclusion guard]: 42804
+xid8 UInt64 | key C ?? 3 [index]: 42804
+xid8 UInt64 | (C ??) == 3 [index exclusion guard]: 42804
+xid8 UInt64 | literal 1 [select]: 42846
+xid8 UInt64 | literal 2 [select]: 42846
+xid8 UInt64 | literal 3 [select]: 42846
+cid UInt32: every value
+cid UInt32 | C == 1 [index exclusion guard]: 42883
+cid UInt32 | C == 2 [index exclusion guard]: 42883
+cid UInt32 | C == 3 [index exclusion guard]: 42883
+cid UInt32 | member == 1 [index exclusion guard]: 42883
+cid UInt32 | member == 2 [index exclusion guard]: 42883
+cid UInt32 | member == 3 [index exclusion guard]: 42883
+cid UInt32 | C != 1 [index exclusion guard]: 42883
+cid UInt32 | C != 2 [index exclusion guard]: 42883
+cid UInt32 | C != 3 [index exclusion guard]: 42883
+cid UInt32 | N != 1 [index exclusion guard]: 42883
+cid UInt32 | N != 2 [index exclusion guard]: 42883
+cid UInt32 | N != 3 [index exclusion guard]: 42883
+cid UInt32 | member != 1 [index exclusion guard]: 42883
+cid UInt32 | member != 2 [index exclusion guard]: 42883
+cid UInt32 | member != 3 [index exclusion guard]: 42883
+cid UInt32 | C < 1 [index exclusion guard]: 42883
+cid UInt32 | C < 2 [index exclusion guard]: 42883
+cid UInt32 | C < 3 [index exclusion guard]: 42883
+cid UInt32 | member < 1 [index exclusion guard]: 42883
+cid UInt32 | member < 2 [index exclusion guard]: 42883
+cid UInt32 | member < 3 [index exclusion guard]: 42883
+cid UInt32 | C > 1 [index exclusion guard]: 42883
+cid UInt32 | C > 2 [index exclusion guard]: 42883
+cid UInt32 | C > 3 [index exclusion guard]: 42883
+cid UInt32 | member > 1 [index exclusion guard]: 42883
+cid UInt32 | member > 2 [index exclusion guard]: 42883
+cid UInt32 | member > 3 [index exclusion guard]: 42883
+cid UInt32 | key C ?? 1 [index]: 42804
+cid UInt32 | (C ??) == 1 [index exclusion guard]: 42804
+cid UInt32 | key C ?? 2 [index]: 42804
+cid UInt32 | (C ??) == 2 [index exclusion guard]: 42804
+cid UInt32 | key C ?? 3 [index]: 42804
+cid UInt32 | (C ??) == 3 [index exclusion guard]: 42804
+cid UInt32 | literal 1 [select]: 42846
+cid UInt32 | literal 2 [select]: 42846
+cid UInt32 | literal 3 [select]: 42846
+pg_lsn NpgsqlLogSequenceNumber: every value
+int4range NpgsqlRange<Int32>: every value
+int4range NpgsqlRange<Int32> | C == 1 [index exclusion guard]: true of 1, not of none
+int4range NpgsqlRange<Int32> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
+int4range NpgsqlRange<Int32> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
+int4range NpgsqlRange<Int32> | key C + text [index]: 42P17
+int4range NpgsqlRange<Int32> | key text + C [index]: 42P17
+int4range NpgsqlRange<Int32> | key C + "a" [index]: 42P17
+int4range NpgsqlRange<Int32> | key "a" + C [index]: 42P17
+int4range NpgsqlRange<Int32> | key C + "1" [index]: 42P17
+int4range NpgsqlRange<Int32> | key "1" + C [index]: 42P17
+int4range NpgsqlRange<Int32> | key C + (number + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key number + (C + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key (text + number) + C [index]: 42P17
+int4range NpgsqlRange<Int32> | key C + (C + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key "1" + (C + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key N + text [index]: 42P17
+int4range NpgsqlRange<Int32> | key text + N [index]: 42P17
+int4range NpgsqlRange<Int32> | key N + "a" [index]: 42P17
+int4range NpgsqlRange<Int32> | key "a" + N [index]: 42P17
+int4range NpgsqlRange<Int32> | key N + "1" [index]: 42P17
+int4range NpgsqlRange<Int32> | key "1" + N [index]: 42P17
+int4range NpgsqlRange<Int32> | key N + (number + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key number + (N + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key (text + number) + N [index]: 42P17
+int4range NpgsqlRange<Int32> | key N + (N + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | key "1" + (N + text) [index]: 42P17
+int4range NpgsqlRange<Int32> | literal 1 [select]: is [-5,6), as the parameter is
+int8range NpgsqlRange<Int64>: every value
+int8range NpgsqlRange<Int64> | C == 1 [index exclusion guard]: true of 1, not of none
+int8range NpgsqlRange<Int64> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
+int8range NpgsqlRange<Int64> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
+int8range NpgsqlRange<Int64> | key C + text [index]: 42P17
+int8range NpgsqlRange<Int64> | key text + C [index]: 42P17
+int8range NpgsqlRange<Int64> | key C + "a" [index]: 42P17
+int8range NpgsqlRange<Int64> | key "a" + C [index]: 42P17
+int8range NpgsqlRange<Int64> | key C + "1" [index]: 42P17
+int8range NpgsqlRange<Int64> | key "1" + C [index]: 42P17
+int8range NpgsqlRange<Int64> | key C + (number + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key number + (C + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key (text + number) + C [index]: 42P17
+int8range NpgsqlRange<Int64> | key C + (C + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key "1" + (C + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key N + text [index]: 42P17
+int8range NpgsqlRange<Int64> | key text + N [index]: 42P17
+int8range NpgsqlRange<Int64> | key N + "a" [index]: 42P17
+int8range NpgsqlRange<Int64> | key "a" + N [index]: 42P17
+int8range NpgsqlRange<Int64> | key N + "1" [index]: 42P17
+int8range NpgsqlRange<Int64> | key "1" + N [index]: 42P17
+int8range NpgsqlRange<Int64> | key N + (number + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key number + (N + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key (text + number) + N [index]: 42P17
+int8range NpgsqlRange<Int64> | key N + (N + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | key "1" + (N + text) [index]: 42P17
+int8range NpgsqlRange<Int64> | literal 1 [select]: is [-5,6), as the parameter is
+numrange NpgsqlRange<Decimal>: every value
+numrange NpgsqlRange<Decimal> | key C + text [index]: 42P17
+numrange NpgsqlRange<Decimal> | key text + C [index]: 42P17
+numrange NpgsqlRange<Decimal> | key C + "a" [index]: 42P17
+numrange NpgsqlRange<Decimal> | key "a" + C [index]: 42P17
+numrange NpgsqlRange<Decimal> | key C + "1" [index]: 42P17
+numrange NpgsqlRange<Decimal> | key "1" + C [index]: 42P17
+numrange NpgsqlRange<Decimal> | key C + (number + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key number + (C + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key (text + number) + C [index]: 42P17
+numrange NpgsqlRange<Decimal> | key C + (C + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key "1" + (C + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key N + text [index]: 42P17
+numrange NpgsqlRange<Decimal> | key text + N [index]: 42P17
+numrange NpgsqlRange<Decimal> | key N + "a" [index]: 42P17
+numrange NpgsqlRange<Decimal> | key "a" + N [index]: 42P17
+numrange NpgsqlRange<Decimal> | key N + "1" [index]: 42P17
+numrange NpgsqlRange<Decimal> | key "1" + N [index]: 42P17
+numrange NpgsqlRange<Decimal> | key N + (number + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key number + (N + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key (text + number) + N [index]: 42P17
+numrange NpgsqlRange<Decimal> | key N + (N + text) [index]: 42P17
+numrange NpgsqlRange<Decimal> | key "1" + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly>: every value
+daterange NpgsqlRange<DateOnly> | C == 1 [index exclusion guard]: true of 1, not of none
+daterange NpgsqlRange<DateOnly> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
+daterange NpgsqlRange<DateOnly> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
+daterange NpgsqlRange<DateOnly> | key C + text [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key text + C [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key C + "a" [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key "a" + C [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key C + "1" [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key "1" + C [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key C + (number + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key number + (C + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key (text + number) + C [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key C + (C + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key "1" + (C + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key N + text [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key text + N [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key N + "a" [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key "a" + N [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key N + "1" [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key "1" + N [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key N + (number + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key number + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key (text + number) + N [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key N + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | key "1" + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateOnly> | literal 1 [select]: is [01/02/2026,02/02/2026), as the parameter is
+daterange NpgsqlRange<DateTime>: every value
+daterange NpgsqlRange<DateTime> | C == 1 [index exclusion guard]: true of 1, not of none
+daterange NpgsqlRange<DateTime> | C == 2 [index exclusion guard]: true of 2, not of none
+daterange NpgsqlRange<DateTime> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
+daterange NpgsqlRange<DateTime> | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
+daterange NpgsqlRange<DateTime> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
+daterange NpgsqlRange<DateTime> | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
+daterange NpgsqlRange<DateTime> | key C + text [index]: 42P17
+daterange NpgsqlRange<DateTime> | key text + C [index]: 42P17
+daterange NpgsqlRange<DateTime> | key C + "a" [index]: 42P17
+daterange NpgsqlRange<DateTime> | key "a" + C [index]: 42P17
+daterange NpgsqlRange<DateTime> | key C + "1" [index]: 42P17
+daterange NpgsqlRange<DateTime> | key "1" + C [index]: 42P17
+daterange NpgsqlRange<DateTime> | key C + (number + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key number + (C + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key (text + number) + C [index]: 42P17
+daterange NpgsqlRange<DateTime> | key C + (C + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key "1" + (C + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key N + text [index]: 42P17
+daterange NpgsqlRange<DateTime> | key text + N [index]: 42P17
+daterange NpgsqlRange<DateTime> | key N + "a" [index]: 42P17
+daterange NpgsqlRange<DateTime> | key "a" + N [index]: 42P17
+daterange NpgsqlRange<DateTime> | key N + "1" [index]: 42P17
+daterange NpgsqlRange<DateTime> | key "1" + N [index]: 42P17
+daterange NpgsqlRange<DateTime> | key N + (number + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key number + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key (text + number) + N [index]: 42P17
+daterange NpgsqlRange<DateTime> | key N + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | key "1" + (N + text) [index]: 42P17
+daterange NpgsqlRange<DateTime> | literal 1 [select]: is [01/02/2026 00:00:00,02/02/2026 00:00:00), as the parameter is
+daterange NpgsqlRange<DateTime> | literal 2 [select]: is [01/02/2026 00:00:00,02/01/2026 00:00:00), as the parameter is
+tsrange NpgsqlRange<DateTime>: every value
+tsrange NpgsqlRange<DateTime> | C == 1 [index exclusion guard]: true of 1, not of none
+tsrange NpgsqlRange<DateTime> | C == 2 [index exclusion guard]: true of 2, not of none
+tsrange NpgsqlRange<DateTime> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
+tsrange NpgsqlRange<DateTime> | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
+tsrange NpgsqlRange<DateTime> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
+tsrange NpgsqlRange<DateTime> | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
+tsrange NpgsqlRange<DateTime> | key C + text [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key text + C [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key C + "a" [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key "a" + C [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key C + "1" [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key "1" + C [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key C + (number + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key number + (C + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key (text + number) + C [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key C + (C + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key "1" + (C + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key N + text [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key text + N [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key N + "a" [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key "a" + N [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key N + "1" [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key "1" + N [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key N + (number + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key number + (N + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key (text + number) + N [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key N + (N + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | key "1" + (N + text) [index]: 42P17
+tsrange NpgsqlRange<DateTime> | literal 1 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05], as the parameter is
+tsrange NpgsqlRange<DateTime> | literal 2 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05), as the parameter is
+tstzrange NpgsqlRange<DateTime>: every value
+tstzrange NpgsqlRange<DateTime> | C == 1 [index exclusion guard]: true of 1, not of none
+tstzrange NpgsqlRange<DateTime> | C == 2 [index exclusion guard]: true of 2, not of none
+tstzrange NpgsqlRange<DateTime> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
+tstzrange NpgsqlRange<DateTime> | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
+tstzrange NpgsqlRange<DateTime> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
+tstzrange NpgsqlRange<DateTime> | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
+tstzrange NpgsqlRange<DateTime> | key C + text [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key text + C [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key C + "a" [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key "a" + C [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key C + "1" [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key "1" + C [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key C + (number + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key number + (C + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key (text + number) + C [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key C + (C + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key "1" + (C + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key N + text [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key text + N [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key N + "a" [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key "a" + N [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key N + "1" [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key "1" + N [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key N + (number + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key number + (N + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key (text + number) + N [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key N + (N + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | key "1" + (N + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTime> | literal 1 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05], as the parameter is
+tstzrange NpgsqlRange<DateTime> | literal 2 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05), as the parameter is
+tstzrange NpgsqlRange<DateTimeOffset>: every value
+tstzrange NpgsqlRange<DateTimeOffset> | key C + text [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key text + C [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key C + "a" [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key "a" + C [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key C + "1" [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key "1" + C [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key C + (number + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key number + (C + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key (text + number) + C [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key C + (C + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key "1" + (C + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key N + text [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key text + N [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key N + "a" [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key "a" + N [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key N + "1" [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key "1" + N [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key N + (number + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key number + (N + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key (text + number) + N [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key N + (N + text) [index]: 42P17
+tstzrange NpgsqlRange<DateTimeOffset> | key "1" + (N + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[]: every value
+int4multirange NpgsqlRange<Int32>[] | C == 2 [index exclusion guard]: true of 2, not of none
+int4multirange NpgsqlRange<Int32>[] | C == 3 [index exclusion guard]: true of 3, not of none
+int4multirange NpgsqlRange<Int32>[] | member == 2 [index exclusion guard]: true of 2, not of none
+int4multirange NpgsqlRange<Int32>[] | member == 3 [index exclusion guard]: true of 3, not of none
+int4multirange NpgsqlRange<Int32>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+int4multirange NpgsqlRange<Int32>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+int4multirange NpgsqlRange<Int32>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+int4multirange NpgsqlRange<Int32>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+int4multirange NpgsqlRange<Int32>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
+int4multirange NpgsqlRange<Int32>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+int4multirange NpgsqlRange<Int32>[] | key C + text [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key text + C [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key C + "a" [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key "a" + C [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key C + "1" [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key "1" + C [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key C + (number + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key number + (C + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key (text + number) + C [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key C + (C + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key "1" + (C + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key N + text [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key text + N [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key N + "a" [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key "a" + N [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key N + "1" [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key "1" + N [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key N + (number + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key number + (N + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key (text + number) + N [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key N + (N + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | key "1" + (N + text) [index]: 42P17
+int4multirange NpgsqlRange<Int32>[] | literal 2 [select]: is [[-5,6)], as the parameter is
+int4multirange NpgsqlRange<Int32>[] | literal 3 [select]: is [[-2147483648,6)], as the parameter is
+int8multirange NpgsqlRange<Int64>[]: every value
+int8multirange NpgsqlRange<Int64>[] | C == 2 [index exclusion guard]: true of 2, not of none
+int8multirange NpgsqlRange<Int64>[] | C == 3 [index exclusion guard]: true of 3, not of none
+int8multirange NpgsqlRange<Int64>[] | member == 2 [index exclusion guard]: true of 2, not of none
+int8multirange NpgsqlRange<Int64>[] | member == 3 [index exclusion guard]: true of 3, not of none
+int8multirange NpgsqlRange<Int64>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+int8multirange NpgsqlRange<Int64>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+int8multirange NpgsqlRange<Int64>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+int8multirange NpgsqlRange<Int64>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+int8multirange NpgsqlRange<Int64>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
+int8multirange NpgsqlRange<Int64>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+int8multirange NpgsqlRange<Int64>[] | key C + text [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key text + C [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key C + "a" [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key "a" + C [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key C + "1" [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key "1" + C [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key C + (number + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key number + (C + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key (text + number) + C [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key C + (C + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key "1" + (C + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key N + text [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key text + N [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key N + "a" [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key "a" + N [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key N + "1" [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key "1" + N [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key N + (number + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key number + (N + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key (text + number) + N [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key N + (N + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | key "1" + (N + text) [index]: 42P17
+int8multirange NpgsqlRange<Int64>[] | literal 2 [select]: is [[-5,6)], as the parameter is
+int8multirange NpgsqlRange<Int64>[] | literal 3 [select]: is [[-9223372036854775808,6)], as the parameter is
+nummultirange NpgsqlRange<Decimal>[]: every value
+nummultirange NpgsqlRange<Decimal>[] | C == 3 [index exclusion guard]: true of 3, not of none
+nummultirange NpgsqlRange<Decimal>[] | member == 3 [index exclusion guard]: true of 3, not of none
+nummultirange NpgsqlRange<Decimal>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+nummultirange NpgsqlRange<Decimal>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+nummultirange NpgsqlRange<Decimal>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+nummultirange NpgsqlRange<Decimal>[] | key C + text [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key text + C [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key C + "a" [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key "a" + C [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key C + "1" [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key "1" + C [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key C + (number + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key number + (C + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key (text + number) + C [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key C + (C + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key "1" + (C + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key N + text [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key text + N [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key N + "a" [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key "a" + N [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key N + "1" [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key "1" + N [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key N + (number + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key number + (N + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key (text + number) + N [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key N + (N + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | key "1" + (N + text) [index]: 42P17
+nummultirange NpgsqlRange<Decimal>[] | literal 3 [select]: is [[-100.0,5.25]], as the parameter is
+datemultirange NpgsqlRange<DateOnly>[]: every value
+datemultirange NpgsqlRange<DateOnly>[] | C == 2 [index exclusion guard]: true of 2, not of none
+datemultirange NpgsqlRange<DateOnly>[] | C == 3 [index exclusion guard]: true of 3, not of none
+datemultirange NpgsqlRange<DateOnly>[] | member == 2 [index exclusion guard]: true of 2, not of none
+datemultirange NpgsqlRange<DateOnly>[] | member == 3 [index exclusion guard]: true of 3, not of none
+datemultirange NpgsqlRange<DateOnly>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+datemultirange NpgsqlRange<DateOnly>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+datemultirange NpgsqlRange<DateOnly>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+datemultirange NpgsqlRange<DateOnly>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+datemultirange NpgsqlRange<DateOnly>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
+datemultirange NpgsqlRange<DateOnly>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+datemultirange NpgsqlRange<DateOnly>[] | key C + text [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key text + C [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key C + "a" [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key "a" + C [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key C + "1" [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key "1" + C [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key C + (number + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key number + (C + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key (text + number) + C [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key C + (C + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key "1" + (C + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key N + text [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key text + N [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key N + "a" [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key "a" + N [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key N + "1" [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key "1" + N [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key N + (number + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key number + (N + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key (text + number) + N [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key N + (N + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | key "1" + (N + text) [index]: 42P17
+datemultirange NpgsqlRange<DateOnly>[] | literal 2 [select]: is [[01/02/2026,02/02/2026)], as the parameter is
+datemultirange NpgsqlRange<DateOnly>[] | literal 3 [select]: is [[01/01/1753,02/02/2026)], as the parameter is
+tsmultirange NpgsqlRange<DateTime>[]: every value
+tsmultirange NpgsqlRange<DateTime>[] | C == 2 [index exclusion guard]: true of 2, not of none
+tsmultirange NpgsqlRange<DateTime>[] | C == 3 [index exclusion guard]: true of 3, not of none
+tsmultirange NpgsqlRange<DateTime>[] | member == 2 [index exclusion guard]: true of 2, not of none
+tsmultirange NpgsqlRange<DateTime>[] | member == 3 [index exclusion guard]: true of 3, not of none
+tsmultirange NpgsqlRange<DateTime>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+tsmultirange NpgsqlRange<DateTime>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+tsmultirange NpgsqlRange<DateTime>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+tsmultirange NpgsqlRange<DateTime>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+tsmultirange NpgsqlRange<DateTime>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
+tsmultirange NpgsqlRange<DateTime>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+tsmultirange NpgsqlRange<DateTime>[] | key C + text [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key text + C [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key C + "a" [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key "a" + C [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key C + "1" [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key "1" + C [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key C + (number + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key number + (C + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key (text + number) + C [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key C + (C + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key "1" + (C + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key N + text [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key text + N [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key N + "a" [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key "a" + N [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key N + "1" [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key "1" + N [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key N + (number + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key number + (N + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key (text + number) + N [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key N + (N + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | key "1" + (N + text) [index]: 42P17
+tsmultirange NpgsqlRange<DateTime>[] | literal 2 [select]: is [[01/02/2026 00:00:00,02/01/2026 03:04:05]], as the parameter is
+tsmultirange NpgsqlRange<DateTime>[] | literal 3 [select]: is [[01/01/1753 00:00:00,02/01/2026 03:04:05]], as the parameter is
+tstzmultirange NpgsqlRange<DateTime>[]: every value
+tstzmultirange NpgsqlRange<DateTime>[] | C == 2 [index exclusion guard]: true of 2, not of none
+tstzmultirange NpgsqlRange<DateTime>[] | C == 3 [index exclusion guard]: true of 3, not of none
+tstzmultirange NpgsqlRange<DateTime>[] | member == 2 [index exclusion guard]: true of 2, not of none
+tstzmultirange NpgsqlRange<DateTime>[] | member == 3 [index exclusion guard]: true of 3, not of none
+tstzmultirange NpgsqlRange<DateTime>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+tstzmultirange NpgsqlRange<DateTime>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+tstzmultirange NpgsqlRange<DateTime>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+tstzmultirange NpgsqlRange<DateTime>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+tstzmultirange NpgsqlRange<DateTime>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
+tstzmultirange NpgsqlRange<DateTime>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+tstzmultirange NpgsqlRange<DateTime>[] | key C + text [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key text + C [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key C + "a" [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key "a" + C [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key C + "1" [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key "1" + C [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key C + (number + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key number + (C + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key (text + number) + C [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key C + (C + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key "1" + (C + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key N + text [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key text + N [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key N + "a" [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key "a" + N [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key N + "1" [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key "1" + N [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key N + (number + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key number + (N + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key (text + number) + N [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key N + (N + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | key "1" + (N + text) [index]: 42P17
+tstzmultirange NpgsqlRange<DateTime>[] | literal 2 [select]: is [[01/02/2026 00:00:00,02/01/2026 03:04:05]], as the parameter is
+tstzmultirange NpgsqlRange<DateTime>[] | literal 3 [select]: is [[01/01/1753 00:00:00,02/01/2026 03:04:05]], as the parameter is
+integer[] Int32[]: every value
+integer[] Int32[] | key C + text [index]: 42P17
+integer[] Int32[] | key text + C [index]: 42P17
+integer[] Int32[] | key C + "a" [index]: 42P17
+integer[] Int32[] | key "a" + C [index]: 42P17
+integer[] Int32[] | key C + "1" [index]: 42P17
+integer[] Int32[] | key "1" + C [index]: 42P17
+integer[] Int32[] | key C + (number + text) [index]: 42P17
+integer[] Int32[] | key number + (C + text) [index]: 42P17
+integer[] Int32[] | key (text + number) + C [index]: 42P17
+integer[] Int32[] | key C + (C + text) [index]: 42P17
+integer[] Int32[] | key "1" + (C + text) [index]: 42P17
+integer[] Int32[] | key N + text [index]: 42883
+integer[] Int32[] | key text + N [index]: 42883
+integer[] Int32[] | key N + "a" [index]: 22P02
+integer[] Int32[] | key "a" + N [index]: 22P02
+integer[] Int32[] | key N + "1" [index]: 22P02
+integer[] Int32[] | key "1" + N [index]: 22P02
+integer[] Int32[] | key N + (number + text) [index]: 42P17
+integer[] Int32[] | key number + (N + text) [index]: 42883
+integer[] Int32[] | key (text + number) + N [index]: 42883
+integer[] Int32[] | key N + (N + text) [index]: 42883
+integer[] Int32[] | key "1" + (N + text) [index]: 22P02
+bigint[] Int64[]: every value
+bigint[] Int64[] | key C + text [index]: 42P17
+bigint[] Int64[] | key text + C [index]: 42P17
+bigint[] Int64[] | key C + "a" [index]: 42P17
+bigint[] Int64[] | key "a" + C [index]: 42P17
+bigint[] Int64[] | key C + "1" [index]: 42P17
+bigint[] Int64[] | key "1" + C [index]: 42P17
+bigint[] Int64[] | key C + (number + text) [index]: 42P17
+bigint[] Int64[] | key number + (C + text) [index]: 42P17
+bigint[] Int64[] | key (text + number) + C [index]: 42P17
+bigint[] Int64[] | key C + (C + text) [index]: 42P17
+bigint[] Int64[] | key "1" + (C + text) [index]: 42P17
+bigint[] Int64[] | key N + text [index]: 42883
+bigint[] Int64[] | key text + N [index]: 42883
+bigint[] Int64[] | key N + "a" [index]: 22P02
+bigint[] Int64[] | key "a" + N [index]: 22P02
+bigint[] Int64[] | key N + "1" [index]: 22P02
+bigint[] Int64[] | key "1" + N [index]: 22P02
+bigint[] Int64[] | key N + (number + text) [index]: 42P17
+bigint[] Int64[] | key number + (N + text) [index]: 42883
+bigint[] Int64[] | key (text + number) + N [index]: 42883
+bigint[] Int64[] | key N + (N + text) [index]: 42883
+bigint[] Int64[] | key "1" + (N + text) [index]: 22P02
+ltree[] LTree[]: every value
+text[] String[]: every value
+text[] String[] | key C + text [index]: 42P17
+text[] String[] | key text + C [index]: 42P17
+text[] String[] | key C + "a" [index]: 42P17
+text[] String[] | key "a" + C [index]: 42P17
+text[] String[] | key C + "1" [index]: 42P17
+text[] String[] | key "1" + C [index]: 42P17
+text[] String[] | key C + (number + text) [index]: 42P17
+text[] String[] | key number + (C + text) [index]: 42P17
+text[] String[] | key (text + number) + C [index]: 42P17
+text[] String[] | key C + (C + text) [index]: 42P17
+text[] String[] | key "1" + (C + text) [index]: 42P17
+text[] String[] | key N + text [index]: is a text[] and no text
+text[] String[] | key text + N [index]: is a text[] and no text
+text[] String[] | key N + "a" [index]: 22P02
+text[] String[] | key "a" + N [index]: 22P02
+text[] String[] | key N + "1" [index]: 22P02
+text[] String[] | key "1" + N [index]: 22P02
+text[] String[] | key N + (number + text) [index]: 42P17
+text[] String[] | key number + (N + text) [index]: is a text[] and no text
+text[] String[] | key (text + number) + N [index]: is a text[] and no text
+text[] String[] | key N + (N + text) [index]: 42P17
+text[] String[] | key "1" + (N + text) [index]: 22P02
+citext[] String[]: every value
+citext[] String[] | key C + text [index]: 42P17
+citext[] String[] | key text + C [index]: 42P17
+citext[] String[] | key C + "a" [index]: 42P17
+citext[] String[] | key "a" + C [index]: 42P17
+citext[] String[] | key C + "1" [index]: 42P17
+citext[] String[] | key "1" + C [index]: 42P17
+citext[] String[] | key C + (number + text) [index]: 42P17
+citext[] String[] | key number + (C + text) [index]: 42P17
+citext[] String[] | key (text + number) + C [index]: 42P17
+citext[] String[] | key C + (C + text) [index]: 42P17
+citext[] String[] | key "1" + (C + text) [index]: 42P17
+citext[] String[] | key N + text [index]: is a text[] and no text
+citext[] String[] | key text + N [index]: is a text[] and no text
+citext[] String[] | key N + "a" [index]: 22P02
+citext[] String[] | key "a" + N [index]: 22P02
+citext[] String[] | key N + "1" [index]: 22P02
+citext[] String[] | key "1" + N [index]: 22P02
+citext[] String[] | key N + (number + text) [index]: 42P17
+citext[] String[] | key number + (N + text) [index]: is a text[] and no text
+citext[] String[] | key (text + number) + N [index]: is a text[] and no text
+citext[] String[] | key N + (N + text) [index]: 42P17
+citext[] String[] | key "1" + (N + text) [index]: 22P02
+uuid[] Guid[]: every value
+uuid[] Guid[] | key C + text [index]: 42P17
+uuid[] Guid[] | key text + C [index]: 42P17
+uuid[] Guid[] | key C + "a" [index]: 42P17
+uuid[] Guid[] | key "a" + C [index]: 42P17
+uuid[] Guid[] | key C + "1" [index]: 42P17
+uuid[] Guid[] | key "1" + C [index]: 42P17
+uuid[] Guid[] | key C + (number + text) [index]: 42P17
+uuid[] Guid[] | key number + (C + text) [index]: 42P17
+uuid[] Guid[] | key (text + number) + C [index]: 42P17
+uuid[] Guid[] | key C + (C + text) [index]: 42P17
+uuid[] Guid[] | key "1" + (C + text) [index]: 42P17
+uuid[] Guid[] | key N + text [index]: 42883
+uuid[] Guid[] | key text + N [index]: 42883
+uuid[] Guid[] | key N + "a" [index]: 22P02
+uuid[] Guid[] | key "a" + N [index]: 22P02
+uuid[] Guid[] | key N + "1" [index]: 22P02
+uuid[] Guid[] | key "1" + N [index]: 22P02
+uuid[] Guid[] | key N + (number + text) [index]: 42P17
+uuid[] Guid[] | key number + (N + text) [index]: 42883
+uuid[] Guid[] | key (text + number) + N [index]: 42883
+uuid[] Guid[] | key N + (N + text) [index]: 42883
+uuid[] Guid[] | key "1" + (N + text) [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[]: every value
+daterange[] NpgsqlRange<DateOnly>[] | C == 2 [index exclusion guard]: true of 2, not of none
+daterange[] NpgsqlRange<DateOnly>[] | C == 3 [index exclusion guard]: true of 3, not of none
+daterange[] NpgsqlRange<DateOnly>[] | member == 2 [index exclusion guard]: true of 2, not of none
+daterange[] NpgsqlRange<DateOnly>[] | member == 3 [index exclusion guard]: true of 3, not of none
+daterange[] NpgsqlRange<DateOnly>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+daterange[] NpgsqlRange<DateOnly>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+daterange[] NpgsqlRange<DateOnly>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
+daterange[] NpgsqlRange<DateOnly>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
+daterange[] NpgsqlRange<DateOnly>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
+daterange[] NpgsqlRange<DateOnly>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
+daterange[] NpgsqlRange<DateOnly>[] | key C + text [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key text + C [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key C + "a" [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "a" + C [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key C + "1" [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + C [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key C + (number + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key number + (C + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key (text + number) + C [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key C + (C + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + (C + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key N + text [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key text + N [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key N + "a" [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key "a" + N [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key N + "1" [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + N [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key N + (number + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key number + (N + text) [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key (text + number) + N [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key N + (N + text) [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + (N + text) [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | literal 2 [select]: is [[01/02/2026,02/02/2026)], as the parameter is
+daterange[] NpgsqlRange<DateOnly>[] | literal 3 [select]: is [[01/02/2026,02/02/2026), [01/01/1753,01/02/2026)], as the parameter is
+point[] NpgsqlPoint[]: every value
+point[] NpgsqlPoint[] | C == 1 [index exclusion]: 42883
+point[] NpgsqlPoint[] | C == 1 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | C == 2 [index exclusion]: 42883
+point[] NpgsqlPoint[] | C == 2 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | C == 3 [index exclusion]: 42883
+point[] NpgsqlPoint[] | C == 3 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | member == 1 [index exclusion]: 42883
+point[] NpgsqlPoint[] | member == 1 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | member == 2 [index exclusion]: 42883
+point[] NpgsqlPoint[] | member == 2 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | member == 3 [index exclusion]: 42883
+point[] NpgsqlPoint[] | member == 3 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | C != 1 [index exclusion]: 42883
+point[] NpgsqlPoint[] | C != 1 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | C != 2 [index exclusion]: 42883
+point[] NpgsqlPoint[] | C != 2 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | C != 3 [index exclusion]: 42883
+point[] NpgsqlPoint[] | C != 3 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | N != 1 [index exclusion]: 42883
+point[] NpgsqlPoint[] | N != 1 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | N != 2 [index exclusion]: 42883
+point[] NpgsqlPoint[] | N != 2 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | N != 3 [index exclusion]: 42883
+point[] NpgsqlPoint[] | N != 3 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | member != 1 [index exclusion]: 42883
+point[] NpgsqlPoint[] | member != 1 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | member != 2 [index exclusion]: 42883
+point[] NpgsqlPoint[] | member != 2 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | member != 3 [index exclusion]: 42883
+point[] NpgsqlPoint[] | member != 3 [guard]: 42883 over the rows
+point[] NpgsqlPoint[] | key C + text [index]: 42P17
+point[] NpgsqlPoint[] | key text + C [index]: 42P17
+point[] NpgsqlPoint[] | key C + "a" [index]: 42P17
+point[] NpgsqlPoint[] | key "a" + C [index]: 42P17
+point[] NpgsqlPoint[] | key C + "1" [index]: 42P17
+point[] NpgsqlPoint[] | key "1" + C [index]: 42P17
+point[] NpgsqlPoint[] | key C + (number + text) [index]: 42P17
+point[] NpgsqlPoint[] | key number + (C + text) [index]: 42P17
+point[] NpgsqlPoint[] | key (text + number) + C [index]: 42P17
+point[] NpgsqlPoint[] | key C + (C + text) [index]: 42P17
+point[] NpgsqlPoint[] | key "1" + (C + text) [index]: 42P17
+point[] NpgsqlPoint[] | key N + text [index]: 42883
+point[] NpgsqlPoint[] | key text + N [index]: 42883
+point[] NpgsqlPoint[] | key N + "a" [index]: 22P02
+point[] NpgsqlPoint[] | key "a" + N [index]: 22P02
+point[] NpgsqlPoint[] | key N + "1" [index]: 22P02
+point[] NpgsqlPoint[] | key "1" + N [index]: 22P02
+point[] NpgsqlPoint[] | key N + (number + text) [index]: 42P17
+point[] NpgsqlPoint[] | key number + (N + text) [index]: 42883
+point[] NpgsqlPoint[] | key (text + number) + N [index]: 42883
+point[] NpgsqlPoint[] | key N + (N + text) [index]: 42883
+point[] NpgsqlPoint[] | key "1" + (N + text) [index]: 22P02
+json[] String[]: 1 2
+json[] String[] | C == 1 [index exclusion]: 42883
+json[] String[] | C == 1 [guard]: 42883 over the rows
+json[] String[] | C == 2 [index exclusion]: 42883
+json[] String[] | C == 2 [guard]: 42883 over the rows
+json[] String[] | C == 3 [index exclusion guard]: 22P02
+json[] String[] | member == 1 [index exclusion]: 42883
+json[] String[] | member == 1 [guard]: 42883 over the rows
+json[] String[] | member == 2 [index exclusion]: 42883
+json[] String[] | member == 2 [guard]: 42883 over the rows
+json[] String[] | member == 3 [index exclusion guard]: 22P02
+json[] String[] | C != 1 [index exclusion]: 42883
+json[] String[] | C != 1 [guard]: 42883 over the rows
+json[] String[] | C != 2 [index exclusion]: 42883
+json[] String[] | C != 2 [guard]: 42883 over the rows
+json[] String[] | C != 3 [index exclusion guard]: 22P02
+json[] String[] | N != 1 [index exclusion]: 42883
+json[] String[] | N != 1 [guard]: 42883 over the rows
+json[] String[] | N != 2 [index exclusion]: 42883
+json[] String[] | N != 2 [guard]: 42883 over the rows
+json[] String[] | N != 3 [index exclusion guard]: 22P02
+json[] String[] | member != 1 [index exclusion]: 42883
+json[] String[] | member != 1 [guard]: 42883 over the rows
+json[] String[] | member != 2 [index exclusion]: 42883
+json[] String[] | member != 2 [guard]: 42883 over the rows
+json[] String[] | member != 3 [index exclusion guard]: 22P02
+json[] String[] | key C + text [index]: 42P17
+json[] String[] | key text + C [index]: 42P17
+json[] String[] | key C + "a" [index]: 42P17
+json[] String[] | key "a" + C [index]: 42P17
+json[] String[] | key C + "1" [index]: 42P17
+json[] String[] | key "1" + C [index]: 42P17
+json[] String[] | key C + (number + text) [index]: 42P17
+json[] String[] | key number + (C + text) [index]: 42P17
+json[] String[] | key (text + number) + C [index]: 42P17
+json[] String[] | key C + (C + text) [index]: 42P17
+json[] String[] | key "1" + (C + text) [index]: 42P17
+json[] String[] | key N + text [index]: 42883
+json[] String[] | key text + N [index]: 42883
+json[] String[] | key N + "a" [index]: 22P02
+json[] String[] | key "a" + N [index]: 22P02
+json[] String[] | key N + "1" [index]: 22P02
+json[] String[] | key "1" + N [index]: 22P02
+json[] String[] | key N + (number + text) [index]: 42P17
+json[] String[] | key number + (N + text) [index]: 42883
+json[] String[] | key (text + number) + N [index]: 42883
+json[] String[] | key N + (N + text) [index]: 42883
+json[] String[] | key "1" + (N + text) [index]: 22P02
+hstore Dictionary<String, String>: every value
+hstore Dictionary<String, String> | key N + "a" [index]: 42601
+hstore Dictionary<String, String> | key "a" + N [index]: 42601
+hstore Dictionary<String, String> | key N + "1" [index]: 42601
+hstore Dictionary<String, String> | key "1" + N [index]: 42601
+hstore Dictionary<String, String> | key "1" + (N + text) [index]: 42601
+ltree LTree: every value
+ltree String: 1 2 3
+ltree String | C == 4 [index exclusion guard]: 42601
+ltree String | member == 4 [index exclusion guard]: 42601
+ltree String | C != 4 [index exclusion guard]: 42601
+ltree String | N != 4 [index exclusion guard]: 42601
+ltree String | member != 4 [index exclusion guard]: 42601
+ltree String | key C ?? 4 [index]: 42601
+ltree String | (C ??) == 4 [index exclusion guard]: 42601
+ltree String | key C + text [index]: row 1 is "a.b.z", not "a.bz"
+ltree String | C + text == [index exclusion guard]: true of none, not of 1
+ltree String | key text + C [index]: row 1 is "z.a.b", not "za.b"
+ltree String | text + C == [index exclusion guard]: true of none, not of 1
+ltree String | key C + "a" [index]: row 1 is "a.b.a", not "a.ba"
+ltree String | C + "a" == [index exclusion guard]: true of none, not of 1
+ltree String | key "a" + C [index]: row 1 is "a.a.b", not "aa.b"
+ltree String | "a" + C == [index exclusion guard]: true of none, not of 1
+ltree String | key C + "1" [index]: row 1 is "a.b.1", not "a.b1"
+ltree String | C + "1" == [index exclusion guard]: true of none, not of 1
+ltree String | key "1" + C [index]: row 1 is "1.a.b", not "1a.b"
+ltree String | "1" + C == [index exclusion guard]: true of none, not of 1
+ltree String | key C + (number + text) [index]: 42883
+ltree String | C + (number + text) == [index exclusion guard]: 42883
+ltree String | key number + (C + text) [index]: 42883
+ltree String | number + (C + text) == [index exclusion guard]: 42883
+ltree String | key (text + number) + C [index]: row 1 is "z7.a.b", not "z7a.b"
+ltree String | (text + number) + C == [index exclusion guard]: true of none, not of 1
+ltree String | key C + (C + text) [index]: row 1 is "a.b.a.b.z", not "a.ba.bz"
+ltree String | C + (C + text) == [index exclusion guard]: true of none, not of 1
+ltree String | key "1" + (C + text) [index]: row 1 is "1.a.b.z", not "1a.bz"
+ltree String | "1" + (C + text) == [index exclusion guard]: true of none, not of 1
+ltree String | key C + number [index]: 42883
+ltree String | C + number == [index exclusion guard]: 42883
+ltree String | key number + C [index]: 42883
+ltree String | number + C == [index exclusion guard]: 42883
+ltree String | key C + C [index]: row 1 is "a.b.a.b", not "a.ba.b"
+ltree String | C + C == [index exclusion guard]: true of none, not of 1
+ltree String | key N + text [index]: row 1 is "a.b.z", not "a.bz"
+ltree String | N + text == [index exclusion guard]: true of none, not of 1 5
+ltree String | key text + N [index]: row 1 is "z.a.b", not "za.b"
+ltree String | text + N == [index exclusion guard]: true of none, not of 1 5
+ltree String | key N + "a" [index]: row 1 is "a.b.a", not "a.ba"
+ltree String | N + "a" == [index exclusion guard]: true of none, not of 1 5
+ltree String | key "a" + N [index]: row 1 is "a.a.b", not "aa.b"
+ltree String | "a" + N == [index exclusion guard]: true of none, not of 1 5
+ltree String | key N + "1" [index]: row 1 is "a.b.1", not "a.b1"
+ltree String | N + "1" == [index exclusion guard]: true of none, not of 1 5
+ltree String | key "1" + N [index]: row 1 is "1.a.b", not "1a.b"
+ltree String | "1" + N == [index exclusion guard]: true of none, not of 1 5
+ltree String | key N + (number + text) [index]: 42883
+ltree String | N + (number + text) == [index exclusion guard]: 42883
+ltree String | key number + (N + text) [index]: 42883
+ltree String | number + (N + text) == [index exclusion guard]: 42883
+ltree String | key (text + number) + N [index]: row 1 is "z7.a.b", not "z7a.b"
+ltree String | (text + number) + N == [index exclusion guard]: true of none, not of 1 5
+ltree String | key N + (N + text) [index]: row 1 is "a.b.a.b.z", not "a.ba.bz"
+ltree String | N + (N + text) == [index exclusion guard]: true of none, not of 1 5
+ltree String | key "1" + (N + text) [index]: row 1 is "1.a.b.z", not "1a.bz"
+ltree String | "1" + (N + text) == [index exclusion guard]: true of none, not of 1 5
+ltree String | key N + number [index]: 42883
+ltree String | N + number == [index exclusion guard]: 42883
+ltree String | key number + N [index]: 42883
+ltree String | number + N == [index exclusion guard]: 42883
+ltree String | key N + N [index]: row 1 is "a.b.a.b", not "a.ba.b"
+ltree String | N + N == [index exclusion guard]: true of none, not of 1 5
+lquery String: 1 2
+lquery String | C == 1 [index exclusion guard]: 42883
+lquery String | C == 2 [index exclusion guard]: 42883
+lquery String | C == 3 [index exclusion guard]: 42883
+lquery String | C == 4 [index exclusion guard]: 42883
+lquery String | member == 1 [index exclusion guard]: 42883
+lquery String | member == 2 [index exclusion guard]: 42883
+lquery String | member == 3 [index exclusion guard]: 42883
+lquery String | member == 4 [index exclusion guard]: 42883
+lquery String | C != 1 [index exclusion guard]: 42883
+lquery String | C != 2 [index exclusion guard]: 42883
+lquery String | C != 3 [index exclusion guard]: 42883
+lquery String | C != 4 [index exclusion guard]: 42883
+lquery String | N != 1 [index exclusion guard]: 42883
+lquery String | N != 2 [index exclusion guard]: 42883
+lquery String | N != 3 [index exclusion guard]: 42883
+lquery String | N != 4 [index exclusion guard]: 42883
+lquery String | member != 1 [index exclusion guard]: 42883
+lquery String | member != 2 [index exclusion guard]: 42883
+lquery String | member != 3 [index exclusion guard]: 42883
+lquery String | member != 4 [index exclusion guard]: 42883
+lquery String | key C ?? 1 [index]: 42704
+lquery String | (C ??) == 1 [index exclusion guard]: 42883
+lquery String | key C ?? 2 [index]: 42704
+lquery String | (C ??) == 2 [index exclusion guard]: 42883
+lquery String | key C ?? 3 [index]: 42601
+lquery String | (C ??) == 3 [index exclusion guard]: 42601
+lquery String | key C ?? 4 [index]: 42601
+lquery String | (C ??) == 4 [index exclusion guard]: 42601
+lquery String | key C + text [index]: 42601
+lquery String | C + text == [index exclusion guard]: 42601
+lquery String | key text + C [index]: 42601
+lquery String | text + C == [index exclusion guard]: 42601
+lquery String | key C + "a" [index]: 42601
+lquery String | C + "a" == [index exclusion guard]: 42601
+lquery String | key "a" + C [index]: 42601
+lquery String | "a" + C == [index exclusion guard]: 42601
+lquery String | key C + "1" [index]: 42601
+lquery String | C + "1" == [index exclusion guard]: 42601
+lquery String | key "1" + C [index]: 42601
+lquery String | "1" + C == [index exclusion guard]: 42601
+lquery String | key C + (number + text) [index]: 42601
+lquery String | C + (number + text) == [index exclusion guard]: 42601
+lquery String | key number + (C + text) [index]: 42601
+lquery String | number + (C + text) == [index exclusion guard]: 42601
+lquery String | key (text + number) + C [index]: 42601
+lquery String | (text + number) + C == [index exclusion guard]: 42601
+lquery String | key C + (C + text) [index]: 42601
+lquery String | C + (C + text) == [index exclusion guard]: 42601
+lquery String | key "1" + (C + text) [index]: 42601
+lquery String | "1" + (C + text) == [index exclusion guard]: 42601
+lquery String | key C + number [index]: 42601
+lquery String | C + number == [index exclusion guard]: 42601
+lquery String | key number + C [index]: 42601
+lquery String | number + C == [index exclusion guard]: 42601
+lquery String | key C + C [index]: 42601
+lquery String | C + C == [index exclusion guard]: 42601
+lquery String | key N + (number + text) [index]: 42883
+lquery String | N + (number + text) == [index exclusion guard]: 42883
+lquery String | key number + (N + text) [index]: 42883
+lquery String | number + (N + text) == [index exclusion guard]: 42883
+lquery String | key N + (N + text) [index]: 42883
+lquery String | N + (N + text) == [index exclusion guard]: 42883
+lquery String | key N + number [index]: 42883
+lquery String | N + number == [index exclusion guard]: 42883
+lquery String | key number + N [index]: 42883
+lquery String | number + N == [index exclusion guard]: 42883
+lquery String | key N + N [index]: 42883
+lquery String | N + N == [index exclusion guard]: 42883
+ltxtquery String: 1 2
+ltxtquery String | C == 1 [index exclusion guard]: 42883
+ltxtquery String | C == 2 [index exclusion guard]: 42883
+ltxtquery String | C == 3 [index exclusion guard]: 42883
+ltxtquery String | C == 4 [index exclusion guard]: 42883
+ltxtquery String | member == 1 [index exclusion guard]: 42883
+ltxtquery String | member == 2 [index exclusion guard]: 42883
+ltxtquery String | member == 3 [index exclusion guard]: 42883
+ltxtquery String | member == 4 [index exclusion guard]: 42883
+ltxtquery String | C != 1 [index exclusion guard]: 42883
+ltxtquery String | C != 2 [index exclusion guard]: 42883
+ltxtquery String | C != 3 [index exclusion guard]: 42883
+ltxtquery String | C != 4 [index exclusion guard]: 42883
+ltxtquery String | N != 1 [index exclusion guard]: 42883
+ltxtquery String | N != 2 [index exclusion guard]: 42883
+ltxtquery String | N != 3 [index exclusion guard]: 42883
+ltxtquery String | N != 4 [index exclusion guard]: 42883
+ltxtquery String | member != 1 [index exclusion guard]: 42883
+ltxtquery String | member != 2 [index exclusion guard]: 42883
+ltxtquery String | member != 3 [index exclusion guard]: 42883
+ltxtquery String | member != 4 [index exclusion guard]: 42883
+ltxtquery String | key C ?? 1 [index]: 42704
+ltxtquery String | (C ??) == 1 [index exclusion guard]: 42883
+ltxtquery String | key C ?? 2 [index]: 42704
+ltxtquery String | (C ??) == 2 [index exclusion guard]: 42883
+ltxtquery String | key C ?? 3 [index]: 42601
+ltxtquery String | (C ??) == 3 [index exclusion guard]: 42601
+ltxtquery String | key C ?? 4 [index]: 42601
+ltxtquery String | (C ??) == 4 [index exclusion guard]: 42601
+ltxtquery String | key C + text [index]: 42601
+ltxtquery String | C + text == [index exclusion guard]: 42601
+ltxtquery String | key text + C [index]: 42601
+ltxtquery String | text + C == [index exclusion guard]: 42601
+ltxtquery String | key C + "a" [index]: 42601
+ltxtquery String | C + "a" == [index exclusion guard]: 42601
+ltxtquery String | key "a" + C [index]: 42601
+ltxtquery String | "a" + C == [index exclusion guard]: 42601
+ltxtquery String | key C + "1" [index]: 42601
+ltxtquery String | C + "1" == [index exclusion guard]: 42601
+ltxtquery String | key "1" + C [index]: 42601
+ltxtquery String | "1" + C == [index exclusion guard]: 42601
+ltxtquery String | key C + (number + text) [index]: 42601
+ltxtquery String | C + (number + text) == [index exclusion guard]: 42601
+ltxtquery String | key number + (C + text) [index]: 42601
+ltxtquery String | number + (C + text) == [index exclusion guard]: 42601
+ltxtquery String | key (text + number) + C [index]: 42601
+ltxtquery String | (text + number) + C == [index exclusion guard]: 42601
+ltxtquery String | key C + (C + text) [index]: 42601
+ltxtquery String | C + (C + text) == [index exclusion guard]: 42601
+ltxtquery String | key "1" + (C + text) [index]: 42601
+ltxtquery String | "1" + (C + text) == [index exclusion guard]: 42601
+ltxtquery String | key C + number [index]: 42601
+ltxtquery String | C + number == [index exclusion guard]: 42601
+ltxtquery String | key number + C [index]: 42601
+ltxtquery String | number + C == [index exclusion guard]: 42601
+ltxtquery String | key C + C [index]: 42601
+ltxtquery String | C + C == [index exclusion guard]: 42601
+ltxtquery String | key N + (number + text) [index]: 42883
+ltxtquery String | N + (number + text) == [index exclusion guard]: 42883
+ltxtquery String | key number + (N + text) [index]: 42883
+ltxtquery String | number + (N + text) == [index exclusion guard]: 42883
+ltxtquery String | key N + (N + text) [index]: 42883
+ltxtquery String | N + (N + text) == [index exclusion guard]: 42883
+ltxtquery String | key N + number [index]: 42883
+ltxtquery String | N + number == [index exclusion guard]: 42883
+ltxtquery String | key number + N [index]: 42883
+ltxtquery String | number + N == [index exclusion guard]: 42883
+ltxtquery String | key N + N [index]: 42883
+ltxtquery String | N + N == [index exclusion guard]: 42883
+cube NpgsqlCube: every value
+seg String: 1 2 3
+seg String | C == 4 [index exclusion guard]: 42601
+seg String | C == 5 [index exclusion guard]: 42601
+seg String | member == 4 [index exclusion guard]: 42601
+seg String | member == 5 [index exclusion guard]: 42601
+seg String | C != 4 [index exclusion guard]: 42601
+seg String | C != 5 [index exclusion guard]: 42601
+seg String | N != 4 [index exclusion guard]: 42601
+seg String | N != 5 [index exclusion guard]: 42601
+seg String | member != 4 [index exclusion guard]: 42601
+seg String | member != 5 [index exclusion guard]: 42601
+seg String | key C ?? 4 [index]: 42601
+seg String | (C ??) == 4 [index exclusion guard]: 42601
+seg String | key C ?? 5 [index]: 42601
+seg String | (C ??) == 5 [index exclusion guard]: 42601
+seg String | key C + text [index]: 42601
+seg String | C + text == [index exclusion guard]: 42601
+seg String | key text + C [index]: 42601
+seg String | text + C == [index exclusion guard]: 42601
+seg String | key C + "a" [index]: 42601
+seg String | C + "a" == [index exclusion guard]: 42601
+seg String | key "a" + C [index]: 42601
+seg String | "a" + C == [index exclusion guard]: 42601
+seg String | key C + "1" [index]: 42601
+seg String | C + "1" == [index exclusion guard]: 42601
+seg String | key "1" + C [index]: 42601
+seg String | "1" + C == [index exclusion guard]: 42601
+seg String | key C + (number + text) [index]: 42601
+seg String | C + (number + text) == [index exclusion guard]: 42601
+seg String | key number + (C + text) [index]: 42601
+seg String | number + (C + text) == [index exclusion guard]: 42601
+seg String | key (text + number) + C [index]: 42601
+seg String | (text + number) + C == [index exclusion guard]: 42601
+seg String | key C + (C + text) [index]: 42601
+seg String | C + (C + text) == [index exclusion guard]: 42601
+seg String | key "1" + (C + text) [index]: 42601
+seg String | "1" + (C + text) == [index exclusion guard]: 42601
+seg String | key C + number [index]: 42601
+seg String | C + number == [index exclusion guard]: 42601
+seg String | key number + C [index]: 42601
+seg String | number + C == [index exclusion guard]: 42601
+seg String | key C + C [index]: 42601
+seg String | C + C == [index exclusion guard]: 42601
+seg String | key N + (number + text) [index]: 42883
+seg String | N + (number + text) == [index exclusion guard]: 42883
+seg String | key number + (N + text) [index]: 42883
+seg String | number + (N + text) == [index exclusion guard]: 42883
+seg String | key N + (N + text) [index]: 42883
+seg String | N + (N + text) == [index exclusion guard]: 42883
+seg String | key N + number [index]: 42883
+seg String | N + number == [index exclusion guard]: 42883
+seg String | key number + N [index]: 42883
+seg String | number + N == [index exclusion guard]: 42883
+seg String | key N + N [index]: 42883
+seg String | N + N == [index exclusion guard]: 42883
+mood String: 1 2
+mood String | C == 3 [index exclusion guard]: 22P02
+mood String | C == 4 [index exclusion guard]: 22P02
+mood String | member == 3 [index exclusion guard]: 22P02
+mood String | member == 4 [index exclusion guard]: 22P02
+mood String | C != 3 [index exclusion guard]: 22P02
+mood String | C != 4 [index exclusion guard]: 22P02
+mood String | N != 3 [index exclusion guard]: 22P02
+mood String | N != 4 [index exclusion guard]: 22P02
+mood String | member != 3 [index exclusion guard]: 22P02
+mood String | member != 4 [index exclusion guard]: 22P02
+mood String | key C ?? 3 [index]: 22P02
+mood String | (C ??) == 3 [index exclusion guard]: 22P02
+mood String | key C ?? 4 [index]: 22P02
+mood String | (C ??) == 4 [index exclusion guard]: 22P02
+mood String | key C + text [index]: 22P02
+mood String | C + text == [index exclusion guard]: 22P02
+mood String | key text + C [index]: 22P02
+mood String | text + C == [index exclusion guard]: 22P02
+mood String | key C + "a" [index]: 22P02
+mood String | C + "a" == [index exclusion guard]: 22P02
+mood String | key "a" + C [index]: 22P02
+mood String | "a" + C == [index exclusion guard]: 22P02
+mood String | key C + "1" [index]: 22P02
+mood String | C + "1" == [index exclusion guard]: 22P02
+mood String | key "1" + C [index]: 22P02
+mood String | "1" + C == [index exclusion guard]: 22P02
+mood String | key C + (number + text) [index]: 22P02
+mood String | C + (number + text) == [index exclusion guard]: 22P02
+mood String | key number + (C + text) [index]: 22P02
+mood String | number + (C + text) == [index exclusion guard]: 22P02
+mood String | key (text + number) + C [index]: 22P02
+mood String | (text + number) + C == [index exclusion guard]: 22P02
+mood String | key C + (C + text) [index]: 22P02
+mood String | C + (C + text) == [index exclusion guard]: 22P02
+mood String | key "1" + (C + text) [index]: 22P02
+mood String | "1" + (C + text) == [index exclusion guard]: 22P02
+mood String | key C + number [index]: 22P02
+mood String | C + number == [index exclusion guard]: 22P02
+mood String | key number + C [index]: 22P02
+mood String | number + C == [index exclusion guard]: 22P02
+mood String | key C + C [index]: 22P02
+mood String | C + C == [index exclusion guard]: 22P02
+mood String | key N + text [index]: 42P17
+mood String | N + text == [index exclusion]: 42P17
+mood String | key text + N [index]: 42P17
+mood String | text + N == [index exclusion]: 42P17
+mood String | key N + "a" [index]: 42P17
+mood String | N + "a" == [index exclusion]: 42P17
+mood String | key "a" + N [index]: 42P17
+mood String | "a" + N == [index exclusion]: 42P17
+mood String | key N + "1" [index]: 42P17
+mood String | N + "1" == [index exclusion]: 42P17
+mood String | key "1" + N [index]: 42P17
+mood String | "1" + N == [index exclusion]: 42P17
+mood String | key N + (number + text) [index]: 42883
+mood String | N + (number + text) == [index exclusion guard]: 42883
+mood String | key number + (N + text) [index]: 42883
+mood String | number + (N + text) == [index exclusion guard]: 42883
+mood String | key (text + number) + N [index]: 42P17
+mood String | (text + number) + N == [index exclusion]: 42P17
+mood String | key N + (N + text) [index]: 42883
+mood String | N + (N + text) == [index exclusion guard]: 42883
+mood String | key "1" + (N + text) [index]: 42P17
+mood String | "1" + (N + text) == [index exclusion]: 42P17
+mood String | key N + number [index]: 42883
+mood String | N + number == [index exclusion guard]: 42883
+mood String | key number + N [index]: 42883
+mood String | number + N == [index exclusion guard]: 42883
+mood String | key N + N [index]: 42883
+mood String | N + N == [index exclusion guard]: 42883
+note String: every value
+pair String: 1 2
+pair String | C == 1 [index exclusion guard]: 0A000
+pair String | C == 2 [index exclusion guard]: 0A000
+pair String | C == 3 [index exclusion guard]: 0A000
+pair String | C == 4 [index exclusion guard]: 0A000
+pair String | member == 1 [index exclusion guard]: 0A000
+pair String | member == 2 [index exclusion guard]: 0A000
+pair String | member == 3 [index exclusion guard]: 0A000
+pair String | member == 4 [index exclusion guard]: 0A000
+pair String | C != 1 [index exclusion guard]: 0A000
+pair String | C != 2 [index exclusion guard]: 0A000
+pair String | C != 3 [index exclusion guard]: 0A000
+pair String | C != 4 [index exclusion guard]: 0A000
+pair String | N != 1 [index exclusion guard]: 0A000
+pair String | N != 2 [index exclusion guard]: 0A000
+pair String | N != 3 [index exclusion guard]: 0A000
+pair String | N != 4 [index exclusion guard]: 0A000
+pair String | member != 1 [index exclusion guard]: 0A000
+pair String | member != 2 [index exclusion guard]: 0A000
+pair String | member != 3 [index exclusion guard]: 0A000
+pair String | member != 4 [index exclusion guard]: 0A000
+pair String | (C ??) == 1 [index exclusion guard]: 0A000
+pair String | (C ??) == 2 [index exclusion guard]: 0A000
+pair String | key C ?? 3 [index]: 22P02
+pair String | (C ??) == 3 [index exclusion guard]: 22P02
+pair String | key C ?? 4 [index]: 22P02
+pair String | (C ??) == 4 [index exclusion guard]: 22P02
+pair String | key C + text [index]: 22P02
+pair String | C + text == [index exclusion guard]: 22P02
+pair String | key text + C [index]: 22P02
+pair String | text + C == [index exclusion guard]: 22P02
+pair String | key C + "a" [index]: 22P02
+pair String | C + "a" == [index exclusion guard]: 22P02
+pair String | key "a" + C [index]: 22P02
+pair String | "a" + C == [index exclusion guard]: 22P02
+pair String | key C + "1" [index]: 22P02
+pair String | C + "1" == [index exclusion guard]: 22P02
+pair String | key "1" + C [index]: 22P02
+pair String | "1" + C == [index exclusion guard]: 22P02
+pair String | key C + (number + text) [index]: 22P02
+pair String | C + (number + text) == [index exclusion guard]: 22P02
+pair String | key number + (C + text) [index]: 22P02
+pair String | number + (C + text) == [index exclusion guard]: 22P02
+pair String | key (text + number) + C [index]: 22P02
+pair String | (text + number) + C == [index exclusion guard]: 22P02
+pair String | key C + (C + text) [index]: 22P02
+pair String | C + (C + text) == [index exclusion guard]: 22P02
+pair String | key "1" + (C + text) [index]: 22P02
+pair String | "1" + (C + text) == [index exclusion guard]: 22P02
+pair String | key C + number [index]: 22P02
+pair String | C + number == [index exclusion guard]: 22P02
+pair String | key number + C [index]: 22P02
+pair String | number + C == [index exclusion guard]: 22P02
+pair String | key C + C [index]: 22P02
+pair String | C + C == [index exclusion guard]: 22P02
+pair String | key N + text [index]: 42P17
+pair String | N + text == [index exclusion]: 42P17
+pair String | key text + N [index]: 42P17
+pair String | text + N == [index exclusion]: 42P17
+pair String | key N + "a" [index]: 42P17
+pair String | N + "a" == [index exclusion]: 42P17
+pair String | key "a" + N [index]: 42P17
+pair String | "a" + N == [index exclusion]: 42P17
+pair String | key N + "1" [index]: 42P17
+pair String | N + "1" == [index exclusion]: 42P17
+pair String | key "1" + N [index]: 42P17
+pair String | "1" + N == [index exclusion]: 42P17
+pair String | key N + (number + text) [index]: 42883
+pair String | N + (number + text) == [index exclusion guard]: 42883
+pair String | key number + (N + text) [index]: 42883
+pair String | number + (N + text) == [index exclusion guard]: 42883
+pair String | key (text + number) + N [index]: 42P17
+pair String | (text + number) + N == [index exclusion]: 42P17
+pair String | key N + (N + text) [index]: 42883
+pair String | N + (N + text) == [index exclusion guard]: 42883
+pair String | key "1" + (N + text) [index]: 42P17
+pair String | "1" + (N + text) == [index exclusion]: 42P17
+pair String | key N + number [index]: 42883
+pair String | N + number == [index exclusion guard]: 42883
+pair String | key number + N [index]: 42883
+pair String | number + N == [index exclusion guard]: 42883
+pair String | key N + N [index]: 42883
+pair String | N + N == [index exclusion guard]: 42883
+smallint SByte: every value
+integer UInt16: every value
+numeric(20,0) UInt64: every value
+character(1) Char: every value
+character(1) Char | C < 1 [index exclusion guard]: true of 3 4, not of 2 3 4
+character(1) Char | C < 2 [index exclusion guard]: true of 1 3 4, not of 3 4
+character(1) Char | member < 1 [index exclusion guard]: true of 3 4, not of 2 3 4
+character(1) Char | member < 2 [index exclusion guard]: true of 1 3 4, not of 3 4
+character(1) Char | C > 1 [index exclusion guard]: true of 2 5, not of 5
+character(1) Char | C > 2 [index exclusion guard]: true of 5, not of 1 5
+character(1) Char | member > 1 [index exclusion guard]: true of 2 5, not of 5
+character(1) Char | member > 2 [index exclusion guard]: true of 5, not of 1 5
+character(1) Char | key C + text [index]: row 4 is "z", not " z"
+character(1) Char | key text + C [index]: row 4 is "z", not "z "
+character(1) Char | key C + "a" [index]: row 4 is "a", not " a"
+character(1) Char | key "a" + C [index]: row 4 is "a", not "a "
+character(1) Char | key C + "1" [index]: row 4 is "1", not " 1"
+character(1) Char | key "1" + C [index]: row 4 is "1", not "1 "
+character(1) Char | key C + (number + text) [index]: row 4 is "7z", not " 7z"
+character(1) Char | key number + (C + text) [index]: row 4 is "7z", not "7 z"
+character(1) Char | key (text + number) + C [index]: row 4 is "z7", not "z7 "
+character(1) Char | key C + (C + text) [index]: row 4 is "z", not "  z"
+character(1) Char | key "1" + (C + text) [index]: row 4 is "1z", not "1 z"
+character(1) Char | key N + text [index]: row 4 is "z", not " z"
+character(1) Char | key text + N [index]: row 4 is "z", not "z "
+character(1) Char | key N + "a" [index]: row 4 is "a", not " a"
+character(1) Char | key "a" + N [index]: row 4 is "a", not "a "
+character(1) Char | key N + "1" [index]: row 4 is "1", not " 1"
+character(1) Char | key "1" + N [index]: row 4 is "1", not "1 "
+character(1) Char | key N + (number + text) [index]: row 4 is "7z", not " 7z"
+character(1) Char | key number + (N + text) [index]: row 4 is "7z", not "7 z"
+character(1) Char | key (text + number) + N [index]: row 4 is "z7", not "z7 "
+character(1) Char | key N + (N + text) [index]: row 4 is "z", not "  z"
+character(1) Char | key "1" + (N + text) [index]: row 4 is "1z", not "1 z"
