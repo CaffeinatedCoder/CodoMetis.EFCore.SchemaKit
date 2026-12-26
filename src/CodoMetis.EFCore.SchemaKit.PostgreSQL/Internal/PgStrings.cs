@@ -54,6 +54,10 @@ internal static class PgStrings
             ? $"PostgreSQL takes {parameter} from {low} on."
             : $"PostgreSQL takes {parameter} from {low} to {high}.";
 
+    public static string NoTimeOfDay(TimeSpan value, string storeType)
+        => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {value.ToString("c", System.Globalization.CultureInfo.InvariantCulture)} is none. "
+           + "Compare it with a value within the day.";
+
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 

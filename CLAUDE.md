@@ -1656,6 +1656,17 @@ what is still missing: `[SchemaFunction]`).
   quote where it is no text: by the store type, a text in a domain named `money_note` was changed.
   A row guard takes the amount, and an index and an exclusion constraint take none, whatever its sign,
   since the cast is not immutable (42P17, `An_index_takes_no_amount_in_its_condition`).
+- **A `TimeSpan` beside a `time` column is written as the column holds it, or refused** (#686, decided by
+  the maintainer on 2026-12-26). The mapping writes hours, minutes and seconds alone, so 24:00, which the
+  column tells from 00:00, was `TIME '00:00:00'`, and minus one day 02:03:04 was a time of the day. The
+  spelling writes `TIME '24:00:00'` and refuses what is negative or above it, each element of an array
+  included. **A spelling refuses with a `NotSupportedException` whose message is the reason and the way
+  out,** a member of the package's own strings (`PgStrings.NoTimeOfDay`), and the kernel puts the entity
+  type and the property ahead of it (`LiteralRefusedByMapping`). It is thrown where a lambda is
+  bound, so of the own model alone: a snapshot holds the text, is read and can be left
+  (`The_objects_a_preview_stored_with_the_other_time_are_rebuilt_once`). SQL Server's mapping drops the
+  sign and the days in the same way, a record
+  (`A_filter_with_a_value_outside_the_day_covers_the_rows_of_its_time_of_day`).
 - **A property stored through a converter stands by itself in a condition, or is refused** (#338,
   #549, `RequireReadAsStored`, `ModelFacts.StoresAsIs`), when the model is finalized, since only
   the model knows a converter. Another column beside it is read in C#'s terms and it is not:
