@@ -88,6 +88,10 @@ SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgr
 dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridTests"
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridLiveTests"
 
+# What a value beside a column of every store type means: without a server, and on one (the same names in the SQL Server package's tests)
+dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ValueGridTests"
+SCHEMAKIT_WRITE_VALUE_GRID=1 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ValueGridLiveTests"
+
 # One class, one method
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "ClassName~WiringConditionTests"
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "FullyQualifiedName~C05_replace_service_before"
@@ -1888,6 +1892,37 @@ what is still missing: `[SchemaFunction]`).
 - **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
   conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
   compiled lambda is true of. The sweep stops at two constructs and compares texts.
+- **What a value or a second operand beside a column means is a grid over every store type, and C#
+  over the row its oracle** (#691, `ValueGrid`, with `PgValueGrid` and `SqlServerValueGrid`). Seven
+  defects were found in a day, each beside a column whose store type is not its C# type's default,
+  and the sweeps saw none: EF Core's query has the same literal. The axes are data: the store types
+  of `TakenGrid` under each C# type the provider maps to them, which is read from its mapping source
+  (`Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason`), the values of each type,
+  and the places: compared, through a value object's member, behind a `??`, and joined to a text, a
+  literal and a number. Each cell is created by the migration's statement over rows that hold the
+  values, and its rows are the compiled lambda's over the rows read back. **A cell that is not right
+  is a line of the server's file, `ValueGrid.16.txt`, `ValueGrid.18.txt` or `ValueGrid.2022.txt`, and has one
+  entry of `Known` in `ValueGridTests`, with its issue** or the page that says it. A fix takes its lines
+  out, and the entry with the last. `ValueGrid.txt` has the text of every cell, so a run without a server
+  fails when a text moves that the server was not asked about; `SCHEMAKIT_WRITE_VALUE_GRID` writes the
+  files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
+  value, type or place is one line. Each file is held by itself: a column without its line, a cell
+  the package does not write and one that is there twice fail. **An entry names the error and not the
+  column:** the test invents an error in every right cell, some 20,000 on PostgreSQL, and no entry may take
+  one, or a file that is written again hides a new defect under an old issue
+  (`Every_cell_that_is_not_right_is_on_the_list_with_its_issue`). `TakesMore`, `DiffersIn` and `IsComparedWith` say
+  which rows an entry is about. A store type without its facets is one column, and three that hold no fraction of a
+  second stand beside it: EF Core cuts SQL Server's literal to the column's precision, and Npgsql cuts none. Not in it: a property the consumer gives a converter, which is
+  `ConvertedPropertyTests`' subject, and the text of a date in a concatenation that is compared, which is refused.
+- **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
+  decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
+  rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
+  Over a type that is no string Npgsql often has no query that runs, `"Address" + INET 'a'`, and the
+  server's file has a line for each column that says for which operands; there a key is asked whether it is
+  a text at all, which one with a `||` of its own is not (#705), and where the query is another one the key is
+  C#'s (#706). The line `joined as` says for each column with what its `||` makes something else than a
+  text. Of the types a `string` can be in those are `jsonb` and `ltree`, and pgvector's `vector` and `halfvec`
+  beside itself and a literal, which the grid does not have, and a domain over one of them, which no store type says.
 - **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the
   lambda is written the C# types could say it too, but the one thing kept of that translation is
   whether a key is a property (`KeyTarget.Of`), and `x.Code ?? "none"` is none
