@@ -66,7 +66,8 @@ internal static partial class SqlServerText
     [GeneratedRegex(@"\G(?<=\s)WITH\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Options();
 
-    // What does not end takes in the rest.
+    // What does not end takes in the rest. A line comment ends at a carriage return by itself too
+    // (A_comment_ends_where_the_dialect_reads_its_end).
     private static IEnumerable<(Kind Kind, int Start, int End)> Pieces(string sql)
     {
         for (var i = 0; i < sql.Length;)
