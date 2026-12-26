@@ -110,10 +110,22 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // the trigger), so the value or the name would be another one on each way
     // (A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written). A line break between the words of
     // the statement is no part of it, and neither is the indent.
+    //
+    // A terminator of SQL written by hand that ends nothing is taken out here (#670), ahead of the
+    // quotes that are doubled: to Carried, which sees the statement around it, a constant is one
+    // string.
     public override string StatementConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        return "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
+        return "N'" + SqlServerText.WithoutIdleTerminators(statement).Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
+
+    // The same for a statement that is in no constant. No statement of this package's holds SQL
+    // written by hand outside one: it is for a package that adds a kind of its own for SQL Server.
+    public override string Carried(string statement)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        return SqlServerText.WithoutIdleTerminators(statement);
     }
 
     // The three texts above, of the own model alone (issue 540). A snapshot's is written as it is:
@@ -127,8 +139,8 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     public override SchemaDiagnostic? AgainstAConstant(string statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
-        return BreaksALineInAQuote(statement)     ? new TextNotCarried(statement, SqlServerStrings.ConstantBreaksALineInAQuote, SqlServerStrings.WayOutOfALineBreakInAQuote)
-            : ContinuedLine().IsMatch(statement)  ? new TextNotCarried(statement, SqlServerStrings.ConstantContinuesALine, SqlServerStrings.WayOutOfAContinuedLine)
+        return SqlServerText.BreaksALineInAQuote(statement) ? new TextNotCarried(statement, SqlServerStrings.ConstantBreaksALineInAQuote, SqlServerStrings.WayOutOfALineBreakInAQuote)
+            : ContinuedLine().IsMatch(statement) ? new TextNotCarried(statement, SqlServerStrings.ConstantContinuesALine, SqlServerStrings.WayOutOfAContinuedLine)
             : BatchSeparator().IsMatch(statement) ? new TextNotCarried(statement, SqlServerStrings.ConstantSeparatesABatch, SqlServerStrings.WayOutOfABatchSeparator)
             : null;
     }
@@ -141,63 +153,6 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // line, past blanks, in any case, and followed by a blank or the line's end.
     [GeneratedRegex(@"(?:\A|[\r\n])\s*GO(?:\s|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BatchSeparator();
-
-    // Whether a line break stands inside a string, a name in brackets or one in double quotes of
-    // the statement, which is where it is part of a value or a name. A comment, to the end
-    // of its line or to its end, holds nothing.
-    private static bool BreaksALineInAQuote(string statement)
-    {
-        char? closing = null;
-        var comment = Comment.None;
-        var depth = 0;
-        for (var i = 0; i < statement.Length; i++)
-        {
-            var c = statement[i];
-            var next = i + 1 < statement.Length ? statement[i + 1] : '\0';
-            if (comment == Comment.Line)
-            {
-                if (c is '\r' or '\n') comment = Comment.None;
-                continue;
-            }
-
-            if (comment == Comment.Block)
-            {
-                // One inside another, as the server reads them: the first end is the inner one's
-                // (What_a_line_break_cannot_end_is_refused_by_the_server).
-                if (c == '/' && next == '*') (depth, i) = (depth + 1, i + 1);
-                else if (c == '*' && next == '/') (depth, i) = (depth - 1, i + 1);
-                if (depth == 0) comment = Comment.None;
-                continue;
-            }
-
-            if (closing is { } end)
-            {
-                if (c is '\r' or '\n') return true;
-                if (c != end) continue;
-                if (next == end) i++;
-                else closing = null;
-                continue;
-            }
-
-            switch (c)
-            {
-                case '\'': closing = '\''; break;
-                case '"': closing = '"'; break;
-                case '[': closing = ']'; break;
-                case '-' when next == '-': (comment, i) = (Comment.Line, i + 1); break;
-                case '/' when next == '*': (comment, depth, i) = (Comment.Block, 1, i + 1); break;
-            }
-        }
-
-        return false;
-    }
-
-    private enum Comment
-    {
-        None,
-        Line,
-        Block,
-    }
 
     // Every way of applying a migration carries such a statement on SQL Server: ALTER DATABASE …
     // SET ALLOW_SNAPSHOT_ISOLATION ON, which the server refuses in a transaction (Msg 226),
