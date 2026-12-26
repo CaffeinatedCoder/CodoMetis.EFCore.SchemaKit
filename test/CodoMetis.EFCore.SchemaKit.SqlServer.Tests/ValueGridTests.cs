@@ -18,7 +18,8 @@ public sealed class ValueGridTests
     /// </summary>
     private static readonly ValueGrid.Known[] Known =
     [
-        new("a time of day has no sign and no days", "#686", (cell, column, value) => value is TimeSpan span && IsNoTimeOfDay(column, value) && (cell.IsLiteral || ValueGrid.IsComparedWith(cell, column, TimeOf(column, span), held => Held(column, held)))),
+        // #686 is PostgreSQL's half and closed. This half is told on #696 until it has an issue of its own.
+        new("a time of day has no sign and no days", "#696", (cell, column, value) => value is TimeSpan span && IsNoTimeOfDay(column, value) && (cell.IsLiteral || ValueGrid.IsComparedWith(cell, column, TimeOf(column, span), held => Held(column, held)))),
         new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && cell.IsSilent && (cell.IsLiteral || cell.TakesMore || value is TimeSpan span && ValueGrid.IsComparedWith(cell, column, TimeOf(column, span), held => Held(column, held)))),
         new("a moment the type of the column does not reach", "#703", (cell, column, _) => column.Store is "datetime" or "smalldatetime" && cell.Code is "10612" or "242"),
         new("a double below the least normal one is zero", "#704", (cell, column, value) => column.Store is "float" && value is double.Epsilon && (cell.IsLiteral || ValueGrid.IsComparedWith(cell, column, 0d))),
