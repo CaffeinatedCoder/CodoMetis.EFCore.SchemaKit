@@ -1650,6 +1650,12 @@ what is still missing: `[SchemaFunction]`).
   (`A_member_of_a_document_is_the_interval_the_server_reads_in_its_text`, a record). EF Core's query with the
   constant asks for another interval and is served by no such index; `IntervalLiteralTests` holds
   Npgsql's text as a record, and the member's work goes when it fails.
+  The other literal it writes is a negative amount beside a `money` column, `(-5.5)::money` (#687): the
+  mapping's `-5.5::money` is the negation of an amount, which PostgreSQL does not have (42883). No
+  other literal of Npgsql's has a sign ahead of a cast. It is told by the literal too, which has no
+  quote where it is no text: by the store type, a text in a domain named `money_note` was changed.
+  A row guard takes the amount, and an index and an exclusion constraint take none, whatever its sign,
+  since the cast is not immutable (42P17, `An_index_takes_no_amount_in_its_condition`).
 - **A property stored through a converter stands by itself in a condition, or is refused** (#338,
   #549, `RequireReadAsStored`, `ModelFacts.StoresAsIs`), when the model is finalized, since only
   the model knows a converter. Another column beside it is read in C#'s terms and it is not:
