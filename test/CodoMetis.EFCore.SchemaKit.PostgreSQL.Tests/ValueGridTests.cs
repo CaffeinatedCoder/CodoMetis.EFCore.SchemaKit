@@ -12,6 +12,13 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 [DoNotParallelize]
 public sealed class ValueGridTests
 {
+    /// <summary>
+    /// The cells that are not right, by their cause: an issue, or the page that says it to a consumer.
+    /// </summary>
+    private static readonly ValueGrid.Known[] Known =
+    [
+    ];
+
     public TestContext TestContext { get; set; } = null!;
 
     /// <summary>
@@ -21,6 +28,13 @@ public sealed class ValueGridTests
     [TestMethod]
     public void The_text_of_each_cell_is_the_one_the_server_was_asked_about()
         => ValueGrid.HoldFile(PgValueGrid.WrittenPath, ValueGrid.WriteAll(PgValueGrid.Instance, PgValueGrid.Columns.Value), "The package", TestContext.WriteLine);
+
+    /// <summary>
+    /// Every cell the server rejects or reads otherwise than C# is on <see cref="Known" />, once, and nothing is on it that no cell needs.
+    /// </summary>
+    [TestMethod]
+    public void Every_cell_that_is_not_right_is_on_the_list_with_its_issue()
+        => ValueGrid.HoldTo(Known, [.. TakenGrid.Majors.SelectMany(major => ValueGrid.Read(PgValueGrid.JudgedPath(major)))], PgValueGrid.Columns.Value);
 
     [TestMethod]
     public void Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason()

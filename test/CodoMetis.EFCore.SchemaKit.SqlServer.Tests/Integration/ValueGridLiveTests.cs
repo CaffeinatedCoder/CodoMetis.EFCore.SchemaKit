@@ -38,6 +38,7 @@ public sealed class ValueGridLiveTests
         var clock = Stopwatch.StartNew();
         ConcurrentDictionary<string, List<string>> lines = [];
         ConcurrentQueue<ValueGrid.Column> columns = new(SqlServerValueGrid.Columns.Value);
+        ConcurrentBag<string> failures = [];
         var asked = 0;
         Task.WaitAll([.. Enumerable.Range(0, Workers).Select(_ => Task.Factory.StartNew(() => ValueGrid.Invariant(() =>
         {
@@ -45,9 +46,18 @@ public sealed class ValueGridLiveTests
             using var connection = database.Open();
             while (columns.TryDequeue(out var column))
             {
-                var (said, count) = new Judge(connection, column).Run();
-                lines[column.Name] = said;
-                Interlocked.Add(ref asked, count);
+                try
+                {
+                    var (said, count) = new Judge(connection, column).Run();
+                    lines[column.Name] = said;
+                    Interlocked.Add(ref asked, count);
+                }
+                catch (Exception failed)
+                {
+                    // One column says nothing of the next: every one is asked, and the test fails for each.
+                    lines[column.Name] = [$"{column.Name}: not judged, {ValueGrid.OneLine(failed.ToString())}"];
+                    failures.Add($"{column.Name}: {failed.Message}");
+                }
             }
 
             return true;
@@ -58,6 +68,7 @@ public sealed class ValueGridLiveTests
         Assert.IsGreaterThan(1000, asked, "The premise: a grid.");
 
         ValueGrid.HoldFile(SqlServerValueGrid.JudgedPath, written, "SQL Server 2022", TestContext.WriteLine);
+        Assert.IsTrue(failures.IsEmpty, string.Join("\n", failures));
     }
 
     /// <summary>One column: its table with a row for each value, and each index on it in a transaction that is rolled back.</summary>
@@ -67,6 +78,9 @@ public sealed class ValueGridLiveTests
 
         public (List<string> Lines, int Asked) Run()
         {
+            var answers = ValueGrid.Write(SqlServerValueGrid.Instance, column);
+            if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
+
             connection.Execute("DROP TABLE IF EXISTS dbo.rows");
             using var context = SqlServerValueGrid.Of(modelBuilder => SqlServerValueGrid.Instance.Configure(column, modelBuilder), connection);
             var model = context.GetService<IDesignTimeModel>().Model;
@@ -94,7 +108,6 @@ public sealed class ValueGridLiveTests
             var held = _rows.Select(column.IdOf).Where(id => id <= column.Values.Count).ToList();
             List<string> lines = [ValueGrid.Holds(column, held)];
 
-            var answers = ValueGrid.Write(SqlServerValueGrid.Instance, column);
             var asked = 0;
             foreach (var cell in column.Cells.Where(cell => !cell.IsKey))
             {
@@ -112,7 +125,7 @@ public sealed class ValueGridLiveTests
             }
 
             // Without a row nothing would be told from anything, and without a null no compensation.
-            if (asked > 0) Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");
+            Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");
             return (lines, asked);
         }
 

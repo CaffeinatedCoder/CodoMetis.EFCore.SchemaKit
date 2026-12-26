@@ -43,6 +43,7 @@ public sealed class ValueGridLiveTests
         var clock = Stopwatch.StartNew();
         ConcurrentDictionary<string, List<string>> lines = [];
         ConcurrentQueue<ValueGrid.Column> columns = new(PgValueGrid.Columns.Value);
+        ConcurrentBag<string> failures = [];
         var asked = 0;
         Task.WaitAll([.. Enumerable.Range(0, Workers).Select(_ => Task.Factory.StartNew(() => ValueGrid.Invariant(() =>
         {
@@ -52,9 +53,18 @@ public sealed class ValueGridLiveTests
             connection.ReloadTypes();
             while (columns.TryDequeue(out var column))
             {
-                var (said, count) = new Judge(connection, column).Run();
-                lines[column.Name] = said;
-                Interlocked.Add(ref asked, count);
+                try
+                {
+                    var (said, count) = new Judge(connection, column).Run();
+                    lines[column.Name] = said;
+                    Interlocked.Add(ref asked, count);
+                }
+                catch (Exception failed)
+                {
+                    // One column says nothing of the next: every one is asked, and the test fails for each.
+                    lines[column.Name] = [$"{column.Name}: not judged, {ValueGrid.OneLine(failed.ToString())}"];
+                    failures.Add($"{column.Name}: {failed.Message}");
+                }
             }
 
             return true;
@@ -65,6 +75,7 @@ public sealed class ValueGridLiveTests
         Assert.IsGreaterThan(8000, asked, "The premise: a grid.");
 
         ValueGrid.HoldFile(PgValueGrid.JudgedPath(major), written, $"PostgreSQL {major}", TestContext.WriteLine);
+        Assert.IsTrue(failures.IsEmpty, string.Join("\n", failures));
     }
 
     // Which rows a guard keeps: every delete by itself, undone with the rest.
@@ -92,6 +103,9 @@ public sealed class ValueGridLiveTests
 
         public (List<string> Lines, int Asked) Run()
         {
+            var answers = ValueGrid.Write(PgValueGrid.Instance, column);
+            if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
+
             connection.Execute("DROP TABLE IF EXISTS rows; DROP FUNCTION IF EXISTS codometis_row_constraint()");
             using var context = PgValueGrid.Of(modelBuilder => PgValueGrid.Instance.Configure(column, modelBuilder), connection);
             var model = context.GetService<IDesignTimeModel>().Model;
@@ -103,7 +117,6 @@ public sealed class ValueGridLiveTests
             var held = _ids.Where(id => id <= column.Values.Count).ToList();
             List<string> lines = [ValueGrid.Holds(column, held)];
 
-            var answers = ValueGrid.Write(PgValueGrid.Instance, column);
             var asked = 0;
             foreach (var cell in column.Cells)
             {
@@ -127,7 +140,7 @@ public sealed class ValueGridLiveTests
             }
 
             // Without a row nothing would be told from anything, and without a null no compensation.
-            if (asked > 0) Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");
+            Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");
             return (lines, asked);
         }
 
@@ -161,7 +174,7 @@ public sealed class ValueGridLiveTests
             {
                 // Npgsql reads no text out of a type it does not know: the server's own.
                 List<object> rows = [];
-                using var command = new NpgsqlCommand("SELECT \"Id\", \"C\"::text, \"R\"::text FROM rows ORDER BY 1", connection);
+                using var command = new NpgsqlCommand("SELECT \"Id\", \"C\"::text, \"N\"::text FROM rows ORDER BY 1", connection);
                 using var reader = command.ExecuteReader();
                 while (reader.Read())
                 {
@@ -177,7 +190,7 @@ public sealed class ValueGridLiveTests
         private void ByCast(int id)
         {
             var value = id <= column.Values.Count ? column.Values[id - 1] : DBNull.Value;
-            using var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "M", "R", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection);
+            using var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection);
             command.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = value });
             command.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = value is DBNull ? column.Values[0] : value });
             try

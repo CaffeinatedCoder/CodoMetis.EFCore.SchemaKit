@@ -120,7 +120,7 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
 
         // A table has one, the server writes it, and none takes a null.
         row.Ignore("M");
-        row.Ignore("R");
+        row.Ignore("N");
         row.Property("C").ValueGeneratedOnAddOrUpdate();
         return row;
     }

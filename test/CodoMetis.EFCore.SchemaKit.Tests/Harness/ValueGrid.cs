@@ -22,7 +22,7 @@ public sealed class ValueRow<T, TValue>
     public T C { get; set; } = default!;
 
     /// <summary>The same value in a column that cannot be null: what stands beside another operand is written with no <c>coalesce</c> then.</summary>
-    public TValue R { get; set; } = default!;
+    public TValue N { get; set; } = default!;
 
     public HeldValue<TValue>? M { get; set; }
     public string Text { get; set; } = "z";
@@ -120,7 +120,7 @@ internal static class ValueGrid
             var row = modelBuilder.Entity<ValueRow<T, TValue>>().ToTable("rows");
             row.Property(x => x.Id).ValueGeneratedNever();
             row.Property(x => x.C).HasColumnType(Store).IsRequired(false);
-            row.Property(x => x.R).HasColumnType(Store).IsRequired();
+            row.Property(x => x.N).HasColumnType(Store).IsRequired();
             row.Property(x => x.M).HasColumnType(Store).HasConversion(v => v!.Value, v => new HeldValue<TValue>(v));
             return row;
         }
@@ -136,7 +136,7 @@ internal static class ValueGrid
         {
             var held = (ValueRow<T, TValue>)row;
             held.C = (T)value!;
-            held.R = (TValue)required;
+            held.N = (TValue)required;
             held.M = value is null ? null : new HeldValue<TValue>((TValue)value);
         }
 
@@ -179,14 +179,14 @@ internal static class ValueGrid
         {
             var x = Expression.Parameter(typeof(ValueRow<T, TValue>), "x");
             var c = Expression.Property(x, nameof(ValueRow<,>.C));
-            var required = Expression.Property(x, nameof(ValueRow<,>.R));
+            var required = Expression.Property(x, nameof(ValueRow<,>.N));
             var member = Expression.Property(Expression.Property(x, nameof(ValueRow<,>.M)), nameof(HeldValue<>.Value));
 
             foreach (var (name, node) in Comparisons)
-            foreach (var (place, left) in new (string, Expression)[] { ("C", c), ("R", required), ("member", member) })
+            foreach (var (place, left) in new (string, Expression)[] { ("C", c), ("N", required), ("member", member) })
             {
                 // A != of a column that cannot be null has no null test, and SQL Server takes no filter with one. The rest is written alike for both.
-                if (Compared(node, left, values[0]) is null || place is "R" && node is not ExpressionType.NotEqual) continue;
+                if (Compared(node, left, values[0]) is null || place is "N" && node is not ExpressionType.NotEqual) continue;
                 for (var i = 0; i < values.Count; i++)
                     if (Condition($"{place} {name}", i + 1, value => Compared(node, left, value)!, values[i]) is { } cell) yield return cell;
             }
@@ -200,8 +200,8 @@ internal static class ValueGrid
 
             // The text C# makes of the first value that has one.
             var said = new ValueRow<T, TValue>();
-            said.R = (TValue)values.FirstOrDefault(value => Convert.ToString(value, CultureInfo.InvariantCulture) is { Length: > 1 }, values[0]);
-            said.C = (T)(object)said.R;
+            said.N = (TValue)values.FirstOrDefault(value => Convert.ToString(value, CultureInfo.InvariantCulture) is { Length: > 1 }, values[0]);
+            said.C = (T)(object)said.N;
             foreach (var (name, joined) in new[] { c, required }.SelectMany(column => Joined(column, Expression.Property(x, nameof(ValueRow<,>.Text)), Expression.Property(x, nameof(ValueRow<,>.Number)))))
             {
                 var key = Expression.Lambda<Func<ValueRow<T, TValue>, string>>(joined, x);
@@ -533,7 +533,7 @@ internal static class ValueGrid
         {
             var blank = cell.Place.LastIndexOf(' ');
             if (blank < 0 || cell.Place[(blank + 1)..] is not ("!=" or "<" or ">") || cell.IsKey) return false;
-            if (cell.Place == "R !=") return false;
+            if (cell.Place == "N !=") return false;
             var equal = said[cells.Single(other => other.Value == cell.Value && other.Place == cell.Place[..blank] + " ==")];
             var at = equal.IndexOf(" = ", StringComparison.Ordinal);
             if (at < 0) return false;
@@ -608,6 +608,9 @@ internal static class ValueGrid
             .GroupBy(at => Enumerable.Range(0, at + 1).First(before => Same(keys[before], keys[at])))
             .Where(rows => rows.Count() > 1).Select(rows => string.Join(" ", rows.Select(at => ids[at]))).DefaultIfEmpty("none"));
     }
+
+    /// <summary>The one line of a column of which the package refuses every cell: there is nothing to ask a server.</summary>
+    public static string Refused(Column column) => $"{column.Name}: every cell is refused";
 
     /// <summary>The first line of a column: which of its values it takes.</summary>
     public static string Holds(Column column, IReadOnlyList<int> values)
