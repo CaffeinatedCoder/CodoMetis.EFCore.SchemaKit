@@ -153,6 +153,18 @@ CREATE INDEX "IX_invoices_TenantIdtextYearNumber" ON invoices (((("TenantId"::te
 CREATE INDEX "IX_invoices_coalesceBranchTenantIdtextIdPrefix" ON invoices ((((coalesce("Branch", "TenantId")::text || "Id") || "Prefix")));
 CREATE INDEX "IX_invoices_coalesceBranchtextTenantIdNumber" ON invoices ((((coalesce("Branch"::text, '') || "TenantId") || "Number")));
 
+# ChainModels.StringsThatAreNoText
+CREATE INDEX "IX_forms_CodeJson" ON forms ((("Code" || "Json")));
+CREATE INDEX "IX_forms_CodecoalesceAnswertext" ON forms ((("Code" || coalesce("Answer"::text, ''))));
+CREATE INDEX "IX_forms_Id" ON forms ("Id") WHERE (("Total"::text || "Json") || "Code") <> '5{}z';
+CREATE INDEX "IX_forms_JsontextTotalCode" ON forms (((("Json"::text || "Total") || "Code")));
+CREATE INDEX "IX_forms_PathtextTotalCode" ON forms (((("Path"::text || "Total") || "Code")));
+CREATE INDEX "IX_forms_TotaltextJsonCode" ON forms (((("Total"::text || "Json") || "Code")));
+CREATE INDEX "IX_forms_TotaltextXmlCode" ON forms (((("Total"::text || "Xml") || "Code")));
+CREATE INDEX "IX_forms_XmlCode" ON forms (((("Xml" || '-') || "Code")));
+CREATE INDEX "IX_forms_XmltextJsonCode" ON forms (((("Xml"::text || "Json") || "Code")));
+CREATE INDEX "IX_forms_coalesceAnswerJsontextTotalCode" ON forms ((((coalesce("Answer", "Json")::text || "Total") || "Code")));
+
 # NormalizedModels.Unnamed
 CREATE INDEX "IX_order_lines_Code" ON order_lines ("Code") WHERE ("Count" IS NOT NULL AND "Count" <= 5);
 CREATE INDEX "IX_order_lines_CodecoalesceNick" ON order_lines ((("Code" || coalesce("Nick", ''))));
