@@ -809,8 +809,9 @@ internal static class SchemaKitStrings
     public static string AcknowledgingLine(string entity, IReadOnlyList<string> names)
         => $"modelBuilder.{entity}.AcknowledgeLegacyDrop({string.Join(", ", names.Select(Quoted))});";
 
-    /// <summary>A text as a C# literal.</summary>
-    public static string Quoted(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)}\"";
+    /// <summary>A text as a C# literal, on one line: C# ends a line at five characters.</summary>
+    public static string Quoted(string text) => $"\"{text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal)
+        .Replace("\u0085", "\\u0085", StringComparison.Ordinal).Replace("\u2028", "\\u2028", StringComparison.Ordinal).Replace("\u2029", "\\u2029", StringComparison.Ordinal)}\"";
 
     public const string AcknowledgedWithoutSchemaKit =
         "AcknowledgeLegacyDrop() was called on a context whose options have no UseSchemaKit(). Nothing there reads what " +

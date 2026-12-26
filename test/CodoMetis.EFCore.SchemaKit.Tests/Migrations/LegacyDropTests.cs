@@ -1,8 +1,11 @@
 using CodoMetis.EFCore.SchemaKit.Contributors.Internal;
+using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +65,16 @@ public sealed class LegacyDropTests
         public T? Of { get; set; }
     }
 
+    /// <summary>A generic class inside a generic one.</summary>
+    public static class Shelf<TRoom>
+    {
+        public sealed class Box<TContent>
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+        }
+    }
+
     /// <summary>The class a consumer has for the pets' table after a rewrite.</summary>
     public sealed class Companion
     {
@@ -69,6 +82,9 @@ public sealed class LegacyDropTests
         public string Name { get; set; } = "";
         public string Tag { get; set; } = "";
     }
+
+    /// <summary>What C# has in front of a class of this one's, where nothing is in scope.</summary>
+    private const string Here = "global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests";
 
     private static Action<DbContextOptionsBuilder<ModelOf>> On(Provider provider) => options =>
         ServicesExtension.Add(options.UseProvider(provider), "legacy drops", services => services
@@ -132,8 +148,8 @@ public sealed class LegacyDropTests
               'ux_pet_tag' on the table 'pets' (Test.Guard unique)
               'ux_plant' on the table 'garden.plants' (Test.Guard unique)
             A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the drop at the end of OnModelCreating, with 'using CodoMetis.EFCore.SchemaKit;' in the file:
-              modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name", "ux_pet_tag");
-              modelBuilder.Entity<Plant>().AcknowledgeLegacyDrop("ux_plant");
+              modelBuilder.Entity<global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests.Pet>().AcknowledgeLegacyDrop("ux_pet_name", "ux_pet_tag");
+              modelBuilder.Entity<global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests.Plant>().AcknowledgeLegacyDrop("ux_plant");
             The call can be deleted once the migration is there.
             """.ReplaceLineEndings("\n"),
             Refused(
@@ -293,11 +309,11 @@ public sealed class LegacyDropTests
         (string What, bool Excluded, Action<ModelBuilder> Now, string Entity)[] shapes =
         [
             ("the entity type is gone", true, Plants, gone),
-            ("the table is renamed", true, At("companions", excluded: true), "Entity<Pet>()"),
-            ("renamed and no longer excluded", true, At("companions", excluded: false), "Entity<Pet>()"),
-            ("renamed and excluded in one step", false, At("companions", excluded: true), "Entity<Pet>()"),
-            ("mapped to a view", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToView("pets")), "Entity<Pet>()"),
-            ("mapped to a query", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToSqlQuery("SELECT 1")), "Entity<Pet>()"),
+            ("the table is renamed", true, At("companions", excluded: true), $"Entity<{Here}.Pet>()"),
+            ("renamed and no longer excluded", true, At("companions", excluded: false), $"Entity<{Here}.Pet>()"),
+            ("renamed and excluded in one step", false, At("companions", excluded: true), $"Entity<{Here}.Pet>()"),
+            ("mapped to a view", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToView("pets")), $"Entity<{Here}.Pet>()"),
+            ("mapped to a query", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToSqlQuery("SELECT 1")), $"Entity<{Here}.Pet>()"),
         ];
 
         foreach (var (what, excluded, now, entity) in shapes)
@@ -342,7 +358,7 @@ public sealed class LegacyDropTests
         StringAssert.EndsWith(
             message,
             """
-              modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name");
+              modelBuilder.Entity<global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests.Pet>().AcknowledgeLegacyDrop("ux_pet_name");
               modelBuilder.Entity("CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests+Plant").AcknowledgeLegacyDrop("ux_plant", "ux_plant_id");
             The call can be deleted once the migration is there.
             The model no longer has 'plants', and the migration does not drop what the database has under that name: EF Core writes nothing for a table that is or was excluded from migrations. Map it again as the last migration has it, declare the object or confirm its drop, and take the table out of the model in the migration after that one.
@@ -430,7 +446,7 @@ public sealed class LegacyDropTests
 
         var message = Refused(provider, held, Owned);
         Assert.AreEqual(("ux_ball", "balls"), ConfirmedDrops.Objects(message).Single());
-        Assert.AreEqual("Entity<Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Owned, message);
     }
 
@@ -475,7 +491,7 @@ public sealed class LegacyDropTests
         var held = And(Notes, m => m.Entity<Note<List<int>>>().HasAnnotation(OldNamedGuardsReader.Name, "Text=ux_note"));
 
         var message = Refused(provider, held, Notes);
-        Assert.AreEqual("Entity<Note<List<int>>>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Note<global::System.Collections.Generic.List<int>>>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Notes, message);
 
         // As the line is compiled, ahead of everything else the model says of the class.
@@ -490,7 +506,7 @@ public sealed class LegacyDropTests
         static void Rewritten(ModelBuilder modelBuilder) => modelBuilder.Entity<Companion>().ToTable("pets");
 
         var message = Refused(provider, Held(), Rewritten);
-        Assert.AreEqual("Entity<Companion>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Companion>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, Held(), Rewritten, message);
     }
 
@@ -509,12 +525,189 @@ public sealed class LegacyDropTests
         var message = Refused(provider, held, Tables);
         var objects = ConfirmedDrops.Objects(message);
         CollectionAssert.AreEquivalent(new[] { "pets", "puppies" }, objects.Select(gone => gone.Table).ToList());
-        Assert.AreEqual("Entity<Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Tables, message);
 
         var names = objects.Select(gone => gone.Name).Distinct().ToArray();
         var left = Refused(provider, held, And(Tables, m => m.Entity<Puppy>().AcknowledgeLegacyDrop(names)));
         Assert.AreEqual("pets", ConfirmedDrops.Objects(left).Single().Table);
+    }
+
+    /// <summary>
+    /// Two entity types of one short name, each with an object of one name (#680): a line for each,
+    /// which names its class in full. By the short name the two lines were one text, and pasted they
+    /// did not compile, or named one of the two classes twice.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Two_entity_types_of_one_short_name_have_a_line_each(Provider provider)
+    {
+        static void Accounts(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Sales.Account>().ToTable("sales_accounts").Ignore(x => x.Terms);
+            modelBuilder.Entity<Purchasing.Account>().ToTable("purchasing_accounts").Ignore(x => x.Terms);
+        }
+        var held = And(Accounts, m =>
+        {
+            m.Entity<Sales.Account>().HasAnnotation(OldNamedGuardsReader.Name, "Holder=ix_h");
+            m.Entity<Purchasing.Account>().HasAnnotation(OldNamedGuardsReader.Name, "Holder=ix_h");
+        });
+
+        var message = Refused(provider, held, Accounts);
+        StringAssert.Contains(
+            message,
+            """
+              modelBuilder.Entity<global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account>().AcknowledgeLegacyDrop("ix_h");
+              modelBuilder.Entity<global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account>().AcknowledgeLegacyDrop("ix_h");
+
+            """.ReplaceLineEndings("\n"));
+        Followed(provider, held, Accounts, message);
+        StringAssert.Contains(Leaving.MigrationsAdd(On(provider), Leaving.Written(On(provider), held), ConfirmedDrops.With(Accounts, ConfirmedDrops.Lines(message))), "DROP INDEX");
+
+        // Each line lets its own class's go and leaves the other's to be said.
+        foreach (var line in ConfirmedDrops.Lines(message))
+        {
+            var table = line.Entity.Contains(".Sales.", StringComparison.Ordinal) ? "purchasing_accounts" : "sales_accounts";
+            Assert.AreEqual(("ix_h", table), ConfirmedDrops.Objects(Refused(provider, held, ConfirmedDrops.With(Accounts, [line]))).Single());
+        }
+    }
+
+    /// <summary>
+    /// Every shape of a class compiles where the line is pasted, with no <c>using</c> for it: its full
+    /// name is C#'s and not EF Core's. <see cref="ConfirmedDrops.With" />
+    /// compiles what it pastes, in every test that follows a message.
+    /// </summary>
+    [TestMethod]
+    public void The_line_names_a_class_of_every_shape_as_CSharp_writes_its_full_name()
+    {
+        List<string> wrong = [];
+        Shape<Sales.Account>("global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account", "Holder", account => account.Ignore(x => x.Terms));
+        Shape<Plant>($"{Here}.Plant");
+        Shape<PetOfNoNamespace>("global::PetOfNoNamespace");
+        Shape<Note<int>>($"{Here}.Note<int>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<int?>>($"{Here}.Note<int?>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<string[]>>($"{Here}.Note<string[]>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<(int, Provider)>>($"{Here}.Note<global::System.ValueTuple<int, global::{typeof(Provider).FullName}>>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<Dictionary<PetOfNoNamespace, Plant>>>($"{Here}.Note<global::System.Collections.Generic.Dictionary<global::PetOfNoNamespace, {Here}.Plant>>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Shelf<int>.Box<Plant>>($"{Here}.Shelf<int>.Box<{Here}.Plant>");
+
+        // EF Core's name of a generic class in no namespace begins with a dot.
+        Shape<NoteOfNoNamespace<int>>("global::NoteOfNoNamespace<int>", configure: note => note.Ignore(x => x.Of));
+        Shape<ShelfOfNoNamespace.Box<int>>("global::ShelfOfNoNamespace.Box<int>", configure: box => box.Ignore(x => x.Of));
+        Shape<ShelfOfNoNamespace<int>.Tray>("global::ShelfOfNoNamespace<int>.Tray", configure: tray => tray.Ignore(x => x.Of));
+        Shape<Note<NoteOfNoNamespace<int>>>($"{Here}.Note<global::NoteOfNoNamespace<int>>", "Text", note => note.Ignore(x => x.Of));
+
+        // An array of arrays, a type that is no keyword of its own, and a nullable one inside another.
+        Shape<Note<int?[][,]>>($"{Here}.Note<int?[][,]>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<nint>>($"{Here}.Note<global::System.IntPtr>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<dynamic>>($"{Here}.Note<object>", "Text", note => note.Ignore(x => x.Of));
+
+        // A reserved word is a name with an @ in front alone.
+        Shape<@event.Ticket>("global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.@event.Ticket");
+        Shape<@event.@class>("global::CodoMetis.EFCore.SchemaKit.Tests.Migrations.@event.@class");
+
+        Assert.IsEmpty(wrong, string.Join("\n\n", wrong));
+
+        void Shape<T>(string name, string column = "Name", Action<EntityTypeBuilder<T>>? configure = null) where T : class
+        {
+            void Table(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<T>().ToTable("shapes");
+                configure?.Invoke(modelBuilder.Entity<T>());
+            }
+            var held = And(Table, m => m.Entity<T>().HasAnnotation(OldNamedGuardsReader.Name, $"{column}=ux_shape"));
+
+            var message = Refused(Provider.Npgsql, held, Table);
+            try
+            {
+                Followed(Provider.Npgsql, held, Table, message);
+                Assert.AreEqual($"Entity<{name}>()", ConfirmedDrops.Lines(message).Single().Entity);
+            }
+            catch (AssertFailedException failed)
+            {
+                wrong.Add($"{typeof(T)}: {failed.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The line is pasted into a file with a namespace of its own, and something nearer there may have
+    /// the first part of the class's name: a class, a namespace, or a namespace with a class of the
+    /// same name in it, which without <c>global::</c> the line let go and put into the model. In each
+    /// place the line drops the one index and leaves the entity types of the model as they were.
+    /// </summary>
+    [TestMethod]
+    public void The_line_names_its_class_wherever_it_is_pasted()
+    {
+        List<string> wrong = [];
+        In<Inventory.Warehouse>("Inventory.Data");
+        In<Billing.Account>("Contoso.Billing.Data");
+        In<Billing.Account>("Fabrikam.Data");
+        In<Note<List<int>>>("Fab.System.Data", "Text", note => note.Ignore(x => x.Of));
+        Assert.IsEmpty(wrong, string.Join("\n\n", wrong));
+
+        void In<T>(string place, string column = "Name", Action<EntityTypeBuilder<T>>? configure = null) where T : class
+        {
+            void Table(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<T>().ToTable("shapes");
+                configure?.Invoke(modelBuilder.Entity<T>());
+            }
+            var held = And(Table, m => m.Entity<T>().HasAnnotation(OldNamedGuardsReader.Name, $"{column}=ux_shape"));
+            var lines = ConfirmedDrops.Lines(Refused(Provider.Npgsql, held, Table));
+
+            try
+            {
+                using var pasted = Leaving.Context(On(Provider.Npgsql), ConfirmedDrops.With(Table, lines, place));
+                Assert.AreEqual(typeof(T), pasted.Model.GetEntityTypes().Single().ClrType);
+                var up = Leaving.Ask(pasted, Leaving.Written(On(Provider.Npgsql), held))[0];
+                Assert.IsNull(up.Refusal, up.Refusal?.Message);
+                StringAssert.StartsWith(up.Shape.Single(), "DROP INDEX ");
+            }
+            catch (Exception refused)
+            {
+                wrong.Add($"{typeof(T)} in {place}: {refused.Message}");
+            }
+        }
+    }
+
+    /// <summary>The words that get an <c>@</c> are the ones the compiler reserves.</summary>
+    [TestMethod]
+    public void The_reserved_words_are_the_compilers()
+        => CollectionAssert.AreEquivalent(
+            SyntaxFacts.GetReservedKeywordKinds().Select(SyntaxFacts.GetText).Where(word => !word.StartsWith("__", StringComparison.Ordinal)).ToList(),
+            CSharpTypeName.Reserved.ToList());
+
+    /// <summary>
+    /// A name is printed as a literal the compiler reads back as the name, whatever it holds. 5.x stored
+    /// names as JSON, which writes every character by its code where it has to.
+    /// </summary>
+    [TestMethod]
+    public void A_literal_is_read_back_as_the_text_it_was()
+    {
+        var text = string.Concat(Enumerable.Range(0, char.MaxValue + 1).Select(code => (char)code).Where(c => !char.IsSurrogate(c)));
+        var printed = SchemaKitStrings.Quoted(text);
+
+        var assembly = Snapshots.Compiled($"public static class Printed {{ public const string Text = {printed}; }}", out var errors);
+        Assert.IsNotNull(assembly, errors);
+        Assert.IsTrue((string)assembly.GetType("Printed")!.GetField("Text")!.GetRawConstantValue()! == text, "The literal is another text.");
+        Assert.IsFalse(printed.AsSpan().ContainsAny("\r\n\u0085\u2028\u2029"), "The literal is on more than one line.");
+    }
+
+    /// <summary>One class of two entity types is no name for either: each is named as the model names it.</summary>
+    [TestMethod]
+    public void A_class_two_shared_types_have_is_not_what_the_line_names()
+    {
+        static void Shared(ModelBuilder modelBuilder)
+        {
+            modelBuilder.SharedTypeEntity<Plant>("Indoor").ToTable("indoor");
+            modelBuilder.SharedTypeEntity<Plant>("Outdoor").ToTable("outdoor");
+        }
+        var held = And(Shared, m => { foreach (var name in new[] { "Indoor", "Outdoor" }) m.SharedTypeEntity<Plant>(name).HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_plant"); });
+
+        var message = Refused(Provider.Npgsql, held, Shared);
+        CollectionAssert.AreEqual(new[] { "Entity(\"Indoor\")", "Entity(\"Outdoor\")" }, ConfirmedDrops.Lines(message).Select(line => line.Entity).ToList());
+        Followed(Provider.Npgsql, held, Shared, message);
     }
 
     // ── The call ──
