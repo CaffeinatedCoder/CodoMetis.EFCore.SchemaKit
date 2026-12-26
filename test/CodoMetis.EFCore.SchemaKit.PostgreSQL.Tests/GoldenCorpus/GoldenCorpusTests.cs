@@ -54,6 +54,9 @@ public sealed class GoldenCorpusTests
         // A concatenation whose first two operands are no text (#656).
         yield return (nameof(ChainModels) + "." + nameof(ChainModels.NoTextInFront), Contexts.Of<ChainModels.NoTextInFront>());
 
+        // A concatenation of a string in a column that is no text to the server (#673).
+        yield return (nameof(ChainModels) + "." + nameof(ChainModels.StringsThatAreNoText), Contexts.Of<ChainModels.StringsThatAreNoText>());
+
         // What EF Core shortens or casts before it writes a query (#548): one of each shape.
         yield return (nameof(NormalizedModels) + "." + nameof(NormalizedModels.Unnamed), Contexts.Of<NormalizedModels.Unnamed>());
     }

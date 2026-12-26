@@ -27,6 +27,18 @@ public sealed class Invoice
     public string Number { get; set; } = "";
 }
 
+/// <summary>A form as it came in, with strings in columns that are no text to the server.</summary>
+public sealed class Form
+{
+    public int Id { get; set; }
+    public int Total { get; set; }
+    public string Json { get; set; } = "";
+    public string? Answer { get; set; }
+    public string Xml { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Code { get; set; } = "";
+}
+
 /// <summary>
 /// Indexes over a <c>??</c> inside a <c>??</c> and a concatenation inside a concatenation
 /// (issue 519), each beside the form of two operands, which was always written as the query
@@ -110,6 +122,32 @@ public static class ChainModels
                 pg.BTree(x => (none ?? x.TenantId) + (x.Id + x.Number)),
             ]);
         }
+    }
+
+    /// <summary>Concatenations of a string that is no text to the server, for the golden corpus (#673), each beside a number, a value and a text.</summary>
+    public sealed class StringsThatAreNoText : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => modelBuilder.Entity<Form>(form =>
+        {
+            form.ToTable("forms");
+            form.Property(x => x.Json).HasColumnType("jsonb");
+            form.Property(x => x.Answer).HasColumnType("jsonb");
+            form.Property(x => x.Xml).HasColumnType("xml");
+            form.Property(x => x.Path).HasColumnType("ltree");
+            form.DeclarePostgres(pg =>
+            [
+                pg.BTree(x => x.Total + (x.Json + x.Code)),
+                pg.BTree(x => x.Json + (x.Total + x.Code)),
+                pg.BTree(x => x.Json + "-" + x.Code),
+                pg.BTree(x => x.Code + x.Json),
+                pg.BTree(x => x.Code + x.Answer),
+                pg.BTree(x => (x.Answer ?? x.Json) + (x.Total + x.Code)),
+                pg.BTree(x => x.Total + (x.Xml + x.Code)),
+                pg.BTree(x => x.Xml + "-" + x.Code),
+                pg.BTree(x => x.Total + (x.Path + x.Code)),
+                pg.BTree(x => x.Id, where: x => x.Total + (x.Json + x.Code) != "5{}z"),
+            ]);
+        });
     }
 
     // ── What a snapshot of 11.0.0-preview.7 holds, and the model that declares the same lambdas now ──

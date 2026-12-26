@@ -120,7 +120,7 @@ internal sealed class SqlServerSpelling : SqlSpelling
     {
         var text = operand.Type == typeof(string)
             ? operand
-            : operand with { Sql = $"CAST({operand.Sql} AS nvarchar(max))", Type = typeof(string), HasDefaultStoreType = true };
+            : operand with { Sql = $"CAST({operand.Sql} AS nvarchar(max))", Type = typeof(string), HasDefaultStoreType = true, StoreType = null };
         return operand.CanBeNull ? Coalesce([text, new SpelledOperand(Literal(""), typeof(string), CanBeNull: false, HasDefaultStoreType: true)]) : text.Sql;
     }
 

@@ -1325,7 +1325,7 @@ internal static partial class LambdaTranslator
         if (type == typeof(object))
             type = NoTextBehind(node, root) ?? type;
 
-        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored);
+        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored, StoreType(node, root));
     }
 
     /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>
@@ -1342,7 +1342,7 @@ internal static partial class LambdaTranslator
     }
 
     private static SpelledOperand Operand(string sql, System.Linq.Expressions.Expression node, Scope root)
-        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root));
+        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root), StoreType(node, root));
 
     /// <summary>
     /// Whether an operand is stored as the provider stores its C# type (#535). EF Core's queries carry
@@ -1357,7 +1357,7 @@ internal static partial class LambdaTranslator
 
         // Cast to another type, it is stored as that type is.
         var core = Conversions.Unconverted(node);
-        if ((Nullable.GetUnderlyingType(core.Type) ?? core.Type) != (Nullable.GetUnderlyingType(node.Type) ?? node.Type) && node.Type != typeof(object))
+        if (IsCast(node, core))
             return true;
 
         return core switch
@@ -1372,6 +1372,34 @@ internal static partial class LambdaTranslator
             _ => true,
         };
     }
+
+    /// <summary>
+    /// The store type of an operand that is a column, or a <c>??</c> whose columns all have one (#673): a string in a
+    /// <c>jsonb</c> column is no text to PostgreSQL. A value in a <c>??</c> takes the columns' type. Null for anything else.
+    /// </summary>
+    private static string? StoreType(System.Linq.Expressions.Expression node, Scope root)
+    {
+        if (!root.Facts.OfTheModel || !DependsOnParameter(node, root))
+            return null;
+
+        var core = Conversions.Unconverted(node);
+        if (IsCast(node, core))
+            return null;
+
+        if (PathOf(core, root) is { } path)
+            return root.Facts.StoreType(path);
+
+        // Of the operands that are written: one behind a column that cannot be null is not.
+        if (core is not BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce)
+            return null;
+
+        var types = Alternatives(coalesce, root).Where(operand => DependsOnParameter(operand.Node, root)).Select(operand => StoreType(operand.Node, root))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return types is [var one] ? one : null;
+    }
+
+    private static bool IsCast(System.Linq.Expressions.Expression node, System.Linq.Expressions.Expression core)
+        => (Nullable.GetUnderlyingType(core.Type) ?? core.Type) != (Nullable.GetUnderlyingType(node.Type) ?? node.Type) && node.Type != typeof(object);
 
     private static bool IsConcatenation(System.Linq.Expressions.Expression node)
         => node is BinaryExpression { NodeType: ExpressionType.Add } add && add.Type == typeof(string);

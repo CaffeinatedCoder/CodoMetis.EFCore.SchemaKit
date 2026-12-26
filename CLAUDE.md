@@ -1751,7 +1751,16 @@ what is still missing: `[SchemaFunction]`).
   of numbers is, `NoTextBehind` says. No other operand is cast (decided by
   the maintainer on 2026-12-25; a cast of each, as EF Core's query has, was not taken, since it moves nearly every
   stored concatenation and serves no query more): PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
-  `"TenantId"::text || "Number"`, as a key and in a condition. A chain is flattened under a conversion
+  `"TenantId"::text || "Number"`, as a key and in a condition. **A string is a text only where its column is one**
+  (#673): of a `jsonb`, an `xml` or an `ltree` the server joins none with a number (42883), and the C# type does
+  not say so, so the operand says its store type. Of the first two operands such a string is the one that is
+  cast, and never the number beside it: `"Total"::text || "Path"` over an `ltree` is the `ltree` `5.a.b`. And
+  one that can be null is cast wherever it stands, where its type has no empty text (`''` is no `jsonb`,
+  22P02); beside a `jsonb` a literal is read as JSON, so the `jsonb` is cast there too. Measured over 19 store
+  types on 16 and 18 (`ConcatenationStoreTypeLiveTests`, which holds that the server rejects each text without
+  its cast). Two texts it takes and joins otherwise than C# are left as they were, records of
+  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp` (#688): two `jsonb` are merged, and an `ltree`
+  beside a text gets a dot. A type `PgKeyTypes` does not know is written as a text, since a domain over one is. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.
@@ -1774,9 +1783,11 @@ what is still missing: `[SchemaFunction]`).
   longer text off, rounds a decimal and overflows
   (`ISNULL_makes_every_operand_what_the_first_is_and_COALESCE_does_not`), so its spelling writes
   it where every operand has one type stored by default, which is when EF Core's query has it, and
-  `COALESCE` otherwise. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
+  `COALESCE` otherwise. `StoreType` is the column's own, or that of a `??` whose columns all have one, and null
+  for anything else (#673, `SpelledOperandTests` of the second provider); it is optional, so that a spelling
+  that makes an operand need not say it. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
   written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
-  read neither. A string converted to `object` is a string (#537), but in a column with a store
+  read neither for a `??`. A string converted to `object` is a string (#537), but in a column with a store
   type of its own, which both providers' queries cast.
 - **A null test where a value stands is the spelling's to write** (`SqlSpelling.Value`, #565, decided
   with #535): `x.Open == x.Score.HasValue` is `CASE WHEN … THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END`
@@ -2483,10 +2494,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of fourteen PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of fifteen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
-  `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, and one lambda of each shape EF Core
+  `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, one of a string that is no text to the server, #673, and one lambda of each shape EF Core
   shortens or casts, #548), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
