@@ -105,12 +105,21 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // domain's name over a domain, nor the value's type, which is NodaTime's Duration to its plugin. No
     // text can hold it: its quotes are doubled. The bounds of a range have no keyword, and the value says
     // what they are.
+    //
+    // A negative amount beside a money column is -5.5::money, which PostgreSQL reads as minus (5.5::money) and
+    // has no operator for (42883, #687). No other literal of Npgsql's has a sign ahead of a cast, and what has
+    // no quote in it is no text: asked by the store type, a text in a domain named money_note was changed.
     /// <inheritdoc />
     public override string ColumnLiteral(object value, string storeType, string literal)
     {
         literal = SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
-        return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"") : literal;
+        return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"")
+             : literal.Contains('\'') ? literal
+             : SignAheadOfACast().Replace(literal, "($1)::money");
     }
+
+    [GeneratedRegex(@"(-\d+(?:\.\d+)?)::money", RegexOptions.CultureInvariant)]
+    private static partial Regex SignAheadOfACast();
 
     [GeneratedRegex(@"INTERVAL '-(\d+) (?!00:00:00')(\d\d:\d\d:\d\d(?:\.\d+)?)'", RegexOptions.CultureInvariant)]
     private static partial Regex SignOnTheDaysAlone();
