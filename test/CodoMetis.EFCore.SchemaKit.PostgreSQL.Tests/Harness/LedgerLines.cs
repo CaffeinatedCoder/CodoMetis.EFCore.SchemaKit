@@ -25,6 +25,9 @@ public sealed class Line
     public ulong? Big { get; set; }
     public char Grade { get; set; } = 'a';
 
+    // An interval on PostgreSQL, and on SQL Server a time of day, which holds no negative one.
+    public TimeSpan? Took { get; set; }
+
     // Stored as cents, all three through one converter, and in tenths of a cent through another.
     public decimal Paid { get; set; }
     public decimal Owed { get; set; }

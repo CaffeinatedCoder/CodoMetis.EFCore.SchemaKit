@@ -72,7 +72,7 @@ public sealed class PgSettingsLiveTests
                     pg.BTree(x => x.Id, where: x => x.Ratio > 0.1234567f && x.Wide > 0.12345678901234567 && x.Price > 1234.5m, name: "s_numbers"),
                     pg.BTree(x => x.Id, where: x => x.On > new DateOnly(2026, 2, 1) && x.At > new TimeOnly(1, 2, 3, 456), name: "s_dates"),
                     pg.BTree(x => x.Id, where: x => x.Moment > new DateTime(2014, 10, 26, 1, 30, 0, DateTimeKind.Utc) && x.Local > new DateTime(2026, 2, 1, 1, 2, 3), name: "s_moments"),
-                    pg.BTree(x => x.Id, where: x => x.Took > new TimeSpan(1, 2, 3, 4) && x.Took != -new TimeSpan(2, 3, 4) && x.Took != TimeSpan.FromDays(-1), name: "s_took"),
+                    pg.BTree(x => x.Id, where: x => x.Took > new TimeSpan(1, 2, 3, 4) && x.Took != -new TimeSpan(2, 3, 4) && x.Took != TimeSpan.FromDays(-1) && x.Took != -new TimeSpan(1, 2, 3, 4), name: "s_took"),
                     pg.BTree(x => x.Id, where: x => x.Key != new Guid("11111111-2222-3333-4444-555555555555") && x.Open, name: "s_key_of"),
                     pg.BTree(x => x.Id, where: x => x.Doc.No > 3 && x.Doc.Label != "c:\\x", name: "s_member"),
                     pg.Unique(x => x.Doc.Label, name: "s_label"),
@@ -80,6 +80,7 @@ public sealed class PgSettingsLiveTests
                     pg.Exclusion(pg.Equal(x => x.Id).Overlaps(x => x.Period), where: x => x.Text != "c:\\x" && x.On > new DateOnly(2026, 2, 1), deferral: Deferral.InitiallyDeferred, name: "s_exclusion"),
                     pg.DeleteGuard("s_guard", when: x => x.Text == "c:\\x" || x.Took == -new TimeSpan(2, 3, 4) || x.On > new DateOnly(2026, 2, 1)),
                     pg.DeleteGuard("s_guard_cash", when: x => x.Cash > 1234.5m),
+                    pg.DeleteGuard("s_guard_took", when: x => x.Took < -new TimeSpan(1, 2, 3, 4)),
                     pg.DeleteGuard("s_guard_always"),
                 ]);
             });
