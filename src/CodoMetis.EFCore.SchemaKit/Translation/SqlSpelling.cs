@@ -104,7 +104,8 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// types are the exception, a <c>decimal</c> and a <c>ulong</c>, which the provider's mapping of the
 /// type writes there when the model is finalized, as its queries do: <c>5.0</c>, where a spelling
 /// may have <c>5</c> (#548). The property's mapping writes a value compared with a column, when
-/// the model is finalized, as the column stores it. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
+/// the model is finalized, as the column stores it, and <see cref="ColumnLiteral" /> has the last word on
+/// that. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
 /// JSON path, and chooses the provider's Unicode or non-Unicode string type for it. A package
 /// keeps its spelling's string literal the dialect's Unicode one: the PostgreSQL package's test
 /// <c>A_string_is_one_literal_to_the_spelling_and_to_the_dialect</c> holds it there.
@@ -149,6 +150,35 @@ public abstract class SqlSpelling
     /// <summary>A value of one of <see cref="LiteralTypes" /> as a literal. Null is the kernel's to write.</summary>
     /// <param name="value">The value, never null.</param>
     public abstract string Literal(object value);
+
+    /// <summary>
+    /// A value compared with a column, which the provider's mapping of the property has written as
+    /// <paramref name="literal" />. A spelling writes a literal of its own where its database reads the
+    /// mapping's as another value, and returns <paramref name="literal" /> for everything else, which is
+    /// what this does unless a spelling says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The mapping's literal is the one EF Core's query has, and an index serves a query only with the same
+    /// one. So a literal that is right stays as it is, whatever else could be written for it. One
+    /// that is another value to the database is in the query as well, which then asks for other rows
+    /// than its lambda, and no index over the right ones serves it (#665).
+    /// </para>
+    /// <para>
+    /// It is asked when the model is finalized. Not for a member of a JSON document, whose value in the
+    /// document is the provider's text too, nor for a value <see cref="Literal" /> writes. A spelling refuses a
+    /// value the column cannot hold with a <see cref="NotSupportedException" /> whose message is the reason and the way out:
+    /// whoever builds the model gets one that names the entity type and the property ahead of it.
+    /// </para>
+    /// </remarks>
+    /// <param name="value">
+    /// The value as the column stores it, behind the property's converter: of a value object the value its
+    /// converter writes, of an array the array. Its type may be one a spelling does not know: a plugin's of the
+    /// provider, or the consumer's enum where the provider maps it to an enum of the database.
+    /// </param>
+    /// <param name="storeType">The column's store type as the model has it: <c>interval</c>, <c>numeric(18,2)</c>, <c>time</c> where the model says that and not the database's longer name, and a domain's own name, which does not say what it is over.</param>
+    /// <param name="literal">What the mapping wrote for the value.</param>
+    public virtual string ColumnLiteral(object value, string storeType, string literal) => literal;
 
     /// <summary>
     /// An operand of a string concatenation. C# concatenates null as an empty string, so an operand
