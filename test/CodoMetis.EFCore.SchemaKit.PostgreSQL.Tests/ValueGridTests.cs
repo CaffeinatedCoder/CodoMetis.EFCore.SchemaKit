@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -22,31 +23,32 @@ public sealed class ValueGridTests
     private static readonly ValueGrid.Known[] Known =
     [
         // A value beside the column.
-        new("an interval has the sign on its days alone", "#665", (cell, column, value) => column.Store is "interval" && HasTwoSigns(value) && cell.IsSilent),
+        new("an interval has the sign on its days alone", "#665", (cell, column, value) => IsInterval(column) && HasTwoSigns(value) && cell.IsSilent),
         // Decided on 2026-12-26: refused, and 24:00 is written as what it is.
-        new("a time of day has no sign and no days", "#686", (cell, column, value) => IsTimeOfDay(column) && IsNoTimeOfDay(value) && cell.IsSilent),
-        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && !HasTwoSigns(value) && !(IsTimeOfDay(column) && IsNoTimeOfDay(value)) && (cell.IsSilent || cell.Code is "22003")),
-        new("a double or a float beside a numeric is another number", "#697", (cell, column, value) => IsFloatInNumeric(column) && !IsNaN(value) && cell.IsSilent),
+        new("a time of day has no sign and no days", "#686", (cell, column, value) => value is TimeSpan span && IsTimeOfDay(column) && IsNoTimeOfDay(value) && (cell.IsLiteral || ValueGrid.IsComparedWith(cell, column, TimeOf(span)))),
+        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && !HasTwoSigns(value) && !(IsTimeOfDay(column) && IsNoTimeOfDay(value)) && (cell.TakesMore || cell.Code is "22003")),
+        new("a double or a float beside a numeric is another number", "#697", (cell, column, value) => IsFloatInNumeric(column) && (value is 0.1f || value is 0.1d && column.Store is "numeric") && cell.DiffersIn(row => row == cell.Number) || IsFloatInNumeric(column) && (value is double.Epsilon && !cell.IsLiteral && cell.TakesMore || value is float.Epsilon or double.Epsilon && cell.IsLiteral && cell.IsSilent)),
         new("a NaN or an infinity beside a numeric is the name of a column", "#697", (cell, column, _) => IsFloatInNumeric(column) && cell.Code is "42703"),
         new("a negative amount of money", "#687", (cell, column, value) => column.Store is "money" && !IsPlain(cell) && value is < 0m && cell.Code is "42883"),
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
         new("a plain number beside money", "#690", (cell, column, value) => column.Store is "money" && IsPlain(cell) && cell.Code is "42883" or "42846"),
         new("a plain number beside a transaction's id", "#701", (cell, column, _) => column.Store is "xid" or "xid8" or "cid" && cell.Code is "42883" or "42804" or "42846"),
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),
-        new("a shape is equal to another of its size", "#700", (cell, column, _) => column.Store is "path" or "box" or "circle" && cell.IsSilent),
-        new("the type has an equality of its own", "#702", (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.IsSilent),
+        new("a shape is equal to another of its size", "#700", (cell, column, _) => column.Store is "path" or "box" or "circle" && cell.TakesMore),
+        new("the type has an equality of its own", "#702", (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.TakesMore),
+        new("one moment in two time zones is two times of day", "#702", (cell, column, value) => column.Store is "time with time zone" && !IsCut(column, value) && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
         new("a type without an equality", "#560", (cell, column, _) => HasNoEquality(column.Store) && !cell.IsJoined && cell.Code is "42883" or "42704" or "0A000"),
-        new("a NaN is equal to itself and above every number", Page, (cell, column, value) => cell.IsSilent && (column.Store is "real" or "double precision" || IsFloatInNumeric(column) && IsNaN(value))),
-        new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Place[^1] is '<' or '>' && cell.IsSilent),
+        new("a NaN is equal to itself and above every number", Page, (cell, column, value) => (column.Store is "real" or "double precision" || IsFloatInNumeric(column)) && (IsNaN(value) ? cell.TakesMore || cell.Rows is { Found.Count: > 0, Wanted.Count: 0 } : cell.Rows is { Found.Count: > 0 } && cell.DiffersIn(row => IsNaN(ValueOf(column, row))))),
+        new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Operator is "<" or ">" && cell.Rows is { Found.Count: > 0 }),
 
         // The column beside another operand.
-        new("the blanks behind a character(n) are lost", "#702", (cell, column, _) => column.Store is "character(5)" && cell.IsJoined && cell.IsSilent),
+        new("the blanks behind a character(n) are lost", "#702", (cell, column, _) => column.Store is "character(5)" && cell.IsJoined && cell.Rows is { Found.Count: > 0, Wanted.Count: 0 }),
         new("a string that is no text to PostgreSQL", "#673", (cell, column, _) => column.Clr == typeof(string) && cell.IsJoined && (cell.Code is "42883" || cell.Code is "22P02" or "42601" && IsNullable(cell))),
         // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
-        new("a string joined by the operator of a jsonb or an ltree, in a condition", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && !cell.IsKey && (cell.IsSilent || cell.Code is "22P02" && !IsNullable(cell))),
+        new("a string joined by the operator of a jsonb or an ltree, in a condition", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && !cell.IsKey && (cell.Rows is { Found.Count: 0 } && IsBesideItsOperator(cell, column) || cell.Code is "22P02" && !IsNullable(cell))),
         new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
-        new("a key over a type with an operator of its own that is no string's", "#705", (cell, column, _) => column.Clr != typeof(string) && cell.IsJoined && !IsAnotherQuery(cell, column) && (cell.IsSilent || cell.Code is "22P02" or "42883" or "42601") && column.Clr != typeof(char)),
-        new("a key whose query EF Core writes otherwise", "#706", (cell, column, _) => cell.IsJoined && IsAnotherQuery(cell, column)),
+        new("a key over a type with an operator of its own that is no string's", "#705", (cell, column, _) => HasItsOwnOperator(column) && cell.IsKey && cell.IsJoined && (cell.Code is "22P02" or "42883" or "42601" || cell.Word.EndsWith("and no text", StringComparison.Ordinal) || column.Clr == typeof(JsonElement) && cell.IsSilent && !IsNullable(cell) && cell.Place.Contains("\"1\"", StringComparison.Ordinal))),
+        new("a key whose query EF Core writes otherwise", "#706", (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
         new("a text that no index holds", "#698", (cell, column, _) => !IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
         new("the text of an enum or a composite type", "#673", (cell, column, _) => IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
     ];
@@ -55,6 +57,15 @@ public sealed class ValueGridTests
     private const string Page = "docs/where-the-database-answers-otherwise.md";
 
     private static bool IsTimeOfDay(ValueGrid.Column column) => column.Store is "time without time zone" && column.Clr == typeof(TimeSpan);
+
+    // Its hours, minutes and seconds, to the microsecond.
+    private static TimeSpan TimeOf(TimeSpan span) => new(Math.Abs(span.Ticks % TimeSpan.TicksPerDay) / 10 * 10);
+
+    private static bool IsInterval(ValueGrid.Column column) => column.Store.StartsWith("interval", StringComparison.Ordinal);
+
+    private static object? ValueOf(ValueGrid.Column column, int row) => row <= column.Values.Count ? column.Values[row - 1] : null;
+
+    private static bool IsTheSameMoment(object? left, object? right) => left is DateTimeOffset a && right is DateTimeOffset b && a == b && a.Offset != b.Offset;
 
     private static bool IsNoTimeOfDay(object? value) => value is TimeSpan span && (span < TimeSpan.Zero || span >= TimeSpan.FromDays(1));
 
@@ -73,9 +84,28 @@ public sealed class ValueGridTests
 
     private static bool IsStringWithItsOwnOperator(ValueGrid.Column column) => column.Store is "jsonb" or "ltree" && column.Clr == typeof(string);
 
-    // The key is C#'s text. That of a JsonElement is not, and there the query is right.
+    // An ltree joins a text with a dot, and a jsonb takes a literal and another one, but no text column.
+    private static bool IsBesideItsOperator(ValueGrid.Judged cell, ValueGrid.Column column)
+        => column.Store is "ltree" ? !cell.Place.StartsWith("number + ", StringComparison.Ordinal)
+         : !IsNullable(cell) && (cell.Place.Contains("\"1\"", StringComparison.Ordinal) || Regex.Count(cell.Place, @"\bN\b") > 1);
+
+    // What the servers' files say is joined as something else than a text, but for a string.
+    private static bool HasItsOwnOperator(ValueGrid.Column column)
+        => column.Store is "bytea" or "jsonb" or "bit(4)" or "bit varying" or "tsvector" or "tsquery" or "hstore" && column.Clr != typeof(string) || column.Store.EndsWith("[]", StringComparison.Ordinal);
+
+    // The key is C#'s text, and Npgsql gives the other operand the column's type: it leaves the null of the first out, writes that of
+    // another as an empty value of the type, and joins two of the type before the text. A JsonElement it casts, and there the query is right.
     private static bool IsAnotherQuery(ValueGrid.Judged cell, ValueGrid.Column column)
-        => column.Clr != typeof(JsonElement) && (cell.Word.EndsWith("in the query", StringComparison.Ordinal) || cell.Word.StartsWith("serves no query", StringComparison.Ordinal));
+        => (cell.Word.EndsWith("in the query", StringComparison.Ordinal) || cell.Word.StartsWith("serves no query", StringComparison.Ordinal)) && cell.Place["key ".Length..] switch
+        {
+            "C + text"                                                 => HasItsOwnOperator(column) && column.Clr != typeof(JsonElement) && !column.Clr.IsArray || column.Store is "bytea" or "macaddr" or "macaddr8" || column.Clr == typeof(IPAddress) || column.Clr == typeof(JsonDocument),
+            "text + C" or "C + (number + text)" or "(text + number) + C" => column.Store is "bytea" or "bit(4)" or "bit varying" or "tsvector" or "tsquery" or "hstore",
+            "C + (C + text)" or "N + (N + text)"                       => column.Store is "bytea" or "bit(4)" or "tsvector" or "hstore",
+            "number + (C + text)"                                      => column.Store is "bytea" or "bit(4)",
+            "number + (N + text)"                                      => column.Store is "bytea",
+            "\"1\" + (C + text)"                                       => column.Store is "bit(4)",
+            _                                                          => false,
+        };
 
     private static bool IsOnesOwn(ValueGrid.Column column) => column.Store is "mood" or "pair";
 
@@ -111,11 +141,14 @@ public sealed class ValueGridTests
         => ValueGrid.HoldFile(PgValueGrid.WrittenPath, ValueGrid.WriteAll(PgValueGrid.Instance, PgValueGrid.Columns.Value), "The package", TestContext.WriteLine);
 
     /// <summary>
-    /// Every cell the server rejects or reads otherwise than C# is on <see cref="Known" />, once, and nothing is on it that no cell needs.
+    /// Every cell the server rejects or reads otherwise than C# is on <see cref="Known" />, once, and nothing is on it that no cell needs. An error nobody knows of is taken by no entry.
     /// </summary>
     [TestMethod]
-    public void Every_cell_that_is_not_right_is_on_the_list_with_its_issue()
-        => ValueGrid.HoldTo(Known, [.. TakenGrid.Majors.SelectMany(major => ValueGrid.Read(PgValueGrid.JudgedPath(major)))], PgValueGrid.Columns.Value, TestContext.WriteLine);
+    [DynamicData(nameof(Majors))]
+    public void Every_cell_that_is_not_right_is_on_the_list_with_its_issue(int major)
+        => ValueGrid.HoldTo(Known, PgValueGrid.JudgedPath(major), PgValueGrid.Instance, PgValueGrid.Columns.Value, TestContext.WriteLine);
+
+    public static IEnumerable<object[]> Majors => TakenGrid.Majors.Select(major => new object[] { major });
 
     [TestMethod]
     public void Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason()

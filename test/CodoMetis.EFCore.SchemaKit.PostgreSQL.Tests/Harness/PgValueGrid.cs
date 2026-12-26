@@ -42,10 +42,11 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
 
     /// <summary>
     /// The store types a C# type has by default and <see cref="TakenGrid" /> has no line for, since they are none
-    /// of Npgsql's names: a <c>ulong</c>'s and a <c>char</c>'s.
+    /// of Npgsql's names: a <c>ulong</c>'s and a <c>char</c>'s. And three that hold no fraction of a second, whose literal has it.
     /// </summary>
     private static readonly (string Store, Type Clr)[] OfTheirOwn =
-        [("smallint", typeof(sbyte)), ("integer", typeof(ushort)), ("numeric(20,0)", typeof(ulong)), ("character(1)", typeof(char))];
+        [("smallint", typeof(sbyte)), ("integer", typeof(ushort)), ("numeric(20,0)", typeof(ulong)), ("character(1)", typeof(char)),
+         ("timestamp(0) without time zone", typeof(DateTime)), ("time(0) without time zone", typeof(TimeOnly)), ("interval(0)", typeof(TimeSpan))];
 
     /// <summary>What Npgsql maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
@@ -96,7 +97,7 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
             return ValueGrid.ValuesOf(clr).Cast<DateTime>().Select(moment => (object)DateTime.SpecifyKind(moment, store is "timestamp with time zone" ? DateTimeKind.Utc : DateTimeKind.Unspecified));
         if (store is "time with time zone")
             return [.. new[] { TimeSpan.Zero, new TimeSpan(2, 3, 4), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234567), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234560), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234570) }
-                .SelectMany(time => new[] { TimeSpan.Zero, TimeSpan.FromHours(2) }.Select(offset => (object)new DateTimeOffset(new DateTime(1, 1, 2) + time, offset))), new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)];
+                .SelectMany(time => new[] { TimeSpan.Zero, TimeSpan.FromHours(2) }.Select(offset => (object)new DateTimeOffset(new DateTime(1, 1, 2) + time, offset))), new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero), new DateTimeOffset(1, 1, 2, 0, 3, 4, TimeSpan.Zero)];
         if (clr == typeof(decimal))
             return [.. ValueGrid.ValuesOf(clr), .. store switch
             {

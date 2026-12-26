@@ -81,7 +81,7 @@ public sealed class ValueGridLiveTests
 
         public (List<string> Lines, int Asked) Run()
         {
-            var answers = ValueGrid.Write(SqlServerValueGrid.Instance, column);
+            var answers = ValueGrid.Answers(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value)[column.Name];
             if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
 
             connection.Execute("DROP TABLE IF EXISTS dbo.rows");
@@ -123,12 +123,9 @@ public sealed class ValueGridLiveTests
             }
 
             var mapping = (RelationalTypeMapping)model.GetEntityTypes().Single().FindProperty("C")!.GetTypeMapping();
-            foreach (var cell in column.Cells.Where(cell => cell.Place == "C =="))
-            {
-                if (answers[(cell, "index")] is { Statement: { } statement } && SqlServerValueGrid.Instance.TextIn(statement) is var text && text.StartsWith("[C] = ", StringComparison.Ordinal)
-                    && Literal(text["[C] = ".Length..], mapping, column.Values[cell.Value - 1]) is { } word)
-                    lines.Add(new ValueGrid.Judged(column.Name, $"literal {cell.Value}", "select", word).ToString());
-            }
+            foreach (var (cell, value, literal) in ValueGrid.LiteralsOf(SqlServerValueGrid.Instance, column, answers))
+                if (Literal(literal, mapping, column.Values[value - 1]) is { } word)
+                    lines.Add(new ValueGrid.Judged(column.Name, cell, "select", word).ToString());
 
             // Without a row nothing would be told from anything, and without a null no compensation.
             Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");
@@ -166,7 +163,7 @@ public sealed class ValueGridLiveTests
                 "decimal" or "money" or "smallmoney" => "decimal(38,10)",
                 "char" or "varchar"                     => "varchar(max)",
                 "nchar" or "nvarchar"                   => "nvarchar(max)",
-                "binary" or "varbinary" or "rowversion" => "varbinary(max)",
+                "binary" or "varbinary" => "varbinary(max)",
                 var other                               => other,
             };
             var parameter = Said($"SELECT CASE WHEN CAST(@p AS {type}) IS NULL THEN 'false' ELSE 'true' END");

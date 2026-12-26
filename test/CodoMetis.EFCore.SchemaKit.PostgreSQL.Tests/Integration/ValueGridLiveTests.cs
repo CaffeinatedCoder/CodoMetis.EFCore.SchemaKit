@@ -104,7 +104,7 @@ public sealed class ValueGridLiveTests
 
         public (List<string> Lines, int Asked) Run()
         {
-            var answers = ValueGrid.Write(PgValueGrid.Instance, column);
+            var answers = ValueGrid.Answers(PgValueGrid.Instance, PgValueGrid.Columns.Value)[column.Name];
             Reopen();
             if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column), .. OwnOperator()], 0);
 
@@ -122,7 +122,7 @@ public sealed class ValueGridLiveTests
             var queries = column.Cells.Where(cell => cell.IsTheQuerys).ToDictionary(cell => cell, cell => column.QueryBy(cell, context));
             var refusals = queries.ToDictionary(query => query.Key, query => query.Value is null ? "" : Refused(query.Value));
             if (refusals.Where(query => query.Value is not null).Select(query => query.Key.Place["key ".Length..]).ToList() is { Count: > 0 } none)
-                lines.Add($"{column.Name}: EF Core has no query that runs for {string.Join(", ", none)}");
+                lines.Add($"{column.Name}: {ValueGrid.NoQuery} {string.Join(", ", none)}");
 
             var asked = 0;
             foreach (var cell in column.Cells)
@@ -142,12 +142,9 @@ public sealed class ValueGridLiveTests
             }
 
             var mapping = (RelationalTypeMapping)model.GetEntityTypes().Single(type => type.ClrType.Name.StartsWith("ValueRow", StringComparison.Ordinal)).FindProperty("C")!.GetTypeMapping();
-            foreach (var cell in column.Cells.Where(cell => cell.Place == "C =="))
-            {
-                if (answers[(cell, "index")] is { Statement: { } statement } && PgValueGrid.Instance.TextIn(statement) is var text && text.StartsWith("\"C\" = ", StringComparison.Ordinal)
-                    && Literal(text["\"C\" = ".Length..], mapping, column.Values[cell.Value - 1]) is { } word)
-                    lines.Add(new ValueGrid.Judged(column.Name, $"literal {cell.Value}", "select", word).ToString());
-            }
+            foreach (var (cell, value, literal) in ValueGrid.LiteralsOf(PgValueGrid.Instance, column, answers))
+                if (Literal(literal, mapping, column.Values[value - 1]) is { } word)
+                    lines.Add(new ValueGrid.Judged(column.Name, cell, "select", word).ToString());
 
             // Without a row nothing would be told from anything, and without a null no compensation.
             Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");

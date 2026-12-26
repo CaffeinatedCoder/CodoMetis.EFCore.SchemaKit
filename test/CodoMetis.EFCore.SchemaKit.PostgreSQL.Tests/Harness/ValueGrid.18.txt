@@ -70,6 +70,7 @@ numeric Double | literal 6 [select]: is 0, as the parameter is
 numeric Double | literal 7 [select]: 42703
 numeric Double | literal 8 [select]: 42703
 numeric Double | literal 9 [select]: 42703
+numeric Double | literal member 6 [select]: and not the parameter
 numeric(10,2) Decimal: 1 2 3 4 5 6 7 8
 numeric(10,2) BigInteger: 1 2
 numeric(10,2) Single: 1 2 3 6
@@ -129,6 +130,7 @@ numeric(10,2) Double | literal 6 [select]: is 0, as the parameter is
 numeric(10,2) Double | literal 7 [select]: 42703
 numeric(10,2) Double | literal 8 [select]: 42703
 numeric(10,2) Double | literal 9 [select]: 42703
+numeric(10,2) Double | literal member 6 [select]: and not the parameter
 real Single: every value
 real Single | C == 7 [index exclusion guard]: true of 7, not of none
 real Single | member == 7 [index exclusion guard]: true of 7, not of none
@@ -319,6 +321,9 @@ money Decimal | literal 4 [select]: is 1.23, as the parameter is
 money Decimal | literal 6 [select]: is 1.23, as the parameter is
 money Decimal | literal 8 [select]: 42883
 money Decimal | literal 9 [select]: 22003
+money Decimal | literal member 4 [select]: is 1.23, as the parameter is
+money Decimal | literal member 6 [select]: is 1.23, as the parameter is
+money Decimal | literal member 9 [select]: 22003
 boolean Boolean: every value
 text String: every value
 character varying String: every value
@@ -549,68 +554,73 @@ time without time zone TimeOnly | member < 3 [index exclusion guard]: true of 1 
 time without time zone TimeOnly | member < 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
 time without time zone TimeOnly | literal 3 [select]: is 02:03:04.123456, as the parameter is
 time without time zone TimeOnly | literal 7 [select]: is 23:59:59.999999, as the parameter is
-time without time zone TimeSpan: 1 4 6 9 10 11
+time without time zone TimeSpan: 1 4 6 9 10 11 14
 time without time zone TimeSpan | C == 2 [index exclusion guard]: true of 4, not of none
 time without time zone TimeSpan | C == 3 [index exclusion guard]: true of 4, not of none
 time without time zone TimeSpan | C == 5 [index exclusion guard]: true of 4, not of none
 time without time zone TimeSpan | C == 6 [index exclusion guard]: true of 1, not of 6
 time without time zone TimeSpan | C == 7 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | C == 8 [index exclusion guard]: true of 14, not of none
 time without time zone TimeSpan | C == 9 [index exclusion guard]: true of 9 10, not of none
 time without time zone TimeSpan | member == 2 [index exclusion guard]: true of 4, not of none
 time without time zone TimeSpan | member == 3 [index exclusion guard]: true of 4, not of none
 time without time zone TimeSpan | member == 5 [index exclusion guard]: true of 4, not of none
 time without time zone TimeSpan | member == 6 [index exclusion guard]: true of 1, not of 6
 time without time zone TimeSpan | member == 7 [index exclusion guard]: true of 1, not of none
+time without time zone TimeSpan | member == 8 [index exclusion guard]: true of 14, not of none
 time without time zone TimeSpan | member == 9 [index exclusion guard]: true of 9 10, not of none
-time without time zone TimeSpan | C != 2 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | C != 3 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | C != 5 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | C != 6 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 9 10 11 14
-time without time zone TimeSpan | C != 7 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | C != 9 [index exclusion guard]: true of 1 4 6 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | N != 2 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | N != 3 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | N != 5 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | N != 6 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 9 10 11 14
-time without time zone TimeSpan | N != 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | N != 9 [index exclusion guard]: true of 1 4 6 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | member != 2 [index exclusion guard]: true of 1 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member != 3 [index exclusion guard]: true of 1 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member != 5 [index exclusion guard]: true of 1 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member != 6 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 9 10 11
-time without time zone TimeSpan | member != 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member != 9 [index exclusion guard]: true of 1 4 6 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | C < 2 [index exclusion guard]: true of 1, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C != 2 [index exclusion guard]: true of 1 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | C != 3 [index exclusion guard]: true of 1 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | C != 5 [index exclusion guard]: true of 1 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | C != 6 [index exclusion guard]: true of 4 6 9 10 11 14 15, not of 1 4 9 10 11 14 15
+time without time zone TimeSpan | C != 7 [index exclusion guard]: true of 4 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | C != 8 [index exclusion guard]: true of 1 4 6 9 10 11 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | C != 9 [index exclusion guard]: true of 1 4 6 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | N != 2 [index exclusion guard]: true of 1 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | N != 3 [index exclusion guard]: true of 1 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | N != 5 [index exclusion guard]: true of 1 6 9 10 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | N != 6 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 9 10 11 14 15
+time without time zone TimeSpan | N != 7 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | N != 8 [index exclusion guard]: true of 1 4 6 9 10 11 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | N != 9 [index exclusion guard]: true of 1 4 6 11 14 15, not of 1 4 6 9 10 11 14 15
+time without time zone TimeSpan | member != 2 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member != 3 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member != 5 [index exclusion guard]: true of 1 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member != 6 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 9 10 11 14
+time without time zone TimeSpan | member != 7 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member != 8 [index exclusion guard]: true of 1 4 6 9 10 11, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member != 9 [index exclusion guard]: true of 1 4 6 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C < 2 [index exclusion guard]: true of 1, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | C < 3 [index exclusion guard]: true of 1, not of none
 time without time zone TimeSpan | C < 5 [index exclusion guard]: true of 1, not of none
-time without time zone TimeSpan | C < 6 [index exclusion guard]: true of none, not of 1 4 9 10 11
-time without time zone TimeSpan | C < 8 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C < 6 [index exclusion guard]: true of none, not of 1 4 9 10 11 14
+time without time zone TimeSpan | C < 8 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | C < 9 [index exclusion guard]: true of 1 4, not of 1 4 9 10
-time without time zone TimeSpan | C < 12 [index exclusion guard]: true of 1 4 9 10 11, not of none
-time without time zone TimeSpan | C < 13 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member < 2 [index exclusion guard]: true of 1, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C < 12 [index exclusion guard]: true of 1 4 9 10 11 14, not of none
+time without time zone TimeSpan | C < 13 [index exclusion guard]: true of 1 4 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member < 2 [index exclusion guard]: true of 1, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | member < 3 [index exclusion guard]: true of 1, not of none
 time without time zone TimeSpan | member < 5 [index exclusion guard]: true of 1, not of none
-time without time zone TimeSpan | member < 6 [index exclusion guard]: true of none, not of 1 4 9 10 11
-time without time zone TimeSpan | member < 8 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member < 6 [index exclusion guard]: true of none, not of 1 4 9 10 11 14
+time without time zone TimeSpan | member < 8 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | member < 9 [index exclusion guard]: true of 1 4, not of 1 4 9 10
-time without time zone TimeSpan | member < 12 [index exclusion guard]: true of 1 4 9 10 11, not of none
-time without time zone TimeSpan | member < 13 [index exclusion guard]: true of 1 4 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | C > 2 [index exclusion guard]: true of 6 9 10 11, not of none
-time without time zone TimeSpan | C > 3 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | C > 5 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | C > 6 [index exclusion guard]: true of 4 6 9 10 11, not of none
-time without time zone TimeSpan | C > 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member < 12 [index exclusion guard]: true of 1 4 9 10 11 14, not of none
+time without time zone TimeSpan | member < 13 [index exclusion guard]: true of 1 4 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C > 2 [index exclusion guard]: true of 6 9 10 11 14, not of none
+time without time zone TimeSpan | C > 3 [index exclusion guard]: true of 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C > 5 [index exclusion guard]: true of 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | C > 6 [index exclusion guard]: true of 4 6 9 10 11 14, not of none
+time without time zone TimeSpan | C > 7 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | C > 8 [index exclusion guard]: true of 6, not of none
-time without time zone TimeSpan | C > 12 [index exclusion guard]: true of 6, not of 1 4 6 9 10 11
+time without time zone TimeSpan | C > 12 [index exclusion guard]: true of 6, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | C > 13 [index exclusion guard]: true of 6, not of none
-time without time zone TimeSpan | member > 2 [index exclusion guard]: true of 6 9 10 11, not of none
-time without time zone TimeSpan | member > 3 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member > 5 [index exclusion guard]: true of 6 9 10 11, not of 1 4 6 9 10 11
-time without time zone TimeSpan | member > 6 [index exclusion guard]: true of 4 6 9 10 11, not of none
-time without time zone TimeSpan | member > 7 [index exclusion guard]: true of 4 6 9 10 11, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member > 2 [index exclusion guard]: true of 6 9 10 11 14, not of none
+time without time zone TimeSpan | member > 3 [index exclusion guard]: true of 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member > 5 [index exclusion guard]: true of 6 9 10 11 14, not of 1 4 6 9 10 11 14
+time without time zone TimeSpan | member > 6 [index exclusion guard]: true of 4 6 9 10 11 14, not of none
+time without time zone TimeSpan | member > 7 [index exclusion guard]: true of 4 6 9 10 11 14, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | member > 8 [index exclusion guard]: true of 6, not of none
-time without time zone TimeSpan | member > 12 [index exclusion guard]: true of 6, not of 1 4 6 9 10 11
+time without time zone TimeSpan | member > 12 [index exclusion guard]: true of 6, not of 1 4 6 9 10 11 14
 time without time zone TimeSpan | member > 13 [index exclusion guard]: true of 6, not of none
 time without time zone TimeSpan | literal 2 [select]: is 02:03:04, and the parameter is refused with 22008
 time without time zone TimeSpan | literal 3 [select]: is 02:03:04, and the parameter is refused with 22008
@@ -622,27 +632,41 @@ time without time zone TimeSpan | literal 9 [select]: is 02:03:04.1234560, as th
 time without time zone TimeSpan | literal 12 [select]: is 02:48:05.4775800, and the parameter is refused with 22008
 time without time zone TimeSpan | literal 13 [select]: is 02:48:05.4775800, and the parameter is refused with 22008
 time with time zone DateTimeOffset: every value
+time with time zone DateTimeOffset | C == 4 [index exclusion guard]: true of 4, not of 4 12
 time with time zone DateTimeOffset | C == 5 [index exclusion guard]: true of 5 7, not of none
 time with time zone DateTimeOffset | C == 6 [index exclusion guard]: true of 6 8, not of none
 time with time zone DateTimeOffset | C == 11 [index exclusion guard]: true of 11, not of none
+time with time zone DateTimeOffset | C == 12 [index exclusion guard]: true of 12, not of 4 12
+time with time zone DateTimeOffset | member == 4 [index exclusion guard]: true of 4, not of 4 12
 time with time zone DateTimeOffset | member == 5 [index exclusion guard]: true of 5 7, not of none
 time with time zone DateTimeOffset | member == 6 [index exclusion guard]: true of 6 8, not of none
 time with time zone DateTimeOffset | member == 11 [index exclusion guard]: true of 11, not of none
-time with time zone DateTimeOffset | C != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | C != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | C != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | N != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | N != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | N != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | member != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11, not of 1 2 3 4 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | member != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11, not of 1 2 3 4 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | member != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | C < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10, not of 1 2 3 4 5 6 7 8 10
-time with time zone DateTimeOffset | C < 6 [index exclusion guard]: true of 1 2 4, not of 1 2 4 6 8
-time with time zone DateTimeOffset | C < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | member < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10, not of 1 2 3 4 5 6 7 8 10
-time with time zone DateTimeOffset | member < 6 [index exclusion guard]: true of 1 2 4, not of 1 2 4 6 8
-time with time zone DateTimeOffset | member < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | member == 12 [index exclusion guard]: true of 12, not of 4 12
+time with time zone DateTimeOffset | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time with time zone DateTimeOffset | C != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+time with time zone DateTimeOffset | C != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+time with time zone DateTimeOffset | C != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+time with time zone DateTimeOffset | C != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time with time zone DateTimeOffset | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time with time zone DateTimeOffset | N != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+time with time zone DateTimeOffset | N != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+time with time zone DateTimeOffset | N != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+time with time zone DateTimeOffset | N != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time with time zone DateTimeOffset | member != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12, not of 1 2 3 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | member != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | member != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | member != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | member != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11, not of 1 2 3 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | C < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10 12, not of 1 2 3 4 5 6 7 8 10 12
+time with time zone DateTimeOffset | C < 6 [index exclusion guard]: true of 1 2 4 12, not of 1 2 4 6 8 12
+time with time zone DateTimeOffset | C < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | C < 12 [index exclusion guard]: true of 1 2 4, not of 1 2
+time with time zone DateTimeOffset | member < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10 12, not of 1 2 3 4 5 6 7 8 10 12
+time with time zone DateTimeOffset | member < 6 [index exclusion guard]: true of 1 2 4 12, not of 1 2 4 6 8 12
+time with time zone DateTimeOffset | member < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
+time with time zone DateTimeOffset | member < 12 [index exclusion guard]: true of 1 2 4, not of 1 2
+time with time zone DateTimeOffset | C > 4 [index exclusion guard]: true of 3 5 6 7 8 9 10 11 12, not of 3 5 6 7 8 9 10 11
+time with time zone DateTimeOffset | member > 4 [index exclusion guard]: true of 3 5 6 7 8 9 10 11 12, not of 3 5 6 7 8 9 10 11
 time with time zone DateTimeOffset | literal 5 [select]: is 0001-01-02T02:03:04.123456+00:00, as the parameter is
 time with time zone DateTimeOffset | literal 6 [select]: is 0001-01-02T02:03:04.123456+02:00, as the parameter is
 time with time zone DateTimeOffset | literal 11 [select]: is 0001-01-02T03:04:05+00:00, as the parameter is
@@ -746,27 +770,27 @@ interval TimeSpan | C == 13 [index exclusion guard]: true of 13, not of none
 interval TimeSpan | member == 3 [index exclusion guard]: true of none, not of 3
 interval TimeSpan | member == 9 [index exclusion guard]: true of 9 10, not of none
 interval TimeSpan | member == 13 [index exclusion guard]: true of 13, not of none
-interval TimeSpan | C != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14, not of 1 2 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | C != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | C != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | N != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14, not of 1 2 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | N != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | N != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | member != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13, not of 1 2 4 5 6 7 8 9 10 11 12 13
-interval TimeSpan | member != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-interval TimeSpan | member != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | C != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15, not of 1 2 4 5 6 7 8 9 10 11 12 13 14 15
+interval TimeSpan | C != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+interval TimeSpan | C != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+interval TimeSpan | N != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15, not of 1 2 4 5 6 7 8 9 10 11 12 13 14 15
+interval TimeSpan | N != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+interval TimeSpan | N != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+interval TimeSpan | member != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14, not of 1 2 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | member != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | member != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
 interval TimeSpan | C < 3 [index exclusion guard]: true of 3 7 12, not of 12
 interval TimeSpan | C < 9 [index exclusion guard]: true of 1 3 4 5 7 12, not of 1 3 4 5 7 9 10 12
 interval TimeSpan | C < 12 [index exclusion guard]: true of 12, not of none
-interval TimeSpan | C < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | C < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
 interval TimeSpan | member < 3 [index exclusion guard]: true of 3 7 12, not of 12
 interval TimeSpan | member < 9 [index exclusion guard]: true of 1 3 4 5 7 12, not of 1 3 4 5 7 9 10 12
 interval TimeSpan | member < 12 [index exclusion guard]: true of 12, not of none
-interval TimeSpan | member < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-interval TimeSpan | C > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13, not of 1 2 4 5 6 7 8 9 10 11 13
-interval TimeSpan | C > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-interval TimeSpan | member > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13, not of 1 2 4 5 6 7 8 9 10 11 13
-interval TimeSpan | member > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
+interval TimeSpan | member < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | C > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13 14, not of 1 2 4 5 6 7 8 9 10 11 13 14
+interval TimeSpan | C > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval TimeSpan | member > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13 14, not of 1 2 4 5 6 7 8 9 10 11 13 14
+interval TimeSpan | member > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
 interval TimeSpan | key C + text [index]: 42P17
 interval TimeSpan | key text + C [index]: 42P17
 interval TimeSpan | key C + "a" [index]: 42P17
@@ -2498,3 +2522,70 @@ character(1) Char | C > 1 [index exclusion guard]: true of 2 5, not of 5
 character(1) Char | C > 2 [index exclusion guard]: true of 5, not of 1 5
 character(1) Char | member > 1 [index exclusion guard]: true of 2 5, not of 5
 character(1) Char | member > 2 [index exclusion guard]: true of 5, not of 1 5
+timestamp(0) without time zone DateTime: every value
+timestamp(0) without time zone DateTime | key C + text [index]: 42P17
+timestamp(0) without time zone DateTime | key text + C [index]: 42P17
+timestamp(0) without time zone DateTime | key C + "a" [index]: 42P17
+timestamp(0) without time zone DateTime | key "a" + C [index]: 42P17
+timestamp(0) without time zone DateTime | key C + "1" [index]: 42P17
+timestamp(0) without time zone DateTime | key "1" + C [index]: 42P17
+timestamp(0) without time zone DateTime | key C + (number + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key number + (C + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key (text + number) + C [index]: 42P17
+timestamp(0) without time zone DateTime | key C + (C + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key "1" + (C + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key N + text [index]: 42P17
+timestamp(0) without time zone DateTime | key text + N [index]: 42P17
+timestamp(0) without time zone DateTime | key N + "a" [index]: 42P17
+timestamp(0) without time zone DateTime | key "a" + N [index]: 42P17
+timestamp(0) without time zone DateTime | key N + "1" [index]: 42P17
+timestamp(0) without time zone DateTime | key "1" + N [index]: 42P17
+timestamp(0) without time zone DateTime | key N + (number + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key number + (N + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key (text + number) + N [index]: 42P17
+timestamp(0) without time zone DateTime | key N + (N + text) [index]: 42P17
+timestamp(0) without time zone DateTime | key "1" + (N + text) [index]: 42P17
+timestamp(0) without time zone DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123456, as the parameter is
+time(0) without time zone TimeOnly: 1 2 3 4 5
+time(0) without time zone TimeOnly | literal 3 [select]: is 02:03:04.123456, as the parameter is
+time(0) without time zone TimeOnly | literal 7 [select]: is 23:59:59.999999, as the parameter is
+interval(0) TimeSpan: every value
+interval(0) TimeSpan | C == 3 [index exclusion guard]: true of none, not of 3
+interval(0) TimeSpan | member == 3 [index exclusion guard]: true of none, not of 3
+interval(0) TimeSpan | C != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15, not of 1 2 4 5 6 7 8 9 10 11 12 13 14 15
+interval(0) TimeSpan | N != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15, not of 1 2 4 5 6 7 8 9 10 11 12 13 14 15
+interval(0) TimeSpan | member != 3 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 13 14, not of 1 2 4 5 6 7 8 9 10 11 12 13 14
+interval(0) TimeSpan | C < 3 [index exclusion guard]: true of 3 7 12, not of 12
+interval(0) TimeSpan | C < 12 [index exclusion guard]: true of 12, not of none
+interval(0) TimeSpan | member < 3 [index exclusion guard]: true of 3 7 12, not of 12
+interval(0) TimeSpan | member < 12 [index exclusion guard]: true of 12, not of none
+interval(0) TimeSpan | C > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13 14, not of 1 2 4 5 6 7 8 9 10 11 13 14
+interval(0) TimeSpan | C > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval(0) TimeSpan | member > 3 [index exclusion guard]: true of 1 2 4 5 6 8 9 10 11 13 14, not of 1 2 4 5 6 7 8 9 10 11 13 14
+interval(0) TimeSpan | member > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+interval(0) TimeSpan | key C + text [index]: 42P17
+interval(0) TimeSpan | key text + C [index]: 42P17
+interval(0) TimeSpan | key C + "a" [index]: 42P17
+interval(0) TimeSpan | key "a" + C [index]: 42P17
+interval(0) TimeSpan | key C + "1" [index]: 42P17
+interval(0) TimeSpan | key "1" + C [index]: 42P17
+interval(0) TimeSpan | key C + (number + text) [index]: 42P17
+interval(0) TimeSpan | key number + (C + text) [index]: 42P17
+interval(0) TimeSpan | key (text + number) + C [index]: 42P17
+interval(0) TimeSpan | key C + (C + text) [index]: 42P17
+interval(0) TimeSpan | key "1" + (C + text) [index]: 42P17
+interval(0) TimeSpan | key N + text [index]: 42P17
+interval(0) TimeSpan | key text + N [index]: 42P17
+interval(0) TimeSpan | key N + "a" [index]: 42P17
+interval(0) TimeSpan | key "a" + N [index]: 42P17
+interval(0) TimeSpan | key N + "1" [index]: 42P17
+interval(0) TimeSpan | key "1" + N [index]: 42P17
+interval(0) TimeSpan | key N + (number + text) [index]: 42P17
+interval(0) TimeSpan | key number + (N + text) [index]: 42P17
+interval(0) TimeSpan | key (text + number) + N [index]: 42P17
+interval(0) TimeSpan | key N + (N + text) [index]: 42P17
+interval(0) TimeSpan | key "1" + (N + text) [index]: 42P17
+interval(0) TimeSpan | literal 3 [select]: is -21:56:56, and not the parameter
+interval(0) TimeSpan | literal 9 [select]: is 02:03:04.1234560, as the parameter is
+interval(0) TimeSpan | literal 12 [select]: is -10675198.21:11:54.5224200, and not the parameter
+interval(0) TimeSpan | literal 13 [select]: is 10675199.02:48:05.4775800, as the parameter is

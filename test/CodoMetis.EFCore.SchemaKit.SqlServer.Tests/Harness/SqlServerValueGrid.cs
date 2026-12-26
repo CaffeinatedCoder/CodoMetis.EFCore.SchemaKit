@@ -30,15 +30,17 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
 
     private static string PathOf(string file) => Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.SqlServer.Tests", "Harness", file);
 
-    /// <summary>The store types the C# types without one of their own have.</summary>
+    /// <summary>The store types the C# types without one of their own have, and three that hold no fraction of a second, to which EF Core cuts the literal.</summary>
     private static readonly (string Store, Type Clr)[] OfTheirOwn =
-        [("smallint", typeof(sbyte)), ("int", typeof(ushort)), ("bigint", typeof(uint)), ("decimal(20,0)", typeof(ulong)), ("nvarchar(1)", typeof(char))];
+        [("smallint", typeof(sbyte)), ("int", typeof(ushort)), ("bigint", typeof(uint)), ("decimal(20,0)", typeof(ulong)), ("nvarchar(1)", typeof(char)),
+         ("datetime2(0)", typeof(DateTime)), ("datetimeoffset(0)", typeof(DateTimeOffset)), ("time(0)", typeof(TimeOnly)), ("time(0)", typeof(TimeSpan))];
 
     /// <summary>What EF Core maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
     [
         ("json", null, "SQL Server 2022 does not have it."),
         ("vector", null, "The same."),
+        ("rowversion", null, "The server writes the column, so no row holds a value of the grid's."),
     ];
 
     /// <summary>The names EF Core has for a type beside the one the server gives it.</summary>
@@ -59,7 +61,8 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
     });
 
     public static readonly Lazy<IReadOnlyList<ValueGrid.Column>> Columns = new(() =>
-        [.. TakenGrid.Types.SelectMany(type => (Mapped.Value.GetValueOrDefault(Unfaceted(type.Type)) ?? []).Prepend(type.Clr).Distinct().Select(clr => (type.Type, clr)))
+        [.. TakenGrid.Types.SelectMany(type => (Mapped.Value.GetValueOrDefault(Unfaceted(type.Type)) ?? []).Prepend(type.Clr).Distinct()
+                .Where(_ => !LeftOut.Any(left => left.Store == type.Type)).Select(clr => (type.Type, clr)))
             .Concat(OfTheirOwn)
             .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))]);
 
@@ -91,7 +94,6 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
         if (store is "hierarchyid") return [new byte[] { 0x58 }, new byte[] { 0x5A, 0xC0 }, Array.Empty<byte>()];
         if (store is "geography" or "geometry")
             return [Convert.FromHexString((store is "geography" ? "E6100000" : "00000000") + "010C" + "0000000000000000" + "0000000000000000"), Convert.FromHexString((store is "geography" ? "E6100000" : "00000000") + "010C" + "000000000000F03F" + "0000000000000040")];
-        if (store is "rowversion") return [new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 }, new byte[] { 0, 0, 0, 0, 0, 0, 0, 2 }, Array.Empty<byte>()];
         if (store is "binary(10)") return [.. ValueGrid.ValuesOf(clr), Convert.FromHexString("01020304050607080910"), Convert.FromHexString("0102030405060708091011")];
         return ValueGrid.ValuesOf(clr);
     }
@@ -113,17 +115,7 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
         public Predicate Where<TRow>(Expression<Func<TRow, bool>> condition) where TRow : class => SqlServerSchema.Where(condition).Predicate;
     }
 
-    public EntityTypeBuilder Configure(ValueGrid.Column column, ModelBuilder modelBuilder)
-    {
-        var row = column.Configure(modelBuilder);
-        if (column.Store is not "rowversion") return row;
-
-        // A table has one, the server writes it, and none takes a null.
-        row.Ignore("M");
-        row.Ignore("N");
-        row.Property("C").ValueGeneratedOnAddOrUpdate();
-        return row;
-    }
+    public EntityTypeBuilder Configure(ValueGrid.Column column, ModelBuilder modelBuilder) => column.Configure(modelBuilder);
 
     public DbContext Context(Action<ModelBuilder> build) => Of(build, null);
 

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq.Expressions;
@@ -347,16 +348,16 @@ internal static class ValueGrid
         if (type == typeof(float)) return [0f, -5.5f, 0.1f, float.MinValue, float.MaxValue, float.Epsilon, float.NaN, float.PositiveInfinity, float.NegativeInfinity];
         if (type == typeof(double)) return [0d, -5.5d, 0.1d, double.MinValue, double.MaxValue, double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
         if (type == typeof(char)) return ['a', 'A', '\'', ' ', '\u0142'];
-        if (type == typeof(Guid)) return [Guid.Empty, new Guid("0a0b0c0d-0102-0304-0506-0708090a0bff")];
+        if (type == typeof(Guid)) return [Guid.Empty, new Guid("0a0b0c0d-0102-0304-0506-0708090a0bff"), new Guid("00000001-0000-0000-0000-000000000000"), new Guid("00000000-0000-0000-0000-000000000001")];
         if (type == typeof(byte[])) return [Array.Empty<byte>(), new byte[] { 0x27, 0xff }, new byte[] { 1, 0 }, new byte[] { 1 }];
 
-        // A fraction finer than a microsecond, the two beside it, and one of a tenth.
+        // A fraction finer than a microsecond, the two beside it, and the time of day of the one with a day and a half second.
         if (type == typeof(TimeSpan))
             return
             [
                 TimeSpan.Zero, new TimeSpan(1, 2, 3, 4), -new TimeSpan(1, 2, 3, 4), new TimeSpan(2, 3, 4), -new TimeSpan(2, 3, 4), TimeSpan.FromDays(1), TimeSpan.FromDays(-1),
                 new TimeSpan(1, 2, 3, 4, 500), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234567), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234560), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234570),
-                TimeSpan.MinValue, TimeSpan.MaxValue,
+                TimeSpan.MinValue, TimeSpan.MaxValue, new TimeSpan(0, 2, 3, 4, 500),
             ];
         if (type == typeof(TimeOnly))
             return
@@ -586,11 +587,18 @@ internal static class ValueGrid
 
     /// <summary>The package's word for every column, as its file has it.</summary>
     public static string WriteAll(IProvider provider, IReadOnlyList<Column> columns)
-    {
-        System.Collections.Concurrent.ConcurrentDictionary<string, string> lines = [];
-        Parallel.ForEach(columns, column => lines[column.Name] = Invariant(() => string.Join("\n", Lines(provider, column, Write(provider, column)))));
-        return string.Join("\n", columns.Select(column => lines[column.Name])) + "\n";
-    }
+        => Invariant(() => string.Join("\n", columns.SelectMany(column => Lines(provider, column, Answers(provider, columns)[column.Name])))) + "\n";
+
+    private static readonly ConcurrentDictionary<IProvider, Lazy<IReadOnlyDictionary<string, Dictionary<(Cell Cell, string Kind), Written>>>> Asked = new();
+
+    /// <summary>What the package writes for every cell of every column, asked once in a run.</summary>
+    public static IReadOnlyDictionary<string, Dictionary<(Cell Cell, string Kind), Written>> Answers(IProvider provider, IReadOnlyList<Column> columns)
+        => Asked.GetOrAdd(provider, _ => new(() =>
+        {
+            ConcurrentDictionary<string, Dictionary<(Cell, string), Written>> answers = [];
+            Parallel.ForEach(columns, column => answers[column.Name] = Invariant(() => Write(provider, column)));
+            return answers;
+        })).Value;
 
     // ── What the server says ──
 
@@ -604,6 +612,55 @@ internal static class ValueGrid
         public string Code => Regex.Match(Word, "^(?<code>[0-9][0-9A-Z]{2,4})( over the rows|, as the query is)?$").Groups["code"].Value;
 
         public bool IsSilent => Code is "";
+
+        /// <summary>The number of the value in the cell, which is its row's too, or 0 for a cell without one.</summary>
+        public int Number => int.TryParse(Regex.Match(Cell, "(?<= )[0-9]+$").Value, out var number) ? number : 0;
+
+        /// <summary>The rows the server's condition is true of, and those the lambda is, or null where the word is another.</summary>
+        public (HashSet<int> Found, HashSet<int> Wanted)? Rows
+            => Regex.Match(Word, "^true of (?<found>none|[0-9 ]+), not of (?<wanted>none|[0-9 ]+)$") is { Success: true } match ? (Ids(match.Groups["found"].Value), Ids(match.Groups["wanted"].Value)) : null;
+
+        /// <summary>The rows one of the two is true of and the other is not.</summary>
+        public HashSet<int> Differing
+        {
+            get
+            {
+                if (Rows is not { } rows) return [];
+                rows.Found.SymmetricExceptWith(rows.Wanted);
+                return rows.Found;
+            }
+        }
+
+        /// <summary>
+        /// Whether the server takes for the value what C# does not, the value's own row among it: it is there under
+        /// <c>==</c> and gone under <c>!=</c>, an order is wrong for it, and a key tells fewer rows apart.
+        /// </summary>
+        public bool TakesMore => IsLiteral ? Word.EndsWith(", as the parameter is", StringComparison.Ordinal)
+            : Keys is { } keys ? keys.Wanted.All(wanted => keys.Found.Any(wanted.IsSubsetOf))
+            : Rows is { Found.Count: > 0 } rows && Operator switch
+            {
+                "==" => rows.Found.Contains(Number) && rows.Wanted.IsProperSubsetOf(rows.Found),
+                "!=" => !rows.Found.Contains(Number) && rows.Found.IsProperSubsetOf(rows.Wanted),
+                _    => Differing.Contains(Number),
+            };
+
+        /// <summary>Whether every row the two disagree on is one of these, and a key tells more rows apart.</summary>
+        public bool DiffersIn(Func<int, bool> row)
+            => Keys is { } keys ? keys.Found.All(found => keys.Wanted.Any(found.IsSubsetOf)) && keys.Wanted.Any(wanted => !keys.Found.Any(wanted.IsSubsetOf) && wanted.Any(row))
+            : Rows is not null && Differing.All(row);
+
+        /// <summary>Whether it is the literal by itself that is another value.</summary>
+        public bool IsLiteral => Cell.StartsWith("literal ", StringComparison.Ordinal);
+
+        public string Operator => Place[(Place.LastIndexOf(' ') + 1)..];
+
+        // The rows that have one key, on the server and in C#.
+        private (List<HashSet<int>> Found, List<HashSet<int>> Wanted)? Keys
+            => Regex.Match(Word, "^one key for (?<found>none|[0-9 and]+), not for (?<wanted>none|[0-9 and]+)$") is { Success: true } match ? (Groups(match.Groups["found"].Value), Groups(match.Groups["wanted"].Value)) : null;
+
+        private static List<HashSet<int>> Groups(string word) => [.. word.Split(" and ").Select(Ids).Where(ids => ids.Count > 0)];
+
+        private static HashSet<int> Ids(string word) => word is "none" ? [] : [.. word.Split(' ').Select(int.Parse)];
 
         /// <summary>Whether the column is an operand of a concatenation.</summary>
         public bool IsJoined => Cell.Contains(" + ", StringComparison.Ordinal);
@@ -651,43 +708,149 @@ internal static class ValueGrid
     public sealed record Known(string Cause, string Tracked, Func<Judged, Column, object?, bool> Is);
 
     /// <summary>
-    /// Every line of the server's word has its one entry of the list, and every entry a line: a cell
-    /// that goes wrong has none, and one that becomes right leaves its line, which the live test takes out.
+    /// Every line of a server's file is about a cell the package writes and has its one entry of the list, and every
+    /// entry has a line: a cell that goes wrong has none, and one that becomes right leaves its line, which the live test
+    /// takes out. A column without a line of its own was not asked.
     /// </summary>
-    public static void HoldTo(IReadOnlyList<Known> list, IReadOnlyList<Judged> lines, IReadOnlyList<Column> columns, Action<string> output)
+    public static void HoldTo(IReadOnlyList<Known> list, string path, IProvider provider, IReadOnlyList<Column> columns, Action<string> output)
     {
+        var name = Path.GetFileName(path);
+        var written = Text(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var byName = columns.ToDictionary(column => column.Name);
+        List<string> wrong =
+        [
+            .. columns.Where(column => written.Count(line => line.StartsWith(column.Name + ": ", StringComparison.Ordinal) && HeadOf(line)) != 1).Select(column => $"{column.Name}: is not in the file once"),
+            .. written.Where(line => !IsCell(line) && !columns.Any(column => line.StartsWith(column.Name + ": ", StringComparison.Ordinal))).Select(line => $"{line}: is about no column of the grid"),
+        ];
+
+        var answers = Answers(provider, columns);
+        var asked = answers.ToDictionary(column => column.Key, column => column.Value.Where(answer => !answer.Value.IsRefused).Select(answer => (answer.Key.Cell.Name, answer.Key.Kind)).ToHashSet());
+        HashSet<(string, string, string)> seen = [];
         var cells = list.ToDictionary(entry => entry.Cause, _ => new List<Judged>());
-        List<string> wrong = [];
+        var lines = Read(path);
         foreach (var line in lines)
         {
+            if (!byName.ContainsKey(line.Column))
+            {
+                wrong.Add($"{line}: is about no column of the grid");
+                continue;
+            }
+
+            foreach (var kind in line.Kinds.Split(' '))
+            {
+                if (!seen.Add((line.Column, line.Cell, kind))) wrong.Add($"{line}: is there twice");
+                if (line.IsLiteral ? !Literals.Any(place => line.Place == place.Name && asked[line.Column].Any(cell => cell.Name == $"{place.Of} {line.Number}")) : !asked[line.Column].Contains((line.Cell, kind)))
+                    wrong.Add($"{line}: is no cell the package writes");
+            }
+
             var known = Of(list, line, byName);
             foreach (var entry in known) cells[entry.Cause].Add(line);
             if (known.Count != 1) wrong.Add($"{line}: {(known.Count == 0 ? "on no list" : "on the list as " + string.Join(" and as ", known.Select(entry => entry.Cause)))}");
         }
 
-        Assert.AreEqual(0, wrong.Count, $"{wrong.Count} of {lines.Count} cells:\n{string.Join("\n", wrong.Take(150))}");
+        Assert.AreEqual(0, wrong.Count, $"{name}, {wrong.Count} of {lines.Count} cells:\n{string.Join("\n", wrong.Take(150))}");
 
         foreach (var entry in list)
         {
             var (silent, rejected) = (cells[entry.Cause].Where(line => line.IsSilent).ToList(), cells[entry.Cause].Where(line => !line.IsSilent).ToList());
-            output($"{entry.Tracked} | {entry.Cause} | {silent.Count} silent | {rejected.Count} rejected {string.Join(" ", rejected.Select(line => line.Code).Distinct().Order(StringComparer.Ordinal))} | {string.Join(", ", cells[entry.Cause].Select(line => line.Column).Distinct())}");
+            output($"{name} | {entry.Tracked} | {entry.Cause} | {silent.Count} silent | {rejected.Count} rejected {string.Join(" ", rejected.Select(line => line.Code).Distinct().Order(StringComparer.Ordinal))} | {string.Join(", ", cells[entry.Cause].Select(line => line.Column).Distinct())}");
         }
 
         var over = list.Where(entry => cells[entry.Cause].Count == 0).Select(entry => $"{entry.Cause}, {entry.Tracked}").ToList();
-        Assert.AreEqual(0, over.Count, $"No cell needs these entries any more, so they go: {string.Join("; ", over)}");
+        Assert.AreEqual(0, over.Count, $"{name}: no cell needs these entries any more, so they go: {string.Join("; ", over)}");
+
+        // A right cell that goes wrong is a line somebody writes into the file, and no entry may take it for one of its own.
+        List<string> excused = [];
+        var invented = 0;
+        foreach (var column in columns)
+        foreach (var (cell, kind) in answers[column.Name].Where(answer => !answer.Value.IsRefused).Select(answer => answer.Key))
+        {
+            if (seen.Contains((column.Name, cell.Name, kind)) || cell.IsTheQuerys && HasNoQuery(column, cell)) continue;
+            foreach (var word in Inventions(column, cell))
+            {
+                invented++;
+                var line = new Judged(column.Name, cell.Name, kind, word);
+                if (Of(list, line, byName) is { Count: > 0 } known) excused.Add($"{line}: would be {string.Join(" and ", known.Select(entry => entry.Cause))}");
+            }
+        }
+
+        output($"{name}: {invented} errors invented in cells that are right");
+        Assert.IsGreaterThan(lines.Count / 4, invented, "The premise: most cells are right.");
+        Assert.AreEqual(0, excused.Count, $"{name}: {excused.Count} errors nobody knows of would be on the list:\n{string.Join("\n", excused.Take(80))}");
+
+        // A key EF Core has no query for is held to none.
+        bool HasNoQuery(Column column, Cell cell)
+            => written.FirstOrDefault(line => line.StartsWith($"{column.Name}: {NoQuery} ", StringComparison.Ordinal)) is { } none
+               && none[$"{column.Name}: {NoQuery} ".Length..].Split(", ").Contains(cell.Place["key ".Length..]);
+    }
+
+    /// <summary>What a server's file says of the operands EF Core has no query for.</summary>
+    public const string NoQuery = "EF Core has no query that runs for";
+
+    // The value's own row lost or taken, an order that holds for nothing, a key that tells nothing or everything apart, and one that serves no query.
+    private static IEnumerable<string> Inventions(Column column, Cell cell)
+    {
+        var all = string.Join(" ", Enumerable.Range(1, column.Values.Count));
+        var others = string.Join(" ", Enumerable.Range(1, column.Values.Count).Where(id => id != cell.Value));
+        if (cell.IsTheQuerys) return ["serves no query EF Core writes", "row 1 is \"text a\", and \"text b\" in the query"];
+        if (cell.Value == 0) return ["true of none, not of 1", $"true of {all}, not of none"];
+        if (cell.IsKey) return [$"one key for none, not for 1 {column.Values.Count + 1}"];
+        return cell.Place[^1] is '<' or '>' ? [$"true of none, not of {all}"]
+            : cell.Place.EndsWith("!=", StringComparison.Ordinal) ? [$"true of {all}, not of {others}", $"true of none, not of {others}"]
+            : [$"true of none, not of {cell.Value}", $"true of {others}, not of {cell.Value}"];
+    }
+
+    /// <summary>The cells whose literal is asked by itself, and the name of that cell: the column's, a member's and a fallback's, which the package writes in ways of their own.</summary>
+    public static readonly (string Of, string Name)[] Literals = [("C ==", "literal"), ("member ==", "literal member"), ("key C ??", "literal ??")];
+
+    /// <summary>
+    /// The literal of each value the package writes beside the column, beside a member and behind a <c>??</c>, the last two where
+    /// it is another text than the column's.
+    /// </summary>
+    public static IEnumerable<(string Cell, int Value, string Literal)> LiteralsOf(IProvider provider, Column column, IReadOnlyDictionary<(Cell Cell, string Kind), Written> answers)
+    {
+        Dictionary<int, string> beside = [];
+        foreach (var (of, name) in Literals)
+        foreach (var cell in column.Cells.Where(cell => cell.Place == of))
+        {
+            if (answers.Where(answer => answer.Key.Cell == cell && !answer.Value.IsRefused).Select(answer => answer.Value.Statement).FirstOrDefault() is not { } statement) continue;
+            if (Regex.Match(provider.TextIn(statement), @"^(?:[""\[][CM][""\]] = (?<literal>.+)|(?:coalesce|ISNULL)\([""\[]C[""\]], (?<literal>.+)\))$", RegexOptions.Singleline) is not { Success: true } match) continue;
+            var literal = match.Groups["literal"].Value;
+            if (beside.TryAdd(cell.Value, literal) || beside[cell.Value] != literal) yield return ($"{name} {cell.Value}", cell.Value, literal);
+        }
+    }
+
+    private static bool IsCell(string line) => line.Contains(" | ", StringComparison.Ordinal);
+
+    // Which values the column takes, or that every cell of it is refused.
+    private static bool HeadOf(string line) => Regex.IsMatch(line, ": (every value|none|[0-9 ]+|every cell is refused)$");
+
+    /// <summary>
+    /// Whether the server compares with another value than the one that was written: the two disagree on rows alone that
+    /// stand to the one otherwise than to the other.
+    /// </summary>
+    /// <param name="held">What the column holds of a value, where it is not the value.</param>
+    public static bool IsComparedWith(Judged cell, Column column, object other, Func<object, object>? held = null)
+    {
+        return cell.Differing is { Count: > 0 } rows && !(cell.Operator is "==" or "!=" && rows.SetEquals([cell.Number])) && rows.All(row => Holds(row, column.Values[cell.Number - 1]) != Holds(row, other));
+
+        // The row behind the last value has the first in the column that takes no null.
+        bool Holds(int row, object value)
+        {
+            var order = Comparer<object>.Default.Compare(column.Values[row <= column.Values.Count ? row - 1 : 0] is var there && held is not null ? held(there) : there, value);
+            return cell.Operator switch { "==" => order == 0, "!=" => order != 0, "<" => order < 0, ">" => order > 0, _ => false };
+        }
     }
 
     public static List<Known> Of(IReadOnlyList<Known> list, Judged line, Dictionary<string, Column> columns)
     {
         var column = columns[line.Column];
-        var number = line.Cell[(line.Cell.LastIndexOf(' ') + 1)..];
-        var value = int.TryParse(number, out var at) ? column.Values[at - 1] : null;
+        var value = line.Number is > 0 and var number && number <= column.Values.Count ? column.Values[number - 1] : null;
         return [.. list.Where(entry => entry.Is(line, column, value))];
     }
 
     /// <summary>The cells of a file of the server's word.</summary>
-    public static IReadOnlyList<Judged> Read(string path) => [.. Text(path).Split('\n').Where(line => line.Contains(" | ", StringComparison.Ordinal)).Select(Judged.Read)];
+    public static IReadOnlyList<Judged> Read(string path) => [.. Text(path).Split('\n').Where(IsCell).Select(Judged.Read)];
 
     private static string Text(string path) => File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings("\n") : "";
 
