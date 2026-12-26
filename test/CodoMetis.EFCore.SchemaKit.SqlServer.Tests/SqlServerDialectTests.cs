@@ -405,7 +405,7 @@ public sealed class SqlServerDialectTests
     /// own model, and is written as it is (#540). A backslash at the end of a line, which the server takes out with the
     /// line break (<c>A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant</c>), as EF
     /// Core's generator does before it runs a migration's text. And a line that is <c>GO</c>, at
-    /// which the tools that run a script cut it into batches by its lines.
+    /// which a tool that cuts a script into batches by its lines may cut inside the constant too.
     /// </summary>
     [TestMethod]
     [DataRow("SELECT 1 \\\nAS x", "backslash", DisplayName = "a backslash before a line feed")]
@@ -471,5 +471,29 @@ public sealed class SqlServerDialectTests
         var byCommands = Written(MigrationsSqlGenerationOptions.Default);
         StringAssert.Contains(byCommands, "N''a" + Environment.NewLine + "b''");
         if (Environment.NewLine != "\r\n") Assert.IsFalse(byCommands.Contains("a\r\nb", StringComparison.Ordinal), byCommands);
+    }
+
+    /// <summary>
+    /// What <c>SK3005</c> says of a line that is <c>GO</c> (#677): EF Core's generator ends a batch
+    /// at such a line between statements and not inside a string, so its commands run the statement
+    /// whole, and the script it writes has the line as it is, for the tool that runs it to read. That
+    /// the server takes the statement by commands is <c>What_5x_built_is_dropped_and_built_again</c>.
+    /// A record of EF Core's.
+    /// </summary>
+    [TestMethod]
+    public void A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands()
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        const string statement = "CREATE INDEX [ix] ON [T] ([A]) WHERE [A] > 1 /*\nGO\n*/ AND [A] < 9";
+        Assert.AreEqual("SK3005", context.Dialect().AgainstAConstant(statement)?.Id);
+        string[] Written(string sql, MigrationsSqlGenerationOptions options)
+            => [.. context.GetService<IMigrationsSqlGenerator>().Generate([new SqlOperation { Sql = sql }], context.DesignTimeModel(), options).Select(command => command.CommandText.ReplaceLineEndings("\n").Trim())];
+
+        var whole = $"EXEC({context.Dialect().StatementConstant(statement)});";
+        CollectionAssert.AreEqual(new[] { whole }, Written(whole, MigrationsSqlGenerationOptions.Default));
+        CollectionAssert.AreEqual(new[] { whole }, Written(whole, MigrationsSqlGenerationOptions.Script));
+
+        // Outside a string the same line ends a batch.
+        CollectionAssert.AreEqual(new[] { "SELECT 1", "SELECT 2" }, Written("SELECT 1\nGO\nSELECT 2", MigrationsSqlGenerationOptions.Default));
     }
 }
