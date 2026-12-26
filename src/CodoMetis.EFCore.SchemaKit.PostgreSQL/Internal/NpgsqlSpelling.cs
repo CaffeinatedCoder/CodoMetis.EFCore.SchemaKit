@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -109,14 +110,37 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // A negative amount beside a money column is -5.5::money, which PostgreSQL reads as minus (5.5::money) and
     // has no operator for (42883, #687). No other literal of Npgsql's has a sign ahead of a cast, and what has
     // no quote in it is no text: asked by the store type, a text in a domain named money_note was changed.
+    //
+    // A TimeSpan beside a time column is TIME 'hh:mm:ss', without its sign and its days (#686). Over a domain of
+    // time it is an interval, which PostgreSQL compares with the time as C# does.
     /// <inheritdoc />
     public override string ColumnLiteral(object value, string storeType, string literal)
     {
         literal = SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
         return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"")
-             : literal.Contains('\'') ? literal
+             : literal.Contains('\'') ? TimeOfDay(value, storeType, literal)
              : SignAheadOfACast().Replace(literal, "($1)::money");
     }
+
+    // The column holds 24:00 beside 00:00 and tells the two apart. Any other value outside the day it
+    // rejects (22008): the condition would be about a value the lambda does not name.
+    private static string TimeOfDay(object value, string storeType, string literal)
+    {
+        if (!Time().IsMatch(literal)) return literal;
+
+        TimeSpan[] times = [.. value is TimeSpan one ? [one] : value is IEnumerable several ? several.OfType<TimeSpan>() : []];
+        foreach (var time in times)
+            if (time < TimeSpan.Zero || time > EndOfDay)
+                throw new NotSupportedException(PgStrings.NoTimeOfDay(time, storeType));
+
+        var at = 0;
+        return times.Contains(EndOfDay) ? Time().Replace(literal, written => times[at++] == EndOfDay ? "TIME '24:00:00'" : written.Value) : literal;
+    }
+
+    private static readonly TimeSpan EndOfDay = TimeSpan.FromDays(1);
+
+    [GeneratedRegex("TIME '[^']*'", RegexOptions.CultureInvariant)]
+    private static partial Regex Time();
 
     [GeneratedRegex(@"(-\d+(?:\.\d+)?)::money", RegexOptions.CultureInvariant)]
     private static partial Regex SignAheadOfACast();
