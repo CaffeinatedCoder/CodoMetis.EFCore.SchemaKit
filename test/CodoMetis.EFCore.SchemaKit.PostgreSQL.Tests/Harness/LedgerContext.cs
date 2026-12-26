@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 
-/// <summary>The ledger with one index, or a condition of one, handed over: a model for each context, not for its type.</summary>
+/// <summary>The ledger with one index, a condition of one or a delete guard, handed over: a model for each context, not for its type.</summary>
 internal sealed class LedgerContext(Func<PgSchema<Line>, IPgDeclaration<Line>>? index, string? connection = null) : DbContext
 {
     public LedgerContext(Expression<Func<Line, bool>> condition, string? connection = null) : this(pg => pg.BTree(x => x.Id, where: condition, name: Index), connection)
@@ -23,12 +23,16 @@ internal sealed class LedgerContext(Func<PgSchema<Line>, IPgDeclaration<Line>>? 
             .ReplaceService<IModelCacheKeyFactory, PerContext>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
-        => modelBuilder.Entity<Line>(lines =>
+    {
+        // What a guard calls.
+        modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+        modelBuilder.Entity<Line>(lines =>
         {
             lines.ToTable("lines");
             LedgerLines.Configure(lines);
             if (index is not null) lines.DeclarePostgres(pg => [index(pg)]);
         });
+    }
 
     private PgIndex Declared => this.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Line))!.FindDeclaration<PgIndex>(Index)!;
 
@@ -38,7 +42,7 @@ internal sealed class LedgerContext(Func<PgSchema<Line>, IPgDeclaration<Line>>? 
     /// <summary>What the one key of a B-tree index is once the model is finalized.</summary>
     public KeyTarget StoredKey() => ((PgIndex.BTree)Declared).Keys[0].Target;
 
-    /// <summary>The statement that creates the index.</summary>
+    /// <summary>The statement that creates the index or the guard.</summary>
     public string Statement()
         => this.GetService<IMigrationsModelDiffer>().GetDifferences(null, this.Relational()).Sql().Single(sql => sql.Contains(Index, StringComparison.Ordinal));
 
