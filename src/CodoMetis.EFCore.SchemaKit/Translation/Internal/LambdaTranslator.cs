@@ -1375,7 +1375,8 @@ internal static partial class LambdaTranslator
 
     /// <summary>
     /// The store type of an operand that is a column, or a <c>??</c> whose columns all have one (#673): a string in a
-    /// <c>jsonb</c> column is no text to PostgreSQL. A value in a <c>??</c> takes the columns' type. Null for anything else.
+    /// <c>jsonb</c> column is no text to PostgreSQL. A value in a <c>??</c> takes the columns' type. Null for anything else,
+    /// a member of a JSON document among it.
     /// </summary>
     private static string? StoreType(System.Linq.Expressions.Expression node, Scope root)
     {

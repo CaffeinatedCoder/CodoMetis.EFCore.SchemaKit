@@ -123,6 +123,8 @@ public sealed class ConcatenationStoreTypeLiveTests
             ("jsonb", json, x => x.Doc + (x.Other + x.Code), "{\"a\": 1, \"b\": 2}z"),
             ("jsonb", json, x => "1" + (x.Doc + x.Code), "[1, {\"a\": 1}]z"),
             ("jsonb", json, x => "a" + (x.Doc + x.Code), "22P02"),
+            ("jsonb", json, x => x.Doc + ("1" + x.Code), "[{\"a\": 1}, 1]z"),
+            ("jsonb", json, x => x.Doc + ("-" + x.Code), "22P02"),
 
             ("jsonb", json, x => x.Doc + x.Other, "{\"a\": 1, \"b\": 2}"),
             ("jsonb", json, x => x.Doc + x.Other + x.Code, "{\"a\": 1, \"b\": 2}z"),
@@ -149,6 +151,24 @@ public sealed class ConcatenationStoreTypeLiveTests
             try { found = Indexed(connection, Statement(storeType, key)).Single(); }
             catch (PostgresException rejected) { found = rejected.SqlState; }
             Assert.AreEqual(expected, found, key.ToString());
+        }
+    }
+
+    /// <summary>The text of a multirange is not immutable, so no index has it, with the cast or without (42P17); its value is the lambda's.</summary>
+    [TestMethod]
+    public void A_multirange_is_joined_as_CSharp_does_and_no_index_takes_it()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        var rows = Fill(connection, "int4multirange", "{[1,2)}", "{[5,6)}");
+
+        // Not the one with a literal in a ??, which is no multirange.
+        foreach (var key in KeysOver("int4multirange").Where(key => !key.ToString().Contains("?? \"1\"", StringComparison.Ordinal)))
+        {
+            using var context = new PaperContext("int4multirange", key);
+            var text = context.Stored().Replace('{', '"').Replace('}', '"');
+            CollectionAssert.AreEqual(rows.Select(key.Compile()).ToList(), connection.Column($"SELECT ({text})::text FROM papers ORDER BY \"Id\""), text);
+            Assert.AreEqual("42P17", Assert.ThrowsExactly<PostgresException>(() => connection.Execute(context.Statement())).SqlState, text);
         }
     }
 

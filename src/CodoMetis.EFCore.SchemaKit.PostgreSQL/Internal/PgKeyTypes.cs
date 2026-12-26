@@ -138,9 +138,12 @@ internal static partial class PgKeyTypes
     /// <summary>
     /// Whether a type is no text to the server's <c>||</c>, although a string of C# can be stored in it:
     /// <c>jsonb</c>, <c>xml</c>, <c>ltree</c> (#673). False for a type the package does not know, since a domain
-    /// over a text is one.
+    /// over a text is one, and for an array, which the server joins with another and with its elements.
     /// </summary>
-    internal static bool IsNoText(string storeType) => Read(storeType) is { } read && (read.IsArray || !Texts.Contains(read.Type));
+    internal static bool IsNoText(string storeType) => Read(storeType) is (var type, false) && !Texts.Contains(type);
+
+    /// <summary>Whether the package knows a type, or an array of it, by a name of PostgreSQL's own.</summary>
+    internal static bool IsKnown(string storeType) => Read(storeType) is not null;
 
     /// <summary>Whether the empty string is a value of a type that is no text: of these two it is, and of every other a string can be stored in it is none (22P02, 42601).</summary>
     internal static bool HasAnEmptyText(string storeType) => NameOf(storeType) is "xml" or "ltree";
