@@ -177,20 +177,21 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         var written = operands.Select(ConcatenationOperand).ToList();
 
         CastWhatIsNoTextInItsColumn(operands, written);
-        if (!IsText(operands[0]) && !IsText(operands[1]))
+        if (!IsATextToCSharp(operands[0]) && !IsATextToCSharp(operands[1]))
             written[0] = Text(operands[0]);
 
         return written.Aggregate((left, right) => Concatenation(left, right));
 
         // One that can be null is written as a text already. An object is a text with a store type of its
         // own that the lambda casts, (object)x.Code over a varchar(10).
-        static bool IsText(SpelledOperand operand) => operand.CanBeNull || IsAStringToCSharp(operand);
+        static bool IsATextToCSharp(SpelledOperand operand) => operand.CanBeNull || IsAStringToCSharp(operand);
     }
 
     // A string in a jsonb or an xml column is a text to C# alone, and its column says so (#673). Only what the server
     // rejects for the types is cast: beside a number it has no operator (42883), and coalesce("Doc", '') over a type whose
     // values the empty text is none of is 22P02 wherever it stands, in EF Core's query too. What it takes is written as
-    // before, also where it joins otherwise than C# (#688).
+    // before, also where it joins otherwise than C#: a key is there for EF Core's query, which has the same operator, and a
+    // condition is refused (#688).
     private static void CastWhatIsNoTextInItsColumn(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
         // Two jsonb the server merges, whatever they are to C#, a JsonElement as well, and a literal beside one it reads as
@@ -211,17 +212,54 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself))
             written[0] = Text(first);
 
-        // As they are written: a string that can be null is one unless it is coalesced as what its column is.
-        static bool IsText(SpelledOperand operand)
-            => IsNoText(operand) ? operand.CanBeNull && !(operand.Type == typeof(string) && PgKeyTypes.HasAnEmptyText(operand.StoreType!)) : operand.CanBeNull || IsAStringToCSharp(operand);
-
-        static bool IsNoText(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNoText(storeType);
-
         // One that can be null is the text it is cast to.
         static bool MayBeJsonb(SpelledOperand operand) => operand.StoreType is { } storeType ? !operand.CanBeNull && PgKeyTypes.NameOf(storeType) is "jsonb" : IsAStringToCSharp(operand);
 
         static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
     }
+
+    // By what Concatenation writes, step by step. Behind the first two there is a text on the left, and a text in front of
+    // an ltree is joined to it with a dot. Of the first two an ltree is joined so with a text and with another, a jsonb is
+    // merged with another, and a literal beside one is read as JSON. In front of a number both are cast, and a number in
+    // front of an ltree is the server's to reject. pgvector's vector and halfvec are joined as a jsonb is, each with the
+    // other too: [1,2] and [3] are [1,2,3]. A domain over one of the four is joined as it is, and no store type says so.
+    // All of the types are named, one that is written as a text here too, or the way out led to the next refusal, or past
+    // the cast of one that can be null: "Doc" || "Other" || coalesce("Maybe", '') is rejected with the first two cast (22P02).
+    /// <inheritdoc />
+    public override IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands)
+    {
+        return Enumerable.Range(0, operands.Count).Any(IsJoinedByItsOwn)
+            ? [.. Enumerable.Range(0, operands.Count).Where(i => HasItsOwn.Any(type => IsOfType(operands[i], type)))]
+            : [];
+
+        bool IsJoinedByItsOwn(int i)
+        {
+            var other = operands[i == 0 ? 1 : 0];
+            return IsStoredAs(operands[i], "ltree") ? i > 1 || IsText(other) || IsStoredAs(other, "ltree")
+                 : i < 2 && Merges(operands[i]) is { } type && (Merges(other) == type || other.IsValue && IsAStringToCSharp(other));
+        }
+
+        // The type whose || an operand is merged by; a vector becomes a halfvec beside one.
+        static string? Merges(SpelledOperand operand)
+            => IsStoredAs(operand, "jsonb") ? "jsonb" : IsStoredAs(operand, "vector") || IsStoredAs(operand, "halfvec") ? "vector" : null;
+
+        // By any name of the type: the operator is the same for ext.ltree.
+        static bool IsOfType(SpelledOperand operand, string type)
+            => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, type);
+
+        // And not written as a text: one that can be null is cast under an object, and as a string where '' is no value of it.
+        static bool IsStoredAs(SpelledOperand operand, string type)
+            => IsOfType(operand, type) && !(operand.CanBeNull && (operand.Type != typeof(string) || IsNoText(operand) && !PgKeyTypes.HasAnEmptyText(operand.StoreType!)));
+    }
+
+    // The types with a || of their own that a string can be stored in.
+    private static readonly string[] HasItsOwn = ["ltree", "jsonb", "vector", "halfvec"];
+
+    // As they are written: a string that can be null is a text unless it is coalesced as what its column is.
+    private static bool IsText(SpelledOperand operand)
+        => IsNoText(operand) ? operand.CanBeNull && !(operand.Type == typeof(string) && PgKeyTypes.HasAnEmptyText(operand.StoreType!)) : operand.CanBeNull || IsAStringToCSharp(operand);
+
+    private static bool IsNoText(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNoText(storeType);
 
     private static bool IsAStringToCSharp(SpelledOperand operand) => operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
 

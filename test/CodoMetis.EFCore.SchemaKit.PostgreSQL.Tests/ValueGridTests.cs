@@ -42,7 +42,6 @@ public sealed class ValueGridTests
         // What #673 leaves to the server: a type the package does not know, and a number in front of an ltree, which would be joined with a dot.
         new("a string of a type of one's own, or an ltree behind a number", "#673", (cell, column, _) => cell.IsJoined && (IsOnesOwn(column) && (cell.Code is "42883" || cell.Code is "22P02" && IsNullable(cell)) || column.Store is "ltree" && cell.Place.Contains("number + ", StringComparison.Ordinal) && cell.Code is "42883")),
         // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
-        new("a string joined by the operator of a jsonb or an ltree, in a condition", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && !cell.IsKey && (cell.Rows is { Found.Count: 0 } && IsBesideItsOperator(cell, column) || cell.Code is "22P02" && !IsNullable(cell))),
         new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
         new("a key over a type with an operator of its own that is no string's", "#705", (cell, column, _) => HasItsOwnOperator(column) && cell.IsKey && cell.IsJoined && (cell.Code is "22P02" or "42883" or "42601" || cell.Word.EndsWith("and no text", StringComparison.Ordinal) || column.Clr == typeof(JsonElement) && cell.IsSilent && !IsNullable(cell) && cell.Place.Contains("\"1\"", StringComparison.Ordinal))),
         new("a key whose query EF Core writes otherwise", "#706", (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
@@ -68,11 +67,6 @@ public sealed class ValueGridTests
     private static bool IsNullable(ValueGrid.Judged cell) => Regex.IsMatch(cell.Cell, @"\bC\b");
 
     private static bool IsStringWithItsOwnOperator(ValueGrid.Column column) => column.Store is "jsonb" or "ltree" && column.Clr == typeof(string);
-
-    // An ltree joins a text with a dot, but for a number beside it, where one of the two is cast or both are rejected. And a jsonb takes a literal and another one, but no text column.
-    private static bool IsBesideItsOperator(ValueGrid.Judged cell, ValueGrid.Column column)
-        => column.Store is "ltree" ? !Regex.IsMatch(cell.Place, @"^(number \+|[CN] \+ \(?number)")
-         : !IsNullable(cell) && (cell.Place.Contains("\"1\"", StringComparison.Ordinal) || Regex.Count(cell.Place, @"\bN\b") > 1);
 
     // What the servers' files say is joined as something else than a text, but for a string.
     private static bool HasItsOwnOperator(ValueGrid.Column column)

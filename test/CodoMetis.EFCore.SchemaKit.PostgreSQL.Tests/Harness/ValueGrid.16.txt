@@ -838,14 +838,7 @@ jsonb String | (C ??) == 6 [index exclusion guard]: 22P02
 jsonb String | key C ?? 7 [index]: 22P02
 jsonb String | (C ??) == 7 [index exclusion guard]: 22P02
 jsonb String | key N + "a" [index]: 22P02, as the query is
-jsonb String | N + "a" == [index exclusion guard]: 22P02
 jsonb String | key "a" + N [index]: 22P02, as the query is
-jsonb String | "a" + N == [index exclusion guard]: 22P02
-jsonb String | N + "1" == [index exclusion guard]: 22P02
-jsonb String | "1" + N == [index exclusion guard]: 22P02
-jsonb String | N + (N + text) == [index exclusion guard]: true of none, not of 1 5 8
-jsonb String | "1" + (N + text) == [index exclusion guard]: true of none, not of 1 5 8
-jsonb String | N + N == [index exclusion guard]: 22P02
 jsonb String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
 jsonb JsonDocument: every value
 jsonb JsonDocument: joined as jsonb with itself, a literal, a literal in front
@@ -1903,38 +1896,18 @@ ltree String | N != 4 [index exclusion guard]: 42601
 ltree String | member != 4 [index exclusion guard]: 42601
 ltree String | key C ?? 4 [index]: 42601
 ltree String | (C ??) == 4 [index exclusion guard]: 42601
-ltree String | C + text == [index exclusion guard]: true of none, not of 1
-ltree String | text + C == [index exclusion guard]: true of none, not of 1
-ltree String | C + "a" == [index exclusion guard]: true of none, not of 1
-ltree String | "a" + C == [index exclusion guard]: true of none, not of 1
-ltree String | C + "1" == [index exclusion guard]: true of none, not of 1
-ltree String | "1" + C == [index exclusion guard]: true of none, not of 1
 ltree String | key C + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
 ltree String | key number + (C + text) [index]: 42883
 ltree String | number + (C + text) == [index exclusion guard]: 42883
-ltree String | (text + number) + C == [index exclusion guard]: true of none, not of 1
-ltree String | C + (C + text) == [index exclusion guard]: true of none, not of 1
-ltree String | "1" + (C + text) == [index exclusion guard]: true of none, not of 1
 ltree String | key C + number [index]: row 1 is "text a.b7", and "ltree a.b.7" in the query
 ltree String | key number + C [index]: 42883
 ltree String | number + C == [index exclusion guard]: 42883
-ltree String | C + C == [index exclusion guard]: true of none, not of 1
-ltree String | N + text == [index exclusion guard]: true of none, not of 1 5
-ltree String | text + N == [index exclusion guard]: true of none, not of 1 5
-ltree String | N + "a" == [index exclusion guard]: true of none, not of 1 5
-ltree String | "a" + N == [index exclusion guard]: true of none, not of 1 5
-ltree String | N + "1" == [index exclusion guard]: true of none, not of 1 5
-ltree String | "1" + N == [index exclusion guard]: true of none, not of 1 5
 ltree String | key N + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
 ltree String | key number + (N + text) [index]: 42883
 ltree String | number + (N + text) == [index exclusion guard]: 42883
-ltree String | (text + number) + N == [index exclusion guard]: true of none, not of 1 5
-ltree String | N + (N + text) == [index exclusion guard]: true of none, not of 1 5
-ltree String | "1" + (N + text) == [index exclusion guard]: true of none, not of 1 5
 ltree String | key N + number [index]: row 1 is "text a.b7", and "ltree a.b.7" in the query
 ltree String | key number + N [index]: 42883
 ltree String | number + N == [index exclusion guard]: 42883
-ltree String | N + N == [index exclusion guard]: true of none, not of 1 5
 lquery String: 1 2
 lquery String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 lquery String | C == 1 [index exclusion guard]: 42883

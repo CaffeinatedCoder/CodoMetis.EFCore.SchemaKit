@@ -75,10 +75,18 @@ is rejected with a message that says how:
   itself. You can also write its text as SQL, `x.Code + Sql.Raw<string>("{Final}::text") == "a/true"`.
   In an index or an exclusion constraint, that does not work for a date, a timestamp, an interval or
   an enum mapped with `MapEnum`: the migration fails when it runs (42P17). A row guard can use all of them.
+- **A `string` in a `jsonb`, `ltree`, `vector` or `halfvec` column joined to a text,** as in `x.Doc + x.Other + x.Code == "…"`.
+  PostgreSQL merges two `jsonb` values, reads a text you wrote beside one as JSON, and puts a dot
+  between an `ltree` and a text. pgvector makes one vector of two. Your model fails to build (`NotSupportedException`). Write the text of
+  each such property as SQL: `Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == "…"`.
+  A `jsonb` or a vector next to a text column is joined as text, as in C#, and works without it. If your
+  column has a domain over one of these types, nothing in your model says so and the condition is not
+  rejected, so write the text as SQL there too.
 - **A property that can be null, passed to `Replace`.** The result would be null in the database. Your
   build fails (`SK2017`).
 - **A property with a value converter inside an expression.** The database would compute with what is
   stored. Your model fails to build (`NotSupportedException`).
 
-Each point on this page is a live test, `LambdaOverARowLiveTests`, on PostgreSQL 16 and 18 and on SQL
-Server 2022.
+Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Server 2022:
+`LambdaOverARowLiveTests`, and `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
+`vector`, `halfvec` and a domain over one.

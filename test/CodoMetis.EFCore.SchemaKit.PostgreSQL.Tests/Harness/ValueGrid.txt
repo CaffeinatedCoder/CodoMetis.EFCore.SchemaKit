@@ -2455,13 +2455,13 @@ jsonb String
   key text + N: ("Text" || "N")
   text + N ==: ("Text" || "N") = 'z{"a": 1}'
   key N + "a": ("N" || 'a')
-  N + "a" ==: ("N" || 'a') = '{"a": 1}a'
+  N + "a" ==: refused SchemaKitStrings.JoinedAsNoText
   key "a" + N: ('a' || "N")
-  "a" + N ==: ('a' || "N") = 'a{"a": 1}'
+  "a" + N ==: refused SchemaKitStrings.JoinedAsNoText
   key N + "1": ("N" || '1')
-  N + "1" ==: ("N" || '1') = '{"a": 1}1'
+  N + "1" ==: refused SchemaKitStrings.JoinedAsNoText
   key "1" + N: ('1' || "N")
-  "1" + N ==: ('1' || "N") = '1{"a": 1}'
+  "1" + N ==: refused SchemaKitStrings.JoinedAsNoText
   key N + (number + text): (("N"::text || "Number") || "Text")
   N + (number + text) ==: (("N"::text || "Number") || "Text") = '{"a": 1}7z'
   key number + (N + text): (("Number"::text || "N") || "Text")
@@ -2469,15 +2469,15 @@ jsonb String
   key (text + number) + N: (("Text" || "Number") || "N")
   (text + number) + N ==: (("Text" || "Number") || "N") = 'z7{"a": 1}'
   key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = '{"a": 1}{"a": 1}z'
+  N + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
   key "1" + (N + text): (('1' || "N") || "Text")
-  "1" + (N + text) ==: (('1' || "N") || "Text") = '1{"a": 1}z'
+  "1" + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
   key N + number: ("N"::text || "Number")
   N + number ==: ("N"::text || "Number") = '{"a": 1}7'
   key number + N: ("Number"::text || "N")
   number + N ==: ("Number"::text || "N") = '7{"a": 1}'
   key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = '{"a": 1}{"a": 1}'
+  N + N ==: refused SchemaKitStrings.JoinedAsNoText
 jsonb JsonDocument
   values: 1 = {"a": 1} | 2 = 1 | 3 = "it's" | 4 = [1, null]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4484,61 +4484,61 @@ ltree String
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   key C + text: (coalesce("C", '') || "Text")
-  C + text ==: (coalesce("C", '') || "Text") = 'a.bz'
+  C + text ==: refused SchemaKitStrings.JoinedAsNoText
   key text + C: ("Text" || coalesce("C", ''))
-  text + C ==: ("Text" || coalesce("C", '')) = 'za.b'
+  text + C ==: refused SchemaKitStrings.JoinedAsNoText
   key C + "a": (coalesce("C", '') || 'a')
-  C + "a" ==: (coalesce("C", '') || 'a') = 'a.ba'
+  C + "a" ==: refused SchemaKitStrings.JoinedAsNoText
   key "a" + C: ('a' || coalesce("C", ''))
-  "a" + C ==: ('a' || coalesce("C", '')) = 'aa.b'
+  "a" + C ==: refused SchemaKitStrings.JoinedAsNoText
   key C + "1": (coalesce("C", '') || '1')
-  C + "1" ==: (coalesce("C", '') || '1') = 'a.b1'
+  C + "1" ==: refused SchemaKitStrings.JoinedAsNoText
   key "1" + C: ('1' || coalesce("C", ''))
-  "1" + C ==: ('1' || coalesce("C", '')) = '1a.b'
+  "1" + C ==: refused SchemaKitStrings.JoinedAsNoText
   key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
   C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = 'a.b7z'
   key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
   number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7a.bz'
   key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
-  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7a.b'
+  (text + number) + C ==: refused SchemaKitStrings.JoinedAsNoText
   key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
-  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = 'a.ba.bz'
+  C + (C + text) ==: refused SchemaKitStrings.JoinedAsNoText
   key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
-  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1a.bz'
+  "1" + (C + text) ==: refused SchemaKitStrings.JoinedAsNoText
   key C + number: (coalesce("C"::text, '') || "Number")
   C + number ==: (coalesce("C"::text, '') || "Number") = 'a.b7'
   key number + C: ("Number" || coalesce("C", ''))
   number + C ==: ("Number" || coalesce("C", '')) = '7a.b'
   key C + C: (coalesce("C", '') || coalesce("C", ''))
-  C + C ==: (coalesce("C", '') || coalesce("C", '')) = 'a.ba.b'
+  C + C ==: refused SchemaKitStrings.JoinedAsNoText
   key N + text: ("N" || "Text")
-  N + text ==: ("N" || "Text") = 'a.bz'
+  N + text ==: refused SchemaKitStrings.JoinedAsNoText
   key text + N: ("Text" || "N")
-  text + N ==: ("Text" || "N") = 'za.b'
+  text + N ==: refused SchemaKitStrings.JoinedAsNoText
   key N + "a": ("N" || 'a')
-  N + "a" ==: ("N" || 'a') = 'a.ba'
+  N + "a" ==: refused SchemaKitStrings.JoinedAsNoText
   key "a" + N: ('a' || "N")
-  "a" + N ==: ('a' || "N") = 'aa.b'
+  "a" + N ==: refused SchemaKitStrings.JoinedAsNoText
   key N + "1": ("N" || '1')
-  N + "1" ==: ("N" || '1') = 'a.b1'
+  N + "1" ==: refused SchemaKitStrings.JoinedAsNoText
   key "1" + N: ('1' || "N")
-  "1" + N ==: ('1' || "N") = '1a.b'
+  "1" + N ==: refused SchemaKitStrings.JoinedAsNoText
   key N + (number + text): (("N"::text || "Number") || "Text")
   N + (number + text) ==: (("N"::text || "Number") || "Text") = 'a.b7z'
   key number + (N + text): (("Number" || "N") || "Text")
   number + (N + text) ==: (("Number" || "N") || "Text") = '7a.bz'
   key (text + number) + N: (("Text" || "Number") || "N")
-  (text + number) + N ==: (("Text" || "Number") || "N") = 'z7a.b'
+  (text + number) + N ==: refused SchemaKitStrings.JoinedAsNoText
   key N + (N + text): (("N" || "N") || "Text")
-  N + (N + text) ==: (("N" || "N") || "Text") = 'a.ba.bz'
+  N + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
   key "1" + (N + text): (('1' || "N") || "Text")
-  "1" + (N + text) ==: (('1' || "N") || "Text") = '1a.bz'
+  "1" + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
   key N + number: ("N"::text || "Number")
   N + number ==: ("N"::text || "Number") = 'a.b7'
   key number + N: ("Number" || "N")
   number + N ==: ("Number" || "N") = '7a.b'
   key N + N: ("N" || "N")
-  N + N ==: ("N" || "N") = 'a.ba.b'
+  N + N ==: refused SchemaKitStrings.JoinedAsNoText
 lquery String
   values: 1 = "a.b" | 2 = "a.*" | 3 = "" | 4 = "it's"
   C == 1: "C" = 'a.b'

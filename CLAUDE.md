@@ -1814,12 +1814,23 @@ what is still missing: `[SchemaFunction]`).
   So nothing is cast where an `ltree`, or a type `PgKeyTypes` does not know, stands further back: a text in front of one
   is joined with a dot, `5.a.b`, and the server's rejection is better; nor behind what may be two `jsonb`, by the store
   type and not by C#'s, since a `JsonElement` is one too. A member of a JSON document has no store type: its type is that
-  of the SQL the dialect reads it by, a text for one stated `xml`. What the server takes and joins otherwise than C# is
-  written as it is and is #688's: two `jsonb`, which it merges, a literal beside a `jsonb`, which it reads as JSON, and
-  the dot of an `ltree`, each a record of
-  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp`. The spelling does not see the
-  groups, so a rule for `x.Doc + (x.Other + x.Code)`, which `preview.7` had right, moves `x.Doc + x.Other` too, whose
-  index serves EF Core's query. A chain is flattened under a conversion
+  of the SQL the dialect reads it by, a text for one stated `xml`. **What the server
+  takes and joins otherwise than C# is written in a key as it is, and refused in a condition** (#688, decided by the
+  maintainer on 2026-12-26): two `jsonb`, which it merges, a literal beside a `jsonb`, which it reads as JSON, the
+  dot of an `ltree`, and pgvector's `vector` and `halfvec`, which are joined as a `jsonb` is. A domain over one is joined so too
+  and its store type does not say it, a record (`A_domain_over_such_a_type_is_joined_as_the_type_is_and_no_model_says_so`). A key is there for EF Core's query, which has the same text and is served by it
+  (`A_key_is_what_EF_Cores_query_has`); a condition answers as C# does, as #518 has it. Which operands those are is
+  `SqlSpelling.JoinedAsNoText`, the provider's word, by default none; the kernel asks it where it writes the
+  concatenation of a condition from the model's facts, and names every operand stored as such a type, one that is written
+  as a text here too, or the way out led to the next refusal, or to a nullable `jsonb` left without a cast (22P02). It is thrown when the lambda is bound, no finding with an id, so a snapshot is never asked.
+  `A_condition_is_refused_exactly_where_the_server_joins_otherwise` holds the list to the server: every operand beside
+  every other, two and three in a row, over nine store types, refused exactly where the value is not C#'s. `JoinedConditionGridLiveTests` of
+  the kernel's tests asks the same of some 30,000 over a mixed table, each type under every name a model may state, beside a
+  number and a character, and follows the way out the message names for each that is refused. Two records there: a `??` over
+  two store types, two names of one type included, is told none and is taken and merged, and a `json` that can be null
+  behind the way out is rejected. A type that
+  gets a `||` of its own goes into those tests first. A number in front of an `ltree` is no refusal: the server has no
+  operator for it. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.
@@ -1845,8 +1856,7 @@ what is still missing: `[SchemaFunction]`).
   `COALESCE` otherwise. `StoreType` is the column's own, or that of a `??` whose columns all have one, and null
   for anything else, a member of a document among it, and `IsValue` says that the SQL is a literal, which has no type of its own (#673,
   `SpelledOperandTests` of the second provider). Both are optional, so that a spelling that makes an operand need
-  not say them. With them a cast is a rule of a spelling; a refusal in a condition is not, since a spelling is not told
-  that it writes one. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
+  not say them. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
   written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
   read neither for a `??`. A string converted to `object` is a string (#537), but in a column with a store
   type of its own, which both providers' queries cast.

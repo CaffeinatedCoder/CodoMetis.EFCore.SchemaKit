@@ -1279,7 +1279,17 @@ internal static partial class LambdaTranslator
             // query written with the same lambda (#519).
             case BinaryExpression { NodeType: ExpressionType.Add } concat
                 when concat.Type == typeof(string) && ValueOperators.Contains(concat.NodeType):
-                return root.Spelling.Concatenation([.. Concatenated(concat, root).Select(operand => ConcatOperand(operand, root))]);
+            {
+                List<System.Linq.Expressions.Expression> nodes = [.. Concatenated(concat, root)];
+                List<SpelledOperand> operands = [.. nodes.Select(operand => ConcatOperand(operand, root))];
+
+                // A condition answers as C# does or is refused, and a key is there for EF Core's query, which has the
+                // same operator (#688). Only the model knows a store type, so it is not asked where the lambda is written.
+                if (root is { OfACondition: true, Facts.OfTheModel: true } && root.Spelling.JoinedAsNoText(operands) is { Count: > 0 } joined)
+                    throw new NotSupportedException(SchemaKitStrings.JoinedAsNoText(concat, [.. joined.Select(at => ((object)nodes[at], operands[at].StoreType))]));
+
+                return root.Spelling.Concatenation(operands);
+            }
 
             // A chain of ?? is one list of operands, and the spelling's to write as one: a ?? b ?? c
             // was written operand by operand, coalesce(a, coalesce(b, c)), where the query is

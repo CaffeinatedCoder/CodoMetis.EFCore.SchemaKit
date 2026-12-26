@@ -86,6 +86,10 @@ public sealed class WaysOutTests
         e.ComplexProperty(x => x.Papers, p => { p.ToJson(); p.ComplexCollection(x => x.Pages); });
     });
 
+    private static void Json(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.S).HasColumnType("jsonb");
+
+    private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
+
     private static void InTwoTables(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().SplitToTable("ware_details", t => t.Property(x => x.S));
 
     private static Action<ModelBuilder> With(Action<ModelBuilder> more) => modelBuilder => { Wares(modelBuilder); more(modelBuilder); };
@@ -225,6 +229,12 @@ public sealed class WaysOutTests
         Condition("TextOfAnIntegerStoredOtherwise", "Compare the property by itself", x => x.S + x.Cents == "a5", x => x.Cents == 5, "\"Cents\" = 5.0"),
         Condition("TextOfAnIntegerStoredOtherwise", "or write its text as SQL with the property's path",
             x => x.S + x.Cents == "a5", x => x.S + Sql.Raw<string>("trunc({Cents})::text") == "a5", "(\"S\" || coalesce((trunc(\"Cents\")::text), '')) = 'a5'"),
+        // PostgreSQL's package says which types those are, and its tests follow the way to the rows (#688).
+        new("SchemaKitStrings.JoinedAsNoText", "Write the text of each as SQL with the property's path")
+        {
+            Refused = Both(Where(x => x.S + "-" + x.A == "{}-1"), Json), Before = Both(Wares, Json),
+            Followed = Both(Where(x => Sql.Raw<string>("{S}::text") + "-" + x.A == "{}-1"), Json), Writes = "WHERE ((coalesce((\"S\"::text), '') || '-') || \"A\") = '{}-1';",
+        },
         OfAKey("LiteralNotTranslated", AsSql, x => x.S + Some, x => Sql.Raw<string>("{S} || '-1'"), "(\"S\" || '-1')"),
     ];
 

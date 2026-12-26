@@ -225,6 +225,20 @@ public abstract class SqlSpelling
     public virtual string Concatenation(IReadOnlyList<SpelledOperand> operands)
         => operands.Select(ConcatenationOperand).Aggregate((left, right) => Concatenation(left, right));
 
+    /// <summary>
+    /// The places of the operands of a concatenation that the database joins by an operator of their own type, and not as
+    /// texts: PostgreSQL merges two <c>jsonb</c>. Beside them every other operand stored as such a type. Empty where every
+    /// operand is joined as C# joins it.
+    /// </summary>
+    /// <remarks>
+    /// Asked of a condition, when its model is finalized. The condition would hold for other rows than its lambda, so
+    /// the kernel refuses it with each of the operands and its store type named, and SQL written by hand as the way
+    /// out: once they are texts, the condition has to be right. A key is not asked: it is there for EF Core's query, which
+    /// has the same operator. By default empty, so a spelling that says nothing refuses nothing.
+    /// </remarks>
+    /// <param name="operands">The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed.</param>
+    public virtual IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands) => [];
+
     /// <summary>C#'s <c>a ?? b</c>, and a chain of it, <c>a ?? b ?? c</c>: the first of the operands that is not null.</summary>
     /// <remarks>
     /// The kernel hands over a chain as one list, whatever groups the lambda put it in:
