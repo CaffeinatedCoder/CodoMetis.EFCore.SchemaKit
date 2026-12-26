@@ -88,8 +88,9 @@ same name:
 
 | Detail | What it holds | Format |
 |---|---|---|
-| `object` | the declared object the finding is about | `Pg.Index btree 's.ix' on Cust`: a checked object's `Description` |
+| `object` | the declared object the finding is about | `Pg.Index btree 's.ix' on Shop.Cust`: a checked object's `Description` |
 | `table` | the table that object is on | `s.Cust`, or `Cust` where the model states no schema; empty for an object of the model |
+| `entityType`, `baseType` | an entity type, by the full name EF Core has for it | `Shop.Account`, `Shop.Outer+Nested`: the entity type's `Name` |
 | `property` | a property, by its path in the model | `Rank`, `Address.City` |
 | `column` | a column, by its name in the database | `Address` |
 | `member` | a member of a JSON document, by its JSON names below `column` | `Inner.City` |

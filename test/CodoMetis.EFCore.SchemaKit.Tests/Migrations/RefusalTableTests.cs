@@ -264,7 +264,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable", "a declaration on a type that shares its table")
         {
-            Says = "Declare it on Crate",
+            Says = $"Declare it on {typeof(Crate).FullName}",
             Refused = Both(SharedCrates, m => m.Entity<SealedCrate>().DeclarePostgresUnchecked([On("SealNo")])),
             Without = SharedCrates,
             Corrected = Both(SharedCrates, m => m.Entity<Crate>().DeclarePostgresUnchecked([On($"({typeof(SealedCrate).FullName}).SealNo")])),
@@ -272,7 +272,7 @@ public sealed class RefusalTableTests
         },
         new("SchemaKitStrings.ReadsAnInheritedColumn", "an inherited column, on a type with a table of its own")
         {
-            Says = "declare it on Crate",
+            Says = $"declare it on {typeof(Crate).FullName}",
             Refused = Both(CratesInTwoTables, m => m.Entity<SealedCrate>().DeclarePostgresUnchecked([On("DepotId")])),
             Without = CratesInTwoTables,
             Corrected = Both(CratesInTwoTables, m => m.Entity<Crate>().DeclarePostgresUnchecked([On("DepotId")])),

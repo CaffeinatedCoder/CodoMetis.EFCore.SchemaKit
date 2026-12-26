@@ -69,8 +69,8 @@ public sealed class FindingWordsTests
     public void A_member_as_a_key_of_two_indexes_is_two_findings()
         => Assert.AreEqual(
             """
-            SK3004 table=s.Party, object=SqlServer.Index nonclustered 'ix_customers_city' on FindingCustomer, column=Address, member=City
-            SK3004 table=t.Party, object=SqlServer.Index nonclustered 'ix_suppliers_city' on FindingSupplier, column=Address, member=City
+            SK3004 table=s.Party, object=SqlServer.Index nonclustered 'ix_customers_city' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.FindingCustomer, column=Address, member=City
+            SK3004 table=t.Party, object=SqlServer.Index nonclustered 'ix_suppliers_city' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.FindingSupplier, column=Address, member=City
             """,
             Found((ss, name) => ss.Nonclustered(x => x.Address.City, name: name), "ix_customers_city", "ix_suppliers_city"));
 
@@ -79,10 +79,10 @@ public sealed class FindingWordsTests
     public void A_line_that_is_GO_in_two_indexes_is_two_findings()
         => Assert.AreEqual(
             """
-            SK3005 table=s.Party, object=SqlServer.Index nonclustered 'ix' on FindingCustomer, statement=CREATE NONCLUSTERED INDEX [ix] ON [s].[Party] ([Rank]) WHERE [Rank] > 1 /*
+            SK3005 table=s.Party, object=SqlServer.Index nonclustered 'ix' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.FindingCustomer, statement=CREATE NONCLUSTERED INDEX [ix] ON [s].[Party] ([Rank]) WHERE [Rank] > 1 /*
             GO
             */
-            SK3005 table=t.Party, object=SqlServer.Index nonclustered 'ix' on FindingSupplier, statement=CREATE NONCLUSTERED INDEX [ix] ON [t].[Party] ([Rank]) WHERE [Rank] > 1 /*
+            SK3005 table=t.Party, object=SqlServer.Index nonclustered 'ix' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.FindingSupplier, statement=CREATE NONCLUSTERED INDEX [ix] ON [t].[Party] ([Rank]) WHERE [Rank] > 1 /*
             GO
             */
             """,
@@ -105,7 +105,7 @@ public sealed class FindingWordsTests
         StringAssert.StartsWith(finding.Reason, reason);
         StringAssert.StartsWith(finding.WayOut, wayOut);
         Assert.AreEqual(
-            "SK3005: the statement that creates SqlServer.Index nonclustered 'ix' on FindingCustomer on the table 's.Party' holds text that is not carried as it is " +
+            "SK3005: the statement that creates SqlServer.Index nonclustered 'ix' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.FindingCustomer on the table 's.Party' holds text that is not carried as it is " +
             $"on every way a migration is applied. {finding.Reason} {finding.WayOut} The statement: 'CREATE NONCLUSTERED INDEX [ix] ON [s].[Party] ([Rank]) WHERE {where}'.",
             finding.Message);
     }
@@ -118,7 +118,7 @@ public sealed class FindingWordsTests
             .DeclareSqlServer(ss => [ss.Clustered(x => x.PlacedAt, name: "CX_orders_placed")]));
 
         var finding = FindingWords.Findings(context).Single();
-        var printed = $"{finding.Id}: {string.Join(", ", finding.Details)}".Replace("FindingOrder", "Order", StringComparison.Ordinal);
+        var printed = $"{finding.Id}: {string.Join(", ", finding.Details)}".Replace(typeof(FindingOrder).FullName!, "Shop.Order", StringComparison.Ordinal);
         var shown = File.ReadAllLines(Path.Combine(RepositoryLayout.Root, "README.md")).Single(line => line.StartsWith("SK3001: ", StringComparison.Ordinal));
         StringAssert.StartsWith(printed, shown);
     }

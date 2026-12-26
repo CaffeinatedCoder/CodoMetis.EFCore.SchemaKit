@@ -734,8 +734,8 @@ public sealed class SchemaOperationPlannerTests
         var differ = context.GetService<IMigrationsModelDiffer>();
 
         var error = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, Model(context)));
-        StringAssert.Contains(error.Message, "Dog declares Test.Guard unique 'ux_animal'");
-        StringAssert.Contains(error.Message, "Declare it on Animal");
+        StringAssert.Contains(error.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Dog declares Test.Guard unique 'ux_animal', but shares its table with its base type CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal.");
+        StringAssert.Contains(error.Message, "Declare it on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal,");
         Assert.ThrowsExactly<SchemaValidationException>(() => differ.HasDifferences(null, Model(context)));
     }
 
@@ -936,8 +936,8 @@ public sealed class SchemaOperationPlannerTests
         using var context = Context<PlanModels.AcrossTheTablesOfASplitEntity>();
 
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
-        StringAssert.Contains(refused.Message, "Parcel declares Test.Guard unique 'ux_code_weight', and Parcel is split over the tables Parcels, ParcelDetails");
-        StringAssert.Contains(refused.Message, "has no column in the table", "The first path without a column in the first table is named.");
+        StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel declares Test.Guard unique 'ux_code_weight', and CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel is split over the tables Parcels, ParcelDetails");
+        StringAssert.Contains(refused.Message, " The path 'Weight' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel has no column in the table 'Parcels'.", "The first path without a column in the first table is named.");
     }
 
     /// <summary>
@@ -966,8 +966,8 @@ public sealed class SchemaOperationPlannerTests
         using var own = Context<PlanModels.OnADerivedTypeWithItsOwnTable>();
 
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => inherited.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(inherited)));
-        StringAssert.Contains(refused.Message, "Dog declares Test.Guard unique 'ux_dog_name', which reads 'Name'. Dog inherits that property from Animal");
-        StringAssert.Contains(refused.Message, "declare it on Animal");
+        StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Dog declares Test.Guard unique 'ux_dog_name', which reads 'Name'. CodoMetis.EFCore.SchemaKit.Tests.Migrations.Dog inherits that property from CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal");
+        StringAssert.Contains(refused.Message, "declare it on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal.");
 
         CollectionAssert.AreEqual(new[] { "CREATE UNIQUE INDEX ux_trick ON Dogs (Trick);" }, Created(Provider.Npgsql, own));
     }
@@ -979,7 +979,7 @@ public sealed class SchemaOperationPlannerTests
         using var context = Context<PlanModels.OnATypeWithoutATable>();
 
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => context.GetService<IMigrationsModelDiffer>().GetDifferences(null, Model(context)));
-        StringAssert.Contains(refused.Message, "Animal declares Test.Guard unique 'ux_animal', but is not mapped to a table");
+        StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal declares Test.Guard unique 'ux_animal', but is not mapped to a table");
     }
 
     /// <summary>

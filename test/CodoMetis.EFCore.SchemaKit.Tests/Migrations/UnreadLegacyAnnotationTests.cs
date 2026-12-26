@@ -113,7 +113,7 @@ public sealed class UnreadLegacyAnnotationTests
             var differ = context.GetService<IMigrationsModelDiffer>();
 
             var refused = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(null, SchemaOperationPlannerTests.Model(context)));
-            StringAssert.Contains(refused.Message, "Animal carries the annotation 'CustomIndex:CompositeIndexes' in the context's own model");
+            StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal carries the annotation 'CustomIndex:CompositeIndexes' in the context's own model");
             Assert.ThrowsExactly<SchemaValidationException>(() => differ.HasDifferences(null, SchemaOperationPlannerTests.Model(context)));
         }
     }

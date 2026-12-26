@@ -57,13 +57,13 @@ public sealed class SqlServerKeyTypeTests
 
         Assert.AreEqual("SK3003", finding.Id);
         Assert.AreEqual("Customers", finding.Table);
-        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Customers_Name' on Customer", finding.Object);
+        Assert.AreEqual("SqlServer.Index nonclustered 'IX_Customers_Name' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Customer", finding.Object);
         Assert.AreEqual("Name", finding.Property);
         Assert.AreEqual("nvarchar(max)", finding.StoreType);
         StringAssert.Contains(finding.WayOut, "HasMaxLength(…)");
         StringAssert.Contains(finding.WayOut, "include: of ss.Nonclustered(…)");
         Assert.AreEqual(
-            "SK3003: 'Name' is a key of SqlServer.Index nonclustered 'IX_Customers_Name' on Customer on the table 'Customers', and its column has the type " +
+            "SK3003: 'Name' is a key of SqlServer.Index nonclustered 'IX_Customers_Name' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Customer on the table 'Customers', and its column has the type " +
             $"'nvarchar(max)', which SQL Server does not take as the key of an index. {finding.WayOut}",
             finding.Message);
         CollectionAssert.AreEquivalent(
@@ -115,7 +115,7 @@ public sealed class SqlServerKeyTypeTests
 
         var findings = Refused(context);
         CollectionAssert.AreEqual(new[] { "Title", "Tag" }, findings.Select(finding => finding.Property).ToList());
-        Assert.IsTrue(findings.TrueForAll(finding => finding.Object == "SqlServer.Index clustered 'CX_tickets' on Ticket"));
+        Assert.IsTrue(findings.TrueForAll(finding => finding.Object == "SqlServer.Index clustered 'CX_tickets' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket"));
     }
 
     /// <summary>
@@ -140,7 +140,7 @@ public sealed class SqlServerKeyTypeTests
         var finding = Refused(refused).Single();
         Assert.AreEqual(("nvarchar(50)", true, "true"), (finding.StoreType, finding.Sparse, finding.Details["sparse"]));
         Assert.AreEqual(
-            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on Ticket on the table 'Tickets', and its column of the type " +
+            "SK3003: 'Tag' is a key of SqlServer.Index clustered 'CX_tag' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness.Ticket on the table 'Tickets', and its column of the type " +
             $"'nvarchar(50)' is sparse, which the key of a clustered index cannot be on SQL Server. {finding.WayOut}",
             finding.Message);
         StringAssert.Contains(finding.WayOut, "take IsSparse() off the property");

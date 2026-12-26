@@ -386,7 +386,7 @@ public sealed class SqliteExpressionIndexTests
         // relations of the default schema: SQLite has no schema, no sequence, and no index
         // behind a constraint that takes a name.
         Assert.AreEqual(
-            "SK1001: Probe.SqliteIndex index 'IX_shared' on Person and the index 'IX_shared' on 'Pets' both claim the name 'IX_shared' among "
+            "SK1001: Probe.SqliteIndex index 'IX_shared' on CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness.Person and the index 'IX_shared' on 'Pets' both claim the name 'IX_shared' among "
             + "the tables and indexes of the database. The database keeps a name once there: give one of them another name.",
             index!.Message);
     }

@@ -201,6 +201,6 @@ public sealed class LegacyHandoverTests
     {
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => LegacyFixture.DiffTo<MovedModels.DeclaredAndTheOldAnnotationKept>());
 
-        StringAssert.Contains(refused.Message, "Slot carries the annotation 'CustomExclusion:Constraints' in the context's own model");
+        StringAssert.Contains(refused.Message, "Legacy5x.Slot carries the annotation 'CustomExclusion:Constraints' in the context's own model");
     }
 }

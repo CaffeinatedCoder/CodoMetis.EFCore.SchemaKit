@@ -243,8 +243,8 @@ public sealed class NameClaimTests
 
         Assert.AreEqual("ux_shared", collision.Name);
         // In the order of the model's entity types.
-        Assert.AreEqual("Test.Guard unique 'ux_shared' on Thing", collision.First);
-        Assert.AreEqual("Test.Guard unique 'ux_shared' on Animal", collision.Second);
+        Assert.AreEqual("Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing", collision.First);
+        Assert.AreEqual("Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal", collision.Second);
     }
 
     /// <summary>
@@ -306,11 +306,11 @@ public sealed class NameClaimTests
 
         Assert.AreEqual(SchemaDiagnostic.PossibleNameCollision.DiagnosticId, possible.Id);
         // In the order of the model's entity types.
-        Assert.AreEqual(("UX_SHARED", "Test.Guard unique 'UX_SHARED' on Thing"), (possible.FirstName, possible.First));
-        Assert.AreEqual(("ux_shared", "Test.Guard unique 'ux_shared' on Animal"), (possible.SecondName, possible.Second));
+        Assert.AreEqual(("UX_SHARED", "Test.Guard unique 'UX_SHARED' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing"), (possible.FirstName, possible.First));
+        Assert.AreEqual(("ux_shared", "Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal"), (possible.SecondName, possible.Second));
         Assert.AreEqual("the tables and sequences of the default schema", possible.FirstNamespace);
         Assert.AreEqual(possible.FirstNamespace, possible.SecondNamespace);
-        StringAssert.StartsWith(possible.Message, "SK1002: Test.Guard unique 'UX_SHARED' on Thing claims the name 'UX_SHARED' among the tables and sequences of the default schema, and Test.Guard unique 'ux_shared' on Animal the name 'ux_shared' among ");
+        StringAssert.StartsWith(possible.Message, "SK1002: Test.Guard unique 'UX_SHARED' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing claims the name 'UX_SHARED' among the tables and sequences of the default schema, and Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal the name 'ux_shared' among ");
     }
 
     /// <summary>
@@ -321,10 +321,10 @@ public sealed class NameClaimTests
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void Names_that_differ_in_case_may_be_one_name_whichever_contributors_claim_them(Provider provider)
     {
-        Assert.AreEqual("Test.Loose loose 'ux_shared' on Thing", TheCollision<ClaimModels.TwoContributorsOfOneName>(provider).First);
+        Assert.AreEqual("Test.Loose loose 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing", TheCollision<ClaimModels.TwoContributorsOfOneName>(provider).First);
 
         var possible = ThePossibleCollision<ClaimModels.TwoContributorsNamesThatDifferInCase>(provider);
-        Assert.AreEqual(("Test.Loose loose 'UX_SHARED' on Thing", "Test.Guard unique 'ux_shared' on Animal"), (possible.First, possible.Second));
+        Assert.AreEqual(("Test.Loose loose 'UX_SHARED' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing", "Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal"), (possible.First, possible.Second));
     }
 
     /// <summary>

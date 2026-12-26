@@ -133,6 +133,18 @@ internal static partial class FindingWords
                     if (!finding.Message.Contains(one, StringComparison.Ordinal)) yield return $"does not name '{one}' of its {several} in its message: {finding.Message}";
                 }
 
+        // One party of several: a declared object, on an entity type or of the model, or something of EF
+        // Core's own, which its words begin with. A declaration without a name is shown by its
+        // properties, so what every one of a table's has is the end.
+        foreach (var named in new[] { "first", "second", "holder" })
+            if (details.TryGetValue(named, out var party))
+            {
+                if (!party.StartsWith("the ", StringComparison.Ordinal) && !party.StartsWith("EF Core's ", StringComparison.Ordinal)
+                    && !party.EndsWith(" of the model", StringComparison.Ordinal) && model.Model.GetEntityTypes().All(type => !party.EndsWith($" on {type.Name}", StringComparison.Ordinal)))
+                    yield return $"names '{party}' as its {named}, which ends in no entity type's full name.";
+                if (!finding.Message.Contains(party, StringComparison.Ordinal)) yield return $"does not name '{party}', its {named}, in its message: {finding.Message}";
+            }
+
         if (details.TryGetValue("statement", out var statement) && !finding.Message.Contains($"'{statement}'", StringComparison.Ordinal))
             yield return $"does not show its statement in its message: {finding.Message}";
 
@@ -146,6 +158,13 @@ internal static partial class FindingWords
         if (details.TryGetValue("column", out var column) && columns.All(known => known.Name != column)
             && model.Model.GetEntityTypes().SelectMany(type => type.GetComplexProperties()).All(document => document.ComplexType.GetContainerColumnName() != column))
             yield return $"names '{column}' as a column, and the model has none of that name.";
+
+        foreach (var named in new[] { "entityType", "baseType" })
+            if (details.TryGetValue(named, out var type))
+            {
+                if (model.Model.GetEntityTypes().All(known => known.Name != type)) yield return $"names '{type}' as its {named}, and no entity type of the model has that full name.";
+                if (!finding.Message.Contains(type, StringComparison.Ordinal)) yield return $"does not name '{type}', its {named}, in its message: {finding.Message}";
+            }
 
         if (details.TryGetValue("property", out var path) && properties.All(known => known.Path != path))
             yield return $"names '{path}' as a property, and the model has none by that path.";
@@ -165,14 +184,14 @@ internal static partial class FindingWords
             if (details.TryGetValue(sentence, out var said) && !said.EndsWith('.')) yield return $"has a {sentence} that ends in no sentence: {said}";
     }
 
-    // Pg.Index btree 's.ix' on Cust: an owner and a kind the entity type declares, or the model. A
+    // Pg.Index btree 's.ix' on Shop.Cust: an owner and a kind the entity type declares, or the model. A
     // default name is not said by the declaration, so a name is held to it where it states one.
     private static (string? Error, IEntityType? Type) Declared(string described, IRelationalModel model)
     {
-        if (Description().Match(described) is not { Success: true } match) return ($"'{described}' is no description of a declared object, as Pg.Index btree 's.ix' on Cust is.", null);
+        if (Description().Match(described) is not { Success: true } match) return ($"'{described}' is no description of a declared object, as Pg.Index btree 's.ix' on Shop.Cust is.", null);
 
         var on = match.Groups["type"].Value;
-        List<IReadOnlyAnnotatable> places = on.Length == 0 ? [model.Model] : [.. model.Model.GetEntityTypes().Where(type => type.ShortName() == on)];
+        List<IReadOnlyAnnotatable> places = on.Length == 0 ? [model.Model] : [.. model.Model.GetEntityTypes().Where(type => type.Name == on)];
         var kind = $"\"$kind\":\"{match.Groups["kind"].Value}\"";
         var stated = $"\"name\":\"{match.Groups["name"].Value.Split('.')[^1]}\"";
         foreach (var place in places)

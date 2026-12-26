@@ -396,8 +396,11 @@ internal sealed class SchemaOperationPlanner(IServiceProvider services) : ISchem
 
     // What a statement is for, as the migration says it of one that runs outside a transaction:
     // the object by the name the database has for it, which a declaration without a name lacks.
+    // The text is written into the migration (StatementStamp), so it is no description: it has the
+    // entity type's short name, as every migration scaffolded before #676 has it.
     private static string Subject(DeclaredObject resolved, ISchemaDescriptor descriptor)
-        => SchemaKitStrings.TheObject(resolved.Declaration.Owner, descriptor.Name, resolved.Place);
+        => SchemaKitStrings.TheObject(
+            resolved.Declaration.Owner, descriptor.Name, resolved.EntityType is { } entityType ? $"on {entityType.ShortName()}" : resolved.Place);
 
     private static SchemaSql For(SchemaSql sql, DeclaredObject resolved, ISchemaDescriptor descriptor)
     {

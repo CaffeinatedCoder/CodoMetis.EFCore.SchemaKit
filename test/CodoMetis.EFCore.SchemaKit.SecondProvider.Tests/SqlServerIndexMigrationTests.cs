@@ -341,7 +341,7 @@ public sealed class SqlServerIndexMigrationTests
         var primary = Collision<Sales.NamedLikeThePrimaryKey>()!.Diagnostics.Single();
         Assert.AreEqual("SK1001", primary.Id);
         Assert.AreEqual(
-            "SK1001: Probe.SqlServerIndex nonclustered 'PK_Orders' on Order and the primary key 'PK_Orders' of 'Orders' both claim the name "
+            "SK1001: Probe.SqlServerIndex nonclustered 'PK_Orders' on CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness.Order and the primary key 'PK_Orders' of 'Orders' both claim the name "
             + "'PK_Orders' among the indexes of table 'Orders'. The database keeps a name once there: give one of them another name.",
             primary.Message);
 

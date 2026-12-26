@@ -48,6 +48,9 @@ public sealed class RefusalTableTests
 
     private static void NonclusteredKey(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().HasKey(x => x.Id).IsClustered(false);
 
+    /// <summary>Beside <see cref="Folders" />: the key leaves the table's clustered index to a declared one.</summary>
+    private static void Heap(ModelBuilder modelBuilder) => modelBuilder.Entity<Folder>().HasKey(x => x.Id).IsClustered(false);
+
     private static Action<ModelBuilder> Both(Action<ModelBuilder> tables, Action<ModelBuilder> declare) => modelBuilder => { tables(modelBuilder); declare(modelBuilder); };
 
     private static Action<ModelBuilder> Declared(params ISqlServerObject[] declared) => Both(Folders, m => m.Entity<Folder>().DeclareSqlServerUnchecked(declared));
@@ -86,6 +89,12 @@ public sealed class RefusalTableTests
         new("SK3001", "a second clustered index")
         {
             Refused = Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }), Without = Folders, Corrected = Declared(On("A") with { Name = "cx" }),
+        },
+        new("SK3001", "a second clustered index beside a declared one")
+        {
+            Refused = Both(Heap, Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }, new SqlServerIndex.Clustered([new SqlServerKey("B")]) { Name = "cx_b" })),
+            Without = Both(Folders, Heap),
+            Corrected = Both(Heap, Declared(new SqlServerIndex.Clustered([new SqlServerKey("A")]) { Name = "cx" }, new SqlServerIndex.Nonclustered([new SqlServerKey("B")]) { Name = "cx_b" })),
         },
         new("SK3002", "a filter with an OR")
         {

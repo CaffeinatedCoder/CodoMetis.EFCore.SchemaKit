@@ -670,6 +670,14 @@ public sealed record TestNeedyDescriptor(QualifiedName Name, ValueList<Dependenc
             [.. needs.Select(Dependency (need) =>
             {
                 var (owner, needed) = (need[..need.IndexOf(':')], need[(need.IndexOf(':') + 1)..]);
+
+                // One of a table's, Test.Guard:s.ledger/tr: by the table it is in and its own name.
+                if (needed.Split('/') is [var table, var within])
+                {
+                    var on = SampleNames.Qualified(table, resolver);
+                    return new Dependency.SchemaObject(owner, new SchemaScope.Table(new TableRef(on.Schema, on.Name)), new QualifiedName(null, resolver.Dialect.Identifier(within)));
+                }
+
                 var qualified = needed.Contains('.') ? SampleNames.Qualified(needed, resolver) : named with { Name = resolver.Dialect.Identifier(needed) };
                 return new Dependency.SchemaObject(owner, new SchemaScope.Schema(qualified.Schema), qualified);
             })]);

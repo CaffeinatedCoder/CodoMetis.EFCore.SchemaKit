@@ -96,7 +96,7 @@ public sealed class ModelCheckTests
         var down = Assert.ThrowsExactly<SchemaValidationException>(() => differ.GetDifferences(Model(context), null));
 
         CollectionAssert.AreEqual(
-            new[] { "SK1001", "TEST1001 Thing Test.Guard unique 'ux_shared' on Thing", "TEST1001 Animal Test.Guard unique 'ux_shared' on Animal" },
+            new[] { "SK1001", "TEST1001 Thing Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing", "TEST1001 Animal Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal" },
             up.Diagnostics.Select(finding => finding is TableFinding own ? $"{own.Id} {own.Table} {own.Object}" : finding.Id).ToList(),
             up.Message);
         Assert.AreEqual(up.Message, down.Message);
@@ -130,7 +130,7 @@ public sealed class ModelCheckTests
         var check = guards.Checked.Single();
         Assert.AreSame(model, check.Model);
         CollectionAssert.AreEqual(
-            new[] { "Test.Guard unique 'UX_SHARED' on Thing", "Test.Guard unique 'ux_shared' on Animal" },
+            new[] { "Test.Guard unique 'UX_SHARED' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing", "Test.Guard unique 'ux_shared' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal" },
             check.Objects.Select(item => item.Description).ToList());
 
         foreach (var item in check.Objects)
@@ -269,9 +269,9 @@ public sealed class ModelCheckTests
         => CollectionAssert.AreEquivalent(
             new[]
             {
-                "s.Cust: Test.Guard unique 's.ux' on Animal",
-                "t.Cust: Test.Guard unique 't.ux' on Thing",
-                "Dogs: Test.Guard unique 'ux_dog' on Dog",
+                "s.Cust: Test.Guard unique 's.ux' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal",
+                "t.Cust: Test.Guard unique 't.ux' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing",
+                "Dogs: Test.Guard unique 'ux_dog' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Dog",
             },
             Findings<OneNameInTwoSchemas>(provider, context => (Guards(context).AgainstAColumn, Guards(context).InTwoStatements) = (new SaidFinding("", ""), true))
                 .Select(finding => $"{finding.Details["table"]}: {finding.Details["object"]}").ToList());
@@ -285,9 +285,9 @@ public sealed class ModelCheckTests
         CollectionAssert.AreEquivalent(
             new[]
             {
-                "Cars: Test.Guard unique 'ux_plate_Cars' on Vehicle",
-                "Roadsters: Test.Guard unique 'ux_plate_Roadsters' on Vehicle",
-                "Trucks: Test.Guard unique 'ux_plate_Trucks' on Vehicle",
+                "Cars: Test.Guard unique 'ux_plate_Cars' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Vehicle",
+                "Roadsters: Test.Guard unique 'ux_plate_Roadsters' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Vehicle",
+                "Trucks: Test.Guard unique 'ux_plate_Trucks' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Vehicle",
             },
             findings.Select(finding => $"{finding.Details["table"]}: {finding.Details["object"]}").ToList());
     }

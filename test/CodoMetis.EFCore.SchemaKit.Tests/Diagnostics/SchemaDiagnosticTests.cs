@@ -68,7 +68,7 @@ public sealed class SchemaDiagnosticTests
         Assert.IsTrue(member is { IsFamilyOrAssembly: true, IsVirtual: true, IsAbstract: false });
         Assert.AreEqual("SK9001", member.GetCustomAttribute<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>()?.DiagnosticId);
         CollectionAssert.AreEqual(new[] { typeof(string), typeof(string) }, member.GetParameters().Select(parameter => parameter.ParameterType).ToList());
-        Assert.AreSame(Collision, Collision.SaidOf("Test.Guard unique 'ux' on Thing", "Thing"));
+        Assert.AreSame(Collision, Collision.SaidOf("Test.Guard unique 'ux' on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing", "Thing"));
 
         CollectionAssert.AreEqual(
             new[] { "SchemaDiagnostic.SaidOf" },

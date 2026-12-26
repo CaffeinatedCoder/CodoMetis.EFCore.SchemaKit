@@ -23,8 +23,12 @@ internal sealed record DeclaredObject(ISchemaContributor Contributor, ISchemaDes
     /// <summary>Whether the declaration is the model's own, and on no entity type.</summary>
     public bool OfTheModel => EntityType is null;
 
-    /// <summary>Where a message says the declaration is: <c>on Thing</c>, or <c>of the model</c>.</summary>
-    public string Place => EntityType is { } entityType ? $"on {entityType.ShortName()}" : "of the model";
+    /// <summary>
+    /// Where a message says the declaration is: <c>on Shop.Thing</c>, by the full name EF Core has for
+    /// the entity type, or <c>of the model</c>. Two entity types can share a short name, and two objects
+    /// of one name on them were one in every list that is distinct by the description (#676).
+    /// </summary>
+    public string Place => EntityType is { } entityType ? $"on {entityType.Name}" : "of the model";
 
     /// <summary>What declares the object, at the beginning of a sentence: the entity type, or <c>The model</c>.</summary>
     public string Declaring => EntityType?.ShortName() ?? "The model";
@@ -236,8 +240,8 @@ internal sealed class DeclaredObjects(IServiceProvider services)
     /// index reads twice is one mistake, and two indexes that read it are two.
     /// </para>
     /// <para>
-    /// A member is its entity type's, and is told by the entity type itself: the finding names that by
-    /// its short name, which two entity types can have, and each of them has a member to fix.
+    /// A member is its entity type's, and is told by the entity type itself, whatever the finding calls
+    /// that: each entity type has a member to fix.
     /// </para>
     /// </remarks>
     private void Written(List<DeclaredObject> objects, List<SchemaDiagnostic> findings)
@@ -603,7 +607,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
         // A declaration nothing lands would produce nothing, without an error.
         if (landings.Count == 0)
-            throw NoTable(SchemaKitStrings.DeclaredOnUnmappedType(entityType.ShortName(), DeclarationCodec.Describe(declaration)), entityType, declaration, []);
+            throw NoTable(SchemaKitStrings.DeclaredOnUnmappedType(entityType.Name, DeclarationCodec.Describe(declaration)), entityType, declaration, []);
 
         // An entity split over tables: the declaration is in the one that has its columns.
         if (landings is [{ IsCopy: false }] && Landings.Fragments(entityType) is { Count: > 1 } fragments)
@@ -644,7 +648,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         }
         catch (InvalidOperationException missing) when (MissingColumn.PathOf(missing) is { } path && InheritedFrom(entityType, path) is { } owner)
         {
-            throw OfTheBaseType(SchemaKitStrings.ReadsAnInheritedColumn(entityType.ShortName(), DeclarationCodec.Describe(declaration), path, owner.ShortName()), entityType, declaration, owner, missing);
+            throw OfTheBaseType(SchemaKitStrings.ReadsAnInheritedColumn(entityType.Name, DeclarationCodec.Describe(declaration), path, owner.Name), entityType, declaration, owner, missing);
         }
     }
 
@@ -670,7 +674,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, IReadOnlyList<StoreObjectIdentifier> fragments, bool own)
     {
         List<(StoreObjectIdentifier Table, ISchemaDescriptor Descriptor)> fits = [];
-        InvalidOperationException? first = null;
+        (InvalidOperationException Refused, string Path, StoreObjectIdentifier Table)? first = null;
 
         foreach (var table in fragments)
         {
@@ -678,19 +682,19 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             {
                 fits.Add((table, contributor.Resolve(declaration, Resolvers.Create(entityType, table, declaration))));
             }
-            catch (InvalidOperationException missing) when (MissingColumn.PathOf(missing) is not null)
+            catch (InvalidOperationException missing) when (MissingColumn.PathOf(missing) is { } path)
             {
-                first ??= missing;
+                first ??= (missing, path, table);
             }
         }
 
         ValueList<string> names = [.. fragments.Select(table => table.DisplayName())];
         var tables = string.Join(", ", names);
         if (fits.Count == 0)
-            throw NoTable(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names, first);
+            throw NoTable(SchemaKitStrings.ReadsColumnsOfSeveralFragments(entityType.Name, DeclarationCodec.Describe(declaration), tables), entityType, declaration, names, first);
 
         if (own && fits.Count > 1 && fits[0].Descriptor.Dependencies.Any(dependency => dependency is Dependency.WholeTable))
-            throw NoTable(SchemaKitStrings.HandWrittenSqlOnASplitEntity(entityType.ShortName(), DeclarationCodec.Describe(declaration), tables), entityType, declaration, names);
+            throw NoTable(SchemaKitStrings.HandWrittenSqlOnASplitEntity(entityType.Name, DeclarationCodec.Describe(declaration), tables), entityType, declaration, names);
 
         return fits[0];
     }
@@ -704,14 +708,16 @@ internal sealed class DeclaredObjects(IServiceProvider services)
         public SchemaDiagnostic Finding { get; } = finding;
     }
 
-    private static Refusal NoTable(string text, IReadOnlyEntityType entityType, ISchemaObject declaration, ValueList<string> tables, Exception? inner = null)
+    private static Refusal NoTable(string text, IReadOnlyEntityType entityType, ISchemaObject declaration, ValueList<string> tables,
+        (InvalidOperationException Refused, string Path, StoreObjectIdentifier Table)? missing = null)
         => new(text, new SchemaDiagnostic.NoSingleTable(
-            entityType.ShortName(), DeclarationCodec.Describe(declaration), tables,
-            // Which path has no column is the resolver's to say, and a finding has no inner exception.
-            inner is null ? text : $"{text} {inner.Message}"), inner);
+            entityType.Name, DeclarationCodec.Describe(declaration), tables,
+            // A finding has no inner exception, so which path has no column is in its message: the
+            // resolver's sentence, with the entity type under the name the rest of the message has.
+            missing is { } column ? $"{text} {SchemaKitStrings.PathHasNoColumn(entityType.Name, column.Path, column.Table.DisplayName())}" : text), missing?.Refused);
 
     private static Refusal OfTheBaseType(string text, IReadOnlyEntityType entityType, ISchemaObject declaration, IReadOnlyEntityType baseType, Exception? inner = null)
-        => new(text, new SchemaDiagnostic.BelongsToBaseType(entityType.ShortName(), DeclarationCodec.Describe(declaration), baseType.ShortName(), text), inner);
+        => new(text, new SchemaDiagnostic.BelongsToBaseType(entityType.Name, DeclarationCodec.Describe(declaration), baseType.Name, text), inner);
 
     /// <summary>The declaration's objects, or in the context's own model the finding in their place.</summary>
     private void Read(DeclaredModel read, IRelationalModel model, ISchemaContributor contributor, IReadOnlyEntityType entityType, ISchemaObject declaration, bool ofAnEarlierPackage = false)
@@ -723,7 +729,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
             // it would leave no way to migrate off it, nor back to it.
             if (TableOwner(entityType) is { } owner && IsOwn(model))
                 throw OfTheBaseType(
-                    SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable(entityType.ShortName(), DeclarationCodec.Describe(declaration), owner.ShortName()),
+                    SchemaKitStrings.DeclaredOnDerivedTypeOfSharedTable(entityType.Name, DeclarationCodec.Describe(declaration), owner.Name),
                     entityType, declaration, owner);
 
             // All of them or none: a copy refused in one table leaves no object in another.
@@ -884,7 +890,7 @@ internal sealed class DeclaredObjects(IServiceProvider services)
 
             if (legacy.Count > 0 && IsOwn(model))
                 read.Findings.AddRange(legacy.Distinct(StringComparer.Ordinal).Select(annotation => new SchemaDiagnostic.LegacyAnnotation(
-                    entityType.ShortName(), annotation, SchemaKitStrings.LegacyAnnotationInTheModel(entityType.ShortName(), annotation))));
+                    entityType.Name, annotation, SchemaKitStrings.LegacyAnnotationInTheModel(entityType.Name, annotation))));
         }
 
         // Not asked for nothing: a context that declares nothing never builds the dialect.

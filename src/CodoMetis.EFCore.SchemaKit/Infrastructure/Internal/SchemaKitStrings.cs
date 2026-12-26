@@ -443,7 +443,7 @@ internal static class SchemaKitStrings
         => $"'{storeType}' cannot be written into a statement as a store type: only a type name of plain words, with numbers " +
            "in parentheses where it has them, or a name in double quotes, each with its schema in front where it has one. Write the expression that needs it as SQL by hand.";
 
-    public static string PathHasNoColumn(string entity, string path, TableRef table)
+    public static string PathHasNoColumn(string entity, string path, string table)
         => $"The path '{path}' on {entity} has no column in the table '{table}'.";
 
     public static string ReadsAnInheritedColumn(string entity, string declaration, string path, string owner)

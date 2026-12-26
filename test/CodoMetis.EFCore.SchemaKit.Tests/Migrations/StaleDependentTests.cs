@@ -230,7 +230,7 @@ public sealed class StaleDependentTests
     private const string Saw = "Test.Routine routine {\"name\":\"saw\"} of the model";
     private const string Bench = "Test.Routine routine {\"name\":\"bench\"} of the model";
     private const string Domain = "Test.Domain domain {\"name\":\"dom\"} of the model";
-    private const string TheTrigger = "Test.Guard trigger 'tr_lock' on Shed";
+    private const string TheTrigger = "Test.Guard trigger 'tr_lock' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Shed";
 
     private static Planned<TModel> Context<TModel>(Provider provider, Action<IServiceCollection>? more = null)
         where TModel : IPlanModel
@@ -352,7 +352,7 @@ public sealed class StaleDependentTests
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
     public void Copies_of_a_TPC_root_that_stay_are_refused(Provider provider)
     {
-        const string stale = $"Test.Guard trigger 'tr_lock' on Vehicle stays and needs {Saw}, which the migration drops";
+        const string stale = $"Test.Guard trigger 'tr_lock' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Vehicle stays and needs {Saw}, which the migration drops";
         StringAssert.Contains(Refused<StaleModels.OnTpcCallsSaw, StaleModels.OnTpcCallsAChangedSaw>(provider), stale);
         StringAssert.Contains(Refused<StaleModels.OnTpcCallsAChangedSaw, StaleModels.OnTpcCallsSaw>(provider), stale);
     }

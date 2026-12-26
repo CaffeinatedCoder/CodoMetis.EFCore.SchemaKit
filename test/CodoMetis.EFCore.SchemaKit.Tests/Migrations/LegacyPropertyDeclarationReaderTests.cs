@@ -156,7 +156,7 @@ public sealed class LegacyPropertyDeclarationReaderTests
     {
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => Diff<MarkedModels.Undeclared, MarkedModels.InTheOldFormat>(WithTheMarkReader));
 
-        StringAssert.Contains(refused.Message, "Burrow carries the annotation 'Old:Marked' in the context's own model");
+        StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Burrow carries the annotation 'Old:Marked' in the context's own model");
     }
 
     /// <summary>

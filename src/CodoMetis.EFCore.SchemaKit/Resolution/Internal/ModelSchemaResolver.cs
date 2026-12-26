@@ -177,7 +177,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         // Asked of the declared property in this table, as its column is. A snapshot holds the type
         // as an annotation and a configured model computes it from the mapping: one answer.
         return walked.Property!.GetColumnType(_storeObject)
-               ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
+               ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable.ToString()), path);
     }
 
     public override string? Collation(string path)
@@ -205,7 +205,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         // snapshot holds the property's annotation as the model has it: one answer.
         var property = walked.Property!;
         if (property.GetColumnName(_storeObject) is null)
-            throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
+            throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable.ToString()), path);
 
         return property.GetCollation(_storeObject);
     }
@@ -335,7 +335,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         if (walked.Document is null)
         {
             var own = walked.Property!.GetColumnName(_storeObject)
-                      ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
+                      ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable.ToString()), path);
             var column = Forwarded(own);
             return (new SqlFragment(Dialect.Delimit(column), [new Dependency.Column(Table, column, role)], own, isColumn: true, findings: Of(column)), own);
         }
@@ -346,7 +346,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         var ownContainer = (walked.Document.GetMappedStoreObjects(StoreObjectType.Table).Contains(_storeObject)
                                ? walked.Document.ComplexType.GetContainerColumnName()
                                : null)
-                           ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable), path);
+                           ?? throw MissingColumn.Refusal(SchemaKitStrings.PathHasNoColumn(_entityType.ShortName(), path, _ownTable.ToString()), path);
         var container = Forwarded(ownContainer);
 
         // The document itself: a column like any other, of the document's type.
@@ -356,7 +356,7 @@ internal sealed class ModelSchemaResolver : TableResolver
         var member = new JsonMember(container, [.. walked.JsonNames], KindOf(walked), JsonStoreType(walked, path), MappingOf(walked, path));
         var written = Dialect.JsonMember(member, Sql);
         if (TypeOfTheSnapshot(walked, member, written) is { } snapshotType)
-            written = written.WithFinding(new SchemaDiagnostic.JsonMemberTypeNotKept(_entityType.ShortName(), path, member.StoreType, snapshotType, usedBy: []));
+            written = written.WithFinding(new SchemaDiagnostic.JsonMemberTypeNotKept(_entityType.Name, path, member.StoreType, snapshotType, usedBy: []));
 
         // The document's column and the names, never the SQL: a member rendered differently is
         // still the same name. It is read as an expression wherever it stands, since that is what

@@ -149,7 +149,7 @@ public sealed class LegacyDeclarationReaderTests
     {
         var refused = Assert.ThrowsExactly<SchemaValidationException>(() => Diff<LegacyModels.Undeclared, LegacyModels.InTheOldFormat>(WithTheReader));
 
-        StringAssert.Contains(refused.Message, "Animal carries the annotation 'Old:Guard' in the context's own model");
+        StringAssert.Contains(refused.Message, "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal carries the annotation 'Old:Guard' in the context's own model");
     }
 
     /// <summary>
