@@ -24,24 +24,31 @@ public sealed class ConcatenationStoreTypeLiveTests
     private static readonly (string StoreType, string Doc, string Other)[] Texts =
         [("text", "A", "b"), ("varchar(10)", "A", "b"), ("character(3)", "abc", "def"), ("citext", "A", "b"), ("name", "A", "b"), ("email", "A", "b")];
 
-    /// <summary>A key for each place such a string stands in, whatever its type does with the others.</summary>
-    private static readonly Expression<Func<Paper, string>>[] Keys =
+    /// <summary>Such a string in front of a number, by itself, as a <c>??</c> and as one that can be null.</summary>
+    private static readonly Expression<Func<Paper, string>>[] InFrontOfANumber =
     [
-        // The two of the issue, behind a number and in front of one, and a value in front.
-        x => x.Total + (x.Doc + x.Code), x => x.Doc + (x.Total + x.Code), x => 7 + (x.Doc + x.Code), x => (object)x.Doc + (x.Total + x.Code),
-        // One that can be null, and a ?? of such columns.
-        x => x.Total + (x.Maybe + x.Code), x => x.Maybe + (x.Total + x.Code), x => x.Code + x.Maybe, x => x.Maybe + x.Code,
-        x => (x.Maybe ?? x.Doc) + (x.Total + x.Code), x => x.Total + ((x.Maybe ?? x.Doc) + x.Code), x => (x.Maybe ?? "1") + (x.Total + x.Code),
+        x => x.Doc + (x.Total + x.Code), x => (object)x.Doc + (x.Total + x.Code), x => x.Maybe + (x.Total + x.Code),
+        x => (x.Maybe ?? x.Doc) + (x.Total + x.Code), x => (x.Maybe ?? "1") + (x.Total + x.Code),
+    ];
+
+    private static readonly Expression<Func<Paper, string>>[] BehindANumberAndOfTheType =
+    [
+        x => x.Total + (x.Doc + x.Code), x => 7 + (x.Doc + x.Code), x => x.Total + (x.Maybe + x.Code), x => x.Total + ((x.Maybe ?? x.Doc) + x.Code),
+        x => x.Doc + x.Other, x => x.Doc + (x.Other + x.Code), x => x.Doc + (x.Other + (x.Total + x.Code)), x => x.Maybe + (x.Doc + x.Code),
     ];
 
     private static readonly Expression<Func<Paper, string>>[] BesideAText =
-        [x => "a" + x.Doc, x => x.Doc + "-" + x.Code, x => x.Doc + x.Code, x => x.Code + x.Doc, x => x.Total + (x.Total + (x.Doc + x.Code))];
+        [x => x.Code + x.Maybe, x => x.Maybe + x.Code, x => x.Doc + x.Code, x => x.Code + x.Doc, x => x.Total + (x.Total + (x.Doc + x.Code))];
 
-    private static readonly Expression<Func<Paper, string>>[] TwoOfTheType = [x => x.Doc + x.Other, x => x.Doc + (x.Other + x.Code)];
+    private static readonly Expression<Func<Paper, string>>[] BesideALiteral = [x => "a" + x.Doc, x => x.Doc + "-" + x.Code, x => x.Doc + "1"];
 
-    /// <summary>The keys over a type, but for those it has a <c>||</c> of its own for (<see cref="Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp" />).</summary>
-    private static IEnumerable<Expression<Func<Paper, string>>> KeysOver(string storeType)
-        => storeType switch { "ltree" => Keys, "jsonb" => [.. Keys, .. BesideAText], _ => [.. Keys, .. BesideAText, .. TwoOfTheType] };
+    /// <summary>The keys over a type, but for those of <see cref="Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp" />.</summary>
+    private static IEnumerable<Expression<Func<Paper, string>>> KeysOver(string storeType) => storeType switch
+    {
+        "ltree" => InFrontOfANumber,
+        "jsonb" => [.. InFrontOfANumber, .. BehindANumberAndOfTheType, .. BesideAText],
+        _       => [.. InFrontOfANumber, .. BehindANumberAndOfTheType, .. BesideAText, .. BesideALiteral],
+    };
 
     private static NpgsqlConnection Papers(LiveDatabase database)
     {
@@ -90,11 +97,16 @@ public sealed class ConcatenationStoreTypeLiveTests
                 var statement = Statement(storeType, key);
                 CollectionAssert.AreEqual(rows.Select(key.Compile()).ToList(), Indexed(connection, statement), $"{storeType}: {statement}");
 
-                // Only what the server rejects has a cast: of a jsonb, 42883 beside a number and 22P02 beside an empty text.
-                if (statement.Contains("::text", StringComparison.Ordinal))
+                // Only what the server rejects without it has a cast, or merges: of two jsonb.
+                if (!statement.Contains("::text", StringComparison.Ordinal)) continue;
+                var without = statement.Replace("::text", "", StringComparison.Ordinal);
+                try
                 {
-                    var without = statement.Replace("::text", "", StringComparison.Ordinal);
-                    var rejected = Assert.ThrowsExactly<PostgresException>(() => connection.Execute(without), $"{storeType}: {without}");
+                    CollectionAssert.AreNotEqual(rows.Select(key.Compile()).ToList(), Indexed(connection, without), $"{storeType}: {without}");
+                    Assert.AreEqual("jsonb", storeType, without);
+                }
+                catch (PostgresException rejected)
+                {
                     CollectionAssert.Contains(new[] { "42883", "22P02", "42601" }, rejected.SqlState, $"{storeType}: {without}");
                 }
             }
@@ -102,32 +114,41 @@ public sealed class ConcatenationStoreTypeLiveTests
     }
 
     /// <summary>
-    /// Records: the server takes these, by an operator of the type's own, and the value is another than the lambda's.
-    /// EF Core's query has the same operator. One that fails says that the text or the server changed.
+    /// Records (#688): the server has an operator of the type's own beside a text, and the value is another than the
+    /// lambda's, or the literal is no value of the type. EF Core's query has the same operator. One that fails says
+    /// that the text or the server changed.
     /// </summary>
     [TestMethod]
     public void Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp()
     {
-        (string StoreType, string Doc, string Other, Expression<Func<Paper, string>> Key, string InTheDatabase)[] records =
+        const string json = "{\"a\": 1}";
+        (string StoreType, string Doc, Expression<Func<Paper, string>> Key, string InTheDatabase)[] records =
         [
-            ("jsonb", "{\"a\": 1}", "{\"b\": 2}", x => x.Doc + x.Other, "{\"a\": 1, \"b\": 2}"),
-            ("jsonb", "{\"a\": 1}", "{\"b\": 2}", x => x.Doc + (x.Other + x.Code), "{\"a\": 1, \"b\": 2}z"),
-            ("ltree", "a.b", "c", x => x.Doc + x.Other, "a.b.c"),
-            ("ltree", "a.b", "c", x => x.Doc + x.Code, "a.b.z"),
-            ("ltree", "a.b", "c", x => x.Code + x.Doc, "z.a.b"),
-            ("ltree", "a.b", "c", x => "a" + x.Doc, "a.a.b"),
-            ("ltree", "a.b", "c", x => x.Code + x.Total + x.Doc, "z5.a.b"),
+            ("jsonb", json, x => x.Doc + "1", "[{\"a\": 1}, 1]"),
+            ("jsonb", json, x => "1" + (x.Doc + x.Code), "[1, {\"a\": 1}]z"),
+            ("jsonb", json, x => x.Doc + "-" + x.Code, "22P02"),
+            ("jsonb", json, x => "a" + (x.Doc + x.Code), "22P02"),
+            ("ltree", "a.b", x => x.Doc + x.Other, "a.b.a.b"),
+            ("ltree", "a.b", x => x.Doc + x.Code, "a.b.z"),
+            ("ltree", "a.b", x => x.Code + x.Doc, "z.a.b"),
+            ("ltree", "a.b", x => "a" + x.Doc, "a.a.b"),
+            ("ltree", "a.b", x => x.Code + x.Total + x.Doc, "z5.a.b"),
+            ("ltree", "a.b", x => x.Total + (x.Doc + x.Code), "42883"),
         ];
 
         using var database = new LiveDatabase();
         using var connection = Papers(database);
 
-        foreach (var (storeType, doc, other, key, expected) in records)
+        foreach (var (storeType, doc, key, expected) in records)
         {
-            var row = Fill(connection, storeType, doc, other)[0];
+            var row = Fill(connection, storeType, doc, doc)[0];
             connection.Execute("DELETE FROM papers WHERE \"Id\" = 2");
             Assert.AreNotEqual(expected, key.Compile()(row), key.ToString());
-            Assert.AreEqual(expected, Indexed(connection, Statement(storeType, key)).Single(), key.ToString());
+
+            string found;
+            try { found = Indexed(connection, Statement(storeType, key)).Single(); }
+            catch (PostgresException rejected) { found = rejected.SqlState; }
+            Assert.AreEqual(expected, found, key.ToString());
         }
     }
 
@@ -156,27 +177,35 @@ public sealed class ConcatenationStoreTypeLiveTests
     }
 
     /// <summary>
-    /// The query casts the number and the index the string: one expression to the planner. But over an
-    /// <c>ltree</c>, where the query's is the type's own operator and has another value than the lambda.
+    /// The index and the query are one expression to the planner. Two <c>jsonb</c> the query merges, and an
+    /// <c>ltree</c> it joins with a dot, so an index over the text C# joins does not serve it.
     /// </summary>
     [TestMethod]
-    public void The_index_serves_the_query_EF_Core_writes_with_the_same_lambda()
+    public void The_index_serves_the_query_EF_Core_writes_with_the_same_lambda_unless_the_query_joins_otherwise()
     {
         using var database = new LiveDatabase();
         using var connection = Papers(database);
+        connection.Execute("SET enable_seqscan = off");
 
-        foreach (var (storeType, doc, other) in NoText.Where(type => type.StoreType != "ltree"))
+        bool Serves(string storeType, Expression<Func<Paper, string>> key, string value)
+        {
+            using var context = new PaperContext(storeType, key);
+            connection.Execute(context.Statement());
+            var query = context.Set<Paper>().Where(Expression.Lambda<Func<Paper, bool>>(Expression.Equal(key.Body, Expression.Constant(value)), key.Parameters)).ToQueryString();
+            var plan = string.Join("\n", connection.Column("EXPLAIN " + query));
+            connection.Execute($"DROP INDEX {PaperContext.Index}");
+            return plan.Contains(PaperContext.Index, StringComparison.Ordinal);
+        }
+
+        foreach (var (storeType, doc, other) in NoText)
         {
             Fill(connection, storeType, doc, other);
-            foreach (var key in Keys.Take(2))
-            {
-                using var context = new PaperContext(storeType, key);
-                connection.Execute(context.Statement());
-                var query = context.Set<Paper>().Where(Expression.Lambda<Func<Paper, bool>>(Expression.Equal(key.Body, Expression.Constant("a")), key.Parameters)).ToQueryString();
-                connection.Execute("SET enable_seqscan = off");
-                StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + query)), PaperContext.Index, query);
-                connection.Execute($"DROP INDEX {PaperContext.Index}");
-            }
+            Assert.AreEqual(storeType != "ltree", Serves(storeType, x => x.Doc + (x.Total + x.Code), "a"), storeType);
+            if (storeType != "ltree") Assert.IsTrue(Serves(storeType, x => x.Total + (x.Doc + x.Code), "a"), storeType);
         }
+
+        Fill(connection, "jsonb", "{}", "{}");
+        Assert.IsFalse(Serves("jsonb", x => x.Doc + (x.Other + x.Code), "a"));
+        Assert.IsFalse(Serves("jsonb", x => x.Doc + x.Other, "{}"));
     }
 }

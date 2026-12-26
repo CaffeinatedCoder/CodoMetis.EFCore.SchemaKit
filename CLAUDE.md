@@ -1752,15 +1752,17 @@ what is still missing: `[SchemaFunction]`).
   the maintainer on 2026-12-25; a cast of each, as EF Core's query has, was not taken, since it moves nearly every
   stored concatenation and serves no query more): PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
   `"TenantId"::text || "Number"`, as a key and in a condition. **A string is a text only where its column is one**
-  (#673): of a `jsonb`, an `xml` or an `ltree` the server joins none with a number (42883), and the C# type does
-  not say so, so the operand says its store type. Of the first two operands such a string is the one that is
-  cast, and never the number beside it: `"Total"::text || "Path"` over an `ltree` is the `ltree` `5.a.b`. And
-  one that can be null is cast wherever it stands, where its type has no empty text (`''` is no `jsonb`,
-  22P02); beside a `jsonb` a literal is read as JSON, so the `jsonb` is cast there too. Measured over 19 store
-  types on 16 and 18 (`ConcatenationStoreTypeLiveTests`, which holds that the server rejects each text without
-  its cast). Two texts it takes and joins otherwise than C# are left as they were, records of
-  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp` (#688): two `jsonb` are merged, and an `ltree`
-  beside a text gets a dot. A type `PgKeyTypes` does not know is written as a text, since a domain over one is. A chain is flattened under a conversion
+  (#673): the C# type does not say that a `jsonb` or an `xml` is none to the server, so the operand says its
+  store type, and the first is cast by the same rule, no other. Without the cast the server has no `||`
+  (42883), and of two `jsonb` one that merges them, which `x.Doc + (x.Other + x.Code)` was from #519 on. The
+  spelling does not see the groups, so `x.Doc + x.Other`, merged in `preview.7` too, has the cast as well, and its
+  index serves EF Core's query, which merges, no more. What can be null is cast where `''` is no value of its
+  type (22P02). Nothing is cast in front of an `ltree`: `"Total"::text || "Path"` is the `ltree` `5.a.b`, and the
+  server's rejection is better. A literal is a text here and beside a `jsonb` is JSON to the server; that and
+  the dot of an `ltree` are #688, records of
+  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp`. A type `PgKeyTypes` does not
+  know is written as a text, since a domain over one is. Measured over 19 store types on 16 and 18
+  (`ConcatenationStoreTypeLiveTests`, with C# over the row as the oracle). A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.

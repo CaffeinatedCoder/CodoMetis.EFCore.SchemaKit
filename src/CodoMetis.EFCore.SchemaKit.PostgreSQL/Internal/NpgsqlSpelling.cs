@@ -114,31 +114,22 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     // (("TenantId" || "Year") || "Number") had no operator (#656). So the first operand is made a text
     // where the second is none either, and nowhere else: behind it every || has the text on its left.
     //
-    // A string in a jsonb, an xml or an ltree column is a text to C# alone (#673). Of the first two it is the
-    // one that is made a text, and not what stands beside it: "Total"::text || "Path" over an ltree is the
-    // ltree 5.a.b, since the type has a || of its own.
+    // Whether one is a text is its column's to say: a string in a jsonb or an xml is one to C# alone (#673). Two
+    // jsonb have an operator, which merges them, and C# joins them as texts. A literal is a text here, though
+    // the server reads one beside a jsonb as another (#688).
     /// <inheritdoc />
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
-        var (first, second) = (operands[0], operands[1]);
         var written = operands.Select(ConcatenationOperand).ToList();
-
-        if (NeedsATextBeside(first, second)) written[0] = Text(first);
-        if (NeedsATextBeside(second, first)) written[1] = Text(second);
-        if (!IsText(first) && !IsText(second) && !IsStoredAsNoText(first) && !IsStoredAsNoText(second)) written[0] = Text(first);
+        if (!IsText(operands[0]) && !IsText(operands[1]) && !IsAnLtree(operands[1]))
+            written[0] = Text(operands[0]);
 
         return written.Aggregate((left, right) => Concatenation(left, right));
     }
 
-    // Whether the server has no || for a string that is stored as no text and the operand beside it. A literal has no
-    // type of its own: beside a jsonb it is read as one, 'a' || "Doc" is 22P02, and beside any other as a text.
-    private static bool NeedsATextBeside(SpelledOperand operand, SpelledOperand other)
-        => IsStoredAsNoText(operand)
-           && (IsLiteral(other) ? PgKeyTypes.NameOf(operand.StoreType!) is "jsonb" : !IsText(other) && !AreJoinedAsTheyAre(operand, other));
-
-    // Two of a type that has a || of its own: two jsonb are merged by it, and two ltree joined with a dot.
-    private static bool AreJoinedAsTheyAre(SpelledOperand operand, SpelledOperand other)
-        => IsStoredAsNoText(other) && PgKeyTypes.NameOf(operand.StoreType!) is "jsonb" or "ltree" && PgKeyTypes.NameOf(operand.StoreType!) == PgKeyTypes.NameOf(other.StoreType!);
+    // A text in front of an ltree is joined to it with a dot, "Total"::text || "Path" is the ltree 5.a.b, so a cast
+    // there would make of what the server rejects another value than the lambda's (#688).
+    private static bool IsAnLtree(SpelledOperand operand) => IsStoredAsNoText(operand) && PgKeyTypes.NameOf(operand.StoreType!) is "ltree";
 
     // Whether an operand is a text as it is written by itself: one that can be null is cast there, but for a string in a
     // column whose type has an empty text. An object is a text with a store type of its own that the lambda casts,
@@ -152,8 +143,6 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     private static bool IsStoredAsNoText(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNoText(storeType);
 
     private static bool IsAStringToCSharp(SpelledOperand operand) => operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
-
-    private static bool IsLiteral(SpelledOperand operand) => operand.Sql.StartsWith('\'');
 
     // One function for the whole chain, as Npgsql's queries write a ?? b ?? c: to the planner
     // coalesce(a, coalesce(b, c)) is another expression than COALESCE(a, b, c) (#519).
