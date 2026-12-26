@@ -40,7 +40,9 @@ public sealed record HeldValue<TValue>(TValue Value);
 /// <remarks>
 /// <para>
 /// The oracle is the compiled lambda over the rows as they are read back, never EF Core's query, which has the same
-/// literal and the same operator. A cell is right, refused by the package before there is a
+/// literal and the same operator. A key over a concatenation alone is held to that query instead, by its values and by
+/// the planner, since such a key is there to serve it (#518, #688). Where EF Core has none that runs, a key
+/// is asked whether it is a text at all. A cell is right, refused by the package before there is a
 /// migration, rejected by the server, or wrong in silence, and the last two stand on a list with their issue.
 /// </para>
 /// <para>
@@ -53,9 +55,11 @@ internal static class ValueGrid
 {
     /// <summary>A cell of a column: a place, the value in it by its number, or 0 for a place without one, and the lambda as it is declared and as it is meant.</summary>
     /// <param name="IsKey">Whether the lambda is a key, and not a condition.</param>
-    /// <param name="IsText">Whether C# and the database make one text of the column's type, so that the texts of a key are compared.</param>
-    public sealed record Cell(string Place, int Value, LambdaExpression Declared, LambdaExpression Meant, bool IsKey, bool IsText)
+    public sealed record Cell(string Place, int Value, LambdaExpression Declared, LambdaExpression Meant, bool IsKey)
     {
+        /// <summary>Whether the cell is a key over a concatenation, whose oracle is EF Core's query and not C# (#518, #688).</summary>
+        public bool IsTheQuerys => IsKey && Value == 0;
+
         public string Name => Value == 0 ? Place : $"{Place} {Value}";
     }
 
@@ -89,6 +93,9 @@ internal static class ValueGrid
 
         /// <summary>The key of each row in C#.</summary>
         public abstract IReadOnlyList<object?> Keys(Cell cell, IReadOnlyList<object> rows);
+
+        /// <summary>EF Core's query that orders the rows by a key, or null where it has none.</summary>
+        public abstract string? QueryBy(Cell cell, DbContext context);
 
         public abstract int IdOf(object row);
 
@@ -173,6 +180,19 @@ internal static class ValueGrid
             return [.. rows.Select(row => key.DynamicInvoke(row))];
         }
 
+        public override string? QueryBy(Cell cell, DbContext context)
+        {
+            try
+            {
+                return context.Set<ValueRow<T, TValue>>().OrderBy((Expression<Func<ValueRow<T, TValue>, string>>)cell.Declared).Select(x => x.Id).ToQueryString();
+            }
+            catch (Exception)
+            {
+                // A literal beside a column of another type gets that type's mapping, which throws in a way of its own.
+                return null;
+            }
+        }
+
         public override Predicate Where(Cell cell, IFactory factory) => factory.Where((Expression<Func<ValueRow<T, TValue>, bool>>)cell.Declared);
 
         private static IEnumerable<Cell> Places(IReadOnlyList<object> values)
@@ -194,7 +214,7 @@ internal static class ValueGrid
             for (var i = 0; i < values.Count; i++)
             {
                 var (or, id) = (Expression.Coalesce(c, Expression.Constant(values[i], typeof(TValue))), i + 1);
-                yield return new Cell("key C ??", id, Expression.Lambda(or, x), Expression.Lambda(or, x), IsKey: true, IsText: false);
+                yield return new Cell("key C ??", id, Expression.Lambda(or, x), Expression.Lambda(or, x), IsKey: true);
                 if (Compared(ExpressionType.Equal, or, values[i]) is not null) yield return Condition("(C ??) ==", id, value => Compared(ExpressionType.Equal, or, value)!, values[i])!;
             }
 
@@ -205,23 +225,18 @@ internal static class ValueGrid
             foreach (var (name, joined) in new[] { c, required }.SelectMany(column => Joined(column, Expression.Property(x, nameof(ValueRow<,>.Text)), Expression.Property(x, nameof(ValueRow<,>.Number)))))
             {
                 var key = Expression.Lambda<Func<ValueRow<T, TValue>, string>>(joined, x);
-                yield return new Cell("key " + name, 0, key, key, IsKey: true, IsText: HasOneText);
+                yield return new Cell("key " + name, 0, key, key, IsKey: true);
 
                 var equal = Expression.Lambda<Func<ValueRow<T, TValue>, bool>>(Expression.Equal(joined, Expression.Constant(key.Compile(preferInterpretation: true)(said))), x);
-                yield return new Cell($"{name} ==", 0, equal, equal, IsKey: false, IsText: false);
+                yield return new Cell($"{name} ==", 0, equal, equal, IsKey: false);
             }
 
             Cell? Condition(string place, int id, Func<object, Expression> body, object value)
             {
                 var declared = Expression.Lambda<Func<ValueRow<T, TValue>, bool>>(body(value), x);
-                return new Cell(place, id, declared, (LambdaExpression)new ByValue().Visit(declared), IsKey: false, IsText: false);
+                return new Cell(place, id, declared, (LambdaExpression)new ByValue().Visit(declared), IsKey: false);
             }
         }
-
-        // A text of any other type is the database's own, and a key over it is there for EF Core's query (#518).
-        private static bool HasOneText => typeof(TValue) == typeof(string) || typeof(TValue) == typeof(Guid) || typeof(TValue) == typeof(char)
-            || typeof(TValue) == typeof(byte) || typeof(TValue) == typeof(sbyte) || typeof(TValue) == typeof(short) || typeof(TValue) == typeof(ushort)
-            || typeof(TValue) == typeof(int) || typeof(TValue) == typeof(uint) || typeof(TValue) == typeof(long) || typeof(TValue) == typeof(ulong);
 
         private static Expression? Compared(ExpressionType node, Expression left, object value)
         {
@@ -586,12 +601,14 @@ internal static class ValueGrid
         public string Place => Regex.Replace(Cell, " [0-9]+$", "");
 
         /// <summary>The error the server answers with, or nothing for a cell that is wrong in silence.</summary>
-        public string Code => Regex.Match(Word, "^(?<code>[0-9][0-9A-Z]{2,4})( over the rows)?$").Groups["code"].Value;
+        public string Code => Regex.Match(Word, "^(?<code>[0-9][0-9A-Z]{2,4})( over the rows|, as the query is)?$").Groups["code"].Value;
 
         public bool IsSilent => Code is "";
 
         /// <summary>Whether the column is an operand of a concatenation.</summary>
         public bool IsJoined => Cell.Contains(" + ", StringComparison.Ordinal);
+
+        public bool IsKey => Cell.StartsWith("key ", StringComparison.Ordinal);
 
         public override string ToString() => $"{Column} | {Cell} [{Kinds}]: {Word}";
 
@@ -607,9 +624,9 @@ internal static class ValueGrid
     public static string? Wrong(string found, string wanted)
         => found == wanted ? null : $"true of {(found is "" ? "none" : found)}, not of {(wanted is "" ? "none" : wanted)}";
 
-    /// <summary>The word for a key whose texts are others than C#'s, by the first row that has another.</summary>
-    public static string? Other(IReadOnlyList<string> found, IReadOnlyList<object?> wanted, IReadOnlyList<int> ids)
-        => Enumerable.Range(0, ids.Count).Where(at => found[at] != (string?)wanted[at]).Select(at => $"row {ids[at]} is {Show(found[at])}, not {Show(wanted[at])}").FirstOrDefault();
+    /// <summary>The word for a key that holds another value than the query has, by the first row that does.</summary>
+    public static string? Other(IReadOnlyList<string> found, IReadOnlyList<string> wanted, IReadOnlyList<int> ids)
+        => Enumerable.Range(0, ids.Count).Where(at => found[at] != wanted[at]).Select(at => $"row {ids[at]} is {Show(found[at])}, and {Show(wanted[at])} in the query").FirstOrDefault();
 
     /// <summary>The word for a key that tells other rows apart than C# does.</summary>
     public static string? OtherwiseApart(IReadOnlyList<object?> found, IReadOnlyList<object?> wanted, IReadOnlyList<int> ids)

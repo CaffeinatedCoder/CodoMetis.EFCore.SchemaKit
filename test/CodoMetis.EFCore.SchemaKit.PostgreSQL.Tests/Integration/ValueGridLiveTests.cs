@@ -16,7 +16,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 /// <summary>
 /// PostgreSQL's word for every cell of <see cref="ValueGrid" /> (#691). Each object is created by the statement
 /// the migration has, over rows with every value the column takes and one without, and the rows its
-/// condition is true of, or its key tells apart, are the ones the compiled lambda says.
+/// condition is true of, or its key tells apart, are the ones the compiled lambda says. A key over a concatenation
+/// holds what EF Core's query has and serves it.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -104,9 +105,9 @@ public sealed class ValueGridLiveTests
         public (List<string> Lines, int Asked) Run()
         {
             var answers = ValueGrid.Write(PgValueGrid.Instance, column);
-            if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
-
             Reopen();
+            if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column), .. OwnOperator()], 0);
+
             connection.Execute("DROP TABLE IF EXISTS rows; DROP FUNCTION IF EXISTS codometis_row_constraint()");
             using var context = PgValueGrid.Of(modelBuilder => PgValueGrid.Instance.Configure(column, modelBuilder), connection);
             var model = context.GetService<IDesignTimeModel>().Model;
@@ -116,7 +117,12 @@ public sealed class ValueGridLiveTests
             Fill(context);
             _ids = [.. _rows.Select(column.IdOf)];
             var held = _ids.Where(id => id <= column.Values.Count).ToList();
-            List<string> lines = [ValueGrid.Holds(column, held)];
+            List<string> lines = [ValueGrid.Holds(column, held), .. OwnOperator()];
+
+            var queries = column.Cells.Where(cell => cell.IsTheQuerys).ToDictionary(cell => cell, cell => column.QueryBy(cell, context));
+            var refusals = queries.ToDictionary(query => query.Key, query => query.Value is null ? "" : Refused(query.Value));
+            if (refusals.Where(query => query.Value is not null).Select(query => query.Key.Place["key ".Length..]).ToList() is { Count: > 0 } none)
+                lines.Add($"{column.Name}: EF Core has no query that runs for {string.Join(", ", none)}");
 
             var asked = 0;
             foreach (var cell in column.Cells)
@@ -126,7 +132,10 @@ public sealed class ValueGridLiveTests
                 {
                     if (answers[(cell, kind)] is not { Statement: { } statement }) continue;
                     asked++;
-                    if (Ask(cell, kind, statement) is { } word) words.Add((kind, word));
+                    var refusal = refusals.GetValueOrDefault(cell);
+                    if (Ask(cell, kind, statement, refusal is null ? queries.GetValueOrDefault(cell) : null) is not { } word) continue;
+                    if (word == refusal) word += ", as the query is";
+                    words.Add((kind, word));
                 }
 
                 lines.AddRange(words.GroupBy(word => word.Word).Select(word => new ValueGrid.Judged(column.Name, cell.Name, string.Join(" ", word.Select(one => one.Kind)), word.Key).ToString()));
@@ -211,7 +220,7 @@ public sealed class ValueGridLiveTests
         }
 
         /// <summary>What is wrong with one object, or nothing.</summary>
-        private string? Ask(ValueGrid.Cell cell, string kind, string statement)
+        private string? Ask(ValueGrid.Cell cell, string kind, string statement, string? query)
         {
             using var transaction = connection.BeginTransaction();
             try
@@ -226,7 +235,7 @@ public sealed class ValueGridLiveTests
             var name = PgValueGrid.Instance.NameIn(statement);
             try
             {
-                if (cell.IsKey) return Keys(cell, connection.Column($"SELECT pg_get_indexdef('{name}'::regclass, 1, false)").Single());
+                if (cell.IsKey) return Keys(cell, name!, connection.Column($"SELECT pg_get_indexdef('{name}'::regclass, 1, false)").Single(), query);
 
                 var found = kind is "guard"
                     ? connection.Column("SELECT kept()").Single()
@@ -240,19 +249,66 @@ public sealed class ValueGridLiveTests
             }
         }
 
-        private string? Keys(ValueGrid.Cell cell, string expression)
+        private string? Keys(ValueGrid.Cell cell, string name, string expression, string? query)
         {
-            // The text of any other type is the database's own, and a key over it is there for EF Core's query (#518). That it is a
-            // text is all there is to ask: a bytea, a bit string and an array have a || of their own.
-            if (cell.Value == 0 && !cell.IsText)
-                return connection.Column($"SELECT DISTINCT pg_typeof({expression})::text FROM rows").Single() is var type && type is "text" ? null : $"is a {type} and no text";
+            if (cell.IsTheQuerys)
+            {
+                if (query is null) return connection.Column($"SELECT DISTINCT pg_typeof({expression})::text FROM rows").Single() is var type && type is "text" ? null : $"is a {type} and no text";
+                var ordered = query[(query.IndexOf("ORDER BY ", StringComparison.Ordinal) + "ORDER BY ".Length)..];
+                if (ValueGrid.Other(Values(expression), Values(ordered), _ids) is { } other) return other;
+                connection.Execute("SET LOCAL enable_seqscan = off; SET LOCAL enable_bitmapscan = off; SET LOCAL enable_sort = off");
+                return connection.Column("EXPLAIN " + query).Any(line => line.Contains($" using {name} ", StringComparison.Ordinal)) ? null : "serves no query EF Core writes";
+
+                List<string> Values(string sql) => [.. connection.Column($"SELECT concat(pg_typeof({sql}), ' ', ({sql})::text) FROM rows r ORDER BY r.\"Id\"")];
+            }
 
             var inCSharp = column.Keys(cell, _rows);
-            if (cell.IsText)
-                return ValueGrid.Other(connection.Column($"SELECT ({expression})::text FROM rows ORDER BY \"Id\""), inCSharp, _ids);
-
             var ranks = connection.Column($"SELECT (dense_rank() OVER (ORDER BY {expression}))::text FROM rows ORDER BY \"Id\"");
             return ValueGrid.OtherwiseApart(ranks, inCSharp, _ids);
+        }
+
+        /// <summary>
+        /// Where <c>||</c> beside a column of the type makes something else than a text, by the types alone: the types of which a string
+        /// is refused in a condition (#688) are these.
+        /// </summary>
+        private IEnumerable<string> OwnOperator()
+        {
+            var own = $"CAST(NULL AS {column.Store})";
+            var forms = new (string Name, string Sql)[]
+            {
+                ("itself", $"{own} || {own}"), ("a literal", $"{own} || NULL"), ("a literal in front", $"NULL || {own}"),
+                ("a text", $"{own} || CAST(NULL AS text)"), ("a text in front", $"CAST(NULL AS text) || {own}"),
+                ("a number", $"{own} || CAST(NULL AS integer)"), ("a number in front", $"CAST(NULL AS integer) || {own}"),
+            };
+            return forms.Select(form => (form.Name, Type: TypeOf(form.Sql))).Where(form => form.Type is not (null or "text"))
+                .GroupBy(form => form.Type).Select(type => $"{column.Name}: joined as {type.Key} with {string.Join(", ", type.Select(form => form.Name))}");
+
+            string? TypeOf(string sql)
+            {
+                try
+                {
+                    return connection.Column($"SELECT pg_typeof({sql})::text").Single();
+                }
+                catch (PostgresException)
+                {
+                    // No operator for the two.
+                    return null;
+                }
+            }
+        }
+
+        /// <summary>The error a query is rejected with, or nothing.</summary>
+        private string? Refused(string query)
+        {
+            try
+            {
+                connection.Execute(query);
+                return null;
+            }
+            catch (PostgresException refused)
+            {
+                return refused.SqlState;
+            }
         }
 
         /// <summary>The literal by itself: read back it is the value, or, where it cannot be read, the value sent as a parameter.</summary>

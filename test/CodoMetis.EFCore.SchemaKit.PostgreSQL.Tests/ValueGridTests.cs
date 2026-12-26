@@ -1,4 +1,5 @@
 using System.Net.NetworkInformation;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -22,6 +23,7 @@ public sealed class ValueGridTests
     [
         // A value beside the column.
         new("an interval has the sign on its days alone", "#665", (cell, column, value) => column.Store is "interval" && HasTwoSigns(value) && cell.IsSilent),
+        // Decided on 2026-12-26: refused, and 24:00 is written as what it is.
         new("a time of day has no sign and no days", "#686", (cell, column, value) => IsTimeOfDay(column) && IsNoTimeOfDay(value) && cell.IsSilent),
         new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && !HasTwoSigns(value) && !(IsTimeOfDay(column) && IsNoTimeOfDay(value)) && (cell.IsSilent || cell.Code is "22003")),
         new("a double or a float beside a numeric is another number", "#697", (cell, column, value) => IsFloatInNumeric(column) && !IsNaN(value) && cell.IsSilent),
@@ -38,11 +40,13 @@ public sealed class ValueGridTests
         new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Place[^1] is '<' or '>' && cell.IsSilent),
 
         // The column beside another operand.
-        new("a char that is a blank is lost", Page, (cell, column, _) => column.Clr == typeof(char) && cell.IsJoined && cell.IsSilent),
         new("the blanks behind a character(n) are lost", "#702", (cell, column, _) => column.Store is "character(5)" && cell.IsJoined && cell.IsSilent),
         new("a string that is no text to PostgreSQL", "#673", (cell, column, _) => column.Clr == typeof(string) && cell.IsJoined && (cell.Code is "42883" || cell.Code is "22P02" or "42601" && IsNullable(cell))),
-        new("joined by the operator of a jsonb or an ltree", "#688", (cell, column, _) => column.Store is "jsonb" or "ltree" && column.Clr == typeof(string) && cell.IsJoined && (cell.IsSilent || cell.Code is "22P02" && !IsNullable(cell))),
-        new("joined by the operator of an array, a bit string, a bytea or an hstore", "#688", (cell, column, _) => column.Clr != typeof(string) && cell.IsJoined && (cell.Code is "22P02" or "42883" or "42601" || cell.Word.EndsWith("and no text", StringComparison.Ordinal))),
+        // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
+        new("a string joined by the operator of a jsonb or an ltree, in a condition", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && !cell.IsKey && (cell.IsSilent || cell.Code is "22P02" && !IsNullable(cell))),
+        new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
+        new("a key over a type with an operator of its own that is no string's", "#705", (cell, column, _) => column.Clr != typeof(string) && cell.IsJoined && !IsAnotherQuery(cell, column) && (cell.IsSilent || cell.Code is "22P02" or "42883" or "42601") && column.Clr != typeof(char)),
+        new("a key whose query EF Core writes otherwise", "#706", (cell, column, _) => cell.IsJoined && IsAnotherQuery(cell, column)),
         new("a text that no index holds", "#698", (cell, column, _) => !IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
         new("the text of an enum or a composite type", "#673", (cell, column, _) => IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
     ];
@@ -66,6 +70,12 @@ public sealed class ValueGridTests
 
     /// <summary>The column that can be null, which is written with an empty text for a null.</summary>
     private static bool IsNullable(ValueGrid.Judged cell) => Regex.IsMatch(cell.Cell, @"\bC\b");
+
+    private static bool IsStringWithItsOwnOperator(ValueGrid.Column column) => column.Store is "jsonb" or "ltree" && column.Clr == typeof(string);
+
+    // The key is C#'s text. That of a JsonElement is not, and there the query is right.
+    private static bool IsAnotherQuery(ValueGrid.Judged cell, ValueGrid.Column column)
+        => column.Clr != typeof(JsonElement) && (cell.Word.EndsWith("in the query", StringComparison.Ordinal) || cell.Word.StartsWith("serves no query", StringComparison.Ordinal));
 
     private static bool IsOnesOwn(ValueGrid.Column column) => column.Store is "mood" or "pair";
 

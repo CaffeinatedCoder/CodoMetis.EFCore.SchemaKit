@@ -1848,8 +1848,16 @@ what is still missing: `[SchemaFunction]`).
   fails when a text moves that the server was not asked about; `SCHEMAKIT_WRITE_VALUE_GRID` writes the
   files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
   value, type or place is one line. Not in it: a property the consumer gives a converter, which is
-  `ConvertedPropertyTests`' subject, and what the text of a date or a number is in a key, which is
-  the database's own (#518): there a key is asked only whether it is taken and is a text.
+  `ConvertedPropertyTests`' subject, and the text of a date in a concatenation that is compared, which is refused.
+- **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
+  decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
+  rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
+  Over a type that is no string Npgsql often has no query that runs, `"Address" + INET 'a'`, and the
+  server's file has a line for each column that says for which operands; there a key is asked whether it is
+  a text at all, which one with a `||` of its own is not (#705), and where the query is another one the key is
+  C#'s (#706). The line `joined as` says for each column with what its `||` makes something else than a
+  text. Of the types a `string` can be in those are `jsonb` and `ltree`, and pgvector's `vector` and `halfvec`
+  beside itself and a literal, which the grid does not have, and a domain over one of them, which no store type says.
 - **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the
   lambda is written the C# types could say it too, but the one thing kept of that translation is
   whether a key is a property (`KeyTarget.Of`), and `x.Code ?? "none"` is none
