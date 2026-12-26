@@ -1624,10 +1624,13 @@ what is still missing: `[SchemaFunction]`).
   (`Each_literal_is_the_interval_a_parameter_is_whatever_the_server_is_set_to`). It is handed
   the value as the column stores it, behind the converter, with the column's store type and the
   mapping's literal, since the text may lack what is wrong with it, as the days of a `TimeSpan` in a
-  `time` column (#686). `NpgsqlSpelling` goes by the store type and then reads the literal: an array of
-  intervals and NodaTime's `Duration`, a type the package does not know, are written right that way.
+  `time` column (#686). `NpgsqlSpelling` goes by the literal's own
+  keyword, `INTERVAL '`, which no text can hold with its quotes doubled: over a domain the store type is
+  the domain's name, and NodaTime's `Duration` is a type the package does not know. The bounds of a
+  range over `interval` have no keyword, and the value's type says what they are.
   Every literal it has no word on is the mapping's, character for character. A spelling refuses a value the
-  column cannot hold with a `NotSupportedException` (`A_spelling_refuses_a_value_the_column_cannot_hold`).
+  column cannot hold with a `NotSupportedException` that says why, and the kernel puts the entity type and
+  the property ahead of it (`A_spelling_refuses_a_value_the_column_cannot_hold`).
   The member has a default, the literal as it is
   (`A_spelling_that_says_nothing_has_the_literal_of_the_mapping`). **It is not asked for a member of a
   JSON document:** Npgsql writes the same text into the document, so the server reads both sides

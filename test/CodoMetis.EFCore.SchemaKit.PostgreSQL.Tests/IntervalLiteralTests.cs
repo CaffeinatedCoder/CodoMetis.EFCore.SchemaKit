@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -30,6 +31,19 @@ public sealed class Shift
     public TimeSpan Text { get; set; }
     public string Note { get; set; } = "";
     public ShiftDoc Doc { get; set; } = new();
+}
+
+/// <summary>An interval under another name than its own: domains over one, whose name is the store type, and the bounds of a range.</summary>
+public sealed class Rota
+{
+    public int Id { get; set; }
+    public TimeSpan Took { get; set; }
+    public TimeSpan Schemed { get; set; }
+    public TimeSpan Quoted { get; set; }
+    public TimeSpan Catalog { get; set; }
+    public Overtime Over { get; set; }
+    public TimeSpan[] Many { get; set; } = [];
+    public NpgsqlRange<TimeSpan> Between { get; set; }
 }
 
 /// <summary>
@@ -126,6 +140,76 @@ public sealed class IntervalLiteralTests
         => Assert.AreEqual("\"Breaks\" = ARRAY[INTERVAL '-1 days -02:03:04',INTERVAL '-02:03:04',INTERVAL '-2 days -02:03:04']::interval[]",
             Where(x => x.Breaks == new[] { -Day, -new TimeSpan(2, 3, 4), -Day - TimeSpan.FromDays(1) }));
 
+    private static string OnTheRota(Expression<Func<Rota, bool>> condition)
+    {
+        using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapRange<TimeSpan>("intervalrange"); }), modelBuilder =>
+        {
+            modelBuilder.HasPostgresRange("intervalrange", "interval");
+            modelBuilder.Entity<Rota>(rota =>
+            {
+                rota.ToTable("rota");
+                rota.Property(x => x.Took).HasColumnType("shift_length");
+                rota.Property(x => x.Schemed).HasColumnType("app.shift_length");
+                rota.Property(x => x.Quoted).HasColumnType("\"Shift\"");
+                rota.Property(x => x.Catalog).HasColumnType("pg_catalog.interval");
+                rota.Property(x => x.Over).HasConversion(v => v.Value, v => new Overtime(v)).HasColumnType("shift_length");
+                rota.Property(x => x.Many).HasColumnType("shift_length[]");
+                rota.Property(x => x.Between).HasColumnType("intervalrange");
+                rota.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: condition, name: "ix")]);
+            });
+        });
+        return Statement(context, "INDEX");
+    }
+
+    /// <summary>Each condition over a domain or a range, what it is written as, and the rows of <see cref="A_condition_over_a_domain_or_a_range_is_true_of_the_row_with_the_value" /> it is true of.</summary>
+    private static readonly (Expression<Func<Rota, bool>> Condition, string Where)[] UnderAnotherName =
+    [
+        (x => x.Took == -Day, "\"Took\" = INTERVAL '-1 days -02:03:04'"),
+        (x => x.Schemed == -Day, "\"Schemed\" = INTERVAL '-1 days -02:03:04'"),
+        (x => x.Quoted == -Day, "\"Quoted\" = INTERVAL '-1 days -02:03:04'"),
+        (x => x.Catalog == -Day, "\"Catalog\" = INTERVAL '-1 days -02:03:04'"),
+        (x => x.Over == new Overtime(-Day), "\"Over\" = INTERVAL '-1 days -02:03:04'"),
+        (x => x.Over.Value == -Day, "\"Over\" = INTERVAL '-1 days -02:03:04'"),
+        (x => x.Many == new[] { -Day }, "\"Many\" = ARRAY[INTERVAL '-1 days -02:03:04']::shift_length[]"),
+        (x => x.Between == new NpgsqlRange<TimeSpan>(-Day, Day), "\"Between\" = '[\"-1 days -02:03:04\",\"1 02:03:04\"]'::intervalrange"),
+    ];
+
+    /// <summary>Over a domain Npgsql keeps the domain's name as the store type, and the bounds of a range have no keyword of their own.</summary>
+    [TestMethod]
+    public void A_domain_over_interval_and_a_range_are_written_the_same_way()
+    {
+        foreach (var (condition, where) in UnderAnotherName)
+            Assert.AreEqual($"CREATE INDEX ix ON rota (\"Id\") WHERE {where};", OnTheRota(condition));
+
+        // Bounds that were right keep their text.
+        StringAssert.EndsWith(OnTheRota(x => x.Between == new NpgsqlRange<TimeSpan>(TimeSpan.FromDays(-1), -new TimeSpan(2, 3, 4))), "'[\"-1 00:00:00\",\"-02:03:04\"]'::intervalrange;");
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_condition_over_a_domain_or_a_range_is_true_of_the_row_with_the_value()
+    {
+        using var database = new LiveDatabase();
+        using var connection = database.Open();
+        connection.Execute(
+            """
+            CREATE SCHEMA app; CREATE DOMAIN shift_length AS interval; CREATE DOMAIN app.shift_length AS interval; CREATE DOMAIN "Shift" AS interval;
+            CREATE TYPE intervalrange AS RANGE (subtype = interval);
+            CREATE TABLE rota ("Id" integer, "Took" shift_length, "Schemed" app.shift_length, "Quoted" "Shift", "Catalog" pg_catalog.interval, "Over" shift_length, "Many" shift_length[], "Between" intervalrange);
+            INSERT INTO rota SELECT id, v, v, v, v, v, ARRAY[v]::shift_length[], intervalrange(v, INTERVAL '1 02:03:04', '[]')
+            FROM (VALUES (1, make_interval(days => -1, hours => -2, mins => -3, secs => -4)), (2, make_interval(secs => -79016))) AS r (id, v);
+            """);
+
+        foreach (var (condition, _) in UnderAnotherName)
+        {
+            var create = OnTheRota(condition);
+            connection.Execute(create);
+            var stored = connection.Column("SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = 'ix'::regclass").Single();
+            connection.Execute("DROP INDEX ix");
+            Assert.AreEqual("1", string.Join(",", connection.Column($"SELECT \"Id\"::text FROM rota WHERE {stored} ORDER BY 1")), create);
+        }
+    }
+
     /// <summary>
     /// What is no interval in its column keeps its text: the ticks, the text a converter writes, and a
     /// string that holds the very characters.
@@ -136,10 +220,6 @@ public sealed class IntervalLiteralTests
         Assert.AreEqual("\"Ticks\" = -937840000000", Where(x => x.Ticks == -Day));
         Assert.AreEqual("\"Text\" = '-1.02:03:04'", Where(x => x.Text == -Day));
         Assert.AreEqual("\"Note\" = 'INTERVAL ''-1 02:03:04'''", Where(x => x.Note == "INTERVAL '-1 02:03:04'"));
-
-        // Whatever a mapping writes for a text: the store type says that it is no interval.
-        const string literal = "INTERVAL '-1 02:03:04'";
-        Assert.AreEqual(literal, PgSchema.Spelling.ColumnLiteral(literal, "text", literal));
     }
 
     /// <summary>

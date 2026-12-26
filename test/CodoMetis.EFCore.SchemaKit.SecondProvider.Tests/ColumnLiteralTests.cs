@@ -21,12 +21,27 @@ public sealed class ColumnLiteralTests
 
     public readonly record struct Price(decimal Amount);
 
+    public enum Kind { Low, High = 7 }
+
+    public readonly record struct Rank(Kind Value);
+
+    /// <summary>With an own == with a text, which is written as the stored number.</summary>
+    public readonly record struct Order(int Value)
+    {
+        public static bool operator ==(Order order, string text) => order.Value.ToString() == text;
+        public static bool operator !=(Order order, string text) => !(order == text);
+    }
+
     public sealed class Slot
     {
         public int Id { get; set; }
         public DateOnly On { get; set; }
         public DateOnly? Until { get; set; }
         public Price Price { get; set; }
+        public Rank Rank { get; set; }
+        public Order Order { get; set; }
+        public bool Late { get; set; }
+        public bool? Lost { get; set; }
         public SlotDoc Doc { get; set; } = new();
     }
 
@@ -47,10 +62,19 @@ public sealed class ColumnLiteralTests
         public override string UnlessTrue(string comparison) => Inner.UnlessTrue(comparison);
     }
 
+    private static void WithoutTheDocument(EntityTypeBuilder<Slot> slots)
+    {
+        Columns(slots);
+        slots.Ignore(x => x.Doc);
+    }
+
     private static void Columns(EntityTypeBuilder<Slot> slots)
     {
-        slots.Ignore(x => x.Doc);
         slots.Property(x => x.Price).HasConversion(v => v.Amount, v => new Price(v)).HasColumnType("decimal(9,2)");
+        slots.Property(x => x.Rank).HasConversion(v => v.Value, v => new Rank(v));
+        slots.Property(x => x.Order).HasConversion(v => v.Value, v => new Order(v));
+        slots.Property(x => x.Late).HasConversion(v => v ? 1 : -1, v => v == 1);
+        slots.Property(x => x.Lost).HasConversion<int>();
     }
 
     private static readonly DateOnly Day = new(2026, 1, 2);
@@ -58,8 +82,8 @@ public sealed class ColumnLiteralTests
     [TestMethod]
     public void A_spelling_that_says_nothing_has_the_literal_of_the_mapping()
     {
-        Assert.AreEqual("{On} = '2026-01-02'", Bound.Where<Slot>(x => x.On == Day, Columns));
-        Assert.AreEqual("{Until} > '2026-01-02'", Bound.Where<Slot>(x => x.Until > Day, Columns));
+        Assert.AreEqual("{On} = '2026-01-02'", Bound.Where<Slot>(x => x.On == Day, WithoutTheDocument));
+        Assert.AreEqual("{Until} > '2026-01-02'", Bound.Where<Slot>(x => x.Until > Day, WithoutTheDocument));
     }
 
     /// <summary>It is asked for a column alone: a document holds the text the provider writes, which the literal has to be.</summary>
@@ -68,16 +92,28 @@ public sealed class ColumnLiteralTests
     {
         var spelling = new LastWord((_, storeType, literal) => $"CAST({literal} AS {storeType})");
 
-        Assert.AreEqual("{On} = CAST('2026-01-02' AS date)", Bound.Where<Slot>(x => x.On == Day, Columns, spelling));
-        Assert.AreEqual("{Until} > CAST('2026-01-02' AS date)", Bound.Where<Slot>(x => x.Until > Day, Columns, spelling));
+        Assert.AreEqual("{On} = CAST('2026-01-02' AS date)", Bound.Where<Slot>(x => x.On == Day, WithoutTheDocument, spelling));
+        Assert.AreEqual("{Until} > CAST('2026-01-02' AS date)", Bound.Where<Slot>(x => x.Until > Day, WithoutTheDocument, spelling));
         Assert.AreEqual("{Doc.On} = '2026-01-02'", Bound.Where<Slot>(x => x.Doc.On == Day, slots =>
         {
-            slots.Ignore(x => x.Price);
+            Columns(slots);
             slots.ComplexProperty(x => x.Doc, doc => doc.ToJson());
         }, spelling));
     }
 
-    /// <summary>The value is the one the column stores, and never a consumer's own type, which no spelling knows.</summary>
+    /// <summary>A stored flag by itself is a value beside a column too, and is written as its comparison with true or false is.</summary>
+    [TestMethod]
+    public void A_spelling_has_the_last_word_on_a_flag_by_itself()
+    {
+        var spelling = new LastWord((_, _, literal) => $"<{literal}>");
+
+        Assert.AreEqual("{Late} = <1>", Bound.Where<Slot>(x => x.Late, WithoutTheDocument, spelling));
+        Assert.AreEqual("{Late} = <1>", Bound.Where<Slot>(x => x.Late == true, WithoutTheDocument, spelling));
+        Assert.AreEqual("{Late} = <-1>", Bound.Where<Slot>(x => !x.Late, WithoutTheDocument, spelling));
+        Assert.AreEqual("({Lost} <> <1> OR {Lost} IS NULL)", Bound.Where<Slot>(x => !x.Lost!.Value, WithoutTheDocument, spelling));
+    }
+
+    /// <summary>The value is the one the column stores: of a value object what its converter writes, and of its member too.</summary>
     [TestMethod]
     public void A_spelling_is_handed_the_value_the_column_stores_with_the_store_type_and_the_literal()
     {
@@ -86,12 +122,16 @@ public sealed class ColumnLiteralTests
             (x => x.On == Day, (Day, "date", "'2026-01-02'")),
             (x => x.Until == Day, (Day, "date", "'2026-01-02'")),
             (x => x.Price == new Price(-5.5m), (-5.5m, "decimal(9,2)", "-5.5")),
+            (x => x.Rank == new Rank(Kind.High), (7, "int", "7")),
+            (x => x.Rank.Value == Kind.High, (7, "int", "7")),
+            (x => x.Order == "5", (5, "int", "5")),
+            (x => x.Late, (1, "int", "1")),
         ];
 
         foreach (var (condition, expected) in rows)
         {
             List<(object, string, string)> asked = [];
-            Bound.Where(condition, Columns, new LastWord((value, storeType, literal) =>
+            Bound.Where(condition, WithoutTheDocument, new LastWord((value, storeType, literal) =>
             {
                 asked.Add((value, storeType, literal));
                 return literal;
@@ -101,12 +141,12 @@ public sealed class ColumnLiteralTests
         }
     }
 
-    /// <summary>A value the column cannot hold is refused when the model is built, in the spelling's words.</summary>
+    /// <summary>A value the column cannot hold is refused when the model is built, in the spelling's words behind the property's name.</summary>
     [TestMethod]
     public void A_spelling_refuses_a_value_the_column_cannot_hold()
     {
         var spelling = new LastWord((value, storeType, _) => throw new NotSupportedException($"No {storeType} holds {value}."));
 
-        Assert.AreEqual("No decimal(9,2) holds 7.", Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Slot>(x => x.Price == new Price(7m), Columns, spelling)).Message);
+        Assert.AreEqual("A value compared with 'Price' on Slot cannot be written as that column stores it: No decimal(9,2) holds 7.", Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Slot>(x => x.Price == new Price(7m), WithoutTheDocument, spelling)).Message);
     }
 }

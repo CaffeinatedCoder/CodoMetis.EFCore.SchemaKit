@@ -167,14 +167,16 @@ public abstract class SqlSpelling
     /// <para>
     /// It is asked when the model is finalized. Not for a member of a JSON document, whose value in the
     /// document is the provider's text too, nor for a value <see cref="Literal" /> writes. A spelling refuses a
-    /// value the column cannot hold with a <see cref="NotSupportedException" />, which reaches whoever builds the model.
+    /// value the column cannot hold with a <see cref="NotSupportedException" /> whose message is the reason and the way out:
+    /// whoever builds the model gets one that names the entity type and the property ahead of it.
     /// </para>
     /// </remarks>
     /// <param name="value">
     /// The value as the column stores it, behind the property's converter: of a value object the value its
-    /// converter writes, of an array the array. Its type may be a plugin's of the provider, which a spelling does not know.
+    /// converter writes, of an array the array. Its type may be one a spelling does not know: a plugin's of the
+    /// provider, or the consumer's enum where the provider maps it to an enum of the database.
     /// </param>
-    /// <param name="storeType">The column's store type as the model has it: <c>interval</c>, <c>numeric(18,2)</c>, and <c>time</c> where the model says that and not the database's longer name.</param>
+    /// <param name="storeType">The column's store type as the model has it: <c>interval</c>, <c>numeric(18,2)</c>, <c>time</c> where the model says that and not the database's longer name, and a domain's own name, which does not say what it is over.</param>
     /// <param name="literal">What the mapping wrote for the value.</param>
     public virtual string ColumnLiteral(object value, string storeType, string literal) => literal;
 

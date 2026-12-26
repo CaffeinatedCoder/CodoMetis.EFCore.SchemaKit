@@ -170,6 +170,23 @@ public sealed class FloatLiteralTests
         Assert.AreEqual("ux_measure_tenth", ((PostgresException)refusal.InnerException!).ConstraintName);
     }
 
+    /// <summary>What the page says of the query: with the constant EF Core finds no row that holds 0.1f, a record, and with the value in a variable it does.</summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void EF_Cores_query_finds_a_tenth_as_a_parameter_and_not_as_a_constant()
+    {
+        using var database = new LiveDatabase();
+        database.Create<UniqueWhereTheRatioIsATenth>();
+        using var context = Contexts.Of<UniqueWhereTheRatioIsATenth>(database.ConnectionString);
+        context.Add(new Measure { Code = 7, Ratio = 0.1f });
+        context.SaveChanges();
+
+        var tenth = 0.1f;
+        Assert.AreEqual(1, context.Set<Measure>().Count(x => x.Ratio == tenth));
+        Assert.AreEqual(0, context.Set<Measure>().Count(x => x.Ratio == 0.1f));
+    }
+
     /// <summary>
     /// The same where a converter writes the float (#664): the condition was true of no row that holds the
     /// value, and the index took the second.

@@ -766,11 +766,11 @@ internal static partial class LambdaTranslator
             case MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag:
                 if (negated && (FlagCanBeNull(member, flag, root) || !root.Facts.IsColumn(flag)))
                 {
-                    var isNotTrue = $"{{{flag}}} <> {root.Facts.Literal(flag, true)?.Sql ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
+                    var isNotTrue = $"{{{flag}}} <> {OfTheMapping(root.Facts.Literal(flag, true), flag, root) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
                     return !FlagCanBeNull(member, flag, root) || root.IsNotNull(flag) ? isNotTrue : $"({isNotTrue} OR {{{flag}}} IS NULL)";
                 }
 
-                return $"{{{flag}}} = {root.Facts.Literal(flag, !negated)?.Sql ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
+                return $"{{{flag}}} = {OfTheMapping(root.Facts.Literal(flag, !negated), flag, root) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
 
             case MemberExpression member when member.Type == typeof(bool) && DependsOnParameter(member, root):
                 return root.Spelling.Condition(Visit(member, root), negated);
@@ -991,9 +991,20 @@ internal static partial class LambdaTranslator
     // document holds the text the same mapping wrote, so the literal stays there: the server reads
     // the member and the value alike.
     private static string? OfTheMapping(TranslationFacts.MappedLiteral? written, string path, Scope root)
-        => written is not { } literal ? null
-         : literal.Stored is null || !root.Facts.IsColumn(path) ? literal.Sql
-         : root.Spelling.ColumnLiteral(literal.Stored, literal.StoreType, literal.Sql);
+    {
+        if (written is not { } literal) return null;
+        if (literal.Stored is null || !root.Facts.IsColumn(path)) return literal.Sql;
+
+        // The spelling says why, and does not know the property.
+        try
+        {
+            return root.Spelling.ColumnLiteral(literal.Stored, literal.StoreType, literal.Sql);
+        }
+        catch (NotSupportedException refused)
+        {
+            throw new NotSupportedException(root.Facts.Refused(path, refused.Message), refused);
+        }
+    }
 
     // The character a value is compared with a char as, or null where it is written as it is. C# makes
     // something else of the char, and the value is then its code, whatever type C# compared the two

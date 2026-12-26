@@ -77,6 +77,9 @@ internal abstract class TranslationFacts
     /// <summary>What a property's mapping wrote for a value: the literal, the value as the column stores it, behind any converter, and the column's store type.</summary>
     internal readonly record struct MappedLiteral(string Sql, object? Stored, string StoreType);
 
+    /// <summary>What to say where the provider's spelling refuses a value beside the column of a property path, from its reason.</summary>
+    public virtual string Refused(string path, string reason) => reason;
+
     /// <summary>The finite float the column of a property path holds for a value, which is the spelling's to write (#127, #664); null for anything else.</summary>
     public virtual float? FloatOf(string path, object value) => null;
 
@@ -234,6 +237,8 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
             return (mapping.GenerateProviderValueSqlLiteral(member), member);
         });
     }
+
+    public override string Refused(string path, string reason) => SchemaKitStrings.LiteralRefusedByMapping(entityType.ShortName(), path, reason);
 
     // The compiler hands an enum over as its number, a char as its code, and a narrow integer
     // widened; the mapping wants the property's own type. Null for a value the type cannot hold.

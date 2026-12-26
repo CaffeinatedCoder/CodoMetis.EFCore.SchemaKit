@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
@@ -100,15 +101,22 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // IntervalStyle sql_standard is a sign in front the whole interval's, unless another field has one of
     // its own, so the text with two signs is one interval under every style. An interval of less than a
     // day has one field, and one of whole days nothing to add: both are left as EF Core's query has
-    // them. The store type says that the literal is an interval's, or an array's of them, and the sign is
-    // looked for in the literal and not in the value: a Duration of NodaTime's is written the same way,
-    // and is a type this package does not know.
+    // them. The literal's own keyword says that it is an interval, and neither the store type, which is the
+    // domain's name over a domain, nor the value's type, which is NodaTime's Duration to its plugin. No
+    // text can hold it: its quotes are doubled. The bounds of a range have no keyword, and the value says
+    // what they are.
     /// <inheritdoc />
     public override string ColumnLiteral(object value, string storeType, string literal)
-        => storeType.StartsWith("interval", StringComparison.OrdinalIgnoreCase) ? SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'") : literal;
+    {
+        literal = SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
+        return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"") : literal;
+    }
 
     [GeneratedRegex(@"INTERVAL '-(\d+) (?!00:00:00')(\d\d:\d\d:\d\d(?:\.\d+)?)'", RegexOptions.CultureInvariant)]
     private static partial Regex SignOnTheDaysAlone();
+
+    [GeneratedRegex(@"""-(\d+) (?!00:00:00"")(\d\d:\d\d:\d\d(?:\.\d+)?)""", RegexOptions.CultureInvariant)]
+    private static partial Regex SignOnTheDaysOfABound();
 
     // PostgreSQL's || returns NULL for a NULL operand. An operand that can be null is wrapped as
     // Npgsql's queries wrap it; one that is no string is cast to text first, as COALESCE needs

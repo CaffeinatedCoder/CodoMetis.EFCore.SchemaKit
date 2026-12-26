@@ -5,7 +5,10 @@ SchemaKit takes care of nulls, for example: `x => x.Status != "Draft"` also cove
 status, as in C#.
 
 For a few values the database has rules of its own, and this page lists them. The SQL is the one EF
-Core writes for the same lambda in a query, so your queries follow the same rules.
+Core writes for the same lambda in a query, so your queries follow the same rules. The exceptions are
+values EF Core's query has as another one on PostgreSQL: a `float` such as `0.1f`, and a negative
+`TimeSpan` of more than a day. SchemaKit writes the value your lambda has. Put it in a variable, and
+your query has it too.
 
 It matters most where the condition decides what your database keeps:
 
