@@ -1756,11 +1756,17 @@ what is still missing: `[SchemaFunction]`).
   store type, and the first is cast by the same rule where the server has no `||` for the two by their types
   (42883). What can be null is cast where `''` is no value of its type (22P02). Nothing is cast in front of an
   `ltree`: `"Total"::text || "Path"` is the `ltree` `5.a.b`, and the server's rejection is better. **What the server
-  takes and joins otherwise than C# is written as it is and is #688's to decide**: two `jsonb`, which it merges, a
-  literal beside a `jsonb`, which it reads as JSON, and the dot of an `ltree`, each a record of
-  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp`. The spelling does not see the
-  groups, so a rule for `x.Doc + (x.Other + x.Code)`, which `preview.7` had right, moves `x.Doc + x.Other` too, whose
-  index serves EF Core's query. A type `PgKeyTypes` does not know is written as a text, since a domain over one is.
+  takes and joins otherwise than C# is written in a key as it is, and refused in a condition** (#688, decided by the
+  maintainer on 2026-12-26): two `jsonb`, which it merges, a literal beside a `jsonb`, which it reads as JSON, and the
+  dot of an `ltree`. A key is there for EF Core's query, which has the same text and is served by it
+  (`A_key_is_what_EF_Cores_query_has`); a condition answers as C# does, as #518 has it. Which operands those are is
+  `SqlSpelling.JoinedAsNoText`, the provider's word, by default none; the kernel asks it where it writes the
+  concatenation of a condition from the model's facts, and names every one with its store type, or the way out led to
+  the next refusal. It is thrown when the lambda is bound, no finding with an id, so a snapshot is never asked.
+  `A_condition_is_refused_exactly_where_the_server_joins_otherwise` holds the list to the server: every operand beside
+  every other, two and three in a row, over five store types, refused exactly where the value is not C#'s. A type that
+  gets a `||` of its own goes into that test first. A number in front of an `ltree` is no refusal: the server has no
+  operator for it. A type `PgKeyTypes` does not know is written as a text, since a domain over one is.
   Measured over 19 store types on 16 and 18 (`ConcatenationStoreTypeLiveTests`, with C# over the row as the
   oracle). A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
@@ -1788,7 +1794,7 @@ what is still missing: `[SchemaFunction]`).
   `COALESCE` otherwise. `StoreType` is the column's own, or that of a `??` whose columns all have one, and null
   for anything else, and `IsValue` says that the SQL is a literal, which has no type of its own (#673,
   `SpelledOperandTests` of the second provider). Both are optional, so that a spelling that makes an operand need
-  not say them, and no shipped spelling reads the second: it is there for either answer to #688. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
+  not say them. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
   written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
   read neither for a `??`. A string converted to `object` is a string (#537), but in a column with a store
   type of its own, which both providers' queries cast.

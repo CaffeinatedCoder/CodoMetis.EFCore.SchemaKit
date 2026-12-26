@@ -73,6 +73,13 @@ white space, and `NaN` is above every number. The
 [page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-postgresql)
 lists them.
 
+A key is written as EF Core writes the same lambda in a query, so that PostgreSQL uses the index for
+that query. Know what this means if you join strings that are stored as `jsonb` or `ltree`. PostgreSQL
+merges two `jsonb` values, so a unique index over `x.Doc + x.Other` compares the merged documents, as
+your query does. Between an `ltree` and a text it puts a dot. To compare the texts, write
+`pg.Unique(x => Sql.Raw<string>("{Doc}::text || {Other}::text"))`. In a condition such a `+` is
+rejected when your model is built, and the message says what to write.
+
 A text with a line break is fine in a condition or a key. The migration has it on one line, as
 `E'first line\nsecond line'`, so `migrations script --idempotent`, which indents every line, does
 not change it. SQL of your own is written the same way, except in a few forms such as `N'…'`, for
