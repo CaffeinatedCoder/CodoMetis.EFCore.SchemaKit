@@ -1912,7 +1912,9 @@ what is still missing: `[SchemaFunction]`).
   literal and a number. Each cell is created by the migration's statement over rows that hold the
   values, and its rows are the compiled lambda's over the rows read back. **A cell that is not right
   is a line of the server's file, `ValueGrid.16.txt`, `ValueGrid.18.txt` or `ValueGrid.2022.txt`, and has one
-  entry of `Known` in `ValueGridTests`, with its issue** or the page that says it. A fix takes its lines
+  entry of `Known` in `ValueGridTests`, with its issue** or the page that says it. A type whose `=` passes over two ways to write
+  one value, `citext`, a `jsonb`'s blanks, a range's two forms, `binary`, is on the page and refused by nothing (#702, rule 3), and so is
+  SQL Server's order of a `uniqueidentifier` (#708). A fix takes its lines
   out, and the entry with the last. `ValueGrid.txt` has the text of every cell, so a run without a server
   fails when a text moves that the server was not asked about; `SCHEMAKIT_WRITE_VALUE_GRID` writes the
   files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
@@ -1930,7 +1932,9 @@ what is still missing: `[SchemaFunction]`).
   Over a type that is no string Npgsql often has no query that runs, `"Address" + INET 'a'`, and the
   server's file has a line for each column that says for which operands; there a key is asked whether it is
   a text at all, which one with a `||` of its own is not (#705), and where the query is another one the key is
-  C#'s (#706). The line `joined as` says for each column with what its `||` makes something else than a
+  C#'s, on purpose (#706, decided by the maintainer on 2026-12-26): the query is the one that differs, and copied it would put another
+  value into a unique index. The package's page says that such an index serves no query, and
+  `A_key_that_holds_the_text_of_CSharp_serves_no_query_EF_Core_writes_otherwise` holds the `ltree` in front of a number and the `xml` that can be null. The line `joined as` says for each column with what its `||` makes something else than a
   text. Of the types a `string` can be in those are `jsonb` and `ltree`, and pgvector's `vector` and `halfvec`
   beside itself and a literal, which the grid does not have, and a domain over one of them, which no store type says.
 - **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the

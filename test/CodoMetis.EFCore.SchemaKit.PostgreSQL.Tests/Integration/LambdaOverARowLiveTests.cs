@@ -1,9 +1,14 @@
 using System.Linq.Expressions;
+using System.Net.NetworkInformation;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 
@@ -205,6 +210,101 @@ public sealed class LambdaOverARowLiveTests
         var withoutNaN = new RowCase(x => x.Ratio > 5 && x.Ratio != double.NaN, new Line { Ratio = double.NaN }, new Line { Ratio = 6 }, new Line { Ratio = 4 });
         Assert.AreEqual("2", withoutNaN.InCSharp);
         Assert.AreEqual("2", InTheDatabase(database, connection, withoutNaN));
+    }
+
+    /// <summary>A row with a property for each store type whose <c>=</c> is its own.</summary>
+    private sealed class Berth
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "z";
+        public string? Handle { get; set; }
+        public string? Fixed { get; set; }
+        public string? Payload { get; set; }
+        public NpgsqlRange<int>? Nights { get; set; }
+        public NpgsqlRange<int>[]? Stays { get; set; }
+        public PhysicalAddress? Device { get; set; }
+        public DateTimeOffset? Opens { get; set; }
+    }
+
+    private sealed class Berths(string connection, Expression<Func<Berth, bool>>? where = null) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options)
+            => options.UseNpgsql(connection, o => o.UseSchemaKit()).EnableServiceProviderCaching(false).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasPostgresExtension("citext");
+            modelBuilder.Entity<Berth>(berth =>
+            {
+                berth.ToTable("berths").Property(x => x.Id).ValueGeneratedNever();
+                berth.Property(x => x.Handle).HasColumnType("citext");
+                berth.Property(x => x.Fixed).HasColumnType("character(5)");
+                berth.Property(x => x.Payload).HasColumnType("jsonb");
+                berth.Property(x => x.Stays).HasColumnType("int4multirange");
+                berth.Property(x => x.Device).HasColumnType("macaddr8");
+                berth.Property(x => x.Opens).HasColumnType("time with time zone");
+                if (where is not null) berth.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: where, name: "ix_berth")]);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Records, each a sentence of the page (#702): the type of the column has an <c>=</c> that passes over what C# tells
+    /// apart, or the other way round. C# is asked over the row as EF Core reads it back.
+    /// </summary>
+    [TestMethod]
+    public void Where_the_type_of_the_column_has_an_equality_of_its_own()
+    {
+        var six = PhysicalAddress.Parse("08-00-2B-01-02-03");
+        var (inclusive, days) = (new NpgsqlRange<int>(1, true, 5, true), new NpgsqlRange<int>(1, true, 6, false));
+        NpgsqlRange<int>[] apart = [new(1, true, 4, false), new(3, true, 6, false)];
+        var opens = new DateTimeOffset(1, 1, 2, 2, 3, 4, TimeSpan.FromHours(2));
+        (string Cause, Expression<Func<Berth, bool>> Condition, Func<Berth, bool> InCSharp, Berth Row, bool InTheDatabase)[] records =
+        [
+            ("a citext passes over case", x => x.Handle == "abc", x => x.Handle == "abc", new Berth { Handle = "ABC" }, true),
+            ("a character(n) is read back with blanks behind", x => x.Fixed == "abc", x => x.Fixed == "abc", new Berth { Fixed = "abc" }, true),
+            ("and joined without them", x => x.Fixed + x.Code == "abcz", x => x.Fixed + x.Code == "abcz", new Berth { Fixed = "abc" }, true),
+            ("a jsonb has its own blanks", x => x.Payload == "{\"a\":1}", x => x.Payload == "{\"a\":1}", new Berth { Payload = "{\"a\":1}" }, true),
+            ("a range of whole numbers is read back without its end", x => x.Nights == inclusive, x => x.Nights == inclusive, new Berth { Nights = inclusive }, true),
+            ("a multirange is read back as the ranges that are left", x => x.Stays == apart, x => x.Stays!.SequenceEqual(apart), new Berth { Stays = apart }, true),
+            ("a macaddr8 is read back with eight bytes", x => x.Device == six, x => x.Device!.Equals(six), new Berth { Device = six }, true),
+            ("a time with a zone is another one in another zone", x => x.Opens == opens, x => x.Opens == opens, new Berth { Opens = opens.ToOffset(TimeSpan.Zero) }, false),
+        ];
+
+        using var database = new LiveDatabase();
+        using (var context = new Berths(database.ConnectionString)) context.Database.EnsureCreated();
+        using var connection = database.Open();
+
+        foreach (var (cause, condition, inCSharp, row, expected) in records)
+        {
+            Assert.AreEqual(!expected, inCSharp(Stored(row)), cause);
+            Assert.AreEqual(expected, Holds(condition), cause);
+        }
+
+        // The one form of a range is the other to PostgreSQL, whichever a lambda has.
+        Stored(new Berth { Nights = inclusive });
+        Assert.IsTrue(Holds(x => x.Nights == days));
+
+        Berth Stored(Berth row)
+        {
+            connection.Execute("TRUNCATE berths");
+            row.Id = 1;
+            using var context = new Berths(database.ConnectionString);
+            context.Add(row);
+            context.SaveChanges();
+            context.ChangeTracker.Clear();
+            return context.Set<Berth>().Single();
+        }
+
+        bool Holds(Expression<Func<Berth, bool>> condition)
+        {
+            using var context = new Berths(database.ConnectionString, condition);
+            var statement = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql().Single(sql => sql.Contains("ix_berth", StringComparison.Ordinal));
+            connection.Execute(statement);
+            var stored = connection.Column("SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = 'ix_berth'::regclass").Single();
+            connection.Execute("DROP INDEX ix_berth");
+            return connection.Column($"SELECT \"Id\"::text FROM berths WHERE {stored}").Count == 1;
+        }
     }
 
     /// <summary>
