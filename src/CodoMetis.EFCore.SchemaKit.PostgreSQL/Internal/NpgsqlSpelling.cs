@@ -232,10 +232,11 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         if (operands.Any(operand => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree")))
             return;
 
+        // One that can be null is written so already, and stays the same text.
         for (var i = 0; i < 2; i++)
         {
             var (operand, other) = (operands[i], operands[1 - i]);
-            if (operand is { CanBeNull: false, StoreType: { } storeType } && !IsAStringToCSharp(operand) && OwnTypeOf(storeType) is { } type
+            if (operand is { StoreType: { } storeType } && !IsAStringToCSharp(operand) && OwnTypeOf(storeType) is { } type
                 && (IsAStringToCSharp(other) ? other.IsValue || type is "jsonb" && IsReadAsJson(other) || other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type) : type == AnArray))
                 written[i] = Text(operand);
         }
