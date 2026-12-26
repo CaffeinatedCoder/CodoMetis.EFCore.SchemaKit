@@ -175,7 +175,7 @@ public sealed record MemberNotIndexed(string Table, string Object, string Column
 /// table's or a column's, which EF Core's commands and an idempotent script each write otherwise.
 /// In an index with a filter, whose statement is written as one string constant, also a backslash
 /// at the end of a line, which no way carries, and a line that begins with <c>GO</c>, at which a
-/// tool that runs a script cuts it.
+/// tool that cuts a script into batches may cut the statement too.
 /// </summary>
 /// <param name="Table">The table, as the database names it.</param>
 /// <param name="Object">The declared index.</param>
