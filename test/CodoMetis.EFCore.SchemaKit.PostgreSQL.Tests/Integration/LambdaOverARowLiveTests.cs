@@ -64,6 +64,53 @@ public sealed class LambdaOverARowLiveTests
     }
 
     /// <summary>
+    /// A TimeSpan compared with an interval, as the condition of an index and of a delete guard (#665):
+    /// Npgsql's mapping writes minus (one day, 02:03:04) as an interval the server reads as 79016 seconds
+    /// back, and not 93784. The other three values are written as they were.
+    /// </summary>
+    [TestMethod]
+    public void A_condition_over_an_interval_is_true_of_the_rows_its_lambda_is_true_of()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Lines(database);
+
+        List<string> differ = [];
+        foreach (var value in new[] { new TimeSpan(1, 2, 3, 4), -new TimeSpan(1, 2, 3, 4), -new TimeSpan(2, 3, 4), TimeSpan.FromDays(-1) })
+        foreach (var condition in new Expression<Func<Line, bool>>[] { x => x.Took == value, x => x.Took != value, x => x.Took > value, x => x.Took <= value })
+        {
+            // The value, one on each side of it, the one the server read in place of the second, and none.
+            var row = new RowCase(condition,
+                new Line { Took = value }, new Line { Took = value + TimeSpan.FromSeconds(1) }, new Line { Took = value - TimeSpan.FromSeconds(1) },
+                new Line { Took = TimeSpan.FromSeconds(-79016) }, new Line());
+            Assert.IsFalse(string.IsNullOrEmpty(row.InCSharp), row.ToString());
+
+            var covered = InTheDatabase(database, connection, row);
+            if (covered != row.InCSharp) differ.Add($"{condition.Body.NodeType} {value}: true of {row.InCSharp} in C#, and the index covers {covered}");
+
+            using var guarded = new LedgerContext(pg => pg.DeleteGuard(LedgerContext.Index, when: condition), database.ConnectionString);
+            connection.Execute(guarded.Statement());
+            var kept = string.Join(",", Enumerable.Range(1, row.Rows.Length).Where(id => IsKept(connection, id)));
+            connection.Execute($"DROP TRIGGER {LedgerContext.Index} ON lines");
+            if (kept != row.InCSharp) differ.Add($"{condition.Body.NodeType} {value}: true of {row.InCSharp} in C#, and the guard keeps {kept}");
+        }
+
+        Assert.IsEmpty(differ, string.Join("\n", differ));
+
+        static bool IsKept(NpgsqlConnection connection, int id)
+        {
+            try
+            {
+                connection.Execute($"DELETE FROM lines WHERE \"Id\" = {id}");
+                return false;
+            }
+            catch (PostgresException refused) when (refused is { SqlState: PostgresErrorCodes.CheckViolation, ConstraintName: LedgerContext.Index })
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
     /// A concatenation whose first two operands are no text, as the key of an index (#656). C# joins them because
     /// the lambda groups them with a text behind, <c>x.Total + (x.Id + x.Code)</c>; the operands are joined from the left
     /// since #519, and PostgreSQL has no operator for the first two (42883). Each index is created, and
