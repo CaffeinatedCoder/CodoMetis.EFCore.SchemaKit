@@ -134,14 +134,23 @@ public sealed class ValueGridLiveTests
             var mapping = (RelationalTypeMapping)model.GetEntityTypes().Single(type => type.ClrType.Name.StartsWith("ValueRow", StringComparison.Ordinal)).FindProperty("C")!.GetTypeMapping();
             foreach (var cell in column.Cells.Where(cell => cell.Place == "C =="))
             {
-                if (answers[(cell, "index")] is { IsRefused: false } written && written.Text.StartsWith("\"C\" = ", StringComparison.Ordinal)
-                    && Literal(written.Text["\"C\" = ".Length..], mapping, column.Values[cell.Value - 1]) is { } word)
+                if (answers[(cell, "index")] is { Statement: { } statement } && PgValueGrid.Instance.TextIn(statement) is var text && text.StartsWith("\"C\" = ", StringComparison.Ordinal)
+                    && Literal(text["\"C\" = ".Length..], mapping, column.Values[cell.Value - 1]) is { } word)
                     lines.Add(new ValueGrid.Judged(column.Name, $"literal {cell.Value}", "select", word).ToString());
             }
 
             // Without a row nothing would be told from anything, and without a null no compensation.
             Assert.IsTrue(held.Count > 0 && _rows.Any(row => column.IdOf(row) > column.Values.Count), $"{column.Name}: the rows are {string.Join(", ", _rows.Select(column.IdOf))}.");
             return (lines, asked);
+        }
+
+        // Npgsql gives a connection up on which it failed to read a value.
+        private void Reopen()
+        {
+            if (connection.State is System.Data.ConnectionState.Open) return;
+            connection.Close();
+            connection.Open();
+            connection.Execute("SET TIME ZONE 'UTC'");
         }
 
         // By EF Core, a value at a time, since some are none the column takes, and some none Npgsql reads out of it
@@ -160,6 +169,7 @@ public sealed class ValueGridLiveTests
                 }
                 catch (Exception refused) when (refused is not AssertFailedException)
                 {
+                    Reopen();
                     connection.Execute($"DELETE FROM rows WHERE \"Id\" = {id}");
                     if (column.Clr == typeof(string) && ByCast(id) is { } text) rows.Add(text);
                 }
@@ -219,7 +229,7 @@ public sealed class ValueGridLiveTests
 
                 var found = kind is "guard"
                     ? connection.Column("SELECT kept()").Single()
-                    : string.Join(" ", connection.Column($"SELECT \"Id\"::text FROM rows WHERE {connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{name}'::regclass").Single()} ORDER BY \"Id\""));
+                    : string.Join(" ", connection.Column($"SELECT r.\"Id\"::text FROM rows r WHERE {connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{name}'::regclass").Single()} ORDER BY r.\"Id\""));
                 var (wanted, thrown) = column.True(cell, _rows);
                 return ValueGrid.Wrong(string.Join(" ", found.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(id => !thrown.Contains(int.Parse(id)))), wanted);
             }
@@ -231,6 +241,9 @@ public sealed class ValueGridLiveTests
 
         private string? Keys(ValueGrid.Cell cell, string expression)
         {
+            // A text over any other type is the database's own, and a key over it is there for EF Core's query (#518): that it is taken is all there is to ask.
+            if (cell.Value == 0 && !cell.IsText) return null;
+
             var inCSharp = column.Keys(cell, _rows);
             if (cell.IsText)
                 return ValueGrid.Other(connection.Column($"SELECT ({expression})::text FROM rows ORDER BY \"Id\""), inCSharp, _ids);
@@ -261,6 +274,7 @@ public sealed class ValueGridLiveTests
             catch (Exception unread) when (unread is not NpgsqlException)
             {
                 // The value is stored through a converter, or Npgsql has no room for it: the two on the server are compared alone.
+                Reopen();
             }
 
             var alike = Said($"SELECT (CAST({literal} AS {type}) = CAST(@p AS {type}))::text");

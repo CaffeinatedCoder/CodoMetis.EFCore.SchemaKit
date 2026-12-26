@@ -130,7 +130,7 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
 
         if (clr == typeof(NpgsqlRange<int>)) return Ranges(-5, 5, int.MinValue);
         if (clr == typeof(NpgsqlRange<long>)) return Ranges(-5L, 5L, long.MinValue);
-        if (clr == typeof(NpgsqlRange<decimal>)) return Ranges(-5.5m, 5.25m, 0m);
+        if (clr == typeof(NpgsqlRange<decimal>)) return Ranges(-5.5m, 5.25m, -100m);
         if (clr == typeof(NpgsqlRange<DateOnly>)) return Ranges(new DateOnly(2026, 1, 2), new DateOnly(2026, 2, 1), new DateOnly(1753, 1, 1));
         if (clr == typeof(NpgsqlRange<DateTimeOffset>)) return Ranges(new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 2, 1, 3, 4, 5, TimeSpan.Zero), new DateTimeOffset(1753, 1, 1, 0, 0, 0, TimeSpan.Zero));
         if (clr == typeof(NpgsqlRange<DateTime>))

@@ -122,8 +122,8 @@ public sealed class ValueGridLiveTests
             var mapping = (RelationalTypeMapping)model.GetEntityTypes().Single().FindProperty("C")!.GetTypeMapping();
             foreach (var cell in column.Cells.Where(cell => cell.Place == "C =="))
             {
-                if (answers[(cell, "index")] is { IsRefused: false } written && written.Text.StartsWith("[C] = ", StringComparison.Ordinal)
-                    && Literal(written.Text["[C] = ".Length..], mapping, column.Values[cell.Value - 1]) is { } word)
+                if (answers[(cell, "index")] is { Statement: { } statement } && SqlServerValueGrid.Instance.TextIn(statement) is var text && text.StartsWith("[C] = ", StringComparison.Ordinal)
+                    && Literal(text["[C] = ".Length..], mapping, column.Values[cell.Value - 1]) is { } word)
                     lines.Add(new ValueGrid.Judged(column.Name, $"literal {cell.Value}", "select", word).ToString());
             }
 

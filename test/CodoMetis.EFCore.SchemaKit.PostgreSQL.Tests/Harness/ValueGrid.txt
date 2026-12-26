@@ -3579,21 +3579,21 @@ int8range NpgsqlRange<Int64>
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
 numrange NpgsqlRange<Decimal>
-  values: 1 = [-5.5,5.25] | 2 = [-5.5,5.25) | 3 = [-5.5,) | 4 = (,) | 5 = empty | 6 = [0,-5.5)
+  values: 1 = [-5.5,5.25] | 2 = [-5.5,5.25) | 3 = [-5.5,) | 4 = (,) | 5 = empty | 6 = [-100,-5.5)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '[-5.5,5.25]'::numrange
   C == 2: "C" = '[-5.5,5.25)'::numrange
   C == 3: "C" = '[-5.5,)'::numrange
   C == 4: "C" = '(,)'::numrange
   C == 5: "C" = 'empty'::numrange
-  C == 6: "C" = '[0.0,-5.5)'::numrange
+  C == 6: "C" = '[-100.0,-5.5)'::numrange
   member == *: refused SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> '[-5.5,5.25]'::numrange
   N != 2: "N" <> '[-5.5,5.25)'::numrange
   N != 3: "N" <> '[-5.5,)'::numrange
   N != 4: "N" <> '(,)'::numrange
   N != 5: "N" <> 'empty'::numrange
-  N != 6: "N" <> '[0.0,-5.5)'::numrange
+  N != 6: "N" <> '[-100.0,-5.5)'::numrange
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
@@ -3897,17 +3897,17 @@ int8multirange NpgsqlRange<Int64>[]
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
 nummultirange NpgsqlRange<Decimal>[]
-  values: 1 = [] | 2 = [[-5.5,5.25]] | 3 = [[-5.5,5.25], [0,-5.5)]
+  values: 1 = [] | 2 = [[-5.5,5.25]] | 3 = [[-5.5,5.25], [-100,-5.5)]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{}'::nummultirange
   C == 2: "C" = '{[-5.5,5.25]}'::nummultirange
-  C == 3: "C" = '{[-5.5,5.25], [0.0,-5.5)}'::nummultirange
+  C == 3: "C" = '{[-5.5,5.25], [-100.0,-5.5)}'::nummultirange
   member == 1: "M" = '{}'::nummultirange
   member == 2: "M" = '{[-5.5,5.25]}'::nummultirange
-  member == 3: "M" = '{[-5.5,5.25], [0.0,-5.5)}'::nummultirange
+  member == 3: "M" = '{[-5.5,5.25], [-100.0,-5.5)}'::nummultirange
   N != 1: "N" <> '{}'::nummultirange
   N != 2: "N" <> '{[-5.5,5.25]}'::nummultirange
-  N != 3: "N" <> '{[-5.5,5.25], [0.0,-5.5)}'::nummultirange
+  N != 3: "N" <> '{[-5.5,5.25], [-100.0,-5.5)}'::nummultirange
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")

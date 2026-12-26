@@ -53,7 +53,7 @@ internal static class ValueGrid
 {
     /// <summary>A cell of a column: a place, the value in it by its number, or 0 for a place without one, and the lambda as it is declared and as it is meant.</summary>
     /// <param name="IsKey">Whether the lambda is a key, and not a condition.</param>
-    /// <param name="IsText">Whether the text of a key is compared, and not only which rows it tells apart.</param>
+    /// <param name="IsText">Whether C# and the database make one text of the column's type, so that the texts of a key are compared.</param>
     public sealed record Cell(string Place, int Value, LambdaExpression Declared, LambdaExpression Meant, bool IsKey, bool IsText)
     {
         public string Name => Value == 0 ? Place : $"{Place} {Value}";
@@ -393,6 +393,8 @@ internal static class ValueGrid
     // ── What the package writes ──
 
     /// <summary>What the package says of a cell under one kind of object: the text of the condition or the key, with the statement, or what it refuses it with.</summary>
+    /// <param name="Text">The text as the file has it, on one line.</param>
+    /// <param name="Statement">The statement the migration has, or null for a refusal.</param>
     public sealed record Written(string Text, string? Statement)
     {
         public bool IsRefused => Statement is null;
