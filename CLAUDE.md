@@ -1606,7 +1606,8 @@ what is still missing: `[SchemaFunction]`).
   `'5'::xid8`; and beside an `xid` only what no integer holds is `'4294967295'::xid`, since `"Version" = 5` applied
   before and serves EF Core's query, which a cast would not
   (`An_index_over_a_transactions_id_holds_the_rows_its_lambda_is_true_of`). In a `??` over an xid every number is cast,
-  by `Coalesce`: the two types have an operator and no common type. A domain is known by its own name alone and stays the server's.
+  by `Coalesce`: the two types have an operator and no common type. An array is written by its elements
+  (`EachInTheColumnsType`), those of a `numeric[]` too. A domain is known by its own name alone and stays the server's.
 - **A `double` or a `float` beside a `numeric` is the number the column holds for it** (#697, `AsANumericHoldsIt`): the
   `decimal` of it, which is what Npgsql saves, 28 digits behind the point, rounded to the column's scale where the rounded
   number gives the value back. What a `decimal` cannot hold and what comes back as another number are refused, on every route, a
