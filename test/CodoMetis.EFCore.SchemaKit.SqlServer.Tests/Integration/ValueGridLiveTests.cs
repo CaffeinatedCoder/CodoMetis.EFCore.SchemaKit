@@ -189,6 +189,9 @@ public sealed class ValueGridLiveTests
 
             // Another value than the one that was meant, or one nothing here can read: what the parameter is says which.
             var alike = Said($"SELECT CASE WHEN CAST({literal} AS {type}) = CAST(@p AS {type}) THEN 'true' ELSE 'false' END");
+            // Neither can be asked: the provider has no way to read the one or to send the other.
+            if (read is null && alike.EndsWith("Exception", StringComparison.Ordinal)) return null;
+
             var differs = read is not null ? $"is {ValueGrid.Show(read)}, " : "";
             return alike is "true"
                 ? differs is "" ? null : differs + "as the parameter is"

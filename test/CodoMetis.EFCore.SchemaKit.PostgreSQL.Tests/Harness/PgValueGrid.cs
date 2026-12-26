@@ -111,13 +111,15 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
         if (clr == typeof(NpgsqlInet)) return [new NpgsqlInet("10.0.0.1/8"), new NpgsqlInet("10.0.0.1"), new NpgsqlInet("::1/64")];
         if (clr == typeof(IPNetwork)) return [IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("0.0.0.0/0"), IPNetwork.Parse("fe80::/10")];
         if (clr == typeof(PhysicalAddress)) return [PhysicalAddress.Parse("08002B010203"), PhysicalAddress.Parse("08002B0102030405"), PhysicalAddress.Parse("000000000000")];
+
+        // The last of each shape is as large as the first and in another place.
         if (clr == typeof(NpgsqlPoint)) return [new NpgsqlPoint(0, 0), new NpgsqlPoint(-1.5, 0.1), new NpgsqlPoint(double.PositiveInfinity, 1)];
         if (clr == typeof(NpgsqlLine)) return [new NpgsqlLine(1, 0, 0), new NpgsqlLine(-1.5, 0.1, -2)];
-        if (clr == typeof(NpgsqlLSeg)) return [new NpgsqlLSeg(0, 0, 1, 1), new NpgsqlLSeg(-1.5, 0.1, 2, -3)];
-        if (clr == typeof(NpgsqlBox)) return [new NpgsqlBox(1, 1, 0, 0), new NpgsqlBox(0.1, 2, -3, -1.5)];
+        if (clr == typeof(NpgsqlLSeg)) return [new NpgsqlLSeg(0, 0, 1, 1), new NpgsqlLSeg(-1.5, 0.1, 2, -3), new NpgsqlLSeg(1, 1, 2, 2)];
+        if (clr == typeof(NpgsqlBox)) return [new NpgsqlBox(1, 1, 0, 0), new NpgsqlBox(0.1, 2, -3, -1.5), new NpgsqlBox(2, 2, 1, 1)];
         if (clr == typeof(NpgsqlPath)) return [new NpgsqlPath([new(0, 0), new(1, 1)], open: true), new NpgsqlPath([new(0, 0), new(-1.5, 0.1)], open: false)];
         if (clr == typeof(NpgsqlPolygon)) return [new NpgsqlPolygon(new NpgsqlPoint(0, 0), new NpgsqlPoint(1, 1), new NpgsqlPoint(1, 0)), new NpgsqlPolygon(new NpgsqlPoint(-1.5, 0.1), new NpgsqlPoint(2, 2))];
-        if (clr == typeof(NpgsqlCircle)) return [new NpgsqlCircle(0, 0, 1), new NpgsqlCircle(-1.5, 0.1, 2.5)];
+        if (clr == typeof(NpgsqlCircle)) return [new NpgsqlCircle(0, 0, 1), new NpgsqlCircle(-1.5, 0.1, 2.5), new NpgsqlCircle(5, 5, 1)];
         if (clr == typeof(NpgsqlTsVector)) return [NpgsqlTsVector.Parse("'cat' 'dog':2"), NpgsqlTsVector.Parse("'it''s':1A"), NpgsqlTsVector.Parse("")];
         if (clr == typeof(NpgsqlTsQuery)) return [NpgsqlTsQuery.Parse("'cat' & 'dog'"), NpgsqlTsQuery.Parse("'it''s' | !'a'")];
         if (clr == typeof(NpgsqlLogSequenceNumber)) return [new NpgsqlLogSequenceNumber(0), new NpgsqlLogSequenceNumber(5), new NpgsqlLogSequenceNumber(ulong.MaxValue)];

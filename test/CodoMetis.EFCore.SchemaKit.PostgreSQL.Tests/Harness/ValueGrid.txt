@@ -2986,14 +2986,17 @@ line NpgsqlLine
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
 lseg NpgsqlLSeg
-  values: 1 = [(0,0),(1,1)] | 2 = [(-1.5,0.1),(2,-3)]
+  values: 1 = [(0,0),(1,1)] | 2 = [(-1.5,0.1),(2,-3)] | 3 = [(1,1),(2,2)]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = LSEG '[(0,0),(1,1)]'
   C == 2: "C" = LSEG '[(-1.5,0.10000000000000001),(2,-3)]'
+  C == 3: "C" = LSEG '[(1,1),(2,2)]'
   member == 1: "M" = LSEG '[(0,0),(1,1)]'
   member == 2: "M" = LSEG '[(-1.5,0.10000000000000001),(2,-3)]'
+  member == 3: "M" = LSEG '[(1,1),(2,2)]'
   N != 1: "N" <> LSEG '[(0,0),(1,1)]'
   N != 2: "N" <> LSEG '[(-1.5,0.10000000000000001),(2,-3)]'
+  N != 3: "N" <> LSEG '[(1,1),(2,2)]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -3019,14 +3022,17 @@ lseg NpgsqlLSeg
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
 box NpgsqlBox
-  values: 1 = (1,1),(0,0) | 2 = (2,0.1),(-1.5,-3)
+  values: 1 = (1,1),(0,0) | 2 = (2,0.1),(-1.5,-3) | 3 = (2,2),(1,1)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = BOX '((1,1),(0,0))'
   C == 2: "C" = BOX '((2,0.10000000000000001),(-1.5,-3))'
+  C == 3: "C" = BOX '((2,2),(1,1))'
   member == 1: "M" = BOX '((1,1),(0,0))'
   member == 2: "M" = BOX '((2,0.10000000000000001),(-1.5,-3))'
+  member == 3: "M" = BOX '((2,2),(1,1))'
   N != 1: "N" <> BOX '((1,1),(0,0))'
   N != 2: "N" <> BOX '((2,0.10000000000000001),(-1.5,-3))'
+  N != 3: "N" <> BOX '((2,2),(1,1))'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -3118,14 +3124,17 @@ polygon NpgsqlPolygon
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
 circle NpgsqlCircle
-  values: 1 = <(0,0),1> | 2 = <(-1.5,0.1),2.5>
+  values: 1 = <(0,0),1> | 2 = <(-1.5,0.1),2.5> | 3 = <(5,5),1>
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = CIRCLE '<(0,0),1>'
   C == 2: "C" = CIRCLE '<(-1.5,0.10000000000000001),2.5>'
+  C == 3: "C" = CIRCLE '<(5,5),1>'
   member == 1: "M" = CIRCLE '<(0,0),1>'
   member == 2: "M" = CIRCLE '<(-1.5,0.10000000000000001),2.5>'
+  member == 3: "M" = CIRCLE '<(5,5),1>'
   N != 1: "N" <> CIRCLE '<(0,0),1>'
   N != 2: "N" <> CIRCLE '<(-1.5,0.10000000000000001),2.5>'
+  N != 3: "N" <> CIRCLE '<(5,5),1>'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
