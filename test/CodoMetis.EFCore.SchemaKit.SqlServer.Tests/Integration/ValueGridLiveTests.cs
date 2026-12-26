@@ -35,6 +35,9 @@ public sealed class ValueGridLiveTests
     [TestMethod]
     public void The_file_has_every_cell_that_is_not_right()
     {
+        // Asked here and not by a worker, whose word that there is no server would be a failure.
+        using (SqlServerInstance.Open()) { }
+
         var clock = Stopwatch.StartNew();
         ConcurrentDictionary<string, List<string>> lines = [];
         ConcurrentQueue<ValueGrid.Column> columns = new(SqlServerValueGrid.Columns.Value);

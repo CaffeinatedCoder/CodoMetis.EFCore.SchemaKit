@@ -17,7 +17,29 @@ public sealed class ValueGridTests
     /// </summary>
     private static readonly ValueGrid.Known[] Known =
     [
+        new("a time of day has no sign and no days", "#686", (cell, column, value) => column.Store is "time" && value is TimeSpan span && (span < TimeSpan.Zero || span >= TimeSpan.FromDays(1)) && cell.IsSilent),
+        new("a value the column cuts is compared as what is left of it", "#CUT", (cell, column, value) => IsCut(column, value) && cell.IsSilent),
+        new("a moment the type of the column does not reach", "#RANGE", (cell, column, _) => column.Store is "datetime" or "smalldatetime" && cell.Code is "10612" or "242"),
+        new("a double below the least normal one is zero", "#DENORMAL", (cell, column, value) => column.Store is "float" && value is double.Epsilon && cell.IsSilent),
+        new("a member of a value object in a column of another code page", "#690", (cell, column, _) => IsAnsi(column) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
+        new("a binary passes over zeros at the end", "#OWN", (cell, column, _) => column.Clr == typeof(byte[]) && cell.IsSilent),
+        new("a text passes over case and over blanks at the end", Page, (cell, column, value) => (column.Clr == typeof(string) || column.Clr == typeof(char)) && !IsCut(column, value) && cell.IsSilent),
     ];
+
+    /// <summary>What <c>docs/where-the-database-answers-otherwise.md</c> says to a consumer, each a record of <c>LambdaOverARowLiveTests</c>.</summary>
+    private const string Page = "docs/where-the-database-answers-otherwise.md";
+
+    private static bool IsAnsi(ValueGrid.Column column) => column.Store.StartsWith("char", StringComparison.Ordinal) || column.Store.StartsWith("varchar", StringComparison.Ordinal);
+
+    // The day of a moment, a third of a hundredth of a second, a minute, and a letter the code page does not have.
+    private static bool IsCut(ValueGrid.Column column, object? value) => (column.Store, value) switch
+    {
+        ("date", DateTime moment)          => moment.TimeOfDay != TimeSpan.Zero,
+        ("datetime", DateTime moment)      => moment.Ticks % TimeSpan.TicksPerSecond != 0,
+        ("smalldatetime", DateTime moment) => moment.Ticks % TimeSpan.TicksPerMinute != 0,
+        (_, string text)                   => IsAnsi(column) && text.Any(letter => !char.IsAscii(letter)),
+        _                                  => false,
+    };
 
     public TestContext TestContext { get; set; } = null!;
 

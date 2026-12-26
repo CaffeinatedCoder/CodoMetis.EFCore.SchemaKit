@@ -582,6 +582,17 @@ internal static class ValueGrid
     /// <summary>A cell that is not right: the column, the place with the number of the value, the kinds of object it is so for, and the server's word.</summary>
     public sealed record Judged(string Column, string Cell, string Kinds, string Word)
     {
+        /// <summary>The place without the number of the value.</summary>
+        public string Place => Regex.Replace(Cell, " [0-9]+$", "");
+
+        /// <summary>The error the server answers with, or nothing for a cell that is wrong in silence.</summary>
+        public string Code => Regex.Match(Word, "^(?<code>[0-9][0-9A-Z]{2,4})( over the rows)?$").Groups["code"].Value;
+
+        public bool IsSilent => Code is "";
+
+        /// <summary>Whether the column is an operand of a concatenation.</summary>
+        public bool IsJoined => Cell.Contains(" + ", StringComparison.Ordinal);
+
         public override string ToString() => $"{Column} | {Cell} [{Kinds}]: {Word}";
 
         public static Judged Read(string line)

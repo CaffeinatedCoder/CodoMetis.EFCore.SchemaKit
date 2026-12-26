@@ -242,8 +242,10 @@ public sealed class ValueGridLiveTests
 
         private string? Keys(ValueGrid.Cell cell, string expression)
         {
-            // A text over any other type is the database's own, and a key over it is there for EF Core's query (#518): that it is taken is all there is to ask.
-            if (cell.Value == 0 && !cell.IsText) return null;
+            // The text of any other type is the database's own, and a key over it is there for EF Core's query (#518). That it is a
+            // text is all there is to ask: a bytea, a bit string and an array have a || of their own.
+            if (cell.Value == 0 && !cell.IsText)
+                return connection.Column($"SELECT DISTINCT pg_typeof({expression})::text FROM rows").Single() is var type && type is "text" ? null : $"is a {type} and no text";
 
             var inCSharp = column.Keys(cell, _rows);
             if (cell.IsText)
