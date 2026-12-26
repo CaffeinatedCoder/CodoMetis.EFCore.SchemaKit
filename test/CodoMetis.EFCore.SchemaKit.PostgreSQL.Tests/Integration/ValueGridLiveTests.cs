@@ -106,6 +106,7 @@ public sealed class ValueGridLiveTests
             var answers = ValueGrid.Write(PgValueGrid.Instance, column);
             if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
 
+            Reopen();
             connection.Execute("DROP TABLE IF EXISTS rows; DROP FUNCTION IF EXISTS codometis_row_constraint()");
             using var context = PgValueGrid.Of(modelBuilder => PgValueGrid.Instance.Configure(column, modelBuilder), connection);
             var model = context.GetService<IDesignTimeModel>().Model;
@@ -144,7 +145,7 @@ public sealed class ValueGridLiveTests
             return (lines, asked);
         }
 
-        // Npgsql gives a connection up on which it failed to read a value.
+        // Npgsql gives a connection up on which it failed to read or to write a value.
         private void Reopen()
         {
             if (connection.State is System.Data.ConnectionState.Open) return;
@@ -252,7 +253,7 @@ public sealed class ValueGridLiveTests
             return ValueGrid.OtherwiseApart(ranks, inCSharp, _ids);
         }
 
-        /// <summary>The literal by itself: read back it is the value, and it equals the value sent as a parameter.</summary>
+        /// <summary>The literal by itself: read back it is the value, or, where it cannot be read, the value sent as a parameter.</summary>
         private string? Literal(string literal, RelationalTypeMapping mapping, object value)
         {
             // Without the facets a cast would cut the literal by, and character alone is one of them.
@@ -261,7 +262,8 @@ public sealed class ValueGridLiveTests
             object? read = null;
             try
             {
-                using var command = new NpgsqlCommand($"SELECT CAST({literal} AS {type})", connection);
+                // As a text, which Npgsql reads of a type it does not know too. That of a character(n) has lost its blanks.
+                using var command = new NpgsqlCommand($"SELECT CAST({literal} AS {type}){(column.Clr == typeof(string) && type is not "bpchar" ? "::text" : "")}", connection);
                 using var reader = command.ExecuteReader();
                 reader.Read();
                 read = column.Read(reader);
@@ -277,9 +279,12 @@ public sealed class ValueGridLiveTests
                 Reopen();
             }
 
+            if (read is not null && ValueGrid.Same(read, value)) return null;
+
+            // Another value than the one that was meant, or one nothing here can read: what the parameter is says which.
             var alike = Said($"SELECT (CAST({literal} AS {type}) = CAST(@p AS {type}))::text");
             if (alike is "42883") alike = Said($"SELECT (CAST({literal} AS {type})::text = CAST(@p AS {type})::text)::text");
-            var differs = read is not null && !ValueGrid.Same(read, value) ? $"is {ValueGrid.Show(read)}, " : "";
+            var differs = read is not null ? $"is {ValueGrid.Show(read)}, " : "";
             return alike is "true"
                 ? differs is "" ? null : differs + "as the parameter is"
                 : differs + (alike is "false" ? "and not the parameter" : $"and the parameter is refused with {alike}");
@@ -298,6 +303,7 @@ public sealed class ValueGridLiveTests
                 }
                 catch (Exception refused) when (refused is InvalidCastException or ArgumentException or OverflowException or NotSupportedException)
                 {
+                    Reopen();
                     return refused.GetType().Name;
                 }
             }

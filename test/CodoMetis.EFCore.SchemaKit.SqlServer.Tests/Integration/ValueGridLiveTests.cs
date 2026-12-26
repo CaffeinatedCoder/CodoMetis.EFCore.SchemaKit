@@ -154,17 +154,17 @@ public sealed class ValueGridLiveTests
             }
         }
 
-        /// <summary>The literal by itself: read back it is the value, and it equals the value sent as a parameter.</summary>
+        /// <summary>The literal by itself: read back it is the value, or, where it cannot be read, the value sent as a parameter.</summary>
         private string? Literal(string literal, RelationalTypeMapping mapping, object value)
         {
-            // Without the facets a cast would cut the literal by. A decimal has them by itself, and says its scale.
+            // Without the facets a cast would cut the literal by. A decimal has them by itself, and money is one with four.
             var type = SqlServerValueGrid.Unfaceted(column.Store) switch
             {
-                "decimal"                => "decimal(38,10)",
-                "char" or "varchar"      => "varchar(max)",
-                "nchar" or "nvarchar"    => "nvarchar(max)",
+                "decimal" or "money" or "smallmoney" => "decimal(38,10)",
+                "char" or "varchar"                     => "varchar(max)",
+                "nchar" or "nvarchar"                   => "nvarchar(max)",
                 "binary" or "varbinary" or "rowversion" => "varbinary(max)",
-                var other                => other,
+                var other                               => other,
             };
             var parameter = Said($"SELECT CASE WHEN CAST(@p AS {type}) IS NULL THEN 'false' ELSE 'true' END");
             object? read = null;
@@ -185,8 +185,11 @@ public sealed class ValueGridLiveTests
                 // The value is stored through a converter: the two on the server are compared alone.
             }
 
+            if (read is not null && ValueGrid.Same(read, value)) return null;
+
+            // Another value than the one that was meant, or one nothing here can read: what the parameter is says which.
             var alike = Said($"SELECT CASE WHEN CAST({literal} AS {type}) = CAST(@p AS {type}) THEN 'true' ELSE 'false' END");
-            var differs = read is not null && !ValueGrid.Same(read, value) ? $"is {ValueGrid.Show(read)}, " : "";
+            var differs = read is not null ? $"is {ValueGrid.Show(read)}, " : "";
             return alike is "true"
                 ? differs is "" ? null : differs + "as the parameter is"
                 : differs + (alike is "false" ? "and not the parameter" : $"and the parameter is refused with {alike}");

@@ -1583,17 +1583,20 @@ citext String
   key N + N: ("N" || "N")
   N + N ==: ("N" || "N") = 'abcabc'
 bytea Byte[]
-  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = BYTEA E'\\\\x'
   C == 2: "C" = BYTEA E'\\\\x27FF'
   C == 3: "C" = BYTEA E'\\\\x0100'
+  C == 4: "C" = BYTEA E'\\\\x01'
   member == 1: "M" = BYTEA E'\\\\x'
   member == 2: "M" = BYTEA E'\\\\x27FF'
   member == 3: "M" = BYTEA E'\\\\x0100'
+  member == 4: "M" = BYTEA E'\\\\x01'
   N != 1: "N" <> BYTEA E'\\\\x'
   N != 2: "N" <> BYTEA E'\\\\x27FF'
   N != 3: "N" <> BYTEA E'\\\\x0100'
+  N != 4: "N" <> BYTEA E'\\\\x01'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")

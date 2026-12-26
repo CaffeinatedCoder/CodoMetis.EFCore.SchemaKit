@@ -845,58 +845,67 @@ xml String
   member != *: refused SK3002
   (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
 binary(10) Byte[]
-  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01020304050607080910 | 5 = 0x0102030405060708091011
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01 | 5 = 0x01020304050607080910 | 6 = 0x0102030405060708091011
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: [C] = 0x
   C == 2: [C] = 0x27FF
   C == 3: [C] = 0x0100
-  C == 4: [C] = 0x01020304050607080910
-  C == 5: [C] = 0x0102030405060708091011
+  C == 4: [C] = 0x01
+  C == 5: [C] = 0x01020304050607080910
+  C == 6: [C] = 0x0102030405060708091011
   member == 1: [M] = 0x
   member == 2: [M] = 0x27FF
   member == 3: [M] = 0x0100
-  member == 4: [M] = 0x01020304050607080910
-  member == 5: [M] = 0x0102030405060708091011
+  member == 4: [M] = 0x01
+  member == 5: [M] = 0x01020304050607080910
+  member == 6: [M] = 0x0102030405060708091011
   C != *: refused SK3002
   N != 1: [N] <> 0x
   N != 2: [N] <> 0x27FF
   N != 3: [N] <> 0x0100
-  N != 4: [N] <> 0x01020304050607080910
-  N != 5: [N] <> 0x0102030405060708091011
+  N != 4: [N] <> 0x01
+  N != 5: [N] <> 0x01020304050607080910
+  N != 6: [N] <> 0x0102030405060708091011
   member != *: refused SK3002
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
 varbinary(900) Byte[]
-  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: [C] = 0x
   C == 2: [C] = 0x27FF
   C == 3: [C] = 0x0100
+  C == 4: [C] = 0x01
   member == 1: [M] = 0x
   member == 2: [M] = 0x27FF
   member == 3: [M] = 0x0100
+  member == 4: [M] = 0x01
   C != *: refused SK3002
   N != 1: [N] <> 0x
   N != 2: [N] <> 0x27FF
   N != 3: [N] <> 0x0100
+  N != 4: [N] <> 0x01
   member != *: refused SK3002
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
 varbinary(max) Byte[]
-  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: [C] = 0x
   C == 2: [C] = 0x27FF
   C == 3: [C] = 0x0100
+  C == 4: [C] = 0x01
   member == 1: [M] = 0x
   member == 2: [M] = 0x27FF
   member == 3: [M] = 0x0100
+  member == 4: [M] = 0x01
   C != *: refused SK3002
   N != 1: [N] <> 0x
   N != 2: [N] <> 0x27FF
   N != 3: [N] <> 0x0100
+  N != 4: [N] <> 0x01
   member != *: refused SK3002
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
 image Byte[]
-  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100
+  values: 1 = 0x | 2 = 0x27FF | 3 = 0x0100 | 4 = 0x01
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == *: refused SK3002
   member == *: refused SK3002

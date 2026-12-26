@@ -333,7 +333,7 @@ internal static class ValueGrid
         if (type == typeof(double)) return [0d, -5.5d, 0.1d, double.MinValue, double.MaxValue, double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
         if (type == typeof(char)) return ['a', 'A', '\'', ' ', '\u0142'];
         if (type == typeof(Guid)) return [Guid.Empty, new Guid("0a0b0c0d-0102-0304-0506-0708090a0bff")];
-        if (type == typeof(byte[])) return [Array.Empty<byte>(), new byte[] { 0x27, 0xff }, new byte[] { 1, 0 }];
+        if (type == typeof(byte[])) return [Array.Empty<byte>(), new byte[] { 0x27, 0xff }, new byte[] { 1, 0 }, new byte[] { 1 }];
 
         // A fraction finer than a microsecond, the two beside it, and one of a tenth.
         if (type == typeof(TimeSpan))
