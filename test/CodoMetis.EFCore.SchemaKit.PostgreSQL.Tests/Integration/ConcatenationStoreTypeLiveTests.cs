@@ -218,14 +218,14 @@ public sealed class ConcatenationStoreTypeLiveTests
     private static readonly System.Reflection.MethodInfo OfTexts = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
     private static readonly System.Reflection.MethodInfo OfObjects = typeof(string).GetMethod(nameof(string.Concat), [typeof(object), typeof(object)])!;
 
-    /// <summary>Every operand beside every other, two and three in a row, as C# joins them.</summary>
-    internal static IEnumerable<Expression<Func<Paper, string>>> Joined()
+    /// <summary>Every operand beside every other, two and three in a row, as C# joins them. One literal is a value of the column's type.</summary>
+    internal static IEnumerable<Expression<Func<Paper, string>>> Joined(string ofTheType = "1")
     {
         var x = Expression.Parameter(typeof(Paper), "x");
         Expression Of(string property) => Expression.Property(x, property);
         Expression[] operands =
         [
-            Of(nameof(Paper.Code)), Expression.Constant("a"), Expression.Constant("1"), Expression.Convert(Of(nameof(Paper.Total)), typeof(object)),
+            Of(nameof(Paper.Code)), Expression.Constant("a"), Expression.Constant(ofTheType), Expression.Convert(Of(nameof(Paper.Total)), typeof(object)),
             Of(nameof(Paper.Doc)), Of(nameof(Paper.Other)), Of(nameof(Paper.Maybe)), Expression.Convert(Of(nameof(Paper.Doc)), typeof(object)),
         ];
 
@@ -267,7 +267,7 @@ public sealed class ConcatenationStoreTypeLiveTests
         var vectors = storeType.Contains("vec", StringComparison.Ordinal);
         if (vectors) CreateVectors(connection);
         var rows = Fill(connection, storeType, doc, other);
-        Expression<Func<Paper, string>>[] keys = [.. Joined()];
+        Expression<Func<Paper, string>>[] keys = [.. Joined(vectors ? "[7]" : "1")];
 
         using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key, name: $"ix_{i}"))]);
         List<string> wrong = [];
