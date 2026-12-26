@@ -1,0 +1,673 @@
+using System.Collections;
+using System.Data.Common;
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+
+namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
+
+/// <summary>A row with a column of any type, the same value held by a value object, and a text and a number to stand beside it.</summary>
+public sealed class ValueRow<T, TValue>
+    where TValue : notnull
+{
+    public int Id { get; set; }
+    public T C { get; set; } = default!;
+
+    /// <summary>The same value in a column that cannot be null: what stands beside another operand is written with no <c>coalesce</c> then.</summary>
+    public TValue R { get; set; } = default!;
+
+    public HeldValue<TValue>? M { get; set; }
+    public string Text { get; set; } = "z";
+    public int Number { get; set; } = 7;
+}
+
+/// <summary>A value object whose converter stores its member and nothing else.</summary>
+public sealed record HeldValue<TValue>(TValue Value);
+
+/// <summary>
+/// A value, or a second operand, beside a column of every store type, as data (#691): the store types and the
+/// C# types a provider maps to each, the values of each, and the places a value or an operand
+/// stands in. Each combination is a cell, and nobody chooses one. A type, a value and a place are one line each.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The oracle is the compiled lambda over the rows as they are read back, never EF Core's query, which has the same
+/// literal and the same operator. A cell is right, refused by the package before there is a
+/// migration, rejected by the server, or wrong in silence, and the last two stand on a list with their issue.
+/// </para>
+/// <para>
+/// The package's word is in one file, the text it writes for each cell, and the server's in one for each version,
+/// the cells that are not right. The first is held without a server, so the second is about the
+/// texts the package writes today.
+/// </para>
+/// </remarks>
+internal static class ValueGrid
+{
+    /// <summary>A cell of a column: a place, the value in it by its number, or 0 for a place without one, and the lambda as it is declared and as it is meant.</summary>
+    /// <param name="IsKey">Whether the lambda is a key, and not a condition.</param>
+    /// <param name="IsText">Whether the text of a key is compared, and not only which rows it tells apart.</param>
+    public sealed record Cell(string Place, int Value, LambdaExpression Declared, LambdaExpression Meant, bool IsKey, bool IsText)
+    {
+        public string Name => Value == 0 ? Place : $"{Place} {Value}";
+    }
+
+    /// <summary>A column: a store type and the C# type of its property, with the values beside it.</summary>
+    public abstract class Column(string store, Type clr, IReadOnlyList<object> values)
+    {
+        public string Store { get; } = store;
+        public Type Clr { get; } = clr;
+
+        /// <summary>The values, numbered from one. A row holds each that the column takes, under its number.</summary>
+        public IReadOnlyList<object> Values { get; } = values;
+
+        public string Name => $"{Store} {Short(Clr)}";
+
+        public abstract IReadOnlyList<Cell> Cells { get; }
+
+        /// <summary>The entity type, in the table <c>rows</c>. The member is left out where no mapping takes the value object.</summary>
+        public abstract EntityTypeBuilder Configure(ModelBuilder modelBuilder);
+
+        /// <summary>A row with the value of a number, or with none for the number behind the last.</summary>
+        public abstract object Row(int id);
+
+        /// <summary>The rows a context reads, in the order of their numbers.</summary>
+        public abstract IReadOnlyList<object> Read(DbContext context);
+
+        /// <summary>Puts a value into a row, and one into the column that cannot be null.</summary>
+        public abstract void Hold(object row, object? value, object required);
+
+        /// <summary>The numbers of the rows a condition is true of in C#, but for those it throws for, and which those are.</summary>
+        public abstract (string Rows, IReadOnlySet<int> Thrown) True(Cell cell, IReadOnlyList<object> rows);
+
+        /// <summary>The key of each row in C#.</summary>
+        public abstract IReadOnlyList<object?> Keys(Cell cell, IReadOnlyList<object> rows);
+
+        public abstract int IdOf(object row);
+
+        /// <summary>The value a reader is at, as the C# type.</summary>
+        public abstract object Read(DbDataReader reader);
+
+        /// <summary>Hands a condition of the grid to a declaration's factory, which is generic in the entity type.</summary>
+        public abstract Predicate Where(Cell cell, IFactory factory);
+
+        public static Column Of(string store, Type clr, IReadOnlyList<object> values)
+            => (Column)Activator.CreateInstance(
+                typeof(Column<,>).MakeGenericType(clr.IsValueType ? typeof(Nullable<>).MakeGenericType(clr) : clr, clr), store, clr, values)!;
+    }
+
+    public interface IFactory
+    {
+        Predicate Where<TRow>(Expression<Func<TRow, bool>> condition) where TRow : class;
+    }
+
+    private sealed class Column<T, TValue>(string store, Type clr, IReadOnlyList<object> values) : Column(store, clr, values)
+        where TValue : notnull
+    {
+        private readonly Lazy<IReadOnlyList<Cell>> _cells = new(() => [.. Invariant(() => Places(values).ToList())]);
+
+        public override IReadOnlyList<Cell> Cells => _cells.Value;
+
+        public override EntityTypeBuilder Configure(ModelBuilder modelBuilder)
+        {
+            var row = modelBuilder.Entity<ValueRow<T, TValue>>().ToTable("rows");
+            row.Property(x => x.Id).ValueGeneratedNever();
+            row.Property(x => x.C).HasColumnType(Store).IsRequired(false);
+            row.Property(x => x.R).HasColumnType(Store).IsRequired();
+            row.Property(x => x.M).HasColumnType(Store).HasConversion(v => v!.Value, v => new HeldValue<TValue>(v));
+            return row;
+        }
+
+        public override object Row(int id)
+        {
+            var row = new ValueRow<T, TValue> { Id = id };
+            Hold(row, id <= Values.Count ? Values[id - 1] : null, id <= Values.Count ? Values[id - 1] : Values[0]);
+            return row;
+        }
+
+        public override void Hold(object row, object? value, object required)
+        {
+            var held = (ValueRow<T, TValue>)row;
+            held.C = (T)value!;
+            held.R = (TValue)required;
+            held.M = value is null ? null : new HeldValue<TValue>((TValue)value);
+        }
+
+        public override IReadOnlyList<object> Read(DbContext context) => [.. context.Set<ValueRow<T, TValue>>().AsNoTracking().OrderBy(x => x.Id)];
+
+        public override int IdOf(object row) => ((ValueRow<T, TValue>)row).Id;
+
+        public override object Read(DbDataReader reader) => reader.GetFieldValue<TValue>(0);
+
+        public override (string Rows, IReadOnlySet<int> Thrown) True(Cell cell, IReadOnlyList<object> rows)
+        {
+            var holds = ((Expression<Func<ValueRow<T, TValue>, bool>>)cell.Meant).Compile(preferInterpretation: true);
+            List<int> found = [];
+            HashSet<int> thrown = [];
+            foreach (var row in rows.Cast<ValueRow<T, TValue>>())
+            {
+                try
+                {
+                    if (holds(row)) found.Add(row.Id);
+                }
+                catch (NullReferenceException)
+                {
+                    // The member of a value object the row has none of: C# has no answer.
+                    thrown.Add(row.Id);
+                }
+            }
+
+            return (string.Join(" ", found), thrown);
+        }
+
+        public override IReadOnlyList<object?> Keys(Cell cell, IReadOnlyList<object> rows)
+        {
+            var key = cell.Meant.Compile(preferInterpretation: true);
+            return [.. rows.Select(row => key.DynamicInvoke(row))];
+        }
+
+        public override Predicate Where(Cell cell, IFactory factory) => factory.Where((Expression<Func<ValueRow<T, TValue>, bool>>)cell.Declared);
+
+        private static IEnumerable<Cell> Places(IReadOnlyList<object> values)
+        {
+            var x = Expression.Parameter(typeof(ValueRow<T, TValue>), "x");
+            var c = Expression.Property(x, nameof(ValueRow<,>.C));
+            var required = Expression.Property(x, nameof(ValueRow<,>.R));
+            var member = Expression.Property(Expression.Property(x, nameof(ValueRow<,>.M)), nameof(HeldValue<>.Value));
+
+            foreach (var (name, node) in Comparisons)
+            foreach (var (place, left) in new (string, Expression)[] { ("C", c), ("R", required), ("member", member) })
+            {
+                // A != of a column that cannot be null has no null test, and SQL Server takes no filter with one. The rest is written alike for both.
+                if (Compared(node, left, values[0]) is null || place is "R" && node is not ExpressionType.NotEqual) continue;
+                for (var i = 0; i < values.Count; i++)
+                    if (Condition($"{place} {name}", i + 1, value => Compared(node, left, value)!, values[i]) is { } cell) yield return cell;
+            }
+
+            for (var i = 0; i < values.Count; i++)
+            {
+                var (or, id) = (Expression.Coalesce(c, Expression.Constant(values[i], typeof(TValue))), i + 1);
+                yield return new Cell("key C ??", id, Expression.Lambda(or, x), Expression.Lambda(or, x), IsKey: true, IsText: false);
+                if (Compared(ExpressionType.Equal, or, values[i]) is not null) yield return Condition("(C ??) ==", id, value => Compared(ExpressionType.Equal, or, value)!, values[i])!;
+            }
+
+            // The text C# makes of the first value that has one.
+            var said = new ValueRow<T, TValue>();
+            said.R = (TValue)values.FirstOrDefault(value => Convert.ToString(value, CultureInfo.InvariantCulture) is { Length: > 1 }, values[0]);
+            said.C = (T)(object)said.R;
+            foreach (var (name, joined) in new[] { c, required }.SelectMany(column => Joined(column, Expression.Property(x, nameof(ValueRow<,>.Text)), Expression.Property(x, nameof(ValueRow<,>.Number)))))
+            {
+                var key = Expression.Lambda<Func<ValueRow<T, TValue>, string>>(joined, x);
+                yield return new Cell("key " + name, 0, key, key, IsKey: true, IsText: HasOneText);
+
+                var equal = Expression.Lambda<Func<ValueRow<T, TValue>, bool>>(Expression.Equal(joined, Expression.Constant(key.Compile(preferInterpretation: true)(said))), x);
+                yield return new Cell($"{name} ==", 0, equal, equal, IsKey: false, IsText: false);
+            }
+
+            Cell? Condition(string place, int id, Func<object, Expression> body, object value)
+            {
+                var declared = Expression.Lambda<Func<ValueRow<T, TValue>, bool>>(body(value), x);
+                return new Cell(place, id, declared, (LambdaExpression)new ByValue().Visit(declared), IsKey: false, IsText: false);
+            }
+        }
+
+        // A text of any other type is the database's own, and a key over it is there for EF Core's query (#518).
+        private static bool HasOneText => typeof(TValue) == typeof(string) || typeof(TValue) == typeof(Guid) || typeof(TValue) == typeof(char)
+            || typeof(TValue) == typeof(byte) || typeof(TValue) == typeof(sbyte) || typeof(TValue) == typeof(short) || typeof(TValue) == typeof(ushort)
+            || typeof(TValue) == typeof(int) || typeof(TValue) == typeof(uint) || typeof(TValue) == typeof(long) || typeof(TValue) == typeof(ulong);
+
+        private static Expression? Compared(ExpressionType node, Expression left, object value)
+        {
+            try
+            {
+                return Expression.MakeBinary(node, left, Expression.Constant(value, left.Type));
+            }
+            catch (InvalidOperationException)
+            {
+                // C# has no such operator for the type.
+                return null;
+            }
+        }
+    }
+
+    public static readonly (string Name, ExpressionType Node)[] Comparisons =
+        [("==", ExpressionType.Equal), ("!=", ExpressionType.NotEqual), ("<", ExpressionType.LessThan), (">", ExpressionType.GreaterThan)];
+
+    // The column in a concatenation: first, second and behind a group, beside a text column, a literal and a number. "1" is a literal that is JSON too.
+    // C# joins only where one side is a text, so what is none stands beside a group that is.
+    private static IEnumerable<(string Name, Expression Joined)> Joined(Expression c, Expression text, Expression number)
+    {
+        var name = ((MemberExpression)c).Member.Name;
+        yield return ($"{name} + text", Join(c, text));
+        yield return ($"text + {name}", Join(text, c));
+        yield return ($"{name} + \"a\"", Join(c, Expression.Constant("a")));
+        yield return ($"\"a\" + {name}", Join(Expression.Constant("a"), c));
+        yield return ($"{name} + \"1\"", Join(c, Expression.Constant("1")));
+        yield return ($"\"1\" + {name}", Join(Expression.Constant("1"), c));
+        yield return ($"{name} + (number + text)", Join(c, Join(number, text)));
+        yield return ($"number + ({name} + text)", Join(number, Join(c, text)));
+        yield return ($"(text + number) + {name}", Join(Join(text, number), c));
+        yield return ($"{name} + ({name} + text)", Join(c, Join(c, text)));
+        yield return ($"\"1\" + ({name} + text)", Join(Expression.Constant("1"), Join(c, text)));
+        if (c.Type != typeof(string)) yield break;
+
+        yield return ($"{name} + number", Join(c, number));
+        yield return ($"number + {name}", Join(number, c));
+        yield return ($"{name} + {name}", Join(c, c));
+    }
+
+    // As the compiler writes a + that has a text on one side.
+    private static BinaryExpression Join(Expression left, Expression right)
+        => left.Type == typeof(string) && right.Type == typeof(string)
+            ? Expression.Add(left, right, ((Func<string, string, string>)string.Concat).Method)
+            : Expression.Add(Boxed(left), Boxed(right), ((Func<object, object, string>)string.Concat).Method);
+
+    private static Expression Boxed(Expression side) => side.Type.IsValueType ? Expression.Convert(side, typeof(object)) : side;
+
+    /// <summary>Runs in the culture whose texts and numbers the grid is written in.</summary>
+    public static T Invariant<T>(Func<T> run)
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            return run();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    // Two arrays are two references to C#, and equal to the database and to EF Core when they hold the same.
+    private sealed class ByValue : ExpressionVisitor
+    {
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            if (node.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual) || node.Method is not null || node.Left.Type.IsValueType)
+                return base.VisitBinary(node);
+
+            Expression same = Expression.Call(((Func<object?, object?, bool>)Same).Method, Expression.Convert(node.Left, typeof(object)), Expression.Convert(node.Right, typeof(object)));
+            return node.NodeType == ExpressionType.Equal ? same : Expression.Not(same);
+        }
+    }
+
+    /// <summary>Whether two values are one, by what they hold.</summary>
+    public static bool Same(object? left, object? right) => (left, right) switch
+    {
+        (null, null)                         => true,
+        (null, _) or (_, null)               => false,
+        (string, _)                          => left.Equals(right),
+        (JsonDocument a, JsonDocument b)     => JsonElement.DeepEquals(a.RootElement, b.RootElement),
+        (JsonElement a, JsonElement b)       => JsonElement.DeepEquals(a, b),
+        (IDictionary a, IDictionary b)       => a.Count == b.Count && a.Keys.Cast<object>().All(key => b.Contains(key) && Same(a[key], b[key])),
+        _ when left.Equals(right)            => true,
+        (BitArray or Array, BitArray or Array) => ((IEnumerable)left).Cast<object?>().ToList() is var a && ((IEnumerable)right).Cast<object?>().ToList() is var b
+                                                  && a.Count == b.Count && a.Zip(b).All(pair => Same(pair.First, pair.Second)),
+        _                                    => false,
+    };
+
+    // ── The values ──
+
+    /// <summary>The values of a type of the base library. A provider adds its own types, and what a store type holds up to.</summary>
+    public static IEnumerable<object> ValuesOf(Type type)
+    {
+        if (type == typeof(bool)) return [true, false];
+        if (type == typeof(byte)) return [(byte)0, (byte)5, byte.MaxValue];
+        if (type == typeof(sbyte)) return [(sbyte)0, sbyte.MinValue, sbyte.MaxValue];
+        if (type == typeof(short)) return [(short)0, (short)-5, short.MinValue, short.MaxValue];
+        if (type == typeof(ushort)) return [(ushort)0, (ushort)5, ushort.MaxValue];
+        if (type == typeof(int)) return [0, -5, int.MinValue, int.MaxValue];
+        if (type == typeof(uint)) return [0u, 5u, uint.MaxValue];
+        if (type == typeof(long)) return [0L, -5L, long.MinValue, long.MaxValue];
+        if (type == typeof(ulong)) return [0ul, 5ul, ulong.MaxValue];
+        if (type == typeof(decimal)) return [0m, -5.5m, 5.5m, 1.234567m, 1.23m, 1.2346m];
+        if (type == typeof(float)) return [0f, -5.5f, 0.1f, float.MinValue, float.MaxValue, float.Epsilon, float.NaN, float.PositiveInfinity, float.NegativeInfinity];
+        if (type == typeof(double)) return [0d, -5.5d, 0.1d, double.MinValue, double.MaxValue, double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+        if (type == typeof(char)) return ['a', 'A', '\'', ' ', '\u0142'];
+        if (type == typeof(Guid)) return [Guid.Empty, new Guid("0a0b0c0d-0102-0304-0506-0708090a0bff")];
+        if (type == typeof(byte[])) return [Array.Empty<byte>(), new byte[] { 0x27, 0xff }, new byte[] { 1, 0 }];
+
+        // A fraction finer than a microsecond, the two beside it, and one of a tenth.
+        if (type == typeof(TimeSpan))
+            return
+            [
+                TimeSpan.Zero, new TimeSpan(1, 2, 3, 4), -new TimeSpan(1, 2, 3, 4), new TimeSpan(2, 3, 4), -new TimeSpan(2, 3, 4), TimeSpan.FromDays(1), TimeSpan.FromDays(-1),
+                new TimeSpan(1, 2, 3, 4, 500), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234567), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234560), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234570),
+                TimeSpan.MinValue, TimeSpan.MaxValue,
+            ];
+        if (type == typeof(TimeOnly))
+            return
+            [
+                TimeOnly.MinValue, new TimeOnly(2, 3, 4), new TimeOnly(2, 3, 4).Add(TimeSpan.FromTicks(1234567)), new TimeOnly(2, 3, 4).Add(TimeSpan.FromTicks(1234560)), new TimeOnly(2, 3, 4).Add(TimeSpan.FromTicks(1234570)),
+                new TimeOnly(23, 59, 59, 999, 999), TimeOnly.MaxValue,
+            ];
+        if (type == typeof(DateOnly)) return [new DateOnly(2026, 1, 2), new DateOnly(1753, 1, 1), DateOnly.MinValue, DateOnly.MaxValue];
+        if (type == typeof(DateTime)) return [.. Moments, DateTime.MinValue, DateTime.MaxValue];
+        if (type == typeof(DateTimeOffset)) return [.. Moments.Select(moment => new DateTimeOffset(moment, TimeSpan.Zero)), DateTimeOffset.MinValue, DateTimeOffset.MaxValue];
+        return [];
+    }
+
+    private static readonly DateTime[] Moments =
+    [
+        new(2026, 1, 2), new DateTime(2026, 1, 2, 3, 4, 5), new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234567), new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234560), new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234570),
+        new DateTime(2026, 1, 2, 3, 4, 5, 1), new DateTime(1752, 12, 31),
+    ];
+
+    /// <summary>The texts any column of texts is asked with: none, two of another case, a quote, a blank behind, a backslash and a letter of another code page.</summary>
+    public static readonly string[] Texts = ["", "abc", "ABC", "it's", "abc ", "\\", "\u0142"];
+
+    private static readonly JsonSerializerOptions Readable = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>A value as the files write it, on one line.</summary>
+    public static string Show(object? value) => value switch
+    {
+        null                     => "null",
+        string text              => JsonSerializer.Serialize(text, Readable),
+        char sign                => JsonSerializer.Serialize(sign.ToString(), Readable),
+        byte[] bytes             => "0x" + Convert.ToHexString(bytes),
+        BitArray bits            => "B" + string.Concat(bits.Cast<bool>().Select(bit => bit ? '1' : '0')),
+        DateTime moment          => moment.ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFFK", CultureInfo.InvariantCulture),
+        DateTimeOffset moment    => moment.ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture),
+        TimeOnly time            => time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+        DateOnly day             => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        JsonDocument document    => document.RootElement.GetRawText(),
+        JsonElement element      => element.GetRawText(),
+        IDictionary pairs        => "{" + string.Join(", ", pairs.Keys.Cast<object>().Select(key => $"{Show(key)}: {Show(pairs[key])}")) + "}",
+        Array many               => "[" + string.Join(", ", many.Cast<object?>().Select(Show)) + "]",
+        _                        => Convert.ToString(value, CultureInfo.InvariantCulture)!,
+    };
+
+    public static string Short(Type type)
+        => type.IsArray ? Short(type.GetElementType()!) + "[]"
+         : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(Short))}>"
+         : type.Name;
+
+    // ── What the package writes ──
+
+    /// <summary>What the package says of a cell under one kind of object: the text of the condition or the key, with the statement, or what it refuses it with.</summary>
+    public sealed record Written(string Text, string? Statement)
+    {
+        public bool IsRefused => Statement is null;
+    }
+
+    /// <summary>What a provider's grid gives: a context, an object for a cell, and the piece of a statement that is about the cell.</summary>
+    public interface IProvider
+    {
+        /// <summary>The kinds of object a condition is asked under, and the one a key is.</summary>
+        IReadOnlyList<string> Conditions { get; }
+        IReadOnlyList<string> KeysOf { get; }
+
+        /// <summary>Declares the object under its name. A refusal of the factory is thrown here.</summary>
+        Action<EntityTypeBuilder> Declare(Column column, Cell cell, string kind, string name);
+
+        DbContext Context(Action<ModelBuilder> build);
+        EntityTypeBuilder Configure(Column column, ModelBuilder modelBuilder);
+
+        /// <summary>The name of the object a statement creates.</summary>
+        string? NameIn(string statement);
+
+        /// <summary>The condition or the key in the statement, the same text under every kind of object.</summary>
+        string TextIn(string statement);
+
+        /// <summary>The strings classes whose messages a refusal is named by.</summary>
+        IReadOnlyList<Type> Strings { get; }
+    }
+
+    /// <summary>Every cell of a column under every kind of object, by the migration its model scaffolds.</summary>
+    public static Dictionary<(Cell Cell, string Kind), Written> Write(IProvider provider, Column column)
+    {
+        Dictionary<(Cell, string), Written> answers = [];
+        List<(string Name, Cell Cell, string Kind, Action<EntityTypeBuilder> Declared)> asked = [];
+        foreach (var cell in column.Cells)
+        foreach (var kind in cell.IsKey ? provider.KeysOf : provider.Conditions)
+        {
+            var name = $"o{asked.Count}";
+            try
+            {
+                asked.Add((name, cell, kind, provider.Declare(column, cell, kind, name)));
+            }
+            catch (Exception refused) when (refused is NotSupportedException or InvalidOperationException or ArgumentException)
+            {
+                answers[(cell, kind)] = new Written(NameOf(provider, refused), null);
+            }
+        }
+
+        // One model for them all. What a model is refused for is found by its halves, a place at a time first.
+        Queue<List<(string Name, Cell Cell, string Kind, Action<EntityTypeBuilder> Declared)>> parts = new(asked.GroupBy(one => one.Cell.Place).Select(place => place.ToList()));
+        while (parts.TryDequeue(out var part))
+        {
+            if (part.Count == 0) continue;
+            try
+            {
+                using var context = provider.Context(modelBuilder =>
+                {
+                    var row = provider.Configure(column, modelBuilder);
+                    foreach (var one in part) one.Declared(row);
+                });
+                var model = context.GetService<IDesignTimeModel>().Model;
+                var operations = context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel()).OfType<SqlOperation>().ToList();
+                var statements = context.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText)
+                    .Where(statement => provider.NameIn(statement) is not null).ToDictionary(statement => provider.NameIn(statement)!, StringComparer.Ordinal);
+                foreach (var one in part)
+                    answers[(one.Cell, one.Kind)] = new Written(OneLine(provider.TextIn(statements[one.Name])), statements[one.Name]);
+            }
+            catch (SchemaValidationException refused) when (refused.Diagnostics.SelectMany(finding => part.Where(one => IsAbout(finding, one.Name))).Any())
+            {
+                foreach (var one in part.Where(one => refused.Diagnostics.Any(finding => IsAbout(finding, one.Name))))
+                    answers[(one.Cell, one.Kind)] = new Written(string.Join(" ", refused.Diagnostics.Where(finding => IsAbout(finding, one.Name)).Select(finding => finding.Id).Distinct()), null);
+                parts.Enqueue([.. part.Where(one => !answers.ContainsKey((one.Cell, one.Kind)))]);
+            }
+            catch (Exception refused) when (refused is NotSupportedException or InvalidOperationException && part.Count == 1)
+            {
+                answers[(part[0].Cell, part[0].Kind)] = new Written(NameOf(provider, refused), null);
+            }
+            catch (Exception refused) when (refused is NotSupportedException or InvalidOperationException)
+            {
+                parts.Enqueue(part[..(part.Count / 2)]);
+                parts.Enqueue(part[(part.Count / 2)..]);
+            }
+        }
+
+        return answers;
+
+        static bool IsAbout(SchemaDiagnostic finding, string name) => finding.Details.Values.Any(detail => detail is not null && Regex.IsMatch(detail, $@"'{name}'"));
+    }
+
+    private static string NameOf(IProvider provider, Exception refused)
+    {
+        for (var at = refused; at is not null; at = at.InnerException)
+            if (provider.Strings.SelectMany(Messages.Of).Where(message => !Messages.IsId(message) && Messages.Text(message).Any(piece => piece.Trim().Length >= 10) && Messages.Says(message, at.Message)).ToList() is { Count: > 0 } said)
+                return string.Join("/", said);
+        return $"{refused.GetType().Name}: {OneLine(refused.Message)}";
+    }
+
+    public static string OneLine(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The lines of a column: its values, and for each cell the text or the refusal. A place whose cells all
+    /// say one thing is one line, and an order or a <c>!=</c> is written only where it is not the <c>==</c> with
+    /// another operator.
+    /// </summary>
+    public static IEnumerable<string> Lines(IProvider provider, Column column, Dictionary<(Cell Cell, string Kind), Written> answers)
+    {
+        yield return column.Name;
+        yield return "  values: " + string.Join(" | ", column.Values.Select((value, at) => $"{at + 1} = {Show(value)}"));
+
+        var cells = column.Cells.Where(cell => !cell.IsKey || provider.KeysOf.Count > 0).ToList();
+        var said = cells.ToDictionary(cell => cell, cell => string.Join("; ",
+            (cell.IsKey ? provider.KeysOf : provider.Conditions).GroupBy(kind => answers[(cell, kind)] is var word && word.IsRefused ? "refused " + word.Text : word.Text)
+            .Select(word => word.Count() == (cell.IsKey ? provider.KeysOf : provider.Conditions).Count ? word.Key : $"[{string.Join(" ", word)}] {word.Key}")));
+
+        // The operands are a dozen, and a type is mostly refused beside all of them for one reason.
+        HashSet<Cell> together = [];
+        foreach (var joined in cells.Where(cell => cell.Value == 0).GroupBy(cell => cell.IsKey))
+        {
+            if (joined.Select(cell => said[cell]).Distinct().Count() > 1) continue;
+            yield return $"  every {(joined.Key ? "key" : "condition")} of a text: {said[joined.First()]}";
+            together.UnionWith(joined);
+        }
+
+        foreach (var place in cells.Where(cell => !together.Contains(cell)).GroupBy(cell => cell.Place))
+        {
+            if (place.Count() > 1 && place.Select(cell => said[cell]).Distinct().Count() == 1)
+            {
+                yield return $"  {place.Key} *: {said[place.First()]}";
+                continue;
+            }
+
+            foreach (var cell in place)
+            {
+                if (!Follows(cell)) yield return $"  {cell.Name}: {said[cell]}";
+            }
+        }
+
+        bool Follows(Cell cell)
+        {
+            var blank = cell.Place.LastIndexOf(' ');
+            if (blank < 0 || cell.Place[(blank + 1)..] is not ("!=" or "<" or ">") || cell.IsKey) return false;
+            if (cell.Place == "R !=") return false;
+            var equal = said[cells.Single(other => other.Value == cell.Value && other.Place == cell.Place[..blank] + " ==")];
+            var at = equal.IndexOf(" = ", StringComparison.Ordinal);
+            if (at < 0) return false;
+
+            var (left, right) = (equal[..at], equal[(at + 3)..]);
+            return said[cell] == (cell.Place.EndsWith("!=", StringComparison.Ordinal) ? $"({left} <> {right} OR {left} IS NULL)" : $"{left} {cell.Place[^1]} {right}");
+        }
+    }
+
+    /// <summary>
+    /// Holds the grid to the provider's mapping source: each store type it has is a type of the grid, another name of one or
+    /// left out with a reason, and each C# type it maps to one is a column.
+    /// </summary>
+    public static void HoldToMappings(
+        Dictionary<string, Type[]> mapped, IReadOnlyList<Column> columns, IReadOnlyDictionary<string, string> aliases, IReadOnlyList<(string Store, Type? Clr, string Reason)> leftOut, Func<string, string> unfaceted)
+    {
+        var there = columns.Select(column => (Store: unfaceted(column.Store), column.Clr)).ToHashSet();
+        List<string> wrong =
+        [
+            .. from store in mapped
+               let name = aliases.GetValueOrDefault(store.Key, store.Key)
+               from clr in store.Value
+               where !there.Contains((name, clr)) && !leftOut.Any(left => left.Store == name && (left.Clr is null || left.Clr == clr))
+               select $"{store.Key} as {Short(clr)} is no column of the grid, and nothing says why.",
+            .. aliases.Where(alias => !mapped.ContainsKey(alias.Key)).Select(alias => $"{alias.Key} is no name of the provider's any more."),
+            .. leftOut.Where(left => !mapped.TryGetValue(left.Store, out var types) || left.Clr is not null && !types.Contains(left.Clr)).Select(left => $"{left.Store} is left out, and the provider does not map it."),
+            .. columns.Where(column => column.Values.Count < 2).Select(column => $"{column.Name} has {column.Values.Count} values."),
+            .. columns.GroupBy(column => column.Name).Where(name => name.Count() > 1).Select(name => $"{name.Key} is in the grid twice."),
+        ];
+        Assert.AreEqual(0, wrong.Count, string.Join("\n", wrong));
+        Assert.IsGreaterThan(30, mapped.Count, "The premise: the mapping source was read.");
+    }
+
+    /// <summary>The package's word for every column, as its file has it.</summary>
+    public static string WriteAll(IProvider provider, IReadOnlyList<Column> columns)
+    {
+        System.Collections.Concurrent.ConcurrentDictionary<string, string> lines = [];
+        Parallel.ForEach(columns, column => lines[column.Name] = Invariant(() => string.Join("\n", Lines(provider, column, Write(provider, column)))));
+        return string.Join("\n", columns.Select(column => lines[column.Name])) + "\n";
+    }
+
+    // ── What the server says ──
+
+    /// <summary>A cell that is not right: the column, the place with the number of the value, the kinds of object it is so for, and the server's word.</summary>
+    public sealed record Judged(string Column, string Cell, string Kinds, string Word)
+    {
+        public override string ToString() => $"{Column} | {Cell} [{Kinds}]: {Word}";
+
+        public static Judged Read(string line)
+        {
+            var match = Regex.Match(line, @"^(?<column>.+?) \| (?<cell>.+) \[(?<kinds>[a-z ]+)\]: (?<word>.+)$");
+            Assert.IsTrue(match.Success, line);
+            return new Judged(match.Groups["column"].Value, match.Groups["cell"].Value, match.Groups["kinds"].Value, match.Groups["word"].Value);
+        }
+    }
+
+    /// <summary>The word for a condition the server is true of other rows for than C#, or null where the two are one.</summary>
+    public static string? Wrong(string found, string wanted)
+        => found == wanted ? null : $"true of {(found is "" ? "none" : found)}, not of {(wanted is "" ? "none" : wanted)}";
+
+    /// <summary>The word for a key whose texts are others than C#'s, by the first row that has another.</summary>
+    public static string? Other(IReadOnlyList<string> found, IReadOnlyList<object?> wanted, IReadOnlyList<int> ids)
+        => Enumerable.Range(0, ids.Count).Where(at => found[at] != (string?)wanted[at]).Select(at => $"row {ids[at]} is {Show(found[at])}, not {Show(wanted[at])}").FirstOrDefault();
+
+    /// <summary>The word for a key that tells other rows apart than C# does.</summary>
+    public static string? OtherwiseApart(IReadOnlyList<object?> found, IReadOnlyList<object?> wanted, IReadOnlyList<int> ids)
+    {
+        var (server, lambda) = (Alike(found), Alike(wanted));
+        return server == lambda ? null : $"one key for {server}, not for {lambda}";
+
+        string Alike(IReadOnlyList<object?> keys) => string.Join(" and ", Enumerable.Range(0, keys.Count)
+            .GroupBy(at => Enumerable.Range(0, at + 1).First(before => Same(keys[before], keys[at])))
+            .Where(rows => rows.Count() > 1).Select(rows => string.Join(" ", rows.Select(at => ids[at]))).DefaultIfEmpty("none"));
+    }
+
+    /// <summary>The first line of a column: which of its values it takes.</summary>
+    public static string Holds(Column column, IReadOnlyList<int> values)
+        => $"{column.Name}: {(values.Count == column.Values.Count ? "every value" : values.Count == 0 ? "none" : string.Join(" ", values))}";
+
+    /// <summary>What is said of cells that are not right, and where it is tracked.</summary>
+    /// <param name="Tracked">An issue, or the page that says it to a consumer.</param>
+    public sealed record Known(string Cause, string Tracked, Func<Judged, Column, object?, bool> Is);
+
+    /// <summary>
+    /// Every line of the server's word has its one entry of the list, and every entry a line: a cell
+    /// that goes wrong has none, and one that becomes right leaves its line, which the live test takes out.
+    /// </summary>
+    public static void HoldTo(IReadOnlyList<Known> list, IReadOnlyList<Judged> lines, IReadOnlyList<Column> columns)
+    {
+        var byName = columns.ToDictionary(column => column.Name);
+        var needed = new HashSet<string>(StringComparer.Ordinal);
+        List<string> wrong = [];
+        foreach (var line in lines)
+        {
+            var known = Of(list, line, byName);
+            needed.UnionWith(known.Select(entry => entry.Cause));
+            if (known.Count != 1) wrong.Add($"{line}: {(known.Count == 0 ? "on no list" : "on the list as " + string.Join(" and as ", known.Select(entry => entry.Cause)))}");
+        }
+
+        Assert.AreEqual(0, wrong.Count, $"{wrong.Count} of {lines.Count} cells:\n{string.Join("\n", wrong.Take(150))}");
+        CollectionAssert.AreEquivalent(list.Select(entry => entry.Cause).ToList(), needed.ToList(), "Each entry is needed by a cell.");
+    }
+
+    public static List<Known> Of(IReadOnlyList<Known> list, Judged line, Dictionary<string, Column> columns)
+    {
+        var column = columns[line.Column];
+        var number = line.Cell[(line.Cell.LastIndexOf(' ') + 1)..];
+        var value = int.TryParse(number, out var at) ? column.Values[at - 1] : null;
+        return [.. list.Where(entry => entry.Is(line, column, value))];
+    }
+
+    /// <summary>The cells of a file of the server's word.</summary>
+    public static IReadOnlyList<Judged> Read(string path) => [.. Text(path).Split('\n').Where(line => line.Contains(" | ", StringComparison.Ordinal)).Select(Judged.Read)];
+
+    private static string Text(string path) => File.Exists(path) ? File.ReadAllText(path).ReplaceLineEndings("\n") : "";
+
+    /// <summary>Whether <c>SCHEMAKIT_WRITE_VALUE_GRID</c> asks for the files to be written.</summary>
+    private static bool Writes => Environment.GetEnvironmentVariable("SCHEMAKIT_WRITE_VALUE_GRID") is { Length: > 0 };
+
+    /// <summary>
+    /// Holds a file to what was found, and writes it where the variable says so. Where there is no way to the file, on
+    /// a runner, every line that is new is in the test's output, behind the name of the file.
+    /// </summary>
+    public static void HoldFile(string path, string found, string what, Action<string> output)
+    {
+        var expected = Text(path);
+        if (Writes) File.WriteAllText(path, found);
+        if (expected == found) return;
+
+        var (before, after) = (expected.Split('\n'), found.Split('\n'));
+        var (gone, added) = (before.Except(after).ToList(), after.Except(before).ToList());
+        foreach (var line in gone) output($"{Path.GetFileName(path)}- {line}");
+        foreach (var line in added) output($"{Path.GetFileName(path)}+ {line}");
+        Assert.Fail(new StringBuilder($"{what}: {gone.Count} lines of {Path.GetFileName(path)} are no longer so, and {added.Count} are new.\n")
+            .AppendJoin("\n", gone.Take(40).Select(line => "- " + line)).Append('\n').AppendJoin("\n", added.Take(40).Select(line => "+ " + line)).ToString());
+    }
+}
