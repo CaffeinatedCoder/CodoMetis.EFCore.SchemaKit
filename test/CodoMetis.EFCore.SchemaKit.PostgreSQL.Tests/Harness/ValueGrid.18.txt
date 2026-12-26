@@ -459,6 +459,10 @@ citext String | key C ?? 5 [index]: one key for 2 3 and 5 8, not for 5 8
 citext String | key C ?? 6 [index]: one key for 2 3 and 6 8, not for 6 8
 citext String | key C ?? 7 [index]: one key for 2 3 and 7 8, not for 7 8
 bytea Byte[]: every value
+bytea Byte[] | key N + "a" [index]: is a bytea and no text
+bytea Byte[] | key "a" + N [index]: is a bytea and no text
+bytea Byte[] | key N + "1" [index]: is a bytea and no text
+bytea Byte[] | key "1" + N [index]: is a bytea and no text
 uuid Guid: every value
 date DateOnly: every value
 date DateOnly | key C + text [index]: 42P17
@@ -995,9 +999,13 @@ jsonb String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
 jsonb JsonDocument: every value
 jsonb JsonDocument | key N + "a" [index]: 22P02
 jsonb JsonDocument | key "a" + N [index]: 22P02
+jsonb JsonDocument | key N + "1" [index]: is a jsonb and no text
+jsonb JsonDocument | key "1" + N [index]: is a jsonb and no text
 jsonb JsonElement: every value
 jsonb JsonElement | key N + "a" [index]: 22P02
 jsonb JsonElement | key "a" + N [index]: 22P02
+jsonb JsonElement | key N + "1" [index]: is a jsonb and no text
+jsonb JsonElement | key "1" + N [index]: is a jsonb and no text
 xml String: 1 2 3 4
 xml String | C == 1 [index exclusion guard]: 42883
 xml String | C == 2 [index exclusion guard]: 42883
@@ -1161,9 +1169,13 @@ macaddr8 PhysicalAddress | literal 3 [select]: is 000000FFFE000000, as the param
 bit(4) BitArray: 1 2 3
 bit(4) BitArray | key N + "a" [index]: 22P02
 bit(4) BitArray | key "a" + N [index]: 22P02
+bit(4) BitArray | key N + "1" [index]: is a bit varying and no text
+bit(4) BitArray | key "1" + N [index]: is a bit varying and no text
 bit varying BitArray: every value
 bit varying BitArray | key N + "a" [index]: 22P02
 bit varying BitArray | key "a" + N [index]: 22P02
+bit varying BitArray | key N + "1" [index]: is a bit varying and no text
+bit varying BitArray | key "1" + N [index]: is a bit varying and no text
 point NpgsqlPoint: every value
 point NpgsqlPoint | C == 1 [index exclusion guard]: 42883
 point NpgsqlPoint | C == 2 [index exclusion guard]: 42883
@@ -1227,7 +1239,15 @@ circle NpgsqlCircle | N != 3 [index exclusion guard]: true of 2, not of 1 2 4
 circle NpgsqlCircle | member != 1 [index exclusion guard]: true of 2, not of 2 3
 circle NpgsqlCircle | member != 3 [index exclusion guard]: true of 2, not of 1 2
 tsvector NpgsqlTsVector: every value
+tsvector NpgsqlTsVector | key N + "a" [index]: is a tsvector and no text
+tsvector NpgsqlTsVector | key "a" + N [index]: is a tsvector and no text
+tsvector NpgsqlTsVector | key N + "1" [index]: is a tsvector and no text
+tsvector NpgsqlTsVector | key "1" + N [index]: is a tsvector and no text
 tsquery NpgsqlTsQuery: every value
+tsquery NpgsqlTsQuery | key N + "a" [index]: is a tsquery and no text
+tsquery NpgsqlTsQuery | key "a" + N [index]: is a tsquery and no text
+tsquery NpgsqlTsQuery | key N + "1" [index]: is a tsquery and no text
+tsquery NpgsqlTsQuery | key "1" + N [index]: is a tsquery and no text
 oid UInt32: every value
 xid UInt32: every value
 xid UInt32 | C == 3 [index exclusion guard]: 42883
@@ -1814,11 +1834,15 @@ text[] String[] | key number + (C + text) [index]: 42P17
 text[] String[] | key (text + number) + C [index]: 42P17
 text[] String[] | key C + (C + text) [index]: 42P17
 text[] String[] | key "1" + (C + text) [index]: 42P17
+text[] String[] | key N + text [index]: is a text[] and no text
+text[] String[] | key text + N [index]: is a text[] and no text
 text[] String[] | key N + "a" [index]: 22P02
 text[] String[] | key "a" + N [index]: 22P02
 text[] String[] | key N + "1" [index]: 22P02
 text[] String[] | key "1" + N [index]: 22P02
 text[] String[] | key N + (number + text) [index]: 42P17
+text[] String[] | key number + (N + text) [index]: is a text[] and no text
+text[] String[] | key (text + number) + N [index]: is a text[] and no text
 text[] String[] | key N + (N + text) [index]: 42P17
 text[] String[] | key "1" + (N + text) [index]: 22P02
 citext[] String[]: every value
@@ -1833,11 +1857,15 @@ citext[] String[] | key number + (C + text) [index]: 42P17
 citext[] String[] | key (text + number) + C [index]: 42P17
 citext[] String[] | key C + (C + text) [index]: 42P17
 citext[] String[] | key "1" + (C + text) [index]: 42P17
+citext[] String[] | key N + text [index]: is a text[] and no text
+citext[] String[] | key text + N [index]: is a text[] and no text
 citext[] String[] | key N + "a" [index]: 22P02
 citext[] String[] | key "a" + N [index]: 22P02
 citext[] String[] | key N + "1" [index]: 22P02
 citext[] String[] | key "1" + N [index]: 22P02
 citext[] String[] | key N + (number + text) [index]: 42P17
+citext[] String[] | key number + (N + text) [index]: is a text[] and no text
+citext[] String[] | key (text + number) + N [index]: is a text[] and no text
 citext[] String[] | key N + (N + text) [index]: 42P17
 citext[] String[] | key "1" + (N + text) [index]: 22P02
 uuid[] Guid[]: every value

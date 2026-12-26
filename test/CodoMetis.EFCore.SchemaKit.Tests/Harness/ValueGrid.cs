@@ -637,20 +637,28 @@ internal static class ValueGrid
     /// Every line of the server's word has its one entry of the list, and every entry a line: a cell
     /// that goes wrong has none, and one that becomes right leaves its line, which the live test takes out.
     /// </summary>
-    public static void HoldTo(IReadOnlyList<Known> list, IReadOnlyList<Judged> lines, IReadOnlyList<Column> columns)
+    public static void HoldTo(IReadOnlyList<Known> list, IReadOnlyList<Judged> lines, IReadOnlyList<Column> columns, Action<string> output)
     {
         var byName = columns.ToDictionary(column => column.Name);
-        var needed = new HashSet<string>(StringComparer.Ordinal);
+        var cells = list.ToDictionary(entry => entry.Cause, _ => new List<Judged>());
         List<string> wrong = [];
         foreach (var line in lines)
         {
             var known = Of(list, line, byName);
-            needed.UnionWith(known.Select(entry => entry.Cause));
+            foreach (var entry in known) cells[entry.Cause].Add(line);
             if (known.Count != 1) wrong.Add($"{line}: {(known.Count == 0 ? "on no list" : "on the list as " + string.Join(" and as ", known.Select(entry => entry.Cause)))}");
         }
 
         Assert.AreEqual(0, wrong.Count, $"{wrong.Count} of {lines.Count} cells:\n{string.Join("\n", wrong.Take(150))}");
-        CollectionAssert.AreEquivalent(list.Select(entry => entry.Cause).ToList(), needed.ToList(), "Each entry is needed by a cell.");
+
+        foreach (var entry in list)
+        {
+            var (silent, rejected) = (cells[entry.Cause].Where(line => line.IsSilent).ToList(), cells[entry.Cause].Where(line => !line.IsSilent).ToList());
+            output($"{entry.Tracked} | {entry.Cause} | {silent.Count} silent | {rejected.Count} rejected {string.Join(" ", rejected.Select(line => line.Code).Distinct().Order(StringComparer.Ordinal))} | {string.Join(", ", cells[entry.Cause].Select(line => line.Column).Distinct())}");
+        }
+
+        var over = list.Where(entry => cells[entry.Cause].Count == 0).Select(entry => $"{entry.Cause}, {entry.Tracked}").ToList();
+        Assert.AreEqual(0, over.Count, $"No cell needs these entries any more, so they go: {string.Join("; ", over)}");
     }
 
     public static List<Known> Of(IReadOnlyList<Known> list, Judged line, Dictionary<string, Column> columns)

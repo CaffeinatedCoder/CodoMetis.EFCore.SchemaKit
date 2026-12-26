@@ -56,7 +56,7 @@ public sealed class ValueGridTests
     /// </summary>
     [TestMethod]
     public void Every_cell_that_is_not_right_is_on_the_list_with_its_issue()
-        => ValueGrid.HoldTo(Known, ValueGrid.Read(SqlServerValueGrid.JudgedPath), SqlServerValueGrid.Columns.Value);
+        => ValueGrid.HoldTo(Known, ValueGrid.Read(SqlServerValueGrid.JudgedPath), SqlServerValueGrid.Columns.Value, TestContext.WriteLine);
 
     [TestMethod]
     public void Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason()
