@@ -616,8 +616,8 @@ public sealed class LambdaTranslatorTests
     {
         public override bool OfTheModel => true;
         public override bool? CanBeNull(string path) => false;
-        public override string? Literal(string path, object value) => null;
-        public override string? StoredLiteral(string path, object value) => null;
+        public override MappedLiteral? Literal(string path, object value) => null;
+        public override MappedLiteral? StoredLiteral(string path, object value) => null;
         public override bool KeepsOrder(string path) => true;
         public override bool IsBooleanColumn(string path) => false;
     }

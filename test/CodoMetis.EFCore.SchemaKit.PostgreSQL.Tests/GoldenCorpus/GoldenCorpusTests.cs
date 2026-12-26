@@ -56,6 +56,9 @@ public sealed class GoldenCorpusTests
 
         // What EF Core shortens or casts before it writes a query (#548): one of each shape.
         yield return (nameof(NormalizedModels) + "." + nameof(NormalizedModels.Unnamed), Contexts.Of<NormalizedModels.Unnamed>());
+
+        // A negative interval of more than a day (#665), and the ones that keep the mapping's text.
+        yield return (nameof(IntervalModels) + "." + nameof(IntervalModels.Turns), Contexts.Of<IntervalModels.Turns>());
     }
 
     [TestMethod]
