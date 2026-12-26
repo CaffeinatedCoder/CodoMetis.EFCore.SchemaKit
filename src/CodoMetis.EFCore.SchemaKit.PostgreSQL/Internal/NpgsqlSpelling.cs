@@ -116,7 +116,7 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     //
     // Whether one is a text is its column's to say: a string in a jsonb or an xml is one to C# alone, and beside a
     // number the server has no operator for it (#673). What the server takes is written as it is, also where it joins
-    // otherwise than C#: that, and a literal, which is a text here and JSON to the server beside a jsonb, is #688's.
+    // otherwise than C#: a key is there for EF Core's query, which has the same operator, and a condition is refused (#688).
     /// <inheritdoc />
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
@@ -127,12 +127,32 @@ internal sealed class NpgsqlSpelling : SqlSpelling
         return written.Aggregate((left, right) => Concatenation(left, right));
     }
 
+    // By what Concatenation writes, step by step. Behind the first two there is a text on the left, and a text in front of
+    // an ltree is joined to it with a dot. Of the first two an ltree is joined so with a text and with another, a jsonb is
+    // merged with another, and a literal beside one is read as JSON. In front of a number both are cast, and a number in
+    // front of an ltree is the server's to reject. All of the types are named, or the way out led to the next refusal.
+    /// <inheritdoc />
+    public override IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands)
+    {
+        return Enumerable.Range(0, operands.Count).Any(IsJoinedByItsOwn)
+            ? [.. Enumerable.Range(0, operands.Count).Where(i => IsStoredAs(operands[i], "ltree") || IsStoredAs(operands[i], "jsonb"))]
+            : [];
+
+        bool IsJoinedByItsOwn(int i)
+        {
+            var other = operands[i == 0 ? 1 : 0];
+            return IsStoredAs(operands[i], "ltree") ? i > 1 || IsText(other) || IsStoredAs(other, "ltree")
+                 : i < 2 && IsStoredAs(operands[i], "jsonb") && (IsStoredAs(other, "jsonb") || other.IsValue && IsAStringToCSharp(other));
+        }
+    }
+
     // Two jsonb are merged by an operator of the type's own. An ltree has one for a text in front of it too, which puts
     // a dot between them: "Total"::text || "Path" is 5.a.b, so a cast there would make of what the server rejects another
     // value than the lambda's.
     private static bool HasAnOperatorOfItsOwn(SpelledOperand first, SpelledOperand second)
-        => IsStoredAsNoText(second)
-           && (PgKeyTypes.NameOf(second.StoreType!) is "ltree" || PgKeyTypes.NameOf(second.StoreType!) is "jsonb" && IsStoredAsNoText(first) && PgKeyTypes.NameOf(first.StoreType!) is "jsonb");
+        => IsStoredAs(second, "ltree") || IsStoredAs(first, "jsonb") && IsStoredAs(second, "jsonb");
+
+    private static bool IsStoredAs(SpelledOperand operand, string type) => !IsText(operand) && IsStoredAsNoText(operand) && PgKeyTypes.NameOf(operand.StoreType!) == type;
 
     // Whether an operand is a text as it is written by itself: one that can be null is cast there, but for a string in a
     // column whose type has an empty text. An object is a text with a store type of its own that the lambda casts,

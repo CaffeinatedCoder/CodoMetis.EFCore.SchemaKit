@@ -70,6 +70,8 @@ public sealed class RefusalTableTests
         declare?.Invoke(modelBuilder);
     };
 
+    private static Action<ModelBuilder> Papers(Action<EntityTypeBuilder<Paper>> declare) => m => { PaperContext.Columns(m, "jsonb"); declare(m.Entity<Paper>()); };
+
     private static PgIndex.BTree On(BTreeKey key) => new([key]) { Name = "ix" };
 
     private static PgIndex.BTree On(string path) => On(new BTreeKey(new KeyTarget.Column(path)));
@@ -208,6 +210,16 @@ public sealed class RefusalTableTests
             Corrected = Both(m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()]), Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.DeleteGuard("rc")]))),
             Kept = ("corrected: Up, Down", "decided with #384: an object that stays over one that is created is two migrations"),
             Also = ["SchemaKitStrings.StaysWhileWhatItNeedsDoesNot"],
+        },
+
+        // A lambda is refused when its model is finalized, and a snapshot holds its SQL: as 11.0.0-preview.7 wrote it (#688).
+        new("SchemaKitStrings.JoinedAsNoText", "a condition over two jsonb joined, from preview.7")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Papers(m => m.DeclarePostgresUnchecked(
+                [new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = "ix", Where = new Predicate(SqlTemplate.FromPlaceholders("(({Doc} || {Other}) || {Code}) = 'a'")) }]))),
+            Refused = Papers(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Doc + x.Other + x.Code == "a", name: "ix")])),
+            Without = Papers(_ => { }),
+            Corrected = Papers(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == "a", name: "ix")])),
         },
 
         // Names, which the dialect measures wherever it is handed one.

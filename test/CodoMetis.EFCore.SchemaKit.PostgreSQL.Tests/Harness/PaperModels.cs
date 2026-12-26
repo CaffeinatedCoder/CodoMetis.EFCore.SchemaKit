@@ -18,9 +18,18 @@ public sealed class Paper
     public string Code { get; set; } = "";
 }
 
-/// <summary>The papers with one index over a key, their three strings in a store type: a model for each context.</summary>
-internal sealed class PaperContext(string storeType, Expression<Func<Paper, string>> key, string? connection = null) : DbContext
+/// <summary>The papers with what is declared on them, their three strings in a store type: a model for each context.</summary>
+internal sealed class PaperContext(string storeType, Func<PgSchema<Paper>, IReadOnlyList<IPgDeclaration<Paper>>> declare, string? connection = null, bool guarded = false) : DbContext
 {
+    public PaperContext(string storeType, Expression<Func<Paper, string>> key) : this(storeType, pg => [pg.BTree(key, name: Index)])
+    {
+    }
+
+    /// <summary>One index over the number, with a condition.</summary>
+    public PaperContext(string storeType, Expression<Func<Paper, bool>> where) : this(storeType, pg => [pg.BTree(x => x.Id, where: where, name: Index)])
+    {
+    }
+
     public const string Index = "ix_probe";
 
     public static void Columns(ModelBuilder modelBuilder, string storeType) => modelBuilder.Entity<Paper>(paper =>
@@ -39,16 +48,19 @@ internal sealed class PaperContext(string storeType, Expression<Func<Paper, stri
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         Columns(modelBuilder, storeType);
-        modelBuilder.Entity<Paper>().DeclarePostgres(pg => [pg.BTree(key, name: Index)]);
+        if (guarded) modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+        modelBuilder.Entity<Paper>().DeclarePostgres(pg => [.. declare(pg)]);
     }
 
     /// <summary>The template the key is once the model is finalized.</summary>
-    public string Stored()
-        => ((KeyTarget.Template)((PgIndex.BTree)this.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Paper))!.FindDeclaration<PgIndex>(Index)!).Keys[0].Target).Sql.ToString();
+    public string Stored(string name = Index)
+        => ((KeyTarget.Template)((PgIndex.BTree)this.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Paper))!.FindDeclaration<PgIndex>(name)!).Keys[0].Target).Sql.ToString();
 
     /// <summary>The statement that creates the index.</summary>
-    public string Statement()
-        => this.GetService<IMigrationsModelDiffer>().GetDifferences(null, this.Relational()).Sql().Single(sql => sql.Contains(Index, StringComparison.Ordinal));
+    public string Statement() => Statements().Single(sql => sql.Contains(Index, StringComparison.Ordinal));
+
+    /// <summary>The statements that create all of it.</summary>
+    public List<string> Statements() => this.GetService<IMigrationsModelDiffer>().GetDifferences(null, this.Relational()).Sql();
 
     private sealed class PerContext : IModelCacheKeyFactory
     {

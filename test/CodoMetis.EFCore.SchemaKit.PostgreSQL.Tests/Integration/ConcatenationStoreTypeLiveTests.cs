@@ -65,9 +65,9 @@ public sealed class ConcatenationStoreTypeLiveTests
         connection.Execute($"""
             DROP TABLE IF EXISTS papers;
             CREATE TABLE papers ("Id" int, "Total" int NOT NULL, "Doc" {storeType} NOT NULL, "Other" {storeType} NOT NULL, "Maybe" {storeType}, "Code" text NOT NULL);
-            INSERT INTO papers VALUES (1, 5, '{doc}', '{other}', NULL, 'z'), (2, -6, '{other}', '{doc}', '{doc}', '')
+            INSERT INTO papers VALUES (1, 5, '{doc}', '{other}', NULL, 'z'), (2, -6, '{other}', '{doc}', '{doc}', 'y')
             """);
-        return [new() { Id = 1, Total = 5, Doc = doc, Other = other, Code = "z" }, new() { Id = 2, Total = -6, Doc = other, Other = doc, Maybe = doc }];
+        return [new() { Id = 1, Total = 5, Doc = doc, Other = other, Code = "z" }, new() { Id = 2, Total = -6, Doc = other, Other = doc, Maybe = doc, Code = "y" }];
     }
 
     private static string Statement(string storeType, Expression<Func<Paper, string>> key)
@@ -109,8 +109,8 @@ public sealed class ConcatenationStoreTypeLiveTests
     }
 
     /// <summary>
-    /// Records, which fail when #688 is decided: the server has an operator of the type's own, and the value is another
-    /// than the lambda's, or a literal is no value of the type. EF Core's query has the same operator. One that fails says
+    /// Records of keys (#688, decided by the maintainer on 2026-12-26): the server has an operator of the type's own, and the
+    /// value is another than the lambda's, or a literal is no value of the type. A condition over one is refused. EF Core's query has the same operator. One that fails says
     /// that the text or the server changed.
     /// </summary>
     [TestMethod]
@@ -150,6 +150,118 @@ public sealed class ConcatenationStoreTypeLiveTests
             catch (PostgresException rejected) { found = rejected.SqlState; }
             Assert.AreEqual(expected, found, key.ToString());
         }
+    }
+
+    // ── A condition (#688) ──
+
+    /// <summary>
+    /// The way out the message names, followed to the rows: with the text of each operand as SQL, an index covers the
+    /// rows the lambda is true of, and a guard keeps those and no other.
+    /// </summary>
+    [TestMethod]
+    [DataRow("jsonb", "{\"a\": 1}", "{\"b\": 2}")]
+    [DataRow("ltree", "a.b", "c")]
+    public void With_the_text_of_each_operand_as_SQL_a_condition_is_true_of_the_rows_its_lambda_is(string storeType, string doc, string other)
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        var rows = Fill(connection, storeType, doc, other);
+        var joined = $"{doc}{other}z";
+        CollectionAssert.AreEqual(new[] { true, false }, rows.Select(x => x.Doc + x.Other + x.Code == joined).ToArray());
+        Assert.IsNotNull(Refusal(storeType, x => x.Doc + x.Other + x.Code == joined));
+
+        Expression<Func<Paper, bool>> asSql = x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == joined;
+        using (var index = new PaperContext(storeType, asSql)) connection.Execute(index.Statement());
+        var covered = connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{PaperContext.Index}'::regclass").Single();
+        CollectionAssert.AreEqual(new[] { "1" }, connection.Column($"SELECT \"Id\"::text FROM papers WHERE {covered}"));
+
+        using var guard = new PaperContext(storeType, pg => [pg.DeleteGuard("rc", when: asSql)], guarded: true);
+        foreach (var statement in guard.Statements().Where(sql => sql.Contains("codometis_row_constraint", StringComparison.Ordinal))) connection.Execute(statement);
+        Assert.AreEqual("23514", Assert.ThrowsExactly<PostgresException>(() => connection.Execute("DELETE FROM papers WHERE \"Id\" = 1")).SqlState);
+        connection.Execute("DELETE FROM papers WHERE \"Id\" = 2");
+        CollectionAssert.AreEqual(new[] { "1" }, connection.Column("SELECT \"Id\"::text FROM papers"));
+    }
+
+    private static readonly System.Reflection.MethodInfo OfTexts = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
+    private static readonly System.Reflection.MethodInfo OfObjects = typeof(string).GetMethod(nameof(string.Concat), [typeof(object), typeof(object)])!;
+
+    /// <summary>Every operand beside every other, two and three in a row, as C# joins them.</summary>
+    internal static IEnumerable<Expression<Func<Paper, string>>> Joined()
+    {
+        var x = Expression.Parameter(typeof(Paper), "x");
+        Expression Of(string property) => Expression.Property(x, property);
+        Expression[] operands =
+        [
+            Of(nameof(Paper.Code)), Expression.Constant("a"), Expression.Constant("1"), Expression.Convert(Of(nameof(Paper.Total)), typeof(object)),
+            Of(nameof(Paper.Doc)), Of(nameof(Paper.Other)), Of(nameof(Paper.Maybe)), Expression.Convert(Of(nameof(Paper.Doc)), typeof(object)),
+        ];
+
+        Expression Join(Expression left, Expression right)
+            => Expression.Add(left, right, left.Type == typeof(string) && right.Type == typeof(string) ? OfTexts : OfObjects);
+
+        return from joined in (from a in operands from b in operands select Join(a, b))
+                   .Concat(from a in operands from b in operands from c in operands select Join(Join(a, b), c))
+               where !joined.ToString().StartsWith("(\"", StringComparison.Ordinal) || joined.ToString().Contains("x.", StringComparison.Ordinal)
+               select Expression.Lambda<Func<Paper, string>>(joined, x);
+    }
+
+    /// <summary>
+    /// The keys with an operand the server joins otherwise than C#, which are EF Core's text. Not one of a <c>jsonb</c> that
+    /// can be null, whose query the server rejects (22P02), nor beside a number, which the query casts.
+    /// </summary>
+    internal static IEnumerable<Expression<Func<Paper, string>>> JoinedAsTheQueryHas(string storeType)
+        => Joined().Where(key => key.ToString() is var text && !text.Contains("Convert(") && !(storeType == "jsonb" && text.Contains("x.Maybe"))
+                                 && Refusal(storeType, Expression.Lambda<Func<Paper, bool>>(Expression.Equal(key.Body, Expression.Constant("a")), key.Parameters)) is not null);
+
+    /// <summary>
+    /// Exactly the operands the server joins otherwise than C#, by the text a key has for each lambda. No condition is
+    /// refused whose value is C#'s, and each that is taken has C#'s value, or no operator at all: a number in front of an
+    /// <c>ltree</c>, which the server rejects.
+    /// </summary>
+    [TestMethod]
+    [DataRow("jsonb", "{\"a\": 1}", "{\"b\": 2}")]
+    [DataRow("json", "{\"a\": 1}", "{\"b\": 2}")]
+    [DataRow("xml", "<a/>", "<b/>")]
+    [DataRow("ltree", "a.b", "c")]
+    [DataRow("citext", "A", "b")]
+    public void A_condition_is_refused_exactly_where_the_server_joins_otherwise(string storeType, string doc, string other)
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        var rows = Fill(connection, storeType, doc, other);
+        Expression<Func<Paper, string>>[] keys = [.. Joined()];
+
+        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key, name: $"ix_{i}"))]);
+        List<string> wrong = [];
+        var refusals = 0;
+
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var text = written.Stored($"ix_{i}").Replace('{', '"').Replace('}', '"');
+            string answer;
+            try
+            {
+                var found = connection.Column($"SELECT ({text})::text FROM papers ORDER BY \"Id\"");
+                answer = found.SequenceEqual(rows.Select(keys[i].Compile())) ? "right" : "otherwise";
+            }
+            catch (PostgresException rejected) { answer = rejected.SqlState; }
+
+            var condition = Expression.Lambda<Func<Paper, bool>>(Expression.Equal(keys[i].Body, Expression.Constant("a")), keys[i].Parameters);
+            var refused = Refusal(storeType, condition) is not null;
+            if (refused) refusals++;
+            if (refused ? answer == "right" : answer != "right" && (storeType, answer) != ("ltree", "42883"))
+                wrong.Add($"{keys[i].Body}: {(refused ? "refused" : "taken")}, and {answer} on the server as {text}");
+        }
+
+        Assert.IsEmpty(wrong, $"{wrong.Count} of {keys.Length}:\n{string.Join("\n", wrong)}");
+        Assert.AreEqual(storeType is "jsonb" or "ltree", refusals > 0);
+    }
+
+    private static string? Refusal(string storeType, Expression<Func<Paper, bool>> condition)
+    {
+        using var context = new PaperContext(storeType, condition);
+        try { _ = context.Model; return null; }
+        catch (NotSupportedException refused) { return refused.Message; }
     }
 
     /// <summary>
@@ -206,6 +318,19 @@ public sealed class ConcatenationStoreTypeLiveTests
 
         Fill(connection, "jsonb", "{}", "{}");
         Assert.IsTrue(Serves("jsonb", x => x.Doc + (x.Other + x.Code), "a"));
-        Assert.IsTrue(Serves("jsonb", x => x.Doc + x.Other, "{}"));
+
+        // Every key a condition over which is refused serves its query (#688): the price of the operator is paid for that.
+        foreach (var storeType in new[] { "jsonb", "ltree" })
+        {
+            Fill(connection, storeType, "1", "2");
+            var served = 0;
+            foreach (var key in JoinedAsTheQueryHas(storeType))
+            {
+                try { Assert.IsTrue(Serves(storeType, key, "1"), $"{storeType}: {key}"); served++; }
+                catch (PostgresException rejected) when (rejected.SqlState == "22P02") { Assert.AreEqual("jsonb", storeType, "A literal that is no JSON."); }
+            }
+
+            Assert.IsGreaterThan(20, served);
+        }
     }
 }
