@@ -100,10 +100,12 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // IntervalStyle sql_standard is a sign in front the whole interval's, unless another field has one of
     // its own, so the text with two signs is one interval under every style. An interval of less than a
     // day has one field, and one of whole days nothing to add: both are left as EF Core's query has
-    // them. The literal is read and not the value, so a Duration of NodaTime's and an array of either
-    // are written right too; a text that holds the same characters has its quotes doubled.
+    // them. The store type says that the literal is an interval's, or an array's of them, and the sign is
+    // looked for in the literal and not in the value: a Duration of NodaTime's is written the same way,
+    // and is a type this package does not know.
     /// <inheritdoc />
-    public override string ColumnLiteral(string literal) => SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
+    public override string ColumnLiteral(object value, string storeType, string literal)
+        => storeType.StartsWith("interval", StringComparison.OrdinalIgnoreCase) ? SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'") : literal;
 
     [GeneratedRegex(@"INTERVAL '-(\d+) (?!00:00:00')(\d\d:\d\d:\d\d(?:\.\d+)?)'", RegexOptions.CultureInvariant)]
     private static partial Regex SignOnTheDaysAlone();

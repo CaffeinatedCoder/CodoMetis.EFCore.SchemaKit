@@ -72,7 +72,10 @@ internal abstract class TranslationFacts
     /// property's type cannot hold. A finite float is asked of <see cref="FloatOf" /> first.
     /// </summary>
     /// <exception cref="NotSupportedException">The property has no mapping that writes a literal.</exception>
-    public abstract string? Literal(string path, object value);
+    public abstract MappedLiteral? Literal(string path, object value);
+
+    /// <summary>What a property's mapping wrote for a value: the literal, the value as the column stores it, behind any converter, and the column's store type.</summary>
+    internal readonly record struct MappedLiteral(string Sql, object? Stored, string StoreType);
 
     /// <summary>The finite float the column of a property path holds for a value, which is the spelling's to write (#127, #664); null for anything else.</summary>
     public virtual float? FloatOf(string path, object value) => null;
@@ -85,7 +88,7 @@ internal abstract class TranslationFacts
     /// and where the lambda is written.
     /// </summary>
     /// <exception cref="NotSupportedException">The property has no mapping that writes a literal.</exception>
-    public abstract string? StoredLiteral(string path, object value);
+    public abstract MappedLiteral? StoredLiteral(string path, object value);
 
     /// <summary>
     /// Whether the column of a property path orders its values as C# orders the property's:
@@ -150,8 +153,8 @@ internal abstract class TranslationFacts
     {
         public override bool OfTheModel => false;
         public override bool? CanBeNull(string path) => null;
-        public override string? Literal(string path, object value) => null;
-        public override string? StoredLiteral(string path, object value) => null;
+        public override MappedLiteral? Literal(string path, object value) => null;
+        public override MappedLiteral? StoredLiteral(string path, object value) => null;
         public override bool KeepsOrder(string path) => true;
         public override bool IsBooleanColumn(string path) => true;
     }
@@ -191,13 +194,13 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return (walked.Property?.IsNullable ?? false) || walked.Through.Any(complex => complex.IsNullable);
     }
 
-    public override string? Literal(string path, object value)
+    public override MappedLiteral? Literal(string path, object value)
     {
         var property = Find(path).Property;
         if (Held(value, property.ClrType) is not { } held)
             return null;
 
-        return Written(property, path, mapping => mapping.GenerateSqlLiteral(held));
+        return Written(property, path, mapping => (mapping.GenerateSqlLiteral(held), mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held));
     }
 
     // A finite float in a column of floats is the spelling's to write: a mapping writes it with its
@@ -219,13 +222,17 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // Core put around it (an enum to its number). Those are done to the value, and the mapping
     // writes the result as what the column holds: no value of the property's own type is made,
     // since nothing here could make one of a member.
-    public override string? StoredLiteral(string path, object value)
+    public override MappedLiteral? StoredLiteral(string path, object value)
     {
         var (property, stored) = Scalar(path);
         if (stored is null || Held(value, stored.Type) is not { } held)
             return null;
 
-        return Written(property, path, mapping => mapping.GenerateProviderValueSqlLiteral(stored.Of(held)));
+        return Written(property, path, mapping =>
+        {
+            var member = stored.Of(held);
+            return (mapping.GenerateProviderValueSqlLiteral(member), member);
+        });
     }
 
     // The compiler hands an enum over as its number, a char as its code, and a narrow integer
@@ -254,7 +261,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
     }
 
-    private string Written(IReadOnlyProperty property, string path, Func<RelationalTypeMapping, string> write)
+    private MappedLiteral Written(IReadOnlyProperty property, string path, Func<RelationalTypeMapping, (string Sql, object? Stored)> write)
     {
         var mapping = Mapping(property) as RelationalTypeMapping
                       ?? throw new NotSupportedException(SchemaKitStrings.NoMappingForLiteral(entityType.ShortName(), path));
@@ -263,7 +270,8 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         // Npgsql a DateTime that is not UTC for a timestamp with time zone.
         try
         {
-            return write(mapping);
+            var (sql, stored) = write(mapping);
+            return new MappedLiteral(sql, stored, mapping.StoreType);
         }
         catch (Exception e) when (e is not NotSupportedException)
         {

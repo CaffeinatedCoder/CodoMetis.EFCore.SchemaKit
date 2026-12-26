@@ -152,20 +152,31 @@ public abstract class SqlSpelling
     public abstract string Literal(object value);
 
     /// <summary>
-    /// A value compared with a column, as the provider's mapping of the property wrote it. A spelling
-    /// changes the literals its database reads as another value than the mapping was handed, and
-    /// returns every other one as it is, which is what this does unless a spelling says otherwise.
+    /// A value compared with a column, which the provider's mapping of the property has written as
+    /// <paramref name="literal" />. A spelling writes a literal of its own where its database reads the
+    /// mapping's as another value, and returns <paramref name="literal" /> for everything else, which is
+    /// what this does unless a spelling says otherwise.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The mapping's literal is the one EF Core's query has, and an index serves a query only with the same
     /// one. So a literal that is right stays as it is, whatever else could be written for it. One
     /// that is another value to the database is in the query as well, which then asks for other rows
-    /// than its lambda, and no index over the right ones serves it (#665). It is not asked for a member
-    /// of a JSON document, whose value in the document is the provider's text too, nor for a value
-    /// <see cref="Literal" /> writes.
+    /// than its lambda, and no index over the right ones serves it (#665).
+    /// </para>
+    /// <para>
+    /// It is asked when the model is finalized. Not for a member of a JSON document, whose value in the
+    /// document is the provider's text too, nor for a value <see cref="Literal" /> writes. A spelling refuses a
+    /// value the column cannot hold with a <see cref="NotSupportedException" />, which reaches whoever builds the model.
+    /// </para>
     /// </remarks>
-    /// <param name="literal">The literal of the mapping. It may hold several, as an array does.</param>
-    public virtual string ColumnLiteral(string literal) => literal;
+    /// <param name="value">
+    /// The value as the column stores it, behind the property's converter: of a value object the value its
+    /// converter writes, of an array the array. Its type may be a plugin's of the provider, which a spelling does not know.
+    /// </param>
+    /// <param name="storeType">The column's store type as the model has it: <c>interval</c>, <c>numeric(18,2)</c>, and <c>time</c> where the model says that and not the database's longer name.</param>
+    /// <param name="literal">What the mapping wrote for the value.</param>
+    public virtual string ColumnLiteral(object value, string storeType, string literal) => literal;
 
     /// <summary>
     /// An operand of a string concatenation. C# concatenates null as an empty string, so an operand

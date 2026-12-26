@@ -1621,9 +1621,14 @@ what is still missing: `[SchemaFunction]`).
   `SqlSpelling.ColumnLiteral`** (#665). Npgsql writes minus (one day, 02:03:04) with the sign on the days
   alone, `INTERVAL '-1 02:03:04'`, 79016 seconds back and not 93784, and `NpgsqlSpelling` writes
   `INTERVAL '-1 days -02:03:04'`, the value a parameter sends under each of the four `IntervalStyle`s
-  (`Each_literal_is_the_interval_a_parameter_is_whatever_the_server_is_set_to`). It is handed the
-  text and not the value, so an array of intervals is written right too, and every literal it does not
-  know is the mapping's, character for character. The member has a default, the literal as it is
+  (`Each_literal_is_the_interval_a_parameter_is_whatever_the_server_is_set_to`). It is handed
+  the value as the column stores it, behind the converter, with the column's store type and the
+  mapping's literal, since the text may lack what is wrong with it, as the days of a `TimeSpan` in a
+  `time` column (#686). `NpgsqlSpelling` goes by the store type and then reads the literal: an array of
+  intervals and NodaTime's `Duration`, a type the package does not know, are written right that way.
+  Every literal it has no word on is the mapping's, character for character. A spelling refuses a value the
+  column cannot hold with a `NotSupportedException` (`A_spelling_refuses_a_value_the_column_cannot_hold`).
+  The member has a default, the literal as it is
   (`A_spelling_that_says_nothing_has_the_literal_of_the_mapping`). **It is not asked for a member of a
   JSON document:** Npgsql writes the same text into the document, so the server reads both sides
   alike, and with the right literal an equality would find no row that holds the value. It finds one

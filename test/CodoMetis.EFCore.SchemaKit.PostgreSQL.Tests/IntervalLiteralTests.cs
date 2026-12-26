@@ -136,6 +136,10 @@ public sealed class IntervalLiteralTests
         Assert.AreEqual("\"Ticks\" = -937840000000", Where(x => x.Ticks == -Day));
         Assert.AreEqual("\"Text\" = '-1.02:03:04'", Where(x => x.Text == -Day));
         Assert.AreEqual("\"Note\" = 'INTERVAL ''-1 02:03:04'''", Where(x => x.Note == "INTERVAL '-1 02:03:04'"));
+
+        // Whatever a mapping writes for a text: the store type says that it is no interval.
+        const string literal = "INTERVAL '-1 02:03:04'";
+        Assert.AreEqual(literal, PgSchema.Spelling.ColumnLiteral(literal, "text", literal));
     }
 
     /// <summary>
