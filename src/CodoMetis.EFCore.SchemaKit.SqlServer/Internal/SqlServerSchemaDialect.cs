@@ -100,14 +100,15 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // (A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant). And a line that is GO ends
     // a batch where a script is cut into batches by its lines: EF Core's generator passes over
     // such a line inside a string when it runs a migration by commands, and writes it into a
-    // script as it is. sqlcmd does not cut inside a constant (measured with issue 540); what
-    // other tools do is not, so the answer is the cautious one. A line break inside a string or a delimited
-    // name is a third: EF Core's generator writes every line break of a migration's text anew
-    // when it runs the migration by commands, as the runtime's own, and as it is into a script
+    // script as it is (A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands).
+    // sqlcmd did not cut inside a constant when that was measured by hand (issue 540), which no
+    // test repeats, so the finding does not say it. What other tools do is not measured, so the
+    // answer is the cautious one. A line break inside a string or a delimited name is a third: EF
+    // Core's generator writes every line break of a migration's text anew when it runs the migration by commands, as the runtime's own, and as it is into a script
     // (A_line_break_is_written_anew_by_EF_Cores_commands), and an idempotent script indents
     // every line of it, inside the constant too
     // (The_idempotent_script_indents_the_lines_inside_the_constant, measured in CI's first run of
-    // the trigger), so the value or the name would be another one on each way
+    // the trigger), so the value or the name would not be the same on every way
     // (A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written). A line break between the words of
     // the statement is no part of it, and neither is the indent.
     public override string StatementConstant(string statement)
