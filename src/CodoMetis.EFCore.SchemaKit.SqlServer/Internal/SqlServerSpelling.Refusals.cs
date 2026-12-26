@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Data.SqlTypes;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
@@ -31,8 +32,9 @@ internal sealed partial class SqlServerSpelling
         if (value is double number && number != 0 && double.IsSubnormal(number)) return SqlServerStrings.ReadAsZero(ValueText.Of(number));
 
         // A name in brackets or with its schema is no type EF Core knows, as an alias type is none: its literal has every digit.
-        if (NamedType().Match(storeType) is not { Success: true } match) return null;
+        if (TypeWithDigits().Match(storeType) is not { Success: true } match) return null;
         var type = match.Groups["type"].Value.ToLowerInvariant();
+        var digits = match.Groups["digits"] is { Success: true } stated ? int.Parse(stated.Value, CultureInfo.InvariantCulture) : MostDigits;
 
         if (type is "time" && value is TimeSpan time && (time < TimeSpan.Zero || time >= TimeSpan.FromDays(1))) return SqlServerStrings.NoTimeOfDay(ValueText.Of(time), storeType);
 
@@ -41,12 +43,18 @@ internal sealed partial class SqlServerSpelling
             ("date", DateTime moment)                 => moment.Date,
             ("datetime", DateTime moment)             => InDateTime(moment),
             ("smalldatetime", DateTime moment)        => InSmallDateTime(moment),
+            ("datetime2", DateTime moment)            => new DateTime(Saved(moment.Ticks, digits, DateTime.MaxValue.Ticks)),
+            ("datetimeoffset", DateTimeOffset moment) => new DateTimeOffset(Saved(moment.Ticks, digits, DateTime.MaxValue.Ticks + Math.Min(0, moment.Offset.Ticks)), moment.Offset),
+            ("time", TimeOnly clock)                  => new TimeOnly(Saved(clock.Ticks, digits, TimeOnly.MaxValue.Ticks)),
+            ("time", TimeSpan clock)                  => new TimeSpan(Saved(clock.Ticks, digits, TimeOnly.MaxValue.Ticks)),
             _                                         => value,
         };
         if (left is null) return SqlServerStrings.MomentNotReached(ValueText.Of(value), storeType, type is "datetime" ? "1753-01-01T00:00:00 to 9999-12-31T23:59:59.997" : "1900-01-01T00:00:00 to 2079-06-06T23:59:00");
 
         return left.Equals(value) ? null : SqlServerStrings.ColumnCuts(ValueText.Of(value), storeType, ValueText.Of(left), isBelow: Comparer.DefaultInvariant.Compare(left, value) < 0);
     }
+
+    private const int MostDigits = 7;
 
     // A datetime counts three hundredths of a second, and SqlDateTime, which SqlClient saves one by, is .NET's copy of it. It
     // takes DateTime.MaxValue for the type's own last moment. Null for a moment it does not reach, at either end.
@@ -62,16 +70,25 @@ internal sealed partial class SqlServerSpelling
         }
     }
 
+    // SqlClient counts it in a datetime's three hundredths first, so that 29.9989 seconds are 30 and the next minute.
     private static DateTime? InSmallDateTime(DateTime moment)
-        => new DateTime(Rounded(moment.Ticks, TimeSpan.TicksPerMinute, DateTime.MaxValue.Ticks)) is var minute && minute >= new DateTime(1900, 1, 1) && minute < new DateTime(2079, 6, 7) ? minute : null;
-
-    // To the nearest, and down where the next one is past the end of the type.
-    private static long Rounded(long ticks, long to, long last)
     {
-        var below = ticks - ticks % to;
-        return ticks - below >= to - (ticks - below) && below + to <= last ? below + to : below;
+        if (InDateTime(moment) is not { } nearest || nearest < new DateTime(1900, 1, 1) || nearest >= new DateTime(2079, 6, 6, 23, 59, 30)) return null;
+        var up = nearest.AddSeconds(30);
+        return up.AddTicks(-(up.Ticks % TimeSpan.TicksPerMinute));
     }
 
-    [GeneratedRegex(@"\A\s*(?<type>date|datetime|smalldatetime|time)\s*(?:\(\s*[0-9]+\s*\))?\s*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex NamedType();
+    // What is in the column once EF Core has saved the value. SqlClient cuts it to the digits the column has, as the mapping's
+    // literal does. A precision of 0 is one nobody stated to it: it sends every digit then, and the server rounds, down where
+    // the next second is past the end of the type. A row SQL wrote is always rounded. Neither is the value.
+    private static long Saved(long ticks, int digits, long last)
+    {
+        var one = 1L;
+        for (var digit = digits; digit < MostDigits; digit++) one *= 10;
+        var below = ticks - ticks % one;
+        return digits == 0 && ticks - below >= one / 2 && below + one <= last ? below + one : below;
+    }
+
+    [GeneratedRegex(@"\A\s*(?<type>date|datetime|smalldatetime|datetime2|datetimeoffset|time)\s*(?:\(\s*(?<digits>[0-9]+)\s*\))?\s*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TypeWithDigits();
 }

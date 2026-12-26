@@ -92,8 +92,8 @@ is rejected with a message that says how:
   example, compare with 2 January by `<=`.
   On PostgreSQL this happens for a time beside a `date`, for a fraction finer than a microsecond, for a
   third decimal of `money`, and for a text longer than 63 bytes beside a `name`. On SQL Server it
-  happens for a time beside a `date`, for a fraction a `datetime` rounds, and for seconds beside a
-  `smalldatetime`.
+  happens for a time beside a `date`, for a fraction a `datetime` rounds, for seconds beside a
+  `smalldatetime`, and for more digits than a `datetime2(3)`, `datetimeoffset(3)` or `time(3)` has.
   Two values you may use on purpose are among them: `TimeOnly.MaxValue` beside PostgreSQL's `time`,
   and `DateTime.MaxValue` beside SQL Server's `date`.
 - **A value your column cannot hold,** such as `DateTime.MinValue` beside SQL Server's `datetime`, which

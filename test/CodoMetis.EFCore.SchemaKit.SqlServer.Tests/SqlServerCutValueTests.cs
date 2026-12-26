@@ -98,6 +98,13 @@ public sealed class SqlServerCutValueTests
         Assert.AreEqual(Said("Old", Cut("datetime", "2026-01-02T12:00:00.002", "2026-01-02T12:00:00.003", isBelow: false)), Refused(x => x.Old == Noon.AddMilliseconds(2)));
         Assert.AreEqual(Said("Small", Cut("smalldatetime", "2026-01-02T12:00:29", "2026-01-02T12:00:00")), Refused(x => x.Small == Noon.AddSeconds(29)));
         Assert.AreEqual(Said("Small", Cut("smalldatetime", "2026-01-02T12:00:30", "2026-01-02T12:01:00", isBelow: false)), Refused(x => x.Small == Noon.AddSeconds(30)));
+        Assert.AreEqual(Said("Small", Cut("smalldatetime", "2026-01-02T12:00:29.9989", "2026-01-02T12:01:00", isBelow: false)), Refused(x => x.Small == Noon.AddTicks(299989000)));
+        Assert.AreEqual(Said("Whole", Cut("datetime2(0)", "2026-01-02T12:00:00.5", "2026-01-02T12:00:01", isBelow: false)), Refused(x => x.Whole == Noon.AddMilliseconds(500)));
+        Assert.AreEqual(Said("Milli", Cut("datetime2(3)", "2026-01-02T12:00:00.0001", "2026-01-02T12:00:00")), Refused(x => x.Milli == Noon.AddTicks(1000)));
+        Assert.AreEqual(Said("Milli", Cut("datetime2(3)", "2026-01-02T12:00:00.0009", "2026-01-02T12:00:00")), Refused(x => x.Milli == Noon.AddTicks(9000)));
+        Assert.AreEqual(Said("Zoned", Cut("datetimeoffset(1)", "2026-01-02T12:00:00.04+02:00", "2026-01-02T12:00:00+02:00")), Refused(x => x.Zoned == new DateTimeOffset(Noon.AddMilliseconds(40), TimeSpan.FromHours(2))));
+        Assert.AreEqual(Said("Second", Cut("time(0)", "02:03:04.5", "02:03:05", isBelow: false)), Refused(x => x.Second == new TimeOnly(2, 3, 4, 500)));
+        Assert.AreEqual(Said("Tenth", Cut("time(1)", "02:03:04.0400000", "02:03:04")), Refused(x => x.Tenth == new TimeSpan(0, 2, 3, 4, 40)));
     }
 
     [TestMethod]
@@ -157,6 +164,29 @@ public sealed class SqlServerCutValueTests
         Assert.AreEqual("[Exact] = '2026-01-02T12:00:00.0000001'", Where(x => x.Exact == Noon.AddTicks(1)));
     }
 
+    /// <summary>
+    /// A record of who cuts and who rounds: SqlClient leaves out the digits the column lacks but where it has none, which it
+    /// leaves to the server, and the server rounds what SQL hands it. The message names the value EF Core saves.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void The_server_rounds_and_SqlClient_cuts_but_for_a_column_without_a_fraction()
+    {
+        using var database = new LiveDatabase();
+        using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
+        using (var saving = Context(connection: database.ConnectionString))
+        {
+            saving.Add(new Mooring { Id = 1, Whole = Noon.AddMilliseconds(500), Milli = Noon.AddTicks(5000), Small = Noon.AddSeconds(29.9989) });
+            saving.SaveChanges();
+        }
+
+        using var connection = database.Open();
+        const string each = "CONCAT_WS(' ', CONVERT(varchar(30), [Whole], 108), CONVERT(varchar(30), [Milli], 114), CONVERT(varchar(30), [Small], 108))";
+        Assert.AreEqual("12:00:01 12:00:00.000 12:01:00", connection.Column($"SELECT {each} FROM moorings").Single());
+        connection.Execute("UPDATE moorings SET [Whole] = CAST('2026-01-02T12:00:00.5' AS datetime2), [Milli] = CAST('2026-01-02T12:00:00.0005' AS datetime2), [Small] = CAST('2026-01-02T12:00:29.9989' AS datetime2)");
+        Assert.AreEqual("12:00:01 12:00:00.001 12:00:00", connection.Column($"SELECT {each} FROM moorings").Single());
+    }
+
     private static Action<ModelBuilder> Now(params DateTime[] days) => modelBuilder => modelBuilder.Entity<Mooring>()
         .DeclareSqlServer(ss => [.. days.Select(day => ss.Nonclustered(x => x.Id, where: x => x.Day == day, name: "ix_day"))]);
 
@@ -185,8 +215,8 @@ public sealed class SqlServerCutValueTests
     }
 
     /// <summary>
-    /// What a message names is what the column holds of the value when EF Core saves it, at both
-    /// sides of the middle of two, and with the operator the message names the filter is true of the rows
+    /// What a message names is what the column holds of the value when EF Core saves it, for every last digit the type has
+    /// and at both sides of the middle of two, and with the operator the message names the filter is true of the rows
     /// the lambda was. The server creates the index with it.
     /// </summary>
     [TestMethod]
@@ -201,6 +231,11 @@ public sealed class SqlServerCutValueTests
         // Each millisecond of a tenth of a second, whose three hundredths repeat, and the fractions around the middle of two.
         Hold(x => x.Old, [.. Enumerable.Range(0, 100).Select(ms => Noon.AddMilliseconds(ms)), .. Enumerable.Range(0, 40).Select(step => Noon.AddTicks(step * 2500 + 1)), new DateTime(9999, 12, 31, 23, 59, 59, 998), DateTime.MaxValue]);
         Hold(x => x.Small, [Noon.AddSeconds(29), Noon.AddSeconds(30), Noon.AddSeconds(31), Noon.AddSeconds(29.5), Noon.AddSeconds(29.9989), Noon.AddSeconds(29.9999), new DateTime(2079, 6, 6, 23, 59, 20)]);
+        Hold(x => x.Whole, [Noon.AddMilliseconds(499), Noon.AddMilliseconds(500), Noon.AddTicks(4999999), DateTime.MaxValue]);
+        Hold(x => x.Milli, [Noon.AddTicks(4999), Noon.AddTicks(5000), Noon.AddTicks(9999), DateTime.MaxValue]);
+        Hold(x => x.Zoned, [new DateTimeOffset(Noon.AddMilliseconds(49), TimeSpan.FromHours(2)), new DateTimeOffset(Noon.AddMilliseconds(50), TimeSpan.FromHours(-2)), DateTimeOffset.MaxValue]);
+        Hold(x => x.Second, [new TimeOnly(2, 3, 4, 499), new TimeOnly(2, 3, 4, 500), TimeOnly.MaxValue]);
+        Hold(x => x.Tenth, [new TimeSpan(0, 2, 3, 4, 49), new TimeSpan(0, 2, 3, 4, 50), TimeSpan.FromDays(1) - new TimeSpan(1)]);
         Assert.IsEmpty(wrong, string.Join("\n", wrong));
 
         void Hold<T>(Expression<Func<Mooring, T>> property, T[] values) where T : struct, IComparable<T>

@@ -1678,7 +1678,9 @@ what is still missing: `[SchemaFunction]`).
   longer text do not come back either, and are C#'s condition, since the literal is the whole value. A
   new type or a new way to cut gets its line in the list, its values in `ValueGrid`, and a row in
   `Hold` of `CutValueTests` or `SqlServerCutValueTests`, which ask the server that the value a message names
-  is the one the column holds and that the operator it names keeps the rows. **The operator is not told
+  is the one the column holds and that the operator it names keeps the rows. On SQL Server that is what
+  SqlClient saves, which cuts a `datetime2(3)` where the server rounds, and leaves a `datetime2(0)` to the server
+  (`The_server_rounds_and_SqlClient_cuts_but_for_a_column_without_a_fraction`). **The operator is not told
   to the spelling,** so `>` is refused where it was right. A `timestamp(0)`, a `time(0)` and an `interval(0)`
   of PostgreSQL are refused a tenth of a microsecond too: the literal has none, and `12:00:00.0000001`
   was the whole second. **The price** is `TimeOnly.MaxValue` beside PostgreSQL's `time` and

@@ -18,7 +18,6 @@ public sealed class ValueGridTests
     /// </summary>
     private static readonly ValueGrid.Known[] Known =
     [
-        new("a value with more digits than the column is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && cell.IsSilent && (cell.IsLiteral || cell.TakesMore || value is TimeSpan span && ValueGrid.IsComparedWith(cell, column, TimeOf(column, span), held => Held(column, held)))),
         new("a member of a value object in a column of another code page", "#690", (cell, column, _) => IsAnsi(column) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
         new("a letter the code page of the column lacks is another one", Page, (cell, column, value) => IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text) && cell.IsSilent && (cell.IsLiteral || cell.TakesMore)),
         new("a binary passes over zeros at the end", "#702", (cell, column, _) => column.Clr == typeof(byte[]) && cell.TakesMore),
@@ -31,25 +30,8 @@ public sealed class ValueGridTests
 
     private static bool IsAnsi(ValueGrid.Column column) => column.Store.StartsWith("char", StringComparison.Ordinal) || column.Store.StartsWith("varchar", StringComparison.Ordinal);
 
-    // Its hours, minutes and seconds, whose fraction EF Core cuts to the column's and the server rounds when a row is stored.
-    private static TimeSpan TimeOf(ValueGrid.Column column, TimeSpan span)
-        => new TimeSpan(Math.Abs(span.Ticks % TimeSpan.TicksPerDay)) is var time && column.Store is "time(0)" ? new TimeSpan(time.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond) : time;
-
-    private static object Held(ValueGrid.Column column, object value)
-        => column.Store is "time(0)" && value is TimeSpan span ? TimeSpan.FromSeconds(Math.Round(span.TotalSeconds, MidpointRounding.AwayFromZero)) : value;
-
     // SqlGuid is .NET's copy of the server's order.
     private static bool IsOrderedOtherwise(Guid left, Guid right) => Math.Sign(left.CompareTo(right)) != Math.Sign(new SqlGuid(left).CompareTo(new SqlGuid(right)));
-
-    // A fraction where the column holds none.
-    private static bool IsCut(ValueGrid.Column column, object? value) => (column.Store, value) switch
-    {
-        ("datetime2(0)", DateTime moment)             => moment.Ticks % TimeSpan.TicksPerSecond != 0,
-        ("datetimeoffset(0)", DateTimeOffset moment)  => moment.Ticks % TimeSpan.TicksPerSecond != 0,
-        ("time(0)", TimeOnly time)                    => time.Ticks % TimeSpan.TicksPerSecond != 0,
-        ("time(0)", TimeSpan span)                    => span.Ticks % TimeSpan.TicksPerSecond != 0,
-        _                                  => false,
-    };
 
     public TestContext TestContext { get; set; } = null!;
 

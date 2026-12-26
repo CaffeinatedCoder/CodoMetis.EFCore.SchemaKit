@@ -1320,108 +1320,230 @@ datetime2(0) DateTime
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: [C] = '2026-01-02T00:00:00'
   C == 2: [C] = '2026-01-02T03:04:05'
-  C == 3: [C] = '2026-01-02T03:04:05'
-  C == 4: [C] = '2026-01-02T03:04:05'
-  C == 5: [C] = '2026-01-02T03:04:05'
-  C == 6: [C] = '2026-01-02T03:04:05'
+  C == 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 7: [C] = '1752-12-31T00:00:00'
   C == 8: [C] = '0001-01-01T00:00:00'
-  C == 9: [C] = '9999-12-31T23:59:59'
-  C == 10: [C] = '2026-01-02T03:04:05'
-  C == 11: [C] = '2026-01-02T03:04:05'
+  C == 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 12: [C] = '2026-01-02T03:04:00'
   C == 13: [C] = '1900-01-01T00:00:00'
   C == 14: [C] = '2079-06-06T00:00:00'
   member == 1: [M] = '2026-01-02T00:00:00'
   member == 2: [M] = '2026-01-02T03:04:05'
-  member == 3: [M] = '2026-01-02T03:04:05'
-  member == 4: [M] = '2026-01-02T03:04:05'
-  member == 5: [M] = '2026-01-02T03:04:05'
-  member == 6: [M] = '2026-01-02T03:04:05'
+  member == 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: [M] = '1752-12-31T00:00:00'
   member == 8: [M] = '0001-01-01T00:00:00'
-  member == 9: [M] = '9999-12-31T23:59:59'
-  member == 10: [M] = '2026-01-02T03:04:05'
-  member == 11: [M] = '2026-01-02T03:04:05'
+  member == 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 12: [M] = '2026-01-02T03:04:00'
   member == 13: [M] = '1900-01-01T00:00:00'
   member == 14: [M] = '2079-06-06T00:00:00'
-  C != *: refused SK3002
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused SK3002
+  C != 8: refused SK3002
+  C != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 12: refused SK3002
+  C != 13: refused SK3002
+  C != 14: refused SK3002
   N != 1: [N] <> '2026-01-02T00:00:00'
   N != 2: [N] <> '2026-01-02T03:04:05'
-  N != 3: [N] <> '2026-01-02T03:04:05'
-  N != 4: [N] <> '2026-01-02T03:04:05'
-  N != 5: [N] <> '2026-01-02T03:04:05'
-  N != 6: [N] <> '2026-01-02T03:04:05'
+  N != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: [N] <> '1752-12-31T00:00:00'
   N != 8: [N] <> '0001-01-01T00:00:00'
-  N != 9: [N] <> '9999-12-31T23:59:59'
-  N != 10: [N] <> '2026-01-02T03:04:05'
-  N != 11: [N] <> '2026-01-02T03:04:05'
+  N != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 12: [N] <> '2026-01-02T03:04:00'
   N != 13: [N] <> '1900-01-01T00:00:00'
   N != 14: [N] <> '2079-06-06T00:00:00'
-  member != *: refused SK3002
+  member != 1: refused SK3002
+  member != 2: refused SK3002
+  member != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused SK3002
+  member != 8: refused SK3002
+  member != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 12: refused SK3002
+  member != 13: refused SK3002
+  member != 14: refused SK3002
+  C < 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
 datetimeoffset(0) DateTimeOffset
   values: 1 = 2026-01-02T00:00:00+00:00 | 2 = 2026-01-02T03:04:05+00:00 | 3 = 2026-01-02T03:04:05.1234567+00:00 | 4 = 2026-01-02T03:04:05.123456+00:00 | 5 = 2026-01-02T03:04:05.123457+00:00 | 6 = 2026-01-02T03:04:05.001+00:00 | 7 = 1752-12-31T00:00:00+00:00 | 8 = 0001-01-01T00:00:00+00:00 | 9 = 9999-12-31T23:59:59.9999999+00:00
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: [C] = '2026-01-02T00:00:00+00:00'
   C == 2: [C] = '2026-01-02T03:04:05+00:00'
-  C == 3: [C] = '2026-01-02T03:04:05+00:00'
-  C == 4: [C] = '2026-01-02T03:04:05+00:00'
-  C == 5: [C] = '2026-01-02T03:04:05+00:00'
-  C == 6: [C] = '2026-01-02T03:04:05+00:00'
+  C == 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 7: [C] = '1752-12-31T00:00:00+00:00'
   C == 8: [C] = '0001-01-01T00:00:00+00:00'
-  C == 9: [C] = '9999-12-31T23:59:59+00:00'
+  C == 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: [M] = '2026-01-02T00:00:00+00:00'
   member == 2: [M] = '2026-01-02T03:04:05+00:00'
-  member == 3: [M] = '2026-01-02T03:04:05+00:00'
-  member == 4: [M] = '2026-01-02T03:04:05+00:00'
-  member == 5: [M] = '2026-01-02T03:04:05+00:00'
-  member == 6: [M] = '2026-01-02T03:04:05+00:00'
+  member == 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: [M] = '1752-12-31T00:00:00+00:00'
   member == 8: [M] = '0001-01-01T00:00:00+00:00'
-  member == 9: [M] = '9999-12-31T23:59:59+00:00'
-  C != *: refused SK3002
+  member == 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused SK3002
+  C != 8: refused SK3002
+  C != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: [N] <> '2026-01-02T00:00:00+00:00'
   N != 2: [N] <> '2026-01-02T03:04:05+00:00'
-  N != 3: [N] <> '2026-01-02T03:04:05+00:00'
-  N != 4: [N] <> '2026-01-02T03:04:05+00:00'
-  N != 5: [N] <> '2026-01-02T03:04:05+00:00'
-  N != 6: [N] <> '2026-01-02T03:04:05+00:00'
+  N != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: [N] <> '1752-12-31T00:00:00+00:00'
   N != 8: [N] <> '0001-01-01T00:00:00+00:00'
-  N != 9: [N] <> '9999-12-31T23:59:59+00:00'
-  member != *: refused SK3002
+  N != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 1: refused SK3002
+  member != 2: refused SK3002
+  member != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused SK3002
+  member != 8: refused SK3002
+  member != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
 time(0) TimeOnly
   values: 1 = 00:00:00 | 2 = 02:03:04 | 3 = 02:03:04.1234567 | 4 = 02:03:04.123456 | 5 = 02:03:04.123457 | 6 = 23:59:59.999999 | 7 = 23:59:59.9999999
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: [C] = '00:00:00'
   C == 2: [C] = '02:03:04'
-  C == 3: [C] = '02:03:04'
-  C == 4: [C] = '02:03:04'
-  C == 5: [C] = '02:03:04'
-  C == 6: [C] = '23:59:59'
-  C == 7: [C] = '23:59:59'
+  C == 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: [M] = '00:00:00'
   member == 2: [M] = '02:03:04'
-  member == 3: [M] = '02:03:04'
-  member == 4: [M] = '02:03:04'
-  member == 5: [M] = '02:03:04'
-  member == 6: [M] = '23:59:59'
-  member == 7: [M] = '23:59:59'
-  C != *: refused SK3002
+  member == 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: [N] <> '00:00:00'
   N != 2: [N] <> '02:03:04'
-  N != 3: [N] <> '02:03:04'
-  N != 4: [N] <> '02:03:04'
-  N != 5: [N] <> '02:03:04'
-  N != 6: [N] <> '23:59:59'
-  N != 7: [N] <> '23:59:59'
-  member != *: refused SK3002
+  N != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 1: refused SK3002
+  member != 2: refused SK3002
+  member != 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
 time(0) TimeSpan
   values: 1 = 00:00:00 | 2 = 1.02:03:04 | 3 = -1.02:03:04 | 4 = 02:03:04 | 5 = -02:03:04 | 6 = 1.00:00:00 | 7 = -1.00:00:00 | 8 = 1.02:03:04.5000000 | 9 = 02:03:04.1234567 | 10 = 02:03:04.1234560 | 11 = 02:03:04.1234570 | 12 = -10675199.02:48:05.4775808 | 13 = 10675199.02:48:05.4775807 | 14 = 02:03:04.5000000
@@ -1434,12 +1556,12 @@ time(0) TimeSpan
   C == 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  C == 9: [C] = '02:03:04'
-  C == 10: [C] = '02:03:04'
-  C == 11: [C] = '02:03:04'
+  C == 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  C == 14: [C] = '02:03:04'
+  C == 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: [M] = '00:00:00'
   member == 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -1448,12 +1570,12 @@ time(0) TimeSpan
   member == 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  member == 9: [M] = '02:03:04'
-  member == 10: [M] = '02:03:04'
-  member == 11: [M] = '02:03:04'
+  member == 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  member == 14: [M] = '02:03:04'
+  member == 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C != 1: refused SK3002
   C != 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -1462,12 +1584,12 @@ time(0) TimeSpan
   C != 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  C != 9: refused SK3002
-  C != 10: refused SK3002
-  C != 11: refused SK3002
+  C != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C != 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  C != 14: refused SK3002
+  C != 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: [N] <> '00:00:00'
   N != 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -1476,12 +1598,12 @@ time(0) TimeSpan
   N != 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  N != 9: [N] <> '02:03:04'
-  N != 10: [N] <> '02:03:04'
-  N != 11: [N] <> '02:03:04'
+  N != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  N != 14: [N] <> '02:03:04'
+  N != 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member != 1: refused SK3002
   member != 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -1490,42 +1612,58 @@ time(0) TimeSpan
   member != 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  member != 9: refused SK3002
-  member != 10: refused SK3002
-  member != 11: refused SK3002
+  member != 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member != 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  member != 14: refused SK3002
+  member != 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C < 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 5: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C < 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member < 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 5: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member < 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C > 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 5: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C > 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member > 2: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 3: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 5: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 6: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 7: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 8: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 10: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 11: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member > 12: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 13: refused SqlServerStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
