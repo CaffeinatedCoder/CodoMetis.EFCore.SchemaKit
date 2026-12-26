@@ -125,6 +125,12 @@ internal static partial class LambdaTranslator
         /// <summary>Whether a value is an operand of a concatenation, or in a condition inside one, where it is the text C# makes of it and no literal of its type: <c>5m</c> is <c>"5"</c>.</summary>
         public bool AsText { get; init; }
 
+        /// <summary>
+        /// Whether a value stands inside an operand of a key's concatenation, <c>x.Code + (x.Ratio ?? 0.1)</c>. The text of such
+        /// a key is the one EF Core's query has (#518), and so is the value's.
+        /// </summary>
+        public bool OfAJoinedKey { get; init; }
+
         /// <summary>Whether the lambda is a condition, which answers as C# does, and no key, which a query has to find.</summary>
         public bool OfACondition { get; init; }
 
@@ -891,7 +897,7 @@ internal static partial class LambdaTranslator
                 throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, path));
 
             var widened = WidenedTo(side) is { } to ? root.Facts.Widened(path, to) : null;
-            var literal = widened is not null ? widened.Literal(value) : root.Facts.FloatOf(path, value) is { } single ? Literal(single, root) : OfTheMapping(root.Facts.Literal(path, value), path, root) ?? ValueOfTheModelAlone(side, path, value, root);
+            var literal = widened is not null ? widened.Literal(value) : root.Facts.FloatOf(path, value) is { } single ? BesideTheColumn(path, single, Literal(single, root), root) : OfTheMapping(root.Facts.Literal(path, value), path, root) ?? ValueOfTheModelAlone(side, path, value, root);
             if (literal is not null)
             {
                 var column = widened is not null ? Cast("{" + path + "}", widened) : "{" + path + "}";
@@ -938,9 +944,9 @@ internal static partial class LambdaTranslator
         var right = Side(comparison.Right, comparison.Left);
 
         if (CharCode(comparison.Left, comparison.Right, root) is { } rightChar)
-            right = Literal(rightChar, root);
+            right = BesideTheColumns(comparison.Left, rightChar, Literal(rightChar, root), root);
         else if (CharCode(comparison.Right, comparison.Left, root) is { } leftChar)
-            left = Literal(leftChar, root);
+            left = BesideTheColumns(comparison.Right, leftChar, Literal(leftChar, root), root);
 
         return (left, right);
 
@@ -954,9 +960,9 @@ internal static partial class LambdaTranslator
 
             RefuseEnum(side);
             var value = Evaluate(side);
-            return PathOf(other, root) is not null                                ? Spelled(value, root)
+            return PathOf(other, root) is not null                                ? BesideTheColumns(other, value, Spelled(value, root), root)
                  : value is not null && Widened(other, null, root) is { } widened ? widened.Literal(value)
-                 :                                                                  Literal(value, root);
+                 :                                                                  BesideTheColumns(other, value, Literal(value, root), root);
         }
     }
 
@@ -972,8 +978,8 @@ internal static partial class LambdaTranslator
     // value is the member's and not the property's, the mapping was never asked, and the enum was
     // refused when the model was finalized in the words of the call (#262). There the model writes
     // the value as the column stores it. A value the translator has a literal of its own for stays
-    // the translator's to write, as it was: the mapping writes a decimal 5 as 5.0, and a condition
-    // that is stored must not move. The two texts are one number, and that is all they may differ
+    // the translator's to write, as it was, and the spelling is told the column it stands beside
+    // (BesideTheColumns): the mapping writes a decimal 5 as 5.0, and a condition that is stored must not move. The two texts are one number, and that is all they may differ
     // in: such a member is the column's own value, since the walk refuses a member whose converter
     // changes it on the way, a decimal stored as an int (#272).
     private static string? ValueOfTheModelAlone(System.Linq.Expressions.Expression side, string path, object value, Scope root)
@@ -993,12 +999,41 @@ internal static partial class LambdaTranslator
     private static string? OfTheMapping(TranslationFacts.MappedLiteral? written, string path, Scope root)
     {
         if (written is not { } literal) return null;
-        if (literal.Stored is null || !root.Facts.IsColumn(path)) return literal.Sql;
+        return literal.Stored is null || !root.Facts.IsColumn(path) ? literal.Sql : ColumnLiteral(path, literal.Stored, literal.StoreType, literal.Sql, root);
+    }
 
+    // The spelling's own literal knows no column, and what a column holds may be compared with no such
+    // literal: a plain 5.5 with no money, N'A' with no varchar in a filter of SQL Server's (#690, #701). So
+    // the spelling has the last word there as it has on the mapping's. One that says nothing keeps the
+    // text it wrote, 5 where the mapping has 5.0 (#272).
+    private static string BesideTheColumn(string path, object value, string literal, Scope root)
+        => root.Facts.StoreType(path) is { } storeType ? ColumnLiteral(path, value, storeType, literal, root) : literal;
+
+    // The same beside what a comparison or a ?? reads: a column, or a ?? whose columns have one store type.
+    // There the value has to be of the columns' own C# type: 0.5 in x.Count ?? 0.5 is no value an int's column stores.
+    private static string BesideTheColumns(System.Linq.Expressions.Expression other, object? value, string literal, Scope root)
+    {
+        if (value is null || !root.Facts.OfTheModel || root.OfAJoinedKey) return literal;
+        if (PathOf(other, root) is { } path) return BesideTheColumn(path, value, literal, root);
+        if (Conversions.Unconverted(other) is not BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce || StoreType(other, root) is not { } storeType) return literal;
+
+        List<System.Linq.Expressions.Expression> columns = [.. Columns(coalesce)];
+        return columns.All(column => (Nullable.GetUnderlyingType(column.Type) ?? column.Type) == value.GetType())
+            ? ColumnLiteral(PathOf(columns[0], root)!, value, storeType, literal, root)
+            : literal;
+
+        // Each is a property, since the ?? has a store type.
+        IEnumerable<System.Linq.Expressions.Expression> Columns(BinaryExpression chain)
+            => Alternatives(chain, root).Where(operand => DependsOnParameter(operand.Node, root)).Select(operand => Conversions.Unconverted(operand.Node))
+                .SelectMany(operand => operand is BinaryExpression { NodeType: ExpressionType.Coalesce } inner ? Columns(inner) : [operand]);
+    }
+
+    private static string ColumnLiteral(string path, object value, string storeType, string literal, Scope root)
+    {
         // The spelling says why, and does not know the property.
         try
         {
-            return root.Spelling.ColumnLiteral(literal.Stored, literal.StoreType, literal.Sql);
+            return root.Spelling.ColumnLiteral(value, storeType, literal);
         }
         catch (NotSupportedException refused)
         {
@@ -1311,7 +1346,9 @@ internal static partial class LambdaTranslator
                 List<SpelledOperand> written = [.. operands.Select(operand =>
                     operand.Widened is { } widened && (!said || widened.StoreType.Contains('('))
                         ? Operand(Cast(operand.Sql, widened), operand.Node, root)
-                        : Operand(operand.Sql, DependsOnParameter(operand.Node, root) ? Conversions.Unconverted(operand.Node) : operand.Node, root))];
+                        : DependsOnParameter(operand.Node, root)
+                            ? Operand(operand.Sql, Conversions.Unconverted(operand.Node), root)
+                            : Operand(BesideTheColumns(coalesce, Evaluate(operand.Node), operand.Sql, root), operand.Node, root))];
                 return written is [var only] ? only.Sql : root.Spelling.Coalesce(written);
             }
 
@@ -1342,7 +1379,8 @@ internal static partial class LambdaTranslator
         // A value inside the operand is part of its text as well, and a condition is true of the rows
         // C# says it is: written by its mapping, the 5ul of x.Code + (x.Big ?? 5ul) was 5.0 on
         // PostgreSQL, and 'a5.0' is no text C# makes. A key is there for EF Core's query, which has 5.0.
-        var sql      = Visit(stripped, root.OfACondition || !DependsOnParameter(node, root) ? root with { AsText = true } : root);
+        var inside   = root with { OfAJoinedKey = !root.OfACondition };
+        var sql      = Visit(stripped, root.OfACondition || !DependsOnParameter(node, root) ? inside with { AsText = true } : inside);
 
         // A string the lambda converts to object is the string it is, and no value to make a text of:
         // x.Str + (object)x.Str2 (#537). EF Core's query casts one in a column with a type of its
