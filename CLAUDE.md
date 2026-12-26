@@ -1033,12 +1033,14 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   prints the line for every such object at once. An `InvalidOperationException` without an id: the
   model is one the database can hold (#44).
 - **That line names the class by its full name as C# writes it, always** (#680, decided by the
-  coordinating session on 2026-12-26), `modelBuilder.Entity<Shop.Outer.Nested>()`: by its short name
-  two entity types of one short name had one line twice, and it compiled for neither
-  (`Two_entity_types_of_one_short_name_have_a_line_each`). It is EF Core's `Name` with a dot for the
-  plus of a nested class; a shared type, and an entity type only the snapshot has, is
-  `modelBuilder.Entity("…")` by its name as it is. No `global::` is written, so where something nearer
-  hides the namespace's first part, a class `Shop` in the namespace `Shop`, the line does not compile.
+  coordinating session on 2026-12-26), `modelBuilder.Entity<global::Shop.Outer.Nested>()`: by its
+  short name two entity types of one short name had one line twice, and it compiled for neither
+  (`Two_entity_types_of_one_short_name_have_a_line_each`). It is written from the CLR type
+  (`CSharpTypeName`) and not from EF Core's `Name`, which begins with a dot for a generic class in no
+  namespace. `global::` is in front of it and of every named type argument: without it a namespace or
+  a class nearer to the paste answers for the first part of the name, once for another class
+  (`The_line_names_its_class_wherever_it_is_pasted`). A reserved word has an `@`. A shared type, and
+  an entity type only the snapshot has, is `modelBuilder.Entity("…")` by its name as it is.
 - **It is asked when the target is the context's own model alone,** of the objects a legacy reader
   read (`DeclaredObject.OfAnEarlierPackage`) that are left over after the three matchings: Down
   creates them, and between two snapshots nobody can confirm
