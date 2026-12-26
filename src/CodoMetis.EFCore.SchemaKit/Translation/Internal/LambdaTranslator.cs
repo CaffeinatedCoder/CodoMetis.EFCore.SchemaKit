@@ -891,7 +891,7 @@ internal static partial class LambdaTranslator
                 throw new NotSupportedException(SchemaKitStrings.OrderOfConverted(comparison, path));
 
             var widened = WidenedTo(side) is { } to ? root.Facts.Widened(path, to) : null;
-            var literal = widened is not null ? widened.Literal(value) : root.Facts.FloatOf(path, value) is { } single ? Literal(single, root) : root.Facts.Literal(path, value) ?? ValueOfTheModelAlone(side, path, value, root);
+            var literal = widened is not null ? widened.Literal(value) : root.Facts.FloatOf(path, value) is { } single ? Literal(single, root) : OfTheMapping(root.Facts.Literal(path, value), path, root) ?? ValueOfTheModelAlone(side, path, value, root);
             if (literal is not null)
             {
                 var column = widened is not null ? Cast("{" + path + "}", widened) : "{" + path + "}";
@@ -911,7 +911,7 @@ internal static partial class LambdaTranslator
                     throw new NotSupportedException(SchemaKitStrings.OwnCodeThrew(comparison, path, value, type, thrown), thrown);
                 if (equal.Held is not { } held)
                     throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, type, root.Facts.StatesAConverter(path)));
-                if (equal.IsWrittenAsHeld && root.Facts.Literal(path, held) is { } written)
+                if (equal.IsWrittenAsHeld && OfTheMapping(root.Facts.Literal(path, held), path, root) is { } written)
                     return ReferenceEquals(side, comparison.Left) ? ("{" + path + "}", written) : (written, "{" + path + "}");
             }
 
@@ -981,8 +981,16 @@ internal static partial class LambdaTranslator
         if (!IsEnum(Conversions.Unconverted(side).Type) && root.Spelling.LiteralTypes.Contains(value.GetType()))
             return null;
 
-        return root.Facts.OfTheModel ? root.Facts.StoredLiteral(path, value) : BoundLater;
+        return root.Facts.OfTheModel ? OfTheMapping(root.Facts.StoredLiteral(path, value), path, root) : BoundLater;
     }
+
+    // The provider's own mapping can write a value as a literal its database reads as another one: a
+    // TimeSpan of minus one day and two hours is INTERVAL '-1 02:00:00' to Npgsql, which PostgreSQL
+    // reads as a day back and two hours on (#665). Only the provider's spelling knows of one. A
+    // document holds the text the same mapping wrote, so there the literal is right as it is: the
+    // server reads the member and the value alike.
+    private static string? OfTheMapping(string? literal, string path, Scope root)
+        => literal is null || !root.Facts.IsColumn(path) ? literal : root.Spelling.ColumnLiteral(literal);
 
     // The character a value is compared with a char as, or null where it is written as it is. C# makes
     // something else of the char, and the value is then its code, whatever type C# compared the two

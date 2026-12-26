@@ -1617,6 +1617,20 @@ what is still missing: `[SchemaFunction]`).
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
   index refuses are (`FloatLiteralTests`).
+- **A literal of the mapping's that the server reads as another value is the spelling's to put right,
+  `SqlSpelling.ColumnLiteral`** (#665). Npgsql writes minus (one day, 02:03:04) with the sign on the days
+  alone, `INTERVAL '-1 02:03:04'`, 79016 seconds back and not 93784, and `NpgsqlSpelling` writes
+  `INTERVAL '-1 days -02:03:04'`, the value a parameter sends under each of the four `IntervalStyle`s
+  (`Each_literal_is_the_interval_a_parameter_is_whatever_the_server_is_set_to`). It is handed the
+  text and not the value, so an array of intervals is written right too, and every literal it does not
+  know is the mapping's, character for character. The member has a default, the literal as it is
+  (`A_spelling_that_says_nothing_has_the_literal_of_the_mapping`). **It is not asked for a member of a
+  JSON document:** Npgsql writes the same text into the document, so the server reads both sides
+  alike, and with the right literal an equality would find no row that holds the value. It finds one
+  that holds minus 21:56:56 as well, and an order is another one
+  (`A_member_of_a_document_is_the_interval_the_server_reads_in_its_text`, a record). EF Core's query with the
+  constant asks for another interval and is served by no such index; `IntervalLiteralTests` holds
+  Npgsql's text as a record, and the member's work goes when it fails.
 - **A property stored through a converter stands by itself in a condition, or is refused** (#338,
   #549, `RequireReadAsStored`, `ModelFacts.StoresAsIs`), when the model is finalized, since only
   the model knows a converter. Another column beside it is read in C#'s terms and it is not:
@@ -2483,11 +2497,11 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of fourteen PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of fifteen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
   `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, and one lambda of each shape EF Core
-  shortens or casts, #548), from the configured model and from its
+  shortens or casts, #548, and a negative interval, #665), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.
@@ -4681,7 +4695,7 @@ in scope:
   from snapshots written there.
 - **`docs/where-the-database-answers-otherwise.md` is a list of records** (#551): each point is a row
   of `LambdaOverARowLiveTests`, in the package's tests of the database it is about, and goes when the
-  row fails. A new difference between a condition and C# gets its row first and then its point; one a
+  row fails; the one about a document is in `IntervalLiteralTests`. A new difference between a condition and C# gets its row first and then its point; one a
   consumer can write another way is refused instead, as #518, #549 and #550 are.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.

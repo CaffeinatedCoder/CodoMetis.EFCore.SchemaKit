@@ -162,3 +162,11 @@ CREATE INDEX "IX_order_lines_Price" ON order_lines ("Price") WHERE "Open";
 CREATE INDEX "IX_order_lines_coalescePrice50" ON order_lines ((coalesce("Price", 5.0)));
 CREATE INDEX "IX_order_lines_lowerCode" ON order_lines ((lower("Code")));
 
+# IntervalModels.Turns
+ALTER TABLE turns ADD CONSTRAINT ex_took EXCLUDE USING gist ("Id" WITH =, "Period" WITH &&) WHERE ("Took" = INTERVAL '-1 days -02:03:04');
+CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = COALESCE(TG_ARGV[0], pg_catalog.format('%s on table %I violates row constraint %I', TG_OP, TG_TABLE_NAME, TG_NAME)), CONSTRAINT = TG_NAME, TABLE = TG_TABLE_NAME, SCHEMA = TG_TABLE_SCHEMA; END$$;
+CREATE INDEX ix_named ON turns ("Id") WHERE "Took" <> INTERVAL '-1 days -02:03:04';
+CREATE INDEX ix_right ON turns ("Id") WHERE (("Took" > INTERVAL '1 02:03:04' AND "Took" <> INTERVAL '-02:03:04') AND "Took" <> INTERVAL '-1 00:00:00');
+CREATE TRIGGER rc_took BEFORE DELETE ON turns FOR EACH ROW WHEN (OLD."Took" = INTERVAL '-1 days -02:03:04') EXECUTE FUNCTION public.codometis_row_constraint();
+CREATE UNIQUE INDEX "IX_turns_Id" ON turns ("Id") WHERE "Maybe" < INTERVAL '-3 days -00:00:01';
+

@@ -35,6 +35,11 @@ true for.
   to leave it out.
 - **A blank `char` disappears when you join it to a text.** `x.Code + x.Grade` is `a` and not `a `
   for a `Grade` that is a blank.
+- **A negative `TimeSpan` of more than a day is another one inside a JSON document.** Npgsql stores
+  minus one day and two hours as `-1 02:00:00`, and PostgreSQL reads that as one day back and two
+  hours forward, which is minus 22 hours. `==` with that value finds the row, and also one that holds
+  minus 22 hours. `<` and `>` compare it as minus 22 hours. If you need such a value in a condition,
+  keep it in a column of its own.
 
 ## On SQL Server
 

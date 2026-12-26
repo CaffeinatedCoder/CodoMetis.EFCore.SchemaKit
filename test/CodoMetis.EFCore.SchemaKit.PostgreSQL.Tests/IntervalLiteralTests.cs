@@ -140,7 +140,7 @@ public sealed class IntervalLiteralTests
 
     /// <summary>
     /// A document holds the text the mapping writes, <c>"-1 02:03:04"</c>, so the server reads the member and
-    /// the mapping's literal alike, both wrong: another literal would find no row.
+    /// the mapping's literal alike: with another literal the condition would miss the row that holds the value.
     /// </summary>
     [TestMethod]
     public void A_member_of_a_document_is_compared_with_the_text_the_document_holds()
@@ -149,90 +149,228 @@ public sealed class IntervalLiteralTests
         StringAssert.Contains(Statement(context, "TRIGGER"), "WHEN ((CAST(OLD.\"Doc\" ->> 'Took' AS interval)) = INTERVAL '-1 02:03:04')");
     }
 
-    [TestMethod]
-    [TestCategory("Integration")]
-    public void Probe()
-    {
-        using var database = new LiveDatabase();
-        List<string> lines = [];
-        using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
-        using var connection = database.Open();
-        lines.Add(connection.Column("SELECT version()").Single());
+    /// <summary>
+    /// What the published <c>11.0.0-preview.7</c>, restored from nuget.org, wrote into a snapshot on
+    /// 2026-12-26 for the model of <see cref="IntervalModels.Turns" />. No file under test/Fixtures/Previews has an
+    /// interval. The declarations are as it wrote them; the names of the context and of the namespace
+    /// are this test's.
+    /// </summary>
+    private const string Preview7 = """"
+        using System;
+        using Microsoft.EntityFrameworkCore;
+        using Microsoft.EntityFrameworkCore.Infrastructure;
+        using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+        using NpgsqlTypes;
 
-        string One(string sql, params object[] values)
+        #nullable disable
+
+        namespace Scaffolded;
+
+        [DbContext(typeof(DbContext))]
+        partial class Preview7Snapshot : ModelSnapshot
         {
-            try
+            protected override void BuildModel(ModelBuilder modelBuilder)
             {
-                using var command = new NpgsqlCommand(sql, connection);
-                foreach (var value in values) command.Parameters.Add(new NpgsqlParameter { Value = value });
-                using var reader = command.ExecuteReader();
-                List<string> found = [];
-                while (reader.Read()) found.Add(string.Join(" | ", Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "NULL" : reader.GetValue(i).ToString())));
-                return string.Join(" ; ", found);
-            }
-            catch (Exception e)
-            {
-                return $"{e.GetType().Name} {(e as PostgresException)?.SqlState} {e.Message}";
+                modelBuilder
+                    .HasAnnotation("CodoMetis:Pg.RowConstraintFunction:0ae29ffbf967ea4d", "{\"$kind\":\"function\",\"v\":3,\"r\":1,\"name\":\"codometis_row_constraint\",\"signature\":[]}")
+                    .HasAnnotation("CodoMetis:SchemaKit", "1")
+                    .HasAnnotation("ProductVersion", "11.0.0")
+                    .HasAnnotation("Relational:MaxIdentifierLength", 63);
+
+                NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+                modelBuilder.Entity("Turn", b =>
+                    {
+                        b.Property<int>("Id")
+                            .HasColumnType("integer");
+
+                        b.Property<TimeSpan?>("Maybe")
+                            .HasColumnType("interval");
+
+                        b.Property<NpgsqlRange<DateOnly>>("Period")
+                            .HasColumnType("daterange");
+
+                        b.Property<TimeSpan>("Took")
+                            .HasColumnType("interval");
+
+                        b.HasKey("Id");
+
+                        b.ToTable("turns");
+
+                        b
+                            .HasAnnotation("CodoMetis:Pg.Exclusion:fc4cb3ca461ae52a", "{\"$kind\":\"gist\",\"v\":3,\"r\":1,\"name\":\"ex_took\",\"elements\":[{\"column\":\"Id\",\"op\":\"=\"},{\"column\":\"Period\",\"op\":\"&&\"}],\"where\":[{\"col\":\"Took\"},\" = INTERVAL '-1 02:03:04'\"],\"deferral\":\"notDeferrable\"}")
+                            .HasAnnotation("CodoMetis:Pg.Index:14c3d8071460b95b", "{\"$kind\":\"btree\",\"v\":3,\"r\":1,\"name\":\"ix_right\",\"keys\":[{\"column\":\"Id\",\"desc\":false}],\"include\":[],\"where\":[\"((\",{\"col\":\"Took\"},\" > INTERVAL '1 02:03:04' AND \",{\"col\":\"Took\"},\" <> INTERVAL '-02:03:04') AND \",{\"col\":\"Took\"},\" <> INTERVAL '-1 00:00:00')\"],\"concurrently\":false}")
+                            .HasAnnotation("CodoMetis:Pg.Index:67f78cd4a2686813", "{\"$kind\":\"btree\",\"v\":3,\"r\":1,\"keys\":[{\"column\":\"Id\",\"desc\":false}],\"unique\":{\"nullsDistinct\":true},\"include\":[],\"where\":[{\"col\":\"Maybe\"},\" < INTERVAL '-3 00:00:01'\"],\"concurrently\":false}")
+                            .HasAnnotation("CodoMetis:Pg.Index:c2f505d9809968c5", "{\"$kind\":\"btree\",\"v\":3,\"r\":1,\"name\":\"ix_named\",\"keys\":[{\"column\":\"Id\",\"desc\":false}],\"include\":[],\"where\":[{\"col\":\"Took\"},\" <> INTERVAL '-1 02:03:04'\"],\"concurrently\":false}")
+                            .HasAnnotation("CodoMetis:Pg.RowConstraint:a11d38001d0489b7", "{\"$kind\":\"delete\",\"v\":3,\"r\":1,\"name\":\"rc_took\",\"when\":[{\"col\":\"Took\"},\" = INTERVAL '-1 02:03:04'\"]}");
+                    });
             }
         }
+        """";
+
+    /// <summary>
+    /// A snapshot with the literal as it was read before holds another object than the model: a drop and a
+    /// create, once, each way. The index whose intervals were right is in no migration.
+    /// </summary>
+    [TestMethod]
+    public void The_objects_a_preview_stored_with_the_other_interval_are_rebuilt_once()
+    {
+        using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), IntervalModels.Turns.Build);
+        var answers = Leaving.Ask(context, Snapshots.Compile(Preview7));
+        foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+
+        CollectionAssert.AreEquivalent(Rebuilt("-1 days -02:03:04", "-3 days -00:00:01"), answers[0].Shape.ToList(), string.Join("\n", answers[0].Shape));
+        CollectionAssert.AreEquivalent(Rebuilt("-1 02:03:04", "-3 00:00:01"), answers[1].Shape.ToList(), string.Join("\n", answers[1].Shape));
+
+        foreach (var answer in Leaving.Ask(context, Snapshots.Written(context).Model))
+            Assert.IsTrue(answer.Refusal is null && answer.Operations.Count == 0, $"{answer.Way}: {string.Join(" ", answer.Shape)}");
+
+        static List<string> Rebuilt(string took, string maybe) =>
+        [
+            // For the constraint's equality, as whenever it is created.
+            "CREATE EXTENSION IF NOT EXISTS btree_gist;",
+            "DROP INDEX ix_named;", "DROP INDEX \"IX_turns_Id\";", "ALTER TABLE turns DROP CONSTRAINT ex_took;", "DROP TRIGGER rc_took ON turns;",
+            $"CREATE INDEX ix_named ON turns (\"Id\") WHERE \"Took\" <> INTERVAL '{took}';",
+            $"CREATE UNIQUE INDEX \"IX_turns_Id\" ON turns (\"Id\") WHERE \"Maybe\" < INTERVAL '{maybe}';",
+            $"ALTER TABLE turns ADD CONSTRAINT ex_took EXCLUDE USING gist (\"Id\" WITH =, \"Period\" WITH &&) WHERE (\"Took\" = INTERVAL '{took}');",
+            $"CREATE TRIGGER rc_took BEFORE DELETE ON turns FOR EACH ROW WHEN (OLD.\"Took\" = INTERVAL '{took}') EXECUTE FUNCTION public.codometis_row_constraint();",
+        ];
+    }
+
+    /// <summary>
+    /// A record of Npgsql's own literal, which the query of EF Core has: when it fails, Npgsql writes the
+    /// whole sign, and <c>NpgsqlSpelling.ColumnLiteral</c> has nothing left to do for a new model. A
+    /// snapshot then holds the text of this version, so it goes only if Npgsql's is the same.
+    /// </summary>
+    [TestMethod]
+    public void EF_Cores_query_has_the_sign_on_the_days_alone()
+    {
+        using var context = Context();
+        StringAssert.EndsWith(context.Set<Shift>().Where(x => x.Took == -new TimeSpan(1, 2, 3, 4)).ToQueryString(), "\"Took\" = INTERVAL '-1 02:03:04'");
+    }
+
+    /// <summary>
+    /// Each literal is the value a parameter sends, under every way a server is set to read an interval. The
+    /// mapping's is another for exactly the ones the spelling writes, under every style but <c>sql_standard</c>.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Each_literal_is_the_interval_a_parameter_is_whatever_the_server_is_set_to()
+    {
+        using var database = new LiveDatabase();
+        using var connection = database.Open();
+        using var context = Context();
+        var mapping = context.GetService<Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource>().FindMapping(typeof(TimeSpan))!;
 
         foreach (var style in new[] { "postgres", "postgres_verbose", "sql_standard", "iso_8601" })
         {
             connection.Execute($"SET IntervalStyle = {style}");
             foreach (var (value, literal, isTheMappings) in Values)
             {
-                var mapped = isTheMappings ? literal : literal.Replace(" days -", " ");
-                lines.Add($"{style} {value}: mapping {mapped} => {One($"SELECT extract(epoch FROM {mapped})::text, {mapped}::text, ({mapped} = $1)::text", value)}");
-                if (!isTheMappings) lines.Add($"{style} {value}: spelling {literal} => {One($"SELECT extract(epoch FROM {literal})::text, {literal}::text, ({literal} = $1)::text", value)}");
+                Assert.IsTrue(IsTheParameter(literal, value), $"{style}: {literal} is not {value}");
+                Assert.AreEqual(isTheMappings || style == "sql_standard", IsTheParameter(mapping.GenerateSqlLiteral(value), value), $"{style}: the mapping's literal of {value}");
             }
-            lines.Add($"{style} -26:03:04 => " + One("SELECT extract(epoch FROM INTERVAL '-26:03:04')::text"));
         }
-        connection.Execute("RESET IntervalStyle");
 
-        connection.Execute("CREATE TABLE odd (t time, d date, z timetz)");
-        lines.Add("time -1.02:03:04 parameter: " + One("INSERT INTO odd (t) VALUES ($1::time) RETURNING t::text", -Day));
-        lines.Add("time -02:03:04 typed: " + Typed(new NpgsqlParameter { Value = new TimeSpan(-2, 0, 0), NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Time }));
-        lines.Add("time 1.02:03:04 typed: " + Typed(new NpgsqlParameter { Value = Day, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Time }));
-        lines.Add("time 1.00:00:00 typed: " + Typed(new NpgsqlParameter { Value = TimeSpan.FromDays(1), NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Time }));
-        lines.Add("time of a literal: " + One("SELECT (TIME '02:03:04')::text"));
-        foreach (var literal in new[] { "TIMETZ '03:04:05+2'", "TIMETZ '03:04:05-2'", "TIMETZ '03:04:05+05:30'", "TIMETZ '03:04:05-03:30'", "TIMESTAMPTZ '2026-01-02T03:04:05-03:30'", "TIMESTAMPTZ '0001-01-02T00:00:00+00:00'", "DATE '0033-02-01'", "INTERVAL 'P1MT-22H'", "INTERVAL 'P-1DT-2H-3M'", "-5.5::money", "TIME '23:59:59.999999'" })
-            lines.Add($"{literal} => {One($"SELECT ({literal})::text")}");
-
-        // The planner: the query with the constant, and the value as a parameter, under a custom and a generic plan.
-        using (var context = WithIndex(x => x.Took == -Day, database.ConnectionString))
+        bool IsTheParameter(string literal, TimeSpan value)
         {
-            connection.Execute(Statement(context, "INDEX"));
-            connection.Execute("SET enable_seqscan = off");
-            var query = context.Set<Shift>().Where(x => x.Took == -new TimeSpan(1, 2, 3, 4)).Select(x => x.Id).ToQueryString();
-            lines.Add("constant " + query.ReplaceLineEndings(" ") + " => " + One("EXPLAIN " + query));
-            lines.Add("parameter => " + One("EXPLAIN SELECT \"Id\" FROM shifts WHERE \"Took\" = $1", -Day));
-            connection.Execute("SET plan_cache_mode = force_generic_plan");
-            lines.Add("generic => " + One("EXPLAIN SELECT \"Id\" FROM shifts WHERE \"Took\" = $1", -Day));
-            connection.Execute("RESET plan_cache_mode");
-            lines.Add("catalog " + One("SELECT pg_get_indexdef('ix'::regclass)"));
+            using var command = new NpgsqlCommand($"SELECT {literal} = $1", connection);
+            command.Parameters.Add(new NpgsqlParameter { Value = value });
+            return (bool)command.ExecuteScalar()!;
+        }
+    }
+
+    /// <summary>
+    /// Which query the index serves: the one with the value as a parameter, where the server plans it for the
+    /// value. Not the one with the constant, a record of Npgsql's literal: it asks for another interval.
+    /// And not a plan for any value, which no partial index serves.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void The_index_serves_the_query_with_the_value_as_a_parameter()
+    {
+        using var database = new LiveDatabase();
+        using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
+        using var connection = database.Open();
+        using var context = WithIndex(x => x.Took == -Day, database.ConnectionString);
+        connection.Execute(Statement(context, "INDEX"));
+        connection.Execute("SET enable_seqscan = off");
+
+        var sent = -Day;
+        var withAParameter = context.Set<Shift>().Where(x => x.Took == sent).Select(x => x.Id);
+        StringAssert.Contains(Plan(withAParameter), " ix ");
+
+        var withTheConstant = context.Set<Shift>().Where(x => x.Took == -new TimeSpan(1, 2, 3, 4)).Select(x => x.Id);
+        Assert.DoesNotContain(" ix ", Plan(withTheConstant));
+
+        // The control: the same query with the interval as the index has it.
+        StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + withTheConstant.ToQueryString().Replace("'-1 02:03:04'", "'-1 days -02:03:04'"))), " ix ");
+
+        connection.Execute("PREPARE took (interval) AS SELECT \"Id\" FROM shifts WHERE \"Took\" = $1");
+        foreach (var (mode, isServed) in new[] { ("force_custom_plan", true), ("force_generic_plan", false) })
+        {
+            connection.Execute($"SET plan_cache_mode = {mode}");
+            var plan = string.Join("\n", connection.Column("EXPLAIN EXECUTE took (INTERVAL '-1 days -02:03:04')"));
+            Assert.AreEqual(isServed, plan.Contains(" ix ", StringComparison.Ordinal), $"{mode}\n{plan}");
         }
 
+        // The command EF Core sends, with its parameters, on the connection above.
+        string Plan(IQueryable<int> query)
+        {
+            using var command = (NpgsqlCommand)query.CreateDbCommand();
+            command.Connection = connection;
+            command.CommandText = "EXPLAIN " + command.CommandText;
+            using var reader = command.ExecuteReader();
+            List<string> lines = [];
+            while (reader.Read()) lines.Add(reader.GetString(0));
+            return string.Join("\n", lines);
+        }
+    }
+
+    /// <summary>
+    /// A record of the page where the database answers otherwise: a document holds Npgsql's text of the value,
+    /// which the server reads as another interval. A guard that asks for equality keeps the row that
+    /// holds the value, since the literal is read the same way, and the one that holds what both are read as.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_member_of_a_document_is_the_interval_the_server_reads_in_its_text()
+    {
+        using var database = new LiveDatabase();
+        using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
         using (var context = Context(connection: database.ConnectionString))
         {
-            context.AddRange(new Shift { Id = 1, Took = -Day, Breaks = [-Day], Doc = new() { Took = -Day } }, new Shift { Id = 2, Took = TimeSpan.FromSeconds(-79016), Breaks = [TimeSpan.FromSeconds(-79016)], Doc = new() { Took = TimeSpan.FromSeconds(-79016) } });
+            context.AddRange(new Shift { Id = 1, Doc = new() { Took = -Day } }, new Shift { Id = 2, Doc = new() { Took = Day } }, new Shift { Id = 3, Doc = new() { Took = TimeSpan.FromSeconds(-79016) } });
             context.SaveChanges();
         }
-        lines.Add("rows " + One("SELECT \"Id\", \"Took\"::text, extract(epoch FROM \"Took\")::text, \"Doc\"::text, extract(epoch FROM CAST(\"Doc\" ->> 'Took' AS interval))::text, \"Breaks\" = ARRAY[INTERVAL '-1 days -02:03:04']::interval[] FROM shifts ORDER BY 1"));
 
-        Assert.Fail("\n" + string.Join("\n", lines));
+        using var connection = database.Open();
+        connection.Execute("CREATE FUNCTION public.codometis_row_constraint() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''kept'' USING ERRCODE = ''23514''; END'");
+        Assert.AreEqual("1,3", Kept(x => x.Doc.Took == -Day));
+        // C# keeps the first row, whose value is below minus one day.
+        Assert.AreEqual("", Kept(x => x.Doc.Took < TimeSpan.FromDays(-1)));
 
-        string Typed(NpgsqlParameter parameter)
+        string Kept(Expression<Func<Shift, bool>> condition)
         {
-            try
+            using var guarded = WithGuard(condition);
+            using var transaction = connection.BeginTransaction();
+            connection.Execute(Statement(guarded, "TRIGGER"));
+            List<int> kept = [];
+            foreach (var id in new[] { 1, 2, 3 })
             {
-                using var command = new NpgsqlCommand("INSERT INTO odd (t) VALUES ($1) RETURNING t::text", connection);
-                command.Parameters.Add(parameter);
-                return command.ExecuteScalar()?.ToString() ?? "NULL";
+                transaction.Save("before");
+                try
+                {
+                    connection.Execute($"DELETE FROM shifts WHERE \"Id\" = {id}");
+                }
+                catch (PostgresException refused) when (refused.SqlState == PostgresErrorCodes.CheckViolation)
+                {
+                    transaction.Rollback("before");
+                    kept.Add(id);
+                }
             }
-            catch (Exception e)
-            {
-                return $"{e.GetType().Name} {(e as PostgresException)?.SqlState} {e.Message}";
-            }
+
+            return string.Join(",", kept);
         }
     }
 }

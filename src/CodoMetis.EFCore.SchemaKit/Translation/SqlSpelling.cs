@@ -104,7 +104,8 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// types are the exception, a <c>decimal</c> and a <c>ulong</c>, which the provider's mapping of the
 /// type writes there when the model is finalized, as its queries do: <c>5.0</c>, where a spelling
 /// may have <c>5</c> (#548). The property's mapping writes a value compared with a column, when
-/// the model is finalized, as the column stores it. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
+/// the model is finalized, as the column stores it, and <see cref="ColumnLiteral" /> has the last word on
+/// that. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
 /// JSON path, and chooses the provider's Unicode or non-Unicode string type for it. A package
 /// keeps its spelling's string literal the dialect's Unicode one: the PostgreSQL package's test
 /// <c>A_string_is_one_literal_to_the_spelling_and_to_the_dialect</c> holds it there.
@@ -149,6 +150,22 @@ public abstract class SqlSpelling
     /// <summary>A value of one of <see cref="LiteralTypes" /> as a literal. Null is the kernel's to write.</summary>
     /// <param name="value">The value, never null.</param>
     public abstract string Literal(object value);
+
+    /// <summary>
+    /// A value compared with a column, as the provider's mapping of the property wrote it. A spelling
+    /// changes the literals its database reads as another value than the mapping was handed, and
+    /// returns every other one as it is, which is what this does unless a spelling says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// The mapping's literal is the one EF Core's query has, and an index serves a query only with the same
+    /// one. So a literal that is right stays as it is, whatever else could be written for it. One
+    /// that is another value to the database is in the query as well, which then asks for other rows
+    /// than its lambda, and no index over the right ones serves it (#665). It is not asked for a member
+    /// of a JSON document, whose value in the document is the provider's text too, nor for a value
+    /// <see cref="Literal" /> writes.
+    /// </remarks>
+    /// <param name="literal">The literal of the mapping. It may hold several, as an array does.</param>
+    public virtual string ColumnLiteral(string literal) => literal;
 
     /// <summary>
     /// An operand of a string concatenation. C# concatenates null as an empty string, so an operand
