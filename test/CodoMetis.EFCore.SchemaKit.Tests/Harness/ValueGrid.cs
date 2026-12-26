@@ -78,8 +78,8 @@ internal static class ValueGrid
         /// <summary>A row with the value of a number, or with none for the number behind the last.</summary>
         public abstract object Row(int id);
 
-        /// <summary>The rows a context reads, in the order of their numbers.</summary>
-        public abstract IReadOnlyList<object> Read(DbContext context);
+        /// <summary>The row of a number as a context reads it.</summary>
+        public abstract object Read(DbContext context, int id);
 
         /// <summary>Puts a value into a row, and one into the column that cannot be null.</summary>
         public abstract void Hold(object row, object? value, object required);
@@ -140,7 +140,7 @@ internal static class ValueGrid
             held.M = value is null ? null : new HeldValue<TValue>((TValue)value);
         }
 
-        public override IReadOnlyList<object> Read(DbContext context) => [.. context.Set<ValueRow<T, TValue>>().AsNoTracking().OrderBy(x => x.Id)];
+        public override object Read(DbContext context, int id) => context.Set<ValueRow<T, TValue>>().AsNoTracking().Single(x => x.Id == id);
 
         public override int IdOf(object row) => ((ValueRow<T, TValue>)row).Id;
 

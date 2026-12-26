@@ -87,16 +87,19 @@ public sealed class ValueGridLiveTests
             foreach (var command in context.GetService<IMigrationsSqlGenerator>().Generate(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel()), model))
                 connection.Execute(command.CommandText);
 
+            List<object> rows = [];
             for (var id = 1; id <= column.Values.Count + 1; id++)
             {
                 try
                 {
                     context.Add(column.Row(id));
                     context.SaveChanges();
+                    rows.Add(column.Read(context, id));
                 }
                 catch (Exception refused) when (refused is not AssertFailedException)
                 {
-                    // A value the column does not take, which is no row.
+                    // A value the column does not take, or none SqlClient reads out of it again, which is no row.
+                    connection.Execute($"DELETE FROM dbo.rows WHERE [Id] = {id}");
                 }
                 finally
                 {
@@ -104,7 +107,7 @@ public sealed class ValueGridLiveTests
                 }
             }
 
-            _rows = column.Read(context);
+            _rows = rows;
             var held = _rows.Select(column.IdOf).Where(id => id <= column.Values.Count).ToList();
             List<string> lines = [ValueGrid.Holds(column, held)];
 
@@ -177,9 +180,9 @@ public sealed class ValueGridLiveTests
                 // Refused both ways, it is no value of the type.
                 return parameter is "true" or "false" ? refused.Number.ToString(CultureInfo.InvariantCulture) : null;
             }
-            catch (InvalidCastException)
+            catch (Exception unread) when (unread is not SqlException)
             {
-                // The value is stored through a converter, and only the two on the server are compared.
+                // The value is stored through a converter: the two on the server are compared alone.
             }
 
             var alike = Said($"SELECT CASE WHEN CAST({literal} AS {type}) = CAST(@p AS {type}) THEN 'true' ELSE 'false' END");

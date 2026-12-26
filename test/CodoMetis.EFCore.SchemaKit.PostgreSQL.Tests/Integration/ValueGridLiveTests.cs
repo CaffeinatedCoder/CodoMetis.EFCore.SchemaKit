@@ -144,10 +144,11 @@ public sealed class ValueGridLiveTests
             return (lines, asked);
         }
 
-        // By EF Core, a value at a time, since some are none the column takes. A text goes into a column of an
-        // enum or a composite type by a cast, which EF Core writes only for one it knows.
+        // By EF Core, a value at a time, since some are none the column takes, and some none Npgsql reads out of it
+        // again, a number a decimal has no room for.
         private void Fill(DbContext context)
         {
+            List<object> rows = [];
             for (var id = 1; id <= column.Values.Count + 1; id++)
             {
                 try
@@ -155,10 +156,12 @@ public sealed class ValueGridLiveTests
                     var row = context.Add(column.Row(id));
                     row.Property("During").CurrentValue = new NpgsqlRange<DateOnly>(new DateOnly(2026, 1, 1).AddDays(id), true, new DateOnly(2026, 1, 2).AddDays(id), false);
                     context.SaveChanges();
+                    rows.Add(column.Read(context, id));
                 }
                 catch (Exception refused) when (refused is not AssertFailedException)
                 {
-                    if (column.Clr == typeof(string)) ByCast(id);
+                    connection.Execute($"DELETE FROM rows WHERE \"Id\" = {id}");
+                    if (column.Clr == typeof(string) && ByCast(id) is { } text) rows.Add(text);
                 }
                 finally
                 {
@@ -166,41 +169,34 @@ public sealed class ValueGridLiveTests
                 }
             }
 
-            try
-            {
-                _rows = column.Read(context);
-            }
-            catch (InvalidCastException) when (column.Clr == typeof(string))
-            {
-                // Npgsql reads no text out of a type it does not know: the server's own.
-                List<object> rows = [];
-                using var command = new NpgsqlCommand("SELECT \"Id\", \"C\"::text, \"N\"::text FROM rows ORDER BY 1", connection);
-                using var reader = command.ExecuteReader();
-                while (reader.Read())
-                {
-                    var row = column.Row(reader.GetInt32(0));
-                    column.Hold(row, reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2));
-                    rows.Add(row);
-                }
-
-                _rows = rows;
-            }
+            _rows = rows;
         }
 
-        private void ByCast(int id)
+        // A text goes into a column of an enum or a composite type, and out of it, by a cast, which EF Core writes only
+        // for one it knows.
+        private object? ByCast(int id)
         {
             var value = id <= column.Values.Count ? column.Values[id - 1] : DBNull.Value;
-            using var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection);
-            command.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = value });
-            command.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = value is DBNull ? column.Values[0] : value });
-            try
+            using (var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection))
             {
-                command.ExecuteNonQuery();
+                command.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = value });
+                command.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = value is DBNull ? column.Values[0] : value });
+                try
+                {
+                    command.ExecuteNonQuery();
+                }
+                catch (PostgresException)
+                {
+                    return null;
+                }
             }
-            catch (PostgresException)
-            {
-                // A value the column does not take, which is no row.
-            }
+
+            using var read = new NpgsqlCommand($"SELECT \"C\"::text, \"N\"::text FROM rows WHERE \"Id\" = {id}", connection);
+            using var reader = read.ExecuteReader();
+            reader.Read();
+            var row = column.Row(id);
+            column.Hold(row, reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetString(1));
+            return row;
         }
 
         /// <summary>What is wrong with one object, or nothing.</summary>
@@ -262,9 +258,9 @@ public sealed class ValueGridLiveTests
                 // Refused both ways, it is no value of the type.
                 return parameter == refused.SqlState ? null : refused.SqlState;
             }
-            catch (InvalidCastException)
+            catch (Exception unread) when (unread is not NpgsqlException)
             {
-                // The value is stored through a converter, and only the two on the server are compared.
+                // The value is stored through a converter, or Npgsql has no room for it: the two on the server are compared alone.
             }
 
             var alike = Said($"SELECT (CAST({literal} AS {type}) = CAST(@p AS {type}))::text");
