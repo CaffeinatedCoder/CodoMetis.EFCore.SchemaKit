@@ -95,6 +95,10 @@ public sealed class NumericLiteralTests
     {
         Assert.AreEqual("\"Cents\" = 0.1", Where(x => x.Cents == 0.1));
         Assert.AreEqual("\"Whole\" = 7.0", Where(x => x.Whole == 7));
+        Assert.AreEqual("\"Whole\" > 2.1", Where(x => x.Whole > 2.1), "No whole number is between it and the digits.");
+
+        // Npgsql makes a property's numeric(10) a numeric(10,0). By itself it is one without a digit behind the point too.
+        Assert.AreEqual("2.1", PgSchema.Spelling.ColumnLiteral(2.1, "numeric(10)", "2.1"));
 
         // Fifteen digits of the sixteen: the column holds 0.123456789012346 for this one and for others, and gives none of them back.
         Assert.AreEqual("\"Fine\" = 0.1234567890123456773698862321", Where(x => x.Fine == 0.12345678901234568));
