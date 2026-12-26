@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests;
 
 /// <summary>
-/// The store type a spelling is told of an operand (issue 673), on another provider than the one it was added for
+/// The store type a spelling is told of an operand and whether it is a value (issue 673), on another provider than the one it was added for
 /// and through the public contract: what the model has for a column, and null for whatever has no column's type.
 /// </summary>
 [TestClass]
@@ -45,18 +45,19 @@ public sealed class SpelledOperandTests
         paper.ComplexProperty(x => x.Extra, extra => extra.ToJson());
     }
 
-    /// <summary>The store types of the operands of the outermost concatenation, as the spelling is handed them when the model is finalized.</summary>
+    /// <summary>The store types of the operands of the concatenation, as the spelling is handed them when the model is finalized.</summary>
     private static string Told(Expression<Func<Paper, bool>> condition)
     {
         var spelling = new Listening();
         _ = Bound.Where(condition, Configure, spelling);
-        return string.Join(", ", spelling.Told.Select(type => type ?? "null"));
+        return string.Join(", ", spelling.Told.Select(operand => operand.IsValue ? "a value" : operand.StoreType ?? "null"));
     }
 
     [TestMethod]
     public void An_operand_says_the_store_type_of_its_column_and_nothing_where_it_is_none()
     {
         var value = "v";
+        string? none = null;
         (Expression<Func<Paper, bool>> Condition, string Told)[] rows =
         [
             (x => x.Code + x.Doc + x.Total == "a", "nvarchar(max), xml, int"),
@@ -74,7 +75,9 @@ public sealed class SpelledOperandTests
             (x => x.Code + (x.Maybe ?? x.Code) == "a", "nvarchar(max), null"),
 
             // What has no column's type: a value, a function, SQL written by hand.
-            (x => x.Code + value + x.Doc == "a", "nvarchar(max), null, xml"),
+            (x => x.Code + value + x.Doc == "a", "nvarchar(max), a value, xml"),
+            (x => "a" + (x.Doc + x.Code) == "a", "a value, xml, nvarchar(max)"),
+            (x => x.Doc + none + 5 == "a", "xml, a value, a value"),
             (x => x.Code + x.Code.ToLower() == "a", "nvarchar(max), null"),
             (x => x.Code + x.Code.Length == "a", "nvarchar(max), null"),
             (x => x.Code + Sql.Raw<string>("{Doc}") == "a", "nvarchar(max), null"),
@@ -84,17 +87,17 @@ public sealed class SpelledOperandTests
             Assert.AreEqual(told, Told(condition), condition.ToString());
     }
 
-    /// <summary>A spelling that was written before the operand said its store type makes its operands as it did.</summary>
+    /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
     [TestMethod]
     public void An_operand_made_without_a_store_type_says_none()
-        => Assert.IsNull(new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true).StoreType);
+        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
 
     /// <summary>The probe's own spelling, which remembers what it was handed last: the model is bound after the lambda was checked.</summary>
     private sealed class Listening() : SqlSpelling("SQL Server")
     {
         private static ProbeSqlServerSpelling Probe => ProbeSqlServerSpelling.Instance;
 
-        public List<string?> Told { get; private set; } = [];
+        public IReadOnlyList<SpelledOperand> Told { get; private set; } = [];
 
         public override IReadOnlyDictionary<MethodInfo, SpelledCall> Methods => Probe.Methods;
         public override IReadOnlyDictionary<MemberInfo, Func<string, string>> Members => Probe.Members;
@@ -105,7 +108,7 @@ public sealed class SpelledOperandTests
 
         public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
         {
-            Told = [.. operands.Select(operand => operand.StoreType)];
+            Told = operands;
             return base.Concatenation(operands);
         }
 

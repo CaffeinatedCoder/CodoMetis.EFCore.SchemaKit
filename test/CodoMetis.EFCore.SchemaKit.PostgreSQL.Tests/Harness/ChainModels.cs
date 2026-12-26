@@ -132,7 +132,7 @@ public static class ChainModels
         {
             form.ToTable("forms");
             form.Property(x => x.Json).HasColumnType("jsonb");
-            form.Property(x => x.Sent).HasColumnType("jsonb");
+            form.Ignore(x => x.Sent);
             form.Property(x => x.Answer).HasColumnType("jsonb");
             form.Property(x => x.Xml).HasColumnType("xml");
             form.Property(x => x.Path).HasColumnType("ltree");
@@ -140,7 +140,7 @@ public static class ChainModels
             [
                 pg.BTree(x => x.Total + (x.Json + x.Code)),
                 pg.BTree(x => x.Json + (x.Total + x.Code)),
-                pg.BTree(x => x.Json + (x.Sent + x.Code)),
+                pg.BTree(x => x.Xml + (x.Json + x.Code)),
                 pg.BTree(x => x.Code + x.Json),
                 pg.BTree(x => x.Code + x.Answer),
                 pg.BTree(x => (x.Answer ?? x.Json) + (x.Total + x.Code)),
@@ -206,7 +206,7 @@ public static class ChainModels
         return forms;
     }
 
-    /// <summary>What the published <c>11.0.0-preview.7</c> writes for the lambdas of <see cref="JsonJoined" /> (#673): the first and the second are the lambda's value, and the third is a merge.</summary>
+    /// <summary>What the published <c>11.0.0-preview.7</c> writes for the lambdas of <see cref="JsonJoined" /> (#673).</summary>
     public sealed class JsonJoinedBefore : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Forms(modelBuilder).DeclarePostgresUnchecked(

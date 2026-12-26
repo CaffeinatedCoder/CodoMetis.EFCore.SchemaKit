@@ -114,22 +114,25 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     // (("TenantId" || "Year") || "Number") had no operator (#656). So the first operand is made a text
     // where the second is none either, and nowhere else: behind it every || has the text on its left.
     //
-    // Whether one is a text is its column's to say: a string in a jsonb or an xml is one to C# alone (#673). Two
-    // jsonb have an operator, which merges them, and C# joins them as texts. A literal is a text here, though
-    // the server reads one beside a jsonb as another (#688).
+    // Whether one is a text is its column's to say: a string in a jsonb or an xml is one to C# alone, and beside a
+    // number the server has no operator for it (#673). What the server takes is written as it is, also where it joins
+    // otherwise than C#: that, and a literal, which is a text here and JSON to the server beside a jsonb, is #688's.
     /// <inheritdoc />
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
         var written = operands.Select(ConcatenationOperand).ToList();
-        if (!IsText(operands[0]) && !IsText(operands[1]) && !IsAnLtree(operands[1]))
+        if (!IsText(operands[0]) && !IsText(operands[1]) && !HasAnOperatorOfItsOwn(operands[0], operands[1]))
             written[0] = Text(operands[0]);
 
         return written.Aggregate((left, right) => Concatenation(left, right));
     }
 
-    // A text in front of an ltree is joined to it with a dot, "Total"::text || "Path" is the ltree 5.a.b, so a cast
-    // there would make of what the server rejects another value than the lambda's (#688).
-    private static bool IsAnLtree(SpelledOperand operand) => IsStoredAsNoText(operand) && PgKeyTypes.NameOf(operand.StoreType!) is "ltree";
+    // Two jsonb are merged by an operator of the type's own. An ltree has one for a text in front of it too, which puts
+    // a dot between them: "Total"::text || "Path" is 5.a.b, so a cast there would make of what the server rejects another
+    // value than the lambda's.
+    private static bool HasAnOperatorOfItsOwn(SpelledOperand first, SpelledOperand second)
+        => IsStoredAsNoText(second)
+           && (PgKeyTypes.NameOf(second.StoreType!) is "ltree" || PgKeyTypes.NameOf(second.StoreType!) is "jsonb" && IsStoredAsNoText(first) && PgKeyTypes.NameOf(first.StoreType!) is "jsonb");
 
     // Whether an operand is a text as it is written by itself: one that can be null is cast there, but for a string in a
     // column whose type has an empty text. An object is a text with a store type of its own that the lambda casts,

@@ -41,8 +41,12 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// C# reads and not what the database holds: PostgreSQL joins no two of an integer and a <c>jsonb</c>, and a
 /// spelling that has to tell a text from what is none there asks this.
 /// </param>
+/// <param name="IsValue">
+/// Whether the operand reads nothing from the entity, so that <paramref name="Sql" /> is a literal the spelling
+/// wrote. A literal has no type of its own on some databases: PostgreSQL reads one beside a <c>jsonb</c> as JSON.
+/// </param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null);
+public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false);
 
 /// <summary>Writes a call from its target and its arguments, each already SQL.</summary>
 /// <param name="target">What the method is called on, as SQL, with each column as <c>{Path}</c>.</param>

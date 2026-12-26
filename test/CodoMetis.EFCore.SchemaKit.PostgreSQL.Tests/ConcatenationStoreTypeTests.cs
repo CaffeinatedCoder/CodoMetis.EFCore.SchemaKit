@@ -31,8 +31,10 @@ public sealed class ConcatenationStoreTypeTests
     {
         Assert.AreEqual("(({Total}::text || {Doc}) || {Code})", Stored(storeType, x => x.Total + (x.Doc + x.Code)));
         Assert.AreEqual("((7::text || {Doc}) || {Code})", Stored(storeType, x => 7 + (x.Doc + x.Code)));
-        Assert.AreEqual("({Doc}::text || {Other})", Stored(storeType, x => x.Doc + x.Other));
-        Assert.AreEqual("(({Doc}::text || {Other}) || {Code})", Stored(storeType, x => x.Doc + (x.Other + x.Code)));
+        // Two jsonb the server merges, by an operator of the type's own (#688).
+        var cast = storeType == "jsonb" ? "" : "::text";
+        Assert.AreEqual($"({{Doc}}{cast} || {{Other}})", Stored(storeType, x => x.Doc + x.Other));
+        Assert.AreEqual($"(({{Doc}}{cast} || {{Other}}) || {{Code}})", Stored(storeType, x => x.Doc + (x.Other + x.Code)));
         IsCastInFrontOfANumber(storeType);
         HasNoCastBesideAText(storeType);
     }

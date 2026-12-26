@@ -1304,7 +1304,7 @@ internal static partial class LambdaTranslator
         var canBeNull = CanBeNull(node, root);
 
         if (canBeNull && !DependsOnParameter(node, root))
-            return new SpelledOperand(root.Spelling.Literal(""), typeof(string), CanBeNull: false, HasDefaultStoreType: true);
+            return new SpelledOperand(root.Spelling.Literal(""), typeof(string), CanBeNull: false, HasDefaultStoreType: true, IsValue: true);
 
         var stripped = canBeNull ? Conversions.Unconverted(node) : node;
         // A value inside the operand is part of its text as well, and a condition is true of the rows
@@ -1325,7 +1325,7 @@ internal static partial class LambdaTranslator
         if (type == typeof(object))
             type = NoTextBehind(node, root) ?? type;
 
-        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored, StoreType(node, root));
+        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored, StoreType(node, root), IsValue: !DependsOnParameter(node, root));
     }
 
     /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>
@@ -1342,7 +1342,7 @@ internal static partial class LambdaTranslator
     }
 
     private static SpelledOperand Operand(string sql, System.Linq.Expressions.Expression node, Scope root)
-        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root), StoreType(node, root));
+        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root), StoreType(node, root), IsValue: !DependsOnParameter(node, root));
 
     /// <summary>
     /// Whether an operand is stored as the provider stores its C# type (#535). EF Core's queries carry

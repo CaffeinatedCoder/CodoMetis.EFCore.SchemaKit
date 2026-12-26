@@ -133,8 +133,8 @@ public sealed class ChainRebuildTests
 
     /// <summary>
     /// Concatenations of strings in <c>jsonb</c> columns (#673), as the published <c>11.0.0-preview.7</c> writes them: one
-    /// drop and one create for each whose text moved, the grouped ones with the rebuild #519 costs any such
-    /// concatenation, and none for the text in front of a <c>jsonb</c>.
+    /// drop and one create for the ones that are grouped, which is what #519 costs any such concatenation, and none for
+    /// one of two operands: two <c>jsonb</c>, which the server merges (#688), and a text in front of one.
     /// </summary>
     [TestMethod]
     public void A_joined_jsonb_stored_as_it_was_written_before_is_dropped_and_created_once()
@@ -142,19 +142,15 @@ public sealed class ChainRebuildTests
             up:
             [
                 "DROP INDEX ix_both;",
-                "DROP INDEX ix_merged;",
                 "DROP INDEX ix_number;",
-                """CREATE INDEX ix_both ON forms (((("Json"::text || "Sent") || "Code")));""",
-                """CREATE INDEX ix_merged ON forms ((("Json"::text || "Sent")));""",
+                """CREATE INDEX ix_both ON forms (((("Json" || "Sent") || "Code")));""",
                 """CREATE INDEX ix_number ON forms (((("Total"::text || "Json") || "Code")));""",
             ],
             down:
             [
                 "DROP INDEX ix_both;",
-                "DROP INDEX ix_merged;",
                 "DROP INDEX ix_number;",
                 """CREATE INDEX ix_both ON forms ((("Json" || ("Sent" || "Code"))));""",
-                """CREATE INDEX ix_merged ON forms ((("Json" || "Sent")));""",
                 """CREATE INDEX ix_number ON forms ((("Total" || ("Json" || "Code"))));""",
             ]);
 

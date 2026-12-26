@@ -1753,16 +1753,16 @@ what is still missing: `[SchemaFunction]`).
   stored concatenation and serves no query more): PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
   `"TenantId"::text || "Number"`, as a key and in a condition. **A string is a text only where its column is one**
   (#673): the C# type does not say that a `jsonb` or an `xml` is none to the server, so the operand says its
-  store type, and the first is cast by the same rule, no other. Without the cast the server has no `||`
-  (42883), and of two `jsonb` one that merges them, which `x.Doc + (x.Other + x.Code)` was from #519 on. The
-  spelling does not see the groups, so `x.Doc + x.Other`, merged in `preview.7` too, has the cast as well, and its
-  index serves EF Core's query, which merges, no more. What can be null is cast where `''` is no value of its
-  type (22P02). Nothing is cast in front of an `ltree`: `"Total"::text || "Path"` is the `ltree` `5.a.b`, and the
-  server's rejection is better. A literal is a text here and beside a `jsonb` is JSON to the server; that and
-  the dot of an `ltree` are #688, records of
-  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp`. A type `PgKeyTypes` does not
-  know is written as a text, since a domain over one is. Measured over 19 store types on 16 and 18
-  (`ConcatenationStoreTypeLiveTests`, with C# over the row as the oracle). A chain is flattened under a conversion
+  store type, and the first is cast by the same rule where the server has no `||` for the two by their types
+  (42883). What can be null is cast where `''` is no value of its type (22P02). Nothing is cast in front of an
+  `ltree`: `"Total"::text || "Path"` is the `ltree` `5.a.b`, and the server's rejection is better. **What the server
+  takes and joins otherwise than C# is written as it is and is #688's to decide**: two `jsonb`, which it merges, a
+  literal beside a `jsonb`, which it reads as JSON, and the dot of an `ltree`, each a record of
+  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp`. The spelling does not see the
+  groups, so a rule for `x.Doc + (x.Other + x.Code)`, which `preview.7` had right, moves `x.Doc + x.Other` too, whose
+  index serves EF Core's query. A type `PgKeyTypes` does not know is written as a text, since a domain over one is.
+  Measured over 19 store types on 16 and 18 (`ConcatenationStoreTypeLiveTests`, with C# over the row as the
+  oracle). A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.
@@ -1786,8 +1786,9 @@ what is still missing: `[SchemaFunction]`).
   (`ISNULL_makes_every_operand_what_the_first_is_and_COALESCE_does_not`), so its spelling writes
   it where every operand has one type stored by default, which is when EF Core's query has it, and
   `COALESCE` otherwise. `StoreType` is the column's own, or that of a `??` whose columns all have one, and null
-  for anything else (#673, `SpelledOperandTests` of the second provider); it is optional, so that a spelling
-  that makes an operand need not say it. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
+  for anything else, and `IsValue` says that the SQL is a literal, which has no type of its own (#673,
+  `SpelledOperandTests` of the second provider). Both are optional, so that a spelling that makes an operand need
+  not say them, and no shipped spelling reads the second: it is there for either answer to #688. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
   written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
   read neither for a `??`. A string converted to `object` is a string (#537), but in a column with a store
   type of its own, which both providers' queries cast.

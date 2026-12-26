@@ -31,11 +31,13 @@ public sealed class ConcatenationStoreTypeLiveTests
         x => (x.Maybe ?? x.Doc) + (x.Total + x.Code), x => (x.Maybe ?? "1") + (x.Total + x.Code),
     ];
 
-    private static readonly Expression<Func<Paper, string>>[] BehindANumberAndOfTheType =
+    private static readonly Expression<Func<Paper, string>>[] BehindANumber =
     [
         x => x.Total + (x.Doc + x.Code), x => 7 + (x.Doc + x.Code), x => x.Total + (x.Maybe + x.Code), x => x.Total + ((x.Maybe ?? x.Doc) + x.Code),
-        x => x.Doc + x.Other, x => x.Doc + (x.Other + x.Code), x => x.Doc + (x.Other + (x.Total + x.Code)), x => x.Maybe + (x.Doc + x.Code),
+        x => x.Maybe + (x.Doc + x.Code),
     ];
+
+    private static readonly Expression<Func<Paper, string>>[] TwoOfTheType = [x => x.Doc + x.Other, x => x.Doc + (x.Other + x.Code), x => x.Doc + (x.Other + (x.Total + x.Code))];
 
     private static readonly Expression<Func<Paper, string>>[] BesideAText =
         [x => x.Code + x.Maybe, x => x.Maybe + x.Code, x => x.Doc + x.Code, x => x.Code + x.Doc, x => x.Total + (x.Total + (x.Doc + x.Code))];
@@ -46,8 +48,8 @@ public sealed class ConcatenationStoreTypeLiveTests
     private static IEnumerable<Expression<Func<Paper, string>>> KeysOver(string storeType) => storeType switch
     {
         "ltree" => InFrontOfANumber,
-        "jsonb" => [.. InFrontOfANumber, .. BehindANumberAndOfTheType, .. BesideAText],
-        _       => [.. InFrontOfANumber, .. BehindANumberAndOfTheType, .. BesideAText, .. BesideALiteral],
+        "jsonb" => [.. InFrontOfANumber, .. BehindANumber, .. BesideAText],
+        _       => [.. InFrontOfANumber, .. BehindANumber, .. TwoOfTheType, .. BesideAText, .. BesideALiteral],
     };
 
     private static NpgsqlConnection Papers(LiveDatabase database)
@@ -97,25 +99,18 @@ public sealed class ConcatenationStoreTypeLiveTests
                 var statement = Statement(storeType, key);
                 CollectionAssert.AreEqual(rows.Select(key.Compile()).ToList(), Indexed(connection, statement), $"{storeType}: {statement}");
 
-                // Only what the server rejects without it has a cast, or merges: of two jsonb.
+                // Only what the server rejects without it has a cast.
                 if (!statement.Contains("::text", StringComparison.Ordinal)) continue;
                 var without = statement.Replace("::text", "", StringComparison.Ordinal);
-                try
-                {
-                    CollectionAssert.AreNotEqual(rows.Select(key.Compile()).ToList(), Indexed(connection, without), $"{storeType}: {without}");
-                    Assert.AreEqual("jsonb", storeType, without);
-                }
-                catch (PostgresException rejected)
-                {
-                    CollectionAssert.Contains(new[] { "42883", "22P02", "42601" }, rejected.SqlState, $"{storeType}: {without}");
-                }
+                var rejected = Assert.ThrowsExactly<PostgresException>(() => connection.Execute(without), $"{storeType}: {without}");
+                CollectionAssert.Contains(new[] { "42883", "22P02", "42601" }, rejected.SqlState, $"{storeType}: {without}");
             }
         }
     }
 
     /// <summary>
-    /// Records (#688): the server has an operator of the type's own beside a text, and the value is another than the
-    /// lambda's, or the literal is no value of the type. EF Core's query has the same operator. One that fails says
+    /// Records, which fail when #688 is decided: the server has an operator of the type's own, and the value is another
+    /// than the lambda's, or a literal is no value of the type. EF Core's query has the same operator. One that fails says
     /// that the text or the server changed.
     /// </summary>
     [TestMethod]
@@ -124,10 +119,15 @@ public sealed class ConcatenationStoreTypeLiveTests
         const string json = "{\"a\": 1}";
         (string StoreType, string Doc, Expression<Func<Paper, string>> Key, string InTheDatabase)[] records =
         [
-            ("jsonb", json, x => x.Doc + "1", "[{\"a\": 1}, 1]"),
+            // The regressions of 11.0.0-rc.1: preview.7 joined them as they are grouped, which is what C# has.
+            ("jsonb", json, x => x.Doc + (x.Other + x.Code), "{\"a\": 1, \"b\": 2}z"),
             ("jsonb", json, x => "1" + (x.Doc + x.Code), "[1, {\"a\": 1}]z"),
-            ("jsonb", json, x => x.Doc + "-" + x.Code, "22P02"),
             ("jsonb", json, x => "a" + (x.Doc + x.Code), "22P02"),
+
+            ("jsonb", json, x => x.Doc + x.Other, "{\"a\": 1, \"b\": 2}"),
+            ("jsonb", json, x => x.Doc + x.Other + x.Code, "{\"a\": 1, \"b\": 2}z"),
+            ("jsonb", json, x => x.Doc + "1", "[{\"a\": 1}, 1]"),
+            ("jsonb", json, x => x.Doc + "-" + x.Code, "22P02"),
             ("ltree", "a.b", x => x.Doc + x.Other, "a.b.a.b"),
             ("ltree", "a.b", x => x.Doc + x.Code, "a.b.z"),
             ("ltree", "a.b", x => x.Code + x.Doc, "z.a.b"),
@@ -141,7 +141,7 @@ public sealed class ConcatenationStoreTypeLiveTests
 
         foreach (var (storeType, doc, key, expected) in records)
         {
-            var row = Fill(connection, storeType, doc, doc)[0];
+            var row = Fill(connection, storeType, doc, storeType == "jsonb" ? "{\"b\": 2}" : doc)[0];
             connection.Execute("DELETE FROM papers WHERE \"Id\" = 2");
             Assert.AreNotEqual(expected, key.Compile()(row), key.ToString());
 
@@ -177,11 +177,11 @@ public sealed class ConcatenationStoreTypeLiveTests
     }
 
     /// <summary>
-    /// The index and the query are one expression to the planner. Two <c>jsonb</c> the query merges, and an
-    /// <c>ltree</c> it joins with a dot, so an index over the text C# joins does not serve it.
+    /// The index and the query are one expression to the planner, also over two <c>jsonb</c>, which both merge (#688).
+    /// But of an <c>ltree</c> in front of a number, which the query joins with a dot and the index as C# does.
     /// </summary>
     [TestMethod]
-    public void The_index_serves_the_query_EF_Core_writes_with_the_same_lambda_unless_the_query_joins_otherwise()
+    public void The_index_serves_the_query_EF_Core_writes_with_the_same_lambda_unless_that_puts_a_dot_in()
     {
         using var database = new LiveDatabase();
         using var connection = Papers(database);
@@ -205,7 +205,7 @@ public sealed class ConcatenationStoreTypeLiveTests
         }
 
         Fill(connection, "jsonb", "{}", "{}");
-        Assert.IsFalse(Serves("jsonb", x => x.Doc + (x.Other + x.Code), "a"));
-        Assert.IsFalse(Serves("jsonb", x => x.Doc + x.Other, "{}"));
+        Assert.IsTrue(Serves("jsonb", x => x.Doc + (x.Other + x.Code), "a"));
+        Assert.IsTrue(Serves("jsonb", x => x.Doc + x.Other, "{}"));
     }
 }
