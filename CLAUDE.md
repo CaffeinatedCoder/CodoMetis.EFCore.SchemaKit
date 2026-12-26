@@ -3666,14 +3666,16 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   (`A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant`) and EF Core's generator
   takes out of a migration's text before it runs it, and a line that is `GO`, at which a script
   is cut into batches by its lines. EF Core's generator passes over such a line inside a string
-  when it runs commands, and `sqlcmd` does not cut at one inside a constant either; other tools are
-  not measured: the cautious answer. And a line
+  when it runs commands (`A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands`), and
+  `sqlcmd` did not cut at one inside a constant either, measured by hand with #540 and repeated by no
+  test; other tools are not measured: the cautious answer. The finding's reasons say what a test shows
+  and no more, so this one names EF Core and not `sqlcmd` (#677). And a line
   break inside a string or a delimited name: EF Core's generator writes every line break of a
   migration's text anew by commands, as the runtime's own, and as it is into a script
   (`A_line_break_is_written_anew_by_EF_Cores_commands`, a record), and an idempotent script
   indents every line, inside the constant too
-  (`The_idempotent_script_indents_the_lines_inside_the_constant`), so the value would be another
-  on each way. The scan reads a comment inside a comment as the server does, so a quote behind
+  (`The_idempotent_script_indents_the_lines_inside_the_constant`), so the value would not be the same
+  on every way. The scan reads a comment inside a comment as the server does, so a quote behind
   the inner one's end opens no string (#521). A line break between the words is no
   part of the statement. Spike D
   found that a trigger created through `sqlcmd` without `-I` keeps `QUOTED_IDENTIFIER` off
