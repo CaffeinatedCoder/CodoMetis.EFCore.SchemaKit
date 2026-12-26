@@ -216,6 +216,11 @@ public static class FindingModels
     {
         public static void Build(ModelBuilder modelBuilder)
         {
+            foreach (var type in Shapes(modelBuilder)) type.SetAnnotation(OldGuardReader.Name, "Id");
+        }
+
+        public static List<IMutableEntityType> Shapes(ModelBuilder modelBuilder)
+        {
             modelBuilder.Entity<Thing>();
             modelBuilder.Entity<Shelf>();
             modelBuilder.Entity<Boxed<int>>().ToTable("boxed");
@@ -228,7 +233,17 @@ public static class FindingModels
                 depot.OwnsOne(x => x.Yard);
                 depot.OwnsOne(x => x.Seal);
             });
-            foreach (var type in modelBuilder.Model.GetEntityTypes().ToList()) type.SetAnnotation(OldGuardReader.Name, "Id");
+            return [.. modelBuilder.Model.GetEntityTypes()];
+        }
+    }
+
+    /// <summary>The same entity types, each with a declared object that needs one the model does not have. Two owned types share their owner's table, so each has a name of its own.</summary>
+    public sealed class AnObjectOnEveryShape : IPlanModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            foreach (var (number, type) in EveryShape.Shapes(modelBuilder).Index())
+                type.Declare([(TestGuard)new TestGuard.Trigger(new[] { "Id", "City", "Text" }.First(name => type.FindProperty(name) is not null)) { Name = $"tr_{number}", Calls = "gone" }]);
         }
     }
 
@@ -363,7 +378,9 @@ public sealed class ModelFindingTests
         await Is<SchemaDiagnostic.NoSingleTable>(Context<FindingModels.AcrossTwoSchemas>(provider), "SK1008",
             ("entityType", "CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel"), ("declaration", "Test.Guard unique 'ux_code_weight'"), ("tables", "s.a; app.Rest; t.a"));
         using var context = Context<FindingModels.AcrossTwoSchemas>(provider);
-        StringAssert.Contains((await Findings(context)).Single().Message, " and CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel is split over the tables s.a, app.Rest, t.a");
+        var message = (await Findings(context)).Single().Message;
+        StringAssert.Contains(message, " and CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel is split over the tables s.a, app.Rest, t.a");
+        StringAssert.EndsWith(message, " The path 'Weight' on CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel has no column in the table 's.a'.");
     }
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
@@ -622,6 +639,12 @@ public sealed class ModelFindingTests
             string.Join("\n", names));
         CollectionAssert.AreEqual(names, Own(context).Model.GetEntityTypes().Select(type => type.Name).Order(StringComparer.Ordinal).ToList(), "the model");
 
+        // What a declared object is called ends in the same name, whatever the shape (#676).
+        using var declared = Context<FindingModels.AnObjectOnEveryShape>(provider);
+        var needing = ((SchemaDiagnostic.MissingDependency)(await Findings(declared)).Single()).NeededBy;
+        Assert.IsTrue(needing.All(described => described.StartsWith("Test.Guard trigger 'tr_", StringComparison.Ordinal)), string.Join("\n", needing));
+        CollectionAssert.AreEqual(names, needing.Select(described => described[(described.IndexOf("' on ", StringComparison.Ordinal) + 5)..]).Order(StringComparer.Ordinal).ToList(), "the descriptions");
+
         // The snapshot names an owned type by its owner and its class in full, and the model by less:
         // a finding is of the model, and has the model's name. Every other entity type has one name.
         var snapshot = Snapshots.Written(context).Model.GetEntityTypes().ToList();
@@ -803,9 +826,9 @@ public sealed class ModelFindingTests
         Refuses<PlanModels.OnATypeWithoutATable>("CodoMetis.EFCore.SchemaKit.Tests.Migrations.Animal declares Test.Guard unique 'ux_animal', but is not mapped to a table");
         Refuses<PlanModels.AcrossTheTablesOfASplitEntity>("CodoMetis.EFCore.SchemaKit.Tests.Migrations.Parcel is split over the tables Parcels, ParcelDetails");
         Refuses<NeedyModels.ACircle>("need each other in a circle");
-        Refuses<FindingModels.TwiceOnOneType>("delete one of the two annotations from the snapshot");
+        Refuses<FindingModels.TwiceOnOneType>("delete one of the two annotations from the snapshot", " on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing and as Test.Guard unique ", " on CodoMetis.EFCore.SchemaKit.Tests.Harness.Thing: one object under two annotations.");
 
-        static void Refuses<TModel>(string expected) where TModel : IPlanModel
+        static void Refuses<TModel>(params string[] expected) where TModel : IPlanModel
         {
             using var held = Context<TModel>();
             using var bare = Context<ModelDeclarationModels.Bare>();
@@ -817,7 +840,7 @@ public sealed class ModelFindingTests
                          Assert.ThrowsExactly<InvalidOperationException>(() => differ.GetDifferences(Own(bare), Own(held))),
                      })
             {
-                StringAssert.Contains(refused.Message, expected);
+                foreach (var words in expected) StringAssert.Contains(refused.Message, words);
                 Assert.IsFalse(refused.Message.Contains("SK1", StringComparison.Ordinal), refused.Message);
             }
         }

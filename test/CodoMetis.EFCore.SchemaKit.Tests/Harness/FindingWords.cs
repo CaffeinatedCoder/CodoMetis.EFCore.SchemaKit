@@ -133,6 +133,18 @@ internal static partial class FindingWords
                     if (!finding.Message.Contains(one, StringComparison.Ordinal)) yield return $"does not name '{one}' of its {several} in its message: {finding.Message}";
                 }
 
+        // One party of several: a declared object, on an entity type or of the model, or something of EF
+        // Core's own, which its words begin with. A declaration without a name is shown by its
+        // properties, so what every one of a table's has is the end.
+        foreach (var named in new[] { "first", "second", "holder" })
+            if (details.TryGetValue(named, out var party))
+            {
+                if (!party.StartsWith("the ", StringComparison.Ordinal) && !party.StartsWith("EF Core's ", StringComparison.Ordinal)
+                    && !party.EndsWith(" of the model", StringComparison.Ordinal) && model.Model.GetEntityTypes().All(type => !party.EndsWith($" on {type.Name}", StringComparison.Ordinal)))
+                    yield return $"names '{party}' as its {named}, which ends in no entity type's full name.";
+                if (!finding.Message.Contains(party, StringComparison.Ordinal)) yield return $"does not name '{party}', its {named}, in its message: {finding.Message}";
+            }
+
         if (details.TryGetValue("statement", out var statement) && !finding.Message.Contains($"'{statement}'", StringComparison.Ordinal))
             yield return $"does not show its statement in its message: {finding.Message}";
 
