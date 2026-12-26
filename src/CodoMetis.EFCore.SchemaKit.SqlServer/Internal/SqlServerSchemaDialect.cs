@@ -103,8 +103,8 @@ internal sealed partial class SqlServerSchemaDialect(SchemaDialectDependencies d
     // script as it is (A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands).
     // sqlcmd did not cut inside a constant when that was measured by hand (issue 540), which no
     // test repeats, so the finding does not say it. What other tools do is not measured, so the
-    // answer is the cautious one. A line break inside a string or a delimited name is a third: EF Core's generator writes every line break of a migration's text anew
-    // when it runs the migration by commands, as the runtime's own, and as it is into a script
+    // answer is the cautious one. A line break inside a string or a delimited name is a third: EF
+    // Core's generator writes every line break of a migration's text anew when it runs the migration by commands, as the runtime's own, and as it is into a script
     // (A_line_break_is_written_anew_by_EF_Cores_commands), and an idempotent script indents
     // every line of it, inside the constant too
     // (The_idempotent_script_indents_the_lines_inside_the_constant, measured in CI's first run of
