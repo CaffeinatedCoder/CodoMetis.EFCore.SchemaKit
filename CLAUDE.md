@@ -1760,7 +1760,21 @@ what is still missing: `[SchemaFunction]`).
   of numbers is, `NoTextBehind` says. No other operand is cast (decided by
   the maintainer on 2026-12-25; a cast of each, as EF Core's query has, was not taken, since it moves nearly every
   stored concatenation and serves no query more): PostgreSQL's planner takes the two forms for one expression, `"TenantId" || "Number"` and the query's
-  `"TenantId"::text || "Number"`, as a key and in a condition. A chain is flattened under a conversion
+  `"TenantId"::text || "Number"`, as a key and in a condition. **A string is a text only where its column is one**
+  (#673): the C# type does not say that a `jsonb` or an `xml` is none to the server, so the operand says its
+  store type, and the first is cast by the same rule where the server has no `||` for the two by their types
+  (42883). What can be null is cast where `''` is no value of its type (22P02). **Only what the server rejects for its
+  types moves, and only to C#'s value**: `ConcatenationGridLiveTests` of the kernel's tests holds both on 16 and 18, for
+  some 33,000 concatenations of two and three operands, each against the text of a spelling that is told no store type.
+  So nothing is cast where an `ltree`, or a type `PgKeyTypes` does not know, stands further back: a text in front of one
+  is joined with a dot, `5.a.b`, and the server's rejection is better; nor behind what may be two `jsonb`, by the store
+  type and not by C#'s, since a `JsonElement` is one too. A member of a JSON document has no store type: its type is that
+  of the SQL the dialect reads it by, a text for one stated `xml`. What the server takes and joins otherwise than C# is
+  written as it is and is #688's: two `jsonb`, which it merges, a literal beside a `jsonb`, which it reads as JSON, and
+  the dot of an `ltree`, each a record of
+  `Where_the_type_has_an_operator_of_its_own_the_server_joins_otherwise_than_CSharp`. The spelling does not see the
+  groups, so a rule for `x.Doc + (x.Other + x.Code)`, which `preview.7` had right, moves `x.Doc + x.Other` too, whose
+  index serves EF Core's query. A chain is flattened under a conversion
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.
@@ -1783,9 +1797,13 @@ what is still missing: `[SchemaFunction]`).
   longer text off, rounds a decimal and overflows
   (`ISNULL_makes_every_operand_what_the_first_is_and_COALESCE_does_not`), so its spelling writes
   it where every operand has one type stored by default, which is when EF Core's query has it, and
-  `COALESCE` otherwise. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
+  `COALESCE` otherwise. `StoreType` is the column's own, or that of a `??` whose columns all have one, and null
+  for anything else, a member of a document among it, and `IsValue` says that the SQL is a literal, which has no type of its own (#673,
+  `SpelledOperandTests` of the second provider). Both are optional, so that a spelling that makes an operand need
+  not say them. With them a cast is a rule of a spelling; a refusal in a condition is not, since a spelling is not told
+  that it writes one. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
   written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
-  read neither. A string converted to `object` is a string (#537), but in a column with a store
+  read neither for a `??`. A string converted to `object` is a string (#537), but in a column with a store
   type of its own, which both providers' queries cast.
 - **A null test where a value stands is the spelling's to write** (`SqlSpelling.Value`, #565, decided
   with #535): `x.Open == x.Score.HasValue` is `CASE WHEN … THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END`
@@ -2491,10 +2509,10 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of fourteen PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of fifteen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
-  `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, and one lambda of each shape EF Core
+  `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, one of a string that is no text to the server, #673, and one lambda of each shape EF Core
   shortens or casts, #548), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and

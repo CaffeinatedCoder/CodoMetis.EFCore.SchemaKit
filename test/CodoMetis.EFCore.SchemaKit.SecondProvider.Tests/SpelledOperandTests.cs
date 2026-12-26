@@ -1,0 +1,149 @@
+using System.Linq.Expressions;
+using System.Reflection;
+using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests;
+
+/// <summary>
+/// The store type a spelling is told of an operand and whether it is a value (issue 673), on another provider than the one it was added for
+/// and through the public contract: what the model has for a column, and null for whatever has no column's type.
+/// </summary>
+[TestClass]
+public sealed class SpelledOperandTests
+{
+    public sealed class Paper
+    {
+        public int Id { get; set; }
+        public string Doc { get; set; } = "";
+        public string? Other { get; set; }
+        public string? Maybe { get; set; }
+        public string Code { get; set; } = "";
+        public string? Short { get; set; }
+        public int Total { get; set; }
+        public int? Count { get; set; }
+        public Tag Tag { get; set; } = new("");
+        public Extra Extra { get; set; } = new();
+    }
+
+    public sealed record Tag(string Value);
+
+    public sealed class Extra
+    {
+        public string Note { get; set; } = "";
+        public string Stated { get; set; } = "";
+    }
+
+    private static void Configure(EntityTypeBuilder<Paper> paper)
+    {
+        paper.Property(x => x.Doc).HasColumnType("xml");
+        paper.Property(x => x.Other).HasColumnType("XML");
+        paper.Property(x => x.Maybe).HasColumnType("xml");
+        paper.Property(x => x.Short).HasMaxLength(20);
+        paper.Property(x => x.Tag).HasConversion(v => v.Value, v => new Tag(v)).HasColumnType("xml");
+        paper.ComplexProperty(x => x.Extra, extra => { extra.ToJson(); extra.Property(x => x.Stated).HasColumnType("xml"); });
+    }
+
+    /// <summary>The store types of the operands of the concatenation, as the spelling is handed them when the model is finalized.</summary>
+    private static string Told(Expression<Func<Paper, bool>> condition)
+    {
+        var spelling = new Listening();
+        _ = Bound.Where(condition, Configure, spelling);
+        return Words(spelling.Told);
+    }
+
+    private static string Words(IReadOnlyList<SpelledOperand> operands) => string.Join(", ", operands.Select(operand => operand.IsValue ? "a value" : operand.StoreType ?? "null"));
+
+    [TestMethod]
+    public void An_operand_says_the_store_type_of_its_column_and_nothing_where_it_is_none()
+    {
+        var value = "v";
+        string? none = null;
+        (Expression<Func<Paper, bool>> Condition, string Told)[] rows =
+        [
+            (x => x.Code + x.Doc + x.Total == "a", "nvarchar(max), xml, int"),
+            (x => x.Short + x.Maybe + x.Count == "a", "nvarchar(20), xml, int"),
+            (x => x.Code + (object)x.Doc == "a", "nvarchar(max), xml"),
+            // The member a converter stores is the column.
+            (x => x.Code + x.Tag.Value == "a", "nvarchar(max), xml"),
+
+            // A ?? has the type all of its columns have, and a value in it takes that. A column behind one that cannot be null is not written.
+            (x => x.Code + (x.Maybe ?? x.Other ?? x.Doc) == "a", "nvarchar(max), xml"),
+            (x => x.Code + (x.Maybe ?? value) == "a", "nvarchar(max), xml"),
+            (x => x.Code + (x.Doc ?? x.Code) == "a", "nvarchar(max), xml"),
+            (x => x.Code + (x.Maybe ?? x.Code) == "a", "nvarchar(max), null"),
+
+            // What has no column's type: a value, a function, SQL written by hand.
+            (x => x.Code + value + x.Doc == "a", "nvarchar(max), a value, xml"),
+            (x => "a" + (x.Doc + x.Code) == "a", "a value, xml, nvarchar(max)"),
+            (x => x.Doc + none + 5 == "a", "xml, a value, a value"),
+            (x => x.Code + x.Code.ToLower() == "a", "nvarchar(max), null"),
+            (x => x.Code + x.Code.Length == "a", "nvarchar(max), null"),
+            (x => x.Code + Sql.Raw<string>("{Doc}") == "a", "nvarchar(max), null"),
+            (x => x.Code + ((long?)x.Count ?? (long)x.Total) == "a", "nvarchar(max), null"),
+            // A member of a document, whose type is that of the SQL it is read by: JSON_VALUE here, whatever it states.
+            (x => x.Code + x.Extra.Note + x.Extra.Stated == "a", "nvarchar(max), null, null"),
+        ];
+
+        foreach (var (condition, told) in rows)
+            Assert.AreEqual(told, Told(condition), condition.ToString());
+    }
+
+    /// <summary>The operands of a <c>??</c> say the same, which nothing that ships reads.</summary>
+    [TestMethod]
+    public void An_operand_of_a_coalesce_says_the_same()
+    {
+        (Expression<Func<Paper, bool>> Condition, string Told)[] rows =
+        [
+            (x => (x.Maybe ?? "v") == "a", "xml, a value"),
+            (x => (x.Short ?? x.Maybe ?? x.Extra.Note) == "a", "nvarchar(20), xml, null"),
+            (x => x.Code + ((long?)x.Count ?? (long)x.Total) == "a", "null, null"),
+        ];
+
+        foreach (var (condition, told) in rows)
+        {
+            var spelling = new Listening();
+            _ = Bound.Where(condition, Configure, spelling);
+            Assert.AreEqual(told, Words(spelling.ToldOfACoalesce), condition.ToString());
+        }
+    }
+
+    /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
+    [TestMethod]
+    public void An_operand_made_without_a_store_type_says_none()
+        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
+
+    /// <summary>The probe's own spelling, which remembers what it was handed last: the model is bound after the lambda was checked.</summary>
+    private sealed class Listening() : SqlSpelling("SQL Server")
+    {
+        private static ProbeSqlServerSpelling Probe => ProbeSqlServerSpelling.Instance;
+
+        public IReadOnlyList<SpelledOperand> Told { get; private set; } = [];
+
+        public override IReadOnlyDictionary<MethodInfo, SpelledCall> Methods => Probe.Methods;
+        public override IReadOnlyDictionary<MemberInfo, Func<string, string>> Members => Probe.Members;
+        public override IReadOnlySet<Type> LiteralTypes => Probe.LiteralTypes;
+        public override string Literal(object value) => Probe.Literal(value);
+        public override string ConcatenationOperand(SpelledOperand operand) => Probe.ConcatenationOperand(operand);
+        public override string Concatenation(string left, string right) => Probe.Concatenation(left, right);
+
+        public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
+        {
+            Told = operands;
+            return base.Concatenation(operands);
+        }
+
+        public IReadOnlyList<SpelledOperand> ToldOfACoalesce { get; private set; } = [];
+
+        public override string Coalesce(IReadOnlyList<SpelledOperand> operands)
+        {
+            ToldOfACoalesce = operands;
+            return Probe.Coalesce(operands);
+        }
+
+        public override string Condition(string value, bool negated) => Probe.Condition(value, negated);
+        public override string UnlessTrue(string comparison) => Probe.UnlessTrue(comparison);
+    }
+}

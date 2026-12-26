@@ -101,7 +101,10 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     public override string ConcatenationOperand(SpelledOperand operand)
         => !operand.CanBeNull             ? operand.Sql
          : operand.Type == typeof(string) ? $"coalesce({operand.Sql}, '')"
-         :                                  $"coalesce({operand.Sql}::text, '')";
+         :                                  Text(operand);
+
+    private static string Text(SpelledOperand operand)
+        => operand.CanBeNull ? $"coalesce({operand.Sql}::text, '')" : operand.Sql.StartsWith('-') ? $"({operand.Sql})::text" : $"{operand.Sql}::text";
 
     /// <inheritdoc />
     public override string Concatenation(string left, string right) => $"({left} || {right})";
@@ -115,16 +118,55 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
         var written = operands.Select(ConcatenationOperand).ToList();
+
+        CastWhatIsNoTextInItsColumn(operands, written);
         if (!IsText(operands[0]) && !IsText(operands[1]))
-            written[0] = written[0].StartsWith('-') ? $"({written[0]})::text" : $"{written[0]}::text";
+            written[0] = Text(operands[0]);
 
         return written.Aggregate((left, right) => Concatenation(left, right));
 
         // One that can be null is written as a text already. An object is a text with a store type of its
         // own that the lambda casts, (object)x.Code over a varchar(10).
-        static bool IsText(SpelledOperand operand)
-            => operand.CanBeNull || operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
+        static bool IsText(SpelledOperand operand) => operand.CanBeNull || IsAStringToCSharp(operand);
     }
+
+    // A string in a jsonb or an xml column is a text to C# alone, and its column says so (#673). Only what the server
+    // rejects for the types is cast: beside a number it has no operator (42883), and coalesce("Doc", '') over a type whose
+    // values the empty text is none of is 22P02 wherever it stands, in EF Core's query too. What it takes is written as
+    // before, also where it joins otherwise than C# (#688).
+    private static void CastWhatIsNoTextInItsColumn(IReadOnlyList<SpelledOperand> operands, List<string> written)
+    {
+        // Two jsonb the server merges, whatever they are to C#, a JsonElement as well, and a literal beside one it reads as
+        // JSON. A cast further back would have it take that in place of rejecting the whole. What nobody told the type of may be
+        // one: a member of a document that is stated json is read as a jsonb, and SQL written by hand is anything.
+        var (first, second) = (operands[0], operands[1]);
+        if (MayBeJsonb(first) && MayBeJsonb(second))
+            return;
+
+        // A text in front of an ltree is joined to it with a dot: "Total"::text || "Path" is the ltree 5.a.b. So is a cast in
+        // front of one. What a type the package does not know does with a text nobody knows: ext.ltree does the same, and a
+        // domain may be over one.
+        if (!operands.Any(MayJoinATextAsItself))
+            for (var i = 0; i < operands.Count; i++)
+                if (operands[i].CanBeNull && IsNoText(operands[i]) && !PgKeyTypes.HasAnEmptyText(operands[i].StoreType!))
+                    written[i] = Text(operands[i]);
+
+        if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself))
+            written[0] = Text(first);
+
+        // As they are written: a string that can be null is one unless it is coalesced as what its column is.
+        static bool IsText(SpelledOperand operand)
+            => IsNoText(operand) ? operand.CanBeNull && !(operand.Type == typeof(string) && PgKeyTypes.HasAnEmptyText(operand.StoreType!)) : operand.CanBeNull || IsAStringToCSharp(operand);
+
+        static bool IsNoText(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNoText(storeType);
+
+        // One that can be null is the text it is cast to.
+        static bool MayBeJsonb(SpelledOperand operand) => operand.StoreType is { } storeType ? !operand.CanBeNull && PgKeyTypes.NameOf(storeType) is "jsonb" : IsAStringToCSharp(operand);
+
+        static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
+    }
+
+    private static bool IsAStringToCSharp(SpelledOperand operand) => operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
 
     // One function for the whole chain, as Npgsql's queries write a ?? b ?? c: to the planner
     // coalesce(a, coalesce(b, c)) is another expression than COALESCE(a, b, c) (#519).

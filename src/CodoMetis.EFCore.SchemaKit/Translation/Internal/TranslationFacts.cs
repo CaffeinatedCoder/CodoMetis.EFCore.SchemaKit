@@ -56,6 +56,12 @@ internal abstract class TranslationFacts
     public virtual bool HasDefaultStoreType(string path) => true;
 
     /// <summary>
+    /// The store type of a property's column. Null for a member of a JSON document, whose SQL is the dialect's to write
+    /// and whose type is that SQL's: a string stated <c>xml</c> is read as a text. Null where the lambda is written.
+    /// </summary>
+    public virtual string? StoreType(string path) => null;
+
+    /// <summary>
     /// The store type of a property that is an integer to C# and whose column writes it otherwise, as
     /// <c>numeric(18,2)</c> writes 5 as 5.00; null for any other property, and where the lambda is written.
     /// </summary>
@@ -468,6 +474,9 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
                && MappingOf(Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) is { } own
                && string.Equals(column.StoreType, own.StoreType, StringComparison.OrdinalIgnoreCase);
     }
+
+    public override string? StoreType(string path)
+        => PropertyPaths.Walk(entityType, path, Mapping).JsonNames.Count > 0 ? null : (Mapping(Scalar(path).Property) as RelationalTypeMapping)?.StoreType;
 
     // An integer stored as a floating-point number has a converter that is not known to keep its
     // values, and is refused beside anything already (RequireReadAsStored).
