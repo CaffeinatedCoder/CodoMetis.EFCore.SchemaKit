@@ -40,6 +40,14 @@ internal sealed class ProbeSqlServerDialect(SchemaDialectDependencies dependenci
     // with it. A quote is doubled and a line break stays inside. It is written whatever it holds,
     // since a snapshot's index is written the same way back (issue 540): what the constant cannot
     // carry on every way is said below, of the context's own model alone.
+    //
+    // Audit: a terminator of SQL written by hand may stand ahead of its last comment, where the
+    // kernel leaves it when another database could read it into a value (issue 670), and SQL Server
+    // refuses the parenthesis behind it. This member and Carried are where a dialect takes it out,
+    // and both are the contract's to override, so a package outside the repository can do what
+    // SQL Server's does. What it does not get is a reading of its SQL: it is handed text, brings a
+    // lexer of its own, and is not told where SQL written by hand ends, so it goes by what may
+    // stand behind a terminator. The probe does without.
     public override string StatementConstant(string statement) => "N'" + statement.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     // A backslash at the end of a line, which the server and EF Core's generator take out with the
