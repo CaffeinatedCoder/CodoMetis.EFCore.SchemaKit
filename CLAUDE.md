@@ -88,6 +88,10 @@ SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgr
 dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridTests"
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridLiveTests"
 
+# What a value beside a column of every store type means: without a server, and on one (the same names in the SQL Server package's tests)
+dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ValueGridTests"
+SCHEMAKIT_WRITE_VALUE_GRID=1 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ValueGridLiveTests"
+
 # One class, one method
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "ClassName~WiringConditionTests"
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "FullyQualifiedName~C05_replace_service_before"
@@ -1650,6 +1654,23 @@ what is still missing: `[SchemaFunction]`).
   (`A_member_of_a_document_is_the_interval_the_server_reads_in_its_text`, a record). EF Core's query with the
   constant asks for another interval and is served by no such index; `IntervalLiteralTests` holds
   Npgsql's text as a record, and the member's work goes when it fails.
+  The other literal it writes is a negative amount beside a `money` column, `(-5.5)::money` (#687): the
+  mapping's `-5.5::money` is the negation of an amount, which PostgreSQL does not have (42883). No
+  other literal of Npgsql's has a sign ahead of a cast. It is told by the literal too, which has no
+  quote where it is no text: by the store type, a text in a domain named `money_note` was changed.
+  A row guard takes the amount, and an index and an exclusion constraint take none, whatever its sign,
+  since the cast is not immutable (42P17, `An_index_takes_no_amount_in_its_condition`).
+- **A `TimeSpan` beside a `time` column is written as the column holds it, or refused** (#686, decided by
+  the maintainer on 2026-12-26). The mapping writes hours, minutes and seconds alone, so 24:00, which the
+  column tells from 00:00, was `TIME '00:00:00'`, and minus one day 02:03:04 was a time of the day. The
+  spelling writes `TIME '24:00:00'` and refuses what is negative or above it, each element of an array
+  included. **A spelling refuses with a `NotSupportedException` whose message is the reason and the way
+  out,** a member of the package's own strings (`PgStrings.NoTimeOfDay`), and the kernel puts the entity
+  type and the property ahead of it (`LiteralRefusedByMapping`). It is thrown where a lambda is
+  bound, so of the own model alone: a snapshot holds the text, is read and can be left
+  (`The_objects_a_preview_stored_with_the_other_time_are_rebuilt_once`). SQL Server's mapping drops the
+  sign and the days in the same way, a record
+  (`A_filter_with_a_value_outside_the_day_covers_the_rows_of_its_time_of_day`).
 - **A property stored through a converter stands by itself in a condition, or is refused** (#338,
   #549, `RequireReadAsStored`, `ModelFacts.StoresAsIs`), when the model is finalized, since only
   the model knows a converter. Another column beside it is read in C#'s terms and it is not:
@@ -1881,6 +1902,37 @@ what is still missing: `[SchemaFunction]`).
 - **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
   conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
   compiled lambda is true of. The sweep stops at two constructs and compares texts.
+- **What a value or a second operand beside a column means is a grid over every store type, and C#
+  over the row its oracle** (#691, `ValueGrid`, with `PgValueGrid` and `SqlServerValueGrid`). Seven
+  defects were found in a day, each beside a column whose store type is not its C# type's default,
+  and the sweeps saw none: EF Core's query has the same literal. The axes are data: the store types
+  of `TakenGrid` under each C# type the provider maps to them, which is read from its mapping source
+  (`Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason`), the values of each type,
+  and the places: compared, through a value object's member, behind a `??`, and joined to a text, a
+  literal and a number. Each cell is created by the migration's statement over rows that hold the
+  values, and its rows are the compiled lambda's over the rows read back. **A cell that is not right
+  is a line of the server's file, `ValueGrid.16.txt`, `ValueGrid.18.txt` or `ValueGrid.2022.txt`, and has one
+  entry of `Known` in `ValueGridTests`, with its issue** or the page that says it. A fix takes its lines
+  out, and the entry with the last. `ValueGrid.txt` has the text of every cell, so a run without a server
+  fails when a text moves that the server was not asked about; `SCHEMAKIT_WRITE_VALUE_GRID` writes the
+  files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
+  value, type or place is one line. Each file is held by itself: a column without its line, a cell
+  the package does not write and one that is there twice fail. **An entry names the error and not the
+  column:** the test invents an error in every right cell, some 20,000 on PostgreSQL, and no entry may take
+  one, or a file that is written again hides a new defect under an old issue
+  (`Every_cell_that_is_not_right_is_on_the_list_with_its_issue`). `TakesMore`, `DiffersIn` and `IsComparedWith` say
+  which rows an entry is about. A store type without its facets is one column, and three that hold no fraction of a
+  second stand beside it: EF Core cuts SQL Server's literal to the column's precision, and Npgsql cuts none. Not in it: a property the consumer gives a converter, which is
+  `ConvertedPropertyTests`' subject, and the text of a date in a concatenation that is compared, which is refused.
+- **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
+  decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
+  rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
+  Over a type that is no string Npgsql often has no query that runs, `"Address" + INET 'a'`, and the
+  server's file has a line for each column that says for which operands; there a key is asked whether it is
+  a text at all, which one with a `||` of its own is not (#705), and where the query is another one the key is
+  C#'s (#706). The line `joined as` says for each column with what its `||` makes something else than a
+  text. Of the types a `string` can be in those are `jsonb` and `ltree`, and pgvector's `vector` and `halfvec`
+  beside itself and a literal, which the grid does not have, and a domain over one of them, which no store type says.
 - **Nothing is left out of the SQL but by the model's word, and by the table's** (#548). Where the
   lambda is written the C# types could say it too, but the one thing kept of that translation is
   whether a key is a property (`KeyTarget.Of`), and `x.Code ?? "none"` is none

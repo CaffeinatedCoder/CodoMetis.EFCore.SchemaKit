@@ -42,6 +42,7 @@
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Refusals.cs" Link="Harness/Refusals.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/FindingWords.cs" Link="Harness/FindingWords.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/WaysOut.cs" Link="Harness/WaysOut.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ValueGrid.cs" Link="Harness/ValueGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Integration/PostgresServer.cs" Link="Integration/PostgresServer.cs" />
