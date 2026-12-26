@@ -117,8 +117,8 @@ public delegate string SpelledCall(string target, IReadOnlyList<SpelledArgument>
 /// types are the exception, a <c>decimal</c> and a <c>ulong</c>, which the provider's mapping of the
 /// type writes there when the model is finalized, as its queries do: <c>5.0</c>, where a spelling
 /// may have <c>5</c> (#548). The property's mapping writes a value compared with a column, when
-/// the model is finalized, as the column stores it, and <see cref="ColumnLiteral" /> has the last word on
-/// that. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
+/// the model is finalized, as the column stores it. <see cref="ColumnLiteral" /> has the last word on
+/// either wherever a column says a store type. The dialect writes a literal of DDL, <c>ISchemaDialect.Literal</c>, such as a
 /// JSON path, and chooses the provider's Unicode or non-Unicode string type for it. A package
 /// keeps its spelling's string literal the dialect's Unicode one: the PostgreSQL package's test
 /// <c>A_string_is_one_literal_to_the_spelling_and_to_the_dialect</c> holds it there.
@@ -165,10 +165,10 @@ public abstract class SqlSpelling
     public abstract string Literal(object value);
 
     /// <summary>
-    /// A value compared with a column, which the provider's mapping of the property has written as
-    /// <paramref name="literal" />. A spelling writes a literal of its own where its database reads the
-    /// mapping's as another value, and returns <paramref name="literal" /> for everything else, which is
-    /// what this does unless a spelling says otherwise.
+    /// A value beside a column, as a literal of the column's type. The provider's mapping of the property or this
+    /// spelling has written it as <paramref name="literal" />. A spelling writes another one where its database reads that
+    /// one as another value or compares it with no such column, and returns <paramref name="literal" /> for everything
+    /// else, which is what this does unless a spelling says otherwise.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -178,8 +178,12 @@ public abstract class SqlSpelling
     /// than its lambda, and no index over the right ones serves it (#665).
     /// </para>
     /// <para>
-    /// It is asked when the model is finalized. Not for a member of a JSON document, whose value in the
-    /// document is the provider's text too, nor for a value <see cref="Literal" /> writes. A spelling refuses a
+    /// It is asked when the model is finalized, for a value compared with a property, which the mapping has written; for one
+    /// compared with the member of a value object that is the whole column, which <see cref="Literal" /> has written
+    /// where the value is of one of <see cref="LiteralTypes" />; and for the fallback of a <c>??</c>, and a value compared with a
+    /// <c>??</c>, where all its columns have one store type and hold values of the literal's C# type. Not for a member
+    /// of a JSON document, whose value in the document is the provider's text too. Not where no column says a type: for an argument, beside what a
+    /// function makes. And not inside a concatenation of a key, whose text is EF Core's query's. A spelling refuses a
     /// value the column cannot hold with a <see cref="NotSupportedException" /> whose message is the reason and the way out:
     /// whoever builds the model gets one that names the entity type and the property ahead of it.
     /// </para>
@@ -190,7 +194,7 @@ public abstract class SqlSpelling
     /// provider, or the consumer's enum where the provider maps it to an enum of the database.
     /// </param>
     /// <param name="storeType">The column's store type as the model has it: <c>interval</c>, <c>numeric(18,2)</c>, <c>time</c> where the model says that and not the database's longer name, and a domain's own name, which does not say what it is over.</param>
-    /// <param name="literal">What the mapping wrote for the value.</param>
+    /// <param name="literal">What the mapping wrote for the value, or <see cref="Literal" />, or for a <c>decimal</c> and a <c>ulong</c> behind a <c>??</c> the mapping of the type.</param>
     public virtual string ColumnLiteral(object value, string storeType, string literal) => literal;
 
     /// <summary>
