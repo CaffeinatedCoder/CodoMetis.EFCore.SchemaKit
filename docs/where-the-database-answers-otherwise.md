@@ -82,6 +82,10 @@ is rejected with a message that says how:
   A `jsonb` or a vector next to a text column is joined as text, as in C#, and works without it. If your
   column has a domain over one of these types, nothing in your model says so and the condition is not
   rejected, so write the text as SQL there too.
+- **A `string` in a JSON document whose column type you state as `json` or `jsonb`, joined to a text,** as in
+  `x.Code + x.Papers.Slip == "…"`. PostgreSQL reads it as JSON, with quotes around the text. Your model
+  fails to build (`NotSupportedException`). Read the member as a text:
+  `x.Code + Sql.Raw<string>("{Papers} ->> 'Slip'") == "…"`. A cast to `text` keeps the quotes.
 - **A property that can be null, passed to `Replace`.** The result would be null in the database. Your
   build fails (`SK2017`).
 - **A property with a value converter inside an expression.** The database would compute with what is
@@ -89,4 +93,4 @@ is rejected with a message that says how:
 
 Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Server 2022:
 `LambdaOverARowLiveTests`, and `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
-`vector`, `halfvec` and a domain over one.
+`vector`, `halfvec` and a domain over one, and `OwnOperatorKeyLiveTests` for a member stated `json`.

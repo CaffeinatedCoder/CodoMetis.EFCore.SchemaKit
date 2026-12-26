@@ -1814,7 +1814,7 @@ what is still missing: `[SchemaFunction]`).
   So nothing is cast where an `ltree`, or a type `PgKeyTypes` does not know, stands further back: a text in front of one
   is joined with a dot, `5.a.b`, and the server's rejection is better; nor behind what may be two `jsonb`, by the store
   type and not by C#'s, since a `JsonElement` is one too. A member of a JSON document has no store type: its type is that
-  of the SQL the dialect reads it by, a text for one stated `xml`. **What the server
+  of the SQL the dialect reads it by, a text for one stated `xml`. What the model states for one is beside it, `MemberStoreType` (#693, below). **What the server
   takes and joins otherwise than C# is written in a key as it is, and refused in a condition** (#688, decided by the
   maintainer on 2026-12-26): two `jsonb`, which it merges, a literal beside a `jsonb`, which it reads as JSON, the
   dot of an `ltree`, and pgvector's `vector` and `halfvec`, which are joined as a `jsonb` is. A domain over one is joined so too
@@ -1834,6 +1834,18 @@ what is still missing: `[SchemaFunction]`).
   between a type and its `Nullable<T>` too, and under C#'s promotion of a narrow integer to
   `int` (`Conversions.WithoutPromotion`, #548), for which a query writes nothing, and not under
   a widening, where the query has a cast around the inner `COALESCE`.
+  **What is no string and has a `||` of its own is cast in a key where the server would join it by that one** (#705,
+  rule 4, decided by the maintainer on 2026-12-26, `CastWhatIsJoinedByItsOwn`): a `bytea`, a bit string, a `tsvector`, a
+  `tsquery`, an `hstore` and a `JsonElement` among the first two operands, beside a literal, which took its type, or beside a string stored as
+  the same `jsonb`. In a condition they are refused (#518). Beside a text column the server makes a text of it, EF Core's
+  query is served, and no text moved, a `byte[]`'s four forms among them. An array is cast beside a literal and behind a number,
+  and rejected then (42P17); beside a text it stays the array the query has. Nothing is cast where a string in an `ltree` stands in the
+  concatenation. `OwnOperatorKeyGridLiveTests` holds it for every operand beside every other, two and three in a row: the key is the text
+  of each joined, or rejected, or joined by another operand's operator as before, and every cast but an array's is needed. **A `string` member stated `json` or `jsonb` is read
+  with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
+  by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
+  quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first
+  member's type is told, so one over two spellings of JSON is refused, where one over two columns is told none.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
   from the entity is a value and stays the operand it was. The null test of a chain is one
   group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
@@ -1854,8 +1866,8 @@ what is still missing: `[SchemaFunction]`).
   (`ISNULL_makes_every_operand_what_the_first_is_and_COALESCE_does_not`), so its spelling writes
   it where every operand has one type stored by default, which is when EF Core's query has it, and
   `COALESCE` otherwise. `StoreType` is the column's own, or that of a `??` whose columns all have one, and null
-  for anything else, a member of a document among it, and `IsValue` says that the SQL is a literal, which has no type of its own (#673,
-  `SpelledOperandTests` of the second provider). Both are optional, so that a spelling that makes an operand need
+  for anything else, a member of a document among it, whose stated type is `MemberStoreType` (#693), and `IsValue` says that the SQL is a literal, which has no type of its own (#673,
+  `SpelledOperandTests` of the second provider). The three are optional, so that a spelling that makes an operand need
   not say them. The type is the SQL's and not the lambda's: `(long?)x.Count ?? x.Total` is
   written without a cast, and its first operand is an `int`. PostgreSQL's and SQLite's spellings
   read neither for a `??`. A string converted to `object` is a string (#537), but in a column with a store
@@ -1929,7 +1941,7 @@ what is still missing: `[SchemaFunction]`).
   rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
   Over a type that is no string Npgsql often has no query that runs, `"Address" + INET 'a'`, and the
   server's file has a line for each column that says for which operands; there a key is asked whether it is
-  a text at all, which one with a `||` of its own is not (#705), and where the query is another one the key is
+  a text at all, which one with a `||` of its own was not (#705), and where the query is another one the key is
   C#'s (#706). The line `joined as` says for each column with what its `||` makes something else than a
   text. Of the types a `string` can be in those are `jsonb` and `ltree`, and pgvector's `vector` and `halfvec`
   beside itself and a literal, which the grid does not have, and a domain over one of them, which no store type says.
@@ -2595,12 +2607,12 @@ what is still missing: a member of a collection's element, an owned type mapped 
 - **What a method returns for an input it accepted is epoch 1.** Changing it is a new epoch
   (`ResolutionEpoch`), and a declaration of an epoch the version does not know is refused.
 - **The golden corpus holds the epoch** (#33, `GoldenCorpusTests`, `GoldenCorpus/epoch-1.txt`):
-  the create statement of every declaration of sixteen PostgreSQL models (every kind of JSON member,
+  the create statement of every declaration of seventeen PostgreSQL models (every kind of JSON member,
   the 32 indexes 5.x built, two exclusion constraints, the row guard's function in two schemas,
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
   `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, one of a
   string that is no text to the server, #673, one lambda of each shape EF Core shortens or casts,
-  #548, and a negative interval, #665), from the configured model and from its
+  #548, a negative interval, #665, and a key over what is no string beside a literal, #705), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.

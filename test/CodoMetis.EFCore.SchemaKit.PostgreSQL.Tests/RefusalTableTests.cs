@@ -72,6 +72,8 @@ public sealed class RefusalTableTests
 
     private static Action<ModelBuilder> Papers(Action<EntityTypeBuilder<Paper>> declare) => m => { PaperContext.Columns(m, "jsonb"); declare(m.Entity<Paper>()); };
 
+    private static Action<ModelBuilder> Satchels(Action<EntityTypeBuilder<Satchel>> declare) => m => { SatchelContext.Columns(m); declare(m.Entity<Satchel>()); };
+
     private static PgIndex.BTree On(BTreeKey key) => new([key]) { Name = "ix" };
 
     private static PgIndex.BTree On(string path) => On(new BTreeKey(new KeyTarget.Column(path)));
@@ -220,6 +222,16 @@ public sealed class RefusalTableTests
             Refused = Papers(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Doc + x.Other + x.Code == "a", name: "ix")])),
             Without = Papers(_ => { }),
             Corrected = Papers(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == "a", name: "ix")])),
+        },
+
+        // And a member of a document that states json, as preview.7 wrote it too (#693).
+        new("SchemaKitStrings.MembersJoinedAsJson", "a condition over a member stated json joined, from preview.7")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Satchels(m => m.DeclarePostgresUnchecked(
+                [new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = "ix", Where = new Predicate(SqlTemplate.FromPlaceholders("({Code} || {Papers.J}) = 'a'")) }]))),
+            Refused = Satchels(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Code + x.Papers.J == "a", name: "ix")])),
+            Without = Satchels(_ => { }),
+            Corrected = Satchels(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Code + Sql.Raw<string>("{Papers} ->> 'J'") == "a", name: "ix")])),
         },
 
         // Names, which the dialect measures wherever it is handed one.

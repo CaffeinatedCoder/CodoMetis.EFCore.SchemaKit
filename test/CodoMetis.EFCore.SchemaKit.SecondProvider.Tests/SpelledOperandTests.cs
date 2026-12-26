@@ -34,6 +34,7 @@ public sealed class SpelledOperandTests
     {
         public string Note { get; set; } = "";
         public string Stated { get; set; } = "";
+        public string? Maybe { get; set; }
     }
 
     private static void Configure(EntityTypeBuilder<Paper> paper)
@@ -43,7 +44,7 @@ public sealed class SpelledOperandTests
         paper.Property(x => x.Maybe).HasColumnType("xml");
         paper.Property(x => x.Short).HasMaxLength(20);
         paper.Property(x => x.Tag).HasConversion(v => v.Value, v => new Tag(v)).HasColumnType("xml");
-        paper.ComplexProperty(x => x.Extra, extra => { extra.ToJson(); extra.Property(x => x.Stated).HasColumnType("xml"); });
+        paper.ComplexProperty(x => x.Extra, extra => { extra.ToJson(); extra.Property(x => x.Stated).HasColumnType("xml"); extra.Property(x => x.Maybe).HasColumnType("xml"); });
     }
 
     /// <summary>The store types of the operands of the concatenation, as the spelling is handed them when the model is finalized.</summary>
@@ -54,7 +55,7 @@ public sealed class SpelledOperandTests
         return Words(spelling.Told);
     }
 
-    private static string Words(IReadOnlyList<SpelledOperand> operands) => string.Join(", ", operands.Select(operand => operand.IsValue ? "a value" : operand.StoreType ?? "null"));
+    private static string Words(IReadOnlyList<SpelledOperand> operands) => string.Join(", ", operands.Select(operand => operand.IsValue ? "a value" : operand.MemberStoreType is { } stated ? $"a member stated {stated}" : operand.StoreType ?? "null"));
 
     [TestMethod]
     public void An_operand_says_the_store_type_of_its_column_and_nothing_where_it_is_none()
@@ -84,11 +85,24 @@ public sealed class SpelledOperandTests
             (x => x.Code + Sql.Raw<string>("{Doc}") == "a", "nvarchar(max), null"),
             (x => x.Code + ((long?)x.Count ?? (long)x.Total) == "a", "nvarchar(max), null"),
             // A member of a document, whose type is that of the SQL it is read by: JSON_VALUE here, whatever it states.
-            (x => x.Code + x.Extra.Note + x.Extra.Stated == "a", "nvarchar(max), null, null"),
+            // What it states is beside it (#693), of a ?? what the first member in it does.
+            (x => x.Code + x.Extra.Note + x.Extra.Stated == "a", "nvarchar(max), a member stated nvarchar(max), a member stated xml"),
+            (x => x.Code + (x.Maybe ?? x.Extra.Stated) == "a", "nvarchar(max), a member stated xml"),
+            (x => x.Code + (x.Extra.Maybe ?? x.Extra.Note) == "a", "nvarchar(max), a member stated xml"),
+            (x => x.Code + x.Extra.Stated.ToLower() == "a", "nvarchar(max), null"),
         ];
 
         foreach (var (condition, told) in rows)
             Assert.AreEqual(told, Told(condition), condition.ToString());
+    }
+
+    /// <summary>A spelling that says nothing of a member refuses none in a condition, whatever type it states: both of these write what they wrote (#693).</summary>
+    [TestMethod]
+    public void A_spelling_that_says_nothing_of_a_member_refuses_none()
+    {
+        Assert.IsEmpty(ProbeSqlServerSpelling.Instance.JoinedAsNoText(
+            [new SpelledOperand("{Extra.Stated}", typeof(string), false, false, MemberStoreType: "json"), new SpelledOperand("{Doc}", typeof(string), false, false, StoreType: "json")]));
+        Assert.IsNotNull(Bound.Where<Paper>(x => x.Code + x.Extra.Stated == "a", Configure, ProbeSqlServerSpelling.Instance));
     }
 
     /// <summary>The operands of a <c>??</c> say the same, which nothing that ships reads.</summary>
@@ -98,7 +112,7 @@ public sealed class SpelledOperandTests
         (Expression<Func<Paper, bool>> Condition, string Told)[] rows =
         [
             (x => (x.Maybe ?? "v") == "a", "xml, a value"),
-            (x => (x.Short ?? x.Maybe ?? x.Extra.Note) == "a", "nvarchar(20), xml, null"),
+            (x => (x.Short ?? x.Maybe ?? x.Extra.Note) == "a", "nvarchar(20), xml, a member stated nvarchar(max)"),
             (x => x.Code + ((long?)x.Count ?? (long)x.Total) == "a", "null, null"),
         ];
 
@@ -113,7 +127,7 @@ public sealed class SpelledOperandTests
     /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
     [TestMethod]
     public void An_operand_made_without_a_store_type_says_none()
-        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
+        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
 
     /// <summary>The probe's own spelling, which remembers what it was handed last: the model is bound after the lambda was checked.</summary>
     private sealed class Listening() : SqlSpelling("SQL Server")

@@ -132,7 +132,7 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
         ArgumentNullException.ThrowIfNull(member);
         ArgumentNullException.ThrowIfNull(sql);
 
-        if (member.Kind != JsonMemberKind.Scalar || member.Mapping?.StoreTypeNameBase is "jsonb" or "json")
+        if (member.Kind != JsonMemberKind.Scalar || IsReadAsJson(member.Mapping?.StoreTypeNameBase))
             return Extraction(member, sql, asText: false);
 
         var text = Extraction(member, sql, asText: true);
@@ -146,6 +146,9 @@ internal sealed partial class NpgsqlSchemaDialect(SchemaDialectDependencies depe
             _                                          => sql.Fragment($"CAST({text} AS {TypeName(member.StoreType)})"),
         };
     }
+
+    /// <summary>Whether a scalar member is read as JSON and not as a text, by the store type the model states for it. Under another name of the type it is a text.</summary>
+    internal static bool IsReadAsJson(string? storeType) => storeType is "jsonb" or "json";
 
     // One step is -> or ->>; more are #> or #>> with the path as an array literal when every
     // name is ASCII letters and digits, and as ARRAY[...]::text[] otherwise.
