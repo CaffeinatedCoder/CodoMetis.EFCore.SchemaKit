@@ -18,11 +18,11 @@ public sealed class ValueGridTests
     private static readonly ValueGrid.Known[] Known =
     [
         new("a time of day has no sign and no days", "#686", (cell, column, value) => column.Store is "time" && value is TimeSpan span && (span < TimeSpan.Zero || span >= TimeSpan.FromDays(1)) && cell.IsSilent),
-        new("a value the column cuts is compared as what is left of it", "#CUT", (cell, column, value) => IsCut(column, value) && cell.IsSilent),
-        new("a moment the type of the column does not reach", "#RANGE", (cell, column, _) => column.Store is "datetime" or "smalldatetime" && cell.Code is "10612" or "242"),
-        new("a double below the least normal one is zero", "#DENORMAL", (cell, column, value) => column.Store is "float" && value is double.Epsilon && cell.IsSilent),
+        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && cell.IsSilent),
+        new("a moment the type of the column does not reach", "#703", (cell, column, _) => column.Store is "datetime" or "smalldatetime" && cell.Code is "10612" or "242"),
+        new("a double below the least normal one is zero", "#704", (cell, column, value) => column.Store is "float" && value is double.Epsilon && cell.IsSilent),
         new("a member of a value object in a column of another code page", "#690", (cell, column, _) => IsAnsi(column) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
-        new("a binary passes over zeros at the end", "#OWN", (cell, column, _) => column.Clr == typeof(byte[]) && cell.IsSilent),
+        new("a binary passes over zeros at the end", "#702", (cell, column, _) => column.Clr == typeof(byte[]) && cell.IsSilent),
         new("a text passes over case and over blanks at the end", Page, (cell, column, value) => (column.Clr == typeof(string) || column.Clr == typeof(char)) && !IsCut(column, value) && cell.IsSilent),
     ];
 
