@@ -1032,6 +1032,13 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `entityTypeBuilder.AcknowledgeLegacyDrop("name", …)`, the kernel's and unmarked, and the message
   prints the line for every such object at once. An `InvalidOperationException` without an id: the
   model is one the database can hold (#44).
+- **That line names the class by its full name as C# writes it, always** (#680, decided by the
+  coordinating session on 2026-12-26), `modelBuilder.Entity<Shop.Outer.Nested>()`: by its short name
+  two entity types of one short name had one line twice, and it compiled for neither
+  (`Two_entity_types_of_one_short_name_have_a_line_each`). It is EF Core's `Name` with a dot for the
+  plus of a nested class; a shared type, and an entity type only the snapshot has, is
+  `modelBuilder.Entity("…")` by its name as it is. No `global::` is written, so where something nearer
+  hides the namespace's first part, a class `Shop` in the namespace `Shop`, the line does not compile.
 - **It is asked when the target is the context's own model alone,** of the objects a legacy reader
   read (`DeclaredObject.OfAnEarlierPackage`) that are left over after the three matchings: Down
   creates them, and between two snapshots nobody can confirm
@@ -1063,7 +1070,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   place, confirmed, and with each name left out in turn. Beyond that migration nothing is refused:
   the next one is empty, and an object declared here and taken out later is an ordinary drop. A folder without a model of its tables
   fails, and so does a reader no folder has an annotation for. A test that leaves a 5.x object out
-  on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints.
+  on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints. It compiles
+  them, with the one `using` the message names, so a shape whose line does not compile fails wherever
+  a test meets it (`The_line_names_a_class_of_every_shape_as_CSharp_writes_its_full_name`).
 - **A declaration whose owner has no contributor is refused,** on either side, and there is no
   option that ignores one (#22, decided by the maintainer on 2026-12-22 against 2026-11-11). A
   model used on two databases declares inside `if (Database.IsNpgsql())`, which both messages
@@ -2447,10 +2456,9 @@ what is still missing: a member of a collection's element, an owned type mapped 
   not, a dollar quote or not, a backslash that escapes or not, each reading in which everything
   ends. `$$a; -- c$$` is a value, and `[it's] IS NOT NULL AND [Note] <> N'a; -- b'` has one behind a
   name: read one way alone, each lost a character without a word. Where the readings do not agree the
-  `;` stays, and PostgreSQL's package takes it out by the server's own reading (#657, below with
-  `PgCarried`). SQL Server's refuses it with Msg 102 when an option or a parenthesis stands behind it,
-  as `HostileTextTests` there has it. SQL that is nothing else is left, for `SchemaSql` or the server to
-  refuse, since a condition without it would be none
+  `;` stays, and each provider package takes it out by its server's own reading (#657, below with
+  `PgCarried`; #670, with `SqlServerText`). SQL that is nothing else is left, for `SchemaSql` or the
+  server to refuse, since a condition without it would be none
   (`A_terminator_at_the_end_of_SQL_by_hand_is_taken_off`,
   `A_comment_at_the_end_of_SQL_by_hand_ends_before_what_the_kernel_writes_behind_it`).
 - **The resolver scans nothing.** A template arrives as segments: text is written as it is, a
@@ -4193,6 +4201,22 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   goes too (#557). One anywhere else is the consumer's own. A filter that is nothing else is still refused, or the index would be one over
   every row. On the server, `A_condition_by_hand_that_ends_with_a_terminator_creates_the_index_on_every_path`
   and `The_index_preview_6_built_with_a_terminator_is_the_one_built_without_it`.
+- **A `;` the kernel leaves is taken out by `SqlServerText`, by SQL Server's own reading** (#670):
+  strings, names in brackets and in double quotes, a comment in another, no backslash that escapes
+  and no dollar quote. The kernel leaves one ahead of a last comment where another database could
+  read it into a value or a name, `[Path] <> N'c:\'; -- it's` and `[it's] = 1; -- it's`, and SQL Server
+  refused what stood behind it (Msg 102). It goes where only blanks, comments and further ones part
+  it from a `)` or from `WITH (`, which begin no statement, so no text the server takes is changed:
+  with nothing behind it, it stays. A dialect sees text and not who wrote it, so one of the
+  consumer's own ahead of a `)` goes too, as on PostgreSQL. It is asked in `StatementConstant`, ahead
+  of the doubled quotes, since to `Carried` a constant is one string, and in `Carried` for a statement
+  in no constant, of which this package writes none with SQL by hand in it
+  (`A_terminator_that_ends_nothing_is_taken_out`,
+  `A_terminator_only_SQL_Servers_reading_knows_is_taken_out_ahead_of_what_the_package_writes`; the
+  server's word is `HostileTextTests`'). A new clause the package writes behind a condition has to be
+  told to it. Nothing stored and no descriptor moved, so such a filter with its `;` and without it are
+  still two descriptors, and the change between them a rebuild that was not needed
+  (`One_only_SQL_Servers_reading_knows_is_still_another_index_without_it`, a record).
 - **`WITH (…)` is in no comment of a condition written by hand** (#521), by the kernel's rule and
   by nothing in `Create` (#546). On the comment's line the options were lost without an error
   (`The_options_behind_a_condition_by_hand_are_in_no_comment`; on the server

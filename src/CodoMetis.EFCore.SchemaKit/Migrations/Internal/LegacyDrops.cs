@@ -119,10 +119,11 @@ internal static class LegacyDrops
 
     private static TableRef Ref(StoreObjectIdentifier table) => new(table.Schema is null ? null : new Identifier(table.Schema), new Identifier(table.Name));
 
-    // The type as C# writes it where Entity<…>() takes it, and the model's name for it otherwise: a
-    // shared type, such as a join table, has no class of its own, and a snapshot's has none at all.
+    // The class by its full name as C# writes it, so that the line compiles wherever it is pasted and
+    // is no other class of the same short name (issue 680). A shared type, such as a join table, has no
+    // class of its own, and a snapshot's has none at all: there it is the model's name for it.
     private static string EntityOf(IReadOnlyEntityType type)
         => type.HasSharedClrType || type.IsPropertyBag
             ? $"Entity({SchemaKitStrings.Quoted(type.Name)})"
-            : $"Entity<{type.ClrType.ShortDisplayName()}>()";
+            : $"Entity<{CSharpTypeName.Of(type.ClrType)}>()";
 }
