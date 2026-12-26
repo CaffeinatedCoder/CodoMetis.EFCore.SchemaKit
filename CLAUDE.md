@@ -1871,7 +1871,13 @@ what is still missing: `[SchemaFunction]`).
   out, and the entry with the last. `ValueGrid.txt` has the text of every cell, so a run without a server
   fails when a text moves that the server was not asked about; `SCHEMAKIT_WRITE_VALUE_GRID` writes the
   files, and on a runner the new lines are in the failed test's output, behind the file's name. A new
-  value, type or place is one line. Not in it: a property the consumer gives a converter, which is
+  value, type or place is one line. Each file is held by itself: a column without its line, a cell
+  the package does not write and one that is there twice fail. **An entry names the error and not the
+  column:** the test invents an error in every right cell, some 19,000 on PostgreSQL, and no entry may take
+  one, or a file that is written again hides a new defect under an old issue
+  (`Every_cell_that_is_not_right_is_on_the_list_with_its_issue`). `TakesMore`, `DiffersIn` and `IsComparedWith` say
+  which rows an entry is about. A store type without its facets is one column, and three that hold no fraction of a
+  second stand beside it: EF Core cuts SQL Server's literal to the column's precision, and Npgsql cuts none. Not in it: a property the consumer gives a converter, which is
   `ConvertedPropertyTests`' subject, and the text of a date in a concatenation that is compared, which is refused.
 - **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
   decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
