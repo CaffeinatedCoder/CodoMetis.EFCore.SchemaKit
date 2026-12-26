@@ -127,8 +127,11 @@ table ([#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/iss
 again. The call is in the namespace `CodoMetis.EFCore.SchemaKit`:
 
 ```csharp
-modelBuilder.Entity<Account>().AcknowledgeLegacyDrop("ux_account_email_active");
+modelBuilder.Entity<Shop.Account>().AcknowledgeLegacyDrop("ux_account_email_active");
 ```
+
+The line names your class with its namespace, so you need no `using` for it, and two classes that are
+both called `Account` have a line each (`Two_entity_types_of_one_short_name_have_a_line_each`).
 
 The migration then drops the index. You can delete the line once you have the migration: it is not
 written into the snapshot, and later migrations do not need it.

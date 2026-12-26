@@ -144,6 +144,43 @@ internal sealed class LegacyDropGrid(
         }
     }
 
+    /// <summary>
+    /// Two entity types of one short name, each with an index 5.x stored under one name (#680): the
+    /// message has a line for each, the two pasted are a migration that drops both, and one of them
+    /// leaves the other's index to be said.
+    /// </summary>
+    public void Two_entity_types_of_one_short_name_are_let_go_by_a_line_each()
+    {
+        static void Tables(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Migrations.Sales.Account>().ToTable("sales_accounts").Ignore(x => x.Terms).Property(x => x.Holder).HasMaxLength(50);
+            modelBuilder.Entity<Migrations.Purchasing.Account>().ToTable("purchasing_accounts").Ignore(x => x.Terms).Property(x => x.Holder).HasMaxLength(50);
+        }
+        IModel Snapshot() => Leaving.Written(provider, modelBuilder =>
+        {
+            Tables(modelBuilder);
+            modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
+            foreach (var type in modelBuilder.Model.GetEntityTypes().ToList())
+                type.SetAnnotation("CustomIndex:CompositeIndexes", """[{"paths":["Holder"],"unique":true,"name":"ix_h"}]""");
+        });
+        Leaving.Answer Up(IEnumerable<(string, string[])> lines)
+        {
+            using var now = Leaving.Context(provider, ConfirmedDrops.With(Tables, lines));
+            return Leaving.Ask(now, Snapshot())[0];
+        }
+
+        var lines = ConfirmedDrops.Lines(Up([]).Refusal!.Message);
+        CollectionAssert.AreEquivalent(new[] { $"Entity<{typeof(Migrations.Sales.Account).FullName}>()", $"Entity<{typeof(Migrations.Purchasing.Account).FullName}>()" }, lines.Select(line => line.Entity).ToList());
+
+        var confirmed = Up(lines);
+        Assert.IsNull(confirmed.Refusal, $"{confirmed.Refusal}");
+        Assert.HasCount(2, confirmed.Shape);
+        Assert.IsTrue(confirmed.Shape.All(sql => sql.Contains("DROP INDEX ", StringComparison.Ordinal)), string.Join("\n", confirmed.Shape));
+        StringAssert.Contains(Leaving.MigrationsAdd(provider, Snapshot(), ConfirmedDrops.With(Tables, lines)), "DROP INDEX ");
+
+        foreach (var line in lines) Assert.HasCount(1, ConfirmedDrops.Objects(Up([line]).Refusal!.Message));
+    }
+
     private List<string> OnDisk()
         => [.. Directory.GetDirectories(fixtures, "Scaffolded*").Where(folder => Directory.GetFiles(folder, "*ModelSnapshot.cs").Length > 0).Select(folder => Path.GetFileName(folder)).Order(StringComparer.Ordinal)];
 

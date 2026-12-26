@@ -3,6 +3,7 @@ using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,16 @@ public sealed class LegacyDropTests
         public T? Of { get; set; }
     }
 
+    /// <summary>A generic class inside a generic one.</summary>
+    public static class Shelf<TRoom>
+    {
+        public sealed class Box<TContent>
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+        }
+    }
+
     /// <summary>The class a consumer has for the pets' table after a rewrite.</summary>
     public sealed class Companion
     {
@@ -69,6 +80,9 @@ public sealed class LegacyDropTests
         public string Name { get; set; } = "";
         public string Tag { get; set; } = "";
     }
+
+    /// <summary>What C# has in front of a class of this one's, where nothing is in scope.</summary>
+    private const string Here = "CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests";
 
     private static Action<DbContextOptionsBuilder<ModelOf>> On(Provider provider) => options =>
         ServicesExtension.Add(options.UseProvider(provider), "legacy drops", services => services
@@ -132,8 +146,8 @@ public sealed class LegacyDropTests
               'ux_pet_tag' on the table 'pets' (Test.Guard unique)
               'ux_plant' on the table 'garden.plants' (Test.Guard unique)
             A replacement is something of the same name on the same table, declared with SchemaKit or an index or a key of EF Core's. If an object was forgotten, declare it. If it is meant to go, or its replacement has another name, confirm the drop at the end of OnModelCreating, with 'using CodoMetis.EFCore.SchemaKit;' in the file:
-              modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name", "ux_pet_tag");
-              modelBuilder.Entity<Plant>().AcknowledgeLegacyDrop("ux_plant");
+              modelBuilder.Entity<CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests.Pet>().AcknowledgeLegacyDrop("ux_pet_name", "ux_pet_tag");
+              modelBuilder.Entity<CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests.Plant>().AcknowledgeLegacyDrop("ux_plant");
             The call can be deleted once the migration is there.
             """.ReplaceLineEndings("\n"),
             Refused(
@@ -293,11 +307,11 @@ public sealed class LegacyDropTests
         (string What, bool Excluded, Action<ModelBuilder> Now, string Entity)[] shapes =
         [
             ("the entity type is gone", true, Plants, gone),
-            ("the table is renamed", true, At("companions", excluded: true), "Entity<Pet>()"),
-            ("renamed and no longer excluded", true, At("companions", excluded: false), "Entity<Pet>()"),
-            ("renamed and excluded in one step", false, At("companions", excluded: true), "Entity<Pet>()"),
-            ("mapped to a view", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToView("pets")), "Entity<Pet>()"),
-            ("mapped to a query", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToSqlQuery("SELECT 1")), "Entity<Pet>()"),
+            ("the table is renamed", true, At("companions", excluded: true), $"Entity<{Here}.Pet>()"),
+            ("renamed and no longer excluded", true, At("companions", excluded: false), $"Entity<{Here}.Pet>()"),
+            ("renamed and excluded in one step", false, At("companions", excluded: true), $"Entity<{Here}.Pet>()"),
+            ("mapped to a view", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToView("pets")), $"Entity<{Here}.Pet>()"),
+            ("mapped to a query", true, And(Plants, m => m.Entity<Pet>().Ignore(x => x.Balls).ToSqlQuery("SELECT 1")), $"Entity<{Here}.Pet>()"),
         ];
 
         foreach (var (what, excluded, now, entity) in shapes)
@@ -342,7 +356,7 @@ public sealed class LegacyDropTests
         StringAssert.EndsWith(
             message,
             """
-              modelBuilder.Entity<Pet>().AcknowledgeLegacyDrop("ux_pet_name");
+              modelBuilder.Entity<CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests.Pet>().AcknowledgeLegacyDrop("ux_pet_name");
               modelBuilder.Entity("CodoMetis.EFCore.SchemaKit.Tests.Migrations.LegacyDropTests+Plant").AcknowledgeLegacyDrop("ux_plant", "ux_plant_id");
             The call can be deleted once the migration is there.
             The model no longer has 'plants', and the migration does not drop what the database has under that name: EF Core writes nothing for a table that is or was excluded from migrations. Map it again as the last migration has it, declare the object or confirm its drop, and take the table out of the model in the migration after that one.
@@ -430,7 +444,7 @@ public sealed class LegacyDropTests
 
         var message = Refused(provider, held, Owned);
         Assert.AreEqual(("ux_ball", "balls"), ConfirmedDrops.Objects(message).Single());
-        Assert.AreEqual("Entity<Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Owned, message);
     }
 
@@ -475,7 +489,7 @@ public sealed class LegacyDropTests
         var held = And(Notes, m => m.Entity<Note<List<int>>>().HasAnnotation(OldNamedGuardsReader.Name, "Text=ux_note"));
 
         var message = Refused(provider, held, Notes);
-        Assert.AreEqual("Entity<Note<List<int>>>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Note<System.Collections.Generic.List<int>>>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Notes, message);
 
         // As the line is compiled, ahead of everything else the model says of the class.
@@ -490,7 +504,7 @@ public sealed class LegacyDropTests
         static void Rewritten(ModelBuilder modelBuilder) => modelBuilder.Entity<Companion>().ToTable("pets");
 
         var message = Refused(provider, Held(), Rewritten);
-        Assert.AreEqual("Entity<Companion>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Companion>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, Held(), Rewritten, message);
     }
 
@@ -509,12 +523,100 @@ public sealed class LegacyDropTests
         var message = Refused(provider, held, Tables);
         var objects = ConfirmedDrops.Objects(message);
         CollectionAssert.AreEquivalent(new[] { "pets", "puppies" }, objects.Select(gone => gone.Table).ToList());
-        Assert.AreEqual("Entity<Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
+        Assert.AreEqual($"Entity<{Here}.Pet>()", ConfirmedDrops.Lines(message).Single().Entity);
         Followed(provider, held, Tables, message);
 
         var names = objects.Select(gone => gone.Name).Distinct().ToArray();
         var left = Refused(provider, held, And(Tables, m => m.Entity<Puppy>().AcknowledgeLegacyDrop(names)));
         Assert.AreEqual("pets", ConfirmedDrops.Objects(left).Single().Table);
+    }
+
+    /// <summary>
+    /// Two entity types of one short name, each with an object of one name (#680): a line for each,
+    /// which names its class in full. By the short name the two lines were one text, and pasted they
+    /// did not compile, or named one of the two classes twice.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    public void Two_entity_types_of_one_short_name_have_a_line_each(Provider provider)
+    {
+        static void Accounts(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Sales.Account>().ToTable("sales_accounts").Ignore(x => x.Terms);
+            modelBuilder.Entity<Purchasing.Account>().ToTable("purchasing_accounts").Ignore(x => x.Terms);
+        }
+        var held = And(Accounts, m =>
+        {
+            m.Entity<Sales.Account>().HasAnnotation(OldNamedGuardsReader.Name, "Holder=ix_h");
+            m.Entity<Purchasing.Account>().HasAnnotation(OldNamedGuardsReader.Name, "Holder=ix_h");
+        });
+
+        var message = Refused(provider, held, Accounts);
+        StringAssert.Contains(
+            message,
+            """
+              modelBuilder.Entity<CodoMetis.EFCore.SchemaKit.Tests.Migrations.Purchasing.Account>().AcknowledgeLegacyDrop("ix_h");
+              modelBuilder.Entity<CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account>().AcknowledgeLegacyDrop("ix_h");
+
+            """.ReplaceLineEndings("\n"));
+        Followed(provider, held, Accounts, message);
+        StringAssert.Contains(Leaving.MigrationsAdd(On(provider), Leaving.Written(On(provider), held), ConfirmedDrops.With(Accounts, ConfirmedDrops.Lines(message))), "DROP INDEX");
+
+        // Each line lets its own class's go and leaves the other's to be said.
+        foreach (var line in ConfirmedDrops.Lines(message))
+        {
+            var table = line.Entity.Contains(".Sales.", StringComparison.Ordinal) ? "purchasing_accounts" : "sales_accounts";
+            Assert.AreEqual(("ix_h", table), ConfirmedDrops.Objects(Refused(provider, held, ConfirmedDrops.With(Accounts, [line]))).Single());
+        }
+    }
+
+    /// <summary>
+    /// Every shape of a class compiles where the line is pasted, with no <c>using</c> for it: its full
+    /// name is C#'s and not EF Core's, which has a plus in front of a nested class. <see cref="ConfirmedDrops.With" />
+    /// compiles what it pastes, in every test that follows a message.
+    /// </summary>
+    [TestMethod]
+    public void The_line_names_a_class_of_every_shape_as_CSharp_writes_its_full_name()
+    {
+        Shape<Sales.Account>("CodoMetis.EFCore.SchemaKit.Tests.Migrations.Sales.Account", "Holder", account => account.Ignore(x => x.Terms));
+        Shape<Plant>($"{Here}.Plant");
+        Shape<PetOfNoNamespace>("PetOfNoNamespace");
+        Shape<Note<int>>($"{Here}.Note<int>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<int?>>($"{Here}.Note<int?>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<string[]>>($"{Here}.Note<string[]>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<(int, Provider)>>($"{Here}.Note<System.ValueTuple<int, {typeof(Provider).FullName}>>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Note<Dictionary<PetOfNoNamespace, Plant>>>($"{Here}.Note<System.Collections.Generic.Dictionary<PetOfNoNamespace, {Here}.Plant>>", "Text", note => note.Ignore(x => x.Of));
+        Shape<Shelf<int>.Box<Plant>>($"{Here}.Shelf<int>.Box<{Here}.Plant>");
+
+        static void Shape<T>(string name, string column = "Name", Action<EntityTypeBuilder<T>>? configure = null) where T : class
+        {
+            void Table(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<T>().ToTable("shapes");
+                configure?.Invoke(modelBuilder.Entity<T>());
+            }
+            var held = And(Table, m => m.Entity<T>().HasAnnotation(OldNamedGuardsReader.Name, $"{column}=ux_shape"));
+
+            var message = Refused(Provider.Npgsql, held, Table);
+            Assert.AreEqual($"Entity<{name}>()", ConfirmedDrops.Lines(message).Single().Entity);
+            Followed(Provider.Npgsql, held, Table, message);
+        }
+    }
+
+    /// <summary>One class of two entity types is no name for either: each is named as the model names it.</summary>
+    [TestMethod]
+    public void A_class_two_shared_types_have_is_not_what_the_line_names()
+    {
+        static void Shared(ModelBuilder modelBuilder)
+        {
+            modelBuilder.SharedTypeEntity<Plant>("Indoor").ToTable("indoor");
+            modelBuilder.SharedTypeEntity<Plant>("Outdoor").ToTable("outdoor");
+        }
+        var held = And(Shared, m => { foreach (var name in new[] { "Indoor", "Outdoor" }) m.SharedTypeEntity<Plant>(name).HasAnnotation(OldNamedGuardsReader.Name, "Name=ux_plant"); });
+
+        var message = Refused(Provider.Npgsql, held, Shared);
+        CollectionAssert.AreEqual(new[] { "Entity(\"Indoor\")", "Entity(\"Outdoor\")" }, ConfirmedDrops.Lines(message).Select(line => line.Entity).ToList());
+        Followed(Provider.Npgsql, held, Shared, message);
     }
 
     // ── The call ──

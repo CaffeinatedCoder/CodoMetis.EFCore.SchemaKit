@@ -119,10 +119,13 @@ internal static class LegacyDrops
 
     private static TableRef Ref(StoreObjectIdentifier table) => new(table.Schema is null ? null : new Identifier(table.Schema), new Identifier(table.Name));
 
-    // The type as C# writes it where Entity<…>() takes it, and the model's name for it otherwise: a
-    // shared type, such as a join table, has no class of its own, and a snapshot's has none at all.
+    // The class by its full name as C# writes it, so that the line compiles wherever it is pasted and
+    // is no other class of the same short name (issue 680). A type with a class of its own has EF Core's
+    // full name of it as its Name, Shop.Outer+Nested or Shop.Gen<int>, which differs from C#'s in the
+    // plus of a nested class alone. A shared type, such as a join table, has no class of its own, and
+    // a snapshot's has none at all: there it is the model's name for it.
     private static string EntityOf(IReadOnlyEntityType type)
         => type.HasSharedClrType || type.IsPropertyBag
             ? $"Entity({SchemaKitStrings.Quoted(type.Name)})"
-            : $"Entity<{type.ClrType.ShortDisplayName()}>()";
+            : $"Entity<{type.Name.Replace('+', '.')}>()";
 }

@@ -1032,6 +1032,13 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   `entityTypeBuilder.AcknowledgeLegacyDrop("name", …)`, the kernel's and unmarked, and the message
   prints the line for every such object at once. An `InvalidOperationException` without an id: the
   model is one the database can hold (#44).
+- **That line names the class by its full name as C# writes it, always** (#680, decided by the
+  coordinating session on 2026-12-26), `modelBuilder.Entity<Shop.Outer.Nested>()`: by its short name
+  two entity types of one short name had one line twice, and it compiled for neither
+  (`Two_entity_types_of_one_short_name_have_a_line_each`). It is EF Core's `Name` with a dot for the
+  plus of a nested class; a shared type, and an entity type only the snapshot has, is
+  `modelBuilder.Entity("…")` by its name as it is. No `global::` is written, so where something nearer
+  hides the namespace's first part, a class `Shop` in the namespace `Shop`, the line does not compile.
 - **It is asked when the target is the context's own model alone,** of the objects a legacy reader
   read (`DeclaredObject.OfAnEarlierPackage`) that are left over after the three matchings: Down
   creates them, and between two snapshots nobody can confirm
@@ -1063,7 +1070,9 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   place, confirmed, and with each name left out in turn. Beyond that migration nothing is refused:
   the next one is empty, and an object declared here and taken out later is an ordinary drop. A folder without a model of its tables
   fails, and so does a reader no folder has an annotation for. A test that leaves a 5.x object out
-  on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints.
+  on purpose confirms the drop: `ConfirmedDrops` follows the lines the message prints. It compiles
+  them, with the one `using` the message names, so a shape whose line does not compile fails wherever
+  a test meets it (`The_line_names_a_class_of_every_shape_as_CSharp_writes_its_full_name`).
 - **A declaration whose owner has no contributor is refused,** on either side, and there is no
   option that ignores one (#22, decided by the maintainer on 2026-12-22 against 2026-11-11). A
   model used on two databases declares inside `if (Database.IsNpgsql())`, which both messages

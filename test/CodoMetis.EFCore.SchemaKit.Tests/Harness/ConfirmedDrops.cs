@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -28,16 +30,41 @@ internal static partial class ConfirmedDrops
 
     public static bool Is(Exception refusal) => refusal is InvalidOperationException and not SchemaValidationException && Lines(refusal.Message).Count > 0;
 
-    /// <summary>A model with lines of the message in it: the entity type each names, by the name the line has for it.</summary>
-    public static Action<ModelBuilder> With(Action<ModelBuilder> build, IEnumerable<(string Entity, string[] Names)> lines) => modelBuilder =>
+    /// <summary>
+    /// A model with lines of the message in it, pasted at its end as the message says: compiled, with
+    /// the one <c>using</c> the message names and none for the entity type's namespace (#680).
+    /// </summary>
+    public static Action<ModelBuilder> With(Action<ModelBuilder> build, IEnumerable<(string Entity, string[] Names)> lines)
     {
-        build(modelBuilder);
-        foreach (var (entity, names) in lines)
+        var pasted = Pasted([.. lines.Select(line => $"modelBuilder.{line.Entity}.AcknowledgeLegacyDrop({string.Join(", ", line.Names.Select(name => SymbolDisplay.FormatLiteral(name, quote: true)))});")]);
+        return modelBuilder =>
         {
-            var type = modelBuilder.Model.GetEntityTypes().Single(type => entity == $"Entity<{type.ClrType.ShortDisplayName()}>()" || entity == $"Entity(\"{type.Name}\")");
-            modelBuilder.Entity(type.Name).AcknowledgeLegacyDrop(names);
-        }
-    };
+            build(modelBuilder);
+            pasted(modelBuilder);
+        };
+    }
+
+    // A grid pastes the same few lines again and again.
+    private static readonly ConcurrentDictionary<string, Action<ModelBuilder>> Compiled = new();
+
+    /// <summary>Lines as a consumer has them behind the paste. One that does not compile fails the test with the compiler's words.</summary>
+    public static Action<ModelBuilder> Pasted(params string[] lines) => Compiled.GetOrAdd(string.Join("\n        ", lines), static body =>
+    {
+        var code = $$"""
+            using CodoMetis.EFCore.SchemaKit;
+
+            public static class Paste
+            {
+                public static void OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder modelBuilder)
+                {
+                    {{body}}
+                }
+            }
+            """;
+        var assembly = Snapshots.Compiled(code, out var errors);
+        Assert.IsNotNull(assembly, $"The printed line does not compile:\n{errors}\n{code}");
+        return assembly.GetType("Paste")!.GetMethod("OnModelCreating")!.CreateDelegate<Action<ModelBuilder>>();
+    });
 
     /// <summary>
     /// The context of a model against a snapshot, with the drops confirmed the refusal asks for. A
