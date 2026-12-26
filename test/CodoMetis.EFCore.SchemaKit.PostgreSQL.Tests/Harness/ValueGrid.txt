@@ -893,13 +893,13 @@ money Decimal
   values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 92233720368547758.07 | 8 = -92233720368547758.08 | 9 = 92233720368547758.08
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0.0::money
-  C == 2: "C" = -5.5::money
+  C == 2: "C" = (-5.5)::money
   C == 3: "C" = 5.5::money
   C == 4: "C" = 1.234567::money
   C == 5: "C" = 1.23::money
   C == 6: "C" = 1.2346::money
   C == 7: "C" = 92233720368547758.07::money
-  C == 8: "C" = -92233720368547758.08::money
+  C == 8: "C" = (-92233720368547758.08)::money
   C == 9: "C" = 92233720368547758.08::money
   member == 1: "M" = 0
   member == 2: "M" = -5.5
@@ -911,13 +911,13 @@ money Decimal
   member == 8: "M" = -92233720368547758.08
   member == 9: "M" = 92233720368547758.08
   N != 1: "N" <> 0.0::money
-  N != 2: "N" <> -5.5::money
+  N != 2: "N" <> (-5.5)::money
   N != 3: "N" <> 5.5::money
   N != 4: "N" <> 1.234567::money
   N != 5: "N" <> 1.23::money
   N != 6: "N" <> 1.2346::money
   N != 7: "N" <> 92233720368547758.07::money
-  N != 8: "N" <> -92233720368547758.08::money
+  N != 8: "N" <> (-92233720368547758.08)::money
   N != 9: "N" <> 92233720368547758.08::money
   key C ?? 1: (coalesce("C", 0.0))
   key C ?? 2: (coalesce("C", -5.5))
@@ -1826,47 +1826,89 @@ time without time zone TimeSpan
   values: 1 = 00:00:00 | 2 = 1.02:03:04 | 3 = -1.02:03:04 | 4 = 02:03:04 | 5 = -02:03:04 | 6 = 1.00:00:00 | 7 = -1.00:00:00 | 8 = 1.02:03:04.5000000 | 9 = 02:03:04.1234567 | 10 = 02:03:04.1234560 | 11 = 02:03:04.1234570 | 12 = -10675199.02:48:05.4775808 | 13 = 10675199.02:48:05.4775807 | 14 = 02:03:04.5000000
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIME '00:00:00'
-  C == 2: "C" = TIME '02:03:04'
-  C == 3: "C" = TIME '02:03:04'
+  C == 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C == 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIME '02:03:04'
-  C == 5: "C" = TIME '02:03:04'
-  C == 6: "C" = TIME '00:00:00'
-  C == 7: "C" = TIME '00:00:00'
-  C == 8: "C" = TIME '02:03:04.5'
+  C == 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: "C" = TIME '24:00:00'
+  C == 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 9: "C" = TIME '02:03:04.123456'
   C == 10: "C" = TIME '02:03:04.123456'
   C == 11: "C" = TIME '02:03:04.123457'
-  C == 12: "C" = TIME '02:48:05.47758'
-  C == 13: "C" = TIME '02:48:05.47758'
+  C == 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C == 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 14: "C" = TIME '02:03:04.5'
   member == 1: "M" = TIME '00:00:00'
-  member == 2: "M" = TIME '02:03:04'
-  member == 3: "M" = TIME '02:03:04'
+  member == 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member == 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIME '02:03:04'
-  member == 5: "M" = TIME '02:03:04'
-  member == 6: "M" = TIME '00:00:00'
-  member == 7: "M" = TIME '00:00:00'
-  member == 8: "M" = TIME '02:03:04.5'
+  member == 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: "M" = TIME '24:00:00'
+  member == 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member == 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 9: "M" = TIME '02:03:04.123456'
   member == 10: "M" = TIME '02:03:04.123456'
   member == 11: "M" = TIME '02:03:04.123457'
-  member == 12: "M" = TIME '02:48:05.47758'
-  member == 13: "M" = TIME '02:48:05.47758'
+  member == 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member == 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 14: "M" = TIME '02:03:04.5'
+  C != 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIME '00:00:00'
-  N != 2: "N" <> TIME '02:03:04'
-  N != 3: "N" <> TIME '02:03:04'
+  N != 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  N != 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIME '02:03:04'
-  N != 5: "N" <> TIME '02:03:04'
-  N != 6: "N" <> TIME '00:00:00'
-  N != 7: "N" <> TIME '00:00:00'
-  N != 8: "N" <> TIME '02:03:04.5'
+  N != 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: "N" <> TIME '24:00:00'
+  N != 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 9: "N" <> TIME '02:03:04.123456'
   N != 10: "N" <> TIME '02:03:04.123456'
   N != 11: "N" <> TIME '02:03:04.123457'
-  N != 12: "N" <> TIME '02:48:05.47758'
-  N != 13: "N" <> TIME '02:48:05.47758'
+  N != 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  N != 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 14: "N" <> TIME '02:03:04.5'
+  member != 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")

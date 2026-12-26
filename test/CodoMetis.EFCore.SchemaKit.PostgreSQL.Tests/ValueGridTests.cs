@@ -23,12 +23,9 @@ public sealed class ValueGridTests
     private static readonly ValueGrid.Known[] Known =
     [
         // A value beside the column.
-        // Decided on 2026-12-26: refused, and 24:00 is written as what it is.
-        new("a time of day has no sign and no days", "#686", (cell, column, value) => value is TimeSpan span && IsTimeOfDay(column) && IsNoTimeOfDay(value) && (cell.IsLiteral || ValueGrid.IsComparedWith(cell, column, TimeOf(span)))),
-        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && !(IsTimeOfDay(column) && IsNoTimeOfDay(value)) && (cell.TakesMore || cell.Code is "22003")),
+        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && (cell.TakesMore || cell.Code is "22003")),
         new("a double or a float beside a numeric is another number", "#697", (cell, column, value) => IsFloatInNumeric(column) && (value is 0.1f || value is 0.1d && column.Store is "numeric") && cell.DiffersIn(row => row == cell.Number) || IsFloatInNumeric(column) && (value is double.Epsilon && !cell.IsLiteral && cell.TakesMore || value is float.Epsilon or double.Epsilon && cell.IsLiteral && cell.IsSilent)),
         new("a NaN or an infinity beside a numeric is the name of a column", "#697", (cell, column, _) => IsFloatInNumeric(column) && cell.Code is "42703"),
-        new("a negative amount of money", "#687", (cell, column, value) => column.Store is "money" && !IsPlain(cell) && value is < 0m && cell.Code is "42883"),
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
         new("a plain number beside money", "#690", (cell, column, value) => column.Store is "money" && IsPlain(cell) && cell.Code is "42883" or "42846"),
         new("a plain number beside a transaction's id", "#701", (cell, column, _) => column.Store is "xid" or "xid8" or "cid" && cell.Code is "42883" or "42804" or "42846"),
@@ -56,16 +53,9 @@ public sealed class ValueGridTests
     /// <summary>What <c>docs/where-the-database-answers-otherwise.md</c> says to a consumer, each a record of <c>LambdaOverARowLiveTests</c>.</summary>
     private const string Page = "docs/where-the-database-answers-otherwise.md";
 
-    private static bool IsTimeOfDay(ValueGrid.Column column) => column.Store is "time without time zone" && column.Clr == typeof(TimeSpan);
-
-    // Its hours, minutes and seconds, to the microsecond.
-    private static TimeSpan TimeOf(TimeSpan span) => new(Math.Abs(span.Ticks % TimeSpan.TicksPerDay) / 10 * 10);
-
     private static object? ValueOf(ValueGrid.Column column, int row) => row <= column.Values.Count ? column.Values[row - 1] : null;
 
     private static bool IsTheSameMoment(object? left, object? right) => left is DateTimeOffset a && right is DateTimeOffset b && a == b && a.Offset != b.Offset;
-
-    private static bool IsNoTimeOfDay(object? value) => value is TimeSpan span && (span < TimeSpan.Zero || span >= TimeSpan.FromDays(1));
 
     private static bool IsFloatInNumeric(ValueGrid.Column column) => column.Store.StartsWith("numeric", StringComparison.Ordinal) && (column.Clr == typeof(float) || column.Clr == typeof(double));
 
