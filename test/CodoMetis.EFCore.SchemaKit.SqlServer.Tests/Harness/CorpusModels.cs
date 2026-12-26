@@ -102,6 +102,9 @@ public static class CorpusModels
             ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("[Rank] > 1\nAND [Tag] = N'it''s'"), name: "IX_by_hand_on_two_lines"),
             ss.Nonclustered(x => x.QueueId, where: x => x.Open && Sql.Raw<bool>("{Rank} IN (1, 2)"), name: "IX_by_both"),
             ss.Nonclustered(x => x.QueueId, where: x => x.Open && Sql.Raw<bool>("{Rank} > 1 -- urgent"), name: "IX_by_both_with_a_comment"),
+            ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("[Tag] <> N'c:\\'; -- it's the root"), name: "IX_by_hand_with_a_terminator"),
+            ss.Nonclustered(x => x.QueueId, where: x => Sql.Raw<bool>("[Tag] <> N'c:\\'; -- it's the root"), fillFactor: 80, name: "IX_by_hand_with_a_terminator_and_an_option"),
+            ss.Nonclustered(x => x.QueueId, where: x => x.Open && Sql.Raw<bool>("[Tag] <> N'c:\\'; -- it's the root"), name: "IX_by_both_with_a_terminator"),
             ss.Nonclustered(x => x.QueueId, where: x => x.Open, name: "IX_added").AndWhere(x => x.DeletedOn == null),
         ]);
     }

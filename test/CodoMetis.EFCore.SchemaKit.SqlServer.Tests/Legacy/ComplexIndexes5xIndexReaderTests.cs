@@ -126,6 +126,22 @@ public sealed class ComplexIndexes5xIndexReaderTests
     }
 
     /// <summary>
+    /// One ahead of a comment that a backslash or a name could be read into goes too where an option
+    /// stands behind the filter: the server refused the way back (Msg 102, #670).
+    /// </summary>
+    [TestMethod]
+    public void A_filter_with_a_terminator_ahead_of_its_comment_is_created_again_by_the_way_back()
+    {
+        var (up, down) = BothWays<MovedIndexes.NothingDeclared>(
+            """[{"paths":["Kind"],"unique":false,"props":{"SqlServer:FillFactor":80},"filter":"{Nick} <> N'c:\\'; -- it's the root","name":"ix_ranked"}]""");
+
+        CollectionAssert.AreEqual(new[] { "DROP INDEX [ix_ranked] ON [accounts];" }, up);
+        CollectionAssert.AreEqual(
+            new[] { "EXEC(N'CREATE NONCLUSTERED INDEX [ix_ranked] ON [accounts] ([Kind]) WHERE [Nick] <> N''c:\\'' -- it''s the root \n WITH (FILLFACTOR = 80)');" },
+            down);
+    }
+
+    /// <summary>
     /// And it is the index the model declares, with the terminator and without it: nothing to do,
     /// up and down. The control is the same filter over another value.
     /// </summary>
