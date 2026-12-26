@@ -527,6 +527,29 @@ public sealed class SqlServerDialectLiveTests
     }
 
     /// <summary>
+    /// Where a comment ends, which the dialect's reading of a statement rests on
+    /// (<c>SqlServerText</c>, #670): a line comment at a line feed and at a carriage return by itself,
+    /// and at none of the three characters C# ends a line at besides, and <c>/*/</c> opens a comment
+    /// and closes none. In a constant handed to <c>EXEC</c> as in a statement by itself.
+    /// </summary>
+    [TestMethod]
+    [DataRow("SELECT 1 -- c\n+ 2", "3", DisplayName = "A line feed ends a line comment")]
+    [DataRow("SELECT 1 -- c\r\n+ 2", "3", DisplayName = "Both do")]
+    [DataRow("SELECT 1 -- c\r+ 2", "3", DisplayName = "A carriage return by itself does")]
+    [DataRow("SELECT 1 -- c\u0085+ 2", "1", DisplayName = "U+0085 does not")]
+    [DataRow("SELECT 1 -- c\u2028+ 2", "1", DisplayName = "U+2028 does not")]
+    [DataRow("SELECT 1 -- c\u2029+ 2", "1", DisplayName = "U+2029 does not")]
+    [DataRow("SELECT 1 /*/ + 1 */ + 2", "3", DisplayName = "A block comment that begins with its end's sign")]
+    public void A_comment_ends_where_the_dialect_reads_its_end(string statement, string answer)
+    {
+        using var database = new LiveDatabase();
+        using var context = Contexts.Of<Models.Bare>();
+
+        CollectionAssert.AreEqual(new[] { answer }, database.Column(statement));
+        CollectionAssert.AreEqual(new[] { answer }, database.Column($"EXEC({context.Dialect().StatementConstant(statement)})"));
+    }
+
+    /// <summary>
     /// Why the dialect refuses a backslash at the end of a line: the server reads it in a
     /// constant as a line that goes on, and takes it out with the line break
     /// (<c>A_text_the_constant_cannot_carry_on_every_way_has_a_finding_and_is_written</c>). A record: when the server

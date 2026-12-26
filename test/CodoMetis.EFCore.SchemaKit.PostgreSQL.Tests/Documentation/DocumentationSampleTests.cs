@@ -118,6 +118,15 @@ public sealed partial class DocumentationSampleTests
             public AccountSettings Payload { get; set; } = new();
         }
 
+        // A line an error prints names the class with its namespace.
+        namespace Shop
+        {
+            public sealed class Account
+            {
+                public int Id { get; set; }
+            }
+        }
+
         public sealed class AccountContact
         {
             public string Phone { get; set; } = "";

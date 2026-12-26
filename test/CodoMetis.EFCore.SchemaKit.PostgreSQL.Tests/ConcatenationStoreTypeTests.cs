@@ -1,5 +1,10 @@
 using System.Linq.Expressions;
+using System.Text.Json;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -74,6 +79,8 @@ public sealed class ConcatenationStoreTypeTests
     [TestMethod]
     [DataRow("jsonb", "({Code} || coalesce({Maybe}::text, ''))", "(({Total} || coalesce({Maybe}::text, '')) || {Code})")]
     [DataRow("json", "({Code} || coalesce({Maybe}::text, ''))", "(({Total} || coalesce({Maybe}::text, '')) || {Code})")]
+    [DataRow("jsonpath", "({Code} || coalesce({Maybe}::text, ''))", "(({Total} || coalesce({Maybe}::text, '')) || {Code})")]
+    [DataRow("lquery", "({Code} || coalesce({Maybe}::text, ''))", "(({Total} || coalesce({Maybe}::text, '')) || {Code})")]
     [DataRow("seg", "({Code} || coalesce({Maybe}::text, ''))", "(({Total} || coalesce({Maybe}::text, '')) || {Code})")]
     [DataRow("xml", "({Code} || coalesce({Maybe}, ''))", "(({Total}::text || coalesce({Maybe}, '')) || {Code})")]
     [DataRow("ltree", "({Code} || coalesce({Maybe}, ''))", "(({Total} || coalesce({Maybe}, '')) || {Code})")]
@@ -81,6 +88,107 @@ public sealed class ConcatenationStoreTypeTests
     {
         Assert.AreEqual(behindAText, Stored(storeType, x => x.Code + x.Maybe));
         Assert.AreEqual(behindANumber, Stored(storeType, x => x.Total + (x.Maybe + x.Code)));
+    }
+
+    public sealed class Letter
+    {
+        public int Id { get; set; }
+        public int Total { get; set; }
+        public string Code { get; set; } = "";
+        public string Doc { get; set; } = "";
+        public string Json { get; set; } = "";
+        public string? Maybe { get; set; }
+        public JsonElement Body { get; set; }
+        public string Path { get; set; } = "";
+        public string Leaf { get; set; } = "";
+        public string Label { get; set; } = "";
+        public string Tags { get; set; } = "";
+        public LetterExtra Extra { get; set; } = new();
+    }
+
+    public sealed class LetterExtra
+    {
+        public string Note { get; set; } = "";
+        public string? Hint { get; set; }
+        public string Raw { get; set; } = "";
+        public string Raw2 { get; set; } = "";
+    }
+
+    private static string Stored(Expression<Func<Letter, string>> key)
+    {
+        using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), m => m.Entity<Letter>(letter =>
+        {
+            foreach (var property in new[] { "Doc", "Maybe" }) letter.Property(property).HasColumnType("jsonb");
+            foreach (var property in new[] { "Path", "Leaf" }) letter.Property(property).HasColumnType("ltree");
+            letter.Property(x => x.Json).HasColumnType("json");
+            letter.Property(x => x.Label).HasColumnType("ext.ltree");
+            letter.Property(x => x.Tags).HasColumnType("jsonb[]");
+            letter.ComplexProperty(x => x.Extra, extra =>
+            {
+                extra.ToJson();
+                extra.Property(x => x.Note).HasColumnType("xml");
+                extra.Property(x => x.Hint).HasColumnType("jsonpath");
+                extra.Property(x => x.Raw).HasColumnType("json");
+                extra.Property(x => x.Raw2).HasColumnType("json");
+            });
+            letter.DeclarePostgres(pg => [pg.BTree(key, name: "ix")]);
+        }));
+        return ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Letter))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString();
+    }
+
+    /// <summary>
+    /// What the server takes for its types is written as it was, whatever is beside the string. <c>ConcatenationGridLiveTests</c>
+    /// of the kernel's tests holds it for every operand beside every other.
+    /// </summary>
+    [TestMethod]
+    public void What_the_server_takes_is_not_moved()
+    {
+        (Expression<Func<Letter, string>> Key, string Written)[] rows =
+        [
+            // Two jsonb are one type, also where one is a JsonElement to C#.
+            (x => x.Doc + x.Body, "({Doc} || {Body})"),
+            (x => x.Doc + (x.Body + x.Code), "(({Doc} || {Body}) || {Code})"),
+            (x => x.Body + (x.Doc + x.Code), "(({Body} || {Doc}) || {Code})"),
+
+            // A member of a document is read as a text, whatever type it states.
+            (x => x.Extra.Note + x.Total, "({Extra.Note} || {Total})"),
+            (x => x.Total + (x.Extra.Note + x.Code), "(({Total} || {Extra.Note}) || {Code})"),
+            (x => x.Code + x.Extra.Hint, "({Code} || coalesce({Extra.Hint}, ''))"),
+            (x => x.Extra.Raw + x.Extra.Raw2, "({Extra.Raw} || {Extra.Raw2})"),
+            (x => x.Path + x.Extra.Note, "({Path} || {Extra.Note})"),
+
+            // An array is joined with another.
+            (x => x.Tags + x.Tags, "({Tags} || {Tags})"),
+        ];
+
+        foreach (var (key, written) in rows) Assert.AreEqual(written, Stored(key), key.ToString());
+    }
+
+    /// <summary>
+    /// And what it rejects stays rejected where a cast would have it take another value than the lambda's: with an
+    /// <c>ltree</c> further back, by any name of the type, and behind two <c>jsonb</c>, which it merges.
+    /// </summary>
+    [TestMethod]
+    public void No_cast_has_the_server_take_another_value()
+    {
+        (Expression<Func<Letter, string>> Key, string Written)[] rows =
+        [
+            (x => x.Path + (x.Total + x.Leaf), "(({Path} || {Total}) || {Leaf})"),
+            (x => x.Total + (x.Doc + x.Path), "(({Total} || {Doc}) || {Path})"),
+            (x => x.Total + (x.Doc + x.Label), "(({Total} || {Doc}) || {Label})"),
+            (x => x.Maybe + x.Path, "(coalesce({Maybe}, '') || {Path})"),
+            (x => x.Path + x.Maybe, "({Path} || coalesce({Maybe}, ''))"),
+            (x => x.Doc + (x.Doc + x.Maybe), "(({Doc} || {Doc}) || coalesce({Maybe}, ''))"),
+            (x => x.Doc + (x.Extra.Raw + x.Maybe), "(({Doc} || {Extra.Raw}) || coalesce({Maybe}, ''))"),
+            (x => "1" + (x.Doc + x.Maybe), "(('1' || {Doc}) || coalesce({Maybe}, ''))"),
+        ];
+
+        foreach (var (key, written) in rows) Assert.AreEqual(written, Stored(key), key.ToString());
+
+        // The controls: a json and a jsonb have no operator, and neither has a JsonElement and a number (#656).
+        Assert.AreEqual("({Doc}::text || {Json})", Stored(x => x.Doc + x.Json));
+        Assert.AreEqual("({Body}::text || {Json})", Stored(x => x.Body + x.Json));
+        Assert.AreEqual("(({Total}::text || {Total}) || coalesce({Maybe}::text, ''))", Stored(x => x.Total + (x.Total + x.Maybe)));
     }
 
     /// <summary>A text by any name, and a type the package does not know, which may be a domain over one: no cast, as before.</summary>
@@ -93,6 +201,10 @@ public sealed class ConcatenationStoreTypeTests
     [DataRow("name")]
     [DataRow("email")]
     [DataRow("ext.mood")]
+    // By another name than PostgreSQL's own a type is not known, and the server's to reject beside a number.
+    [DataRow("pg_catalog.jsonb")]
+    [DataRow("\"jsonb\"")]
+    [DataRow("jsonb[]")]
     public void A_string_that_is_a_text_to_the_server_has_no_cast(string storeType)
     {
         Assert.AreEqual("(({Total} || {Doc}) || {Code})", Stored(storeType, x => x.Total + (x.Doc + x.Code)));

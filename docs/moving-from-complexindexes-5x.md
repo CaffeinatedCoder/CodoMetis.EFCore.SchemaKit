@@ -127,8 +127,13 @@ table ([#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/iss
 again. The call is in the namespace `CodoMetis.EFCore.SchemaKit`:
 
 ```csharp
-modelBuilder.Entity<Account>().AcknowledgeLegacyDrop("ux_account_email_active");
+modelBuilder.Entity<global::Shop.Account>().AcknowledgeLegacyDrop("ux_account_email_active");
 ```
+
+The line names your class in full. So you need no `using` for the class, and two classes that are both
+called `Account` have a line each (`Two_entity_types_of_one_short_name_have_a_line_each`). With
+`global::` in front it means the same class in every file, also where a class or a namespace of
+yours has the same name as the first part (`The_line_names_its_class_wherever_it_is_pasted`).
 
 The migration then drops the index. You can delete the line once you have the migration: it is not
 written into the snapshot, and later migrations do not need it.

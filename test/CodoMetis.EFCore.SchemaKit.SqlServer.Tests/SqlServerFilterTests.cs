@@ -683,6 +683,52 @@ public sealed class SqlServerFilterTests
             control.GetDifferences(other.Relational(), ended.WrittenSnapshot()).Sql());
     }
 
+    /// <summary>
+    /// A terminator ahead of a last comment that another database could read as part of a value or a
+    /// name: the kernel leaves it, and SQL Server's dialect takes it out where an option or a
+    /// parenthesis stands behind it, which the server refused (Msg 102, #670). With nothing behind
+    /// it the server took it, and the statement is the one it was. The server's word is
+    /// <c>HostileTextTests</c>'.
+    /// </summary>
+    [TestMethod]
+    [DataRow("[Tag] <> N'c:\\'; -- it's the root", "[Tag] <> N''c:\\'' -- it''s the root", DisplayName = "Behind a backslash at a string's end")]
+    [DataRow("[it's] <> N'a'; -- it's", "[it''s] <> N''a'' -- it''s", DisplayName = "Behind a name with an apostrophe")]
+    [DataRow("[Tag] <> N'c:\\'; /* one /* in '' */ '' */ ; -- it's", "[Tag] <> N''c:\\'' /* one /* in '''' */ '''' */  -- it''s", DisplayName = "Two, with a comment in another between them")]
+    public void A_terminator_only_SQL_Servers_reading_knows_is_taken_out_ahead_of_what_the_package_writes(string where, string written)
+    {
+        const string start = "EXEC(N'CREATE NONCLUSTERED INDEX [IX_filtered] ON [Tickets] ([QueueId]) WHERE ";
+
+        Assert.AreEqual($"{start}{written} \n {EveryOption}');", EveryOptionBehind(x => Sql.Raw<bool>(where)));
+        Assert.AreEqual($"{start}(({written} \n) AND [Open] = CAST(1 AS bit)) {EveryOption}');", EveryOptionBehind(x => Sql.Raw<bool>(where) && x.Open));
+        Assert.AreEqual(where, FilterOf(x => Sql.Raw<bool>(where)));
+
+        // What is stored is what was written, and a model against its own snapshot is nothing to do;
+        // the way back from one without the index creates it.
+        using var context = ByHand(where, fillFactor: 80);
+        using var bare = Tickets.Bare();
+        var snapshot = context.WrittenSnapshot();
+        StringAssert.Contains(Stored(context.Entity()).Single().Value!.ToString()!, "; ");
+        Assert.IsFalse(context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().HasDifferences(snapshot, context.Relational()));
+        CollectionAssert.AreEqual(
+            new[] { $"{start}{written} \n WITH (FILLFACTOR = 80)');" },
+            bare.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().GetDifferences(bare.Relational(), snapshot).Sql());
+    }
+
+    /// <summary>
+    /// A record: it is taken out of the statement and not of the descriptor, which is the kernel's
+    /// reading. So the model that takes it off rebuilds the index, which was not needed.
+    /// </summary>
+    [TestMethod]
+    public void One_only_SQL_Servers_reading_knows_is_still_another_index_without_it()
+    {
+        using var was = ByHand("[Tag] <> N'c:\\'; -- it's the root", fillFactor: 80);
+        using var now = ByHand("[Tag] <> N'c:\\' -- it's the root", fillFactor: 80);
+
+        var rebuilt = now.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsModelDiffer>().GetDifferences(was.WrittenSnapshot(), now.Relational()).Sql();
+
+        CollectionAssert.AreEqual(new[] { DropFiltered, was.First().Sql().Single() }, rebuilt);
+    }
+
     // ── A comment at the end of SQL written by hand (#521, #546) ──
 
     private const string EveryOption = "WITH (FILLFACTOR = 70, ONLINE = ON, SORT_IN_TEMPDB = ON, DATA_COMPRESSION = PAGE)";

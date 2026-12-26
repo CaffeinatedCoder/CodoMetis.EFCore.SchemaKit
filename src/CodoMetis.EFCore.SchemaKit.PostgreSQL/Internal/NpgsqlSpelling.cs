@@ -96,11 +96,12 @@ internal sealed class NpgsqlSpelling : SqlSpelling
 
     // PostgreSQL's || returns NULL for a NULL operand. An operand that can be null is wrapped as
     // Npgsql's queries wrap it; one that is no string is cast to text first, as COALESCE needs
-    // one type. So is a string in a column whose type has no empty text: coalesce("Doc", '') over a jsonb
-    // is 22P02 wherever it stands, in EF Core's query too (#673).
+    // one type.
     /// <inheritdoc />
     public override string ConcatenationOperand(SpelledOperand operand)
-        => !operand.CanBeNull ? operand.Sql : CoalescesWithAnEmptyText(operand) ? $"coalesce({operand.Sql}, '')" : Text(operand);
+        => !operand.CanBeNull             ? operand.Sql
+         : operand.Type == typeof(string) ? $"coalesce({operand.Sql}, '')"
+         :                                  Text(operand);
 
     private static string Text(SpelledOperand operand)
         => operand.CanBeNull ? $"coalesce({operand.Sql}::text, '')" : operand.Sql.StartsWith('-') ? $"({operand.Sql})::text" : $"{operand.Sql}::text";
@@ -113,18 +114,51 @@ internal sealed class NpgsqlSpelling : SqlSpelling
     // x.TenantId + (x.Year + x.Number) was ("TenantId" || ("Year" || "Number")) until #519, and
     // (("TenantId" || "Year") || "Number") had no operator (#656). So the first operand is made a text
     // where the second is none either, and nowhere else: behind it every || has the text on its left.
-    //
-    // Whether one is a text is its column's to say: a string in a jsonb or an xml is one to C# alone, and beside a
-    // number the server has no operator for it (#673). What the server takes is written as it is, also where it joins
-    // otherwise than C#: a key is there for EF Core's query, which has the same operator, and a condition is refused (#688).
     /// <inheritdoc />
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
         var written = operands.Select(ConcatenationOperand).ToList();
-        if (!IsText(operands[0]) && !IsText(operands[1]) && !HasAnOperatorOfItsOwn(operands[0], operands[1]))
+
+        CastWhatIsNoTextInItsColumn(operands, written);
+        if (!IsATextToCSharp(operands[0]) && !IsATextToCSharp(operands[1]))
             written[0] = Text(operands[0]);
 
         return written.Aggregate((left, right) => Concatenation(left, right));
+
+        // One that can be null is written as a text already. An object is a text with a store type of its
+        // own that the lambda casts, (object)x.Code over a varchar(10).
+        static bool IsATextToCSharp(SpelledOperand operand) => operand.CanBeNull || IsAStringToCSharp(operand);
+    }
+
+    // A string in a jsonb or an xml column is a text to C# alone, and its column says so (#673). Only what the server
+    // rejects for the types is cast: beside a number it has no operator (42883), and coalesce("Doc", '') over a type whose
+    // values the empty text is none of is 22P02 wherever it stands, in EF Core's query too. What it takes is written as
+    // before, also where it joins otherwise than C#: a key is there for EF Core's query, which has the same operator, and a
+    // condition is refused (#688).
+    private static void CastWhatIsNoTextInItsColumn(IReadOnlyList<SpelledOperand> operands, List<string> written)
+    {
+        // Two jsonb the server merges, whatever they are to C#, a JsonElement as well, and a literal beside one it reads as
+        // JSON. A cast further back would have it take that in place of rejecting the whole. What nobody told the type of may be
+        // one: a member of a document that is stated json is read as a jsonb, and SQL written by hand is anything.
+        var (first, second) = (operands[0], operands[1]);
+        if (MayBeJsonb(first) && MayBeJsonb(second))
+            return;
+
+        // A text in front of an ltree is joined to it with a dot: "Total"::text || "Path" is the ltree 5.a.b. So is a cast in
+        // front of one. What a type the package does not know does with a text nobody knows: ext.ltree does the same, and a
+        // domain may be over one.
+        if (!operands.Any(MayJoinATextAsItself))
+            for (var i = 0; i < operands.Count; i++)
+                if (operands[i].CanBeNull && IsNoText(operands[i]) && !PgKeyTypes.HasAnEmptyText(operands[i].StoreType!))
+                    written[i] = Text(operands[i]);
+
+        if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself))
+            written[0] = Text(first);
+
+        // One that can be null is the text it is cast to.
+        static bool MayBeJsonb(SpelledOperand operand) => operand.StoreType is { } storeType ? !operand.CanBeNull && PgKeyTypes.NameOf(storeType) is "jsonb" : IsAStringToCSharp(operand);
+
+        static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
     }
 
     // By what Concatenation writes, step by step. Behind the first two there is a text on the left, and a text in front of
@@ -144,26 +178,17 @@ internal sealed class NpgsqlSpelling : SqlSpelling
             return IsStoredAs(operands[i], "ltree") ? i > 1 || IsText(other) || IsStoredAs(other, "ltree")
                  : i < 2 && IsStoredAs(operands[i], "jsonb") && (IsStoredAs(other, "jsonb") || other.IsValue && IsAStringToCSharp(other));
         }
+
+        // By any name of the type: the operator is the same for ext.ltree.
+        static bool IsStoredAs(SpelledOperand operand, string type)
+            => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, type) && !(IsNoText(operand) && IsText(operand));
     }
 
-    // Two jsonb are merged by an operator of the type's own. An ltree has one for a text in front of it too, which puts
-    // a dot between them: "Total"::text || "Path" is 5.a.b, so a cast there would make of what the server rejects another
-    // value than the lambda's.
-    private static bool HasAnOperatorOfItsOwn(SpelledOperand first, SpelledOperand second)
-        => IsStoredAs(second, "ltree") || IsStoredAs(first, "jsonb") && IsStoredAs(second, "jsonb");
-
-    private static bool IsStoredAs(SpelledOperand operand, string type) => !IsText(operand) && IsStoredAsNoText(operand) && PgKeyTypes.NameOf(operand.StoreType!) == type;
-
-    // Whether an operand is a text as it is written by itself: one that can be null is cast there, but for a string in a
-    // column whose type has an empty text. An object is a text with a store type of its own that the lambda casts,
-    // (object)x.Code over a varchar(10).
+    // As they are written: a string that can be null is a text unless it is coalesced as what its column is.
     private static bool IsText(SpelledOperand operand)
-        => IsStoredAsNoText(operand) ? operand.CanBeNull && !CoalescesWithAnEmptyText(operand) : operand.CanBeNull || IsAStringToCSharp(operand);
+        => IsNoText(operand) ? operand.CanBeNull && !(operand.Type == typeof(string) && PgKeyTypes.HasAnEmptyText(operand.StoreType!)) : operand.CanBeNull || IsAStringToCSharp(operand);
 
-    private static bool CoalescesWithAnEmptyText(SpelledOperand operand)
-        => operand.Type == typeof(string) && (!IsStoredAsNoText(operand) || PgKeyTypes.HasAnEmptyText(operand.StoreType!));
-
-    private static bool IsStoredAsNoText(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNoText(storeType);
+    private static bool IsNoText(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNoText(storeType);
 
     private static bool IsAStringToCSharp(SpelledOperand operand) => operand.Type == typeof(string) || operand.Type == typeof(char) || operand.Type == typeof(object);
 

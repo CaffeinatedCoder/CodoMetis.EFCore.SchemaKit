@@ -374,6 +374,57 @@ public sealed class SqlServerDialectTests
     }
 
     /// <summary>
+    /// A terminator that only blanks, comments and further ones part from a parenthesis or from
+    /// <c>WITH (</c> ends no statement and is taken out, in a constant and in a statement by itself, by
+    /// SQL Server's own reading of what is a string, a name and a comment (#670). What the server
+    /// takes, and what is a consumer's own to have refused, is the text it was.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a <> N'c:\\'; -- it's\n WITH (X = 1)", "a <> N'c:\\' -- it's\n WITH (X = 1)", DisplayName = "Behind a backslash at a string's end")]
+    [DataRow("[it's] <> N'a'; -- it's\n) AND b", "[it's] <> N'a' -- it's\n) AND b", DisplayName = "Behind a name in brackets with an apostrophe")]
+    [DataRow("[a]]'] = 1; -- c\n)", "[a]]'] = 1 -- c\n)", DisplayName = "Behind a name with a bracket and an apostrophe")]
+    [DataRow("\"it's\" = 1; -- c\n)", "\"it's\" = 1 -- c\n)", DisplayName = "Behind a name in double quotes with an apostrophe")]
+    [DataRow("a /* one /* in */ it's */; -- c\n)", "a /* one /* in */ it's */ -- c\n)", DisplayName = "Behind a comment that holds another")]
+    [DataRow("a; /* one /* in */ it's ) */ )", "a /* one /* in */ it's ) */ )", DisplayName = "Ahead of a comment that holds another")]
+    [DataRow("a; /* ; */ ;; WITH (X = 1)", "a /* ; */  WITH (X = 1)", DisplayName = "Three, with a comment between them")]
+    [DataRow("a;)", "a)", DisplayName = "With nothing between")]
+    [DataRow("(a; -- b\n) AND (c; -- d\n) WITH (X = 1)", "(a -- b\n) AND (c -- d\n) WITH (X = 1)", DisplayName = "One in each of two parentheses")]
+    [DataRow("a <> $$; -- b$$\n)", "a <> $$ -- b$$\n)", DisplayName = "Two dollar signs are no quote")]
+    [DataRow("a <> N''; -- it's\n)", "a <> N'' -- it's\n)", DisplayName = "Behind an empty string")]
+    [DataRow("a = 1; -- c\r)", "a = 1 -- c\r)", DisplayName = "Behind it a comment that ends at a carriage return")]
+    [DataRow("a; WITH(X = 1)", "a WITH(X = 1)", DisplayName = "Ahead of options without a blank")]
+    [DataRow("a; with (X = 1)", "a with (X = 1)", DisplayName = "Ahead of options in lower case")]
+    [DataRow("a;\tWITH\t(X = 1)", "a\tWITH\t(X = 1)", DisplayName = "Ahead of options behind a tab")]
+    [DataRow("a;\nWITH\n(X = 1)", "a\nWITH\n(X = 1)", DisplayName = "Ahead of options behind a line feed")]
+    [DataRow("a;\rWITH\r(X = 1)", "a\rWITH\r(X = 1)", DisplayName = "Ahead of options behind a carriage return")]
+    [DataRow("a /*/ ;) */ )", null, DisplayName = "In a comment that begins with its end's sign")]
+    [DataRow("a <> N'' AND b <> N';)'", null, DisplayName = "In a string behind an empty one")]
+    [DataRow("a = N';)' AND b = '; WITH (c'", null, DisplayName = "In a string")]
+    [DataRow("a = N'it''s;)' AND [b;)]]; WITH (] = 1 AND \"c;)\" = 1", null, DisplayName = "In a name, and in a string behind a doubled quote")]
+    [DataRow("a -- b;)\n WITH (X = 1)", null, DisplayName = "In a line comment")]
+    [DataRow("a /* b;) /* ; WITH ( */ ;) */ WITH (X = 1)", null, DisplayName = "In a comment that holds another")]
+    [DataRow("a; -- it's", null, DisplayName = "With nothing but a comment behind it")]
+    [DataRow("(a; AND (b))", null, DisplayName = "In the middle")]
+    [DataRow("a;; b; -- c\n;", null, DisplayName = "Two statements, and an empty one")]
+    [DataRow("SELECT 1; WITH x AS (SELECT 1 AS a) SELECT a FROM x;", null, DisplayName = "Ahead of a common table expression")]
+    [DataRow("a = 1;WITH (X = 1)", null, DisplayName = "One without which two words would be one")]
+    [DataRow("a; -- ) WITH (X = 1)", null, DisplayName = "Ahead of a parenthesis in a comment")]
+    [DataRow("a; ')", null, DisplayName = "Ahead of a string that does not end")]
+    public void A_terminator_that_ends_nothing_is_taken_out(string sql, string? written)
+    {
+        using var context = Contexts.Of<Models.Bare>();
+        var dialect = context.Dialect();
+        written ??= sql;
+
+        Assert.AreEqual(written, dialect.Carried(sql));
+        Assert.AreEqual("N'" + written.Replace("'", "''", StringComparison.Ordinal) + "'", dialect.StatementConstant(sql));
+
+        // Within the constant it is out already: around it nothing is left to do, however often it is asked.
+        var whole = $"EXEC({dialect.StatementConstant(sql)});";
+        Assert.AreEqual(whole, dialect.Carried(whole));
+    }
+
+    /// <summary>
     /// For every text without a line break, which the provider's literal writes as one constant,
     /// the constant is that literal, character for character, at any length. So the filtered
     /// index, which went from its statement to a constant through the literal until issue 156,
@@ -416,6 +467,8 @@ public sealed class SqlServerDialectTests
     [DataRow("SELECT 1\n\tGO", "GO", DisplayName = "GO last, behind a tab")]
     [DataRow("SELECT N'a\nb'", "inside a string", DisplayName = "a line break in a string")]
     [DataRow("SELECT N'it''s\r\n'", "inside a string", DisplayName = "a line break in a string behind a doubled quote")]
+    [DataRow("SELECT N'a\rb'", "inside a string", DisplayName = "a carriage return in a string")]
+    [DataRow("SELECT 1 -- it's\r+ N'a\nb'", "inside a string", DisplayName = "a line break in a string behind a comment that ends at a carriage return")]
     [DataRow("SELECT 1 AS [a\nb]", "delimited name", DisplayName = "a line break in a name in brackets")]
     [DataRow("SELECT 1 AS [a]]\nb]", "delimited name", DisplayName = "a line break in a name behind a doubled bracket")]
     [DataRow("SELECT 1 AS \"a\r\nb\"", "delimited name", DisplayName = "a line break in a name in double quotes")]
@@ -437,7 +490,9 @@ public sealed class SqlServerDialectTests
     /// </summary>
     [TestMethod]
     [DataRow("SELECT N'it''s'\nAS [x]]y]\nFROM t")]
+    [DataRow("SELECT N''\nAS x, N'a'\nAS y", DisplayName = "an empty string ahead of a line break")]
     [DataRow("-- it's\nSELECT 1")]
+    [DataRow("SELECT 1 /*/ it's */\nAS x", DisplayName = "a quote in a comment that begins with its end's sign")]
     [DataRow("/* it's\n[ */ SELECT 1\nAS x")]
     [DataRow("/* one /* in */ it's */\nSELECT 1", DisplayName = "a quote in a comment, behind the end of one inside it")]
     [DataRow("SELECT N'--'\nAS x")]

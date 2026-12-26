@@ -102,8 +102,11 @@ EXEC(N'CREATE NONCLUSTERED INDEX [IX_behind_a_null_test] ON [Tickets] ([QueueId]
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_bigint] ON [Tickets] ([QueueId]) WHERE [Size] = CAST(5 AS bigint)');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_both] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(1 AS bit) AND ([Rank] IN (1, 2)))');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_both_with_a_comment] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(1 AS bit) AND ([Rank] > 1 -- urgent ⏎))');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_both_with_a_terminator] ON [Tickets] ([QueueId]) WHERE ([Open] = CAST(1 AS bit) AND ([Tag] <> N''c:\'' -- it''s the root ⏎))');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_hand] ON [Tickets] ([QueueId]) WHERE [Rank] IN (1, 2)');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_hand_on_two_lines] ON [Tickets] ([QueueId]) WHERE [Rank] > 1⏎AND [Tag] = N''it''''s''');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_hand_with_a_terminator] ON [Tickets] ([QueueId]) WHERE [Tag] <> N''c:\''; -- it''s the root');
+EXEC(N'CREATE NONCLUSTERED INDEX [IX_by_hand_with_a_terminator_and_an_option] ON [Tickets] ([QueueId]) WHERE [Tag] <> N''c:\'' -- it''s the root ⏎ WITH (FILLFACTOR = 80)');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_date] ON [Tickets] ([QueueId]) WHERE [ClosedOn] > ''2026-01-01T00:00:00.0000000''');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_decimal] ON [Tickets] ([QueueId]) WHERE [Cost] >= 9.5');
 EXEC(N'CREATE NONCLUSTERED INDEX [IX_enum] ON [Tickets] ([QueueId]) WHERE [State] = N''Closed''');

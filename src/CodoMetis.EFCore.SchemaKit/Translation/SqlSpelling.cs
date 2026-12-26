@@ -35,9 +35,10 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// </param>
 /// <param name="StoreType">
 /// The store type of the operand as the model has it, <c>jsonb</c> or <c>varchar(10)</c>, where the operand is a
-/// column or a member of a JSON document, or a <c>??</c> whose columns all have that one. Null for anything
-/// else, whose type the database works out or only SQL written by hand knows: a value, what a function or a
-/// concatenation makes, a cast. Null too where the lambda is written. A <see cref="string" /> says what
+/// column, or a <c>??</c> whose columns all have that one. Null for anything else, whose type the database works
+/// out or only SQL written by hand knows: a value, what a function or a concatenation makes, a cast. A member of
+/// a JSON document is among them: its type is that of the SQL the dialect reads it by, <c>-&gt;&gt;</c> or
+/// <c>JSON_VALUE</c>, and not the one the model states. Null too where the lambda is written. A <see cref="string" /> says what
 /// C# reads and not what the database holds: PostgreSQL joins no two of an integer and a <c>jsonb</c>, and a
 /// spelling that has to tell a text from what is none there asks this.
 /// </param>

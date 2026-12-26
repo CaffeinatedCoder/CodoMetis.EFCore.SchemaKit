@@ -48,7 +48,6 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
     public const string OddQuote = "an odd quote";
     public const string DollarQuote = "a dollar quote";
     public const string NameAheadOfBraces = "a name with an apostrophe, ahead of a literal with braces";
-    public const string BackslashAheadOfATerminator = "a literal with a backslash at its end, a terminator and a line comment with an apostrophe";
     public const string ScriptsTag = "the tag of an idempotent script's block, in a literal";
 
     /// <summary>What EF Core writes into a migration as it is, though a line of C# ends there: every one of them, asked of its generator for each code unit (<c>MigrationCodeTests</c>).</summary>
@@ -90,7 +89,10 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new("a comment in another with an odd apostrophe, ahead of a literal with a terminator", w => "/* one /* in */ it's */ " + w("a; -- b", byHand: true), w => w("a; -- b")),
         new(DollarQuote + " with a terminator and two hyphens in it", w => w("a; -- b", byHand: true, dollar: true), w => w("a; -- b")),
         new(DollarQuote + ", a terminator and a line comment", w => w(byHand: true, dollar: true) + "; -- c"),
-        new(BackslashAheadOfATerminator, w => w("c:\\", byHand: true) + "; -- it's", w => w("c:\\", byHand: true)),
+        new("a literal with a backslash at its end, a terminator and a line comment with an apostrophe", w => w("c:\\", byHand: true) + "; -- it's", w => w("c:\\", byHand: true)),
+        new("a literal with a backslash at its end, a terminator and a block comment with an apostrophe", w => w("c:\\", byHand: true) + "; /* it's */", w => w("c:\\", byHand: true)),
+        new("a literal with a backslash at its end, and two terminators with a comment in another between them", w => w("c:\\", byHand: true) + "; /* one /* in '' */ '' */ ; -- it's", w => w("c:\\", byHand: true)),
+        new("a name with an apostrophe, a terminator and a line comment with an apostrophe", w => w(byHand: true) + "; -- it's"),
         new(DollarQuote + " with two hyphens in it, a terminator and a line comment", w => w("a -- b", byHand: true, dollar: true) + "; -- c", w => w("a -- b")),
         new(DollarQuote + " with a terminator and two hyphens in it, and a line comment", w => w("a; -- b", byHand: true, dollar: true) + " -- c", w => w("a; -- b")),
         new(BreakInALiteral, w => w("a\nb"), w => w("a\nb")),

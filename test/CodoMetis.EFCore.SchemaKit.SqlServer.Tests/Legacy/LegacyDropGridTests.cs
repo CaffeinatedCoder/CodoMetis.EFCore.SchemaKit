@@ -39,4 +39,7 @@ public sealed class LegacyDropGridTests
 
     [TestMethod, DynamicData(nameof(Folders))]
     public void With_something_in_its_place_nothing_is_refused(string folder) => Grid.With_something_in_its_place_nothing_is_refused(folder);
+
+    [TestMethod]
+    public void Two_entity_types_of_one_short_name_are_let_go_by_a_line_each() => Grid.Two_entity_types_of_one_short_name_are_let_go_by_a_line_each();
 }

@@ -95,7 +95,7 @@ internal sealed class LegacyDropGrid(
 
             foreach (var name in lines.SelectMany(line => line.Names).Distinct())
             {
-                var others = lines.Select(line => (line.Entity, line.Names.Where(other => other != name).ToArray())).Where(line => line.Item2.Length > 0);
+                var others = lines.Select(line => line.Without(name)).OfType<ConfirmedDrops.Line>();
                 var refused = Ask(ConfirmedDrops.With(tables, others))[0].Refusal;
                 Assert.IsNotNull(refused, $"{at}: without a line for '{name}' it goes all the same.");
                 CollectionAssert.AreEqual(new[] { name }, ConfirmedDrops.Objects(refused.Message).Select(gone => gone.Name).Distinct().ToList(), $"{at}: {refused.Message}");
@@ -142,6 +142,43 @@ internal sealed class LegacyDropGrid(
             using var now = Leaving.Context(provider, model);
             foreach (var way in Leaving.Ask(now, Model(folder))) Assert.IsNull(way.Refusal, $"{folder}, {what}, {way.Way}: {way.Refusal}");
         }
+    }
+
+    /// <summary>
+    /// Two entity types of one short name, each with an index 5.x stored under one name (#680): the
+    /// message has a line for each, the two pasted are a migration that drops both, and one of them
+    /// leaves the other's index to be said.
+    /// </summary>
+    public void Two_entity_types_of_one_short_name_are_let_go_by_a_line_each()
+    {
+        static void Tables(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Migrations.Sales.Account>().ToTable("sales_accounts").Ignore(x => x.Terms).Property(x => x.Holder).HasMaxLength(50);
+            modelBuilder.Entity<Migrations.Purchasing.Account>().ToTable("purchasing_accounts").Ignore(x => x.Terms).Property(x => x.Holder).HasMaxLength(50);
+        }
+        IModel Snapshot() => Leaving.Written(provider, modelBuilder =>
+        {
+            Tables(modelBuilder);
+            modelBuilder.HasAnnotation("CustomIndex:RenderingVersion", 3);
+            foreach (var type in modelBuilder.Model.GetEntityTypes().ToList())
+                type.SetAnnotation("CustomIndex:CompositeIndexes", """[{"paths":["Holder"],"unique":true,"name":"ix_h"}]""");
+        });
+        Leaving.Answer Up(IEnumerable<ConfirmedDrops.Line> lines)
+        {
+            using var now = Leaving.Context(provider, ConfirmedDrops.With(Tables, lines));
+            return Leaving.Ask(now, Snapshot())[0];
+        }
+
+        var lines = ConfirmedDrops.Lines(Up([]).Refusal!.Message);
+        CollectionAssert.AreEquivalent(new[] { $"Entity<global::{typeof(Migrations.Sales.Account).FullName}>()", $"Entity<global::{typeof(Migrations.Purchasing.Account).FullName}>()" }, lines.Select(line => line.Entity).ToList());
+
+        var confirmed = Up(lines);
+        Assert.IsNull(confirmed.Refusal, $"{confirmed.Refusal}");
+        Assert.HasCount(2, confirmed.Shape);
+        Assert.IsTrue(confirmed.Shape.All(sql => sql.Contains("DROP INDEX ", StringComparison.Ordinal)), string.Join("\n", confirmed.Shape));
+        StringAssert.Contains(Leaving.MigrationsAdd(provider, Snapshot(), ConfirmedDrops.With(Tables, lines)), "DROP INDEX ");
+
+        foreach (var line in lines) Assert.HasCount(1, ConfirmedDrops.Objects(Up([line]).Refusal!.Message));
     }
 
     private List<string> OnDisk()

@@ -33,6 +33,7 @@ public sealed class SpelledOperandTests
     public sealed class Extra
     {
         public string Note { get; set; } = "";
+        public string Stated { get; set; } = "";
     }
 
     private static void Configure(EntityTypeBuilder<Paper> paper)
@@ -42,7 +43,7 @@ public sealed class SpelledOperandTests
         paper.Property(x => x.Maybe).HasColumnType("xml");
         paper.Property(x => x.Short).HasMaxLength(20);
         paper.Property(x => x.Tag).HasConversion(v => v.Value, v => new Tag(v)).HasColumnType("xml");
-        paper.ComplexProperty(x => x.Extra, extra => extra.ToJson());
+        paper.ComplexProperty(x => x.Extra, extra => { extra.ToJson(); extra.Property(x => x.Stated).HasColumnType("xml"); });
     }
 
     /// <summary>The store types of the operands of the concatenation, as the spelling is handed them when the model is finalized.</summary>
@@ -50,8 +51,10 @@ public sealed class SpelledOperandTests
     {
         var spelling = new Listening();
         _ = Bound.Where(condition, Configure, spelling);
-        return string.Join(", ", spelling.Told.Select(operand => operand.IsValue ? "a value" : operand.StoreType ?? "null"));
+        return Words(spelling.Told);
     }
+
+    private static string Words(IReadOnlyList<SpelledOperand> operands) => string.Join(", ", operands.Select(operand => operand.IsValue ? "a value" : operand.StoreType ?? "null"));
 
     [TestMethod]
     public void An_operand_says_the_store_type_of_its_column_and_nothing_where_it_is_none()
@@ -65,8 +68,6 @@ public sealed class SpelledOperandTests
             (x => x.Code + (object)x.Doc == "a", "nvarchar(max), xml"),
             // The member a converter stores is the column.
             (x => x.Code + x.Tag.Value == "a", "nvarchar(max), xml"),
-            // A member of a document has the type its mapping has.
-            (x => x.Code + x.Extra.Note == "a", "nvarchar(max), nvarchar(max)"),
 
             // A ?? has the type all of its columns have, and a value in it takes that. A column behind one that cannot be null is not written.
             (x => x.Code + (x.Maybe ?? x.Other ?? x.Doc) == "a", "nvarchar(max), xml"),
@@ -81,10 +82,32 @@ public sealed class SpelledOperandTests
             (x => x.Code + x.Code.ToLower() == "a", "nvarchar(max), null"),
             (x => x.Code + x.Code.Length == "a", "nvarchar(max), null"),
             (x => x.Code + Sql.Raw<string>("{Doc}") == "a", "nvarchar(max), null"),
+            (x => x.Code + ((long?)x.Count ?? (long)x.Total) == "a", "nvarchar(max), null"),
+            // A member of a document, whose type is that of the SQL it is read by: JSON_VALUE here, whatever it states.
+            (x => x.Code + x.Extra.Note + x.Extra.Stated == "a", "nvarchar(max), null, null"),
         ];
 
         foreach (var (condition, told) in rows)
             Assert.AreEqual(told, Told(condition), condition.ToString());
+    }
+
+    /// <summary>The operands of a <c>??</c> say the same, which nothing that ships reads.</summary>
+    [TestMethod]
+    public void An_operand_of_a_coalesce_says_the_same()
+    {
+        (Expression<Func<Paper, bool>> Condition, string Told)[] rows =
+        [
+            (x => (x.Maybe ?? "v") == "a", "xml, a value"),
+            (x => (x.Short ?? x.Maybe ?? x.Extra.Note) == "a", "nvarchar(20), xml, null"),
+            (x => x.Code + ((long?)x.Count ?? (long)x.Total) == "a", "null, null"),
+        ];
+
+        foreach (var (condition, told) in rows)
+        {
+            var spelling = new Listening();
+            _ = Bound.Where(condition, Configure, spelling);
+            Assert.AreEqual(told, Words(spelling.ToldOfACoalesce), condition.ToString());
+        }
     }
 
     /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
@@ -112,7 +135,14 @@ public sealed class SpelledOperandTests
             return base.Concatenation(operands);
         }
 
-        public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => Probe.Coalesce(operands);
+        public IReadOnlyList<SpelledOperand> ToldOfACoalesce { get; private set; } = [];
+
+        public override string Coalesce(IReadOnlyList<SpelledOperand> operands)
+        {
+            ToldOfACoalesce = operands;
+            return Probe.Coalesce(operands);
+        }
+
         public override string Condition(string value, bool negated) => Probe.Condition(value, negated);
         public override string UnlessTrue(string comparison) => Probe.UnlessTrue(comparison);
     }

@@ -123,6 +123,8 @@ public sealed class ConcatenationStoreTypeLiveTests
             ("jsonb", json, x => x.Doc + (x.Other + x.Code), "{\"a\": 1, \"b\": 2}z"),
             ("jsonb", json, x => "1" + (x.Doc + x.Code), "[1, {\"a\": 1}]z"),
             ("jsonb", json, x => "a" + (x.Doc + x.Code), "22P02"),
+            ("jsonb", json, x => x.Doc + ("1" + x.Code), "[{\"a\": 1}, 1]z"),
+            ("jsonb", json, x => x.Doc + ("-" + x.Code), "22P02"),
 
             ("jsonb", json, x => x.Doc + x.Other, "{\"a\": 1, \"b\": 2}"),
             ("jsonb", json, x => x.Doc + x.Other + x.Code, "{\"a\": 1, \"b\": 2}z"),
@@ -149,6 +151,24 @@ public sealed class ConcatenationStoreTypeLiveTests
             try { found = Indexed(connection, Statement(storeType, key)).Single(); }
             catch (PostgresException rejected) { found = rejected.SqlState; }
             Assert.AreEqual(expected, found, key.ToString());
+        }
+    }
+
+    /// <summary>The text of a multirange is not immutable, so no index has it, with the cast or without (42P17); its value is the lambda's.</summary>
+    [TestMethod]
+    public void A_multirange_is_joined_as_CSharp_does_and_no_index_takes_it()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        var rows = Fill(connection, "int4multirange", "{[1,2)}", "{[5,6)}");
+
+        // Not the one with a literal in a ??, which is no multirange.
+        foreach (var key in KeysOver("int4multirange").Where(key => !key.ToString().Contains("?? \"1\"", StringComparison.Ordinal)))
+        {
+            using var context = new PaperContext("int4multirange", key);
+            var text = context.Stored().Replace('{', '"').Replace('}', '"');
+            CollectionAssert.AreEqual(rows.Select(key.Compile()).ToList(), connection.Column($"SELECT ({text})::text FROM papers ORDER BY \"Id\""), text);
+            Assert.AreEqual("42P17", Assert.ThrowsExactly<PostgresException>(() => connection.Execute(context.Statement())).SqlState, text);
         }
     }
 
@@ -215,8 +235,7 @@ public sealed class ConcatenationStoreTypeLiveTests
 
     /// <summary>
     /// Exactly the operands the server joins otherwise than C#, by the text a key has for each lambda. No condition is
-    /// refused whose value is C#'s, and each that is taken has C#'s value, or no operator at all: a number in front of an
-    /// <c>ltree</c>, which the server rejects.
+    /// refused whose value is C#'s, and none is taken whose value is another: it is C#'s, or the server rejects it.
     /// </summary>
     [TestMethod]
     [DataRow("jsonb", "{\"a\": 1}", "{\"b\": 2}")]
@@ -224,6 +243,8 @@ public sealed class ConcatenationStoreTypeLiveTests
     [DataRow("xml", "<a/>", "<b/>")]
     [DataRow("ltree", "a.b", "c")]
     [DataRow("citext", "A", "b")]
+    [DataRow("public.ltree", "a.b", "c")]
+    [DataRow("pg_catalog.jsonb", "{\"a\": 1}", "{\"b\": 2}")]
     public void A_condition_is_refused_exactly_where_the_server_joins_otherwise(string storeType, string doc, string other)
     {
         using var database = new LiveDatabase();
@@ -234,6 +255,9 @@ public sealed class ConcatenationStoreTypeLiveTests
         using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key, name: $"ix_{i}"))]);
         List<string> wrong = [];
         var refusals = 0;
+
+        // Loud, and as before: a number in front of an ltree, and what a type by another name gets no cast for (#673).
+        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "pg_catalog.jsonb" => ["42883", "22P02"], _ => [] };
 
         for (var i = 0; i < keys.Length; i++)
         {
@@ -249,12 +273,12 @@ public sealed class ConcatenationStoreTypeLiveTests
             var condition = Expression.Lambda<Func<Paper, bool>>(Expression.Equal(keys[i].Body, Expression.Constant("a")), keys[i].Parameters);
             var refused = Refusal(storeType, condition) is not null;
             if (refused) refusals++;
-            if (refused ? answer == "right" : answer != "right" && (storeType, answer) != ("ltree", "42883"))
+            if (refused ? answer == "right" : answer != "right" && !rejectedAsBefore.Contains(answer))
                 wrong.Add($"{keys[i].Body}: {(refused ? "refused" : "taken")}, and {answer} on the server as {text}");
         }
 
         Assert.IsEmpty(wrong, $"{wrong.Count} of {keys.Length}:\n{string.Join("\n", wrong)}");
-        Assert.AreEqual(storeType is "jsonb" or "ltree", refusals > 0);
+        Assert.AreEqual(storeType.EndsWith("jsonb", StringComparison.Ordinal) || storeType.EndsWith("ltree", StringComparison.Ordinal), refusals > 0);
     }
 
     private static string? Refusal(string storeType, Expression<Func<Paper, bool>> condition)
