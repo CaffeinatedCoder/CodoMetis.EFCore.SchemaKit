@@ -241,7 +241,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy
         {
             var refused = Assert.ThrowsExactly<InvalidOperationException>(() => Migration<Nothing>());
             StringAssert.Contains(refused.Message, "'AK_Tariff_ProductId_Valid' on the table 'Tariff'");
-            StringAssert.Contains(refused.Message, """modelBuilder.Entity<Legacy5x.Tariff>().AcknowledgeLegacyDrop("AK_Tariff_ProductId_Valid");""");
+            StringAssert.Contains(refused.Message, """modelBuilder.Entity<global::Legacy5x.Tariff>().AcknowledgeLegacyDrop("AK_Tariff_ProductId_Valid");""");
 
             var (up, down) = Migration<LetGo>();
 

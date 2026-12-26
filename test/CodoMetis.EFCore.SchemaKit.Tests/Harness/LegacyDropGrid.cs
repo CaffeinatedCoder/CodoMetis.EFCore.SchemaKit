@@ -95,7 +95,7 @@ internal sealed class LegacyDropGrid(
 
             foreach (var name in lines.SelectMany(line => line.Names).Distinct())
             {
-                var others = lines.Select(line => (line.Entity, line.Names.Where(other => other != name).ToArray())).Where(line => line.Item2.Length > 0);
+                var others = lines.Select(line => line.Without(name)).OfType<ConfirmedDrops.Line>();
                 var refused = Ask(ConfirmedDrops.With(tables, others))[0].Refusal;
                 Assert.IsNotNull(refused, $"{at}: without a line for '{name}' it goes all the same.");
                 CollectionAssert.AreEqual(new[] { name }, ConfirmedDrops.Objects(refused.Message).Select(gone => gone.Name).Distinct().ToList(), $"{at}: {refused.Message}");
@@ -163,14 +163,14 @@ internal sealed class LegacyDropGrid(
             foreach (var type in modelBuilder.Model.GetEntityTypes().ToList())
                 type.SetAnnotation("CustomIndex:CompositeIndexes", """[{"paths":["Holder"],"unique":true,"name":"ix_h"}]""");
         });
-        Leaving.Answer Up(IEnumerable<(string, string[])> lines)
+        Leaving.Answer Up(IEnumerable<ConfirmedDrops.Line> lines)
         {
             using var now = Leaving.Context(provider, ConfirmedDrops.With(Tables, lines));
             return Leaving.Ask(now, Snapshot())[0];
         }
 
         var lines = ConfirmedDrops.Lines(Up([]).Refusal!.Message);
-        CollectionAssert.AreEquivalent(new[] { $"Entity<{typeof(Migrations.Sales.Account).FullName}>()", $"Entity<{typeof(Migrations.Purchasing.Account).FullName}>()" }, lines.Select(line => line.Entity).ToList());
+        CollectionAssert.AreEquivalent(new[] { $"Entity<global::{typeof(Migrations.Sales.Account).FullName}>()", $"Entity<global::{typeof(Migrations.Purchasing.Account).FullName}>()" }, lines.Select(line => line.Entity).ToList());
 
         var confirmed = Up(lines);
         Assert.IsNull(confirmed.Refusal, $"{confirmed.Refusal}");
