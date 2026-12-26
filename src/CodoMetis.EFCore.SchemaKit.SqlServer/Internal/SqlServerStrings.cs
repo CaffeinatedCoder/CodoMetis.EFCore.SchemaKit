@@ -214,24 +214,31 @@ internal static class SqlServerStrings
         "it compares with a value of a type with max, which SQL Server compares no column with in a filter (Msg 10612).";
 
     // ── A statement as a string constant ──
+    //
+    // Each reason says what a test shows and no more:
+    // A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant,
+    // A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands (and on a server
+    // What_5x_built_is_dropped_and_built_again), and for a line break in a quote
+    // A_line_break_is_written_anew_by_EF_Cores_commands and
+    // A_line_break_in_a_name_is_another_name_on_another_way.
 
     public const string ConstantContinuesALine =
         "The statement has a backslash at the end of a line. SQL Server reads a backslash before a line break in a constant as a line that goes on, " +
-        "and takes both out, so the database would hold another text than the model.";
+        "and takes both out, so it would run another text than the one the model has.";
 
     public const string WayOutOfAContinuedLine =
         "Put something after the backslash on its line, or end the line elsewhere.";
 
     public const string ConstantSeparatesABatch =
-        "The statement has a line that begins with GO. A script is cut into batches at such a line by the tools that run one, " +
-        "and a statement cut in two does not run.";
+        "The statement has a line that begins with GO. EF Core runs the statement whole when it applies the migration itself, " +
+        "but a tool that cuts a script into batches at such a line may cut inside the statement too, and it is not known of every tool whether it does.";
 
     public const string WayOutOfABatchSeparator =
         "Put something in front of GO on its line.";
 
     public const string ConstantBreaksALineInAQuote =
         "The statement has a line break inside a string or a delimited name. EF Core writes the line breaks of a migration anew when it runs it by commands, " +
-        "as the machine's own, and an idempotent script indents every line, so the value or the name would be another one on each way.";
+        "as the machine's own, and an idempotent script indents every line, so the value or the name would not be the same on every way.";
 
     public const string WayOutOfALineBreakInAQuote =
         "Keep the string or the name on one line. Where you wrote no line break, a string or a name in the statement is not closed, " +

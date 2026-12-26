@@ -90,19 +90,33 @@ public sealed class FindingWordsTests
 
     /// <summary>
     /// The message of <c>SK3005</c>, whole: what is true of each of the three texts, the reason, the way
-    /// out, and the statement at its end, which is where a reader finds the text that is meant.
+    /// out, and the statement at its end, which is where a reader finds the text that is meant. Each
+    /// reason is written out, since it says what a test shows and no more (#677): of a line that is
+    /// GO, <c>A_line_that_is_GO_inside_a_constant_is_not_cut_by_EF_Cores_commands</c>; of a backslash,
+    /// <c>A_backslash_at_the_end_of_a_line_is_taken_out_of_a_constant</c>; of a line break in a quote,
+    /// <c>A_line_break_is_written_anew_by_EF_Cores_commands</c> and
+    /// <c>A_line_break_in_a_name_is_another_name_on_another_way</c>.
     /// </summary>
     [TestMethod]
-    [DataRow("[Rank] > 1 /*\nGO\n*/", "The statement has a line that begins with GO.", "Put something in front of GO on its line.")]
-    [DataRow("[Rank] > 1 /* \\\n */", "The statement has a backslash at the end of a line.", "Put something after the backslash on its line, or end the line elsewhere.")]
-    [DataRow("[Rank] <> N'a\nb'", "The statement has a line break inside a string or a delimited name.", "Keep the string or the name on one line.")]
+    [DataRow("[Rank] > 1 /*\nGO\n*/",
+        "The statement has a line that begins with GO. EF Core runs the statement whole when it applies the migration itself, but a tool that cuts a script " +
+        "into batches at such a line may cut inside the statement too, and it is not known of every tool whether it does.",
+        "Put something in front of GO on its line.")]
+    [DataRow("[Rank] > 1 /* \\\n */",
+        "The statement has a backslash at the end of a line. SQL Server reads a backslash before a line break in a constant as a line that goes on, " +
+        "and takes both out, so it would run another text than the one the model has.",
+        "Put something after the backslash on its line, or end the line elsewhere.")]
+    [DataRow("[Rank] <> N'a\nb'",
+        "The statement has a line break inside a string or a delimited name. EF Core writes the line breaks of a migration anew when it runs it by commands, " +
+        "as the machine's own, and an idempotent script indents every line, so the value or the name would not be the same on every way.",
+        "Keep the string or the name on one line.")]
     public void The_message_of_a_text_that_is_not_carried_says_why_what_to_do_and_the_statement(string where, string reason, string wayOut)
     {
         using var context = Leaving.Context(SqlServer, modelBuilder => modelBuilder.Entity<FindingCustomer>().ToTable("Party", "s").Ignore(x => x.Address)
             .DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Rank")]) { Name = "ix", Where = new Predicate(SqlTemplate.Raw(where)) }]));
 
         var finding = (TextNotCarried)FindingWords.Findings(context).Single();
-        StringAssert.StartsWith(finding.Reason, reason);
+        Assert.AreEqual(reason, finding.Reason);
         StringAssert.StartsWith(finding.WayOut, wayOut);
         Assert.AreEqual(
             "SK3005: the statement that creates SqlServer.Index nonclustered 'ix' on CodoMetis.EFCore.SchemaKit.SqlServer.Tests.FindingCustomer on the table 's.Party' holds text that is not carried as it is " +
