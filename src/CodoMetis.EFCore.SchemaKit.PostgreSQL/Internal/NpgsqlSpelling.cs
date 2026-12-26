@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
+using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
@@ -17,7 +19,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// A construct belongs in a table, not only in a method: the sweep and the analyzer read the tables.
 /// </para>
 /// </remarks>
-internal sealed class NpgsqlSpelling : SqlSpelling
+internal sealed partial class NpgsqlSpelling : SqlSpelling
 {
     // The characters Npgsql's query translation passes for a parameterless Trim/TrimStart/TrimEnd.
     private const string TrimCharacters = "E' \\t\\n\\r'";
@@ -93,6 +95,28 @@ internal sealed class NpgsqlSpelling : SqlSpelling
             => number.ToString(null, CultureInfo.InvariantCulture),
         _ => throw new ArgumentException($"A value of type '{value.GetType().Name}' is none of {nameof(LiteralTypes)}.", nameof(value)),
     };
+
+    // Npgsql writes the sign of a negative interval ahead of its days alone, INTERVAL '-1 02:03:04' for minus
+    // (one day, 02:03:04), and PostgreSQL adds the hours: 79016 seconds back, and not 93784 (#665). Only under
+    // IntervalStyle sql_standard is a sign in front the whole interval's, unless another field has one of
+    // its own, so the text with two signs is one interval under every style. An interval of less than a
+    // day has one field, and one of whole days nothing to add: both are left as EF Core's query has
+    // them. The literal's own keyword says that it is an interval, and neither the store type, which is the
+    // domain's name over a domain, nor the value's type, which is NodaTime's Duration to its plugin. No
+    // text can hold it: its quotes are doubled. The bounds of a range have no keyword, and the value says
+    // what they are.
+    /// <inheritdoc />
+    public override string ColumnLiteral(object value, string storeType, string literal)
+    {
+        literal = SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
+        return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"") : literal;
+    }
+
+    [GeneratedRegex(@"INTERVAL '-(\d+) (?!00:00:00')(\d\d:\d\d:\d\d(?:\.\d+)?)'", RegexOptions.CultureInvariant)]
+    private static partial Regex SignOnTheDaysAlone();
+
+    [GeneratedRegex(@"""-(\d+) (?!00:00:00"")(\d\d:\d\d:\d\d(?:\.\d+)?)""", RegexOptions.CultureInvariant)]
+    private static partial Regex SignOnTheDaysOfABound();
 
     // PostgreSQL's || returns NULL for a NULL operand. An operand that can be null is wrapped as
     // Npgsql's queries wrap it; one that is no string is cast to text first, as COALESCE needs
