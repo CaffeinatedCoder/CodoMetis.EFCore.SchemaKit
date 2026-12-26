@@ -76,6 +76,39 @@ public sealed class MoneyLiteralTests
         StringAssert.Contains(Guard(x => x.Note == "-5.5::money", note: "money_note"), "WHEN (OLD.\"Note\" = '-5.5::money')");
     }
 
+    /// <summary>
+    /// Beside the member of a value object and behind a <c>??</c> the package wrote a plain number, for which a money has no
+    /// operator (issue 690). It is the text the mapping has beside the property, <c>5.0::money</c> for 5.
+    /// </summary>
+    [TestMethod]
+    public void An_amount_beside_a_member_or_behind_a_fallback_is_a_money_too()
+    {
+        foreach (var amount in new[] { 0m, 5m, 5.5m, -5.5m, 1.10m })
+        {
+            var beside = Guard(x => x.Cash > amount);
+            var literal = beside[(beside.IndexOf("> ", StringComparison.Ordinal) + 2)..beside.IndexOf(") EXECUTE", StringComparison.Ordinal)];
+            StringAssert.EndsWith(literal, "::money");
+            StringAssert.Contains(Guard(x => x.Rest.Value > amount), $"WHEN (OLD.\"Rest\" > {literal})");
+            StringAssert.Contains(Guard(x => amount != x.Rest.Value), $"WHEN ({literal} <> OLD.\"Rest\")");
+            StringAssert.Contains(Guard(x => (x.Owed ?? amount) > 5.5m), $"WHEN (coalesce(OLD.\"Owed\", {literal}) > 5.5::money)");
+            StringAssert.Contains(Guard(x => (x.Owed ?? x.Cash) > amount), $"WHEN (coalesce(OLD.\"Owed\", OLD.\"Cash\") > {literal})");
+        }
+    }
+
+    /// <summary>A domain's name does not say what it is over, and a ?? of a money and a numeric has no type of its columns: both stay as they were.</summary>
+    [TestMethod]
+    public void An_amount_beside_a_domain_or_beside_two_types_is_untouched()
+    {
+        using var context = Context(modelBuilder =>
+        {
+            modelBuilder.Entity<Purse>().Property(x => x.Rest).HasColumnType("cash_amount");
+            modelBuilder.Entity<Purse>().DeclarePostgres(pg => [pg.DeleteGuard("rc_domain", when: x => x.Rest.Value > 5.5m), pg.DeleteGuard("rc_two", when: x => (x.Owed ?? x.Exact) > 5.5m)]);
+        });
+        var written = string.Join("\n", context.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context)).Sql());
+        StringAssert.Contains(written, "WHEN (OLD.\"Rest\" > 5.5)");
+        StringAssert.Contains(written, "WHEN (coalesce(OLD.\"Owed\", OLD.\"Exact\") > 5.5)");
+    }
+
     /// <summary>A record: when it fails, Npgsql casts the amount with its sign, and nothing is left to write here.</summary>
     [TestMethod]
     public void EF_Cores_query_has_the_sign_ahead_of_the_cast()
@@ -100,7 +133,8 @@ public sealed class MoneyLiteralTests
         }
 
         using var connection = database.Open();
-        foreach (var condition in new Expression<Func<Purse, bool>>[] { x => x.Cash > -5.5m, x => x.Cash == -5.5m, x => x.Owed != -5.5m, x => x.Owed <= -5.5m, x => x.Rest == new Balance(-5.5m), x => x.Cash > 5m })
+        foreach (var condition in new Expression<Func<Purse, bool>>[] { x => x.Cash > -5.5m, x => x.Cash == -5.5m, x => x.Owed != -5.5m, x => x.Owed <= -5.5m, x => x.Rest == new Balance(-5.5m), x => x.Cash > 5m,
+                     x => x.Rest.Value > -5.5m, x => x.Rest.Value == 5.5m, x => x.Rest.Value != 0m, x => (x.Owed ?? -5.5m) == -5.5m, x => (x.Owed ?? 5m) >= 5m })
         {
             var create = Guard(condition);
             using var transaction = connection.BeginTransaction();

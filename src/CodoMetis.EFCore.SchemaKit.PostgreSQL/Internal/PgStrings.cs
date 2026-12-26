@@ -58,6 +58,16 @@ internal static class PgStrings
         => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {value.ToString("c", System.Globalization.CultureInfo.InvariantCulture)} is none. "
            + "Compare it with a value within the day.";
 
+    private static string Said(object value) => ((IFormattable)value).ToString(null, System.Globalization.CultureInfo.InvariantCulture);
+
+    public static string NoNumeric(object value, string storeType)
+        => $"Npgsql saves no {Said(value)} into a column of the type '{storeType}', so no row holds it. "
+           + "Compare it with a number the column holds, or store the property as a floating-point number, with HasColumnType(\"double precision\").";
+
+    public static string CutByNumeric(object value, string storeType, string held)
+        => $"Npgsql saves {Said(value)} into a column of the type '{storeType}' as {held}, which is another number. "
+           + $"Compare it with {held}, or store the property as a floating-point number, with HasColumnType(\"double precision\").";
+
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 

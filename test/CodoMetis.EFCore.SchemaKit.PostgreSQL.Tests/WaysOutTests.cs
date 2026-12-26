@@ -22,6 +22,9 @@ public sealed class Cabin : ILabelled
     public NpgsqlPoint Spot { get; set; }
     public TimeSpan At { get; set; }
 
+    /// <summary>In a numeric.</summary>
+    public double Ratio { get; set; }
+
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
 
@@ -40,9 +43,12 @@ public sealed class WaysOutTests
 {
     private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
-    internal static void Cabins(ModelBuilder modelBuilder) => modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout)
-        .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); })
-        .Property(x => x.At).HasColumnType("time");
+    internal static void Cabins(ModelBuilder modelBuilder)
+    {
+        var cabins = modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout).ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
+        cabins.Property(x => x.At).HasColumnType("time");
+        cabins.Property(x => x.Ratio).HasColumnType("numeric");
+    }
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Cabin>, IPgDeclaration<Cabin>> declare) => m => { Cabins(m); m.Entity<Cabin>().DeclarePostgres(pg => [declare(pg)]); };
 
@@ -72,6 +78,8 @@ public sealed class WaysOutTests
 
     private static Action<ModelBuilder> Generated(bool stored) => m => m.Entity<Cabin>().Property(x => x.Shout).HasComputedColumnSql("upper(\"T\")", stored);
 
+    private static void AsADouble(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.Ratio).HasColumnType("double precision");
+
     private static void Money(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.Price).HasColumnType("money");
 
     private static void OnPostgres18(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.SetPostgresVersion(18, 0); });
@@ -99,6 +107,12 @@ public sealed class WaysOutTests
 
         // ── A value the column cannot hold ──
         Row("NoTimeOfDay", "Compare it with a value within the day", Where(x => x.At > TimeSpan.FromHours(25)), Where(x => x.At > TimeSpan.FromHours(23)), "WHERE \"At\" > TIME '23:00:00';"),
+        Row("NoNumeric", "Compare it with a number the column holds", Where(x => x.Ratio < double.PositiveInfinity), Where(x => x.Ratio < 1e6), "WHERE \"Ratio\" < 1000000.0;"),
+        Row("NoNumeric", "store the property as a floating-point number, with HasColumnType(\"double precision\")", Where(x => x.Ratio != double.NaN),
+            Both(Where(x => x.Ratio != double.NaN), AsADouble), "WHERE \"Ratio\" <> 'NaN';"),
+        Row("CutByNumeric", "Compare it with", Where(x => x.Ratio > double.Epsilon), Where(x => x.Ratio > 0), "WHERE \"Ratio\" > 0.0;"),
+        Row("CutByNumeric", "store the property as a floating-point number, with HasColumnType(\"double precision\")", Where(x => x.Ratio > double.Epsilon),
+            Both(Where(x => x.Ratio > double.Epsilon), AsADouble), "WHERE \"Ratio\" > 4.9406564584124654E-324;"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,
