@@ -128,4 +128,64 @@ public sealed class VectorKeyTests
             StringAssert.Contains(plan, " using ix_key ", $"{key}\n{plan}");
         }
     }
+
+    public sealed class Rack
+    {
+        public int Id { get; set; }
+        public Vector Embedding { get; set; } = null!;
+        public Vector Any { get; set; } = null!;
+        public string Stored { get; set; } = "";
+        public string Title { get; set; } = "";
+        public int Number { get; set; }
+        public string[] Tags { get; set; } = [];
+    }
+
+    private sealed class RackContext(Expression<Func<Rack, string>> key, string connection) : DbContext(
+        new DbContextOptionsBuilder<RackContext>().ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseNpgsql(connection, o => { o.UseSchemaKit(); o.UseVector(); }).ReplaceService<IModelCacheKeyFactory, PerContext>().Options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.HasPostgresExtension("vector").Entity<Rack>(rack =>
+        {
+            rack.ToTable("racks").Property(x => x.Embedding).HasColumnType("vector(2)");
+            rack.Property(x => x.Stored).HasColumnType("vector(2)");
+            rack.DeclarePostgres(pg => [pg.BTree(key, name: "ix_key")]);
+        });
+    }
+
+    /// <summary>
+    /// With an array behind, the package casts a vector only where EF Core's query has the text as an element of the array too, and
+    /// PostgreSQL rejects the key where it rejects the query (#727).
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void In_front_of_an_array_a_key_is_what_the_query_has_or_is_rejected_with_it()
+    {
+        foreach (var (key, code) in new (Expression<Func<Rack, string>>, string?)[]
+                 {
+                     (x => x.Embedding + (x.Number + x.Title) + x.Tags, null), (x => x.Number + (x.Embedding + x.Title) + x.Tags, null),
+                     // A vector without a size, which the query casts the number to, and two the server merges.
+                     (x => x.Number + (x.Any + x.Title) + x.Tags, "42883"), (x => x.Any + (x.Number + x.Title) + x.Tags, null), (x => x.Embedding + x.Stored + x.Tags, "42883"), (x => x.Stored + x.Tags, "42883"),
+                 })
+        {
+            using var database = new LiveDatabase();
+            string query;
+            using (var asked = new RackContext(key, database.ConnectionString)) query = asked.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();
+            using (var bare = new RackContext(x => x.Title, database.ConnectionString)) bare.Database.EnsureCreated();
+            using var connection = database.Open();
+            connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', 'z', 5, '{p}'); DROP INDEX ix_key; SET enable_seqscan = off; SET enable_bitmapscan = off");
+
+            string statement;
+            using (var context = new RackContext(key, database.ConnectionString)) statement = context.Database.GenerateCreateScript().Split('\n').Single(line => line.Contains(" INDEX ix_key ", StringComparison.Ordinal));
+            if (code is null)
+            {
+                connection.Execute(statement);
+                StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + query)), " using ix_key ", query);
+            }
+            else
+            {
+                Assert.AreEqual(code, Assert.ThrowsExactly<Npgsql.PostgresException>(() => connection.Execute(statement), statement).SqlState, statement);
+                Assert.ThrowsExactly<Npgsql.PostgresException>(() => connection.Execute(query), query);
+            }
+        }
+    }
 }
