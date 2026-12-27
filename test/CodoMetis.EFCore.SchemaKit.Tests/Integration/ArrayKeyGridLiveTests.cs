@@ -139,12 +139,12 @@ public sealed class ArrayKeyGridLiveTests
     /// <summary>
     /// What the server rejects for its types (42883, 22P02) though EF Core's query runs, by name. None was taken without the rule of #727 either: a
     /// number behind an array that stands behind a text, which the query casts to one; what the lambda casts to <c>object</c> by hand beside a
-    /// <c>jsonb</c>, a literal or an array, where the package leaves the cast out (#757); and a member stated <c>json</c> beside a number (#747).
+    /// <c>jsonb</c> or a literal, where the package leaves the cast out (#757); and a member stated <c>json</c> beside a number (#747).
     /// </summary>
     private static bool IsRejectedAsBefore(List<string> names)
     {
         return names is ["T" or "NT" or "Ci" or "Plain", "Tags", var behind] && IsCastByTheQuery(behind)
-               || names is ["(object)B", "B" or "(object)B" or "a", ..] or ["B" or "Jd" or "a", "(object)B", ..] or ["Tags", "(object)B" or "(object)X", ..]
+               || names is ["(object)B", "B" or "(object)B" or "a", ..] or ["B" or "Jd" or "a", "(object)B", ..]
                || names is ["Json", var second, ..] && IsCastByTheQuery(second) || names is [var first, "Json", ..] && IsCastByTheQuery(first);
 
         static bool IsCastByTheQuery(string name) => name is "I" or "M" or "G" or "O" or "Je" or "El" or "7" or "(object)B" or "(object)X";

@@ -1915,7 +1915,7 @@ what is still missing: `[SchemaFunction]`).
   the query has. `ArrayKeyGridLiveTests` holds it for every chain of two and three operands with an array in it, and of four where C# needs a
   string behind the first two: a key is what the query has, or the server took it without a cast too, or rejects it, and nothing the query has is
   rejected but what a list names, 86 chains that were rejected before the rule too: a number behind an array behind a text (`x.Code + x.Tags + x.Total`),
-  what the lambda casts to `object` by hand beside a `jsonb`, a literal or an array (#757), and a member stated `json` beside a number (#747). 42P17 alone
+  what the lambda casts to `object` by hand beside a `jsonb` or a literal (#757), and a member stated `json` beside a number (#747). 42P17 alone
   is excused without a name, the text of an array. Two more records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), and
   some 390 chains the server takes without a cast are not what a query has (#746). **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
