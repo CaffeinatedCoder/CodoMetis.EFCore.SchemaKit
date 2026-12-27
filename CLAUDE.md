@@ -1601,7 +1601,8 @@ what is still missing: `[SchemaFunction]`).
   mapping's literal and on the spelling's own: beside a member (`BesideTheColumn`), in a `??` and beside one, where
   its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A
   spelling that says nothing keeps its text, which `ColumnLiteralTests` of the second provider holds. It is not asked inside a
-  concatenation of a key (`Scope.OfAJoinedKey`), whose text is the query's (#518).
+  concatenation of a key (`Scope.OfAJoinedKey`), whose text is the query's (#518). `ColumnLiteralRouteTests` holds that, the
+  finite `float`, the `char` and the check of the value's C# type.
 - **PostgreSQL's has three such types** (`InTheColumnsType`). An amount is `5.5::money`; a number beside an `xid8` and a `cid` is
   `'5'::xid8`; and beside an `xid` only what no integer holds is `'4294967295'::xid`, since `"Version" = 5` applied
   before and serves EF Core's query, which a cast would not
@@ -1609,14 +1610,12 @@ what is still missing: `[SchemaFunction]`).
   by `Coalesce`: the two types have an operator and no common type. A `cid` has an `=` and no `<>`, so `!=` over one
   stays the server's to reject, as an order over either is
   (`An_operator_an_xid_or_a_cid_does_not_have_is_the_servers_to_reject`, #560). An array is written by its elements
-  (`EachInTheColumnsType`), those of a `numeric[]` too. A domain is known by its own name alone and stays the server's.
-- **A `double` or a `float` beside a `numeric` is the number the column holds for it** (#697, `AsANumericHoldsIt`): the
-  `decimal` of it, which is what Npgsql saves, 28 digits behind the point, rounded to the column's scale where the rounded
-  number gives the value back. What a `decimal` cannot hold and what comes back as another number are refused, on every route, a
-  `??` in a key included, which PostgreSQL took. A literal that stands to every number of the column's scale as the value does keeps its
-  text, or the index over it is built again for nothing; one with more digits than a `decimal` has goes, since the
-  server reads each of them (`1e-20f`). The digits are .NET 11's conversion, in Npgsql as here
-  (`A_condition_over_a_numeric_is_true_of_the_rows_its_lambda_is_true_of` asks the server about a hundred numbers).
+  (`EachInTheColumnsType`), and refused by one in a `numeric[]`. A domain is known by its own name alone and stays the server's.
+- **A `double` or a `float` no row of a `numeric` holds is refused** (#697, `WhyNoRowHolds`): NaN, the infinities, what a
+  `decimal` has no room for, and one that comes back as another number, `5E-324` as 0. **Any other keeps its literal, and none
+  would be right for every row:** Npgsql saves the `decimal.CreateChecked` of it, which is `0.1` before .NET 11 and
+  `0.1000000000000000055511151231` from it on, and `HasData` and a default write `0.1` too. All are read as 0.1
+  (`No_row_holds_what_is_refused_and_two_rows_hold_two_numbers_for_one`). What to do with it is open on #697.
 - **SQL Server's writes a text of ASCII beside a `varchar` or a `char` without its `N`** (#690): a filter takes no
   constant that ranks above the column (Msg 10611). Any other text keeps it and is rejected, since without it a letter is what the
   database's code page has for it, and a rejected statement would be a silent one (`Any_other_text_keeps_the_N`).

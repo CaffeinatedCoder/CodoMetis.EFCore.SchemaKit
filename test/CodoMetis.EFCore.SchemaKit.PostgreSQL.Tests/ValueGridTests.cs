@@ -24,6 +24,7 @@ public sealed class ValueGridTests
     [
         // A value beside the column.
         new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && (cell.TakesMore || cell.Code is "22003")),
+        new("a double or a float beside a numeric is another number", "#697", (cell, column, value) => IsFloatInNumeric(column) && (value is 0.1f || value is 0.1d && column.Store is "numeric") && cell.DiffersIn(row => row == cell.Number)),
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
         new("a transaction's id or a command's has no order", "#560", (cell, column, _) => column.Store is "xid" or "cid" && (cell.Operator is "<" or ">" && cell.Code is "42883" || cell.IsKey && cell.Code is "42704")),
         new("a command's id has an equality and no operator for the opposite", "#560", (cell, column, _) => column.Store is "cid" && cell.Operator is "!=" && cell.Code is "42883"),
@@ -55,6 +56,8 @@ public sealed class ValueGridTests
     private static object? ValueOf(ValueGrid.Column column, int row) => row <= column.Values.Count ? column.Values[row - 1] : null;
 
     private static bool IsTheSameMoment(object? left, object? right) => left is DateTimeOffset a && right is DateTimeOffset b && a == b && a.Offset != b.Offset;
+
+    private static bool IsFloatInNumeric(ValueGrid.Column column) => column.Store.StartsWith("numeric", StringComparison.Ordinal) && (column.Clr == typeof(float) || column.Clr == typeof(double));
 
     private static bool IsNaN(object? value) => value is float.NaN or double.NaN;
 

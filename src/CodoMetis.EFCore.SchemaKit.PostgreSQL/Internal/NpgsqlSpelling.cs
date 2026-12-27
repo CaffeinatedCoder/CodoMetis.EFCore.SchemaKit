@@ -132,21 +132,16 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     private static string? InTheColumnsType(object value, string storeType, string literal)
         => PgKeyTypes.NameOf(storeType) switch
         {
-            "money" when PlainNumber().IsMatch(literal) => value is decimal amount ? Money(Digits(amount)) : Money(literal),
-            "xid8"                                      => AsAText(value, "xid8"),
-            "cid"                                       => AsAText(value, "cid"),
-            "xid" when value is > (uint)int.MaxValue    => AsAText(value, "xid"),
-            "numeric"                                   => value switch
-            {
-                double number => AsANumericHoldsIt(number, storeType, literal, held => (double)held == number, () => (decimal)number),
-                float number  => AsANumericHoldsIt(number, storeType, literal, held => (float)held == number, () => (decimal)number),
-                _             => null,
-            },
-            _ => null,
+            "money" when PlainNumber().IsMatch(literal)               => value is decimal amount ? Money(Digits(amount)) : Money(literal),
+            "xid8"                                                    => AsAText(value, "xid8"),
+            "cid"                                                     => AsAText(value, "cid"),
+            "xid" when value is > (uint)int.MaxValue                  => AsAText(value, "xid"),
+            "numeric" when WhyNoRowHolds(value, storeType) is { } why => throw new NotSupportedException(why),
+            _                                                         => null,
         };
 
-    // Of an array each element, ARRAY[0.1]::numeric[]: the cast is one of the short digits. No number is cast to an
-    // xid, one an integer holds included. An array without a number is as the mapping wrote it.
+    // Of an array each element. No number is cast to an xid, one an integer holds included.
+    // An array without a number is as the mapping wrote it.
     private static string? EachInTheColumnsType(object value, string storeType, string literal)
     {
         if (value is not IEnumerable several || !storeType.EndsWith("[]", StringComparison.Ordinal) || Numbers().Match(literal) is not { Success: true } array)
@@ -168,54 +163,24 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
     private static string Digits(decimal number) => number.ToString("0.0###########################", CultureInfo.InvariantCulture);
 
-    // Npgsql saves a double and a float into a numeric as the decimal of it, which is the number it exactly is
-    // to 28 digits behind the point, and the server rounds that to the column's own: "Ratio" = 0.1 was true of no row, not
-    // even of the one 0.1 was saved into (#697). What a decimal has no room for Npgsql refuses to save, and one
-    // that comes back as another number is not the value the lambda names. Under numeric(10,2) a row holds 0.10
-    // for 0.1, which is read as 0.1 again, and none holds 2.675. There the literal stays where it stands to every
-    // number of the column as that value does.
-    private static string AsANumericHoldsIt(object value, string storeType, string literal, Func<decimal, bool> isTheValue, Func<decimal> toDecimal)
+    // Npgsql saves a double and a float into a numeric as the decimal of it. What a decimal has no room for it refuses
+    // to save, and one with so many zeros behind the point that digits are lost comes back as another number: 5E-324 is
+    // saved as 0 (#697). Any other number keeps the literal it had. Which digits a row holds for 0.1 is the runtime's
+    // that saved it, 0.1 before .NET 11 and 0.1000000000000000055511151231 from it on, so no literal is right
+    // for every row.
+    private static string? WhyNoRowHolds(object value, string storeType)
     {
-        decimal exact;
         try
         {
-            exact = toDecimal();
+            decimal? held = value switch { double number => (decimal)number, float number => (decimal)number, _ => null };
+            return held is not { } saved || (value is double wide ? (double)saved == wide : (float)saved == (float)value) ? null
+                 : PgStrings.CutByNumeric(value, storeType, saved.ToString("0.############################", CultureInfo.InvariantCulture));
         }
         catch (OverflowException)
         {
-            throw new NotSupportedException(PgStrings.NoNumeric(value, storeType));
+            return PgStrings.NoNumeric(value, storeType);
         }
-
-        if (!isTheValue(exact))
-            throw new NotSupportedException(PgStrings.CutByNumeric(value, storeType, exact.ToString("0.############################", CultureInfo.InvariantCulture)));
-
-        var scale   = ScaleOf(storeType);
-        var rounded = scale is null ? exact : decimal.Round(exact, scale.Value, MidpointRounding.AwayFromZero);
-        var held    = isTheValue(rounded) ? rounded : exact;
-        return decimal.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var written)
-               && (scale < MostDigits || Significant(literal) == Significant(Digits(written))) && IsBetweenTheSame(written, held, scale ?? MostDigits)
-            ? literal : Digits(held);
-
-        // The server reads every digit of 9.999999682655225E-21, and a decimal the first 28 behind the point.
-        static string Significant(string number) => number.Split('E')[0].Replace(".", "").Trim('-', '0');
-
-        // Between the same two neighbours of a scale, or both one and the same of its numbers.
-        static bool IsBetweenTheSame(decimal left, decimal right, int scale)
-            => decimal.Round(left, scale, MidpointRounding.ToNegativeInfinity) == decimal.Round(right, scale, MidpointRounding.ToNegativeInfinity)
-               && decimal.Round(left, scale, MidpointRounding.ToPositiveInfinity) == decimal.Round(right, scale, MidpointRounding.ToPositiveInfinity);
     }
-
-    private const int MostDigits = 28;
-
-    // numeric(10,2) has two digits behind the point and numeric(10) none; numeric has what the value has. A
-    // scale below zero rounds to tens, and is taken for none: only a whole number is a number of the column then.
-    private static int? ScaleOf(string storeType)
-        => Facets().Match(storeType) is not { Success: true } facets ? null
-         : !facets.Groups["scale"].Success ? 0
-         : Math.Clamp(int.Parse(facets.Groups["scale"].Value, CultureInfo.InvariantCulture), 0, MostDigits);
-
-    [GeneratedRegex(@"\(\s*\d+\s*(?:,\s*(?<scale>-?\d+)\s*)?\)", RegexOptions.CultureInvariant)]
-    private static partial Regex Facets();
 
     [GeneratedRegex(@"\AARRAY\[(?<elements>[^'\[\]]+)\]::", RegexOptions.CultureInvariant)]
     private static partial Regex Numbers();

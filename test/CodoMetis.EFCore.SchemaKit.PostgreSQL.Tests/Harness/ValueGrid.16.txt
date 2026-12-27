@@ -5,10 +5,37 @@ bigint Int64: every value
 numeric Decimal: every value
 numeric BigInteger: every value
 numeric Single: 1 2 3 6
+numeric Single | C == 3 [index exclusion guard]: true of none, not of 3
+numeric Single | member == 3 [index exclusion guard]: true of none, not of 3
+numeric Single | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Single | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Single | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Single | C < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Single | member < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Single | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
+numeric Single | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
 numeric Double: 1 2 3 6
+numeric Double | C == 3 [index exclusion guard]: true of none, not of 3
+numeric Double | member == 3 [index exclusion guard]: true of none, not of 3
+numeric Double | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Double | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric Double | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric Double | C > 3 [index exclusion guard]: true of 3, not of none
+numeric Double | member > 3 [index exclusion guard]: true of 3, not of none
+numeric Double | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
+numeric Double | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
 numeric(10,2) Decimal: 1 2 3 4 5 6 7 8
 numeric(10,2) BigInteger: 1 2
 numeric(10,2) Single: 1 2 3 6
+numeric(10,2) Single | C == 3 [index exclusion guard]: true of none, not of 3
+numeric(10,2) Single | member == 3 [index exclusion guard]: true of none, not of 3
+numeric(10,2) Single | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric(10,2) Single | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
+numeric(10,2) Single | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric(10,2) Single | C < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric(10,2) Single | member < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
+numeric(10,2) Single | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
+numeric(10,2) Single | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
 numeric(10,2) Double: 1 2 3 6
 real Single: every value
 real Single | C == 7 [index exclusion guard]: true of 7, not of none

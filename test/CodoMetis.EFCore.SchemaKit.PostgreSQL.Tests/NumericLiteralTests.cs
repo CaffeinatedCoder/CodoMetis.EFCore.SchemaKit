@@ -22,18 +22,14 @@ public sealed class Density
     public Share Share { get; set; }
     public double Wide { get; set; }
     public decimal Exact { get; set; }
-    public int Count { get; set; }
-    public int? Many { get; set; }
-    public string Code { get; set; } = "";
     public double[] Series { get; set; } = [];
     public float?[] Rounded { get; set; } = [];
 }
 
 /// <summary>
-/// A <c>double</c> or a <c>float</c> compared with a <c>numeric</c> column (issue 697). The column holds the number
-/// it exactly is, to 28 digits behind the point, and the condition named its shortest digits: it was true of no row,
-/// also not of the one the value was saved into. EF Core's query with the value as a constant has the same
-/// literal, so the rows C# says are the oracle.
+/// A <c>double</c> or a <c>float</c> compared with a <c>numeric</c> column (issue 697). What no row can hold is
+/// refused. Any other number has the literal it had: which one is right depends on who saved the row, and #697 is
+/// open for it.
 /// </summary>
 [TestClass]
 public sealed class NumericLiteralTests
@@ -52,7 +48,6 @@ public sealed class NumericLiteralTests
                 readings.Property(x => x.Fine).HasColumnType("numeric(30,15)");
                 readings.Property(x => x.Whole).HasColumnType("numeric(10)");
                 readings.Property(x => x.Share).HasConversion(v => v.Value, v => new Share(v)).HasColumnType("numeric");
-                readings.Property(x => x.Many).HasColumnType("numeric");
                 readings.Property(x => x.Series).HasColumnType("numeric[]");
                 readings.Property(x => x.Rounded).HasColumnType("numeric(10,2)[]");
             });
@@ -72,62 +67,29 @@ public sealed class NumericLiteralTests
 
     private static string Key<TValue>(Expression<Func<Density, TValue>> key) => Create(pg => pg.BTree(key, name: "probe"))["CREATE INDEX probe ON readings (".Length..^2];
 
+    /// <summary>A record (#697): the shortest digits beside a double, and those of the double beside a float. A change of one moves what a snapshot holds.</summary>
     [TestMethod]
-    public void A_number_is_written_as_the_one_it_exactly_is()
-    {
-        Assert.AreEqual("\"Ratio\" = 0.1000000000000000055511151231", Where(x => x.Ratio == 0.1));
-        Assert.AreEqual("\"Ratio\" < 0.3333333333333333148296162562", Where(x => x.Ratio < 1.0 / 3));
-        Assert.AreEqual("\"Ratio\" > -0.1000000000000000055511151231", Where(x => x.Ratio > -0.1));
-        Assert.AreEqual("(\"Maybe\" <> 0.1000000000000000055511151231 OR \"Maybe\" IS NULL)", Where(x => x.Maybe != 0.1));
-        Assert.AreEqual("\"Single\" = 0.100000001490116119384765625", Where(x => x.Single == 0.1f));
-        // As a double it has more digits than a decimal: the server reads each of them, and the row has 28 behind the point.
-        Assert.AreEqual("\"Single\" = 0.0000000000000000000099999997", Where(x => x.Single == 1e-20f));
-        Assert.AreEqual("\"Share\" = 0.1000000000000000055511151231", Where(x => x.Share == new Share(0.1)));
-        Assert.AreEqual("\"Share\" = 0.1000000000000000055511151231", Where(x => x.Share.Value == 0.1));
-        Assert.AreEqual("coalesce(\"Maybe\", 0.1000000000000000055511151231) = 0.1000000000000000055511151231", Where(x => (x.Maybe ?? 0.1) == 0.1));
-        Assert.AreEqual("(coalesce(\"Maybe\", 0.1000000000000000055511151231))", Key(x => x.Maybe ?? 0.1));
-
-        // Npgsql's mapping writes fifteen digits of a double.
-        Assert.AreEqual("\"Ratio\" = 12345678901234567168.0", Where(x => x.Ratio == 12345678901234567890d));
-    }
-
-    /// <summary>A column with a scale holds the number rounded to it, and a row that gives the value back is one with it. The literal of before says that already where it is as short.</summary>
-    [TestMethod]
-    public void Under_a_scale_it_is_the_number_the_column_holds_for_it()
-    {
-        Assert.AreEqual("\"Cents\" = 0.1", Where(x => x.Cents == 0.1));
-        Assert.AreEqual("\"Whole\" = 7.0", Where(x => x.Whole == 7));
-        Assert.AreEqual("\"Whole\" > 2.1", Where(x => x.Whole > 2.1), "No whole number is between it and the digits.");
-
-        // Npgsql makes a property's numeric(10) a numeric(10,0). By itself it is one without a digit behind the point too.
-        Assert.AreEqual("2.1", PgSchema.Spelling.ColumnLiteral(2.1, "numeric(10)", "2.1"));
-
-        // Fifteen digits of the sixteen: the column holds 0.123456789012346 for this one and for others, and gives none of them back.
-        Assert.AreEqual("\"Fine\" = 0.1234567890123456773698862321", Where(x => x.Fine == 0.12345678901234568));
-        Assert.AreEqual("\"Fine\" = 0.123456789012346", Where(x => x.Fine == 0.123456789012346));
-    }
-
-    [TestMethod]
-    public void An_array_is_written_by_its_elements()
-    {
-        Assert.AreEqual("\"Series\" = ARRAY[0.1000000000000000055511151231,5.0,-0.1000000000000000055511151231]::numeric[]", Where(x => x.Series == new[] { 0.1, 5, -0.1 }));
-        Assert.AreEqual("\"Rounded\" = ARRAY[0.1,NULL]::numeric(10,2)[]", Where(x => x.Rounded == new float?[] { 0.1f, null }));
-        Assert.AreEqual("\"Series\" = ARRAY[0.5]::numeric[]", Where(x => x.Series == new[] { 0.5 }));
-        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.NaN })).Message, "'Series' on Density cannot be written as that column stores it: Npgsql saves no NaN");
-    }
-
-    /// <summary>What was right keeps its text, or its index is built again for nothing.</summary>
-    [TestMethod]
-    public void Every_literal_that_was_right_is_untouched()
+    public void A_number_a_row_can_hold_keeps_its_literal()
     {
         Assert.AreEqual("\"Ratio\" = 0.0", Where(x => x.Ratio == 0));
         Assert.AreEqual("\"Ratio\" > -5.5", Where(x => x.Ratio > -5.5));
+        Assert.AreEqual("\"Ratio\" = 0.1", Where(x => x.Ratio == 0.1));
+        Assert.AreEqual("(\"Maybe\" <> 0.1 OR \"Maybe\" IS NULL)", Where(x => x.Maybe != 0.1));
         Assert.AreEqual("\"Single\" = 5.5", Where(x => x.Single == 5.5f));
+        Assert.AreEqual("\"Single\" = 0.10000000149011612", Where(x => x.Single == 0.1f));
+        Assert.AreEqual("\"Single\" = 9.999999682655225E-21", Where(x => x.Single == 1e-20f));
+        Assert.AreEqual("\"Share\" = 0.1", Where(x => x.Share == new Share(0.1)));
+        Assert.AreEqual("\"Share\" = 0.1", Where(x => x.Share.Value == 0.1));
         Assert.AreEqual("\"Share\" = 5", Where(x => x.Share.Value == 5));
-        Assert.AreEqual("coalesce(\"Maybe\", 5) = 5", Where(x => (x.Maybe ?? 5) == 5));
-
-        // No row of a scale of two is between the two texts, and none is either.
+        Assert.AreEqual("coalesce(\"Maybe\", 0.1) = 0.1", Where(x => (x.Maybe ?? 0.1) == 0.1));
+        Assert.AreEqual("(coalesce(\"Maybe\", 0.1))", Key(x => x.Maybe ?? 0.1));
         Assert.AreEqual("\"Cents\" = 2.675", Where(x => x.Cents == 2.675));
+        Assert.AreEqual("\"Whole\" > 2.1", Where(x => x.Whole > 2.1));
+        Assert.AreEqual("\"Fine\" = 0.123456789012346", Where(x => x.Fine == 0.123456789012346));
+
+        // The largest a decimal has room for, and the one behind it, which is refused.
+        Assert.AreEqual("\"Ratio\" < 79000000000000000000000000000.0", Where(x => x.Ratio < 7.9e28));
+        Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Ratio < 8e28));
 
         // Another type than a double's, on either side.
         Assert.AreEqual("\"Exact\" = 0.1", Where(x => x.Exact == 0.1m));
@@ -135,15 +97,13 @@ public sealed class NumericLiteralTests
         Assert.AreEqual("\"Wide\" = 'NaN'", Where(x => x.Wide == double.NaN));
     }
 
-    /// <summary>0.1 is no value an int's column stores: the ?? is a double in C# alone, and the text stays.</summary>
     [TestMethod]
-    public void A_double_behind_an_integer_is_untouched()
-        => Assert.AreEqual("coalesce(\"Many\", 0.1) = 0.1", Where(x => (x.Many ?? 0.1) == 0.1));
-
-    /// <summary>A concatenation in a key is there for EF Core's query, whose literal is the shortest (#518): the text of the value is not C#'s either way.</summary>
-    [TestMethod]
-    public void In_a_joined_key_the_fallback_is_the_querys()
-        => Assert.AreEqual("((\"Code\" || coalesce(\"Maybe\", 0.1)))", Key(x => x.Code + (x.Maybe ?? 0.1)));
+    public void An_array_is_refused_by_its_elements()
+    {
+        Assert.AreEqual("\"Series\" = ARRAY[0.1,5.0,-0.1]::numeric[]", Where(x => x.Series == new[] { 0.1, 5, -0.1 }));
+        Assert.AreEqual("\"Rounded\" = ARRAY[0.1,NULL]::numeric(10,2)[]", Where(x => x.Rounded == new float?[] { 0.1f, null }));
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.NaN })).Message, "'Series' on Density cannot be written as that column stores it: Npgsql saves no NaN");
+    }
 
     /// <summary>What Npgsql does not save into a numeric, or saves as another number, is refused when the model is built, on every route.</summary>
     [TestMethod]
@@ -176,7 +136,7 @@ public sealed class NumericLiteralTests
         ];
     }
 
-    /// <summary>A record: when it fails, Npgsql writes the number the column holds, and nothing is left to write here.</summary>
+    /// <summary>A record: when it fails, Npgsql writes another literal, and #697 is to be read again.</summary>
     [TestMethod]
     public void EF_Cores_query_has_the_shortest_digits_and_a_bare_NaN()
     {
@@ -259,12 +219,12 @@ public sealed class NumericLiteralTests
     };
 
     /// <summary>
-    /// The snapshot is read, with the number that is refused now too, since it holds a text and no lambda: what named the
-    /// shortest digits is a drop and a create, once, and the index over a half stays. The model that still has the refused
-    /// number is not built, and the one its message leads to is an ordinary migration, there and back.
+    /// The snapshot is read, with the number that is refused now too, since it holds a text and no lambda, and nothing else
+    /// in it moves. The model that still has the refused number is not built, and the one its message leads to is no
+    /// migration at all.
     /// </summary>
     [TestMethod]
-    public void The_objects_a_preview_stored_with_the_other_number_are_rebuilt_once()
+    public void A_snapshot_with_a_number_that_is_refused_now_is_read_and_left()
     {
         static void Provider(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
@@ -275,114 +235,50 @@ public sealed class NumericLiteralTests
         });
 
         // Compared with 0, as the message says, the index is the one there is.
-        foreach (var (model, isThere) in new[] { (Now(), false), (Now(pg => pg.BTree(x => x.Id, where: x => x.Ratio == 0, name: "ix_least")), true) })
+        foreach (var (model, up, down) in new (Action<ModelBuilder>, string[], string[])[]
+                 {
+                     (Now(), ["DROP INDEX ix_least;"], ["CREATE INDEX ix_least ON readings (\"Id\") WHERE \"Ratio\" = 0.0;"]),
+                     (Now(pg => pg.BTree(x => x.Id, where: x => x.Ratio == 0, name: "ix_least")), [], []),
+                 })
         {
             using var context = Leaving.Context(Provider, model);
             var answers = Leaving.Ask(context, Snapshots.Compile(Preview7));
             foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
-
-            string[] dropped = ["DROP INDEX ix_tenth;", "DROP TRIGGER rc_tenth ON readings;", "DROP INDEX ux_maybe;"];
-            CollectionAssert.AreEquivalent(
-                (string[])[.. dropped, .. isThere ? [] : new[] { "DROP INDEX ix_least;" }, .. Tenth("0.1000000000000000055511151231")], answers[0].Shape.ToList(), string.Join("\n", answers[0].Shape));
-            CollectionAssert.AreEquivalent(
-                (string[])[.. dropped, .. Tenth("0.1"), .. isThere ? [] : new[] { "CREATE INDEX ix_least ON readings (\"Id\") WHERE \"Ratio\" = 0.0;" }], answers[1].Shape.ToList(), string.Join("\n", answers[1].Shape));
-
-            foreach (var answer in Leaving.Ask(context, Snapshots.Written(context).Model))
-                Assert.IsTrue(answer.Refusal is null && answer.Operations.Count == 0, $"{answer.Way}: {string.Join(" ", answer.Shape)}");
+            CollectionAssert.AreEqual(up, answers[0].Shape.ToList(), string.Join("\n", answers[0].Shape));
+            CollectionAssert.AreEqual(down, answers[1].Shape.ToList(), string.Join("\n", answers[1].Shape));
         }
-
-        static string[] Tenth(string number) =>
-        [
-            $"CREATE INDEX ix_tenth ON readings (\"Id\") WHERE \"Ratio\" = {number};",
-            $"CREATE TRIGGER rc_tenth BEFORE DELETE ON readings FOR EACH ROW WHEN (OLD.\"Ratio\" = {number}) EXECUTE FUNCTION public.codometis_row_constraint();",
-            $"CREATE UNIQUE INDEX ux_maybe ON readings ((coalesce(\"Maybe\", {number})));",
-        ];
     }
 
     /// <summary>
-    /// Over the rows EF Core saved, a condition is true of those its lambda is, for each number beside each column: many more
-    /// than the grid has, since what the column holds is the rule. And what is refused is no value of the column's.
+    /// What is refused is no value a row holds: Npgsql saves none of them, and the least number as 0. And a record of why the
+    /// others are not (#697): the row EF Core saves on .NET 11 and the one a statement has written hold two numbers for 0.1, both
+    /// are read as 0.1, and the condition is true of the second alone.
     /// </summary>
     [TestMethod]
     [TestCategory("Integration")]
-    public void A_condition_over_a_numeric_is_true_of_the_rows_its_lambda_is_true_of()
+    public void No_row_holds_what_is_refused_and_two_rows_hold_two_numbers_for_one()
     {
-        var random = new Random(697);
-        List<double> numbers = [0, -0.0, 0.1, -0.1, 1.0 / 3, 2.675, 1234567.1, 0.12345678901234568, 0.123456789012346, 0.005, 1e-10, 1e-20, 12345678.91, 99999999.99];
-        for (var i = 0; i < 40; i++) numbers.Add(Math.Round((random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-3, 8)), random.Next(0, 17) % 16));
-        for (var i = 0; i < 40; i++) numbers.Add((random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-6, 8)));
-
         using var database = new LiveDatabase();
         using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
-        List<Density> rows;
-        using (var context = Context(connection: database.ConnectionString))
-        {
-            context.AddRange(numbers.Select((number, at) => new Density { Id = at + 1, Ratio = number, Maybe = at % 7 == 0 ? null : number, Single = (float)number, Cents = number, Fine = number, Whole = number, Share = new Share(number) }));
-            context.SaveChanges();
-            context.ChangeTracker.Clear();
-            rows = [.. context.Set<Density>().OrderBy(x => x.Id)];
-        }
 
-        using var connection = database.Open();
-        List<string> differ = [];
-        var held = 0;
-        foreach (var value in numbers)
-        foreach (var condition in new Expression<Func<Density, bool>>[]
-                 {
-                     x => x.Ratio == value, x => x.Ratio < value, x => x.Maybe != value, x => (x.Maybe ?? value) == value, x => x.Single == (float)value, x => x.Single > (float)value,
-                     x => x.Cents == value, x => x.Cents < value, x => x.Cents > value, x => x.Fine == value, x => x.Fine < value, x => x.Whole == value, x => x.Whole > value, x => x.Share.Value == value, x => x.Share == new Share(value),
-                 })
-        {
-            var inCSharp = string.Join(",", rows.Where(condition.Compile()).Select(row => row.Id));
-            var where    = Where(condition);
-            var covered  = string.Join(",", connection.Column($"SELECT \"Id\"::text FROM readings WHERE {where} ORDER BY readings.\"Id\""));
-            if (covered != inCSharp) differ.Add($"{value:R}: {where} is true of {covered}, and the lambda of {inCSharp}");
-            if (inCSharp.Length > 0) held++;
-        }
-
-        Assert.IsEmpty(differ, $"{differ.Count}\n" + string.Join("\n", differ.Take(20)));
-        Assert.IsGreaterThan(numbers.Count * 8, held, "The premise: most conditions are true of a row.");
-
-        // An array by its elements: C# compares two of them by reference.
-        using (var context = Context(connection: database.ConnectionString))
-        {
-            context.AddRange(new Density { Id = 900, Series = [0.1, 1.0 / 3], Rounded = [0.1f, null] }, new Density { Id = 901, Series = [0.1], Rounded = [0.2f] });
-            context.SaveChanges();
-        }
-
-        Assert.AreEqual("900", string.Join(",", connection.Column($"SELECT \"Id\"::text FROM readings WHERE {Where(x => x.Series == new[] { 0.1, 1.0 / 3 })}")));
-        Assert.AreEqual("900", string.Join(",", connection.Column($"SELECT \"Id\"::text FROM readings WHERE {Where(x => x.Rounded == new float?[] { 0.1f, null })}")));
-
-        // The digits are those the column holds, by the server's own text.
-        Assert.AreEqual("0.1000000000000000055511151231", connection.Column("SELECT \"Ratio\"::text FROM readings WHERE \"Id\" = 3").Single());
-
-        foreach (var none in new[] { double.NaN, double.PositiveInfinity, 1e29 })
+        foreach (var none in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 8e28, 1e300 })
         {
             using var context = Context(connection: database.ConnectionString);
-            context.Add(new Density { Id = 1000, Ratio = none });
+            context.Add(new Density { Id = 1, Ratio = none });
             Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges(), none.ToString("R"));
         }
 
         using (var context = Context(connection: database.ConnectionString))
         {
-            context.Add(new Density { Id = 1001, Ratio = double.Epsilon });
+            context.AddRange(new Density { Id = 1, Ratio = double.Epsilon }, new Density { Id = 2, Ratio = 0.1 }, new Density { Id = 3, Ratio = 7.9e28 }, new Density { Id = 4 });
             context.SaveChanges();
         }
 
-        Assert.AreEqual("t", connection.Column("SELECT CASE WHEN \"Ratio\" = 0 THEN 't' ELSE 'f' END FROM readings WHERE \"Id\" = 1001").Single());
-    }
-
-    /// <summary>The unique index the lambda declares refuses a second row with 0.1, beside a null whose fallback it is.</summary>
-    [TestMethod]
-    [TestCategory("Integration")]
-    public void A_fallback_is_the_number_a_row_holds()
-    {
-        using var database = new LiveDatabase();
-        using (var tables = Context(modelBuilder => modelBuilder.Entity<Density>().DeclarePostgres(pg => [pg.Unique(x => x.Maybe ?? 0.1, name: "ux_maybe")]), database.ConnectionString)) tables.Database.EnsureCreated();
-        using var context = Context(connection: database.ConnectionString);
-        context.Add(new Density { Id = 1, Maybe = 0.1 });
-        context.SaveChanges();
-        context.Add(new Density { Id = 2, Maybe = null });
-        Assert.AreEqual("ux_maybe", ((Npgsql.PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges()).InnerException!).ConstraintName);
+        using var connection = database.Open();
+        connection.Execute("UPDATE readings SET \"Ratio\" = 0.1 WHERE \"Id\" = 4");
+        CollectionAssert.AreEqual(new[] { "0", "0.1000000000000000055511151231", "78999999999999996926548246528", "0.1" }, connection.Column("SELECT \"Ratio\"::text FROM readings ORDER BY \"Id\"").ToArray());
+        CollectionAssert.AreEqual(new[] { "4" }, connection.Column($"SELECT \"Id\"::text FROM readings WHERE {Where(x => x.Ratio == 0.1)}").ToArray());
+        using (var context = Context(connection: database.ConnectionString))
+            CollectionAssert.AreEqual(new[] { 2, 4 }, context.Set<Density>().AsEnumerable().Where(x => x.Ratio == 0.1).Select(x => x.Id).Order().ToArray());
     }
 }
