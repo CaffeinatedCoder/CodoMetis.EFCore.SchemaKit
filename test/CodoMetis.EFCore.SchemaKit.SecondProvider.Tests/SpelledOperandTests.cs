@@ -132,7 +132,7 @@ public sealed class SpelledOperandTests
         static string Cast(Expression<Func<Note, string>> key)
         {
             var spelling = new Listening();
-            _ = Bound.Key(key, spelling);
+            _ = Bound.KeyOn<Note, Note, string>(key, spelling);
             return string.Join(" ", spelling.Told.Select(operand => operand.IsCastInTheQuery ? "cast" : "-"));
         }
 

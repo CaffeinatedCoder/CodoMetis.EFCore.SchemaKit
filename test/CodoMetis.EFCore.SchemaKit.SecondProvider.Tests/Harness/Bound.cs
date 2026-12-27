@@ -42,13 +42,13 @@ internal static class Bound
     }
 
     /// <summary>The key as it was declared: a column, or an expression that is bound.</summary>
-    /// <param name="key">The key.</param>
-    /// <param name="spelling">The spelling, when it is not this project's of SQLite.</param>
-    public static KeyTarget Key<TEntity, TValue>(Expression<Func<TEntity, TValue>> key, SqlSpelling? spelling = null)
+    public static KeyTarget Key<TEntity, TValue>(Expression<Func<TEntity, TValue>> key)
         where TEntity : class
-        => KeyOn<TEntity, TEntity, TValue>(key, spelling);
+        => KeyOn<TEntity, TEntity, TValue>(key);
 
     /// <summary>The key, written over <typeparamref name="TLambda" />, as it is declared on the entity type <typeparamref name="TEntity" />.</summary>
+    /// <param name="key">The key.</param>
+    /// <param name="spelling">The spelling, when it is not this project's of SQLite.</param>
     public static KeyTarget KeyOn<TEntity, TLambda, TValue>(Expression<Func<TLambda, TValue>> key, SqlSpelling? spelling = null)
         where TEntity : class
     {
