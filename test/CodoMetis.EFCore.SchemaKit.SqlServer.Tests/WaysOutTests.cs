@@ -21,6 +21,10 @@ public sealed class Cabin : ILabelled
     public string? Lowered { get; set; }
     public string? No { get; set; }
     public byte[]? Digest { get; set; }
+    public DateTime Day { get; set; }
+    public DateTime Old { get; set; }
+    public TimeSpan At { get; set; }
+    public double Ratio { get; set; }
     public FolderContent Content { get; set; } = new();
 
     int ILabelled.Tag => A;
@@ -46,6 +50,8 @@ public sealed class WaysOutTests
     {
         e.ToTable("cabins");
         e.Property(x => x.T).HasMaxLength(40);
+        e.Property(x => x.Day).HasColumnType("date");
+        e.Property(x => x.Old).HasColumnType("datetime");
         e.Ignore(x => x.Lowered);
         e.Ignore(x => x.No);
         e.ComplexProperty(x => x.Content, c => c.ToJson());
@@ -159,6 +165,21 @@ public sealed class WaysOutTests
         Row("FilterByAnotherColumn", "Filter by another column, such as a flag your application sets", Both(Where(x => x.Lowered == "a"), LoweredIsComputed), Both(Where(x => x.B == 5), LoweredIsComputed), "WHERE [B] = 5", With(LoweredIsComputed)),
         Row("FilterByAnotherColumn", "declare the index without a condition.", Both(Where(x => x.Lowered == "a"), LoweredIsComputed), Both(Nonclustered, LoweredIsComputed), PlainIndex, With(LoweredIsComputed)),
         Row("WayOutOfACastColumn", "Compare the property with a value of its own type", Where(x => x.A == 5L), Where(x => x.A == 5), "WHERE [A] = 5"),
+
+        // ── A value the column does not hold ──
+        Row("ColumnCuts", "Write 2026-01-02T00:00:00 instead", Where(x => x.Day == new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day == new DateTime(2026, 1, 2)), "WHERE [Day] = ''2026-01-02''"),
+        Row("ColumnCuts", "with <= in place of <", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE [Day] <= ''2026-01-02''"),
+        Row("ColumnCuts", "and with > in place of >=", Where(x => x.Day >= new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day > new DateTime(2026, 1, 2)), "WHERE [Day] > ''2026-01-02''"),
+        Row("ColumnCuts", "and with < in place of <=",
+            Where(x => x.Old <= new DateTime(2026, 1, 2, 3, 4, 5, 2)), Where(x => x.Old < new DateTime(2026, 1, 2, 3, 4, 5, 3)), "WHERE [Old] < ''2026-01-02T03:04:05.003''"),
+        Row("ColumnCuts", "with >= in place of >",
+            Where(x => x.Old > new DateTime(2026, 1, 2, 3, 4, 5, 2)), Where(x => x.Old >= new DateTime(2026, 1, 2, 3, 4, 5, 3)), "WHERE [Old] >= ''2026-01-02T03:04:05.003''"),
+        Row("MomentNotReached", "Compare it with a moment between the two", Where(x => x.Old != DateTime.MinValue), Where(x => x.Old != new DateTime(1753, 1, 1)), "WHERE [Old] <> ''1753-01-01T00:00:00.000''"),
+        Row("MomentNotReached", "or give the property the type 'datetime2'",
+            Where(x => x.Old != DateTime.MinValue), Both(Where(x => x.Old != DateTime.MinValue), m => m.Entity<Cabin>().Property(x => x.Old).HasColumnType("datetime2")), "WHERE [Old] <> ''0001-01-01T00:00:00.0000000''"),
+        Row("NoTimeOfDay", "Compare it with a value within the day", Where(x => x.At > TimeSpan.FromHours(25)), Where(x => x.At > TimeSpan.FromHours(23)), "WHERE [At] > ''23:00:00''"),
+        Row("ReadAsZero", "Compare it with 0", Where(x => x.Ratio > double.Epsilon), Where(x => x.Ratio > 0), "WHERE [Ratio] > 0.0E0"),
+        Row("ReadAsZero", "or with a number from 2.2250738585072014E-308 on", Where(x => x.Ratio > double.Epsilon), Where(x => x.Ratio > 2.2250738585072014E-308), "WHERE [Ratio] > 2.2250738585072014E-308"),
 
         // ── A character no migration carries ──
         Row("WayOutOfACharacterInTheCondition", "Compare with another value", Where(x => x.T == "a\u2028b"), Where(x => x.T == "a b"), "WHERE [T] = N''a b''"),

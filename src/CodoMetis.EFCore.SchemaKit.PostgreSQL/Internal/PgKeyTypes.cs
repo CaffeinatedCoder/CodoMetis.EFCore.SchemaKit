@@ -112,6 +112,9 @@ internal static partial class PgKeyTypes
     /// <summary>PostgreSQL's own name of a type, without its modifiers; null for an array and for a type the package does not know.</summary>
     internal static string? NameOf(string storeType) => Read(storeType) is (var type, false) ? type : null;
 
+    /// <summary>The same of an array's elements, and of a type that is no array.</summary>
+    internal static string? ElementOf(string storeType) => Read(storeType)?.Type;
+
     /// <summary>Whether an access method has no operator class that is a type's default, with any extension PostgreSQL brings.</summary>
     internal static bool HasNoClass(string method, string storeType) => Read(storeType) switch
     {

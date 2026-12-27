@@ -128,6 +128,42 @@ public sealed class LambdaOverARowLiveTests
         }
     }
 
+    /// <summary>
+    /// A record, and a sentence of the page (#696): a varchar holds the letters of its code page, and the server takes the nearest one it
+    /// has for any other, in a row it stores and in the literal alike. The code page is the collation's, so nothing is refused.
+    /// </summary>
+    [TestMethod]
+    public void A_letter_the_code_page_of_a_varchar_lacks_is_compared_as_another_one()
+    {
+        static void Configure(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<Line> lines)
+        {
+            LedgerLines.Configure(lines);
+            lines.Property(x => x.Code).HasColumnType("varchar(20)");
+        }
+
+        foreach (var (collation, inTheDatabase) in new[] { ("SQL_Latin1_General_CP1_CI_AS", "1,2"), ("Polish_100_CI_AS", "2") })
+        {
+            using var database = new LiveDatabase(collation);
+            using (var context = new Lines(database.ConnectionString)) context.Database.EnsureCreated();
+            using var connection = database.Open();
+            connection.Execute("ALTER TABLE lines ALTER COLUMN [Code] varchar(20) NOT NULL");
+
+            var row = new RowCase(x => x.Code == "\u0142", new Line { Code = "l" }, new Line { Code = "\u0142" });
+            Assert.AreEqual("2", row.InCSharp);
+            using (var context = new Lines(database.ConnectionString))
+            {
+                for (var i = 0; i < row.Rows.Length; i++) row.Rows[i].Id = i + 1;
+                context.AddRange(row.Rows);
+                context.SaveChanges();
+            }
+
+            var condition = Spelled.Condition<Line>(row.Condition, Configure);
+            Assert.AreEqual("[Code] = '\u0142'", condition);
+            Assert.AreEqual(inTheDatabase, string.Join(",", connection.Column($"SELECT [Id] FROM [lines] WHERE {condition} ORDER BY [Id]")), collation);
+            Assert.AreEqual(collation.StartsWith("Polish", StringComparison.Ordinal) ? "\u0142" : "l", connection.Column("SELECT CAST([Code] AS nvarchar(20)) FROM [lines] WHERE [Id] = 2").Single(), collation);
+        }
+    }
+
     /// <summary>What the page says of a collation that tells case apart (#551): it does, and a trailing blank is passed over all the same.</summary>
     [TestMethod]
     [DataRow("Latin1_General_100_CS_AS")]

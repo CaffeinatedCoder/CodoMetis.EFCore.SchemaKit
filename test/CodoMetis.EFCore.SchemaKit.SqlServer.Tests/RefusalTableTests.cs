@@ -240,6 +240,8 @@ public sealed class RefusalTableTests
             "ReadThroughAnotherMember", "MadeOverAnInterfaceByAnotherPackage", "FilterTakesNoOr", "FilterComparesAColumn", "FilterComparesWithAValue",
             "FilterHasTheColumnFirst", "NotFinite",
         ]),
+        ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (SqlServerCutValueTests).",
+            ["ColumnCuts", "MomentNotReached", "NoTimeOfDay", "ReadAsZero"]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).", ["UnknownKind", "UnknownCompression"]),
         ("What a finding of the own model says of itself: each of them has a row, and SqlServerFilterTests, SqlServerIndexMigrationTests and " +
          "SqlServerKeyTypeTests have the snapshots of their other forms.",
