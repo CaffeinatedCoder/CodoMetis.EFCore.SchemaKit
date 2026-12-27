@@ -150,6 +150,11 @@ public sealed class WaysOutTests
         Row("ReadInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
             Where(x => x.Due > x.Closed), Where(x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Closed\" AT TIME ZONE 'UTC';"),
 
+        Row("MidnightInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Day),
+            Both(Where(x => x.Due > x.Day), m => m.Entity<Cabin>().Property(x => x.Day).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Day\";"),
+        Row("MidnightInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
+            Where(x => x.Due > x.Day), Where(x => Sql.Raw<bool>("{Due} > {Day}::timestamp AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Day\"::timestamp AT TIME ZONE 'UTC';"),
+
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,
             Declared(pg => pg.BTree(x => x.Content.On, name: "ix")),

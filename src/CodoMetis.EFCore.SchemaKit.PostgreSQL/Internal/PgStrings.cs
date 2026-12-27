@@ -63,6 +63,12 @@ internal static class PgStrings
            + "hold for other rows in another session, and EF Core has no query that compares the two unless Npgsql's legacy switch for timestamps is set. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
            + $"with the properties' paths, Sql.Raw<T>(\"… {without} AT TIME ZONE 'UTC' …\").";
 
+    // A date AT TIME ZONE is made a timestamp with time zone first, by the session's: the cast to a timestamp says it is none.
+    public static string MidnightInTheSessionsTimeZone(string withTimeZone, string date)
+        => $"{withTimeZone} is a timestamp with time zone and {date} a date, which PostgreSQL reads as the midnight in the time zone of the session there: the declaration would hold for "
+           + "other rows in another session. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
+           + $"with the properties' paths, Sql.Raw<T>(\"… {date}::timestamp AT TIME ZONE 'UTC' …\").";
+
     /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
     /// <param name="storeType">The column's type.</param>
     /// <param name="left">What the column holds of the value, or its literal where the column keeps fewer digits than that.</param>

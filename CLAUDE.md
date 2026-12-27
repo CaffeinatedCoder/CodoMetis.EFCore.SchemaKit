@@ -1753,13 +1753,16 @@ what is still missing: `[SchemaFunction]`).
   sides of a comparison and each two operands of a `??`, in a condition and in a key, where both read the
   entity; it answers the reason and the way out, or null, which is the default and SQL Server's, whose
   filter takes no two columns. PostgreSQL's
-  answers for a `timestamp with time zone` beside one without, by any name of the two, a member of a document by its
-  stated type. A `??` over several store types, two names of one among them, has none of its own and is asked about as its first
-  column, whose type EF Core gives the whole; asked about each column, 60 shapes with a `date` in front would be refused that have a
-  query. EF Core's query is the oracle of which pairs
-  (`Two_columns_are_refused_exactly_where_EF_Core_has_no_query`, `A_coalesce_of_two_columns_is_refused_exactly_where_EF_Core_has_no_query`),
-  without Npgsql's legacy switch for timestamps, which gives it one. It has one for a `date` beside a `timestamp with time zone`, which the
-  session's zone decides as well, so that pair is taken.
+  answers for a `timestamp with time zone` beside one without and beside a `date` (#742, decided by the maintainer the same day), by any
+  name of the types, a member of a document by its stated type, a `DateOnly` under `object` too. A `??` over several store types, two
+  names of one among them, has none of its own and is asked about as its first column, whose type EF Core gives the whole; its
+  operands were asked about beside each other before. EF Core's query is the oracle of the first pair: it has none, without
+  Npgsql's legacy switch for timestamps. For a `date` it has one, which answers by the session's zone as the guard does, so by the rule
+  of #715 the pair would be a point on the page; it is refused since a guard lets rows through and who deletes decides which, and its
+  message does not say that there is no query. The two grids hold both statements
+  (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
+  `A_coalesce_of_two_columns_is_refused_exactly_where_one_of_the_three_has_a_time_zone`). The way out casts the date to a `timestamp`: `date AT TIME ZONE`
+  makes a `timestamp with time zone` of it first, by the session's.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused

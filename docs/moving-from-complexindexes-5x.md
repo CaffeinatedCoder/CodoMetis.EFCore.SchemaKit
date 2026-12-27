@@ -951,8 +951,13 @@ what only shows when the code runs, such as a variable that holds null:
   other rows for a client in another zone. EF Core has no query for it either, unless Npgsql's legacy
   switch for timestamps is set. Give both properties one
   column type, or name the zone in SQL, `Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")`
-  (`Two_columns_are_refused_exactly_where_EF_Core_has_no_query`,
+  (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
   [#731](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/731)).
+- **A `date` column beside a `timestamp with time zone` column.** PostgreSQL reads the day as midnight in
+  the time zone of the session. EF Core's query does the same, but a guard would let rows go. In SQL,
+  cast the day first: `Sql.Raw<bool>("{Due} > {Day}::timestamp AT TIME ZONE 'UTC'")`
+  (`A_guard_over_a_date_answers_by_the_sessions_time_zone_and_the_way_out_does_not`,
+  [#742](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/742)).
 - **A value the column's type cannot hold,** such as a `DateTime` that is not UTC for a
   `timestamp with time zone`, a `TimeSpan` of 25 hours for a `time`, or a `DateTime` with a time of day for a `date`.
   The message says what to write instead
