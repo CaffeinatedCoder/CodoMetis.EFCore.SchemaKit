@@ -62,21 +62,19 @@ public sealed class IntervalLiteralTests
     [
         (-Day,                                  "INTERVAL '-1 days -02:03:04'",             false),
         (-(Day + TimeSpan.FromTicks(1200000)),  "INTERVAL '-1 days -02:03:04.12'",          false),
-        // An interval holds microseconds: the seventh digit is gone in the mapping's text, in the
-        // spelling's and in a parameter alike.
-        (-(Day + TimeSpan.FromTicks(1234567)),  "INTERVAL '-1 days -02:03:04.123456'",      false),
+        // An interval holds microseconds, and a value with a seventh digit is refused (CutValueTests).
+        (-(Day + TimeSpan.FromTicks(1234560)),  "INTERVAL '-1 days -02:03:04.123456'",      false),
         (new TimeSpan(-1, 0, 0, 0, 0, -1),      "INTERVAL '-1 days -00:00:00.000001'",      false),
         (-new TimeSpan(400, 0, 0, 1),           "INTERVAL '-400 days -00:00:01'",           false),
-        (TimeSpan.MinValue,                     "INTERVAL '-10675199 days -02:48:05.47758'", false),
+        (TimeSpan.MinValue + new TimeSpan(8),   "INTERVAL '-10675199 days -02:48:05.47758'", false),
         // Right as the mapping has them, and in the query too: none may move.
         (Day,                                   "INTERVAL '1 02:03:04'",                    true),
-        (Day + TimeSpan.FromTicks(1234567),     "INTERVAL '1 02:03:04.123456'",             true),
+        (Day + TimeSpan.FromTicks(1234560),     "INTERVAL '1 02:03:04.123456'",             true),
         (-new TimeSpan(2, 3, 4),                "INTERVAL '-02:03:04'",                     true),
         (TimeSpan.FromDays(-1),                 "INTERVAL '-1 00:00:00'",                   true),
         (TimeSpan.FromDays(-3),                 "INTERVAL '-3 00:00:00'",                   true),
-        (TimeSpan.FromDays(-1) - new TimeSpan(1), "INTERVAL '-1 00:00:00'",                 true),
         (TimeSpan.Zero,                         "INTERVAL '00:00:00'",                      true),
-        (TimeSpan.MaxValue,                     "INTERVAL '10675199 02:48:05.47758'",       true),
+        (TimeSpan.MaxValue - new TimeSpan(7),   "INTERVAL '10675199 02:48:05.47758'",       true),
     ];
 
     private static void Tables(ModelBuilder modelBuilder)

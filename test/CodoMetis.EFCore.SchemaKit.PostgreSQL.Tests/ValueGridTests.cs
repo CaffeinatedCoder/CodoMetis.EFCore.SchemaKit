@@ -23,17 +23,15 @@ public sealed class ValueGridTests
     private static readonly ValueGrid.Known[] Known =
     [
         // A value beside the column.
-        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && (cell.TakesMore || cell.Code is "22003")),
         new("a double or a float beside a numeric is another number", "#697", (cell, column, value) => IsFloatInNumeric(column) && (value is 0.1f || value is 0.1d && column.Store is "numeric") && cell.DiffersIn(row => row == cell.Number) || IsFloatInNumeric(column) && (value is double.Epsilon && !cell.IsLiteral && cell.TakesMore || value is float.Epsilon or double.Epsilon && cell.IsLiteral && cell.IsSilent)),
         new("a NaN or an infinity beside a numeric is the name of a column", "#697", (cell, column, _) => IsFloatInNumeric(column) && cell.Code is "42703"),
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
         new("a plain number beside money", "#690", (cell, column, value) => column.Store is "money" && IsPlain(cell) && cell.Code is "42883" or "42846"),
         new("a plain number beside a transaction's id", "#701", (cell, column, _) => column.Store is "xid" or "xid8" or "cid" && cell.Code is "42883" or "42804" or "42846"),
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),
-        new("a shape is equal to another of its size", "#700", (cell, column, _) => column.Store is "path" or "box" or "circle" && cell.TakesMore),
-        new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.TakesMore),
+        new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !cell.IsJoined && cell.TakesMore),
         new("a jsonpath is read back with quotes around its names", Page, (cell, column, _) => column.Store is "jsonpath" && cell.IsLiteral && cell.TakesMore),
-        new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && !IsCut(column, value) && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
+        new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
         new("a type without an equality", "#560", (cell, column, _) => HasNoEquality(column.Store) && !cell.IsJoined && cell.Code is "42883" or "42704" or "0A000"),
         new("a NaN is equal to itself and above every number", Page, (cell, column, value) => (column.Store is "real" or "double precision" || IsFloatInNumeric(column)) && (IsNaN(value) ? cell.TakesMore || cell.Rows is { Found.Count: > 0, Wanted.Count: 0 } : cell.Rows is { Found.Count: > 0 } && cell.DiffersIn(row => IsNaN(ValueOf(column, row))))),
         new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Operator is "<" or ">" && cell.Rows is { Found.Count: > 0 }),
@@ -101,21 +99,6 @@ public sealed class ValueGridTests
     // A jsonb without its blanks, a citext, a character(n) with blanks behind, an address of six bytes in eight, a range of days or integers, which ends before its end, and a multirange, whose ranges are one where they meet.
     private static bool HasItsOwnEquality(ValueGrid.Column column)
         => column.Store is "jsonb" or "citext" or "citext[]" or "character(5)" or "macaddr8" or "int4range" or "int8range" or "daterange" or "daterange[]" or "int4multirange" or "int8multirange" or "datemultirange" or "nummultirange" or "tsmultirange" or "tstzmultirange";
-
-    // The day of a moment or its time, a microsecond, a cent and the 63 bytes of a name.
-    private static bool IsCut(ValueGrid.Column column, object? value) => value switch
-    {
-        DateTime moment when column.Store is "date" => moment.TimeOfDay != TimeSpan.Zero,
-        DateTime moment                             => moment.Ticks % 10 != 0,
-        DateTimeOffset moment                       => moment.Ticks % 10 != 0 || column.Store is "time with time zone" && moment.Year != 1,
-        TimeOnly time                               => time.Ticks % 10 != 0,
-        TimeSpan span                               => span.Ticks % 10 != 0,
-        decimal amount when column.Store is "money" => decimal.Round(amount, 2) != amount || amount > 92233720368547758.07m,
-        string text when column.Store is "name"     => text.Length > 63,
-        NpgsqlRange<DateTime> range                 => range.UpperBound.Ticks % 10 != 0,
-        NpgsqlRange<DateTime>[] ranges              => ranges.Any(range => IsCut(column, range)),
-        _                                           => false,
-    };
 
     public TestContext TestContext { get; set; } = null!;
 
