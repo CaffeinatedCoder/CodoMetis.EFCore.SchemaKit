@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Net;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
@@ -241,6 +242,117 @@ public sealed class ConcatenationStoreTypeLiveTests
         connection.Execute($"DROP INDEX {PaperContext.Index}");
         if (storeType == "jsonb")
             Assert.AreEqual("22P02", Assert.ThrowsExactly<PostgresException>(() => Create(x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Maybe == joined)).SqlState);
+    }
+
+    /// <summary>
+    /// Records of keys whose query EF Core writes otherwise (#706, decided by the maintainer on 2026-12-26): the key holds the text C# makes and
+    /// serves no query with the same lambda. Of an <c>ltree</c> in front of a number the query has a dot, and of an <c>xml</c> that can be null the
+    /// same text under another expression.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_holds_the_text_of_CSharp_serves_no_query_EF_Core_writes_otherwise()
+    {
+        Expression<Func<Paper, string>>[] required = [x => x.Doc + x.Total, x => x.Doc + (x.Total + x.Code)];
+        Expression<Func<Paper, string>>[] nullable = [x => x.Maybe + x.Total, x => x.Maybe + (x.Total + x.Code)];
+
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        connection.Execute("SET enable_seqscan = off; SET enable_bitmapscan = off; SET enable_sort = off");
+        foreach (var (storeType, doc, other, key) in from key in required.Concat(nullable) select ("ltree", "a.b", "c", key))
+            Hold(storeType, doc, other, key, sameText: false);
+        foreach (var key in nullable) Hold("xml", "<a/>", "<b/>", key, sameText: true);
+
+        // The control: over an xml that is required the two are one expression.
+        Fill(connection, "xml", "<a/>", "<b/>");
+        Assert.IsTrue(Uses("xml", required[0]));
+
+        void Hold(string storeType, string doc, string other, Expression<Func<Paper, string>> key, bool sameText)
+        {
+            var rows = Fill(connection, storeType, doc, other);
+            var inCSharp = rows.Select(key.Compile()).ToList();
+            CollectionAssert.AreEqual(inCSharp, Indexed(connection, Statement(storeType, key)), key.ToString());
+            using var context = new PaperContext(storeType, key);
+            var query = context.Set<Paper>().OrderBy(row => row.Id).Select(key).ToQueryString();
+            Assert.AreEqual(sameText, connection.Column($"SELECT v::text FROM ({query.TrimEnd(';')}) AS q(v)").SequenceEqual(inCSharp), query);
+            Assert.IsFalse(Uses(storeType, key), key.ToString());
+        }
+
+        bool Uses(string storeType, Expression<Func<Paper, string>> key)
+        {
+            using var context = new PaperContext(storeType, key);
+            connection.Execute(context.Statement());
+            var plan = string.Join("\n", connection.Column("EXPLAIN " + context.Set<Paper>().OrderBy(key).Select(row => row.Id).ToQueryString()));
+            connection.Execute($"DROP INDEX {PaperContext.Index}");
+            return plan.Contains(PaperContext.Index, StringComparison.Ordinal);
+        }
+    }
+
+    private sealed class Blob
+    {
+        public int Id { get; set; }
+        public byte[] Data { get; set; } = [];
+        public string Code { get; set; } = "";
+        public IPAddress? Address { get; set; }
+    }
+
+    private sealed class Blobs(string connection) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseNpgsql(connection, o => o.UseSchemaKit());
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Blob>(blob =>
+        {
+            blob.ToTable("blobs").Property(x => x.Id).ValueGeneratedNever();
+            blob.DeclarePostgres(pg => [pg.Unique(x => x.Data + x.Code, name: "ux_blob"), pg.BTree(x => x.Address + x.Code, name: "ix_address")]);
+        });
+    }
+
+    /// <summary>
+    /// A record (#705): the text of a <c>bytea</c> depends on the session's <c>bytea_output</c>, though PostgreSQL calls the cast
+    /// immutable. A unique index over it takes the same bytes twice from a session with another setting, and EF Core's query
+    /// orders by the text of its own session.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_joins_bytes_is_their_text_under_the_sessions_bytea_output()
+    {
+        using var database = new LiveDatabase();
+        using var context = new Blobs(database.ConnectionString);
+        context.Database.EnsureCreated();
+        using var connection = database.Open();
+        const string insert = "INSERT INTO blobs (\"Id\", \"Data\", \"Code\") VALUES ({0}, '\\x27ff', 'z')";
+
+        connection.Execute(string.Format(System.Globalization.CultureInfo.InvariantCulture, insert, 1));
+        Assert.AreEqual("23505", Assert.ThrowsExactly<PostgresException>(() => connection.Execute(string.Format(System.Globalization.CultureInfo.InvariantCulture, insert, 2))).SqlState);
+
+        connection.Execute("SET bytea_output = 'escape'");
+        connection.Execute(string.Format(System.Globalization.CultureInfo.InvariantCulture, insert, 2));
+        CollectionAssert.AreEqual(new[] { "1" }, connection.Column("SELECT count(DISTINCT \"Data\")::text FROM blobs"));
+
+        // The text EF Core's query orders by in each session, over one and the same bytes. It has no query that reads that text.
+        var ordered = context.Set<Blob>().OrderBy(x => x.Data + x.Code).Select(x => x.Id).ToQueryString();
+        var query   = $"SELECT {ordered[(ordered.IndexOf("ORDER BY ", StringComparison.Ordinal) + 9)..]} FROM blobs AS b WHERE \"Id\" = 1";
+        CollectionAssert.AreEqual(new[] { "'\\377z" }, connection.Column(query));
+        connection.Execute("SET bytea_output = 'hex'");
+        CollectionAssert.AreEqual(new[] { "\\x27ffz" }, connection.Column(query));
+    }
+
+    /// <summary>The page's example of a key that serves no query (#706): the query over an address that can be null leaves the null out, and C# has the text behind it.</summary>
+    [TestMethod]
+    public void A_key_over_an_address_that_can_be_null_holds_the_text_of_CSharp_and_serves_no_query()
+    {
+        using var database = new LiveDatabase();
+        using var context = new Blobs(database.ConnectionString);
+        context.Database.EnsureCreated();
+        using var connection = database.Open();
+        Blob[] rows = [new() { Id = 1, Code = "a" }, new() { Id = 2, Code = "b", Address = IPAddress.Parse("10.0.0.1") }];
+        context.AddRange(rows);
+        context.SaveChanges();
+
+        var stored = connection.Column("SELECT pg_get_indexdef('ix_address'::regclass, 1, true)").Single();
+        // The text of an inet has its mask, which C# leaves out: the database's text of it (#518).
+        CollectionAssert.AreEqual(new[] { "a", "10.0.0.1/32b" }, connection.Column($"SELECT {stored} FROM blobs ORDER BY \"Id\""));
+        connection.Execute("SET enable_seqscan = off; SET enable_bitmapscan = off; SET enable_sort = off");
+        var query = context.Set<Blob>().OrderBy(x => x.Address + x.Code).Select(x => x.Id).ToQueryString();
+        Assert.IsFalse(connection.Column("EXPLAIN " + query).Any(line => line.Contains("ix_address", StringComparison.Ordinal)), query);
     }
 
     private static readonly System.Reflection.MethodInfo OfTexts = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
