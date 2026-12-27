@@ -38,7 +38,7 @@ internal static class ValueRules
 
             // An operator of the consumer's own makes what it says it returns.
             case IConversionOperation { Conversion: { IsUserDefined: true, MethodSymbol: { } made }, Operand: { Type: { } from } operand, Type: { } to }:
-                return (OfType(to).Type, MakesANull(made, from, Of(operand).CanBeNull));
+                return (OfType(to).Type, MakesANull(made, operand, from, Of(operand).CanBeNull));
 
             case IConversionOperation { Conversion.IsUserDefined: false, Type: { } to } conversion:
             {
@@ -59,12 +59,13 @@ internal static class ValueRules
             // A text joined to anything is a text, also to a null (#644).
             case IObjectCreationOperation or IArrayCreationOperation or IAnonymousObjectCreationOperation or IInterpolatedStringOperation
                 or IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null, Type.SpecialType: SpecialType.System_String }
+                or ITypeOfOperation or IDelegateCreationOperation
                 or IFieldReferenceOperation { Field: { IsStatic: true, Name: nameof(string.Empty), ContainingType.SpecialType: SpecialType.System_String } }:
                 return (value.Type, false);
 
             // One of two values: a ?? is null where its right side is.
             case ICoalesceOperation { ValueConversion: { IsUserDefined: true, MethodSymbol: { } made }, Value.Type: { } from } coalesce:
-                return (OfType(value.Type).Type, MakesANull(made, TypeRules.Underlying(from), false) || (Of(coalesce.Value).CanBeNull && Of(coalesce.WhenNull).CanBeNull));
+                return (OfType(value.Type).Type, MakesANull(made, coalesce.Value, TypeRules.Underlying(from), false) || (Of(coalesce.Value).CanBeNull && Of(coalesce.WhenNull).CanBeNull));
             case ICoalesceOperation coalesce:
                 return Of(coalesce.Value) is { CanBeNull: false } decided ? decided : (Either(value, coalesce.Value, coalesce.WhenNull), Of(coalesce.WhenNull).CanBeNull);
             case IConditionalOperation { WhenFalse: { } otherwise } choice:
@@ -103,12 +104,16 @@ internal static class ValueRules
     // Whether an operator can hand out a null, by its signature. It promises a value where its return type
     // cannot be null, and only for an argument its parameter takes: Made(string s) says nothing of a null.
     // Written without annotations it says nothing at all. Over Nullable<T> C# lifts it, and a null stays one.
-    private static bool MakesANull(IMethodSymbol made, ITypeSymbol from, bool canBeNull)
+    // Of a struct every type has a default, which no constructor made: string(Slug s) => s._v hands out a null
+    // for it against its signature, so only a constant is known to be a value the operator was written for.
+    private static bool MakesANull(IMethodSymbol made, IOperation operand, ITypeSymbol from, bool canBeNull)
     {
         if (canBeNull && IsLifted(made, from))
             return true;
         if (made.ReturnType.IsValueType && !TypeRules.IsNullable(made.ReturnType))
             return false;
+        if (made.Parameters[0].Type.IsValueType && Constant(operand) is null)
+            return true;
 
         var said = made.GetReturnTypeAttributes().Select(attribute => attribute.AttributeClass)
             .Where(attribute => attribute?.ContainingNamespace?.ToDisplayString() == "System.Diagnostics.CodeAnalysis").Select(attribute => attribute!.Name).ToList();
@@ -123,6 +128,10 @@ internal static class ValueRules
     /// <summary>Whether C# lifts an operator over the <c>Nullable&lt;T&gt;</c> it is handed: a null stays one, and the operator is not asked.</summary>
     public static bool IsLifted(IMethodSymbol made, ITypeSymbol? from)
         => TypeRules.IsNullable(from) && made.Parameters[0].Type is { IsValueType: true } taken && !TypeRules.IsNullable(taken);
+
+    /// <summary>Whether an operator of the consumer's own makes the value or a part of it: it may hand out a type derived from the one it says.</summary>
+    public static bool IsMadeByAnOperator(IOperation value)
+        => value is IConversionOperation { Conversion.IsUserDefined: true } or ICoalesceOperation { ValueConversion.IsUserDefined: true } || value.ChildOperations.Any(IsMadeByAnOperator);
 
     // The type of one of two values: the type of the two together, and under object the one both have.
     private static ITypeSymbol? Either(IOperation whole, IOperation one, IOperation other)

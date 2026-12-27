@@ -242,8 +242,10 @@ internal static class AnalyzerGrid
             return [true, false];
         if (type.IsPrimitive || type == typeof(decimal))
             return [Convert.ChangeType(1, type)];
+
+        // A struct of the model made by its constructor beside the default, which none made.
         if (type.IsValueType)
-            return [Activator.CreateInstance(type)];
+            return [Activator.CreateInstance(type), .. type.Namespace is null && type.GetConstructor([typeof(string)]) is { } made ? [made.Invoke(["a"])] : Array.Empty<object?>()];
 
         object?[] boxed = ["a", 1, 1L, 1m, 'a', Enum.ToObject(modelsEnum, 1), 1.5, null];
         return boxed.Where(value => value is null || type.IsInstanceOfType(value)).Concat(type is { IsClass: true, IsAbstract: false } && type.GetConstructor([]) is not null ? [Activator.CreateInstance(type)] : []);

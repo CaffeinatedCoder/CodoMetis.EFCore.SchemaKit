@@ -2442,7 +2442,11 @@ refusal stays, for a compiler that runs no analyzer.
   null, the operator's signature says (`ValueRules.MakesANull`), the one signature trusted here: a
   return type annotated as no null, `[return: …]` attributes included, and for a value that can be null
   only when the parameter takes one. `Made(string s)` handed a variable, `Made?` and code without
-  annotations are passed over. Each operator of `AnalyzerGridTests.OwnModel` hands out a null wherever
+  annotations are passed over, and so is a text or an object an operator makes of a struct that is no
+  constant: every struct has a default no constructor made, and `string(Slug s) => s._v` hands out a
+  null for it. The type is the one the operator says, and what it hands out may be a derived one, so
+  `SK2006` passes over `x.Round == "a"` under `Shape(string)` (`ValueRules.IsMadeByAnOperator`) and
+  reports `new Shape()` there. Each operator of `AnalyzerGridTests.OwnModel` hands out a null wherever
   its signature leaves room for one, so a false report fails there. A null under such an operator is no
   null the code decides (`IsDecidedNull`). SQL Server's filter looks for the null under the operator,
   before it has run (`SqlServerFilters.IsNull`, #764), and so does `RoleRules`.

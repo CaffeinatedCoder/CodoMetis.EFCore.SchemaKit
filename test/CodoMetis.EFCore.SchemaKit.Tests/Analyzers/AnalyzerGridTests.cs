@@ -57,6 +57,7 @@ public sealed class AnalyzerGridTests
         ("(object)(v ? \"a\" : \"b\")", "bool"), ("(object?)(v ? \"a\" : null)", "bool"), ("(v ? (object)\"a\" : 5)", "bool"), ("(v ? (object)5 : 65.5m)", "bool"), ("(object)(v ? 5 : 6)", "bool"), ("(object)(v switch { 1 => \"a\", _ => \"b\" })", "int"), ("(object)v!", "string?"),
         ("(object)(v == 1)", "int"), ("(object)(v * 2)", "int"), ("(object)(v is null)", "string?"), ("new int?(5)", null), ("(object)new int?(5)", null), ("new int?()", null), ("new decimal?(65.5m)", null), ("(object)new decimal?(65m)", null), ("new decimal?(v)", "decimal"), ("\"a\" ?? v", "string?"), ("(object)(\"a\" ?? v)", "string?"), ("(object)\"a\" as string", null),
         ("(object)(v ? 65.5 : 66.5)", "bool"), ("(object)(v ? 65.5 : 66)", "bool"), ("(v ? (object)65.5 : 66.5m)", "bool"), ("(object)(v ? double.NaN : double.PositiveInfinity)", "bool"), ("(object)(v ? double.NaN : 5)", "bool"), ("(object)double.MaxValue", null), ("(object)decimal.One", null),
+        ("typeof(int)", null), ("(object)typeof(int)", null), ("(Func<string, int>)int.Parse", null), ("(object)(Func<string, int>)int.Parse", null),
     ];
 
     private static readonly string[] KeySlots =
@@ -359,6 +360,11 @@ public sealed class AnalyzerGridTests
         + Made("Handed", "[return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(s))] ", "Handed?", "string?", "s is null ? null : new()")
         + Made("Perhaps", "", "Perhaps?", "string?", "null") + Made("Unsure", "[return: System.Diagnostics.CodeAnalysis.MaybeNull] ", "Unsure", "string?", "null")
         + Made("Sure", "[return: System.Diagnostics.CodeAnalysis.NotNull] ", "Sure?", "string?", "new()")
+        // One from a number, which hands out a null for the number a variable holds, one from a struct whose default holds a null,
+        // and one that hands out a type derived from the one it says.
+        + Made("Counted", "", "Counted", "int", "s == 1 ? null! : new()")
+        + "public readonly struct Slug(string v) { private readonly string _v = v; public static implicit operator string(Slug s) => s._v; } "
+        + Made("Shape", "", "Shape", "string", "s is null ? null! : new Round()") + "public class Round : Shape { } "
         + "public struct Stamp { public static implicit operator Stamp(int i) => new(); public static bool operator ==(Stamp a, Stamp b) => true; public static bool operator !=(Stamp a, Stamp b) => false; } "
         + "public struct Late { public static implicit operator Late?(int i) => null; public static bool operator ==(Late a, Late b) => true; public static bool operator !=(Late a, Late b) => false; } "
         + "public class Coin { public static explicit operator int(Coin c) => 5; public static explicit operator ushort(Coin c) => 5; public static explicit operator DateTime(Coin c) => default; } "
@@ -369,7 +375,7 @@ public sealed class AnalyzerGridTests
         + "public object? Thing { get; set; } public int Count { get; set; } "
         + string.Join(" ", MadeTypes.Select(type => $"public {type}? {type} {{ get; set; }}")) + " }";
 
-    private static string[] MadeTypes => ["Made", "Taking", "Handed", "Perhaps", "Unsure", "Sure", "Stamp", "Late", "Silent"];
+    private static string[] MadeTypes => ["Made", "Taking", "Handed", "Perhaps", "Unsure", "Sure", "Stamp", "Late", "Silent", "Counted", "Shape", "Round"];
 
     private static string Made(string type, string attributes, string returned, string taken, string body)
         => $"public class {type} {{ {attributes}public static implicit operator {returned}({taken} s) => {body}; "
@@ -409,21 +415,31 @@ public sealed class AnalyzerGridTests
             // whatever the operator hands out: passed over where the operator may hand out a null.
             if (type is "Perhaps" or "Unsure" or "Silent" && text.EndsWith("?? new T())", StringComparison.Ordinal) && captured != type + "?") continue;
 
+            // One that takes a number says nothing of what a variable makes: its model hands out a null for the one an int
+            // holds here and not for a char's, and C# throws for a null handed to it.
+            if (type is "Counted" && (text is "(int?)null" || captured is "char" or "int?")) continue;
+
             // What is unboxed to another type than its own is no value: C# throws.
             foreach (var condition in ofMade.Where(IsAValue)) yield return new Row(true, "x => " + OfMade(condition), captured);
-            foreach (var key in ofMadeKeys.Where(IsAValue)) yield return new Row(false, "x => " + OfMade(key), captured);
+            foreach (var key in ofMadeKeys.Where(key => IsAValue(key) && !(type is "Counted" && key.Contains("(V ?? V)", StringComparison.Ordinal)))) yield return new Row(false, "x => " + OfMade(key), captured);
 
             bool IsAValue(string slot) => !slot.Contains("(T)", StringComparison.Ordinal) || !(text.Contains("(object)", StringComparison.Ordinal) || captured is "object" or "object?" or "IComparable");
             string OfMade(string slot) => Regex.Replace(Regex.Replace(slot, @"\bV\b", text), @"\bP\b", "x." + type).Replace("(T)", type is "Stamp" or "Late" ? $"({type}?)" : $"({type})").Replace("(T?)", $"({type}?)").Replace("new T()", $"new {type}()");
         }
 
+        // What is no operator's is the type it says, and what one makes may be a derived one.
+        foreach (var (text, captured) in new[] { ("new Shape()", null), ("(v ? new Shape() : new Shape())", "bool"), ("(v ? new Shape() : new Round())", "bool"), ("(v ? (Shape)\"a\" : new Shape())", "bool"), ("(Round)(Shape)\"a\"", null), ("(Shape)(Round)\"a\"", null), ("(v ?? (Shape)\"a\")", "Shape?"), ("(v ?? new Shape())", "string?") })
+        foreach (var condition in new[] { "x.Round == V", "V == x.Round", "x.Round != V", "V == (x.Round ?? x.Round)", "x.Count > 1 && x.Round == V" })
+            yield return new Row(true, "x => " + condition.Replace("V", text), captured);
+
         // And one an operator makes a text or a number of.
-        foreach (var (text, captured) in new[] { ("(string)new Worded()", null), ("(string)v", "Worded"), ("(string)v", "Worded?"), ("(string)(Worded?)null", null), ("(int)new Coin()", null), ("(ushort)v", "Coin"), ("(DateTime)new Coin()", null), ("(DateTime?)v", "Coin"), ("(object)(DateTime)v", "Coin"), ("(Stamp)5", null), ("(Stamp)v", "int"), ("(object)(Stamp)v", "int") })
+        foreach (var (text, captured) in new[] { ("(string)new Worded()", null), ("(string)v", "Worded"), ("(string)v", "Worded?"), ("(string)(Worded?)null", null), ("(string)v", "Slug"), ("(object)(string)v", "Slug"), ("(v ?? \"a\")", "Slug?"), ("(int)new Coin()", null), ("(ushort)v", "Coin"), ("(DateTime)new Coin()", null), ("(DateTime?)v", "Coin"), ("(object)(DateTime)v", "Coin"), ("(Stamp)5", null), ("(Stamp)v", "int"), ("(object)(Stamp)v", "int") })
         {
             foreach (var condition in new[] { "x.Str == V", "V == x.Str", "x.Count == V", "V == x.Count", "x.Str + V == \"a\"", "(object)x.Count == (object)V", "(object)x.Str == (object)V", "(object)x.Ip == (object)V", "x.Ci == V", "x.Str.Replace(\"a\", V) == \"b\"", "x.Str.Replace(\"a\", x.NStr ?? V) == \"b\"", "x.Str.Replace(V, \"a\") == \"b\"", "x.Str.Substring(V) == \"b\"" })
                 yield return new Row(true, "x => " + condition.Replace("V", text), captured);
             foreach (var key in new[] { "V", "(object)V", "x.Str + V", "x.Str ?? V", "V ?? x.Str", "x.Str.Replace(\"a\", V)" })
-                yield return new Row(false, "x => " + key.Replace("V", text), captured);
+                // Of a ?? an operator converts the left side of, the factory looks at the right one alone, as above.
+                if (captured is not "Slug?" || key is not "V ?? x.Str") yield return new Row(false, "x => " + key.Replace("V", text), captured);
         }
     }
 
@@ -570,6 +586,7 @@ public sealed class AnalyzerGridTests
     [DataRow("new PgSchema<Doc>().Key(x => DateTime.UnixEpoch)", "SK2010")]
     [DataRow("new PgSchema<Doc>().Key(x => new { A = 1 })", "SK2010")]
     [DataRow("new PgSchema<Doc>().Key(x => (Made)\"a\")", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => typeof(int))", "SK2010")]
     [DataRow("new PgSchema<Doc>().Key(x => 1)", "")]
     [DataRow("new PgSchema<Doc>().Key(x => \"a\")", "")]
     [DataRow("new PgSchema<Doc>().Key(x => true)", "")]

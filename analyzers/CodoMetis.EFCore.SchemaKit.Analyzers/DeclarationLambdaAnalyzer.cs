@@ -611,8 +611,11 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             var type = TypeRules.Underlying(property);
             var parameter = TypeRules.Underlying(method.Parameters[ReferenceEquals(side, comparison.LeftOperand) ? 0 : 1].Type);
             var values = ValueRules.Choices(value).ToList();
+
+            // new Shape() is a Shape and no Round, and what Shape(string) hands out may be a Round.
+            var mayBeDerived = ValueRules.IsMadeByAnOperator(value);
             if (!TypeRules.IsA(type, parameter, compilation) || TypeRules.FullName(type) == "System.Numerics.BigInteger"
-                || values.Exists(one => one.Type is null || one.CanBeNull || TypeRules.IsA(one.Type, type, compilation)))
+                || values.Exists(one => one.Type is null || one.CanBeNull || TypeRules.IsA(one.Type, type, compilation) || (mayBeDerived && TypeRules.IsA(type, one.Type, compilation))))
                 return;
 
             report(Diagnostic.Create(Descriptors.OwnOperator, comparison.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
